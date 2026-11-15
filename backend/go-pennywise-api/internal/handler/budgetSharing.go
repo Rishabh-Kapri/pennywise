@@ -14,27 +14,12 @@ import (
 // BudgetSharingHandler serves the budget's members and invites
 // (/budget-members, /budget-invites: budget-scoped) and the invitee's side
 // (/invites, /budgets/:id/leave: user-scoped, because they aren't a member).
-type BudgetSharingHandler interface {
-	ListMembers(c *gin.Context)
-	UpdateMember(c *gin.Context)
-	RemoveMember(c *gin.Context)
-
-	ListInvites(c *gin.Context)
-	CreateInvite(c *gin.Context)
-	RevokeInvite(c *gin.Context)
-
-	ListMyInvites(c *gin.Context)
-	AcceptInvite(c *gin.Context)
-	DeclineInvite(c *gin.Context)
-	Leave(c *gin.Context)
-}
-
-type budgetSharingHandler struct {
+type BudgetSharingHandler struct {
 	service service.BudgetSharingService
 }
 
-func NewBudgetSharingHandler(service service.BudgetSharingService) BudgetSharingHandler {
-	return &budgetSharingHandler{service: service}
+func NewBudgetSharingHandler(service service.BudgetSharingService) *BudgetSharingHandler {
+	return &BudgetSharingHandler{service: service}
 }
 
 // uuidParam parses a UUID path parameter, answering 400 when it isn't one.
@@ -57,7 +42,7 @@ func currentUser(c *gin.Context) (uuid.UUID, bool) {
 	return userID, true
 }
 
-func (h *budgetSharingHandler) ListMembers(c *gin.Context) {
+func (h *BudgetSharingHandler) ListMembers(c *gin.Context) {
 	members, err := h.service.Members(c.Request.Context())
 	if err != nil {
 		writeStatusError(c, err)
@@ -66,7 +51,7 @@ func (h *budgetSharingHandler) ListMembers(c *gin.Context) {
 	c.JSON(http.StatusOK, members)
 }
 
-func (h *budgetSharingHandler) UpdateMember(c *gin.Context) {
+func (h *BudgetSharingHandler) UpdateMember(c *gin.Context) {
 	userID, ok := uuidParam(c, "userId")
 	if !ok {
 		return
@@ -83,7 +68,7 @@ func (h *budgetSharingHandler) UpdateMember(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-func (h *budgetSharingHandler) RemoveMember(c *gin.Context) {
+func (h *BudgetSharingHandler) RemoveMember(c *gin.Context) {
 	userID, ok := uuidParam(c, "userId")
 	if !ok {
 		return
@@ -95,7 +80,7 @@ func (h *budgetSharingHandler) RemoveMember(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-func (h *budgetSharingHandler) ListInvites(c *gin.Context) {
+func (h *BudgetSharingHandler) ListInvites(c *gin.Context) {
 	invites, err := h.service.Invites(c.Request.Context())
 	if err != nil {
 		writeStatusError(c, err)
@@ -104,7 +89,7 @@ func (h *budgetSharingHandler) ListInvites(c *gin.Context) {
 	c.JSON(http.StatusOK, invites)
 }
 
-func (h *budgetSharingHandler) CreateInvite(c *gin.Context) {
+func (h *BudgetSharingHandler) CreateInvite(c *gin.Context) {
 	var body model.CreateBudgetInviteRequest
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -118,7 +103,7 @@ func (h *budgetSharingHandler) CreateInvite(c *gin.Context) {
 	c.JSON(http.StatusCreated, invite)
 }
 
-func (h *budgetSharingHandler) RevokeInvite(c *gin.Context) {
+func (h *BudgetSharingHandler) RevokeInvite(c *gin.Context) {
 	id, ok := uuidParam(c, "id")
 	if !ok {
 		return
@@ -130,7 +115,7 @@ func (h *budgetSharingHandler) RevokeInvite(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-func (h *budgetSharingHandler) ListMyInvites(c *gin.Context) {
+func (h *BudgetSharingHandler) ListMyInvites(c *gin.Context) {
 	userID, ok := currentUser(c)
 	if !ok {
 		return
@@ -143,7 +128,7 @@ func (h *budgetSharingHandler) ListMyInvites(c *gin.Context) {
 	c.JSON(http.StatusOK, invites)
 }
 
-func (h *budgetSharingHandler) AcceptInvite(c *gin.Context) {
+func (h *BudgetSharingHandler) AcceptInvite(c *gin.Context) {
 	userID, ok := currentUser(c)
 	if !ok {
 		return
@@ -160,7 +145,7 @@ func (h *budgetSharingHandler) AcceptInvite(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"budgetId": budgetID})
 }
 
-func (h *budgetSharingHandler) DeclineInvite(c *gin.Context) {
+func (h *BudgetSharingHandler) DeclineInvite(c *gin.Context) {
 	userID, ok := currentUser(c)
 	if !ok {
 		return
@@ -176,7 +161,7 @@ func (h *budgetSharingHandler) DeclineInvite(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-func (h *budgetSharingHandler) Leave(c *gin.Context) {
+func (h *BudgetSharingHandler) Leave(c *gin.Context) {
 	userID, ok := currentUser(c)
 	if !ok {
 		return
@@ -190,4 +175,23 @@ func (h *budgetSharingHandler) Leave(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+// Routes takes three groups. user: the invitee's side, which isn't
+// budget-scoped because they aren't a member yet, and leaving, because
+// BudgetIdMiddleware refuses a viewer's writes. budget: anyone in the budget
+// sees who else is. owner: only the owner changes the budget's people.
+func (h *BudgetSharingHandler) Routes(user, budget, owner gin.IRouter) {
+	user.POST("/budgets/:id/leave", h.Leave)
+	user.GET("/invites", h.ListMyInvites)
+	user.POST("/invites/:id/accept", h.AcceptInvite)
+	user.POST("/invites/:id/decline", h.DeclineInvite)
+
+	budget.GET("/budget-members", h.ListMembers)
+	owner.PUT("/budget-members/:userId", h.UpdateMember)
+	owner.DELETE("/budget-members/:userId", h.RemoveMember)
+
+	owner.GET("/budget-invites", h.ListInvites)
+	owner.POST("/budget-invites", h.CreateInvite)
+	owner.DELETE("/budget-invites/:id", h.RevokeInvite)
 }

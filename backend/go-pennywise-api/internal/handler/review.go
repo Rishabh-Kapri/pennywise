@@ -11,7 +11,7 @@ import (
 )
 
 // CreateFromReview is POST /api/messages/:id/create with a ReviewChoice.
-func (h *jobHandler) CreateFromReview(c *gin.Context) {
+func (h *JobHandler) CreateFromReview(c *gin.Context) {
 	id, ok := parseMessageID(c)
 	if !ok {
 		return
@@ -29,7 +29,7 @@ func (h *jobHandler) CreateFromReview(c *gin.Context) {
 }
 
 // ContinueMessage is POST /api/messages/:id/continue.
-func (h *jobHandler) ContinueMessage(c *gin.Context) {
+func (h *JobHandler) ContinueMessage(c *gin.Context) {
 	id, ok := parseMessageID(c)
 	if !ok {
 		return
@@ -42,7 +42,7 @@ func (h *jobHandler) ContinueMessage(c *gin.Context) {
 }
 
 // DismissMessage is POST /api/messages/:id/dismiss.
-func (h *jobHandler) DismissMessage(c *gin.Context) {
+func (h *JobHandler) DismissMessage(c *gin.Context) {
 	id, ok := parseMessageID(c)
 	if !ok {
 		return
@@ -55,7 +55,7 @@ func (h *jobHandler) DismissMessage(c *gin.Context) {
 }
 
 // Rerun is POST /api/messages/rerun with a RerunInput.
-func (h *jobHandler) Rerun(c *gin.Context) {
+func (h *JobHandler) Rerun(c *gin.Context) {
 	var in service.RerunInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})

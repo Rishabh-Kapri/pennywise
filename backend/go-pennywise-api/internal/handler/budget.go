@@ -13,21 +13,15 @@ import (
 	"github.com/google/uuid"
 )
 
-type BudgetHandler interface {
-	List(c *gin.Context)
-	Create(c *gin.Context)
-	UpdateById(c *gin.Context)
-}
-
-type budgetHandler struct {
+type BudgetHandler struct {
 	service service.BudgetService
 }
 
-func NewBudgetHandler(service service.BudgetService) BudgetHandler {
-	return &budgetHandler{service: service}
+func NewBudgetHandler(service service.BudgetService) *BudgetHandler {
+	return &BudgetHandler{service: service}
 }
 
-func (h *budgetHandler) List(c *gin.Context) {
+func (h *BudgetHandler) List(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	userID, err := utils.UserIDFromContext(ctx)
@@ -47,7 +41,7 @@ func (h *budgetHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, budgets)
 }
 
-func (h *budgetHandler) Create(c *gin.Context) {
+func (h *BudgetHandler) Create(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	userID, err := utils.UserIDFromContext(ctx)
@@ -72,7 +66,7 @@ func (h *budgetHandler) Create(c *gin.Context) {
 }
 
 // UpdateById is PATCH /budgets/:id: rename (owner) and select (any member).
-func (h *budgetHandler) UpdateById(c *gin.Context) {
+func (h *BudgetHandler) UpdateById(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	userID, err := utils.UserIDFromContext(ctx)
@@ -116,4 +110,10 @@ func writeStatusError(c *gin.Context, err error) {
 		body["code"] = e.Code
 	}
 	c.JSON(status, body)
+}
+
+func (h *BudgetHandler) Routes(r gin.IRouter) {
+	r.GET("/budgets", h.List)
+	r.POST("/budgets", h.Create)
+	r.PATCH("/budgets/:id", h.UpdateById)
 }

@@ -10,20 +10,16 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type AIUsageHandler interface {
-	Summary(c *gin.Context)
-}
-
-type aiUsageHandler struct {
+type AIUsageHandler struct {
 	service service.AIUsageService
 }
 
-func NewAIUsageHandler(service service.AIUsageService) AIUsageHandler {
-	return &aiUsageHandler{service: service}
+func NewAIUsageHandler(service service.AIUsageService) *AIUsageHandler {
+	return &AIUsageHandler{service: service}
 }
 
 // Summary is GET /ai-usage?days=30&tz=Asia/Kolkata.
-func (h *aiUsageHandler) Summary(c *gin.Context) {
+func (h *AIUsageHandler) Summary(c *gin.Context) {
 	days, err := strconv.Atoi(c.DefaultQuery("days", "30"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid days"})
@@ -39,4 +35,8 @@ func (h *aiUsageHandler) Summary(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, summary)
+}
+
+func (h *AIUsageHandler) Routes(r gin.IRouter) {
+	r.GET("/ai-usage", h.Summary)
 }

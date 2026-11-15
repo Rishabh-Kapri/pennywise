@@ -18,40 +18,19 @@ import (
 	"github.com/google/uuid"
 )
 
-type StatementHandler interface {
-	Upload(c *gin.Context)
-	List(c *gin.Context)
-	Get(c *gin.Context)
-	SetSectionAccount(c *gin.Context)
-	CreateMissing(c *gin.Context)
-	LinkRow(c *gin.Context)
-	UnlinkRow(c *gin.Context)
-	Link(c *gin.Context)
-	EditRow(c *gin.Context)
-	RevertRow(c *gin.Context)
-	SetRowEMI(c *gin.Context)
-	SetAside(c *gin.Context)
-	AddDifference(c *gin.Context)
-	Retry(c *gin.Context)
-	Delete(c *gin.Context)
-	File(c *gin.Context)
-	ListPasswords(c *gin.Context)
-	SetPassword(c *gin.Context)
-}
-
-type statementHandler struct {
+type StatementHandler struct {
 	service service.StatementService
 }
 
-func NewStatementHandler(service service.StatementService) StatementHandler {
-	return &statementHandler{service: service}
+func NewStatementHandler(service service.StatementService) *StatementHandler {
+	return &StatementHandler{service: service}
 }
 
 // Upload takes one PDF or bank-exported CSV (`file`), an optional default `accountId` and an
 // optional `password`, and answers 202 with the new import while cipher reads
 // it (the import's jobId). A file already uploaded answers 200 with the
 // existing import. A wrong password shows up later, as the import's error.
-func (h *statementHandler) Upload(c *gin.Context) {
+func (h *StatementHandler) Upload(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	// headroom over the file cap for the other form fields and multipart framing
@@ -104,7 +83,7 @@ func (h *statementHandler) Upload(c *gin.Context) {
 	c.JSON(http.StatusAccepted, gin.H{"import": imp, "duplicate": false})
 }
 
-func (h *statementHandler) List(c *gin.Context) {
+func (h *StatementHandler) List(c *gin.Context) {
 	imports, err := h.service.List(c.Request.Context())
 	if err != nil {
 		writeStatementError(c, err)
@@ -113,7 +92,7 @@ func (h *statementHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, imports)
 }
 
-func (h *statementHandler) Get(c *gin.Context) {
+func (h *StatementHandler) Get(c *gin.Context) {
 	id, ok := statementID(c)
 	if !ok {
 		return
@@ -126,7 +105,7 @@ func (h *statementHandler) Get(c *gin.Context) {
 	c.JSON(http.StatusOK, rec)
 }
 
-func (h *statementHandler) SetSectionAccount(c *gin.Context) {
+func (h *StatementHandler) SetSectionAccount(c *gin.Context) {
 	id, ok := statementID(c)
 	if !ok {
 		return
@@ -149,7 +128,7 @@ func (h *statementHandler) SetSectionAccount(c *gin.Context) {
 	c.JSON(http.StatusOK, rec)
 }
 
-func (h *statementHandler) LinkRow(c *gin.Context) {
+func (h *StatementHandler) LinkRow(c *gin.Context) {
 	id, ok := statementID(c)
 	if !ok {
 		return
@@ -168,7 +147,7 @@ func (h *statementHandler) LinkRow(c *gin.Context) {
 }
 
 // Link links several rows and transactions at once: {rowIds, transactionIds}.
-func (h *statementHandler) Link(c *gin.Context) {
+func (h *StatementHandler) Link(c *gin.Context) {
 	id, ok := statementID(c)
 	if !ok {
 		return
@@ -188,7 +167,7 @@ func (h *statementHandler) Link(c *gin.Context) {
 
 // EditRow corrects a row read wrong: any of date, description, amount,
 // direction.
-func (h *statementHandler) EditRow(c *gin.Context) {
+func (h *StatementHandler) EditRow(c *gin.Context) {
 	id, ok := statementID(c)
 	if !ok {
 		return
@@ -207,7 +186,7 @@ func (h *statementHandler) EditRow(c *gin.Context) {
 }
 
 // RevertRow puts back what the statement was read as.
-func (h *statementHandler) RevertRow(c *gin.Context) {
+func (h *StatementHandler) RevertRow(c *gin.Context) {
 	id, ok := statementID(c)
 	if !ok {
 		return
@@ -220,7 +199,7 @@ func (h *statementHandler) RevertRow(c *gin.Context) {
 	c.JSON(http.StatusOK, rec)
 }
 
-func (h *statementHandler) UnlinkRow(c *gin.Context) {
+func (h *StatementHandler) UnlinkRow(c *gin.Context) {
 	id, ok := statementID(c)
 	if !ok {
 		return
@@ -233,7 +212,7 @@ func (h *statementHandler) UnlinkRow(c *gin.Context) {
 	c.JSON(http.StatusOK, rec)
 }
 
-func (h *statementHandler) SetAside(c *gin.Context) {
+func (h *StatementHandler) SetAside(c *gin.Context) {
 	id, ok := statementID(c)
 	if !ok {
 		return
@@ -261,7 +240,7 @@ func (h *statementHandler) SetAside(c *gin.Context) {
 	c.JSON(http.StatusOK, rec)
 }
 
-func (h *statementHandler) SetRowEMI(c *gin.Context) {
+func (h *StatementHandler) SetRowEMI(c *gin.Context) {
 	id, ok := statementID(c)
 	if !ok {
 		return
@@ -279,7 +258,7 @@ func (h *statementHandler) SetRowEMI(c *gin.Context) {
 	c.JSON(http.StatusOK, rec)
 }
 
-func (h *statementHandler) AddDifference(c *gin.Context) {
+func (h *StatementHandler) AddDifference(c *gin.Context) {
 	id, ok := statementID(c)
 	if !ok {
 		return
@@ -297,7 +276,7 @@ func (h *statementHandler) AddDifference(c *gin.Context) {
 	c.JSON(http.StatusOK, rec)
 }
 
-func (h *statementHandler) CreateMissing(c *gin.Context) {
+func (h *StatementHandler) CreateMissing(c *gin.Context) {
 	id, ok := statementID(c)
 	if !ok {
 		return
@@ -315,7 +294,7 @@ func (h *statementHandler) CreateMissing(c *gin.Context) {
 	c.JSON(http.StatusOK, res)
 }
 
-func (h *statementHandler) Retry(c *gin.Context) {
+func (h *StatementHandler) Retry(c *gin.Context) {
 	id, ok := statementID(c)
 	if !ok {
 		return
@@ -328,7 +307,7 @@ func (h *statementHandler) Retry(c *gin.Context) {
 	c.JSON(http.StatusAccepted, imp)
 }
 
-func (h *statementHandler) Delete(c *gin.Context) {
+func (h *StatementHandler) Delete(c *gin.Context) {
 	id, ok := statementID(c)
 	if !ok {
 		return
@@ -342,7 +321,7 @@ func (h *statementHandler) Delete(c *gin.Context) {
 
 // File serves the uploaded PDF or CSV, inline unless ?download=true. A locked PDF
 // stays locked: the viewer asks for its password.
-func (h *statementHandler) File(c *gin.Context) {
+func (h *StatementHandler) File(c *gin.Context) {
 	id, ok := statementID(c)
 	if !ok {
 		return
@@ -370,7 +349,7 @@ func (h *statementHandler) File(c *gin.Context) {
 
 // ListPasswords returns the accounts that have a statement password saved.
 // The passwords themselves are never sent back.
-func (h *statementHandler) ListPasswords(c *gin.Context) {
+func (h *StatementHandler) ListPasswords(c *gin.Context) {
 	ids, err := h.service.StatementPasswordAccounts(c.Request.Context())
 	if err != nil {
 		writeStatementError(c, err)
@@ -381,7 +360,7 @@ func (h *statementHandler) ListPasswords(c *gin.Context) {
 
 // SetPassword saves the password that opens an account's statement PDFs, so
 // statements fetched from email can be read. An empty password removes it.
-func (h *statementHandler) SetPassword(c *gin.Context) {
+func (h *StatementHandler) SetPassword(c *gin.Context) {
 	accountID, err := uuid.Parse(c.Param("accountId"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid account id"})
@@ -428,4 +407,25 @@ func writeStatementError(c *gin.Context, err error) {
 		logger.Logger(c.Request.Context()).Error("statement request failed", "error", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 	}
+}
+
+func (h *StatementHandler) Routes(r gin.IRouter) {
+	r.GET("/statements", h.List)
+	r.POST("/statements", h.Upload)
+	r.GET("/statements/passwords", h.ListPasswords)
+	r.PUT("/statements/passwords/:accountId", h.SetPassword)
+	r.GET("/statements/:id", h.Get)
+	r.GET("/statements/:id/file", h.File)
+	r.PATCH("/statements/:id/sections/:section", h.SetSectionAccount)
+	r.PUT("/statements/:id/sections/:section/aside/:transactionId", h.SetAside)
+	r.POST("/statements/:id/transactions", h.CreateMissing)
+	r.PUT("/statements/:id/rows/:rowId/link", h.LinkRow)
+	r.DELETE("/statements/:id/rows/:rowId/link", h.UnlinkRow)
+	r.POST("/statements/:id/links", h.Link)
+	r.PATCH("/statements/:id/rows/:rowId", h.EditRow)
+	r.DELETE("/statements/:id/rows/:rowId/edit", h.RevertRow)
+	r.PUT("/statements/:id/rows/:rowId/emi", h.SetRowEMI)
+	r.POST("/statements/:id/rows/:rowId/difference", h.AddDifference)
+	r.POST("/statements/:id/retry", h.Retry)
+	r.DELETE("/statements/:id", h.Delete)
 }

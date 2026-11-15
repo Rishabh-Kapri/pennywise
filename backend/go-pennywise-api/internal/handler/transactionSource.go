@@ -8,20 +8,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type TransactionSourceHandler interface {
-	// ListByTransaction is GET /transactions/:id/sources.
-	ListByTransaction(c *gin.Context)
-}
-
-type transactionSourceHandler struct {
+type TransactionSourceHandler struct {
 	service service.TransactionSourceService
 }
 
-func NewTransactionSourceHandler(service service.TransactionSourceService) TransactionSourceHandler {
-	return &transactionSourceHandler{service: service}
+func NewTransactionSourceHandler(service service.TransactionSourceService) *TransactionSourceHandler {
+	return &TransactionSourceHandler{service: service}
 }
 
-func (h *transactionSourceHandler) ListByTransaction(c *gin.Context) {
+func (h *TransactionSourceHandler) ListByTransaction(c *gin.Context) {
 	id, ok := bindTransactionID(c)
 	if !ok {
 		return
@@ -32,4 +27,8 @@ func (h *transactionSourceHandler) ListByTransaction(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, sources)
+}
+
+func (h *TransactionSourceHandler) Routes(r gin.IRouter) {
+	r.GET("/transactions/:id/sources", h.ListByTransaction)
 }
