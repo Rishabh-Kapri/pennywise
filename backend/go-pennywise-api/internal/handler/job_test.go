@@ -123,7 +123,7 @@ func TestReviewRoutes(t *testing.T) {
 		wantBody string
 	}{
 		{"create", "/messages/" + id + "/create", `{"payeeName":"Cab"}`, nil, http.StatusOK, "queued"},
-		{"create, bad id", "/messages/nope/create", `{}`, nil, http.StatusBadRequest, "invalid message id"},
+		{"create, bad id", "/messages/nope/create", `{}`, nil, http.StatusBadRequest, "invalid id"},
 		{"create, bad body", "/messages/" + id + "/create", `{`, nil, http.StatusBadRequest, "invalid body"},
 		{"create, bad choice", "/messages/" + id + "/create", `{}`,
 			errs.New(errs.CodeInvalidArgument, "choose a payee"), http.StatusBadRequest, `"choose a payee"`},

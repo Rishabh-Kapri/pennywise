@@ -17,7 +17,7 @@ func NewTransactionSourceHandler(service service.TransactionSourceService) *Tran
 }
 
 func (h *TransactionSourceHandler) ListByTransaction(c *gin.Context) {
-	id, ok := bindTransactionID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}

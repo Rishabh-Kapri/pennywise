@@ -7,10 +7,8 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-	utils "github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
 type BudgetHandler struct {
@@ -24,9 +22,8 @@ func NewBudgetHandler(service service.BudgetService) *BudgetHandler {
 func (h *BudgetHandler) List(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	userID, err := utils.UserIDFromContext(ctx)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
+	userID, ok := currentUser(c)
+	if !ok {
 		return
 	}
 
@@ -44,9 +41,8 @@ func (h *BudgetHandler) List(c *gin.Context) {
 func (h *BudgetHandler) Create(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	userID, err := utils.UserIDFromContext(ctx)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
+	userID, ok := currentUser(c)
+	if !ok {
 		return
 	}
 
@@ -69,19 +65,12 @@ func (h *BudgetHandler) Create(c *gin.Context) {
 func (h *BudgetHandler) UpdateById(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	userID, err := utils.UserIDFromContext(ctx)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
-		return
-	}
-	id, ok := c.Params.Get("id")
+	userID, ok := currentUser(c)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "ID is needed"})
 		return
 	}
-	parsedId, err := uuid.Parse(id)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "error while parsing ID"})
+	parsedId, ok := pathID(c, "id")
+	if !ok {
 		return
 	}
 	var body model.UpdateBudgetRequest

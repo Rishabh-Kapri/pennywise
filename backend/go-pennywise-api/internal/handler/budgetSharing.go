@@ -5,10 +5,8 @@ import (
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-	utils "github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
 // BudgetSharingHandler serves the budget's members and invites
@@ -22,26 +20,6 @@ func NewBudgetSharingHandler(service service.BudgetSharingService) *BudgetSharin
 	return &BudgetSharingHandler{service: service}
 }
 
-// uuidParam parses a UUID path parameter, answering 400 when it isn't one.
-func uuidParam(c *gin.Context, name string) (uuid.UUID, bool) {
-	id, err := uuid.Parse(c.Param(name))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid " + name})
-		return uuid.Nil, false
-	}
-	return id, true
-}
-
-// currentUser reads the authenticated user, answering 401 without one.
-func currentUser(c *gin.Context) (uuid.UUID, bool) {
-	userID, err := utils.UserIDFromContext(c.Request.Context())
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
-		return uuid.Nil, false
-	}
-	return userID, true
-}
-
 func (h *BudgetSharingHandler) ListMembers(c *gin.Context) {
 	members, err := h.service.Members(c.Request.Context())
 	if err != nil {
@@ -52,7 +30,7 @@ func (h *BudgetSharingHandler) ListMembers(c *gin.Context) {
 }
 
 func (h *BudgetSharingHandler) UpdateMember(c *gin.Context) {
-	userID, ok := uuidParam(c, "userId")
+	userID, ok := pathID(c, "userId")
 	if !ok {
 		return
 	}
@@ -69,7 +47,7 @@ func (h *BudgetSharingHandler) UpdateMember(c *gin.Context) {
 }
 
 func (h *BudgetSharingHandler) RemoveMember(c *gin.Context) {
-	userID, ok := uuidParam(c, "userId")
+	userID, ok := pathID(c, "userId")
 	if !ok {
 		return
 	}
@@ -104,7 +82,7 @@ func (h *BudgetSharingHandler) CreateInvite(c *gin.Context) {
 }
 
 func (h *BudgetSharingHandler) RevokeInvite(c *gin.Context) {
-	id, ok := uuidParam(c, "id")
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -133,7 +111,7 @@ func (h *BudgetSharingHandler) AcceptInvite(c *gin.Context) {
 	if !ok {
 		return
 	}
-	id, ok := uuidParam(c, "id")
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -150,7 +128,7 @@ func (h *BudgetSharingHandler) DeclineInvite(c *gin.Context) {
 	if !ok {
 		return
 	}
-	id, ok := uuidParam(c, "id")
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -166,7 +144,7 @@ func (h *BudgetSharingHandler) Leave(c *gin.Context) {
 	if !ok {
 		return
 	}
-	budgetID, ok := uuidParam(c, "id")
+	budgetID, ok := pathID(c, "id")
 	if !ok {
 		return
 	}

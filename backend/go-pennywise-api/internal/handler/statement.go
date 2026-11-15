@@ -93,7 +93,7 @@ func (h *StatementHandler) List(c *gin.Context) {
 }
 
 func (h *StatementHandler) Get(c *gin.Context) {
-	id, ok := statementID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -106,7 +106,7 @@ func (h *StatementHandler) Get(c *gin.Context) {
 }
 
 func (h *StatementHandler) SetSectionAccount(c *gin.Context) {
-	id, ok := statementID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -129,7 +129,7 @@ func (h *StatementHandler) SetSectionAccount(c *gin.Context) {
 }
 
 func (h *StatementHandler) LinkRow(c *gin.Context) {
-	id, ok := statementID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -148,7 +148,7 @@ func (h *StatementHandler) LinkRow(c *gin.Context) {
 
 // Link links several rows and transactions at once: {rowIds, transactionIds}.
 func (h *StatementHandler) Link(c *gin.Context) {
-	id, ok := statementID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -168,7 +168,7 @@ func (h *StatementHandler) Link(c *gin.Context) {
 // EditRow corrects a row read wrong: any of date, description, amount,
 // direction.
 func (h *StatementHandler) EditRow(c *gin.Context) {
-	id, ok := statementID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -187,7 +187,7 @@ func (h *StatementHandler) EditRow(c *gin.Context) {
 
 // RevertRow puts back what the statement was read as.
 func (h *StatementHandler) RevertRow(c *gin.Context) {
-	id, ok := statementID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -200,7 +200,7 @@ func (h *StatementHandler) RevertRow(c *gin.Context) {
 }
 
 func (h *StatementHandler) UnlinkRow(c *gin.Context) {
-	id, ok := statementID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -213,7 +213,7 @@ func (h *StatementHandler) UnlinkRow(c *gin.Context) {
 }
 
 func (h *StatementHandler) SetAside(c *gin.Context) {
-	id, ok := statementID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -222,9 +222,8 @@ func (h *StatementHandler) SetAside(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid section"})
 		return
 	}
-	txnID, err := uuid.Parse(c.Param("transactionId"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid transaction id"})
+	txnID, ok := pathID(c, "transactionId")
+	if !ok {
 		return
 	}
 	var req model.StatementSetAsideReq
@@ -241,7 +240,7 @@ func (h *StatementHandler) SetAside(c *gin.Context) {
 }
 
 func (h *StatementHandler) SetRowEMI(c *gin.Context) {
-	id, ok := statementID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -259,7 +258,7 @@ func (h *StatementHandler) SetRowEMI(c *gin.Context) {
 }
 
 func (h *StatementHandler) AddDifference(c *gin.Context) {
-	id, ok := statementID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -277,7 +276,7 @@ func (h *StatementHandler) AddDifference(c *gin.Context) {
 }
 
 func (h *StatementHandler) CreateMissing(c *gin.Context) {
-	id, ok := statementID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -295,7 +294,7 @@ func (h *StatementHandler) CreateMissing(c *gin.Context) {
 }
 
 func (h *StatementHandler) Retry(c *gin.Context) {
-	id, ok := statementID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -308,7 +307,7 @@ func (h *StatementHandler) Retry(c *gin.Context) {
 }
 
 func (h *StatementHandler) Delete(c *gin.Context) {
-	id, ok := statementID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -322,7 +321,7 @@ func (h *StatementHandler) Delete(c *gin.Context) {
 // File serves the uploaded PDF or CSV, inline unless ?download=true. A locked PDF
 // stays locked: the viewer asks for its password.
 func (h *StatementHandler) File(c *gin.Context) {
-	id, ok := statementID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -361,9 +360,8 @@ func (h *StatementHandler) ListPasswords(c *gin.Context) {
 // SetPassword saves the password that opens an account's statement PDFs, so
 // statements fetched from email can be read. An empty password removes it.
 func (h *StatementHandler) SetPassword(c *gin.Context) {
-	accountID, err := uuid.Parse(c.Param("accountId"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid account id"})
+	accountID, ok := pathID(c, "accountId")
+	if !ok {
 		return
 	}
 	var body struct {
@@ -378,15 +376,6 @@ func (h *StatementHandler) SetPassword(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
-}
-
-func statementID(c *gin.Context) (uuid.UUID, bool) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid statement id"})
-		return uuid.Nil, false
-	}
-	return id, true
 }
 
 func writeStatementError(c *gin.Context, err error) {

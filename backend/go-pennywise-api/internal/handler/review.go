@@ -7,12 +7,11 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
 // CreateFromReview is POST /api/messages/:id/create with a ReviewChoice.
 func (h *JobHandler) CreateFromReview(c *gin.Context) {
-	id, ok := parseMessageID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -30,7 +29,7 @@ func (h *JobHandler) CreateFromReview(c *gin.Context) {
 
 // ContinueMessage is POST /api/messages/:id/continue.
 func (h *JobHandler) ContinueMessage(c *gin.Context) {
-	id, ok := parseMessageID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -43,7 +42,7 @@ func (h *JobHandler) ContinueMessage(c *gin.Context) {
 
 // DismissMessage is POST /api/messages/:id/dismiss.
 func (h *JobHandler) DismissMessage(c *gin.Context) {
-	id, ok := parseMessageID(c)
+	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
@@ -67,15 +66,6 @@ func (h *JobHandler) Rerun(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, res)
-}
-
-func parseMessageID(c *gin.Context) (uuid.UUID, bool) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid message id"})
-		return uuid.Nil, false
-	}
-	return id, true
 }
 
 // writeReviewError gives the person the reason in words: these errors are
