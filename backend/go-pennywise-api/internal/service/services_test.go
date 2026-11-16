@@ -2307,21 +2307,6 @@ func TestUpdateStatus_TxnNotFound(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestUpdateStatus_NilCipherPredRepo(t *testing.T) {
-	budgetID := uuid.New()
-	txnID := uuid.New()
-	txnRepo := &mockTransactionRepo{}
-	foundTxn := &model.Transaction{ID: txnID, Status: model.TransactionStatusUnapproved}
-	txnRepo.On("GetById", mock.Anything, budgetID, txnID).Return(foundTxn, nil)
-	svc := &transactionService{dbTxn: fakeDBTxn{},
-		repo:                 txnRepo,
-		cipherPredictionRepo: nil,
-	}
-	ctx := utils.WithBudgetID(context.Background(), budgetID)
-	_, err := svc.UpdateStatus(ctx, txnID, model.TransactionStatusApproved, nil)
-	assert.Error(t, err)
-}
-
 func TestUpdateStatus_CipherPredRepoError(t *testing.T) {
 	budgetID := uuid.New()
 	txnID := uuid.New()

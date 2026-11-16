@@ -209,6 +209,7 @@ func newCreateFixture(account *model.Account, created bool) createFixture {
 		Payees:              f.payees,
 		Predictions:         f.predictions,
 		Websocket:           f.notifier,
+		Push:                noPush{},
 		DBTxn:               fakeDBTxn{},
 		Accounts:            createAccounts{account: account},
 		Categories:          createCategories{id: f.categoryID},
@@ -746,3 +747,8 @@ func TestCreateTransactionWithoutADateSkipsTheHandCheck(t *testing.T) {
 		t.Fatalf("result %+v", res)
 	}
 }
+
+// noPush is a PushNotificationService that sends nothing.
+type noPush struct{ PushNotificationService }
+
+func (noPush) NotifyTransactionsCreated(context.Context, uuid.UUID, []model.Transaction) {}
