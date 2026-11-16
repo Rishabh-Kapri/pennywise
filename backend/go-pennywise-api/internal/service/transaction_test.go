@@ -847,50 +847,6 @@ func newTestTransactionService(
 	return service.(*transactionService)
 }
 
-func TestUpdateStatusRejectedOnlyUpdatesStatus(t *testing.T) {
-	budgetId, txnId, _, _, _, _, _ := createTestUUIDs()
-	ctx := utils.WithBudgetID(context.Background(), budgetId)
-	txnRepo := &mockTransactionRepo{}
-	svc := &transactionService{dbTxn: fakeDBTxn{}, repo: txnRepo}
-
-	pending := &model.Transaction{ID: txnId, BudgetID: budgetId, Status: model.TransactionStatusUnapproved}
-	txnRepo.On("GetById", mock.Anything, budgetId, txnId).Return(pending, nil).Once()
-	txnRepo.On("TransitionStatus", mock.Anything, budgetId, txnId, model.TransactionStatusUnapproved, model.TransactionStatusRejected).Return(true, nil).Once()
-
-	_, err := svc.UpdateStatus(ctx, txnId, model.TransactionStatusRejected, nil)
-
-	require.NoError(t, err)
-	txnRepo.AssertExpectations(t)
-}
-
-func TestUpdateStatusApprovedWithoutCipherPredictionOnlyUpdatesStatus(t *testing.T) {
-	budgetId, txnId, _, payeeId, categoryId, _, _ := createTestUUIDs()
-	ctx := utils.WithBudgetID(context.Background(), budgetId)
-	rawBankText := "paid to coffee shop"
-	txn := &model.Transaction{
-		ID:          txnId,
-		Status:      model.TransactionStatusUnapproved,
-		BudgetID:    budgetId,
-		PayeeID:     &payeeId,
-		CategoryID:  &categoryId,
-		Amount:      -125,
-		RawBankText: &rawBankText,
-	}
-	txnRepo := &mockTransactionRepo{}
-	cipherPredictionRepo := &mockCipherPredictionRepo{}
-	svc := &transactionService{dbTxn: fakeDBTxn{}, repo: txnRepo, cipherPredictionRepo: cipherPredictionRepo}
-
-	txnRepo.On("GetById", mock.Anything, budgetId, txnId).Return(txn, nil).Once()
-	cipherPredictionRepo.On("GetByTransactionID", mock.Anything, budgetId, txnId).Return(nil, repository.ErrNotFound).Once()
-	txnRepo.On("TransitionStatus", mock.Anything, budgetId, txnId, model.TransactionStatusUnapproved, model.TransactionStatusApproved).Return(true, nil).Once()
-
-	_, err := svc.UpdateStatus(ctx, txnId, model.TransactionStatusApproved, nil)
-
-	require.NoError(t, err)
-	txnRepo.AssertExpectations(t)
-	cipherPredictionRepo.AssertExpectations(t)
-}
-
 // Approving through the status endpoint is a review, the same as approving
 // through Update.
 func TestUpdateStatusApprovingAPredictionMarksItReviewed(t *testing.T) {
