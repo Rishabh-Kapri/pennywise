@@ -132,6 +132,10 @@ func main() {
 		},
 		ExposeHeaders:    []string{"Content-Length", "ETag"},
 		AllowCredentials: true,
+		// Every call carries Authorization, so the browser asks permission first.
+		// Without this it remembers the answer for 5 seconds; browsers cap it
+		// lower than this (Chrome at 2 hours).
+		MaxAge: 12 * time.Hour,
 	}))
 
 	budgetService := service.NewBudgetService(

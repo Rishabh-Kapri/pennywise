@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowClockwise, CheckCircle, Warning, WarningCircle } from '@phosphor-icons/react';
 import { useHeader } from '@/components/layout/slots';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { takeStartedDashboard } from '@/app/startup';
 import { Skeleton } from '@/components/common/Skeleton/Skeleton';
 import DateSelector from '@/features/budget/components/DateSelector';
 import { fetchAllAccounts } from '@/features/accounts/store/accountSlice';
@@ -83,15 +84,33 @@ export default function Dashboard() {
 
   // Balance history walks back from the current balances through the
   // activity, so both reload together whenever a transaction changes.
+  const loadedRevision = useRef(revision);
+  const cashFlowStarted = useRef(false);
   useEffect(() => {
     if (!budgetId) return;
+    const changed = loadedRevision.current !== revision;
+    loadedRevision.current = revision;
+    // App start loaded all of this already, unless a transaction changed since.
+    if (takeStartedDashboard() && revision === 0) {
+      cashFlowStarted.current = true;
+      return;
+    }
     dispatch(fetchDashboardActivity());
-    dispatch(fetchAllAccounts());
-    dispatch(fetchInflowAmount());
+    // App start and a budget switch load these two themselves. A load that was
+    // already running when a transaction changed may have missed the change.
+    dispatch((_, getState) => {
+      const { accounts, categories } = getState();
+      if (changed || accounts.loading !== LoadingState.PENDING) void dispatch(fetchAllAccounts());
+      if (changed || categories.inflowLoading !== LoadingState.PENDING) void dispatch(fetchInflowAmount());
+    });
   }, [dispatch, budgetId, revision]);
 
   useEffect(() => {
     if (!budgetId || !selectedMonth) return;
+    if (cashFlowStarted.current) {
+      cashFlowStarted.current = false;
+      return;
+    }
     dispatch(fetchDashboardCashFlow(selectedMonth));
   }, [dispatch, budgetId, selectedMonth, revision]);
 

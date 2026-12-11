@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle, CircleNotch, Envelope, ShieldCheck, Warning } from '@phosphor-icons/react';
 import { BACKFILL_DAYS, EmailBackfill } from '@/features/mail/EmailBackfill';
+import { GoogleSignIn } from '@/features/auth/components/GoogleSignIn';
 import { useMailConnections } from '@/features/mail/useMailConnections';
 import { useOnboarding } from '../../hooks/useOnboarding';
 import { fetchHasChatModel } from '../../api';
@@ -8,7 +9,15 @@ import type { StepProps } from '../OnboardingWizard';
 import styles from './steps.module.css';
 
 /** Connects the Gmail account that receives the user's bank alerts. */
-export function EmailStep({ onNext, onBack, goTo, busy }: StepProps) {
+export function EmailStep(props: StepProps) {
+  return (
+    <GoogleSignIn>
+      <EmailStepContent {...props} />
+    </GoogleSignIn>
+  );
+}
+
+function EmailStepContent({ onNext, onBack, goTo, busy }: StepProps) {
   const { connections, loadError, connecting, connect } = useMailConnections();
   const { onboarding, update } = useOnboarding();
   const [hasProvider, setHasProvider] = useState<boolean | null>(null);

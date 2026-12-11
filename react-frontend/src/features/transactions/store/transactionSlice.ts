@@ -1,4 +1,4 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSlice, type ThunkDispatch, type UnknownAction } from '@reduxjs/toolkit';
 import type {
   Transaction,
   TransactionDTO,
@@ -7,6 +7,7 @@ import type {
   TransactionStatusDTO,
 } from '../types/transaction.types';
 import { TransactionStatus } from '../types/transaction.types';
+import { setSelectedBudget } from '@/features/budget/store/budgetSlice';
 import { apiClient, LoadingState } from '@/utils';
 import { type PaginationResponse } from '@/utils/common.constants';
 
@@ -19,6 +20,8 @@ const initialState: TransactionState = {
   total: 0,
   pendingApprovalCount: 0,
   error: null,
+  query: null,
+  requestId: null,
 };
 
 export type FetchTransactionArgs = {
@@ -127,6 +130,15 @@ export const fetchAllTransaction = createAsyncThunk<
   return await apiClient.get<PaginationResponse<Transaction[]>>(`transactions/normalized?${transactionListQuery(args)}`);
 });
 
+/** Loads a list for a page that just opened, unless app start is already loading the same one. */
+export const loadTransactionList =
+  (args: FetchTransactionArgs) =>
+  (dispatch: ThunkDispatch<TransactionsRoot, unknown, UnknownAction>, getState: () => TransactionsRoot) => {
+    const { query, loading, requestId } = getState().transactions;
+    if (requestId && loading === LoadingState.PENDING && query === transactionListQuery(args)) return;
+    void dispatch(fetchAllTransaction(args));
+  };
+
 /** The server's count: the list is paginated, so the loaded rows can't give it. */
 export const fetchPendingApprovalCount = createAsyncThunk<number, string | undefined>(
   'transactions/fetchPendingApprovalCount',
@@ -210,19 +222,31 @@ const transactionSlice = createSlice({
     builder
       .addCase(fetchAllTransaction.pending, (state, action) => {
         const isLoadingMore = Boolean(action.meta.arg?.cursor);
+        state.requestId = action.meta.requestId;
 
         if (isLoadingMore) {
           state.loadingMore = LoadingState.PENDING;
         } else {
+          const query = transactionListQuery(action.meta.arg);
           state.loading = LoadingState.PENDING;
           state.loadingMore = LoadingState.IDLE;
-          state.transactions = [];
+          // Reloading the same list keeps its rows up until the new ones land.
+          if (state.query !== query) state.transactions = [];
+          state.query = query;
           state.nextCursor = null;
         }
 
         state.error = null;
       })
+      // Another budget's rows must not linger while the new ones load.
+      .addCase(setSelectedBudget, (state) => {
+        state.transactions = [];
+        state.nextCursor = null;
+        state.query = null;
+      })
       .addCase(fetchAllTransaction.fulfilled, (state, action) => {
+        // A slower answer to a list that has been replaced since.
+        if (state.requestId !== action.meta.requestId) return;
         const isLoadingMore = Boolean(action.meta.arg?.cursor);
         const data = action.payload.data ?? [];
 
@@ -240,6 +264,7 @@ const transactionSlice = createSlice({
         state.error = null;
       })
       .addCase(fetchAllTransaction.rejected, (state, action) => {
+        if (state.requestId !== action.meta.requestId) return;
         const isLoadingMore = Boolean(action.meta.arg?.cursor);
         if (isLoadingMore) {
           state.loadingMore = LoadingState.ERROR;

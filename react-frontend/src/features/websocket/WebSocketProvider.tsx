@@ -4,6 +4,7 @@ import { config } from '@/config/env';
 import { selectCurrentAgentStreamId } from '@/features/agent/store/agentSlice';
 import { selectAccessToken, selectUser } from '@/features/auth/store/authSlice';
 import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
+import { dashboardOutdated } from '@/features/dashboard/store/dashboardSlice';
 import { jobsMayHaveChanged, jobUpdated } from '@/features/jobs/store/jobSlice';
 import type { JobUpdate } from '@/features/jobs/types/job.types';
 import { fetchAllTransaction } from '@/features/transactions/store/transactionSlice';
@@ -137,6 +138,7 @@ export function WebSocketProvider() {
 
           if (message.eventName === TRANSACTION_CREATED_EVENT) {
             dispatch(fetchAllTransaction());
+            dispatch(dashboardOutdated());
           }
 
           if (message.eventName === JOB_UPDATE_EVENT && message.data) {

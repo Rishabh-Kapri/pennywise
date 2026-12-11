@@ -24,6 +24,8 @@ export interface BudgetState {
   allBudgets: Budget[];
   selectedBudget: Budget | null;
   selectedMonth: string;
+  /** The budgets came from the last visit and the server hasn't confirmed them yet. */
+  isRestored: boolean;
   loading: LoadingState;
   error: string | null;
 }

@@ -1,18 +1,25 @@
 import { Outlet, useLocation } from 'react-router-dom';
-import { lazy, Suspense, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import { Navbar } from '../Navbar/Navbar';
 import { LayoutSlotContentContext, LayoutSlotSettersContext } from '../slots';
 import styles from './Layout.module.css';
-import { fetchAllBudgets, selectAllBudgets, selectSelectedBudget } from '@/features/budget/store/budgetSlice';
+import { selectAllBudgets, selectSelectedBudget } from '@/features/budget/store/budgetSlice';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import BudgetOnboarding from '@/features/budget/components/BudgetOnboarding';
+import { preloadDailyPages } from '@/app/pages';
+import { loadBudgets } from '@/app/startup';
 import { WebSocketProvider } from '@/features/websocket/WebSocketProvider';
-import { AgentChat } from '@/features/agent/components/AgentChat';
 import { selectIsDemoUser } from '@/features/auth/store/authSlice';
 import { selectOnboarding } from '@/features/onboarding/hooks/useOnboarding';
 import { isOwner } from '@/features/sharing/types';
 import { AppLoader } from '@/components/common/AppLoader/AppLoader';
 
+// The chat is an extra: if its chunk can't be fetched the rest of the app still works.
+const AgentChat = lazy<ComponentType>(() =>
+  import('@/features/agent/components/AgentChat')
+    .then((module) => ({ default: module.AgentChat }))
+    .catch(() => ({ default: () => null })),
+);
+const BudgetOnboarding = lazy(() => import('@/features/budget/components/BudgetOnboarding'));
 const OnboardingWizard = lazy(() => import('@/features/onboarding/components/OnboardingWizard'));
 
 function LayoutSlotsProvider({ children }: { children: ReactNode }) {
@@ -44,7 +51,9 @@ function MainWithSidePanel() {
         </Suspense>
       </main>
       {sidePanelContent && <aside className={styles.sidePanel}>{sidePanelContent}</aside>}
-      <AgentChat />
+      <Suspense fallback={null}>
+        <AgentChat />
+      </Suspense>
     </div>
   );
 }
@@ -58,7 +67,8 @@ export default function Layout() {
   const [hasLoadedBudgets, setHasLoadedBudgets] = useState(false);
 
   useEffect(() => {
-    dispatch(fetchAllBudgets()).finally(() => setHasLoadedBudgets(true));
+    loadBudgets(dispatch).finally(() => setHasLoadedBudgets(true));
+    preloadDailyPages();
   }, [dispatch]);
 
   // The first load decides what to show (the app, setup or a new budget), so
@@ -68,7 +78,11 @@ export default function Layout() {
   }
 
   if (hasLoadedBudgets && budgets.length === 0) {
-    return <BudgetOnboarding />;
+    return (
+      <Suspense fallback={<AppLoader fullScreen />}>
+        <BudgetOnboarding />
+      </Suspense>
+    );
   }
 
   // A budget that hasn't finished setup opens the wizard instead of the app.

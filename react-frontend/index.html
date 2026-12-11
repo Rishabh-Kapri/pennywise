@@ -3,7 +3,33 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="stylesheet" href="https://gistcdn.githack.com/mfd/7c7a915eb31474cc8c6a65066a4c4dc3/raw/f0f2fb94c21dea904812a53e0eb6cf0bc87f3754/GTWalsheimPro.css">
+    <!-- The faces are declared here instead of through the host's stylesheet, which
+         held back the first paint. Text shows in the fallback until they arrive. -->
+    <link rel="preconnect" href="https://gistcdn.githack.com" crossorigin />
+    <style>
+      @font-face {
+        font-family: 'GT Walsheim Pro';
+        src:
+          local('GT Walsheim Pro Regular'),
+          local('GTWalsheimProRegular'),
+          url('https://gistcdn.githack.com/mfd/7c7a915eb31474cc8c6a65066a4c4dc3/raw/f0f2fb94c21dea904812a53e0eb6cf0bc87f3754/GTWalsheimProRegular.woff2') format('woff2'),
+          url('https://gistcdn.githack.com/mfd/7c7a915eb31474cc8c6a65066a4c4dc3/raw/f0f2fb94c21dea904812a53e0eb6cf0bc87f3754/GTWalsheimProRegular.woff') format('woff');
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'GT Walsheim Pro';
+        src:
+          local('GT Walsheim Pro Bold'),
+          local('GTWalsheimProBold'),
+          url('https://gistcdn.githack.com/mfd/7c7a915eb31474cc8c6a65066a4c4dc3/raw/f0f2fb94c21dea904812a53e0eb6cf0bc87f3754/GTWalsheimProBold.woff2') format('woff2'),
+          url('https://gistcdn.githack.com/mfd/7c7a915eb31474cc8c6a65066a4c4dc3/raw/f0f2fb94c21dea904812a53e0eb6cf0bc87f3754/GTWalsheimProBold.woff') format('woff');
+        font-weight: 700;
+        font-style: normal;
+        font-display: swap;
+      }
+    </style>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pennywise</title>
   </head>

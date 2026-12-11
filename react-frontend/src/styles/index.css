@@ -1,6 +1,6 @@
-/* Tailwind v4 plus HeroUI v3's components and theme; theme.css points the
-   theme at the app's palette. */
-@import '@heroui/styles';
+/* Tailwind v4 plus the parts of HeroUI v3 in use; theme.css points the theme
+   at the app's palette. */
+@import './heroui.css';
 /* @custom-variant dark (&:is(.dark *)); */
 
 *:not([data-slot='toast-region'], [data-slot='toast-region'] *) {

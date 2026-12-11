@@ -9,6 +9,10 @@ const rupees = (options: Intl.NumberFormatOptions = {}) =>
   new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'INR', ...options });
 
 const wholeRupees = rupees({ minimumFractionDigits: 0, maximumFractionDigits: 0 });
+// Building a formatter costs far more than using one, so each is made once.
+const wholeNumber = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
+const twoDecimals = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const plainNumber = new Intl.NumberFormat(LOCALE);
 
 /** ₹1,23,456 in whole rupees. The sign is dropped so callers control +/− display. */
 export function formatCurrency(amount: number): string {
@@ -64,17 +68,17 @@ function trimZero(value: number): string {
 
 /** Whole rupees without the symbol, e.g. 1,59,006. */
 export function formatDigits(amount: number): string {
-  return new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 }).format(Math.abs(Math.round(amount)));
+  return wholeNumber.format(Math.abs(Math.round(amount)));
 }
 
 /** Two decimals without the symbol, as statements print them: 1,59,006.50. */
 export function formatDecimal(amount: number): string {
-  return new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
+  return twoDecimals.format(amount);
 }
 
 /** A count in the en-IN grouping: 1,00,000. */
 export function formatCount(n: number): string {
-  return new Intl.NumberFormat(LOCALE).format(n);
+  return plainNumber.format(n);
 }
 
 /** Card reward points with their sign: +1,250 pts / −40 pts. */

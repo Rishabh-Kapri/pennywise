@@ -67,7 +67,7 @@ const navigationTheme = {
 function AuthNavigator() {
   return (
     <AuthStack.Navigator screenOptions={{ headerShown: false }}>
-      <AuthStack.Screen name="Login" component={LoginScreen} />
+      <AuthStack.Screen name="Login" getComponent={() => LoginScreen} />
     </AuthStack.Navigator>
   );
 }
@@ -81,17 +81,20 @@ const TABS = {
   Reports: { label: 'Reports', icon: (color: string) => <ChartPie color={color} size={TAB_ICON_SIZE} /> }
 } satisfies Record<keyof AppTabParamList, unknown>;
 
+// Screens are given through getComponent: with inline requires (metro.config.js)
+// that leaves a screen's module unloaded until it is opened.
 function AppTabs() {
   return (
     <Tab.Navigator
       initialRouteName="Dashboard"
       tabBar={(props) => <FloatingTabBar {...props} tabs={TABS} />}
-      screenOptions={{ headerShown: false, animation: 'fade' }}
+      // a tab that isn't showing doesn't re-render on store changes; it catches up when opened
+      screenOptions={{ headerShown: false, animation: 'fade', freezeOnBlur: true }}
     >
-      <Tab.Screen name="Dashboard" component={DashboardScreen} />
-      <Tab.Screen name="Budget" component={BudgetScreen} />
-      <Tab.Screen name="Transactions" component={TransactionsScreen} />
-      <Tab.Screen name="Reports" component={ReportsScreen} />
+      <Tab.Screen name="Dashboard" getComponent={() => DashboardScreen} />
+      <Tab.Screen name="Budget" getComponent={() => BudgetScreen} />
+      <Tab.Screen name="Transactions" getComponent={() => TransactionsScreen} />
+      <Tab.Screen name="Reports" getComponent={() => ReportsScreen} />
     </Tab.Navigator>
   );
 }
@@ -102,18 +105,18 @@ function AppNavigator() {
       <WebSocketProvider />
       <RootStack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
         <RootStack.Screen name="Main" component={AppTabs} />
-        <RootStack.Screen name="Settings" component={SettingsScreen} />
-        <RootStack.Screen name="Documents" component={DocumentsScreen} />
-        <RootStack.Screen name="Reconcile" component={ReconcileScreen} />
-        <RootStack.Screen name="Statement" component={StatementScreen} />
-        <RootStack.Screen name="Tags" component={TagsScreen} />
-        <RootStack.Screen name="Jobs" component={JobsScreen} />
-        <RootStack.Screen name="Pipelines" component={PipelinesScreen} />
-        <RootStack.Screen name="AI" component={AIScreen} />
-        <RootStack.Screen name="Loans" component={LoansScreen} />
-        <RootStack.Screen name="Payees" component={PayeesScreen} />
-        <RootStack.Screen name="Penny" component={AgentChat} />
-        <RootStack.Screen name="Category" component={CategoryScreen} />
+        <RootStack.Screen name="Settings" getComponent={() => SettingsScreen} />
+        <RootStack.Screen name="Documents" getComponent={() => DocumentsScreen} />
+        <RootStack.Screen name="Reconcile" getComponent={() => ReconcileScreen} />
+        <RootStack.Screen name="Statement" getComponent={() => StatementScreen} />
+        <RootStack.Screen name="Tags" getComponent={() => TagsScreen} />
+        <RootStack.Screen name="Jobs" getComponent={() => JobsScreen} />
+        <RootStack.Screen name="Pipelines" getComponent={() => PipelinesScreen} />
+        <RootStack.Screen name="AI" getComponent={() => AIScreen} />
+        <RootStack.Screen name="Loans" getComponent={() => LoansScreen} />
+        <RootStack.Screen name="Payees" getComponent={() => PayeesScreen} />
+        <RootStack.Screen name="Penny" getComponent={() => AgentChat} />
+        <RootStack.Screen name="Category" getComponent={() => CategoryScreen} />
       </RootStack.Navigator>
     </>
   );
@@ -177,6 +180,7 @@ function AppShell() {
   useReloadOnSchemeChange();
 
   useEffect(() => {
+    if (!__DEV__) return;
     apiClient
       .probeRoot()
       .then(({ status, body, url }) => {

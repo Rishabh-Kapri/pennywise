@@ -7,6 +7,7 @@ import { LoadingState, errorText, toast } from '@/utils';
 import { config } from '@/config/env';
 import { Check } from '@phosphor-icons/react';
 import styles from './Login.module.css';
+import { GoogleSignIn } from './GoogleSignIn';
 import { useGoogleLogin } from '@react-oauth/google';
 
 // Logo SVG component matching the design
@@ -89,7 +90,7 @@ export function Login() {
           <div className={styles.googleButtonContainer}>
             {!config.googleClientId && !config.demoMode && <div className={styles.error}>Google Login Not Enabled</div>}
             {config.googleClientId && (
-              <GoogleSignInButton />
+              <GoogleSignIn><GoogleSignInButton /></GoogleSignIn>
             )}
             {config.demoMode && (
               <button className={styles.demoButton} onClick={onDemoLogin}>

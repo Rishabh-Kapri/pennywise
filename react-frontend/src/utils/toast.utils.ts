@@ -1,6 +1,5 @@
 import { createElement } from 'react';
 import { errorText } from './errorText';
-import { toast as heroToast } from '@heroui/react';
 import {
   CheckCircleIcon,
   InfoIcon,
@@ -34,8 +33,11 @@ const timeouts: Record<ToastVariant, number> = {
   danger: 6000,
 };
 
-function showToast(title: string, variant: ToastVariant, options?: ToastOptions) {
-  heroToast(title, {
+/** HeroUI is loaded apart from the entry bundle, with ToastHost, right after the first render. */
+async function showToast(title: string, variant: ToastVariant, options?: ToastOptions) {
+  const loaded = await import('./heroToast').catch(() => null);
+  if (!loaded) return;
+  loaded.heroToast(title, {
     variant,
     description: options?.description,
     timeout: options?.timeout ?? timeouts[variant],
@@ -57,13 +59,13 @@ export function errorMessage(error: unknown, fallback: string): string {
 }
 
 export const toast = {
-  success: (title: string, options?: ToastOptions) => showToast(title, 'success', options),
+  success: (title: string, options?: ToastOptions) => void showToast(title, 'success', options),
 
-  error: (title: string, options?: ToastOptions) => showToast(title, 'danger', options),
+  error: (title: string, options?: ToastOptions) => void showToast(title, 'danger', options),
 
-  warning: (title: string, options?: ToastOptions) => showToast(title, 'warning', options),
+  warning: (title: string, options?: ToastOptions) => void showToast(title, 'warning', options),
 
-  info: (title: string, options?: ToastOptions) => showToast(title, 'accent', options),
+  info: (title: string, options?: ToastOptions) => void showToast(title, 'accent', options),
 
-  show: (title: string, options?: ToastOptions) => showToast(title, 'default', options),
+  show: (title: string, options?: ToastOptions) => void showToast(title, 'default', options),
 };

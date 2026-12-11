@@ -1,8 +1,9 @@
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { shallowEqual } from 'react-redux';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react';
-import { createTransaction, deleteTransactionById, fetchAllTransaction, updateTransaction, updateTransactionStatus, bulkDeleteTransactions, fetchPendingApprovalCount, isVersionConflict } from '@/features/transactions/store/transactionSlice';
+import { createTransaction, deleteTransactionById, fetchAllTransaction, loadTransactionList, updateTransaction, updateTransactionStatus, bulkDeleteTransactions, fetchPendingApprovalCount, isVersionConflict } from '@/features/transactions/store/transactionSlice';
 import { LoadingState } from '@/utils';
 import { apiClient, errorMessage, toast } from '@/utils';
 import type { PaginationResponse } from '@/utils/common.constants';
@@ -119,8 +120,9 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
   const { loading, transactions, loadingMore, nextCursor, error, pendingApprovalCount } = useAppSelector(
     (state) => state.transactions,
   );
-  const { name: accountName, balance: accountBal, type: accountType, bank: accountBank } = useAppSelector((state) =>
-    selectAccountInfoFromId(state, paramId ?? ''),
+  const { name: accountName, balance: accountBal, type: accountType, bank: accountBank } = useAppSelector(
+    (state) => selectAccountInfoFromId(state, paramId ?? ''),
+    shallowEqual, // it builds a new object each time
   );
   const selectedBudget = useAppSelector(selectSelectedBudget);
   const selectedBudgetId = selectedBudget?.id ?? '';
@@ -160,6 +162,8 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
   }, [filters, paramId]);
   const listArgsRef = useRef(listArgs);
   listArgsRef.current = listArgs;
+  // The query the page opened with, so the filter effect below doesn't load it again.
+  const openedWithRef = useRef<typeof listArgs | null>(null);
   // The filter fields stay folded behind the toolbar's Filters button until asked for.
   const [filtersOpen, setFiltersOpen] = useState(() => hasActiveFilters(initialFilters));
   const [stickyHeader, setStickyHeader] = useState<StickyHeaderState>(null);
@@ -180,7 +184,8 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
       if (e.key === 'Escape') resetSelectedTxn();
     };
     resetSelectedTxn();
-    dispatch(fetchAllTransaction(listArgsRef.current));
+    openedWithRef.current = listArgsRef.current;
+    dispatch(loadTransactionList(listArgsRef.current));
     document.addEventListener('keydown', handleEscape);
     return () => {
       document.removeEventListener('keydown', handleEscape);
@@ -611,6 +616,7 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
   );
 
   useEffect(() => {
+    if (openedWithRef.current === listArgs) return;
     const timer = setTimeout(() => dispatch(fetchAllTransaction(listArgs)), 500);
 
     return () => {

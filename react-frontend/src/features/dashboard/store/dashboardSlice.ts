@@ -7,7 +7,6 @@ import type { IncomeExpenseReport } from '@/features/reports/types/report.types'
 import {
   createTransaction,
   deleteTransactionById,
-  fetchAllTransaction,
   updateTransaction,
   updateTransactionStatus,
 } from '@/features/transactions/store/transactionSlice';
@@ -63,7 +62,12 @@ const transactionsChanged = isAnyOf(
 const dashboardSlice = createSlice({
   name: 'dashboard',
   initialState,
-  reducers: {},
+  reducers: {
+    /** Transactions changed on the server (a websocket push): load the figures again. */
+    dashboardOutdated: (state) => {
+      state.revision += 1;
+    },
+  },
   extraReducers: (builder) => {
     builder
       .addCase(fetchDashboardActivity.pending, (state, action) => {
@@ -100,17 +104,13 @@ const dashboardSlice = createSlice({
       })
       // another budget's numbers must not linger while the new ones load
       .addCase(setSelectedBudget, () => initialState)
-      // Websocket pushes and the app-start load refetch the shared list
-      // (first page only); edits anywhere change it. Either way, refresh.
-      .addCase(fetchAllTransaction.fulfilled, (state, action) => {
-        if (!action.meta.arg?.cursor) state.revision += 1;
-      })
       .addMatcher(transactionsChanged, (state) => {
         state.revision += 1;
       });
   },
 });
 
+export const { dashboardOutdated } = dashboardSlice.actions;
 export default dashboardSlice.reducer;
 
 // ── Base selectors ──

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -75,8 +75,12 @@ function statusText(status?: TransactionStatus): { label: string; tone: 'success
   }
 }
 
-/** One transaction as a card: payee and amount on top, category and status in a footer strip. */
-function TransactionRow({
+/**
+ * One transaction as a card: payee and amount on top, category and status in a
+ * footer strip. Memoized, with callbacks that take the row, so typing in the
+ * search box or loading a page only draws the rows that changed.
+ */
+const TransactionRow = memo(function TransactionRow({
   txn,
   tags,
   onPress,
@@ -84,8 +88,8 @@ function TransactionRow({
 }: {
   txn: Transaction;
   tags: Tag[];
-  onPress: () => void;
-  onApprove: () => void;
+  onPress: (txn: Transaction) => void;
+  onApprove: (txn: Transaction) => void;
 }) {
   const amount = (txn.inflow ?? 0) - (txn.outflow ?? 0);
   const transfer = Boolean(txn.transferAccountId);
@@ -95,7 +99,7 @@ function TransactionRow({
   const status = statusText(txn.status);
 
   return (
-    <Pressable style={({ pressed }) => [styles.txnCard, pressed && styles.rowPressed]} onPress={onPress}>
+    <Pressable style={({ pressed }) => [styles.txnCard, pressed && styles.rowPressed]} onPress={() => onPress(txn)}>
       <View style={styles.txnTop}>
         <View style={styles.txnTile}>
           {transfer ? <ArrowLeftRight size={18} color={colors.muted} /> : <InitialAvatar name={name} size={32} />}
@@ -123,7 +127,7 @@ function TransactionRow({
             accessibilityLabel="Approve"
             hitSlop={8}
             style={({ pressed }) => [styles.approveButton, pressed && styles.pressed]}
-            onPress={onApprove}
+            onPress={() => onApprove(txn)}
           >
             <Check size={12} color={colors.success} />
             <AppText variant="caption" weight="semibold" tone="success">
@@ -138,7 +142,7 @@ function TransactionRow({
       </View>
     </Pressable>
   );
-}
+});
 
 export function TransactionsScreen() {
   const dispatch = useAppDispatch();
@@ -240,10 +244,18 @@ export function TransactionsScreen() {
     if (scopeKey) loadScoped();
   };
 
-  const openDraft = (next: TxnDraft) => {
+  const openDraft = useCallback((next: TxnDraft) => {
     setEditorKey((key) => key + 1);
     setDraft(next);
-  };
+  }, []);
+  const openTxn = useCallback((txn: Transaction) => openDraft(createDraft(txn)), [openDraft]);
+  const approveTxn = useCallback(
+    (txn: Transaction) => {
+      if (!txn.id) return;
+      dispatch(updateTransactionStatus({ id: txn.id, status: TransactionStatus.APPROVED, version: txn.version }));
+    },
+    [dispatch]
+  );
 
   return (
     <Screen scroll={false} style={styles.screen}>
@@ -334,6 +346,9 @@ export function TransactionsScreen() {
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         stickySectionHeadersEnabled={false}
+        // a screen and a bit first, and fewer rows kept mounted off screen than the default 21 screens
+        initialNumToRender={10}
+        windowSize={9}
         refreshControl={
           <RefreshControl
             // The list is served either from the store or from the scoped
@@ -384,14 +399,7 @@ export function TransactionsScreen() {
           if (!scopeKey && nextCursor && loadingMore !== 'pending') dispatch(fetchAllTransactions({ cursor: nextCursor }));
         }}
         renderItem={({ item }) => (
-          <TransactionRow
-            txn={item}
-            tags={tags}
-            onPress={() => openDraft(createDraft(item))}
-            onApprove={() =>
-              item.id && dispatch(updateTransactionStatus({ id: item.id, status: TransactionStatus.APPROVED, version: item.version }))
-            }
-          />
+          <TransactionRow txn={item} tags={tags} onPress={openTxn} onApprove={approveTxn} />
         )}
       />
 

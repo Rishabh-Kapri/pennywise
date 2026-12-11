@@ -1,6 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { apiClient } from '../../../utils/api';
 import { LoadingState, type PaginationResponse } from '../../../utils/constants';
+import { setSelectedBudget } from '../../budget/store/budgetSlice';
 import type { Transaction, TransactionDTO, TransactionLocationDTO, TransactionState, TransactionStatus } from '../types';
 
 type FetchTransactionArgs = {
@@ -133,11 +134,16 @@ const transactionSlice = createSlice({
         const loadingMore = Boolean(action.meta.arg?.cursor);
         if (loadingMore) state.loadingMore = LoadingState.PENDING;
         else {
+          // the rows stay up until the new ones land
           state.loading = LoadingState.PENDING;
-          state.transactions = [];
           state.nextCursor = null;
         }
         state.error = null;
+      })
+      // another budget's rows must not linger while the new ones load
+      .addCase(setSelectedBudget, (state) => {
+        state.transactions = [];
+        state.nextCursor = null;
       })
       .addCase(fetchAllTransactions.fulfilled, (state, action) => {
         const loadingMore = Boolean(action.meta.arg?.cursor);

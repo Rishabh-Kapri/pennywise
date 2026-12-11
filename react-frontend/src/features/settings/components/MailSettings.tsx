@@ -1,6 +1,7 @@
 import { useAppSelector } from '@/app/hooks';
 import { selectIsDemoUser } from '@/features/auth/store/authSlice';
 import { EmailBackfill } from '@/features/mail/EmailBackfill';
+import { GoogleSignIn } from '@/features/auth/components/GoogleSignIn';
 import { useMailConnections, type MailConnection } from '@/features/mail/useMailConnections';
 import { CheckCircle, CircleNotch, EnvelopeSimple, PauseCircle, Warning } from '@phosphor-icons/react';
 import { useState } from 'react';
@@ -124,6 +125,14 @@ function MailRow({ connection, connecting, readOnly, onReconnect, onSetPaused, o
 }
 
 export function MailSettings() {
+  return (
+    <GoogleSignIn>
+      <MailSettingsContent />
+    </GoogleSignIn>
+  );
+}
+
+function MailSettingsContent() {
   const isDemoUser = useAppSelector(selectIsDemoUser);
   const { connections, loadError, connecting, connect, setPaused, disconnect } = useMailConnections();
 

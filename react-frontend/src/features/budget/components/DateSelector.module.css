@@ -78,14 +78,6 @@
   }
 }
 
-/* Popover styles */
-.popoverContent {
-  background: var(--color-surface);
-  border-radius: 12px;
-  padding: 0.5rem;
-  box-shadow: var(--shadow-lg);
-}
-
 /* Month/Year Picker Styles */
 .monthYearPicker {
   display: flex;

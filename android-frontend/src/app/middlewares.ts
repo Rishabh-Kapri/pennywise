@@ -1,5 +1,6 @@
 import type { Middleware } from '@reduxjs/toolkit';
 import { fetchAllAccounts } from '../features/accounts/store/accountSlice';
+import { hydrateAuth } from '../features/auth/store/authSlice';
 import { fetchAllBudgets, setSelectedBudget, setSelectedMonth } from '../features/budget/store/budgetSlice';
 import { fetchAllCategoryGroups, fetchCategoryById, fetchInflowAmount, updateCategoryBudget } from '../features/category/store/categorySlice';
 import { fetchAllLoanMetadata } from '../features/loans/store/loanSlice';
@@ -12,28 +13,43 @@ import {
   updateTransaction
 } from '../features/transactions/store/transactionSlice';
 import { refreshWidgets, SPEND_SENSITIVE_WIDGETS } from '../features/widgets/refresh';
-import { saveSelectedBudgetId } from '../utils/storage';
+import { reloadApp } from '../utils/reloadApp';
+import { saveBudgets, saveSelectedBudgetId } from '../utils/storage';
 import type { AppDispatch, RootState } from './store';
 
+function loadBudgetData(dispatch: AppDispatch, { selectedBudget, selectedMonth }: RootState['budgets']) {
+  dispatch(fetchAllAccounts());
+  dispatch(fetchAllTransactions());
+  if (selectedMonth) dispatch(fetchAllCategoryGroups(selectedMonth));
+  dispatch(fetchInflowAmount());
+  dispatch(fetchAllPayees());
+  dispatch(fetchAllLoanMetadata());
+  dispatch(fetchAllTags());
+  if (selectedBudget?.metadata?.inflowCategoryId) {
+    dispatch(fetchCategoryById(selectedBudget.metadata.inflowCategoryId));
+  }
+}
+
 export const dataFetchMiddleware: Middleware = (store) => (next) => (action) => {
+  const before = (store.getState() as RootState).budgets;
   const result = next(action);
   const dispatch = store.dispatch as AppDispatch;
-  const state = store.getState() as RootState;
-  const month = state.budgets.selectedMonth;
+  const budgets = (store.getState() as RootState).budgets;
 
-  if (fetchAllBudgets.fulfilled.match(action) || setSelectedBudget.match(action)) {
-    dispatch(fetchAllAccounts());
-    dispatch(fetchAllTransactions());
-    if (month) dispatch(fetchAllCategoryGroups(month));
-    dispatch(fetchInflowAmount());
-    dispatch(fetchAllPayees());
-    dispatch(fetchAllLoanMetadata());
-    dispatch(fetchAllTags());
-
-    const selectedBudget = (store.getState() as RootState).budgets.selectedBudget;
-    if (selectedBudget?.metadata?.inflowCategoryId) {
-      dispatch(fetchCategoryById(selectedBudget.metadata.inflowCategoryId));
+  if (hydrateAuth.fulfilled.match(action)) {
+    // The last launch's budget is known, so its data needn't wait for the budget list.
+    if (budgets.isRestored) loadBudgetData(dispatch, budgets);
+  } else if (fetchAllBudgets.fulfilled.match(action) && before.isRestored) {
+    const selectedId = budgets.selectedBudget?.id;
+    if (selectedId && selectedId !== before.selectedBudget?.id) {
+      // Another device switched budgets since. Start over rather than let the
+      // old budget's answers, still on their way, mix with the new one's.
+      void saveBudgets(budgets.allBudgets, selectedId)
+        .then(reloadApp)
+        .catch(() => loadBudgetData(dispatch, budgets));
     }
+  } else if (fetchAllBudgets.fulfilled.match(action) || setSelectedBudget.match(action)) {
+    loadBudgetData(dispatch, budgets);
   }
 
   return result;
@@ -49,10 +65,20 @@ export const budgetPersistenceMiddleware: Middleware = (store) => {
   // Every dispatched action passes through here, so only touch storage when the
   // id actually changes rather than writing on each one.
   let lastWritten: string | null = null;
+  let lastBudgets: RootState['budgets'] | null = null;
 
   return (next) => (action) => {
     const result = next(action);
-    const budgetId = (store.getState() as RootState).budgets.selectedBudget?.id ?? null;
+    const { auth, budgets } = store.getState() as RootState;
+    const budgetId = budgets.selectedBudget?.id ?? null;
+    if (
+      budgetId &&
+      auth.isAuthenticated &&
+      (budgets.allBudgets !== lastBudgets?.allBudgets || budgets.selectedBudget !== lastBudgets?.selectedBudget)
+    ) {
+      lastBudgets = budgets;
+      void saveBudgets(budgets.allBudgets, budgetId).catch(() => undefined);
+    }
     if (budgetId && budgetId !== lastWritten) {
       lastWritten = budgetId;
       void saveSelectedBudgetId(budgetId).catch(() => undefined);

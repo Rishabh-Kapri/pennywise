@@ -1,30 +1,27 @@
 import { Provider } from 'react-redux';
 import { store } from './store';
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
-import Layout from '@/components/layout/Layout/Layout';
 import { lazy, Suspense } from 'react';
-import { Login } from '@/features/auth/components/Login';
 import { ProtectedRoute } from '@/features/auth/components/ProtectedRoute';
-import Homepage from '@/features/home/components/Homepage';
-import LegalPage from '@/features/home/components/LegalPage';
 import { AppLoader } from '@/components/common/AppLoader/AppLoader';
 import { useAppSelector } from './hooks';
 import { selectIsAuthenticated } from '@/features/auth/store/authSlice';
+import { pages } from './pages';
 
-const Dashboard = lazy(() => import('@/features/dashboard/components/Dashboard/Dashboard'));
-const Budget = lazy(() => import('@/features/budget/components/Budget'));
+const Layout = lazy(pages.layout);
+const Login = lazy(() => pages.login().then((module) => ({ default: module.Login })));
+const Homepage = lazy(pages.home);
+const LegalPage = lazy(() => import('@/features/home/components/LegalPage'));
+const Dashboard = lazy(pages.dashboard);
+const Budget = lazy(pages.budget);
 const BudgetOnboarding = lazy(
   () => import('@/features/budget/components/BudgetOnboarding'),
 );
-const Settings = lazy(() => import('@/features/settings/components/Settings'));
-const Accounts = lazy(() => import('@/features/accounts/components/Accounts'));
-const Transaction = lazy(() =>
-  import('@/features/transactions/components/Transaction/Transaction').then((module) => ({
-    default: module.Transaction,
-  })),
-);
-const Payees = lazy(() => import('@/features/payees/components/Payees'));
-const Reports = lazy(() => import('@/features/reports/components/Reports'));
+const Settings = lazy(pages.settings);
+const Accounts = lazy(pages.accounts);
+const Transaction = lazy(() => pages.transactions().then((module) => ({ default: module.Transaction })));
+const Payees = lazy(pages.payees);
+const Reports = lazy(pages.reports);
 
 /** /loans/:id kept working after loans moved into Settings. */
 function LoansRedirect() {

@@ -11,18 +11,23 @@ export function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+// Made once: the balance chart formats every day it plots. Both sides are in
+// UTC, so a device that changes time zone can't shift a date.
+const dayMonth = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const weekdayDate = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
 function parseDay(date: string): Date {
-  return new Date(`${date}T00:00:00`);
+  return new Date(`${date}T00:00:00Z`);
 }
 
 /** "14 Oct" */
 export function formatDayMonth(date: string): string {
-  return parseDay(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  return dayMonth.format(parseDay(date));
 }
 
 /** "Wed, 14 Oct" */
 export function formatWeekdayDate(date: string): string {
-  return parseDay(date).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  return weekdayDate.format(parseDay(date));
 }
 
 /** "Today", "Yesterday", else "Mon, 19 Oct". */

@@ -1,6 +1,6 @@
 import { configureStore } from '@reduxjs/toolkit';
 import accounts from '../features/accounts/store/accountSlice';
-import budgets from '../features/budget/store/budgetSlice';
+import budgets, { saveBudgets } from '../features/budget/store/budgetSlice';
 import categorySlice from '@/features/category/store/categorySlice';
 import payees from '@/features/payees/store/payeeSlice';
 import transactions from '@/features/transactions/store/transactionSlice';
@@ -38,6 +38,7 @@ export const store = configureStore({
 
 apiClient.connect({
   accessToken: () => store.getState().auth.tokens?.accessToken,
+  accessTokenExpiresAt: () => store.getState().auth.tokens?.expiresAt,
   refreshToken: () => store.getState().auth.tokens?.refreshToken,
   budgetId: () => store.getState().budgets.selectedBudget?.id,
   tokenRefreshed: (token) => store.dispatch(tokenRefreshed(token)),
@@ -52,6 +53,13 @@ let saved = store.getState();
 store.subscribe(() => {
   const state = store.getState();
   if (state.auth.user !== saved.auth.user || state.auth.tokens !== saved.auth.tokens) saveSession(state.auth);
+  if (
+    state.budgets.allBudgets !== saved.budgets.allBudgets ||
+    state.budgets.selectedBudget !== saved.budgets.selectedBudget ||
+    Boolean(state.auth.tokens) !== Boolean(saved.auth.tokens)
+  ) {
+    saveBudgets(state.budgets, Boolean(state.auth.tokens));
+  }
   if (state.reports.groupTreatments !== saved.reports.groupTreatments) saveTreatments(state.reports.groupTreatments);
   saved = state;
 });

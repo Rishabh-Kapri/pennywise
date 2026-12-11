@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
 import {
   CaretDownIcon,
   ChatsIcon,
@@ -12,8 +12,6 @@ import {
   TrashIcon,
   XIcon,
 } from '@phosphor-icons/react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { AGENT_MODEL_OPTIONS, appendAgentEvent, appendAgentMessagePart, appendAgentReasoningDelta, appendAgentTextDelta, clearAgentChat, createAgentRun, deleteAgentConversation, fetchAgentConversationMessages, fetchAgentConversationUsage, listAgentConversations, selectConversationUsage, selectRunUsage, selectAgentChatHistory, selectAgentCreateRunLoading, selectAgentMessages, selectCurrentAgentConversationId, selectAgentConversation, selectSelectedAgentModelKey, setSelectedAgentModel, updateAgentConversationTitle } from '@/features/agent/store/agentSlice';
 import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
@@ -112,26 +110,13 @@ function agentMessageLabel(eventName: string) {
   return eventName.replace(/^agent::chat::/, '');
 }
 
+const AgentMarkdown = lazy(() => import('./AgentMarkdown'));
+
 function MarkdownAgentText({ text }: { text: string }) {
   return (
-    <div className={styles.markdownMessage}>
-      <ReactMarkdown
-        skipHtml
-        remarkPlugins={[remarkGfm]}
-        components={{
-          table: ({ children }) => <div className={styles.tableScroll}><table>{children}</table></div>,
-          pre: ({ children }) => (
-            <div className={styles.codeBlock}>
-              <button type="button" className={styles.copyCodeButton} onClick={(event) => {
-                copyText(event.currentTarget.nextElementSibling?.textContent ?? '');
-              }}>Copy code</button>
-              <pre>{children}</pre>
-            </div>
-          ),
-        }}>
-        {text}
-      </ReactMarkdown>
-    </div>
+    <Suspense fallback={<div className={styles.markdownMessage}>{text}</div>}>
+      <AgentMarkdown text={text} />
+    </Suspense>
   );
 }
 
@@ -316,10 +301,11 @@ export function AgentChat() {
 
   useEffect(() => {
     const composer = composerInputRef.current;
-    if (!composer) return;
+    // Reading scrollHeight lays out the whole page, so not while the panel is closed.
+    if (!composer || !isOpen) return;
     composer.style.height = 'auto';
     composer.style.height = `${Math.min(composer.scrollHeight, 160)}px`;
-  }, [composerValue]);
+  }, [composerValue, isOpen]);
 
   const scrollMessagesToBottom = useCallback(() => {
     const messages = messagesRef.current;

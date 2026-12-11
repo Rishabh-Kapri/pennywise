@@ -5,6 +5,8 @@ import type { RootState } from '@/app/store';
 import { updateOnboarding } from '../api';
 import { ONBOARDING_STEPS, type BudgetOnboarding, type OnboardingStep, type UpdateOnboardingPayload } from '../types';
 
+const DONE: BudgetOnboarding = { step: 'done' };
+
 /**
  * The selected budget's onboarding state. allBudgets is preferred because it
  * is refreshed by fetchAllBudgets while selectedBudget can be a stale copy.
@@ -14,7 +16,7 @@ export const selectOnboarding = (state: RootState): BudgetOnboarding | null => {
   const selected = state.budgets.selectedBudget;
   if (!selected) return null;
   const fresh = state.budgets.allBudgets.find((budget) => budget.id === selected.id);
-  return fresh?.onboarding ?? selected.onboarding ?? { step: 'done' };
+  return fresh?.onboarding ?? selected.onboarding ?? DONE;
 };
 
 /** The step to show: an unstarted wizard opens on welcome. */
