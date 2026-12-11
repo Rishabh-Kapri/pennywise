@@ -145,3 +145,99 @@ func TestPromptList(t *testing.T) {
 		t.Fatal("no categories should format to an empty string")
 	}
 }
+
+func TestCleanName(t *testing.T) {
+	cases := map[string]string{
+		"✈️ Travel - LT":                             "Travel - LT",
+		"🍽️ Dining Out/Entertainment":                "Dining Out/Entertainment",
+		"🛍️ Purchases (Accesories, Equipments, etc)": "Purchases (Accesories, Equipments, etc)",
+		"🚑  Ashu's Health Insurance 2024":            "Ashu's Health Insurance 2024",
+		"🇨🇭 My health insurance (for next year)":     "My health insurance (for next year)",
+		"👩‍❤️‍👨 Wedding Prep":                        "Wedding Prep",
+		"♪ Spotify":                                  "Spotify",
+		"Groceries 🛒":                                "Groceries",
+		"Loan":                                       "Loan",
+		"🎉":                                          "",
+	}
+	for in, want := range cases {
+		require.Equal(t, want, CleanName(in), in)
+	}
+}
+
+// The prompt shows cleaned names, so a model answering with one (in any case,
+// or with the description it was shown) still gets the category without a
+// trigram search.
+func TestMatchCleanedName(t *testing.T) {
+	travelLT, meds := uuid.New(), uuid.New()
+	categories := []sharedModel.CategorySimplified{
+		{ID: travelLT, Name: "✈️ Travel - LT"},
+		{ID: uuid.New(), Name: "🚗 Travel - ST"},
+		{ID: meds, Name: "💊 Meds", Description: "Medicines from pharmacies"},
+	}
+	repo := &stubCategoryRepo{err: errors.New("should not be called")}
+
+	for suggested, want := range map[string]uuid.UUID{
+		"Travel - LT":                       travelLT,
+		"travel - lt":                       travelLT,
+		" Meds ":                            meds,
+		"Meds: Medicines from pharmacies":   meds,
+		"Meds: something it made up itself": meds,
+	} {
+		match, ok, err := Match(context.Background(), repo, uuid.New(), categories, suggested)
+		require.NoError(t, err, suggested)
+		require.True(t, ok, suggested)
+		require.Equal(t, want, match.ID, suggested)
+		require.Equal(t, Exact, match.Kind, suggested)
+	}
+}
+
+// Two categories that read the same once cleaned can't be told apart by the
+// cleaned name, so it goes to the trigram search like any other near-miss.
+func TestMatchCleanedNameThatIsAmbiguous(t *testing.T) {
+	categories := []sharedModel.CategorySimplified{
+		{ID: uuid.New(), Name: "🏡 Home"},
+		{ID: uuid.New(), Name: "🏠 Home"},
+	}
+	repo := &stubCategoryRepo{}
+	_, ok, err := Match(context.Background(), repo, uuid.New(), categories, "Home")
+	require.NoError(t, err)
+	require.False(t, ok)
+}
+
+// A copied "Name: description" line goes to the trigram search as the name.
+func TestMatchSendsTheNameBeforeAColonToTheFuzzyLookup(t *testing.T) {
+	groceries := uuid.New()
+	repo := &recordingCategoryRepo{matches: []sharedModel.CategoryNameMatch{{ID: groceries, Name: "🛒 Groceries", Score: 0.8}}}
+	match, ok, err := Match(context.Background(), repo, uuid.New(), nil, "Grocery: food for the home")
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, groceries, match.ID)
+	require.Equal(t, "Grocery", repo.asked)
+}
+
+type recordingCategoryRepo struct {
+	repository.CategoryRepository
+	matches []sharedModel.CategoryNameMatch
+	asked   string
+}
+
+func (r *recordingCategoryRepo) FindClosestSimplified(
+	_ context.Context,
+	_ uuid.UUID,
+	name string,
+	_ int,
+) ([]sharedModel.CategoryNameMatch, error) {
+	r.asked = name
+	return r.matches, nil
+}
+
+func TestPromptListCleansNamesUnlessTheyWouldClash(t *testing.T) {
+	got := PromptList([]sharedModel.CategorySimplified{
+		{Name: "✈️ Travel - LT", Description: "flights"},
+		{Name: "🏡 Home"},
+		{Name: "🏠 Home"},
+		{Name: "🎉"},
+	})
+	want := "- Travel - LT: flights\n- 🏡 Home\n- 🏠 Home\n- 🎉"
+	require.Equal(t, want, got)
+}

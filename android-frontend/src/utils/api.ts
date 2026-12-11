@@ -4,6 +4,9 @@ import { config } from '../config/env';
 type AppDispatch = (action: unknown) => unknown;
 
 /** A response from the server, as opposed to not reaching it at all. */
+/** The code of an error whose body wasn't the API's own JSON. */
+export const NOT_JSON = 'not_json';
+
 export class ApiError extends Error {
   readonly status: number;
   /**
@@ -111,7 +114,14 @@ class ApiClient {
 
   private async parseResponse<T>(res: Response): Promise<T> {
     const text = await res.text();
-    const data = text ? JSON.parse(text) : {};
+    let data;
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch (error) {
+      if (res.ok) throw error;
+      // Not from a handler: a proxy's error page, or a route this server doesn't have.
+      throw new ApiError(res.statusText || `Server error (${res.status})`, res.status, NOT_JSON);
+    }
     if (!res.ok) {
       const code = typeof data?.code === 'string' ? data.code : undefined;
       throw new ApiError(String(data?.error ?? res.statusText), res.status, code);

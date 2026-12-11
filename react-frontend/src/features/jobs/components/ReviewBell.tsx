@@ -21,8 +21,8 @@ function title(message: InboundMessage): string {
 
 /**
  * The navbar's notifications: bank messages the pipeline parked for a person
- * (`needs_review`). Each opens its row in Settings → Jobs, where it can be
- * continued, edited and created, or dismissed.
+ * (`needs_review`). Each opens Settings → Jobs → Review, where it can be
+ * created, continued, run again or dismissed.
  */
 export function ReviewBell() {
   const navigate = useNavigate();
@@ -76,7 +76,7 @@ export function ReviewBell() {
                   <button
                     type="button"
                     className={styles.item}
-                    onClick={() => go(`/settings?section=jobs&job=${message.reportJobId}`)}
+                    onClick={() => go('/settings?section=jobs&view=review')}
                   >
                     <Icon size={16} className={styles.itemIcon} aria-hidden="true" />
                     <span className={styles.itemText}>
@@ -90,8 +90,8 @@ export function ReviewBell() {
             })}
           </ul>
         )}
-        <button type="button" className={styles.footer} onClick={() => go('/settings?section=jobs')}>
-          Open Jobs
+        <button type="button" className={styles.footer} onClick={() => go('/settings?section=jobs&view=review')}>
+          Open Review
         </button>
       </Popover>
     </>

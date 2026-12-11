@@ -64,6 +64,17 @@ type ReceivedMessage struct {
 	MailAccount string `json:"mailAccount,omitempty"`
 	// Attachments lists an email's files without their bytes.
 	Attachments []MessageAttachment `json:"attachments,omitempty"`
+	// Choice is a person's pick of adapter or model for one step, made when
+	// sending the message through again from Review. It applies to that run
+	// only; the budget's settings stay as they are.
+	Choice *MessageStepChoice `json:"choice,omitempty"`
+}
+
+// MessageStepChoice picks what one step of the message pipeline runs.
+type MessageStepChoice struct {
+	Step    string     `json:"step"`
+	Adapter string     `json:"adapter,omitempty"` // empty keeps the budget's
+	ModelID *uuid.UUID `json:"modelId,omitempty"` // that model alone, no fallback
 }
 
 // MessageAttachment is one file attached to an email. ID is the provider's

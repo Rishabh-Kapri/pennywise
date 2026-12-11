@@ -135,7 +135,8 @@ export function AmountSheet({
   );
 }
 
-function AmountSheetBody({ initialValue, onSave }: { initialValue: number; onSave: (value: number) => void }) {
+/** The keypad of `AmountSheet`, for a sheet that is already open. */
+export function AmountSheetBody({ initialValue, onSave }: { initialValue: number; onSave: (value: number) => void }) {
   const [expression, setExpression] = useState(initialValue ? String(initialValue) : '');
   // the first digit replaces the prefilled amount; an operator extends it
   const [fresh, setFresh] = useState(true);

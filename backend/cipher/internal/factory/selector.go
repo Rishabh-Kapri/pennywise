@@ -176,6 +176,11 @@ func (s stepSource) attempts(
 			break
 		}
 	}
+	// A person's pick for this run, made when sending a message through again.
+	if choice, ok := pipeline.ChoiceFor(ctx, stepID); ok && s.pipeline.ID == pipeline.MessagePipeline {
+		override = pipeline.ApplyChoice(override, s.pipeline.ID, choice)
+		log.Info("using the step choice made for this run", "adapter", choice.Adapter, "modelId", choice.ModelID)
+	}
 	log.Debug("budget override", "override", describeOverride(override))
 
 	models, err := s.llmModels.ListUsableForBudget(ctx, budgetID)
@@ -302,7 +307,9 @@ type MessagePipelineDeps struct {
 	LLMModels     repository.UserLLMModelRepository
 	Categories    repository.CategoryRepository
 	Aliases       repository.CounterpartyAliasRepository
-	Clients       resolver.Resolver
+	// Sources has the past payments predict compares with. May be nil.
+	Sources repository.TransactionSourceRepository
+	Clients resolver.Resolver
 	// LLMCallTimeout bounds each chat model call (CIPHER_LLM_CALL_TIMEOUT).
 	LLMCallTimeout time.Duration
 }
@@ -370,6 +377,7 @@ func (p *messagePipeline) llm(attempt pipeline.Attempt) (llmAdapter.LLM, error) 
 		Model:       attempt.Model.Slug,
 		MaxTokens:   attempt.MaxTokens,
 		Categories:  p.deps.Categories,
+		History:     p.deps.Sources,
 		CallTimeout: p.deps.LLMCallTimeout,
 	}), nil
 }

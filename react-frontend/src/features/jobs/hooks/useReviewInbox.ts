@@ -17,11 +17,12 @@ export interface ReviewInbox {
 }
 
 /**
- * The messages parked for review (`needs_review`), for the navbar. Loads on
- * budget change and again shortly after job updates arrive over the websocket,
- * since a run that parks or a review that's settled changes the list.
+ * The messages parked for review (`needs_review`), newest first: a page for the
+ * navbar, or up to limit for Review. Loads on budget change and again shortly
+ * after job updates arrive over the websocket, since a run that parks or a
+ * review that's settled changes the list.
  */
-export function useReviewInbox(): ReviewInbox {
+export function useReviewInbox(limit = PAGE): ReviewInbox {
   const budgetId = useAppSelector(selectSelectedBudget)?.id;
   const liveVersion = useAppSelector((state) => state.jobs.liveVersion);
   const [items, setItems] = useState<InboundMessage[]>([]);
@@ -33,7 +34,7 @@ export function useReviewInbox(): ReviewInbox {
     if (!budgetId) return;
     const id = ++request.current;
     apiClient
-      .get<InboundMessageList>(`messages?status=needs_review&limit=${PAGE}`)
+      .get<InboundMessageList>(`messages?status=needs_review&limit=${limit}`)
       .then((list) => {
         if (id !== request.current) return;
         setItems(list.items ?? []);
@@ -42,7 +43,7 @@ export function useReviewInbox(): ReviewInbox {
       })
       // A failed load keeps what was shown; the next update tries again.
       .catch(() => undefined);
-  }, [budgetId]);
+  }, [budgetId, limit]);
 
   useEffect(() => {
     reload();

@@ -50,6 +50,7 @@ func messageReceived(deps WorkerDeps) jobrunner.HandlerFunc {
 		if err != nil {
 			return nil, err
 		}
+		ctx = pipeline.WithChoice(ctx, msg.Choice)
 
 		switch msg.Source {
 		case model.MessageSourceAPI, model.MessageSourceEmail, model.MessageSourceSMS:
@@ -58,13 +59,16 @@ func messageReceived(deps WorkerDeps) jobrunner.HandlerFunc {
 		}
 
 		jobrunner.ReportProgress(ctx, job.Progress{Message: "Checking the message"})
+		failed := func(err error) (json.RawMessage, error) {
+			return stepFailed(ctx, deps, j, budgetID, msg, pipeline.StepCheck, err, msg, withReceived, nil, nil)
+		}
 		checker, err := deps.Pipeline.Check(ctx, budgetID)
 		if err != nil {
-			return nil, errs.Wrap(errs.CodeMessageCheckFailed, "pick check adapter", err)
+			return failed(errs.Wrap(errs.CodeMessageCheckFailed, "pick check adapter", err))
 		}
 		verdict, err := checker.Check(llmusage.WithPurpose(ctx, model.LLMPurposePipelineCheck), toPortMessage(msg))
 		if err != nil {
-			return nil, errs.Wrap(errs.CodeMessageCheckFailed, "check transaction", err)
+			return failed(errs.Wrap(errs.CodeMessageCheckFailed, "check transaction", err))
 		}
 		// A statement isn't a transaction: its PDF is read on its own path.
 		if verdict.MessageType == ports.StatementMessageType {
@@ -81,7 +85,8 @@ func messageReceived(deps WorkerDeps) jobrunner.HandlerFunc {
 				return nil, err
 			}
 			return park(ctx, deps, j, budgetID, msg, "Not sure this is a transaction.", model.MessageReview{
-				Step: string(pipeline.StepCheck), Confidence: verdict.Confidence, Resume: resume,
+				Step: string(pipeline.StepCheck), Reason: model.ReviewReasonUnsure,
+				Confidence: verdict.Confidence, Resume: resume,
 			}, verdict)
 		}
 		if !verdict.IsTransaction {
@@ -159,18 +164,22 @@ func messageExtract(deps WorkerDeps) jobrunner.HandlerFunc {
 		if err != nil {
 			return nil, err
 		}
+		ctx = pipeline.WithChoice(ctx, p.Message.Choice)
 
 		jobrunner.ReportProgress(ctx, job.Progress{Message: "Reading the details"})
+		failed := func(err error) (json.RawMessage, error) {
+			return stepFailed(ctx, deps, j, budgetID, p.Message, pipeline.StepExtract, err, p, withExtract, nil, nil)
+		}
 		extractor, err := deps.Pipeline.Extract(ctx, budgetID)
 		if err != nil {
-			return nil, errs.Wrap(errs.CodeMessageExtractFailed, "pick extract adapter", err)
+			return failed(errs.Wrap(errs.CodeMessageExtractFailed, "pick extract adapter", err))
 		}
 		entities, err := extractor.Extract(
 			llmusage.WithPurpose(ctx, model.LLMPurposePipelineExtract),
 			toPortMessage(p.Message),
 		)
 		if err != nil {
-			return nil, errs.Wrap(errs.CodeMessageExtractFailed, "extract entities", err)
+			return failed(errs.Wrap(errs.CodeMessageExtractFailed, "extract entities", err))
 		}
 
 		return sendEntities(ctx, deps, j, budgetID, model.MessageEntitiesPayload{
@@ -198,6 +207,7 @@ func messageVerify(deps WorkerDeps) jobrunner.HandlerFunc {
 		if err != nil {
 			return nil, err
 		}
+		ctx = pipeline.WithChoice(ctx, p.Message.Choice)
 
 		if on, err := deps.Pipeline.Enabled(ctx, budgetID, pipeline.StepVerify); err != nil || !on {
 			if err != nil {
@@ -208,9 +218,14 @@ func messageVerify(deps WorkerDeps) jobrunner.HandlerFunc {
 		}
 
 		jobrunner.ReportProgress(ctx, job.Progress{Message: "Checking the details"})
+		failed := func(err error) (json.RawMessage, error) {
+			entities := p.Entities
+			return stepFailed(ctx, deps, j, budgetID, p.Message, pipeline.StepVerify, err, p, withEntities,
+				&entities, draftOf(p, model.MessagePrediction{}))
+		}
 		verifier, err := deps.Pipeline.Verify(ctx, budgetID)
 		if err != nil {
-			return nil, errs.Wrap(errs.CodeMessageVerifyFailed, "pick verify adapter", err)
+			return failed(errs.Wrap(errs.CodeMessageVerifyFailed, "pick verify adapter", err))
 		}
 		res, err := verifier.Verify(
 			llmusage.WithPurpose(ctx, model.LLMPurposePipelineVerify),
@@ -218,7 +233,7 @@ func messageVerify(deps WorkerDeps) jobrunner.HandlerFunc {
 			toPortEntities(p.Entities),
 		)
 		if err != nil {
-			return nil, errs.Wrap(errs.CodeMessageVerifyFailed, "verify entities", err)
+			return failed(errs.Wrap(errs.CodeMessageVerifyFailed, "verify entities", err))
 		}
 		p.Entities.Channel, p.Entities.VPA, p.Entities.Ref = res.Channel, res.VPA, res.Ref
 		p.Entities.VerifiedConfidence, p.Entities.VerifiedBy = &res.Confidence, res.Model
@@ -226,14 +241,13 @@ func messageVerify(deps WorkerDeps) jobrunner.HandlerFunc {
 			p.Entities.Account = res.Account
 		}
 
-		reason := ""
 		if !res.Valid {
-			reason = "The details read from this message don't match it."
-		} else if deps.shouldPark(ctx, pipeline.StepVerify, &res.Confidence) {
-			reason = "Not sure the details read from this message are right."
+			return parkVerify(ctx, deps, j, budgetID, p, model.ReviewReasonUnverified,
+				"The details read from this message don't match it.", res)
 		}
-		if reason != "" {
-			return parkVerify(ctx, deps, j, budgetID, p, reason, res)
+		if deps.shouldPark(ctx, pipeline.StepVerify, &res.Confidence) {
+			return parkVerify(ctx, deps, j, budgetID, p, model.ReviewReasonUnsure,
+				"Not sure the details read from this message are right.", res)
 		}
 
 		return sendEntities(ctx, deps, j, budgetID, p, res, pipeline.StepLookup, pipeline.StepPredict)
@@ -256,6 +270,7 @@ func messageLookup(deps WorkerDeps) jobrunner.HandlerFunc {
 		if err != nil {
 			return nil, err
 		}
+		ctx = pipeline.WithChoice(ctx, p.Message.Choice)
 
 		if on, err := deps.Pipeline.Enabled(ctx, budgetID, pipeline.StepLookup); err != nil || !on {
 			if err != nil {
@@ -264,13 +279,18 @@ func messageLookup(deps WorkerDeps) jobrunner.HandlerFunc {
 			return sendEntities(ctx, deps, j, budgetID, p, turnedOff(pipeline.StepLookup), pipeline.StepPredict)
 		}
 
+		failed := func(err error) (json.RawMessage, error) {
+			entities := p.Entities
+			return stepFailed(ctx, deps, j, budgetID, p.Message, pipeline.StepLookup, err, p, withEntities,
+				&entities, draftOf(p, model.MessagePrediction{}))
+		}
 		memory, err := deps.Pipeline.Lookup(ctx, budgetID)
 		if err != nil {
-			return nil, errs.Wrap(errs.CodeMessageLookupFailed, "pick lookup adapter", err)
+			return failed(errs.Wrap(errs.CodeMessageLookupFailed, "pick lookup adapter", err))
 		}
 		res, found, err := memory.Lookup(ctx, toPortMessage(p.Message), toPortEntities(p.Entities))
 		if err != nil {
-			return nil, errs.Wrap(errs.CodeMessageLookupFailed, "memory lookup", err)
+			return failed(errs.Wrap(errs.CodeMessageLookupFailed, "memory lookup", err))
 		}
 		if !found {
 			return sendEntities(ctx, deps, j, budgetID, p, lookupOutput{}, pipeline.StepPredict)
@@ -292,8 +312,8 @@ func messageLookup(deps WorkerDeps) jobrunner.HandlerFunc {
 // messagePredict handles model.JobTypeMessagePredict, reached on a memory miss.
 // It asks the Predictor for a payee and category.
 //
-// A prediction queues transaction.create on the pennywise queue. An empty
-// CategoryName ends the message as no_prediction.
+// A prediction queues transaction.create on the pennywise queue. One without
+// a category parks the message, with the model's payee, for a person to choose.
 func messagePredict(deps WorkerDeps) jobrunner.HandlerFunc {
 	return func(ctx context.Context, j *job.Job) (json.RawMessage, error) {
 		ctx, budgetID, err := jobrunner.BudgetContext(ctx, j)
@@ -304,6 +324,7 @@ func messagePredict(deps WorkerDeps) jobrunner.HandlerFunc {
 		if err != nil {
 			return nil, err
 		}
+		ctx = pipeline.WithChoice(ctx, p.Message.Choice)
 
 		if on, err := deps.Pipeline.Enabled(ctx, budgetID, pipeline.StepPredict); err != nil || !on {
 			if err != nil {
@@ -313,20 +334,27 @@ func messagePredict(deps WorkerDeps) jobrunner.HandlerFunc {
 		}
 
 		jobrunner.ReportProgress(ctx, job.Progress{Message: "Choosing the payee and category"})
+		failed := func(err error) (json.RawMessage, error) {
+			entities := p.Entities
+			return stepFailed(ctx, deps, j, budgetID, p.Message, pipeline.StepPredict, err, p, withEntities,
+				&entities, draftOf(p, model.MessagePrediction{}))
+		}
 		predictor, err := deps.Pipeline.Predict(ctx, budgetID)
 		if err != nil {
-			return nil, errs.Wrap(errs.CodeMessagePredictFailed, "pick predict adapter", err)
+			return failed(errs.Wrap(errs.CodeMessagePredictFailed, "pick predict adapter", err))
 		}
+		entities := toPortEntities(p.Entities)
+		entities.Direction = p.Verdict.Type
 		res, err := predictor.Predict(
 			llmusage.WithPurpose(ctx, model.LLMPurposePipelinePredict),
 			toPortMessage(p.Message),
-			toPortEntities(p.Entities),
+			entities,
 		)
 		if err != nil {
-			return nil, errs.Wrap(errs.CodeMessagePredictFailed, "predict", err)
+			return failed(errs.Wrap(errs.CodeMessagePredictFailed, "predict", err))
 		}
 		if res.CategoryName == "" {
-			return finish(ctx, deps, j, budgetID, p.Message, model.MessageOutcomeNoPrediction, "", res)
+			return parkNoCategory(ctx, deps, j, budgetID, p, res)
 		}
 
 		return createTransaction(ctx, deps, j, budgetID, p, res, model.MessagePredictionPredictor, res)
@@ -502,14 +530,7 @@ func createTransaction(
 	output any,
 ) (json.RawMessage, error) {
 	return enqueue(ctx, deps, j, budgetID, p.Message, model.JobTypeTransactionCreate, model.QueuePennywise,
-		model.TransactionCreatePayload{
-			Message:     p.Message,
-			Verdict:     p.Verdict,
-			Entities:    p.Entities,
-			Prediction:  toModelPrediction(res, source),
-			Source:      messageSource(p.Message, p.Entities, p.Verdict),
-			DisplayText: displayText(p.Message),
-		}, "", output)
+		createPayload(p, toModelPrediction(res, source)), "", output)
 }
 
 // finish ends the message early by queueing its pipeline report.
@@ -580,12 +601,14 @@ func parkVerify(
 	j *job.Job,
 	budgetID uuid.UUID,
 	p model.MessageEntitiesPayload,
+	why model.MessageReviewReason,
 	reason string,
 	res ports.VerifyResult,
 ) (json.RawMessage, error) {
 	entities := p.Entities
 	review := model.MessageReview{
-		Step: string(pipeline.StepVerify), Confidence: &res.Confidence, Entities: &entities, Unsure: verifiedFields,
+		Step: string(pipeline.StepVerify), Reason: why, Confidence: &res.Confidence, Entities: &entities,
+		Unsure: verifiedFields, Draft: draftOf(p, model.MessagePrediction{}),
 	}
 	if entities.Amount != 0 && !entities.Date.IsZero() && strings.TrimSpace(entities.Account) != "" {
 		resume, err := resumeJob(budgetID, j, p.Message, model.JobTypeMessageLookup, func(m model.ReceivedMessage) any {

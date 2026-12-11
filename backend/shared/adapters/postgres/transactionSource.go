@@ -106,9 +106,11 @@ func (r *transactionSourceRepo) FindCrossChannel(
 	q model.SourceMatchQuery,
 ) ([]model.SourceMatchCandidate, error) {
 	rows, err := r.Executor(ctx).Query(ctx, `
-		SELECT t.id, t.payee_id, t.category_id, t.created_at, s.occurred_at
+		SELECT t.id, t.payee_id, t.category_id, t.created_at, s.occurred_at,
+		       COALESCE(s.ref, ''), s.kind::text, COALESCE(p.name, ''), t.date::date::text
 		FROM transaction_sources s
 		JOIN transactions t ON t.id = s.transaction_id AND t.deleted = FALSE
+		LEFT JOIN payees p ON p.id = t.payee_id
 		WHERE s.budget_id = $1 AND t.budget_id = $1 AND t.account_id = $2
 		  AND t.amount = round($3::numeric, 2)
 		  AND s.kind IN ('EMAIL', 'SMS') AND s.kind <> $4
@@ -128,10 +130,60 @@ func (r *transactionSourceRepo) FindCrossChannel(
 	var found []model.SourceMatchCandidate
 	for rows.Next() {
 		var c model.SourceMatchCandidate
-		if err := rows.Scan(&c.TransactionID, &c.PayeeID, &c.CategoryID, &c.CreatedAt, &c.OccurredAt); err != nil {
+		if err := rows.Scan(
+			&c.TransactionID, &c.PayeeID, &c.CategoryID, &c.CreatedAt, &c.OccurredAt,
+			&c.Ref, &c.Kind, &c.PayeeName, &c.Date,
+		); err != nil {
 			return nil, err
 		}
 		found = append(found, c)
+	}
+	return found, rows.Err()
+}
+
+// PastUPIPayments implements [repository.TransactionSourceRepository].
+func (r *transactionSourceRepo) PastUPIPayments(
+	ctx context.Context,
+	q model.PastPaymentQuery,
+) ([]model.PastPayment, error) {
+	limit := q.Limit
+	if limit <= 0 {
+		limit = 300
+	}
+	rows, err := r.Executor(ctx).Query(ctx, `
+		SELECT id, merchant, vpa, payee, category, amount, occurred_at FROM (
+			SELECT DISTINCT ON (t.id)
+				t.id, COALESCE(s.merchant, '') AS merchant, COALESCE(s.vpa, '') AS vpa,
+				p.name AS payee, c.name AS category, -t.amount AS amount,
+				s.occurred_at, t.date::date AS day
+			FROM transactions t
+			JOIN transaction_sources s ON s.transaction_id = t.id AND s.budget_id = $1 AND s.channel = 'UPI'
+			JOIN payees p ON p.id = t.payee_id
+			JOIN categories c ON c.id = t.category_id
+			WHERE t.budget_id = $1 AND t.deleted = FALSE
+			  AND t.status IN ('APPROVED', 'MANUAL')
+			  AND t.transfer_account_id IS NULL
+			  AND t.amount BETWEEN -round($3::numeric, 2) AND -round($2::numeric, 2)
+			  AND t.date::date >= $4::date
+			ORDER BY t.id, s.created_at
+		) found
+		ORDER BY day DESC
+		LIMIT $5
+	`, q.BudgetID, q.MinAmount, q.MaxAmount, q.Since.Format(time.DateOnly), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var found []model.PastPayment
+	for rows.Next() {
+		var p model.PastPayment
+		if err := rows.Scan(
+			&p.TransactionID, &p.Merchant, &p.VPA, &p.PayeeName, &p.CategoryName, &p.Amount, &p.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		found = append(found, p)
 	}
 	return found, rows.Err()
 }

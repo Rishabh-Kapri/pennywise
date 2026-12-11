@@ -3,6 +3,7 @@ package llmAdapter
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	sharedUtils "github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
+	"github.com/google/uuid"
 )
 
 // Config is what one adapter runs with.
@@ -25,6 +27,9 @@ type Config struct {
 	Model      string
 	MaxTokens  int // 0 leaves it to the provider
 	Categories repository.CategoryRepository
+	// History lets Predict see what similar payments to people were for. Nil
+	// leaves it out.
+	History PastPayments
 	// CallTimeout bounds each model call (CIPHER_LLM_CALL_TIMEOUT).
 	CallTimeout time.Duration
 }
@@ -216,7 +221,15 @@ func (a *adapter) Extract(ctx context.Context, msg ports.Message) (ports.Extract
 	return entities, nil
 }
 
-// Predict implements [ports.PredictTxn].
+// predictTemperature steadies a local model's category pick. Ollama models
+// otherwise run at their own default (1.0 for qwen), so the same message could
+// land in a different category on a rerun. Cloud models keep their default:
+// some reasoning models reject any other temperature.
+const predictTemperature = 0.2
+
+// Predict implements [ports.PredictTxn]. A reply whose category isn't one of
+// the budget's is asked once more to pick from the list. When that also fails
+// the result has no CategoryName.
 func (a *adapter) Predict(
 	ctx context.Context,
 	msg ports.Message,
@@ -227,15 +240,30 @@ func (a *adapter) Predict(
 	if err != nil {
 		return ports.PredictionResult{}, err
 	}
-	categories, err := a.cfg.Categories.GetAllSimplified(ctx, budgetID)
+	all, err := a.cfg.Categories.GetAllSimplified(ctx, budgetID)
 	if err != nil {
 		return ports.PredictionResult{}, err
+	}
+	// Uncategorized is no answer, so it isn't offered: a model unsure of the
+	// category would take it every time.
+	categories := make([]sharedModel.CategorySimplified, 0, len(all))
+	for _, c := range all {
+		if !sharedModel.IsUncategorized(c.Name) {
+			categories = append(categories, c)
+		}
 	}
 	system := strings.ReplaceAll(predictionPrompt, "{categories}", categorymatch.PromptList(categories))
 	user := fmt.Sprintf("Merchant: %s\nAmount: %.2f\nAccount: %s\n\n%s",
 		entities.Merchant, entities.Amount, entities.Account, msg.Body)
+	history := a.loadHistory(ctx, budgetID, categories, entities)
+	user += history.prompt()
 
-	text, usage, err := a.ask(ctx, errs.CodeMessagePredictFailed, system, user)
+	var tune []func(*sharedModel.ChatRequest)
+	if a.cfg.Provider == string(sharedModel.LLMProviderOllama) {
+		tune = append(tune, func(r *sharedModel.ChatRequest) { r.Temperature = predictTemperature })
+	}
+
+	text, usage, err := a.ask(ctx, errs.CodeMessagePredictFailed, system, user, tune...)
 	if err != nil {
 		return ports.PredictionResult{}, err
 	}
@@ -243,15 +271,70 @@ func (a *adapter) Predict(
 	if err != nil {
 		return ports.PredictionResult{}, err
 	}
-
-	match, ok, err := categorymatch.Match(ctx, a.cfg.Categories, budgetID, categories, parsed.SuggestedTag)
+	match, ok, err := a.matchCategory(ctx, budgetID, categories, parsed.SuggestedTag)
 	if err != nil {
 		return ports.PredictionResult{}, err
 	}
+
 	if !ok {
-		log.Warn("no budget category matches the prediction", "suggested", parsed.SuggestedTag, "model", a.cfg.Model)
+		log.Info("predicted category isn't the budget's, asking again",
+			"suggested", parsed.SuggestedTag, "model", a.cfg.Model)
+		retry := append(slices.Clone(tune), func(r *sharedModel.ChatRequest) {
+			r.Messages = append(r.Messages,
+				sharedModel.AgentMessage{
+					Role:    sharedModel.RoleAssistant,
+					Content: []sharedModel.ContentBlock{{Type: "text", Text: text}},
+				},
+				sharedModel.AgentMessage{
+					Role:    sharedModel.RoleUser,
+					Content: []sharedModel.ContentBlock{{Type: "text", Text: retryReason(parsed.SuggestedTag) + " " + predictionRetryPrompt}},
+				},
+			)
+		})
+		againText, againUsage, err := a.ask(ctx, errs.CodeMessagePredictFailed, system, user, retry...)
+		if err != nil {
+			return ports.PredictionResult{}, err
+		}
+		again, err := sharedUtils.UnmarshalResponse[cipherModel.LLMPrediction]([]byte(againText))
+		if err != nil {
+			return ports.PredictionResult{}, err
+		}
+		match, ok, err = a.matchCategory(ctx, budgetID, categories, again.SuggestedTag)
+		if err != nil {
+			return ports.PredictionResult{}, err
+		}
+		if ok {
+			parsed, usage = again, againUsage
+		} else {
+			log.Warn("no budget category matches the prediction",
+				"suggested", parsed.SuggestedTag, "again", again.SuggestedTag, "model", a.cfg.Model)
+		}
 	}
-	return toPrediction(parsed, match.Name, entities.Merchant, a.cfg.Model, usage), nil
+	result := toPrediction(parsed, match.Name, entities.Merchant, a.cfg.Model, usage)
+	return history.apply(result, parsed.BusinessType), nil
+}
+
+// matchCategory resolves the model's category to the budget's. Uncategorized
+// counts as no match, also when the trigram search lands on it.
+func (a *adapter) matchCategory(
+	ctx context.Context,
+	budgetID uuid.UUID,
+	categories []sharedModel.CategorySimplified,
+	suggested string,
+) (categorymatch.Result, bool, error) {
+	match, ok, err := categorymatch.Match(ctx, a.cfg.Categories, budgetID, categories, suggested)
+	if err != nil || !ok || sharedModel.IsUncategorized(match.Name) {
+		return categorymatch.Result{}, false, err
+	}
+	return match, true, nil
+}
+
+// retryReason says what was wrong with the category the model gave.
+func retryReason(suggested string) string {
+	if strings.TrimSpace(suggested) == "" {
+		return "You left suggestedTag empty."
+	}
+	return fmt.Sprintf("%q is not a category name from the CATEGORIES list.", suggested)
 }
 
 // toPrediction is the step's answer from the model's reply. The category is

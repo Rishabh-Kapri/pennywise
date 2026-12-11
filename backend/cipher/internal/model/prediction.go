@@ -10,4 +10,7 @@ type LLMPrediction struct {
 	// PayeeConfidence is nil from models (and prompts) that don't give it.
 	PayeeConfidence *int32 `json:"payeeConfidence"`
 	Reasoning       string `json:"reasoning"`
+	// BusinessType is what kind of business or counterparty the model took it
+	// for ("airline", "a person"). Only the job pipeline's prompt asks for it.
+	BusinessType string `json:"businessType,omitempty"`
 }

@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 
 	"github.com/google/uuid"
 )
@@ -32,6 +34,14 @@ type demoService struct {
 	payeeRuleRepo  repository.PayeeRuleRepository
 	dbTxn          repository.DBTxn
 	bulk           repository.BulkInserter
+	demoAI         *DemoAIConfig
+}
+
+type DemoAIConfig struct {
+	Providers repository.UserLLMProviderRepository
+	Models    repository.UserLLMModelRepository
+	Box       *utils.SecretBox
+	APIKey    string
 }
 
 func NewDemoService(
@@ -46,8 +56,9 @@ func NewDemoService(
 	payeeRuleRepo repository.PayeeRuleRepository,
 	dbTxn repository.DBTxn,
 	bulk repository.BulkInserter,
+	demoAI ...DemoAIConfig,
 ) DemoService {
-	return &demoService{
+	svc := &demoService{
 		dbTxn:          dbTxn,
 		bulk:           bulk,
 		authService:    authService,
@@ -60,6 +71,10 @@ func NewDemoService(
 		accountRepo:    accountRepo,
 		payeeRuleRepo:  payeeRuleRepo,
 	}
+	if len(demoAI) > 0 {
+		svc.demoAI = &demoAI[0]
+	}
+	return svc
 }
 
 // LoginAsDemo returns tokens for the demo user, seeding the user and its
@@ -77,6 +92,9 @@ func (s *demoService) LoginAsDemo(ctx context.Context) (*model.AuthUserResponse,
 	}
 	if err != nil {
 		return nil, "", "", err
+	}
+	if err := s.ensureDemoAI(ctx, userWithCreds.AuthUser.ID); err != nil {
+		return nil, "", "", fmt.Errorf("configure demo AI: %w", err)
 	}
 
 	authUser := userWithCreds.AuthUser
@@ -99,6 +117,62 @@ func (s *demoService) LoginAsDemo(ctx context.Context) (*model.AuthUserResponse,
 		Picture: userWithCreds.GoogleProvider.Picture,
 	}
 	return &resUser, accessToken, refreshToken, nil
+}
+
+func (s *demoService) ensureDemoAI(ctx context.Context, userID uuid.UUID) error {
+	if s.demoAI == nil || strings.TrimSpace(s.demoAI.APIKey) == "" {
+		return nil
+	}
+	if s.demoAI.Providers == nil || s.demoAI.Models == nil || s.demoAI.Box == nil {
+		return errors.New("demo AI configuration is incomplete")
+	}
+
+	key := strings.TrimSpace(s.demoAI.APIKey)
+	sealed, err := s.demoAI.Box.Seal(key)
+	if err != nil {
+		return err
+	}
+	if _, err := s.demoAI.Providers.Upsert(ctx, userID, repository.UserLLMProviderUpsert{
+		Provider:        model.LLMProviderOpenRouter,
+		APIKeyEncrypted: sealed,
+		APIKeyHint:      keyHint(key),
+		Enabled:         true,
+	}); err != nil {
+		return err
+	}
+
+	models, err := s.demoAI.Models.ListByUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+	for _, existing := range models {
+		if existing.Provider == model.LLMProviderOpenRouter && existing.Kind == model.LLMModelChat && existing.Slug == "openrouter/free" {
+			if !existing.IsDefault {
+				_, err = s.demoAI.Models.SetDefault(ctx, userID, existing.ID)
+			}
+			return err
+		}
+	}
+	_, err = s.demoAI.Models.Create(ctx, userID, repository.UserLLMModelCreate{
+		Provider:    model.LLMProviderOpenRouter,
+		Kind:        model.LLMModelChat,
+		Slug:        "openrouter/free",
+		MakeDefault: true,
+		VerifiedAt:  true,
+	})
+	if errors.Is(err, repository.ErrLLMModelExists) {
+		models, err = s.demoAI.Models.ListByUser(ctx, userID)
+		if err != nil {
+			return err
+		}
+		for _, existing := range models {
+			if existing.Provider == model.LLMProviderOpenRouter && existing.Kind == model.LLMModelChat && existing.Slug == "openrouter/free" {
+				_, err = s.demoAI.Models.SetDefault(ctx, userID, existing.ID)
+				return err
+			}
+		}
+	}
+	return err
 }
 
 // seedDemoUser creates the demo auth user with a fully populated budget in a
@@ -169,6 +243,25 @@ func (s *demoService) seedDemoUser(ctx context.Context) (*model.UserWithCredenti
 		)
 		if err != nil {
 			return fmt.Errorf("error bulk inserting transactions: %w", err)
+		}
+
+		sourceRows, statementRows, err := buildDemoEvidenceRows(budget.ID, txnRows, payeeIDs, accountIDs)
+		if err != nil {
+			return err
+		}
+		_, err = s.bulk.BulkInsert(ctx, "statement_imports",
+			[]string{"id", "budget_id", "file_name", "file_hash", "status", "page_count", "pages_processed", "default_account_id", "sections", "dropped_rows", "source_text"},
+			statementRows,
+		)
+		if err != nil {
+			return fmt.Errorf("error bulk inserting demo statements: %w", err)
+		}
+		_, err = s.bulk.BulkInsert(ctx, "transaction_sources",
+			[]string{"id", "budget_id", "transaction_id", "kind", "raw_text", "channel", "merchant", "vpa", "ref", "account_hint", "direction", "amount", "currency", "occurred_on", "occurred_at", "rewards_points", "statement_import_id", "origin"},
+			sourceRows,
+		)
+		if err != nil {
+			return fmt.Errorf("error bulk inserting demo transaction sources: %w", err)
 		}
 
 		monthlyRows, err := buildDemoMonthlyRows(now, categoryIDs, carryover)

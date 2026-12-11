@@ -27,7 +27,8 @@ export type RootStackParamList = {
   Reconcile: undefined;
   Statement: { id: string };
   Tags: undefined;
-  Jobs: undefined;
+  /** opens on Review unless told otherwise */
+  Jobs: { view?: 'review' | 'activity' } | undefined;
   Pipelines: undefined;
   AI: undefined;
   Loans: undefined;

@@ -70,5 +70,8 @@ func parkNoPrediction(
 	entities := p.Entities
 	return park(ctx, deps, j, budgetID, p.Message,
 		"Predict is turned off and nothing on record names this payee, so choose the payee and category.",
-		model.MessageReview{Step: string(pipeline.StepPredict), Entities: &entities}, output)
+		model.MessageReview{
+			Step: string(pipeline.StepPredict), Reason: model.ReviewReasonPredictOff,
+			Entities: &entities, Draft: draftOf(p, model.MessagePrediction{}),
+		}, output)
 }

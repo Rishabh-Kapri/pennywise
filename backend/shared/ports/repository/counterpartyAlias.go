@@ -58,4 +58,7 @@ type TransactionSourceRepository interface {
 	// to. A key is the line's text lower-cased with everything but letters
 	// removed (StatementTextKey), so dates and reference numbers don't count.
 	PastStatementChoices(ctx context.Context, budgetID uuid.UUID, keys []string) (map[string]model.StatementPastChoice, error)
+	// PastUPIPayments lists q's payments, newest first, one row per
+	// transaction, from the first of its sources that names a UPI payment.
+	PastUPIPayments(ctx context.Context, q model.PastPaymentQuery) ([]model.PastPayment, error)
 }

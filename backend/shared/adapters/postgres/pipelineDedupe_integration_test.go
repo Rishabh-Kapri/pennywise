@@ -33,7 +33,7 @@ func TestTransactionSourceRepo_FindCrossChannel(t *testing.T) {
 	record := func(txn model.Transaction, kind, text string) {
 		t.Helper()
 		_, err := sources.RecordFromPipeline(ctx, s.budgetID, txn.ID, model.MessageSource{
-			Kind: kind, Text: text, Channel: "CARD", Merchant: "POLICYBAZAAR COM", Amount: "7532.00",
+			Kind: kind, Text: text, Channel: "CARD", Merchant: "POLICYBAZAAR COM", Amount: "7532.00", Ref: "RRN1",
 			OccurredOn: &on, OccurredAt: &at,
 		})
 		require.NoError(t, err)
@@ -57,6 +57,10 @@ func TestTransactionSourceRepo_FindCrossChannel(t *testing.T) {
 	assert.Equal(t, email.ID, found[0].TransactionID)
 	require.NotNil(t, found[0].OccurredAt)
 	assert.True(t, found[0].OccurredAt.Equal(at))
+	assert.Equal(t, "EMAIL", found[0].Kind)
+	assert.Equal(t, "2026-11-10", found[0].Date)
+	assert.Equal(t, "RRN1", found[0].Ref)
+	assert.Equal(t, "Blue Tokai", found[0].PayeeName)
 
 	assert.Empty(t, query("EMAIL", "another email"), "an email doesn't match an email")
 
@@ -220,4 +224,41 @@ func TestTransactionSourceRepo_FindUnsourced(t *testing.T) {
 	assert.NotEmpty(t, found[0].PayeeName)
 
 	assert.Empty(t, query(-55))
+}
+
+func TestTransactionSourceRepo_PastUPIPayments(t *testing.T) {
+	pool, repo, s := setup(t)
+	ctx := context.Background()
+	sources := NewTransactionSourceRepository(pool)
+
+	add := func(date string, amount float64, status model.TransactionStatus, channel string) model.Transaction {
+		t.Helper()
+		in := newTxn(s, date, amount)
+		in.Status = status
+		txn := mustCreate(t, repo, in)
+		_, err := sources.RecordFromPipeline(ctx, s.budgetID, txn.ID, model.MessageSource{
+			Kind: "SMS", Text: date, Channel: channel, Merchant: "SURESH KUMAR",
+		})
+		require.NoError(t, err)
+		return txn
+	}
+	older := add("2026-11-01", -100, model.TransactionStatusManual, "UPI")
+	newer := add("2026-11-10", -300, model.TransactionStatusApproved, "UPI")
+	add("2026-11-10", -200, model.TransactionStatusUnapproved, "UPI") // nobody confirmed it
+	add("2026-11-10", -200, model.TransactionStatusApproved, "CARD")
+	add("2026-11-10", 200, model.TransactionStatusApproved, "UPI") // money in
+	add("2026-11-10", -301, model.TransactionStatusApproved, "UPI")
+	add("2026-01-10", -200, model.TransactionStatusApproved, "UPI") // too old
+
+	found, err := sources.PastUPIPayments(ctx, model.PastPaymentQuery{
+		BudgetID: s.budgetID, MinAmount: 100, MaxAmount: 300, Since: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC),
+	})
+	require.NoError(t, err)
+	require.Len(t, found, 2)
+	assert.Equal(t, newer.ID, found[0].TransactionID)
+	assert.Equal(t, older.ID, found[1].TransactionID)
+	assert.Equal(t, 300.0, found[0].Amount)
+	assert.Equal(t, "SURESH KUMAR", found[0].Merchant)
+	assert.Equal(t, "Blue Tokai", found[0].PayeeName)
+	assert.NotEmpty(t, found[0].CategoryName)
 }

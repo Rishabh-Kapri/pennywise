@@ -14,6 +14,8 @@ export interface JobSummary {
   label?: string;
   /** Where a message.received job came from: email, sms or api. */
   source?: string;
+  /** Rows a finished statement.extract read; 0 = no transactions found. */
+  statementRows?: number;
   lastError?: string;
   runAt: string;
   startedAt?: string;
@@ -58,6 +60,114 @@ export interface JobDetail extends JobSummary {
   payload?: unknown;
   result?: unknown;
   events: JobEvent[];
+}
+
+/** Why a message waits for a person. Reviews parked before reasons existed have none. */
+export type MessageReviewReason =
+  | 'unsure'
+  | 'unverified'
+  | 'no_category'
+  | 'predict_off'
+  | 'step_failed'
+  | 'possible_duplicate'
+  | 'unknown_account';
+
+/** The payee and category a step chose, or suggested without a category it could match. */
+export interface MessagePrediction {
+  payeeName: string;
+  categoryName: string;
+  confidence: number;
+  source: string;
+  reasoning?: string;
+  model?: string;
+}
+
+/** The transaction a parked message would make. Only the parts Review reads. */
+export interface MessageDraft {
+  message?: { source?: string; sender?: string; subject?: string; receivedAt?: string };
+  verdict?: { type?: string };
+  entities?: { account?: string; merchant?: string; amount?: number; date?: string; currency?: string };
+  prediction?: MessagePrediction;
+}
+
+/** What a person needs to decide about a message parked for review. */
+export interface MessageReview {
+  step: string;
+  reason?: MessageReviewReason;
+  /** The message as a person reads it, as plain text. */
+  text: string;
+  entities?: {
+    account?: string;
+    merchant?: string;
+    amount?: number;
+    date?: string;
+    currency?: string;
+    channel?: string;
+    vpa?: string;
+    ref?: string;
+  };
+  /** Which of amount, account, date and merchant to double-check. */
+  unsure?: string[];
+  /** Set when the message has what a transaction needs, so it can continue. */
+  resume?: unknown;
+  /** The model's answer when it wasn't enough to go on. */
+  suggestion?: MessagePrediction;
+  /** The transaction it would make, for Review to finish. Absent before the details were read. */
+  draft?: MessageDraft;
+  /** The transaction it may repeat. */
+  duplicateOf?: string;
+  /** What failed, when a step ran out of attempts. */
+  error?: string;
+}
+
+/** POST /messages/:id/create body: a person's own payee, category and account. */
+export interface ReviewChoice {
+  payeeName: string;
+  categoryId: string;
+  accountId: string;
+  /** Positive. */
+  amount: number;
+  /** debit = money out, credit = money in. */
+  direction: 'debit' | 'credit';
+  /** YYYY-MM-DD */
+  date: string;
+}
+
+/** The steps a message can be sent through again from. */
+export type RerunStep = 'check' | 'extract' | 'predict';
+
+/** POST /messages/rerun body. adapter and modelId apply to this run only. */
+export interface RerunInput {
+  messageIds: string[];
+  from: RerunStep;
+  adapter?: string;
+  modelId?: string;
+}
+
+export interface RerunResult {
+  queued: number;
+  skipped: { messageId: string; reason: string }[];
+}
+
+/** Where one bank message stands (GET /messages). */
+export interface InboundMessage {
+  id: string;
+  source: string;
+  status: string;
+  outcome: string;
+  reason?: string;
+  review?: MessageReview;
+  transactionIds: string[];
+  /** The pipeline.report job that ended its run; opens it in Jobs. */
+  reportJobId: string;
+  reportedAt: string;
+}
+
+export interface InboundMessageList {
+  status: string;
+  items: InboundMessage[];
+  /** Messages per status, beyond the page of items. */
+  counts: Record<string, number>;
 }
 
 /** The result a message pipeline step stores. */

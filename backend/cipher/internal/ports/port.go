@@ -70,7 +70,9 @@ type ExtractedEntities struct {
 	Channel string `json:"channel,omitempty"`
 	VPA     string `json:"vpa,omitempty"`
 	Ref     string `json:"ref,omitempty"`
-	Usage   *Usage `json:"usage"`
+	// Direction is the check step's debit or credit, set for predict only.
+	Direction string `json:"direction,omitempty"`
+	Usage     *Usage `json:"usage"`
 }
 
 type ExtractTxn interface {

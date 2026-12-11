@@ -78,6 +78,17 @@ func (r *inboundMessageRepo) Get(ctx context.Context, key model.InboundMessageKe
 	return m, err
 }
 
+// GetByID implements [repository.InboundMessageRepository].
+func (r *inboundMessageRepo) GetByID(ctx context.Context, budgetID, id uuid.UUID) (*model.InboundMessage, error) {
+	m, err := scanInboundMessage(r.Executor(ctx).QueryRow(ctx,
+		`SELECT `+inboundMessageColumns+` FROM inbound_messages WHERE budget_id = $1 AND id = $2`,
+		budgetID, id))
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, repository.ErrNotFound) {
+		return nil, repository.ErrNotFound
+	}
+	return m, err
+}
+
 // Transition implements [repository.InboundMessageRepository].
 func (r *inboundMessageRepo) Transition(
 	ctx context.Context,

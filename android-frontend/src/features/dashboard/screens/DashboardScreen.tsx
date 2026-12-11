@@ -41,6 +41,7 @@ import {
   shiftMonth,
   todayKey
 } from '../../../utils/date';
+import { MessagesToReview } from '../../jobs/components/MessagesToReview';
 import { CardWalletRow } from '../../accounts/components/CardWallet';
 import { fetchAllAccounts } from '../../accounts/store/accountSlice';
 import { fetchAllCategoryGroups, fetchInflowAmount } from '../../category/store/categorySlice';
@@ -751,6 +752,7 @@ export function DashboardScreen() {
         </Pressable>
       ) : null}
 
+      <MessagesToReview onPress={() => navigation.navigate('Jobs', { view: 'review' })} />
       <BalanceHero balance={balance} onReady={goBudget} />
       <CardWalletRow />
       <ThisMonthCard onReports={goReports} />

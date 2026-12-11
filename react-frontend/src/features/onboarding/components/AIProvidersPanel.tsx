@@ -102,6 +102,8 @@ interface ModelForm {
   provider: AIProviderName | '';
   slug: string;
   endpoint: string;
+  inputCostPerMillionTokens: string;
+  outputCostPerMillionTokens: string;
   makeDefault: boolean;
 }
 
@@ -221,6 +223,8 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
           provider,
           slug: defaultSlug(kind, provider),
           endpoint: defaultEndpoint(kind, provider),
+          inputCostPerMillionTokens: '',
+          outputCostPerMillionTokens: '',
           makeDefault: false,
         });
       }
@@ -265,6 +269,8 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
       provider: first?.provider ?? '',
       slug: first ? defaultSlug(kind, first.provider) : '',
       endpoint: first ? defaultEndpoint(kind, first.provider) : '',
+      inputCostPerMillionTokens: '',
+      outputCostPerMillionTokens: '',
       makeDefault: false,
     });
   };
@@ -281,8 +287,10 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
     setModelError(null);
     try {
       const endpoint = modelForm.kind === 'decision' ? modelForm.endpoint.trim() : undefined;
+      const inputCostPerMillionTokens = modelForm.inputCostPerMillionTokens.trim() === '' ? null : Number(modelForm.inputCostPerMillionTokens);
+      const outputCostPerMillionTokens = modelForm.outputCostPerMillionTokens.trim() === '' ? null : Number(modelForm.outputCostPerMillionTokens);
       if (modelForm.id) {
-        await updateAIModel(modelForm.id, { slug: modelForm.slug.trim(), endpoint });
+        await updateAIModel(modelForm.id, { slug: modelForm.slug.trim(), endpoint, inputCostPerMillionTokens, outputCostPerMillionTokens });
       } else {
         await createAIModel({
           provider: modelForm.provider,
@@ -290,6 +298,8 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
           slug: modelForm.slug.trim(),
           endpoint,
           makeDefault: modelForm.makeDefault,
+          inputCostPerMillionTokens,
+          outputCostPerMillionTokens,
         });
       }
       toast.success(modelForm.id ? 'Model updated' : 'Model added', { description: 'It answered the test call.' });
@@ -701,6 +711,8 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
                                   provider: model.provider,
                                   slug: model.slug,
                                   endpoint: model.endpoint ?? '',
+                                  inputCostPerMillionTokens: model.inputCostPerMillionTokens == null ? '' : String(model.inputCostPerMillionTokens),
+                                  outputCostPerMillionTokens: model.outputCostPerMillionTokens == null ? '' : String(model.outputCostPerMillionTokens),
                                   makeDefault: false,
                                 });
                               }}
@@ -780,6 +792,16 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
                       </small>
                     </label>
                   )}
+                  <label className={styles.field}>
+                    <span>Input cost (USD / 1M tokens)</span>
+                    <input className={styles.input} type="number" min="0" step="any" inputMode="decimal" placeholder="Not set" value={modelForm.inputCostPerMillionTokens} onChange={(event) => setModelForm({ ...modelForm, inputCostPerMillionTokens: event.target.value })} />
+                    <small>Leave blank if unknown. Enter 0 to record a free input rate.</small>
+                  </label>
+                  <label className={styles.field}>
+                    <span>Output cost (USD / 1M tokens)</span>
+                    <input className={styles.input} type="number" min="0" step="any" inputMode="decimal" placeholder="Not set" value={modelForm.outputCostPerMillionTokens} onChange={(event) => setModelForm({ ...modelForm, outputCostPerMillionTokens: event.target.value })} />
+                    <small>Leave blank if unknown. Enter 0 to record a free output rate.</small>
+                  </label>
                 </div>
 
                 {kind === 'decision' && (

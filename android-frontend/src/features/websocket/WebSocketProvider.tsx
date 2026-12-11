@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { config } from '../../config/env';
 import { refreshAccessToken, selectAccessToken } from '../auth/store/authSlice';
 import { selectSelectedBudget } from '../budget/store/budgetSlice';
+import { jobsMayHaveChanged } from '../jobs/store/jobSlice';
 import { fetchAllTransactions } from '../transactions/store/transactionSlice';
 import { parseJWT } from '../../utils/auth';
 import { useAppDispatch, useAppSelector } from '../../app/hooks';
@@ -15,6 +16,7 @@ import type { AgentEventMessageData, MessagePart } from '../agent/types';
 
 const RECONNECT_DELAY_MS = 3000;
 const TOKEN_EXPIRY_BUFFER_MS = 30000;
+const JOB_UPDATE_EVENT = 'pennywise::jobs::update';
 const AGENT_CHAT_STREAM_EVENT = 'pennywise::agent::chat::stream';
 const AGENT_CHAT_SUBSCRIBE_EVENT = 'pennywise::agent::chat::subscribe';
 
@@ -252,6 +254,8 @@ export function WebSocketProvider() {
       const socket = new WebSocket(getWebSocketUrl(token, budgetId));
       socketRef.current = socket;
       socket.onopen = () => {
+        // Updates may have been missed while the socket was down.
+        dispatch(jobsMayHaveChanged());
         lastSubscribedAgentRoomRef.current = null;
         subscribeToAgentRoom(currentAgentStreamIdRef.current, currentBudgetIdRef.current, currentUserIdRef.current);
       };
@@ -268,6 +272,10 @@ export function WebSocketProvider() {
             message.eventName === 'pennywise::transaction::created'
           ) {
             dispatch(fetchAllTransactions());
+          }
+
+          if (message.eventName === JOB_UPDATE_EVENT) {
+            dispatch(jobsMayHaveChanged());
           }
 
           if (

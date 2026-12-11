@@ -31,7 +31,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 - Transport: `src/utils/api.ts` (`apiClient`) is the only REST client. It injects `Authorization` and `x-budget-id`, and refreshes on 401. It is wired to the store at boot, so it is unusable headlessly.
 - Transaction writes (update, status, location, delete) send `If-Match` with the version the screen read, or a newer one this app got back from its own write (`latestVersions` in `transactionSlice`, since screens keep their own lists), and run one at a time per transaction. A 412 is `isVersionConflict`; the editor tells the user to reopen the transaction.
 - Headless code (widget task handler, location snap task) must use `src/utils/headlessApi.ts`. It reads tokens from AsyncStorage and does not clear the session on failure.
-- Realtime: `src/features/websocket/WebSocketProvider.tsx` (agent stream, transaction created).
+- Realtime: `src/features/websocket/WebSocketProvider.tsx` (agent stream, transaction created, job updates).
 - Entry: `index.js` registers the app and the widget task handler. `setupLocationSnap()` runs at module scope in `App.tsx`.
 - Launch: `expo-splash-screen` (`app.config.ts`) shows the icon's opening frame (`assets/splash-icon.png`, the tile before sun and lines, 112dp) on `#0B0B10`; `holdNativeSplash()` keeps it up until `components/BootSplash.tsx` draws the same tile at the same size and plays the icon's loop (`components/PennywiseMark.tsx`, same keyframes as the web's `PennywiseMark`), then fades out once auth and the budget are loaded (1.5 s at least, 4 s at most). Change colour, image or size in both places together. App icon PNGs are rendered from `docs/logo/pennywise-icon.svg`.
 
@@ -45,7 +45,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 - Charts: `components/charts.tsx` (bars are Views; lines and rings use `react-native-svg`, already in the native build via lucide).
 
 ## Data ported from react-frontend
-- Jobs (`features/jobs`): `jobTree.ts` and `runGroups.ts` are copies of the web's; keep them in step. The list groups like the web (one card per source per day, outcome sections inside) but pages by `offset`, so a day can split across pages. AI keys and models are in `features/ai/llmSetup.ts` and `AIModelsPanel.tsx`.
+- Jobs (`features/jobs`): `jobTree.ts`, `runGroups.ts` and `reviewForm.ts` are copies of the web's; keep them in step. The screen has two tabs. Review (`ReviewView`, the default) settles messages parked as `needs_review`: `ReviewSheet` for one, `BulkBar` for many. Settled messages are hidden by run (`withoutSettled`), so one that parks again after a rerun comes back. Activity (`ActivityView`) groups like the web (one card per source per day, outcome sections inside) but pages by `offset`, so a day can split across pages. AI keys and models are in `features/ai/llmSetup.ts` and `AIModelsPanel.tsx`.
 - Reports (`features/reports`): `cashFlow.ts` is a verbatim copy of the web's; keep the two in step. Group treatments persist per device in AsyncStorage.
 - Dashboard (`features/dashboard/store`): its own 6-month transaction window plus `reports/income-expense`, never the shared transactions slice (same rule as the web).
 - Loans: balances come from `GET /reports/loans` (amortized server-side); don't go back to original-minus-payments.
@@ -64,7 +64,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 
 ## Statements (reconcile)
 - `features/reconcile` ports the web's Settings → Reconcile: upload statement PDFs or bank CSV exports (`expo-document-picker`; the name decides, and a CSV gets no PDF view, account and password optional), list them with card, period and amount due (`statementIdentity.ts`, from the list's `summary`), and open one: card summary, balance check, Missing / Matched / Not on statement / Covered by EMI, add missing rows, link a row to a transaction by hand, unlink, and book a linked row's difference. `types.ts` mirrors the web's `reconcile.types.ts`; keep the two in step.
-- No job updates reach the app, so the list and a statement being read poll every 5 s while one is processing.
+- Job updates over the websocket only bump `jobs.liveVersion`, which Jobs and Home reload on (`useJobsChanged`). Statement screens don't follow it: the list and a statement being read poll every 5 s while one is processing.
 - The PDF opens in `DocumentViewer` through `contentPath: statements/:id/file` (`documentFile.ts`).
 
 ## Location snap and push
@@ -79,7 +79,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 - Any non-2xx from ingest keeps the message in the outbox and shows the error. SMS permissions are Play-restricted; fine for sideloaded APKs.
 
 ## Parity gaps vs react-frontend
-- Not ported: Recurring, Prediction Review, report filters (account/category/tag) and custom report ranges, loan creation. Delete-account Danger Zone is also not ported.
+- Not ported: Recurring, Prediction Review, report filters (account/category/tag) and custom report ranges, loan creation, job schedules. Delete-account Danger Zone is also not ported.
 - Android does not show category goals.
 
 ## Key files

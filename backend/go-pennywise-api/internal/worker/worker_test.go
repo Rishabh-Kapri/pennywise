@@ -295,3 +295,59 @@ func TestTransactionCreateOtherChannelMatchIsADuplicate(t *testing.T) {
 		t.Fatalf("report %+v", report)
 	}
 }
+
+func TestTransactionCreatePossibleDuplicateSaysWhichAndKeepsADraft(t *testing.T) {
+	maybe := uuid.New()
+	broker := &fakeBroker{}
+	deps := Deps{Broker: broker, Messages: &fakeMessages{result: model.TransactionCreateResult{PossibleDuplicateOf: &maybe}}}
+	j, _ := newJob(t, model.TransactionCreatePayload{Entities: model.MessageEntities{Amount: -10}})
+
+	if _, err := transactionCreate(deps)(context.Background(), j); err != nil {
+		t.Fatal(err)
+	}
+	var report model.PipelineReportPayload
+	if err := json.Unmarshal(broker.payload, &report); err != nil {
+		t.Fatal(err)
+	}
+	review := report.Review
+	if review.Reason != model.ReviewReasonPossibleDuplicate || review.DuplicateOf == nil || *review.DuplicateOf != maybe {
+		t.Fatalf("review %+v", review)
+	}
+	if review.Draft == nil || review.Draft.AllowDuplicate || review.Draft.Entities.Amount != -10 {
+		t.Fatalf("draft %+v", review.Draft)
+	}
+}
+
+// A message naming no account of the budget waits for a person to pick one;
+// Continue tries the same account again.
+func TestTransactionCreateUnknownAccountWaitsForAPerson(t *testing.T) {
+	named := "HDFC 1234"
+	broker := &fakeBroker{}
+	deps := Deps{Broker: broker, Messages: &fakeMessages{result: model.TransactionCreateResult{UnknownAccount: &named}}}
+	msg := model.ReceivedMessage{Source: "sms", Provider: "android", ExternalID: "m1"}
+	j, budget := newJob(t, model.TransactionCreatePayload{Message: msg, Entities: model.MessageEntities{Account: named}})
+
+	if _, err := transactionCreate(deps)(context.Background(), j); err != nil {
+		t.Fatal(err)
+	}
+	var report model.PipelineReportPayload
+	if err := json.Unmarshal(broker.payload, &report); err != nil {
+		t.Fatal(err)
+	}
+	review := report.Review
+	if report.Outcome != model.MessageOutcomeNeedsReview || review == nil ||
+		review.Reason != model.ReviewReasonUnknownAccount || review.Draft == nil {
+		t.Fatalf("report %+v", report)
+	}
+	if report.Reason != `No account matches "HDFC 1234", so choose the account.` {
+		t.Fatalf("reason %q", report.Reason)
+	}
+	var again model.TransactionCreatePayload
+	if err := json.Unmarshal(review.Resume.Payload, &again); err != nil {
+		t.Fatal(err)
+	}
+	if again.AllowDuplicate || again.Message.IdempotencyKey(budget) != review.Resume.IdempotencyKey ||
+		review.Resume.IdempotencyKey == msg.IdempotencyKey(budget) {
+		t.Fatalf("resume %+v", review.Resume)
+	}
+}

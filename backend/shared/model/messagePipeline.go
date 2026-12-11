@@ -48,6 +48,9 @@ type MessagePredictionSource string
 const (
 	MessagePredictionMemory    MessagePredictionSource = "memory"
 	MessagePredictionPredictor MessagePredictionSource = "predictor"
+	// MessagePredictionPerson is a person's choice in Review. Its transaction
+	// is saved as entered by hand, and the choice is learned as confirmed.
+	MessagePredictionPerson MessagePredictionSource = "person"
 )
 
 type InboundMessageType string
@@ -122,6 +125,10 @@ type TransactionCreatePayload struct {
 	// AllowDuplicate is a person saying this isn't the payment it looked like,
 	// so the match on another channel's message is skipped.
 	AllowDuplicate bool `json:"allowDuplicate,omitempty"`
+	// AccountID and CategoryID are what a person chose in Review. They win over
+	// the account read from the message and the category named in Prediction.
+	AccountID  *uuid.UUID `json:"accountId,omitempty"`
+	CategoryID *uuid.UUID `json:"categoryId,omitempty"`
 }
 
 // MessageSource is the bank text behind a transaction and what the pipeline
@@ -185,6 +192,35 @@ type SourceMatchCandidate struct {
 	CategoryID    *uuid.UUID
 	CreatedAt     time.Time
 	OccurredAt    *time.Time
+	// Ref is the bank reference the other message gave; blank without one.
+	Ref string
+	// Kind, PayeeName and Date describe it to a person deciding about it.
+	Kind      string // EMAIL or SMS
+	PayeeName string
+	Date      string // YYYY-MM-DD
+}
+
+// PastPaymentQuery asks for a budget's earlier UPI payments (money out) of
+// between MinAmount and MaxAmount, dated on or after Since, that a person has
+// approved or made.
+type PastPaymentQuery struct {
+	BudgetID  uuid.UUID
+	MinAmount float64 // positive
+	MaxAmount float64 // positive
+	Since     time.Time
+	Limit     int
+}
+
+// PastPayment is one transaction PastPaymentQuery found, with what its bank
+// text said about who was paid.
+type PastPayment struct {
+	TransactionID uuid.UUID
+	Merchant      string // key form; a UPI source may hold its VPA here
+	VPA           string
+	PayeeName     string
+	CategoryName  string
+	Amount        float64 // positive
+	OccurredAt    *time.Time
 }
 
 // IsUncategorized reports whether a category name is the catch-all, which says
@@ -232,10 +268,32 @@ type PipelineReportPayload struct {
 	Learn *TransactionLearnPayload `json:"learn,omitempty"`
 }
 
+// MessageReviewReason is why a message waits for a person. Review groups
+// messages by it. Reviews parked before it existed have none.
+type MessageReviewReason string
+
+const (
+	// ReviewReasonUnsure: check or verify gave an answer it wasn't sure of.
+	ReviewReasonUnsure MessageReviewReason = "unsure"
+	// ReviewReasonUnverified: the details read don't match the message.
+	ReviewReasonUnverified MessageReviewReason = "unverified"
+	// ReviewReasonNoCategory: predict couldn't pick one of the budget's categories.
+	ReviewReasonNoCategory MessageReviewReason = "no_category"
+	// ReviewReasonPredictOff: nothing on record knew the payee and predict is off.
+	ReviewReasonPredictOff MessageReviewReason = "predict_off"
+	// ReviewReasonStepFailed: a step kept failing until it ran out of attempts.
+	ReviewReasonStepFailed MessageReviewReason = "step_failed"
+	// ReviewReasonPossibleDuplicate: it may be a payment already added.
+	ReviewReasonPossibleDuplicate MessageReviewReason = "possible_duplicate"
+	// ReviewReasonUnknownAccount: no account ends in the digits it names.
+	ReviewReasonUnknownAccount MessageReviewReason = "unknown_account"
+)
+
 // MessageReview is what a person needs to decide about a parked message.
 type MessageReview struct {
-	Step       string   `json:"step"` // the step that wasn't sure: check, verify or create
-	Confidence *float64 `json:"confidence,omitempty"`
+	Step       string              `json:"step"` // the step that stopped: check, extract, verify, predict or create
+	Reason     MessageReviewReason `json:"reason,omitempty"`
+	Confidence *float64            `json:"confidence,omitempty"`
 	// Text is the message as a person reads it, keeping its line breaks.
 	Text     string           `json:"text"`
 	Entities *MessageEntities `json:"entities,omitempty"`
@@ -245,6 +303,17 @@ type MessageReview struct {
 	// the message lacks what a transaction needs, so it can only be entered by
 	// hand or dismissed.
 	Resume *MessageResume `json:"resume,omitempty"`
+	// Suggestion is the model's answer when it wasn't enough to go on: its
+	// payee and reasoning, without a category it couldn't match.
+	Suggestion *MessagePrediction `json:"suggestion,omitempty"`
+	// Draft is the transaction this message would make, for a person to finish
+	// in Review with their own payee, category and account. Nil before the
+	// details were read.
+	Draft *TransactionCreatePayload `json:"draft,omitempty"`
+	// DuplicateOf is the transaction this message may repeat.
+	DuplicateOf *uuid.UUID `json:"duplicateOf,omitempty"`
+	// Error is what failed, for ReviewReasonStepFailed.
+	Error string `json:"error,omitempty"`
 }
 
 // MessageResume is the next job of a parked message, ready to queue. Its payload
@@ -284,6 +353,10 @@ type TransactionCreateResult struct {
 	PossibleDuplicateOf *uuid.UUID `json:"possibleDuplicateOf,omitempty"`
 	// PossibleDuplicateReason says why, for the person reviewing it.
 	PossibleDuplicateReason string `json:"possibleDuplicateReason,omitempty"`
+	// UnknownAccount is the account the message names when no account in the
+	// budget ends in its digits. Nothing was created; the message waits for a
+	// person to pick the account.
+	UnknownAccount *string `json:"unknownAccount,omitempty"`
 	// Learn is what to learn from it. Not stored with the job's result.
 	Learn *TransactionLearnPayload `json:"-"`
 }
