@@ -12,6 +12,7 @@ import {
   type Account,
 } from '../types/account.types';
 import { BANK_BRANDS, bankLogoUrl, getBankBrand } from '../bankLogos';
+import { Button, Chip, Input } from '@/components/common';
 import styles from './AccountFormModal.module.css';
 
 const NEW_TYPE_OPTIONS = [...BudgetAccountNames, ...TrackingAccountNames];
@@ -140,15 +141,15 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
           ) : (
             <div className={styles.types} role="radiogroup" aria-labelledby="account-form-type">
               {NEW_TYPE_OPTIONS.map((option) => (
-                <button
+                <Chip
                   key={option.value}
-                  type="button"
                   role="radio"
                   aria-checked={type === option.value}
-                  className={`${styles.typeOption} ${type === option.value ? styles.typeSelected : ''}`}
-                  onClick={() => setType(option.value)}>
+                  active={type === option.value}
+                  onClick={() => setType(option.value)}
+                >
                   {option.name}
-                </button>
+                </Chip>
               ))}
             </div>
           )}
@@ -168,10 +169,11 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
 
         <div className={styles.row}>
           <div className={`${styles.field} ${styles.nameField}`}>
-            <label className={styles.label} htmlFor="account-form-name">Name</label>
-            <input
+            <label className={styles.label} htmlFor="account-form-name">
+              Name
+            </label>
+            <Input
               id="account-form-name"
-              className={styles.input}
               value={shownName}
               placeholder="e.g. HDFC Checking"
               maxLength={80}
@@ -183,10 +185,12 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
             />
           </div>
           <div className={`${styles.field} ${styles.suffixField}`}>
-            <label className={styles.label} htmlFor="account-form-suffix">Last digits</label>
-            <input
+            <label className={styles.label} htmlFor="account-form-suffix">
+              Last digits
+            </label>
+            <Input
               id="account-form-suffix"
-              className={`${styles.input} ${suffixValid ? '' : styles.inputInvalid}`}
+              className={suffixValid ? '' : styles.inputInvalid}
               value={suffix}
               placeholder="1234"
               inputMode="numeric"
@@ -201,9 +205,8 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
           <label className={styles.label} htmlFor="account-form-statement-password">
             Statement PDF password
           </label>
-          <input
+          <Input
             id="account-form-statement-password"
-            className={styles.input}
             type="password"
             autoComplete="new-password"
             value={statementPassword}
@@ -236,10 +239,12 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
         {error && <div className={styles.error} role="alert">{error}</div>}
 
         <div className={styles.actions}>
-          <button type="button" className={styles.cancel} onClick={close}>Cancel</button>
-          <button type="submit" className={styles.submit} disabled={!canSubmit}>
+          <Button variant="secondary" onClick={close}>
+            Cancel
+          </Button>
+          <Button variant="primary" type="submit" disabled={!canSubmit}>
             {submitting ? 'Saving…' : isEdit ? 'Save changes' : 'Create account'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

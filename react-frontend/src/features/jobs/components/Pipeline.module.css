@@ -87,15 +87,6 @@
   overflow-wrap: anywhere;
 }
 
-.root .badge {
-  padding: 0.0625rem 0.5rem;
-  border-radius: 999px;
-  background: var(--color-surface-tertiary);
-  color: var(--color-text-secondary);
-  font-size: 0.75rem;
-  font-weight: 500;
-}
-
 .root .warning {
   display: inline-flex;
   align-items: center;
@@ -191,25 +182,6 @@
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-}
-
-.root .input {
-  height: 2.5rem;
-  padding: 0 0.75rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: var(--color-surface-tertiary);
-  color: var(--color-text);
-  font: inherit;
-}
-
-.input:disabled {
-  opacity: 0.55;
-}
-
-.input:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
 }
 
 .hint {

@@ -24,6 +24,7 @@ import { LoadingState } from '@/utils';
 import { apiClient } from '@/utils';
 import { formatTokens, formatUsd } from '@/utils/format';
 import type { ModelUsage } from '@/features/jobs/types/job.types';
+import { Button } from '@/components/common';
 import styles from './AgentChat.module.css';
 
 /** "$0.0031 · 4.2k tokens", or the tokens alone when no cost was reported. */
@@ -849,12 +850,15 @@ export function AgentChat() {
             )}
           </div>
           <div className={styles.headerActions}>
-            <button type="button" className={styles.closeButton}
+            <Button
+              variant="secondary"
+              size="sm"
+              iconOnly
               aria-label={isMaximized ? 'Restore chat window' : 'Maximize chat window'}
               title={isMaximized ? 'Restore chat window' : 'Maximize chat window'}
               onClick={() => setIsMaximized((value) => !value)}>
               {isMaximized ? <ArrowsInIcon size={17} /> : <ArrowsOutIcon size={17} />}
-            </button>
+            </Button>
             <div ref={historyMenuRef} className={styles.historyMenu}>
               <button
                 type="button"
@@ -900,18 +904,20 @@ export function AgentChat() {
                 </div>
               )}
             </div>
-            <button
-              type="button"
-              className={styles.newChatButton}
+            <Button
+              variant="secondary"
+              size="sm"
+              iconOnly
               aria-label="Start new chat"
               title="Start new chat"
               disabled={isSending}
               onClick={handleNewChat}>
               <PlusIcon size={17} />
-            </button>
-            <button
-              type="button"
-              className={styles.closeButton}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              iconOnly
               aria-label="Close agent chat"
               onClick={() => {
                 setIsAwaitingAgentResponse(false);
@@ -919,7 +925,7 @@ export function AgentChat() {
                 setIsMaximized(false);
               }}>
               <XIcon size={18} />
-            </button>
+            </Button>
           </div>
         </header>
 
@@ -1034,20 +1040,20 @@ export function AgentChat() {
             <h3 id="delete-agent-chat-title">Delete chat?</h3>
             <p>This will remove "{deleteConversationTitle}" from your chat history.</p>
             <div className={styles.confirmActions}>
-              <button
-                type="button"
-                className={styles.confirmCancelButton}
+              <Button
+                variant="secondary"
+                size="sm"
                 disabled={isDeletingConversation}
                 onClick={handleCancelDeleteConversation}>
                 Cancel
-              </button>
-              <button
-                type="button"
-                className={styles.confirmDeleteButton}
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
                 disabled={isDeletingConversation}
                 onClick={handleConfirmDeleteConversation}>
                 {isDeletingConversation ? 'Deleting...' : 'Delete'}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

@@ -33,6 +33,7 @@ import { PayeeDropdown } from '@/features/payees/components/PayeeDropdown';
 import { AccountPicker } from './AccountPicker';
 import { CardSummary } from './CardSummary';
 import { DifferenceForm, LinkCandidates, RowEditor, RowPicker } from './LinkControls';
+import { Button, Pill } from '@/components/common';
 import styles from './StatementReconcile.module.css';
 import { formatPoints } from '@/utils/format';
 
@@ -84,12 +85,13 @@ function RowBadges({
   return (
     <>
       {row.edited && (
-        <span
-          className={styles.badgeEdited}
+        <Pill
+          tone="accent"
+          className={styles.pillGap}
           title={`Read as "${row.edited.description}", ${row.edited.direction === 'debit' ? '−' : '+'}${formatDecimal(row.edited.amount)} on ${shortDay(row.edited.date)}`}
         >
           corrected
-        </span>
+        </Pill>
       )}
       {row.emiOverride === false && onSetEMI ? (
         <button
@@ -124,17 +126,25 @@ function RowBadges({
         </button>
       ) : null}
       {row.valueDateMismatch && row.valueDate && (
-        <span className={styles.badge} title="The value date printed in the narration is days away from the row's date">
+        <Pill
+          tone="warning"
+          className={styles.pillGap}
+          title="The value date printed in the narration is days away from the row's date"
+        >
           value date {shortDay(row.valueDate)}
-        </span>
+        </Pill>
       )}
-      {row.chargeKind && <span className={styles.badge}>{CHARGE_BADGES[row.chargeKind]}</span>}
+      {row.chargeKind && (
+        <Pill tone="warning" className={styles.pillGap}>
+          {CHARGE_BADGES[row.chargeKind]}
+        </Pill>
+      )}
       {row.rewardPoints ? (
-        <span className={styles.badgeMuted} title="Reward points the statement printed for this row">
+        <Pill className={styles.pillGap} title="Reward points the statement printed for this row">
           {formatPoints(row.rewardPoints)}
-        </span>
+        </Pill>
       ) : null}
-      {row.reference && <span className={styles.badgeMuted}>Ref {row.reference}</span>}
+      {row.reference && <Pill className={styles.pillGap}>Ref {row.reference}</Pill>}
     </>
   );
 }
@@ -161,16 +171,17 @@ function useStable<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) 
 
 function EditButton({ row, editing, onToggle }: { row: StatementRow; editing: boolean; onToggle: (id: string) => void }) {
   return (
-    <button
-      type="button"
-      className={`${styles.iconButton} ${editing ? styles.iconButtonActive : ''}`}
+    <Button
+      variant="ghost"
+      iconOnly
+      aria-pressed={editing}
       title="Correct this row: it was read wrong"
       aria-label={`Correct ${row.description}`}
       aria-expanded={editing}
       onClick={() => onToggle(row.id)}
     >
       <PencilSimple size={17} />
-    </button>
+    </Button>
   );
 }
 
@@ -273,27 +284,29 @@ const MissingRow = memo(function MissingRow({
         </td>
         <td className={styles.actionCell}>
           <div className={styles.rowActionsQuiet}>
-            <button
-              type="button"
-              className={`${styles.iconButton} ${noting || d.note ? styles.iconButtonActive : ''}`}
+            <Button
+              variant="ghost"
+              iconOnly
+              aria-pressed={noting || Boolean(d.note)}
               title={d.note ? 'Change the note' : 'Add a note'}
               aria-label={`Note for ${row.description}`}
               aria-expanded={noting}
               onClick={() => onToggleNote(row.id)}
             >
               <NotePencil size={18} />
-            </button>
+            </Button>
             <EditButton row={row} editing={editing} onToggle={onToggleEdit} />
-            <button
-              type="button"
-              className={`${styles.iconButton} ${linking ? styles.iconButtonActive : ''}`}
+            <Button
+              variant="ghost"
+              iconOnly
+              aria-pressed={Boolean(linking)}
               title="Link to a transaction already in Pennywise"
               aria-label={`Link ${row.description} to a transaction`}
               aria-expanded={linking}
               onClick={() => onToggleLink(row.id)}
             >
               <LinkSimple size={18} />
-            </button>
+            </Button>
           </div>
         </td>
       </tr>
@@ -767,13 +780,9 @@ export function SectionReconcile({
                 <div className={styles.barCount}>
                   <strong>{selectedRows.length}</strong>
                   <span>of {section.missing.length} selected</span>
-                  <button
-                    type="button"
-                    className={styles.textButton}
-                    onClick={() => applyToSelected({ selected: false })}
-                  >
+                  <Button variant="link" onClick={() => applyToSelected({ selected: false })}>
                     Clear
-                  </button>
+                  </Button>
                 </div>
                 <div className={styles.bulkFields}>
                   <div className={styles.payeeCell}>
@@ -804,23 +813,17 @@ export function SectionReconcile({
                   />
                 </div>
                 <div className={styles.barActions}>
-                  <button
-                    type="button"
-                    className={styles.secondaryButton}
+                  <Button
+                    variant="secondary"
                     title="They're one payment in Pennywise: link them to it"
                     onClick={() => setLinkingSelected(!linkingSelected)}
                   >
                     <LinkSimple size={17} /> Link to one
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.primaryButton}
-                    disabled={busy}
-                    onClick={() => void createSelected()}
-                  >
+                  </Button>
+                  <Button variant="primary" disabled={busy} onClick={() => void createSelected()}>
                     {busy ? <CircleNotch size={18} className={styles.spin} /> : <Plus size={18} />}
                     {selectedRows.length > 1 ? `Add ${selectedRows.length} transactions` : 'Add transaction'}
-                  </button>
+                  </Button>
                 </div>
                 {linkingSelected && (
                   <div className={styles.createBarPanel}>
@@ -889,12 +892,12 @@ export function SectionReconcile({
                           {m.transaction.payeeName || m.transaction.note || 'Open transaction'}
                         </Link>
                         {m.dateDiffDays > 0 && (
-                          <span className={styles.badgeMuted}>
+                          <Pill className={styles.pillGap}>
                             {m.dateDiffDays} day{m.dateDiffDays === 1 ? '' : 's'} apart
-                          </span>
+                          </Pill>
                         )}
-                        {m.transaction.status === 'UNAPPROVED' && <span className={styles.badgeMuted}>unapproved</span>}
-                        {m.linked && <span className={styles.badgeMuted}>linked by you</span>}
+                        {m.transaction.status === 'UNAPPROVED' && <Pill className={styles.pillGap}>unapproved</Pill>}
+                        {m.linked && <Pill className={styles.pillGap}>linked by you</Pill>}
                         {m.others?.map((o) => (
                           <span key={o.id} className={styles.linkedOther}>
                             + <Link to={`/transactions/${o.id}`}>{o.payeeName || o.note || 'Transaction'}</Link>{' '}
@@ -905,29 +908,34 @@ export function SectionReconcile({
                       <td className={styles.num}>
                         <Amount value={[m.row, ...(m.otherRows ?? [])].reduce((sum, r) => sum + signedAmount(r), 0)} />
                         {m.kind === 'amount_differs' && !m.linked && (
-                          <span className={styles.badge} title="Close date and matching text, different amount">
+                          <Pill
+                            tone="warning"
+                            className={styles.pillGap}
+                            title="Close date and matching text, different amount"
+                          >
                             Pennywise has {formatDecimal(m.transaction.amount)}
-                          </span>
+                          </Pill>
                         )}
                       </td>
                       <td className={styles.actionCell}>
                         {!m.otherRows?.length && editButton(m.row)}
                         {m.linked && m.difference ? (
-                          <button
-                            type="button"
-                            className={`${styles.iconButton} ${linking === m.row.id ? styles.iconButtonActive : ''}`}
+                          <Button
+                            variant="ghost"
+                            iconOnly
+                            aria-pressed={linking === m.row.id}
                             title="Link more transactions"
                             aria-label={`Link more transactions to ${m.row.description}`}
                             aria-expanded={linking === m.row.id}
                             onClick={() => setLinking(linking === m.row.id ? null : m.row.id)}
                           >
                             <LinkSimple size={18} />
-                          </button>
+                          </Button>
                         ) : null}
                         {m.linked && (
-                          <button
-                            type="button"
-                            className={styles.iconButton}
+                          <Button
+                            variant="ghost"
+                            iconOnly
                             title="Unlink"
                             aria-label={`Unlink ${m.row.description}`}
                             disabled={unlinking === m.row.id}
@@ -938,7 +946,7 @@ export function SectionReconcile({
                             ) : (
                               <LinkBreak size={18} />
                             )}
-                          </button>
+                          </Button>
                         )}
                       </td>
                     </tr>
@@ -1005,7 +1013,7 @@ export function SectionReconcile({
                           <td className={styles.dateCell}>{shortDay(t.date)}</td>
                           <td>
                             <Link to={`/transactions/${t.id}`}>{t.payeeName || t.note || 'Open transaction'}</Link>
-                            {t.status === 'UNAPPROVED' && <span className={styles.badgeMuted}>unapproved</span>}
+                            {t.status === 'UNAPPROVED' && <Pill className={styles.pillGap}>unapproved</Pill>}
                           </td>
                           <td>{t.categoryName ?? '—'}</td>
                           <td className={styles.num}>
@@ -1013,9 +1021,9 @@ export function SectionReconcile({
                           </td>
                           <td className={styles.actionCell}>
                             <div className={styles.rowActionsQuiet}>
-                              <button
-                                type="button"
-                                className={styles.iconButton}
+                              <Button
+                                variant="ghost"
+                                iconOnly
                                 title="Not on this statement: it's another month's, or in the wrong account. Set it aside."
                                 aria-label={`Set ${t.payeeName || 'this transaction'} aside: not on this statement`}
                                 disabled={asiding === t.id}
@@ -1026,17 +1034,18 @@ export function SectionReconcile({
                                 ) : (
                                   <CalendarX size={18} />
                                 )}
-                              </button>
-                              <button
-                                type="button"
-                                className={`${styles.iconButton} ${pickingFor === t.id ? styles.iconButtonActive : ''}`}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                iconOnly
+                                aria-pressed={pickingFor === t.id}
                                 title="Link to rows on the statement"
                                 aria-label={`Link ${t.payeeName || 'this transaction'} to statement rows`}
                                 aria-expanded={pickingFor === t.id}
                                 onClick={() => setPickingFor(pickingFor === t.id ? null : t.id)}
                               >
                                 <LinkSimple size={18} />
-                              </button>
+                              </Button>
                             </div>
                           </td>
                         </tr>
@@ -1072,14 +1081,9 @@ export function SectionReconcile({
                     <Link to={`/transactions/${t.id}`}>{t.payeeName || t.note || 'Open transaction'}</Link>
                     <span className={styles.spacer} />
                     <Amount value={t.amount} />
-                    <button
-                      type="button"
-                      className={styles.textButton}
-                      disabled={asiding === t.id}
-                      onClick={() => void setAside(t, false)}
-                    >
+                    <Button variant="link" disabled={asiding === t.id} onClick={() => void setAside(t, false)}>
                       Put back
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -1141,24 +1145,24 @@ export function SectionReconcile({
                         <Amount value={signedAmount(r)} />
                       </td>
                       <td className={styles.num}>
-                        <button
-                          type="button"
-                          className={styles.secondaryButton}
+                        <Button
+                          variant="secondary"
                           title="Move it to matching: it's a purchase, not an EMI instalment"
                           onClick={() => void onSetEMI(r.id, false)}
                         >
                           Not an EMI
-                        </button>
-                        <button
-                          type="button"
-                          className={`${styles.iconButton} ${linking === r.id ? styles.iconButtonActive : ''}`}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          iconOnly
+                          aria-pressed={linking === r.id}
                           title="Link to a transaction already in Pennywise"
                           aria-label={`Link ${r.description} to a transaction`}
                           aria-expanded={linking === r.id}
                           onClick={() => setLinking(linking === r.id ? null : r.id)}
                         >
                           <LinkSimple size={18} />
-                        </button>
+                        </Button>
                       </td>
                     </tr>
                     {linking === r.id && (
@@ -1185,16 +1189,12 @@ export function SectionReconcile({
                   {coveredPicked.length} EMI line{coveredPicked.length === 1 ? '' : 's'} selected
                 </span>
                 <span className={styles.spacer} />
-                <button type="button" className={styles.ghostButton} onClick={() => setCoveredPicked([])}>
+                <Button variant="ghost" onClick={() => setCoveredPicked([])}>
                   Clear
-                </button>
-                <button
-                  type="button"
-                  className={styles.primaryButton}
-                  onClick={() => setLinkingCovered(!linkingCovered)}
-                >
+                </Button>
+                <Button variant="primary" onClick={() => setLinkingCovered(!linkingCovered)}>
                   <LinkSimple size={18} /> Link to one transaction
-                </button>
+                </Button>
                 {linkingCovered && (
                   <div className={styles.createBarPanel}>
                     <LinkCandidates

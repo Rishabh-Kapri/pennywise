@@ -109,26 +109,11 @@
   color: var(--color-text-secondary);
 }
 
-.field select,
-.root .input {
+.field select {
   width: 100%;
   min-width: 0;
   color: var(--color-text);
   font-size: 0.9375rem;
-}
-
-.root .input {
-  height: 2.5rem;
-  padding: 0 0.625rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: var(--color-surface-secondary);
-  font: inherit;
-}
-
-.input:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
 }
 
 .note {

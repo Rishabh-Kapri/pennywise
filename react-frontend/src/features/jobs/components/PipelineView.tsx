@@ -17,6 +17,7 @@ import type {
   PipelineStep,
   PipelineStepChoice,
 } from '../types/pipeline.types';
+import { Button, Pill } from '@/components/common';
 import jobStyles from './Jobs.module.css';
 import styles from './Pipeline.module.css';
 
@@ -182,7 +183,7 @@ function StepRow({ index, step, pipelineId, defaults, models, editing, onEdit, o
         <div className={styles.stepText}>
           <span className={styles.stepTitle}>
             {step.label}
-            {changed && <span className={styles.badge}>Changed</span>}
+            {changed && <Pill>Changed</Pill>}
           </span>
           <span className={styles.stepDescription}>{step.description}</span>
           {on ? (
@@ -220,10 +221,10 @@ function StepRow({ index, step, pipelineId, defaults, models, editing, onEdit, o
           </span>
         ) : (
           !editing && (
-            <button type="button" className={jobStyles.button} onClick={startEditing}>
+            <Button variant="secondary" onClick={startEditing}>
               <PencilSimple size={16} />
               Edit
-            </button>
+            </Button>
           )
         )}
       </div>
@@ -310,22 +311,17 @@ function StepRow({ index, step, pipelineId, defaults, models, editing, onEdit, o
                 ))}
 
               <div className={styles.editorActions}>
-                <button type="submit" className={jobStyles.primaryButton} disabled={saving}>
+                <Button variant="primary" type="submit" disabled={saving}>
                   Save
-                </button>
-                <button type="button" className={jobStyles.button} disabled={saving} onClick={onClose}>
+                </Button>
+                <Button variant="secondary" disabled={saving} onClick={onClose}>
                   Cancel
-                </button>
+                </Button>
                 {changed && (
-                  <button
-                    type="button"
-                    className={`${jobStyles.button} ${styles.reset}`}
-                    disabled={saving}
-                    onClick={reset}
-                  >
+                  <Button variant="secondary" className={styles.reset} disabled={saving} onClick={reset}>
                     <ArrowCounterClockwise size={16} />
                     Reset to default
-                  </button>
+                  </Button>
                 )}
               </div>
             </form>

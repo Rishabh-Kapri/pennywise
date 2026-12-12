@@ -7,6 +7,7 @@ import { evaluateAmount } from '@/utils/expression';
 import type { Category } from '../../types/category.types';
 import { selectCategoryGroups, updateCategoryBudget } from '@/features/category/store/categorySlice';
 import { AmountCell } from '../AmountCell';
+import { Button } from '@/components/common';
 import styles from './Popover.module.css';
 import { isUserGroup } from '@/features/category/store/categorySlice';
 
@@ -216,12 +217,12 @@ export function MovePopover({ triggerRef, isOpen, categoryId, categoryName, amou
           </Popover>
         </div>
         <div className={styles.moveActions}>
-          <button type="button" className={styles.moveCancel} onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
-          </button>
-          <button type="submit" className={styles.moveSubmit} disabled={busy}>
+          </Button>
+          <Button variant="primary" type="submit" disabled={busy}>
             {busy ? 'Moving…' : 'Move'}
-          </button>
+          </Button>
         </div>
       </form>
     </Popover>

@@ -9,6 +9,7 @@ import { LoanAccountNames, type LoanAccountType } from '@/features/accounts/type
 import { apiClient, errorMessage, toast } from '@/utils';
 import { fetchAllCategoryGroups } from '@/features/category/store/categorySlice';
 import type { LoanMetadata } from '../types/loan.types';
+import { Button, Input, Select } from '@/components/common';
 import styles from './LoanAccountForm.module.css';
 
 interface LoanAccountFormProps {
@@ -146,9 +147,9 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.header}>
           <h2>{isEditMode ? 'Edit Loan Details' : 'Add Loan Account'}</h2>
-          <button className={styles.closeBtn} onClick={onClose}>
+          <Button variant="ghost" size="sm" iconOnly onClick={onClose}>
             <X size={20} />
-          </button>
+          </Button>
         </div>
 
         <form className={styles.form} onSubmit={handleSubmit}>
@@ -156,7 +157,7 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
             <>
               <div className={styles.field}>
                 <label htmlFor="loan-name">Account Name</label>
-                <input
+                <Input
                   id="loan-name"
                   type="text"
                   placeholder="e.g. Home Mortgage, Car Loan"
@@ -168,7 +169,7 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
 
               <div className={styles.field}>
                 <label htmlFor="loan-type">Loan Type</label>
-                <select
+                <Select
                   id="loan-type"
                   value={loanType}
                   onChange={(e) => setLoanType(e.target.value as LoanAccountType)}
@@ -178,7 +179,7 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
                       {lt.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             </>
           )}
@@ -186,15 +187,13 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
           {isEditMode && (
             <div className={styles.field}>
               <label>Account</label>
-              <input type="text" value={name} disabled />
+              <Input type="text" value={name} disabled />
             </div>
           )}
 
           <div className={styles.field}>
-            <label htmlFor="loan-balance">
-              {isEditMode ? 'Original Balance (₹)' : 'Current Balance (₹)'}
-            </label>
-            <input
+            <label htmlFor="loan-balance">{isEditMode ? 'Original Balance (₹)' : 'Current Balance (₹)'}</label>
+            <Input
               id="loan-balance"
               type="number"
               placeholder="0.00"
@@ -208,7 +207,7 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
           <div className={styles.row}>
             <div className={styles.field}>
               <label htmlFor="loan-rate">Interest Rate (%)</label>
-              <input
+              <Input
                 id="loan-rate"
                 type="number"
                 placeholder="6.0"
@@ -221,7 +220,7 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
 
             <div className={styles.field}>
               <label htmlFor="loan-payment">Monthly Payment (₹)</label>
-              <input
+              <Input
                 id="loan-payment"
                 type="number"
                 placeholder="0.00"
@@ -236,22 +235,12 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
           {error && <div className={styles.error}>{error}</div>}
 
           <div className={styles.actions}>
-            <button type="button" className={styles.cancelBtn} onClick={onClose}>
+            <Button variant="secondary" onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              className={styles.submitBtn}
-              disabled={!isValid || submitting}
-            >
-              {submitting
-                ? isEditMode
-                  ? 'Saving...'
-                  : 'Creating...'
-                : isEditMode
-                  ? 'Save Changes'
-                  : 'Create Loan'}
-            </button>
+            </Button>
+            <Button variant="primary" type="submit" disabled={!isValid || submitting}>
+              {submitting ? (isEditMode ? 'Saving...' : 'Creating...') : isEditMode ? 'Save Changes' : 'Create Loan'}
+            </Button>
           </div>
         </form>
       </div>

@@ -341,25 +341,6 @@
   color: var(--color-text-secondary);
 }
 
-/* multi-select lists in the filter tray: same inset rows as the pickers */
-.multiList {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  max-height: 250px;
-  padding: 0.3rem 0.3rem 0;
-  overflow-y: auto;
-}
-
-.multiOption .optionName {
-  flex: 1;
-}
-
-.optionCheck {
-  flex: 0 0 auto;
-  color: var(--color-primary);
-}
-
 .item {
   padding: 0.5rem 1rem;
   cursor: pointer;

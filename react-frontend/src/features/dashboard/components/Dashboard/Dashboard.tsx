@@ -17,6 +17,7 @@ import { fetchDashboardActivity, fetchDashboardCashFlow, selectDashboardError, s
 import { formatCurrency } from '@/utils/format';
 import { GettingStartedChecklist } from '@/features/onboarding/components/GettingStartedChecklist';
 import { LoadingState } from '@/utils';
+import { Button } from '@/components/common';
 import styles from './Dashboard.module.css';
 
 const getGreeting = (): string => {
@@ -123,10 +124,10 @@ export default function Dashboard() {
         <div className={styles.error} role="alert">
           <WarningCircle size={18} weight="bold" aria-hidden="true" />
           <span>Some of your numbers didn't load. {error}</span>
-          <button type="button" className={styles.retry} onClick={retry}>
+          <Button variant="secondary" size="sm" onClick={retry}>
             <ArrowClockwise size={14} aria-hidden="true" />
             Retry
-          </button>
+          </Button>
         </div>
       )}
 

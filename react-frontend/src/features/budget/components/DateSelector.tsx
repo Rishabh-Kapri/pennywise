@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Calendar as CalendarIcon, CaretDown as ChevronDown, CaretLeft as ChevronLeft, CaretRight as ChevronRight, CircleNotch as LoaderCircle } from '@phosphor-icons/react';
 import { Popover } from '@heroui/react';
-import { Button } from 'react-aria-components';
+import { Button as AriaButton } from 'react-aria-components';
+import { Button } from '@/components/common';
 import styles from './DateSelector.module.css';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { LoadingState } from '@/utils';
@@ -45,15 +46,11 @@ export default function DateSelector() {
 
   return (
     <div className={styles.container}>
-      <button
-        type="button"
-        className={styles.navButton}
-        aria-label="Previous month"
-        onClick={() => handleMonthChange(-1)}>
+      <Button variant="ghost" size="sm" iconOnly aria-label="Previous month" onClick={() => handleMonthChange(-1)}>
         <ChevronLeft size="1rem" />
-      </button>
+      </Button>
       <Popover isOpen={isOpen} onOpenChange={setIsOpen}>
-        <Button className={styles.dateContainer}>
+        <AriaButton className={styles.dateContainer}>
           {loading === LoadingState.PENDING ? (
             <LoaderCircle size="1rem" className={`${styles.icon} ${styles.spinner}`} />
           ) : (
@@ -64,7 +61,7 @@ export default function DateSelector() {
             className={`${styles.icon} ${styles.chevron} ${isOpen ? styles.chevronOpen : ''}`}
             size="0.85rem"
           />
-        </Button>
+        </AriaButton>
         <Popover.Content placement="bottom" className={styles.popoverContent}>
           <Popover.Arrow />
           <Popover.Dialog aria-label="Choose month">
@@ -99,13 +96,9 @@ export default function DateSelector() {
           </Popover.Dialog>
         </Popover.Content>
       </Popover>
-      <button
-        type="button"
-        className={styles.navButton}
-        aria-label="Next month"
-        onClick={() => handleMonthChange(1)}>
+      <Button variant="ghost" size="sm" iconOnly aria-label="Next month" onClick={() => handleMonthChange(1)}>
         <ChevronRight size="1rem" />
-      </button>
+      </Button>
     </div>
   );
 }

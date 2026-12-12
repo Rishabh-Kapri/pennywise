@@ -53,6 +53,7 @@ import {
 } from '../jobTree';
 import { mergeBySource, splitByDay, type ListedRun } from '../runGroups';
 import type { JobDetail, JobProgress, JobSummary, MessageReview, MessageStepResult } from '../types/job.types';
+import { Button, Select, buttonClassName } from '@/components/common';
 import styles from './Jobs.module.css';
 import { formatAgo, formatTime } from '../jobTime';
 import { PipelineView } from './PipelineView';
@@ -293,10 +294,10 @@ function JsonSection({ title, value }: { title: string; value: unknown }) {
   if (value === undefined || value === null) return null;
   return (
     <div>
-      <button type="button" className={styles.textToggle} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? <CaretDown size={14} /> : <CaretRight size={14} />}
         {title}
-      </button>
+      </Button>
       {open && <pre className={styles.json}>{JSON.stringify(value, null, 2)}</pre>}
     </div>
   );
@@ -388,15 +389,15 @@ function JobTechnical({ detail }: { detail: JobDetail }) {
 
       <div className={styles.actions}>
         {!isDemoUser && detail.status === 'queued' && (
-          <button type="button" className={styles.button} disabled={busy} onClick={cancel}>
+          <Button variant="secondary" disabled={busy} onClick={cancel}>
             <Prohibit size={16} />
             Cancel job
-          </button>
+          </Button>
         )}
-        <button type="button" className={styles.button} onClick={copyId}>
+        <Button variant="secondary" onClick={copyId}>
           <Copy size={16} />
           Copy job ID
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -451,7 +452,7 @@ function RowDetails({ row }: { row: JobRow }) {
             {createdIds.length > 0 && (
               <div className={styles.openLinks}>
                 {createdIds.map((id, i) => (
-                  <Link key={id} to={`/transactions/${id}`} className={styles.button}>
+                  <Link key={id} to={`/transactions/${id}`} className={buttonClassName()}>
                     <ArrowSquareOut size={16} />
                     {createdIds.length > 1 ? `Open transaction ${i + 1}` : 'Open transaction'}
                   </Link>
@@ -484,15 +485,15 @@ function RowDetails({ row }: { row: JobRow }) {
       )}
 
       <div className={styles.actions}>
-        <button
-          type="button"
-          className={styles.textToggle}
+        <Button
+          variant="ghost"
+          size="sm"
           aria-expanded={technicalOpen}
           onClick={() => setTechnicalOpen(!technicalOpen)}
         >
           {technicalOpen ? <CaretDown size={14} /> : <CaretRight size={14} />}
           Technical details
-        </button>
+        </Button>
       </div>
 
       {technicalOpen && (
@@ -582,47 +583,44 @@ function RowActions({ row, canContinue = false }: { row: JobRow; canContinue?: b
   return (
     <div className={styles.rowActions}>
       {dead && (
-        <button
-          type="button"
-          className={styles.primaryButton}
+        <Button
+          variant="primary"
           disabled={busy}
           onClick={() => void act(dead.id, 'retry', 'Queued again', "Couldn't retry it")}
         >
           <ArrowsClockwise size={16} className={actingJobId === dead.id ? styles.spin : undefined} />
           Retry
-        </button>
+        </Button>
       )}
       {parked && canContinue && (
-        <button
-          type="button"
-          className={styles.primaryButton}
+        <Button
+          variant="primary"
           disabled={busy}
           onClick={() => void act(first.id, 'continue', 'Carrying on', "Couldn't continue it")}
         >
           <ArrowRight size={16} />
           Continue
-        </button>
+        </Button>
       )}
       {stopped && !parked && (
-        <button
-          type="button"
-          className={styles.primaryButton}
+        <Button
+          variant="primary"
           disabled={busy}
           onClick={() => void act(first.id, 'run-again', 'Running it again', "Couldn't run it again")}
         >
           <ArrowsClockwise size={16} className={actingJobId === first.id ? styles.spin : undefined} />
           Run again
-        </button>
+        </Button>
       )}
       {isMessage && (
-        <button type="button" className={styles.button} disabled={busy} onClick={() => void createByHand()}>
+        <Button variant="secondary" disabled={busy} onClick={() => void createByHand()}>
           {parked ? 'Edit and create' : 'Create by hand'}
-        </button>
+        </Button>
       )}
       {!isMailboxJob(first.type) && (
-        <button type="button" className={styles.textToggle} disabled={busy} onClick={dismiss}>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={dismiss}>
           {parked ? 'Not a transaction' : 'Dismiss'}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -1197,8 +1195,7 @@ export default function Jobs() {
                   onChange={(event) => changeSearch(event.target.value)}
                 />
               </label>
-              <select
-                className={styles.select}
+              <Select
                 aria-label="Show only"
                 value={source}
                 onChange={(event) => setSource(event.target.value as SourceFilter)}
@@ -1208,26 +1205,20 @@ export default function Jobs() {
                     {option.label}
                   </option>
                 ))}
-              </select>
-              <select
-                className={styles.select}
-                aria-label="Status"
-                value={show}
-                onChange={(event) => setShow(event.target.value as ShowFilter)}
-              >
+              </Select>
+              <Select aria-label="Status" value={show} onChange={(event) => setShow(event.target.value as ShowFilter)}>
                 {SHOW_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>
                 ))}
-              </select>
+              </Select>
               <span className={styles.updated}>
                 {isActive && <span className={styles.liveDotOn} />}
                 {updatedAt && `Updated ${formatClock(updatedAt)}`}
               </span>
-              <button
-                type="button"
-                className={styles.button}
+              <Button
+                variant="secondary"
                 disabled={refreshing}
                 onClick={() => {
                   setRefreshes((count) => count + 1);
@@ -1242,7 +1233,7 @@ export default function Jobs() {
                   <ArrowsClockwise size={16} />
                 </motion.span>
                 Refresh
-              </button>
+              </Button>
             </div>
 
             {failures.length > 0 && (
@@ -1273,9 +1264,8 @@ export default function Jobs() {
                       </span>
                     </button>
                     {!isDemoUser && (
-                      <button
-                        type="button"
-                        className={styles.button}
+                      <Button
+                        variant="secondary"
                         disabled={retryingCode !== null}
                         onClick={() => void retryAll(failure.code)}
                       >
@@ -1284,7 +1274,7 @@ export default function Jobs() {
                           className={retryingCode === failure.code ? styles.spin : undefined}
                         />
                         Retry all
-                      </button>
+                      </Button>
                     )}
                   </div>
                 ))}
@@ -1296,13 +1286,9 @@ export default function Jobs() {
                 <span>
                   Only showing jobs where: {explainError(filters.errorCode).title} <code>{filters.errorCode}</code>
                 </span>
-                <button
-                  type="button"
-                  className={styles.textToggle}
-                  onClick={() => dispatch(jobFiltersChanged({ errorCode: '' }))}
-                >
+                <Button variant="ghost" size="sm" onClick={() => dispatch(jobFiltersChanged({ errorCode: '' }))}>
                   Show all jobs
-                </button>
+                </Button>
               </p>
             )}
 
@@ -1346,14 +1332,13 @@ export default function Jobs() {
 
             {(canLoadMore || (!filtering && days.length > daysShown)) && (
               <div className={styles.pager}>
-                <button
-                  type="button"
-                  className={styles.button}
+                <Button
+                  variant="secondary"
                   disabled={refreshing}
                   onClick={() => setDaysShown((count) => (filtering ? days.length : count) + DAYS_PER_STEP)}
                 >
                   Show older
-                </button>
+                </Button>
               </div>
             )}
           </>

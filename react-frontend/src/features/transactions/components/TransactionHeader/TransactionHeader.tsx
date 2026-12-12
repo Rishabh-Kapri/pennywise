@@ -7,6 +7,7 @@ import {
   PlusIcon as Plus,
   MagnifyingGlassIcon as Search,
 } from '@phosphor-icons/react';
+import { Button } from '@/components/common';
 import styles from './TransactionHeader.module.css';
 import { formatAmount } from '@/utils/format';
 
@@ -54,30 +55,32 @@ export function TransactionHeader({
         </>
       )}
       <div className={styles.actionContainer}>
-        <button type="button" className={styles.addButton} onClick={onTxnAdd}>
+        <Button variant="primary" size="lg" className={styles.addButton} onClick={onTxnAdd}>
           <Plus size={16} weight="bold" />
           <span>Add Expense</span>
-        </button>
+        </Button>
         <div className={styles.trailingActions}>
           {pendingApproval && (pendingApproval.count > 0 || pendingApproval.active) && (
-            <button
-              type="button"
-              className={`${styles.filterToggle} ${styles.pendingToggle} ${pendingApproval.active ? styles.filterToggleOpen : ''}`}
+            <Button
+              variant="secondary"
+              size="lg"
+              className={styles.pendingToggle}
               aria-pressed={pendingApproval.active}
               onClick={pendingApproval.onToggle}>
               {pendingApproval.count} Pending Approval
-            </button>
+            </Button>
           )}
           {filterToggle && (
-            <button
-              type="button"
-              className={`${styles.filterToggle} ${filterToggle.open ? styles.filterToggleOpen : ''}`}
+            <Button
+              variant="secondary"
+              size="lg"
+              aria-pressed={filterToggle.open}
               aria-expanded={filterToggle.open}
               onClick={filterToggle.onToggle}>
               <Funnel size={16} weight={filterToggle.active ? 'bold' : 'regular'} />
               <span>Filters</span>
               {filterToggle.active && <span className={styles.filterDot} aria-label="Filters active" />}
-            </button>
+            </Button>
           )}
           <div className={styles.searchContainer}>
             <Search size={16} />

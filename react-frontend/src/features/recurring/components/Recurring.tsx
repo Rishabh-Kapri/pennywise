@@ -32,6 +32,7 @@ import {
   type RecurringTransaction,
   type RecurringTransactionDraft,
 } from '../types/recurring.types';
+import { Button, Input, Pill, Segmented, Select } from '@/components/common';
 import styles from './Recurring.module.css';
 import { formatAmount } from '@/utils/format';
 
@@ -138,16 +139,15 @@ function RuleForm({
     <div className={styles.formCard}>
       <div className={styles.formHeader}>
         <h2>{isEditing ? 'Edit recurring transaction' : 'New recurring transaction'}</h2>
-        <button type="button" className={styles.iconBtn} onClick={onCancel} aria-label="Close form">
+        <Button variant="ghost" size="sm" iconOnly onClick={onCancel} aria-label="Close form">
           <XIcon size={18} />
-        </button>
+        </Button>
       </div>
 
       <div className={styles.formGrid}>
         <label className={styles.field}>
           <span className={styles.fieldLabel}>Name</span>
-          <input
-            className={styles.input}
+          <Input
             placeholder="Rent, Netflix, Salary…"
             value={form.name}
             onChange={(e) => update({ name: e.target.value })}
@@ -158,22 +158,16 @@ function RuleForm({
         <div className={styles.field}>
           <span className={styles.fieldLabel}>Amount</span>
           <div className={styles.amountRow}>
-            <div className={styles.typeToggle}>
-              <button
-                type="button"
-                className={!form.isInflow ? styles.typeBtnActive : styles.typeBtn}
-                onClick={() => update({ isInflow: false })}>
-                Outflow
-              </button>
-              <button
-                type="button"
-                className={form.isInflow ? styles.typeBtnActive : styles.typeBtn}
-                onClick={() => update({ isInflow: true })}>
-                Inflow
-              </button>
-            </div>
-            <input
-              className={styles.input}
+            <Segmented
+              label="Direction"
+              value={form.isInflow ? 'in' : 'out'}
+              onChange={(value) => update({ isInflow: value === 'in' })}
+              options={[
+                { value: 'out', label: 'Outflow' },
+                { value: 'in', label: 'Inflow' },
+              ]}
+            />
+            <Input
               type="number"
               min="0"
               placeholder="0"
@@ -215,7 +209,7 @@ function RuleForm({
           <span className={styles.fieldLabel}>Repeats</span>
           <div className={styles.repeatRow}>
             <span className={styles.everyLabel}>Every</span>
-            <input
+            <Input
               className={styles.intervalInput}
               type="number"
               min="1"
@@ -223,8 +217,7 @@ function RuleForm({
               onChange={(e) => update({ intervalCount: e.target.value })}
               aria-label="Interval"
             />
-            <select
-              className={styles.select}
+            <Select
               value={form.frequency}
               onChange={(e) => update({ frequency: e.target.value as RecurringFrequency })}
               aria-label="Frequency">
@@ -233,14 +226,13 @@ function RuleForm({
                   {f.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
 
         <label className={styles.field}>
           <span className={styles.fieldLabel}>Next date</span>
-          <input
-            className={styles.input}
+          <Input
             type="date"
             value={form.nextDate}
             onChange={(e) => update({ nextDate: e.target.value })}
@@ -250,8 +242,7 @@ function RuleForm({
 
         <label className={styles.field}>
           <span className={styles.fieldLabel}>End date (optional)</span>
-          <input
-            className={styles.input}
+          <Input
             type="date"
             value={form.endDate}
             min={form.nextDate}
@@ -262,8 +253,7 @@ function RuleForm({
 
         <label className={styles.fieldWide}>
           <span className={styles.fieldLabel}>Note</span>
-          <input
-            className={styles.input}
+          <Input
             placeholder="Added to each generated transaction"
             value={form.note}
             onChange={(e) => update({ note: e.target.value })}
@@ -273,16 +263,12 @@ function RuleForm({
       </div>
 
       <div className={styles.formActions}>
-        <button type="button" className={styles.secondaryBtn} onClick={onCancel}>
+        <Button variant="secondary" onClick={onCancel}>
           Cancel
-        </button>
-        <button
-          type="button"
-          className={styles.primaryBtn}
-          onClick={onSubmit}
-          disabled={!isValid || saving}>
+        </Button>
+        <Button variant="primary" onClick={onSubmit} disabled={!isValid || saving}>
           {saving ? 'Saving…' : isEditing ? 'Save changes' : 'Create'}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -349,24 +335,22 @@ export default function Recurring() {
           </p>
         </div>
         <div className={styles.headerActions}>
-          <button
-            type="button"
-            className={styles.secondaryBtn}
+          <Button
+            variant="secondary"
             onClick={() => dispatch(runRecurringTransactions())}
             title="Create everything that is due right now">
             <ArrowsClockwiseIcon size={16} />
             Run due{dueCount > 0 ? ` (${dueCount})` : ''}
-          </button>
-          <button
-            type="button"
-            className={styles.primaryBtn}
+          </Button>
+          <Button
+            variant="primary"
             onClick={() => {
               setEditingId(null);
               setForm({ ...EMPTY_FORM, nextDate: getTodaysDate() });
             }}>
             <PlusIcon size={16} />
             New
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -407,8 +391,16 @@ export default function Recurring() {
                 <div className={styles.ruleMain}>
                   <div className={styles.ruleTitleRow}>
                     <span className={styles.ruleName}>{rule.name}</span>
-                    {rule.paused && <span className={styles.pausedBadge}>Paused</span>}
-                    {isDue && <span className={styles.dueBadge}>Due</span>}
+                    {rule.paused && (
+                      <Pill size="sm" caps>
+                        Paused
+                      </Pill>
+                    )}
+                    {isDue && (
+                      <Pill tone="warning" size="sm" caps>
+                        Due
+                      </Pill>
+                    )}
                   </div>
                   <div className={styles.ruleMeta}>
                     {describeSchedule(rule.frequency, rule.intervalCount)}
@@ -433,49 +425,53 @@ export default function Recurring() {
                   <div className={styles.ruleActions}>
                     {confirmDeleteId === rule.id ? (
                       <>
-                        <button
-                          type="button"
-                          className={styles.deleteConfirmBtn}
+                        <Button
+                          variant="danger"
+                          size="sm"
                           onClick={() => {
                             dispatch(deleteRecurringTransaction(rule.id));
                             setConfirmDeleteId(null);
                           }}>
                           Delete?
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.iconBtn}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          iconOnly
                           onClick={() => setConfirmDeleteId(null)}
                           aria-label="Cancel delete">
                           <XIcon size={16} />
-                        </button>
+                        </Button>
                       </>
                     ) : (
                       <>
-                        <button
-                          type="button"
-                          className={styles.iconBtn}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          iconOnly
                           onClick={() => togglePaused(rule)}
                           title={rule.paused ? 'Resume' : 'Pause'}
                           aria-label={rule.paused ? 'Resume rule' : 'Pause rule'}>
                           {rule.paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.iconBtn}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          iconOnly
                           onClick={() => startEdit(rule)}
                           title="Edit"
                           aria-label="Edit rule">
                           <PencilSimpleIcon size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.iconBtn}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          iconOnly
                           onClick={() => setConfirmDeleteId(rule.id)}
                           title="Delete"
                           aria-label="Delete rule">
                           <TrashIcon size={16} />
-                        </button>
+                        </Button>
                       </>
                     )}
                   </div>

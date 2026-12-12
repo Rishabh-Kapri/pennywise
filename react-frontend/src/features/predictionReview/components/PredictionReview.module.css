@@ -105,16 +105,6 @@
   font-size: 0.85rem;
 }
 
-.reviewedBadge {
-  padding: 0.08rem 0.45rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-text) 10%, transparent);
-  color: var(--color-text-secondary);
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
 .chips {
   display: flex;
   align-items: center;
@@ -238,9 +228,7 @@
   gap: 0.5rem;
 }
 
-.acceptBtn,
-.correctBtn,
-.primaryBtn {
+.acceptBtn {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -262,24 +250,7 @@
   background: rgba(27, 175, 122, 0.24);
 }
 
-.correctBtn {
-  background: var(--color-surface);
-  border-color: color-mix(in srgb, var(--color-text) 12%, transparent);
-  color: var(--color-text);
-}
-
-.correctBtn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-text) 6%, transparent);
-}
-
-.primaryBtn {
-  background: var(--color-primary);
-  color: var(--on-accent);
-}
-
-.acceptBtn:disabled,
-.correctBtn:disabled,
-.primaryBtn:disabled {
+.acceptBtn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -297,24 +268,6 @@
   flex-direction: column;
   gap: 0.25rem;
   min-width: 12rem;
-}
-
-.iconBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  background: none;
-  border: none;
-  border-radius: 6px;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
-.iconBtn:hover {
-  background: color-mix(in srgb, var(--color-text) 7%, transparent);
-  color: var(--color-text);
 }
 
 .emptyState {

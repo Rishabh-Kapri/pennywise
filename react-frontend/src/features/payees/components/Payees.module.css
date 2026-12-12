@@ -77,133 +77,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Buttons ────────────────────────────────────────────────────────────── */
-
-.addButton,
-.primaryButton,
-.secondaryButton,
-.ghostButton,
-.dangerButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  height: 2.25rem;
-  padding: 0 0.9rem;
-  border: 1px solid transparent;
-  border-radius: 0.6rem;
-  font: inherit;
-  font-size: 0.98rem;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
-}
-
-.addButton,
-.primaryButton {
-  background: var(--color-primary);
-  color: var(--on-accent, #fff);
-}
-
-.addButton {
-  height: 2.4rem;
-  padding: 0 1rem;
-}
-
-.addButton:hover,
-.primaryButton:hover:not(:disabled) {
-  background: var(--accent-hover, var(--color-primary));
-}
-
-.secondaryButton {
-  border-color: var(--color-border-muted);
-  background: var(--payees-card);
-  color: var(--color-text);
-}
-
-.secondaryButton:hover:not(:disabled) {
-  background: var(--payees-hover);
-  border-color: color-mix(in srgb, var(--color-border) 70%, transparent);
-}
-
-.ghostButton {
-  background: transparent;
-  color: var(--color-text-secondary);
-}
-
-.ghostButton:hover {
-  background: var(--payees-hover);
-  color: var(--color-text);
-}
-
-.dangerButton {
-  background: var(--color-error);
-  color: #fff;
-}
-
-.dangerButton:hover:not(:disabled) {
-  opacity: 0.9;
-}
-
-.addButton:disabled,
-.primaryButton:disabled,
-.secondaryButton:disabled,
-.dangerButton:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.iconButton,
-.dangerIconButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
-.iconButton:hover {
-  background: var(--payees-hover);
-  color: var(--color-text);
-}
-
-.iconButton.iconDanger:hover,
-.dangerIconButton:hover {
-  background: color-mix(in srgb, var(--color-error) 12%, transparent);
-  color: var(--color-error);
-}
-
-.dangerIconButton {
-  width: 2.25rem;
-  height: 2.25rem;
-  border-color: var(--color-border-muted);
-}
-
-.linkButton {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-text);
-  font: inherit;
-  font-weight: 550;
-  text-align: left;
-  cursor: pointer;
-}
-
-.linkButton:hover {
-  color: var(--color-primary-light);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 :where(.page, .dialog) button:focus-visible,
 :where(.page, .dialog) [tabindex]:focus-visible {
   outline: 2px solid var(--color-primary);
@@ -358,55 +231,6 @@
   border-bottom: 1px solid var(--payees-hairline);
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  height: 1.75rem;
-  padding: 0 0.6rem;
-  border: 1px solid var(--color-border-muted);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: 0.9rem;
-  font-weight: 550;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.chip:hover {
-  color: var(--color-text);
-  background: var(--payees-hover);
-}
-
-.chip.chipActive {
-  border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
-  background: var(--payees-selected);
-  color: var(--color-text);
-}
-
-.chipAccent:not(.chipActive) {
-  border-color: color-mix(in srgb, var(--color-warning) 45%, transparent);
-  color: var(--color-warning);
-}
-
-.chipWarn:not(.chipActive) {
-  color: var(--color-warning);
-}
-
-.chipCount {
-  color: var(--color-text-secondary);
-  font-size: 0.84rem;
-  font-variant-numeric: tabular-nums;
-}
-
 .listHeaderRow {
   display: flex;
   align-items: center;
@@ -421,30 +245,6 @@
   padding-left: 0.4rem;
   color: var(--color-text-secondary);
   font-size: 0.9rem;
-}
-
-.sortSelect {
-  height: 1.85rem;
-  padding: 0 0.5rem;
-  border: 1px solid transparent;
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-
-.sortSelect:hover,
-.sortSelect:focus-visible {
-  border-color: var(--color-border-muted);
-  color: var(--color-text);
-  outline: none;
-}
-
-.sortSelect option {
-  background: var(--color-popover);
-  color: var(--color-text);
 }
 
 /* ── Payee rows ─────────────────────────────────────────────────────────── */
@@ -595,19 +395,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.rulePill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-  height: 1.15rem;
-  padding: 0 0.4rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
-  color: var(--color-primary-light);
-  font-size: 0.78rem;
-  font-weight: 650;
-}
-
 .payeeRowCaret {
   flex-shrink: 0;
   color: var(--color-text-secondary);
@@ -673,27 +460,6 @@
   color: var(--color-text);
 }
 
-.dupMergeButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  flex-shrink: 0;
-  height: 1.75rem;
-  padding: 0 0.6rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
-  color: var(--color-text);
-  font: inherit;
-  font-size: 0.88rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.dupMergeButton:hover {
-  background: color-mix(in srgb, var(--color-warning) 26%, transparent);
-}
-
 /* bulk selection bar, floating over the bottom of the list */
 .bulkBar {
   position: absolute;
@@ -725,45 +491,6 @@
   display: flex;
   align-items: center;
   gap: 0.25rem;
-}
-
-.bulkButton,
-.bulkIcon {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  height: 1.9rem;
-  padding: 0 0.65rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 0.93rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.bulkIcon {
-  padding: 0 0.45rem;
-}
-
-.bulkButton:hover:not(:disabled),
-.bulkIcon:hover {
-  background: var(--payees-hover);
-}
-
-.bulkButton:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.bulkDanger {
-  color: var(--color-error);
-}
-
-.bulkDanger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-error) 12%, transparent) !important;
 }
 
 /* ── Detail ─────────────────────────────────────────────────────────────── */
@@ -1169,64 +896,6 @@
   font-weight: 550;
 }
 
-.input {
-  width: 100%;
-  height: 2.5rem;
-  padding: 0 0.8rem;
-  border: 1px solid var(--color-border-muted);
-  border-radius: 0.6rem;
-  outline: none;
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  font-size: 1rem;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.input::placeholder {
-  color: var(--color-text-secondary);
-  opacity: 0.8;
-}
-
-.input:hover {
-  border-color: color-mix(in srgb, var(--color-border) 70%, transparent);
-}
-
-.input:focus {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent);
-}
-
-.input.mono {
-  font-size: 0.95rem;
-}
-
-.segmented {
-  display: flex;
-  height: 2.5rem;
-  padding: 0.2rem;
-  border: 1px solid var(--color-border-muted);
-  border-radius: 0.6rem;
-  background: var(--color-surface);
-}
-
-.segmented button {
-  flex: 1;
-  border: 0;
-  border-radius: 0.45rem;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: 0.95rem;
-  font-weight: 550;
-  cursor: pointer;
-}
-
-.segmented .segmentActive {
-  background: var(--payees-selected);
-  color: var(--color-text);
-}
-
 .ruleHints {
   display: flex;
   flex-direction: column;
@@ -1282,7 +951,7 @@
   gap: 0.6rem;
 }
 
-.sampleRow .input {
+.sampleRow input {
   flex: 1;
   height: 2.2rem;
 }
@@ -1418,11 +1087,15 @@
   min-width: 0;
 }
 
-.rulesPayee .linkButton {
+.rulesPayee button {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.rulesPayee button:not(:hover) {
+  color: var(--color-text);
 }
 
 .rulesDate {
@@ -1562,25 +1235,6 @@
 .mergeItemText span {
   color: var(--color-text-secondary);
   font-size: 0.88rem;
-}
-
-.keepBadge,
-.mergeBadge {
-  flex-shrink: 0;
-  padding: 0.12rem 0.5rem;
-  border-radius: 999px;
-  font-size: 0.8rem;
-  font-weight: 650;
-}
-
-.keepBadge {
-  background: var(--color-primary);
-  color: var(--on-accent, #fff);
-}
-
-.mergeBadge {
-  background: color-mix(in srgb, var(--color-text) 6%, transparent);
-  color: var(--color-text-secondary);
 }
 
 .nameOptions {

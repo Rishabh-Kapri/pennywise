@@ -13,6 +13,7 @@ import { BillsStep } from './steps/BillsStep';
 import { AIStep } from './steps/AIStep';
 import { EmailStep } from './steps/EmailStep';
 import { AssignStep } from './steps/AssignStep';
+import { Button } from '@/components/common';
 import styles from './OnboardingWizard.module.css';
 
 export interface StepProps {
@@ -111,9 +112,9 @@ export default function OnboardingWizard() {
           })}
         </ol>
         {hasAccounts && (
-          <button type="button" className={styles.finishLater} onClick={finishLater} disabled={busy}>
+          <Button variant="secondary" onClick={finishLater} disabled={busy}>
             Finish setup later
-          </button>
+          </Button>
         )}
       </aside>
 

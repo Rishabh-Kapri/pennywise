@@ -5,6 +5,7 @@ import { createCategory, fetchAllCategoryGroups, updateCategoryGoal } from '@/fe
 import type { CategoryGroup } from '@/features/category/types/category.types';
 import { apiClient, errorMessage, getCurrentMonthKey, toast } from '@/utils';
 import type { StepProps } from '../OnboardingWizard';
+import { Button, Chip, Input } from '@/components/common';
 import styles from './steps.module.css';
 
 interface BillRow {
@@ -115,15 +116,9 @@ export function BillsStep({ onNext, onBack, busy }: StepProps) {
 
       <div className={`${styles.section} ${styles.chips}`}>
         {PRESETS.map((preset) => (
-          <button
-            key={preset}
-            type="button"
-            className={styles.segment}
-            onClick={() => addPreset(preset)}
-            disabled={rows.some((row) => row.name === preset)}
-          >
+          <Chip key={preset} onClick={() => addPreset(preset)} disabled={rows.some((row) => row.name === preset)}>
             <Plus size={12} /> {preset}
-          </button>
+          </Chip>
         ))}
       </div>
 
@@ -132,8 +127,7 @@ export function BillsStep({ onNext, onBack, busy }: StepProps) {
           <div key={row.key} className={styles.row}>
             <label className={styles.field}>
               <span className={styles.label}>Bill</span>
-              <input
-                className={styles.input}
+              <Input
                 value={row.name}
                 placeholder="e.g. Rent"
                 maxLength={60}
@@ -142,8 +136,7 @@ export function BillsStep({ onNext, onBack, busy }: StepProps) {
             </label>
             <label className={styles.field}>
               <span className={styles.label}>Monthly amount</span>
-              <input
-                className={styles.input}
+              <Input
                 value={row.amount}
                 placeholder="0"
                 inputMode="decimal"
@@ -153,8 +146,8 @@ export function BillsStep({ onNext, onBack, busy }: StepProps) {
             <label className={styles.field}>
               <span className={styles.label}>Due day</span>
               <div className={styles.segmented}>
-                <input
-                  className={`${styles.input} ${row.day && invalidDay ? styles.inputInvalid : ''}`}
+                <Input
+                  invalid={Boolean(row.day && invalidDay)}
                   value={row.day}
                   placeholder="—"
                   inputMode="numeric"
@@ -162,48 +155,40 @@ export function BillsStep({ onNext, onBack, busy }: StepProps) {
                   style={{ flex: 1 }}
                   onChange={(event) => update(row.key, { day: event.target.value.replace(/\D/g, '') })}
                 />
-                <button
-                  type="button"
-                  className={styles.iconButton}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
                   aria-label={`Remove ${row.name || 'bill'}`}
                   onClick={() =>
                     setRows((current) => (current.length > 1 ? current.filter((r) => r.key !== row.key) : [emptyRow()]))
                   }
                 >
                   <Trash size={16} />
-                </button>
+                </Button>
               </div>
             </label>
           </div>
         ))}
         <div>
-          <button
-            type="button"
-            className={styles.secondary}
-            onClick={() => setRows((current) => [...current, emptyRow()])}
-          >
+          <Button variant="secondary" size="lg" onClick={() => setRows((current) => [...current, emptyRow()])}>
             <Plus size={14} /> Add another
-          </button>
+          </Button>
         </div>
       </div>
 
       <div className={styles.actions}>
-        <button type="button" className={styles.ghost} onClick={onBack} disabled={busy || saving}>
+        <Button variant="ghost" size="lg" onClick={onBack} disabled={busy || saving}>
           <ArrowLeft size={16} /> Back
-        </button>
+        </Button>
         <span className={styles.spacer} />
-        <button
-          type="button"
-          className={styles.ghost}
-          onClick={() => onNext({ skipped: true })}
-          disabled={busy || saving}
-        >
+        <Button variant="ghost" size="lg" onClick={() => onNext({ skipped: true })} disabled={busy || saving}>
           Skip
-        </button>
-        <button type="button" className={styles.primary} onClick={save} disabled={busy || saving || invalidDay}>
+        </Button>
+        <Button variant="primary" size="lg" onClick={save} disabled={busy || saving || invalidDay}>
           {saving ? 'Saving…' : valid.length ? `Save ${valid.length} bill${valid.length === 1 ? '' : 's'}` : 'Continue'}
           <ArrowRight size={16} />
-        </button>
+        </Button>
       </div>
     </>
   );

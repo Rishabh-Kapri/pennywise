@@ -1,0 +1,75 @@
+.pill {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 100%;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.sm {
+  padding: 0.05rem 0.45rem;
+  font-size: 0.7rem;
+}
+
+.md {
+  padding: 0.12rem 0.55rem;
+  font-size: 0.78rem;
+}
+
+.caps {
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  font-weight: 700;
+}
+
+.neutral {
+  --pill-color: var(--color-text-secondary);
+  --pill-solid: var(--color-text-secondary);
+}
+
+.accent {
+  --pill-color: var(--color-primary-light);
+  --pill-solid: var(--color-primary);
+}
+
+.success {
+  --pill-color: var(--color-success);
+  --pill-solid: var(--color-success);
+}
+
+.warning {
+  --pill-color: var(--color-warning);
+  --pill-solid: var(--color-warning);
+}
+
+.danger {
+  --pill-color: var(--color-error);
+  --pill-solid: var(--color-error);
+}
+
+.soft {
+  background: color-mix(in srgb, var(--pill-solid) 15%, transparent);
+  color: var(--pill-color);
+}
+
+.neutral.soft {
+  background: color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
+.solid {
+  background: var(--pill-solid);
+  color: var(--on-accent);
+}
+
+.outline {
+  border-color: var(--color-border-muted);
+  color: var(--pill-color);
+}

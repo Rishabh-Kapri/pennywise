@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, CaretRight, CheckCircle, Target, Warning } from '@phosphor-icons/react';
 import type { Category, CategoryGroup } from '../types/category.types';
+import { Button } from '@/components/common';
 import styles from './MonthSummary.module.css';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { toast } from '@/utils';
@@ -166,13 +167,14 @@ export function MonthSummary({ groups, month, onSelectCategory }: MonthSummaryPr
                   targets
                 </span>
               </p>
-              <button
-                type="button"
+              <Button
+                variant="primary"
                 className={styles.assignButton}
                 onClick={assignUnderfunded}
-                disabled={assigning}>
+                disabled={assigning}
+              >
                 {assigning ? 'Assigning…' : `Assign ${formatBudgetAmount(underfundedTotal)}`}
-              </button>
+              </Button>
             </>
           )}
         </section>

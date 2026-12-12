@@ -52,10 +52,15 @@ export interface AIModel {
   provider: AIProviderName;
   kind: AIModelKind;
   slug: string;
-  /** USD per million input tokens; null means unknown/unset. */
-  inputCostPerMillionTokens: number | null;
-  /** USD per million output tokens; null means unknown/unset. */
-  outputCostPerMillionTokens: number | null;
+  /**
+   * What the user says the model costs, in millionths of a US dollar, for
+   * providers that report no cost (TypeSafe, Lumo; OpenAI and Anthropic send
+   * tokens without a price). Absent means no price. A provider's own cost
+   * always wins.
+   */
+  pricePerCallMicros?: number;
+  priceInputPerMTokMicros?: number;
+  priceOutputPerMTokMicros?: number;
   /** Decision models only. */
   endpoint?: string;
   isDefault: boolean;
@@ -72,8 +77,6 @@ export interface CreateAIModelPayload {
   provider: AIProviderName;
   kind: AIModelKind;
   slug: string;
-  inputCostPerMillionTokens?: number | null;
-  outputCostPerMillionTokens?: number | null;
   endpoint?: string;
   makeDefault?: boolean;
 }
@@ -82,9 +85,10 @@ export interface CreateAIModelPayload {
 export interface UpdateAIModelPayload {
   slug: string;
   endpoint?: string;
-  inputCostPerMillionTokens?: number | null;
-  outputCostPerMillionTokens?: number | null;
 }
+
+/** PUT /ai-models/:id/pricing. Replaces every price (omitted = cleared) and reprices past calls. */
+export type AIModelPricing = Pick<AIModel, 'pricePerCallMicros' | 'priceInputPerMTokMicros' | 'priceOutputPerMTokMicros'>;
 
 export interface AIModelTestResult {
   ok: boolean;

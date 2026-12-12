@@ -31,6 +31,7 @@ import { SectionReconcile } from './SectionReconcile';
 import { StatementIdentity } from './StatementIdentity';
 import { StatementCsvPanel, type CsvLineRequest } from './StatementCsvPanel';
 import { StatementPdfPanel, type PdfPageRequest } from './StatementPdfPanel';
+import { Button, Pill } from '@/components/common';
 import styles from './StatementReconcile.module.css';
 import { formatFileSize } from '@/utils/format';
 
@@ -297,36 +298,31 @@ export default function StatementReconcile({ accountId: cardId }: { accountId?: 
             </div>
             <div className={styles.detailActions}>
               {hasFile && (
-                <button
-                  type="button"
-                  className={`${styles.secondaryButton} ${comparing ? styles.secondaryButtonOn : ''}`}
-                  aria-pressed={comparing}
-                  onClick={() => setComparing(!comparing)}
-                >
+                <Button variant="secondary" aria-pressed={comparing} onClick={() => setComparing(!comparing)}>
                   {hasCsv ? <FileCsv size={17} /> : <FilePdf size={17} />}{' '}
                   {comparing ? `Hide ${hasCsv ? 'CSV' : 'PDF'}` : `Compare with ${hasCsv ? 'CSV' : 'PDF'}`}
-                </button>
+                </Button>
               )}
               {hasPdf && !comparing && (
-                <button
-                  type="button"
-                  className={styles.iconButton}
+                <Button
+                  variant="ghost"
+                  iconOnly
                   title="Open the PDF in a new tab"
                   aria-label="Open the PDF in a new tab"
                   onClick={() => void viewPdf(current)}
                 >
                   <ArrowSquareOut size={18} />
-                </button>
+                </Button>
               )}
-              <button
-                type="button"
-                className={styles.iconButton}
+              <Button
+                variant="ghost"
+                iconOnly
                 title="Delete statement"
                 aria-label="Delete statement"
                 onClick={() => void handleRemove(current)}
               >
                 <Trash size={18} />
-              </button>
+              </Button>
             </div>
           </header>
         )}
@@ -432,14 +428,14 @@ export default function StatementReconcile({ accountId: cardId }: { accountId?: 
                     <strong title={f.name}>{f.name}</strong>
                     <span>{formatFileSize(f.size)}</span>
                   </div>
-                  <button
-                    type="button"
-                    className={styles.iconButton}
+                  <Button
+                    variant="ghost"
+                    iconOnly
                     aria-label={`Remove ${f.name}`}
                     onClick={() => setFiles((prev) => prev.filter((p) => p !== f))}
                   >
                     <X size={16} />
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -468,17 +464,17 @@ export default function StatementReconcile({ accountId: cardId }: { accountId?: 
               </label>
             </div>
             <div className={styles.stagedActions}>
-              <button type="button" className={styles.textButton} onClick={() => fileInput.current?.click()}>
+              <Button variant="link" onClick={() => fileInput.current?.click()}>
                 + Add another file
-              </button>
+              </Button>
               <span className={styles.spacer} />
-              <button type="button" className={styles.ghostButton} disabled={uploading} onClick={cancelUpload}>
+              <Button variant="ghost" disabled={uploading} onClick={cancelUpload}>
                 Cancel
-              </button>
-              <button type="button" className={styles.primaryButton} disabled={uploading} onClick={() => void submit()}>
+              </Button>
+              <Button variant="primary" disabled={uploading} onClick={() => void submit()}>
                 {uploading ? <CircleNotch size={18} className={styles.spin} /> : <UploadSimple size={18} />}
                 {files.length === 1 ? 'Upload statement' : `Upload ${files.length} statements`}
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -490,9 +486,8 @@ export default function StatementReconcile({ accountId: cardId }: { accountId?: 
         {error && <p className={styles.error}>{errorText(error)}</p>}
         {!cardId && groups.length > 1 && (
           <div className={styles.groupTools}>
-            <button
-              type="button"
-              className={styles.textButton}
+            <Button
+              variant="link"
               onClick={() =>
                 setCollapsed(
                   groups.every((g) => collapsed.includes(g.key || 'none')) ? [] : groups.map((g) => g.key || 'none'),
@@ -500,7 +495,7 @@ export default function StatementReconcile({ accountId: cardId }: { accountId?: 
               }
             >
               {groups.every((g) => collapsed.includes(g.key || 'none')) ? 'Expand all' : 'Collapse all'}
-            </button>
+            </Button>
           </div>
         )}
         {groups.map((group) => {
@@ -530,7 +525,7 @@ export default function StatementReconcile({ accountId: cardId }: { accountId?: 
                       (open.length > 0 ? (
                         <span className={styles.todoChip}>{open.length} to reconcile</span>
                       ) : busy > 0 ? (
-                        <span className={styles.badgeMuted}>{busy} reading or failed</span>
+                        <Pill className={styles.pillGap}>{busy} reading or failed</Pill>
                       ) : (
                         <span className={styles.reconciledChip}>
                           <CheckCircle size={14} weight="fill" /> All reconciled
@@ -589,9 +584,9 @@ export default function StatementReconcile({ accountId: cardId }: { accountId?: 
                           ))}
                         <div className={styles.rowActions}>
                           {imp.status === 'failed' && imp.jobId && (
-                            <button
-                              type="button"
-                              className={styles.iconButton}
+                            <Button
+                              variant="ghost"
+                              iconOnly
                               title="Retry reading"
                               aria-label={`Retry reading ${imp.fileName}`}
                               onClick={(e) => {
@@ -600,11 +595,11 @@ export default function StatementReconcile({ accountId: cardId }: { accountId?: 
                               }}
                             >
                               <ArrowClockwise size={18} />
-                            </button>
+                            </Button>
                           )}
-                          <button
-                            type="button"
-                            className={styles.iconButton}
+                          <Button
+                            variant="ghost"
+                            iconOnly
                             title="Delete"
                             aria-label={`Delete ${imp.fileName}`}
                             onClick={(e) => {
@@ -613,7 +608,7 @@ export default function StatementReconcile({ accountId: cardId }: { accountId?: 
                             }}
                           >
                             <Trash size={18} />
-                          </button>
+                          </Button>
                         </div>
                         <CaretRight size={18} className={styles.chevron} />
                       </div>
@@ -687,13 +682,13 @@ function StatementDetail({
         )}
         <div className={styles.stateActions}>
           {imp.jobId && (
-            <button type="button" className={styles.primaryButton} onClick={onRetry}>
+            <Button variant="primary" onClick={onRetry}>
               <ArrowClockwise size={17} /> Try again
-            </button>
+            </Button>
           )}
-          <button type="button" className={styles.secondaryButton} onClick={onDelete}>
+          <Button variant="secondary" onClick={onDelete}>
             <Trash size={17} /> Delete
-          </button>
+          </Button>
         </div>
       </div>
     );

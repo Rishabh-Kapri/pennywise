@@ -10,6 +10,7 @@ import {
 import { formatCurrency } from '@/utils/format';
 import { errorMessage, getCurrentMonthKey, toast } from '@/utils';
 import type { StepProps } from '../OnboardingWizard';
+import { Button } from '@/components/common';
 import styles from './steps.module.css';
 
 /** First pass at Ready to Assign: fund the monthly bills, then hand over to the budget. */
@@ -94,14 +95,9 @@ export function AssignStep({ onNext, onBack, busy }: StepProps) {
             ))}
           </ul>
           <div className={styles.actions} style={{ marginTop: '1rem' }}>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={fundBills}
-              disabled={funding || readyToAssign <= 0}
-            >
+            <Button variant="secondary" size="lg" onClick={fundBills} disabled={funding || readyToAssign <= 0}>
               {funding ? 'Assigning…' : `Fund bills (${formatCurrency(Math.min(needed, Math.max(readyToAssign, 0)))})`}
-            </button>
+            </Button>
             {needed > readyToAssign && readyToAssign > 0 && (
               <span className={styles.hint}>Not enough to cover all of them; the first ones are funded first.</span>
             )}
@@ -116,21 +112,16 @@ export function AssignStep({ onNext, onBack, busy }: StepProps) {
       )}
 
       <div className={styles.actions}>
-        <button type="button" className={styles.ghost} onClick={onBack} disabled={busy}>
+        <Button variant="ghost" size="lg" onClick={onBack} disabled={busy}>
           <ArrowLeft size={16} /> Back
-        </button>
+        </Button>
         <span className={styles.spacer} />
-        <button
-          type="button"
-          className={styles.ghost}
-          onClick={() => finishTo('/dashboard')}
-          disabled={busy || funding}
-        >
+        <Button variant="ghost" size="lg" onClick={() => finishTo('/dashboard')} disabled={busy || funding}>
           Finish
-        </button>
-        <button type="button" className={styles.primary} onClick={() => finishTo('/budget')} disabled={busy || funding}>
+        </Button>
+        <Button variant="primary" size="lg" onClick={() => finishTo('/budget')} disabled={busy || funding}>
           Assign the rest in my budget
-        </button>
+        </Button>
       </div>
     </>
   );

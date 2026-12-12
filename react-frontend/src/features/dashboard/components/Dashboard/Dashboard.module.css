@@ -115,26 +115,6 @@
   min-width: 0;
 }
 
-.retry {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.3rem 0.7rem;
-  border: 1px solid var(--color-border-muted);
-  border-radius: 0.5rem;
-  background: var(--dash-surface);
-  color: var(--color-text);
-  font: inherit;
-  font-size: 0.825rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.retry:hover {
-  background: var(--raised-bg);
-}
-
 /* ── Grid ── */
 
 .grid {

@@ -5,6 +5,7 @@ import type { Payee, PayeeRule } from '../types/payee.types';
 import type { PayeeRuleInput } from '../store/payeeSlice';
 import { testRules } from '../payeeUtils';
 import { RuleEditor } from './RuleEditor';
+import { Button, Chip, ChipGroup, Input, Select } from '@/components/common';
 import styles from './Payees.module.css';
 
 type RuleFilter = 'all' | 'EXACT' | 'PATTERN' | 'nocategory';
@@ -89,8 +90,8 @@ export function RulesView({
             <p>Paste a merchant name or UPI handle from a bank email to see which rule catches it.</p>
           </div>
         </div>
-        <input
-          className={`${styles.input} ${styles.mono}`}
+        <Input
+          className={styles.mono}
           value={sample}
           spellCheck={false}
           placeholder="e.g. SWIGGY INSTAMART or paytmqr045@paytm"
@@ -128,7 +129,7 @@ export function RulesView({
       </section>
 
       <div className={styles.rulesToolbar}>
-        <div className={styles.chips} role="tablist" aria-label="Filter rules">
+        <ChipGroup role="tablist" aria-label="Filter rules">
           {(
             [
               ['all', 'All'],
@@ -139,32 +140,33 @@ export function RulesView({
           )
             .filter(([id]) => id === 'all' || id === filter || counts[id] > 0)
             .map(([id, label]) => (
-              <button
+              <Chip
                 key={id}
-                type="button"
                 role="tab"
                 aria-selected={filter === id}
-                className={`${styles.chip} ${filter === id ? styles.chipActive : ''} ${id === 'nocategory' ? styles.chipWarn : ''}`}
-                onClick={() => setFilter(id)}>
+                active={filter === id}
+                tone={id === 'nocategory' ? 'warning' : 'neutral'}
+                count={counts[id]}
+                onClick={() => setFilter(id)}
+              >
                 {label}
-                <span className={styles.chipCount}>{counts[id]}</span>
-              </button>
+              </Chip>
             ))}
-        </div>
+        </ChipGroup>
         <div className={styles.rulesToolbarEnd}>
-          <select
-            className={styles.sortSelect}
+          <Select
+            size="sm"
             value={sort}
             aria-label="Sort rules"
             onChange={(event) => setSort(event.target.value as RuleSort)}>
             <option value="match">Bank string</option>
             <option value="payee">Payee</option>
             <option value="newest">Newest</option>
-          </select>
+          </Select>
           {editing !== 'new' && (
-            <button type="button" className={styles.primaryButton} onClick={() => setEditing('new')}>
+            <Button variant="primary" onClick={() => setEditing('new')}>
               <Plus size={15} weight="bold" /> New rule
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -205,9 +207,9 @@ export function RulesView({
                 </span>
                 <span role="cell" className={styles.rulesPayee}>
                   <ArrowRight size={13} className={styles.ruleArrow} />
-                  <button type="button" className={styles.linkButton} onClick={() => onOpenPayee(rule.payeeId)}>
+                  <Button variant="link" onClick={() => onOpenPayee(rule.payeeId)}>
                     {rule.payeeName ?? 'Unknown payee'}
-                  </button>
+                  </Button>
                 </span>
                 <span role="cell">
                   {rule.categoryId ? (
@@ -222,16 +224,17 @@ export function RulesView({
                   {rule.createdAt ? getLocaleDate(rule.createdAt, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
                 </span>
                 <span role="cell" className={styles.ruleCardActions}>
-                  <button type="button" className={styles.iconButton} aria-label="Edit rule" onClick={() => setEditing(rule.id)}>
+                  <Button variant="ghost" size="sm" iconOnly aria-label="Edit rule" onClick={() => setEditing(rule.id)}>
                     <PencilSimpleLine size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`${styles.iconButton} ${styles.iconDanger}`}
+                  </Button>
+                  <Button
+                    variant="dangerGhost"
+                    size="sm"
+                    iconOnly
                     aria-label="Delete rule"
                     onClick={() => onDeleteRule(rule)}>
                     <Trash size={15} />
-                  </button>
+                  </Button>
                 </span>
               </div>
             ),

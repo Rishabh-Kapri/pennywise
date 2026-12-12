@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChartBar, HandCoins, ProhibitInset } from '@phosphor-icons/react';
 import { Card } from '@/components/common/Card/Card';
-import { Segmented } from '@/components/common/Card/Segmented';
+import { Segmented } from '@/components/common';
 import { formatCurrency } from '@/utils/format';
 import { formatPercent, monthLabel, type CashFlowSummary, type IncomeSourceSummary } from '../cashFlow';
 import { useCashFlowSummary } from '../hooks/useCashFlowSummary';

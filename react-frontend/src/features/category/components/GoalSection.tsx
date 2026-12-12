@@ -9,6 +9,7 @@ import { getGoalProgress } from '../goals/goalProgress';
 import { describeGoal, describeProgress, describeRefill, GOAL_TYPE_LABELS, WEEKDAYS } from '../goals/goalText';
 import { formatBudgetAmount } from '@/utils/format';
 import { getLocaleDate } from '@/utils/date.utils';
+import { Button, Input, Segmented, Select } from '@/components/common';
 import styles from './GoalSection.module.css';
 
 interface GoalSectionProps {
@@ -60,9 +61,9 @@ export function GoalSection({ category, month, assigned, onAssign }: GoalSection
           <strong>No target</strong>
           <span>Set how much this category needs and when, and see what to assign each month.</span>
         </div>
-        <button type="button" className={styles.secondaryButton} onClick={() => setEditing(true)}>
+        <Button variant="soft" size="sm" onClick={() => setEditing(true)}>
           <Plus size={14} weight="bold" /> Create target
-        </button>
+        </Button>
       </section>
     );
   }
@@ -125,21 +126,18 @@ export function GoalSection({ category, month, assigned, onAssign }: GoalSection
       )}
 
       {progress && progress.underfunded > 0 && !snoozed && (
-        <button
-          type="button"
-          className={styles.primaryButton}
-          onClick={() => onAssign(assigned + progress.underfunded)}>
+        <Button variant="primary" onClick={() => onAssign(assigned + progress.underfunded)}>
           Assign {formatBudgetAmount(progress.underfunded)}
-        </button>
+        </Button>
       )}
 
       <div className={styles.actions}>
-        <button type="button" className={styles.ghostButton} onClick={() => setEditing(true)}>
+        <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
           <PencilSimple size={14} /> Edit
-        </button>
-        <button
-          type="button"
-          className={styles.ghostButton}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() =>
             save(
               { ...goal, snoozedMonth: snoozed ? undefined : month },
@@ -147,10 +145,10 @@ export function GoalSection({ category, month, assigned, onAssign }: GoalSection
             )
           }>
           <BellSimpleSlash size={14} /> {snoozed ? 'Unsnooze' : 'Snooze'}
-        </button>
-        <button type="button" className={`${styles.ghostButton} ${styles.danger}`} onClick={remove}>
+        </Button>
+        <Button variant="dangerGhost" size="sm" onClick={remove}>
           <Trash size={14} /> Remove
-        </button>
+        </Button>
       </div>
     </section>
   );
@@ -302,40 +300,31 @@ function GoalEditor({ initial, month, onCancel, onSave }: GoalEditorProps) {
 
       <label className={styles.field}>
         <span className={styles.fieldLabel}>Type</span>
-        <select
-          className={styles.input}
-          value={draft.type}
-          onChange={(e) => update({ type: e.target.value as GoalType })}>
+        <Select size="sm" value={draft.type} onChange={(e) => update({ type: e.target.value as GoalType })}>
           {(Object.keys(GOAL_TYPE_LABELS) as GoalType[]).map((type) => (
             <option key={type} value={type}>
               {GOAL_TYPE_LABELS[type]}
             </option>
           ))}
-        </select>
+        </Select>
         <span className={styles.subtle}>{TYPE_HINTS[draft.type]}</span>
       </label>
 
       {isNeed && (
-        <div className={styles.segmented} role="radiogroup" aria-label="Schedule">
-          {SCHEDULES.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={draft.schedule === id}
-              className={draft.schedule === id ? styles.segmentActive : styles.segment}
-              onClick={() => update({ schedule: id })}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Schedule"
+          block
+          value={draft.schedule}
+          onChange={(schedule) => update({ schedule })}
+          options={SCHEDULES.map(({ id, label }) => ({ value: id, label }))}
+        />
       )}
 
       <div className={styles.fieldRow}>
         <label className={styles.field}>
           <span className={styles.fieldLabel}>{amountLabel}</span>
-          <input
-            className={styles.input}
+          <Input
+            size="sm"
             type="number"
             inputMode="decimal"
             min="0"
@@ -351,8 +340,8 @@ function GoalEditor({ initial, month, onCancel, onSave }: GoalEditorProps) {
         {isNeed && draft.schedule === 'everyN' && (
           <label className={styles.field}>
             <span className={styles.fieldLabel}>Every (months)</span>
-            <input
-              className={styles.input}
+            <Input
+              size="sm"
               type="number"
               min="2"
               max="120"
@@ -366,16 +355,13 @@ function GoalEditor({ initial, month, onCancel, onSave }: GoalEditorProps) {
         {isNeed && draft.schedule === 'weekly' && (
           <label className={styles.field}>
             <span className={styles.fieldLabel}>Every</span>
-            <select
-              className={styles.input}
-              value={draft.weekday}
-              onChange={(e) => update({ weekday: e.target.value })}>
+            <Select size="sm" value={draft.weekday} onChange={(e) => update({ weekday: e.target.value })}>
               {WEEKDAYS.map((name, index) => (
                 <option key={name} value={index}>
                   {name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         )}
       </div>
@@ -385,8 +371,8 @@ function GoalEditor({ initial, month, onCancel, onSave }: GoalEditorProps) {
           {needsMonth && (
             <label className={styles.field}>
               <span className={styles.fieldLabel}>{monthLabel}</span>
-              <input
-                className={styles.input}
+              <Input
+                size="sm"
                 type="month"
                 value={draft.targetMonth}
                 onChange={(e) => update({ targetMonth: e.target.value })}
@@ -397,14 +383,14 @@ function GoalEditor({ initial, month, onCancel, onSave }: GoalEditorProps) {
           {showDay && (
             <label className={styles.field}>
               <span className={styles.fieldLabel}>By day</span>
-              <select className={styles.input} value={draft.day} onChange={(e) => update({ day: e.target.value })}>
+              <Select size="sm" value={draft.day} onChange={(e) => update({ day: e.target.value })}>
                 <option value="">Last day of month</option>
                 {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
                   <option key={day} value={day}>
                     {day}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           )}
         </div>
@@ -441,12 +427,12 @@ function GoalEditor({ initial, month, onCancel, onSave }: GoalEditorProps) {
       )}
 
       <div className={styles.actions}>
-        <button type="submit" className={styles.primaryButton} disabled={saving}>
+        <Button variant="primary" type="submit" disabled={saving}>
           {saving ? 'Saving…' : 'Save target'}
-        </button>
-        <button type="button" className={styles.ghostButton} onClick={onCancel} disabled={saving}>
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onCancel} disabled={saving}>
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );

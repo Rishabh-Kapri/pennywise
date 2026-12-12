@@ -9,7 +9,7 @@ import { formatRelativeDay } from '../../utils';
 import { transactionNet } from '@/features/transactions/utils/amount';
 import { formatSignedCurrency } from '@/utils/format';
 import { Card } from '@/components/common/Card/Card';
-import { Segmented } from '@/components/common/Card/Segmented';
+import { Pill, Segmented } from '@/components/common';
 import styles from './RecentActivity.module.css';
 
 const RECENT_LIMIT = 40;
@@ -134,10 +134,10 @@ export default function RecentActivity({ className = '' }: { className?: string 
                             {formatSignedCurrency(net, kind !== 'transfer')}
                           </span>
                           {txn.status === TransactionStatus.UNAPPROVED && (
-                            <span className={styles.reviewBadge}>
+                            <Pill tone="accent" size="sm">
                               <Sparkle size={10} weight="fill" aria-hidden="true" />
                               Review
-                            </span>
+                            </Pill>
                           )}
                         </span>
                       </Link>

@@ -48,38 +48,3 @@
 }
 
 /* ── Segmented toggle ── */
-
-.segmented {
-  display: inline-flex;
-  padding: 0.2rem;
-  border-radius: 0.6rem;
-  background: var(--raised-bg);
-}
-
-.segment {
-  padding: 0.25rem 0.65rem;
-  border: 0;
-  border-radius: 0.45rem;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.segment:hover {
-  color: var(--color-text);
-}
-
-.segment[aria-pressed='true'] {
-  background: var(--dash-surface);
-  color: var(--color-text);
-  box-shadow: var(--shadow-sm);
-}
-
-.segment:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}

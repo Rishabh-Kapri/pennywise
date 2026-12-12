@@ -132,11 +132,6 @@
   transform: scale(0.99);
 }
 
-.googleIcon {
-  width: 18px;
-  height: 18px;
-}
-
 /* ─── Demo button (secondary outline variant) ─── */
 .demoButton {
   width: 100%;
@@ -320,16 +315,12 @@
   .googleButtonContainer,
   .features,
   .footer,
-  .glyphFloat,
   .googleButton {
     animation: none;
   }
   .googleButton:hover,
   .featureItem:hover {
     transform: none;
-  }
-  .glyphFloat {
-    opacity: 0.18;
   }
 }
 

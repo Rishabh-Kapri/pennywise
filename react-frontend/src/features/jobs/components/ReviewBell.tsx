@@ -97,5 +97,3 @@ export function ReviewBell() {
     </>
   );
 }
-
-export default ReviewBell;

@@ -23,6 +23,7 @@ import {
 import type { InboundMessage, RerunStep } from '../types/job.types';
 import type { PipelineStep } from '../types/pipeline.types';
 import { MessageReviewPanel } from './MessageReviewPanel';
+import { Button, Input, Select } from '@/components/common';
 import styles from './Jobs.module.css';
 import view from './ReviewView.module.css';
 
@@ -91,8 +92,7 @@ function RerunPicker({ step, onStep, modelId, onModel, steps, models }: RerunPic
   const usable = adapter?.usesModel ? models.filter((m) => m.enabled && m.kind === adapter.modelKind) : [];
   return (
     <>
-      <select
-        className={styles.select}
+      <Select
         aria-label="Run again from"
         value={step}
         onChange={(event) => {
@@ -105,21 +105,16 @@ function RerunPicker({ step, onStep, modelId, onModel, steps, models }: RerunPic
             {s.label}
           </option>
         ))}
-      </select>
+      </Select>
       {usable.length > 0 && (
-        <select
-          className={styles.select}
-          aria-label="Model"
-          value={modelId}
-          onChange={(event) => onModel(event.target.value)}
-        >
+        <Select aria-label="Model" value={modelId} onChange={(event) => onModel(event.target.value)}>
           <option value="">Usual model</option>
           {usable.map((m) => (
             <option key={m.id} value={m.id}>
               {m.slug}
             </option>
           ))}
-        </select>
+        </Select>
       )}
     </>
   );
@@ -146,8 +141,7 @@ function ReviewFormFields({ form, onChange, bulk = false }: ReviewFormFieldsProp
     <div className={view.form}>
       <label className={view.field}>
         <span>Payee</span>
-        <input
-          className={view.input}
+        <Input
           list="review-payees"
           value={form.payeeName}
           onChange={(event) => set({ payeeName: event.target.value })}
@@ -160,28 +154,20 @@ function ReviewFormFields({ form, onChange, bulk = false }: ReviewFormFieldsProp
       </label>
       <label className={view.field}>
         <span>Category</span>
-        <select
-          className={styles.select}
-          value={form.categoryId}
-          onChange={(event) => set({ categoryId: event.target.value })}
-        >
+        <Select value={form.categoryId} onChange={(event) => set({ categoryId: event.target.value })}>
           <option value="">Choose…</option>
           {choosableCategories(categories).map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {!bulk && (
         <>
           <label className={view.field}>
             <span>Account</span>
-            <select
-              className={styles.select}
-              value={form.accountId}
-              onChange={(event) => set({ accountId: event.target.value })}
-            >
+            <Select value={form.accountId} onChange={(event) => set({ accountId: event.target.value })}>
               <option value="">Choose…</option>
               {choosableAccounts(accounts).map((a) => (
                 <option key={a.id} value={a.id}>
@@ -189,36 +175,25 @@ function ReviewFormFields({ form, onChange, bulk = false }: ReviewFormFieldsProp
                   {a.suffix ? ` ··${a.suffix}` : ''}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className={view.field}>
             <span>Amount</span>
-            <input
-              className={view.input}
-              inputMode="decimal"
-              value={form.amount}
-              onChange={(event) => set({ amount: event.target.value })}
-            />
+            <Input inputMode="decimal" value={form.amount} onChange={(event) => set({ amount: event.target.value })} />
           </label>
           <label className={view.field}>
             <span>Money</span>
-            <select
-              className={styles.select}
+            <Select
               value={form.direction}
               onChange={(event) => set({ direction: event.target.value as ReviewForm['direction'] })}
             >
               <option value="debit">Went out</option>
               <option value="credit">Came in</option>
-            </select>
+            </Select>
           </label>
           <label className={view.field}>
             <span>Date</span>
-            <input
-              className={view.input}
-              type="date"
-              value={form.date}
-              onChange={(event) => set({ date: event.target.value })}
-            />
+            <Input type="date" value={form.date} onChange={(event) => set({ date: event.target.value })} />
           </label>
         </>
       )}
@@ -318,13 +293,12 @@ function ReviewItem({ message, open, onToggle, selected, onSelect, busy, run, st
                 <>
                   <ReviewFormFields form={form} onChange={setForm} />
                   <div className={styles.actions}>
-                    <button type="button" className={styles.primaryButton} disabled={busy} onClick={create}>
+                    <Button variant="primary" disabled={busy} onClick={create}>
                       Create transaction
-                    </button>
+                    </Button>
                     {canContinue && (
-                      <button
-                        type="button"
-                        className={styles.button}
+                      <Button
+                        variant="secondary"
                         disabled={busy}
                         onClick={() =>
                           void run(() => continueMessage(message.id), 'Carrying on', "Couldn't continue it")
@@ -332,7 +306,7 @@ function ReviewItem({ message, open, onToggle, selected, onSelect, busy, run, st
                       >
                         <ArrowRight size={16} />
                         {review?.reason === 'possible_duplicate' ? 'Continue anyway' : 'Continue as read'}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </>
@@ -341,9 +315,8 @@ function ReviewItem({ message, open, onToggle, selected, onSelect, busy, run, st
                   <p className={styles.muted}>Its details weren't read. Run it again, or add it on the Transactions page and mark this not a transaction.</p>
                   {canContinue && (
                     <div className={styles.actions}>
-                      <button
-                        type="button"
-                        className={styles.button}
+                      <Button
+                        variant="secondary"
                         disabled={busy}
                         onClick={() =>
                           void run(() => continueMessage(message.id), 'Carrying on', "Couldn't continue it")
@@ -351,7 +324,7 @@ function ReviewItem({ message, open, onToggle, selected, onSelect, busy, run, st
                       >
                         <ArrowRight size={16} />
                         Continue
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </>
@@ -366,14 +339,14 @@ function ReviewItem({ message, open, onToggle, selected, onSelect, busy, run, st
                   steps={steps}
                   models={models}
                 />
-                <button type="button" className={styles.button} disabled={busy} onClick={rerun}>
+                <Button variant="secondary" disabled={busy} onClick={rerun}>
                   <ArrowsClockwise size={16} />
                   Run again
-                </button>
+                </Button>
               </div>
-              <button type="button" className={styles.textToggle} disabled={busy} onClick={dismiss}>
+              <Button variant="ghost" size="sm" disabled={busy} onClick={dismiss}>
                 Not a transaction
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -554,9 +527,9 @@ export function ReviewView() {
           <strong>{chosen.length} selected</strong>
           <ReviewFormFields form={bulkForm} onChange={setBulkForm} bulk />
           <div className={styles.actions}>
-            <button type="button" className={styles.primaryButton} disabled={busy} onClick={bulkCreate}>
+            <Button variant="primary" disabled={busy} onClick={bulkCreate}>
               Create {chosen.length}
-            </button>
+            </Button>
             <RerunPicker
               step={bulkFrom}
               onStep={setBulkFrom}
@@ -565,16 +538,16 @@ export function ReviewView() {
               steps={steps}
               models={models}
             />
-            <button type="button" className={styles.button} disabled={busy} onClick={bulkRerun}>
+            <Button variant="secondary" disabled={busy} onClick={bulkRerun}>
               <ArrowsClockwise size={16} />
               Run again
-            </button>
-            <button type="button" className={styles.textToggle} disabled={busy} onClick={bulkDismiss}>
+            </Button>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={bulkDismiss}>
               Not transactions
-            </button>
-            <button type="button" className={styles.textToggle} disabled={busy} onClick={() => setSelected(new Set())}>
+            </Button>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setSelected(new Set())}>
               Clear
-            </button>
+            </Button>
           </div>
         </div>
       )}

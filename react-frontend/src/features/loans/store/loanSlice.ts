@@ -81,13 +81,6 @@ const loanSlice = createSlice({
       })
       .addCase(updateLoanMetadata.rejected, (state, action) => {
         state.error = action.error.message ?? null;
-      })
-      // delete
-      .addCase(deleteLoanMetadata.fulfilled, (state, action) => {
-        delete state.loanMetadata[action.payload];
-      })
-      .addCase(deleteLoanMetadata.rejected, (state, action) => {
-        state.error = action.error.message ?? null;
       });
   },
 });

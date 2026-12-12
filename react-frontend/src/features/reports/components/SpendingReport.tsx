@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { CaretDown, CaretRight, ChartBar, ListBullets } from '@phosphor-icons/react';
 import { useAppDispatch } from '@/app/hooks';
 import { Card } from '@/components/common/Card/Card';
-import { Segmented } from '@/components/common/Card/Segmented';
+import { Segmented } from '@/components/common';
 import { formatCurrency } from '@/utils/format';
 import {
   defaultTreatment,

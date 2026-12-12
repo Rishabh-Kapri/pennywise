@@ -50,96 +50,6 @@
   font-size: 1.02rem;
 }
 
-/* ── Buttons and fields ───────────────────────────────────────── */
-
-.page .primaryButton,
-.page .secondaryButton,
-.page .ghostButton {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  height: 44px;
-  padding: 0 1.15rem;
-  border-radius: 10px;
-  font-size: 0.98rem;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background 0.12s ease,
-    filter 0.12s ease;
-}
-
-.page .primaryButton {
-  border: 1px solid var(--color-primary);
-  background: var(--color-primary);
-  color: var(--on-accent);
-}
-
-.page .primaryButton:hover:not(:disabled) {
-  filter: brightness(1.1);
-}
-
-.page .secondaryButton {
-  border: 1px solid var(--line-strong);
-  background: transparent;
-  color: var(--color-text);
-}
-
-.page .ghostButton {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--color-text-secondary);
-}
-
-.page .secondaryButton:hover:not(:disabled),
-.page .ghostButton:hover:not(:disabled) {
-  background: var(--tint-strong);
-  color: var(--color-text);
-}
-
-.page .primaryButton:disabled,
-.page .secondaryButton:disabled,
-.page .ghostButton:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.page .iconButton {
-  display: inline-grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: none;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
-.page .iconButton:hover {
-  background: var(--tint-strong);
-  color: var(--color-text);
-}
-
-.page .textButton {
-  padding: 0.4rem 0.2rem;
-  border: none;
-  background: none;
-  color: var(--color-primary);
-  font-size: 0.98rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.page .textButton:hover {
-  text-decoration: underline;
-}
-
 .page .field,
 .page .inlineField {
   display: flex;
@@ -813,27 +723,6 @@
   color: var(--color-text);
 }
 
-.page .badge,
-.page .badgeMuted {
-  display: inline-block;
-  margin-left: 0.5rem;
-  padding: 0.1rem 0.55rem;
-  border-radius: 999px;
-  font-size: 0.8rem;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.page .badge {
-  background: color-mix(in srgb, var(--color-warning) 20%, transparent);
-  color: var(--color-warning);
-}
-
-.page .badgeMuted {
-  background: var(--tint-strong);
-  color: var(--color-text-secondary);
-}
-
 /* Stays in view while a long list of missing rows scrolls. */
 .page .createBar {
   position: sticky;
@@ -1243,11 +1132,6 @@
   text-align: right;
 }
 
-.page .iconButtonActive {
-  background: var(--primary-tint);
-  color: var(--color-primary);
-}
-
 .page .table .linkRow > td {
   padding-top: 0;
   background: var(--tint);
@@ -1291,13 +1175,6 @@
   color: var(--color-text);
   font: inherit;
   font-size: 0.95rem;
-}
-
-.page .linkGroupLabel {
-  padding: 0.35rem 0.2rem 0.1rem;
-  color: var(--color-text-secondary);
-  font-size: 0.8rem;
-  font-weight: 600;
 }
 
 .page .linkOption {
@@ -1385,13 +1262,6 @@
 
 .page .differenceForm .categoryCell {
   width: 13rem;
-}
-
-/* ── PDF beside the rows ───────────────────────────────────────── */
-
-.page .secondaryButtonOn {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
 }
 
 .page .compareLayout {
@@ -1492,7 +1362,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.page .barCount .textButton {
+.page .barCount button {
   margin-left: 0.4rem;
   font-size: 0.88rem;
 }
@@ -1548,21 +1418,6 @@
 
 .page .table .payeeCell {
   min-width: 12rem;
-}
-
-/* ── Corrections, notes, linking several rows ─────────────────── */
-
-.page .badgeEdited {
-  display: inline-block;
-  margin-left: 0.5rem;
-  padding: 0.1rem 0.55rem;
-  border-radius: 999px;
-  font-size: 0.8rem;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: help;
-  color: var(--color-info);
-  background: color-mix(in srgb, var(--color-info) 14%, transparent);
 }
 
 .page .bulkNote {
@@ -1626,30 +1481,6 @@
   flex-basis: 100%;
 }
 
-.page .segmented {
-  display: inline-flex;
-  padding: 3px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-}
-
-.page .segmented > button {
-  padding: 0.45rem 0.8rem;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-
-.page .segmented > button.segmentOn {
-  background: var(--primary-tint);
-  color: var(--color-text);
-  font-weight: 600;
-}
-
 .page .rowTime {
   display: block;
   color: var(--color-text-secondary);
@@ -1696,7 +1527,7 @@
 
 .page .groupToggle .reconciledChip,
 .page .groupToggle .todoChip,
-.page .groupToggle .badgeMuted {
+.page .groupToggle .pillGap {
   margin-left: 0.25rem;
 }
 
@@ -1798,11 +1629,11 @@
   opacity: 0.6;
 }
 
-.page .table .rowMeta > .badge {
+.page .table .rowMeta > [data-tone='warning'] {
   color: var(--color-warning);
 }
 
-.page .table .rowMeta > .badgeEdited {
+.page .table .rowMeta > [data-tone='accent'] {
   color: var(--color-info);
 }
 
@@ -1889,14 +1720,8 @@
 
 .page .table tr:hover .rowActionsQuiet,
 .page .rowActionsQuiet:focus-within,
-.page .rowActionsQuiet:has(.iconButtonActive) {
+.page .rowActionsQuiet:has([aria-pressed='true']) {
   opacity: 1;
-}
-
-.page .rowActionsQuiet .iconButton {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
 }
 
 @media (hover: none) {
@@ -2047,4 +1872,8 @@
 
 .page .setAside li + li {
   border-top: 1px solid var(--line);
+}
+
+.page .pillGap {
+  margin-left: 0.5rem;
 }

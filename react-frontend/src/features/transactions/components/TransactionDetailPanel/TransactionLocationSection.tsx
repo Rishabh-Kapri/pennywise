@@ -3,6 +3,7 @@ import { config } from '@/config/env';
 import { CrosshairIcon, MagnifyingGlassIcon, MapPinIcon, TrashIcon } from '@phosphor-icons/react';
 import { MapContainer, Marker, TileLayer, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
+import { Button, Pill } from '@/components/common';
 import 'leaflet/dist/leaflet.css';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
@@ -130,9 +131,9 @@ export function TransactionLocationSection({ txn }: { txn: Transaction }) {
       <div className={styles.sectionHeader}>
         <span className={styles.sectionTitle}>Location</span>
         {txn.locationSource === LocationSource.AUTO && (
-          <span className={styles.autoBadge} title="Attached automatically from your phone's location">
+          <Pill tone="accent" title="Attached automatically from your phone's location">
             Auto
-          </span>
+          </Pill>
         )}
       </div>
 
@@ -154,10 +155,10 @@ export function TransactionLocationSection({ txn }: { txn: Transaction }) {
               placeholder="Search a place"
               className={styles.locationSearchInput}
             />
-            <button type="submit" className={styles.locationBtnSecondary} disabled={isSearching}>
+            <Button variant="secondary" size="sm" type="submit" disabled={isSearching}>
               <MagnifyingGlassIcon size={14} />
               {isSearching ? 'Searching…' : 'Search'}
-            </button>
+            </Button>
           </form>
           {results.length > 0 && (
             <ul className={styles.locationResults}>
@@ -196,42 +197,38 @@ export function TransactionLocationSection({ txn }: { txn: Transaction }) {
       <div className={styles.locationActions}>
         {isPicking ? (
           <>
-            <button
-              type="button"
-              className={styles.locationBtn}
+            <Button
+              variant="soft"
+              size="sm"
               disabled={!draftPin}
               onClick={() => draftPin && saveLocation(draftPin[0], draftPin[1])}>
               Save pin
-            </button>
-            <button
-              type="button"
-              className={styles.locationBtnSecondary}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 setIsPicking(false);
                 setDraftPin(null);
               }}>
               Cancel
-            </button>
+            </Button>
           </>
         ) : (
           <>
-            <button type="button" className={styles.locationBtn} onClick={() => setIsPicking(true)}>
+            <Button variant="soft" size="sm" onClick={() => setIsPicking(true)}>
               <MapPinIcon size={14} />
               {hasLocation ? 'Move pin' : 'Pick on map'}
-            </button>
-            <button
-              type="button"
-              className={styles.locationBtnSecondary}
-              onClick={useMyLocation}
-              disabled={isLocating}>
+            </Button>
+            <Button variant="secondary" size="sm" onClick={useMyLocation} disabled={isLocating}>
               <CrosshairIcon size={14} />
               {isLocating ? 'Locating…' : 'Use my location'}
-            </button>
+            </Button>
             {hasLocation && (
-              <button type="button" className={styles.locationBtnDanger} onClick={removeLocation}>
+              <Button variant="dangerGhost" size="sm" onClick={removeLocation}>
                 <TrashIcon size={14} />
                 Remove
-              </button>
+              </Button>
             )}
           </>
         )}

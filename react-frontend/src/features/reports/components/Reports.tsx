@@ -20,6 +20,7 @@ import SpendingReport from './SpendingReport';
 import IncomeReport from './IncomeReport';
 import InvestingReport from './InvestingReport';
 import NetworthReport from './NetworthReport';
+import { Button } from '@/components/common';
 import styles from './Reports.module.css';
 
 const TABS: { key: ReportTab; label: string }[] = [
@@ -68,16 +69,16 @@ export default function Reports() {
           </div>
           <div className={styles.controls}>
             <ReportRangePicker />
-            <button
-              type="button"
-              className={styles.filterToggle}
+            <Button
+              variant="secondary"
+              size="sm"
               aria-expanded={filtersOpen}
               onClick={() => setFiltersOpen((open) => !open)}
             >
               <FunnelSimple size={16} />
               Filters
               {filterCount > 0 && <span className={styles.filterCount}>{filterCount}</span>}
-            </button>
+            </Button>
           </div>
         </header>
 

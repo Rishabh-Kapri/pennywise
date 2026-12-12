@@ -6,6 +6,7 @@ import { createTransaction, deleteTransactionById, fetchAllTransaction, updateTr
 import { LoadingState } from '@/utils';
 import { apiClient, errorMessage, toast } from '@/utils';
 import type { PaginationResponse } from '@/utils/common.constants';
+import { Button } from '@/components/common';
 import styles from './Transaction.module.css';
 import { useHeader, useSidePanel } from '@/components/layout/slots';
 import { formatBudgetAmount, formatPoints } from '@/utils/format';
@@ -829,28 +830,33 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
               {bulkIds.length > 0 && (
                 <div className={styles.bulkBar} role="toolbar" aria-label="Selected transactions">
                   <span className={styles.bulkCount}>{bulkIds.length} selected</span>
-                  <button
-                    type="button"
-                    className={styles.bulkButton}
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     disabled={bulkDeleting || bulkApproving}
                     onClick={() => setBulkSelectedIds(new Set())}>
                     Clear
-                  </button>
-                  <button
-                    type="button"
-                    className={`${styles.bulkButton} ${styles.bulkApprove}`}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
                     disabled={bulkDeleting || bulkApproving || bulkApprovableIds.length === 0}
-                    title={bulkApprovableIds.length === 0 ? 'None of the selected transactions need approval' : undefined}
-                    onClick={() => void handleBulkApprove()}>
-                    {bulkApproving ? 'Approving…' : `Approve${bulkApprovableIds.length > 0 ? ` (${bulkApprovableIds.length})` : ''}`}
-                  </button>
-                  <button
-                    type="button"
-                    className={`${styles.bulkButton} ${styles.bulkDelete}`}
+                    title={
+                      bulkApprovableIds.length === 0 ? 'None of the selected transactions need approval' : undefined
+                    }
+                    onClick={() => void handleBulkApprove()}
+                  >
+                    {bulkApproving
+                      ? 'Approving…'
+                      : `Approve${bulkApprovableIds.length > 0 ? ` (${bulkApprovableIds.length})` : ''}`}
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
                     disabled={bulkDeleting || bulkApproving}
                     onClick={() => void handleBulkDelete()}>
                     {bulkDeleting ? 'Deleting…' : 'Delete'}
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>

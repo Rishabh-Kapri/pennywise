@@ -19,22 +19,3 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-
-.clearBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  background: none;
-  border: 1px solid color-mix(in srgb, var(--color-error) 40%, transparent);
-  border-radius: 8px;
-  padding: 0.4rem 0.7rem;
-  color: var(--color-error);
-  font-size: 0.82rem;
-  font-weight: 500;
-  cursor: pointer;
-  margin-bottom: 0.1rem;
-}
-
-.clearBtn:hover {
-  background: color-mix(in srgb, var(--color-error) 8%, transparent);
-}

@@ -46,20 +46,6 @@
   color: var(--color-text);
 }
 
-.closeBtn {
-  background: none;
-  border: none;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  padding: 0.25rem;
-  border-radius: 0.5rem;
-  transition: background 0.15s;
-}
-
-.closeBtn:hover {
-  background: var(--color-surface-secondary);
-}
-
 .form {
   display: flex;
   flex-direction: column;
@@ -80,29 +66,6 @@
   letter-spacing: 0.05em;
 }
 
-.field input,
-.field select {
-  background: var(--color-surface-secondary);
-  border: 1px solid var(--color-border);
-  border-radius: 0.5rem;
-  padding: 0.625rem 0.75rem;
-  font-size: 0.95rem;
-  color: var(--color-text);
-  outline: none;
-  transition: border-color 0.15s;
-  font-family: inherit;
-}
-
-.field input:focus,
-.field select:focus {
-  border-color: var(--color-primary);
-}
-
-.field select option {
-  background: var(--color-surface-secondary);
-  color: var(--color-text);
-}
-
 .row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -114,42 +77,6 @@
   gap: 0.75rem;
   justify-content: flex-end;
   margin-top: 0.5rem;
-}
-
-.cancelBtn {
-  background: var(--color-surface-secondary);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-  border-radius: 0.5rem;
-  padding: 0.6rem 1.25rem;
-  font-size: 0.9rem;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.cancelBtn:hover {
-  background: var(--color-surface-tertiary);
-}
-
-.submitBtn {
-  background: var(--color-primary);
-  color: var(--on-accent);
-  border: none;
-  border-radius: 0.5rem;
-  padding: 0.6rem 1.25rem;
-  font-size: 0.9rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: opacity 0.15s;
-}
-
-.submitBtn:hover {
-  opacity: 0.9;
-}
-
-.submitBtn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .error {
@@ -175,12 +102,6 @@
 
   .actions {
     flex-direction: column-reverse;
-  }
-
-  .cancelBtn,
-  .submitBtn {
-    width: 100%;
-    text-align: center;
   }
 
   .form {
