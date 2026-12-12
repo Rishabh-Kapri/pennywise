@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -31,6 +32,14 @@ type createAccounts struct {
 }
 
 func (f createAccounts) GetBySuffix(context.Context, uuid.UUID, string) (*model.Account, error) {
+	return f.account, nil
+}
+
+// GetById finds only the fixture's account, like the repo scoped to a budget.
+func (f createAccounts) GetById(_ context.Context, _ uuid.UUID, id uuid.UUID) (*model.Account, error) {
+	if f.account == nil || f.account.ID != id {
+		return nil, errors.New("no rows in result set")
+	}
 	return f.account, nil
 }
 
@@ -179,10 +188,12 @@ type createFixture struct {
 	aliases      *createAliases
 	sources      *createSources
 	notifier     *fakeRunNotifier
+	categoryID   uuid.UUID // the budget's one category, "Food"
 }
 
 func newCreateFixture(account *model.Account, created bool) createFixture {
 	f := createFixture{
+		categoryID:   uuid.New(),
 		transactions: &createTransactions{created: created},
 		repo:         &createTransactionRepo{},
 		predRepo:     &createPredictionRepo{},
@@ -200,7 +211,7 @@ func newCreateFixture(account *model.Account, created bool) createFixture {
 		Websocket:           f.notifier,
 		DBTxn:               fakeDBTxn{},
 		Accounts:            createAccounts{account: account},
-		Categories:          createCategories{id: uuid.New()},
+		Categories:          createCategories{id: f.categoryID},
 		CounterpartyAliases: f.aliases,
 		TransactionSources:  f.sources,
 		CipherPredictions:   f.predRepo,
@@ -260,10 +271,61 @@ func TestCreateTransactionDuplicateStillQueuesLearning(t *testing.T) {
 	}
 }
 
+// A message naming no account of the budget creates nothing and says which
+// account it named, for Review.
 func TestCreateTransactionNeedsAnAccount(t *testing.T) {
 	f := newCreateFixture(nil, true)
-	if _, err := f.svc.CreateTransaction(createContext(), createPayload()); !errs.HasCode(err, errs.CodeAccountLookupFailed) {
-		t.Fatalf("err = %v", err)
+	res, err := f.svc.CreateTransaction(createContext(), createPayload())
+	if err != nil || res.UnknownAccount == nil || *res.UnknownAccount != "HDFC 4567" {
+		t.Fatalf("res = %+v, err = %v", res, err)
+	}
+	if f.transactions.got.ID != uuid.Nil || f.transactions.got.Amount != 0 {
+		t.Fatalf("created %+v", f.transactions.got)
+	}
+}
+
+// A person's choice in Review: their account and category win, the
+// transaction is saved as entered by hand with no prediction to review, and
+// the choice is learned as confirmed.
+func TestCreateTransactionFromAPersonsChoice(t *testing.T) {
+	account := &model.Account{ID: uuid.New()}
+	f := newCreateFixture(account, true)
+	categoryID := f.categoryID
+	p := createPayload()
+	p.Entities.Account = "HDFC 9999" // names no account; the chosen one wins
+	p.AccountID, p.CategoryID = &account.ID, &categoryID
+	p.Prediction = model.MessagePrediction{PayeeName: "swiggy", Source: model.MessagePredictionPerson, Confidence: 1}
+
+	res, err := f.svc.CreateTransaction(createContext(), p)
+	if err != nil || res.UnknownAccount != nil {
+		t.Fatalf("res = %+v, err = %v", res, err)
+	}
+	txn := f.transactions.got
+	if *txn.AccountID != account.ID || *txn.CategoryID != categoryID || txn.Status != model.TransactionStatusManual {
+		t.Fatalf("transaction = %+v", txn)
+	}
+	if len(f.predictions.records) != 0 {
+		t.Fatal("a person's choice isn't a prediction to review")
+	}
+	if res.Learn == nil || !res.Learn.Confirmed {
+		t.Fatalf("learn = %+v", res.Learn)
+	}
+}
+
+func TestCreateTransactionRefusesAChoiceFromAnotherBudget(t *testing.T) {
+	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
+
+	p := createPayload()
+	other := uuid.New()
+	p.CategoryID = &other
+	if _, err := f.svc.CreateTransaction(createContext(), p); !errs.HasCode(err, errs.CodeCategoryLookupFailed) {
+		t.Fatalf("category: err = %v", err)
+	}
+
+	p = createPayload()
+	p.AccountID = &other
+	if _, err := f.svc.CreateTransaction(createContext(), p); !errs.HasCode(err, errs.CodeAccountLookupFailed) {
+		t.Fatalf("account: err = %v", err)
 	}
 }
 
@@ -473,6 +535,61 @@ func TestCreateTransactionAsksWhenATimeIsMissing(t *testing.T) {
 				t.Fatal("saved something for a message waiting for a person")
 			}
 		})
+	}
+}
+
+func TestCreateTransactionGoesByTheRefFirst(t *testing.T) {
+	t.Run("the same ref is the same payment, however far apart", func(t *testing.T) {
+		f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
+		existing := uuid.New()
+		f.sources.candidates = []model.SourceMatchCandidate{
+			{TransactionID: uuid.New(), OccurredAt: istClock(20, 41, 11), Ref: "999"},
+			{TransactionID: existing, OccurredAt: istClock(9, 0, 0), Ref: " 123456 "},
+		}
+		p := createPayload()
+		p.Source = cardSource("SMS", istClock(20, 41, 10))
+		p.Source.Ref = "123456"
+
+		res, err := f.svc.CreateTransaction(createContext(), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.Duplicate || len(res.TransactionIDs) != 1 || res.TransactionIDs[0] != existing {
+			t.Fatalf("result %+v", res)
+		}
+	})
+	t.Run("different refs are different payments, however close", func(t *testing.T) {
+		f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
+		f.sources.candidates = []model.SourceMatchCandidate{{TransactionID: uuid.New(), OccurredAt: nil, Ref: "999"}}
+		p := createPayload()
+		p.Source = cardSource("SMS", nil)
+		p.Source.Ref = "123456"
+
+		res, err := f.svc.CreateTransaction(createContext(), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.Created || res.Duplicate || res.PossibleDuplicateOf != nil {
+			t.Fatalf("result %+v", res)
+		}
+	})
+}
+
+func TestCreateTransactionSaysWhichTransactionItMayRepeat(t *testing.T) {
+	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
+	f.sources.candidates = []model.SourceMatchCandidate{
+		{TransactionID: uuid.New(), Kind: "EMAIL", PayeeName: "Policybazaar", Date: "2026-11-10"},
+	}
+	p := createPayload()
+	p.Source = cardSource("SMS", nil)
+
+	res, err := f.svc.CreateTransaction(createContext(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "This may be the same payment as Policybazaar, 450.00 on 10 Nov 2026, which was added from an email."
+	if !strings.HasPrefix(res.PossibleDuplicateReason, want) {
+		t.Fatalf("reason %q", res.PossibleDuplicateReason)
 	}
 }
 

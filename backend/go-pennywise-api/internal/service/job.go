@@ -142,6 +142,21 @@ type JobService interface {
 	// while any of them is still running, or for a job that fanned out into
 	// several messages.
 	Dismiss(ctx context.Context, id uuid.UUID) error
+
+	// CreateFromReview finishes a parked message with a person's payee,
+	// category, account, amount and date, through the pipeline's create step,
+	// so the message stays the transaction's source. CodeInvalidArgument for
+	// a choice that doesn't fit the budget, CodeJobNotFound for a message it
+	// can't see, CodeJobInvalidState unless the message is parked with a draft.
+	CreateFromReview(ctx context.Context, messageID uuid.UUID, choice ReviewChoice) error
+	// ContinueMessage and DismissMessage are Continue and Dismiss by the
+	// message's inbound_messages id.
+	ContinueMessage(ctx context.Context, messageID uuid.UUID) error
+	DismissMessage(ctx context.Context, messageID uuid.UUID) error
+	// Rerun sends stopped messages through again from a step, optionally with
+	// an adapter or model picked for that step and run. Messages that can't
+	// be are skipped with a reason. CodeInvalidArgument for a bad step or pick.
+	Rerun(ctx context.Context, in RerunInput) (RerunResult, error)
 }
 
 type jobService struct {
@@ -154,6 +169,9 @@ type jobService struct {
 	// statements names statement jobs queued before their payload carried
 	// the file name. Optional.
 	statements repository.StatementImportRepository
+	// review checks what a person picks in Review. Optional; without it
+	// CreateFromReview refuses.
+	review ReviewDeps
 }
 
 type JobServiceOption func(*jobService)

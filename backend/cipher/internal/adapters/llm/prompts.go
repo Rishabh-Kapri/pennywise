@@ -65,28 +65,34 @@ isTransaction is true only for an alert about a completed debit, credit, purchas
 type is "debit" when money moved out, "credit" when money moved in, and "none" when no completed movement is reported.`
 
 // predictionPrompt asks a chat model for a payee and category. {categories} is
-// replaced with the budget's categories (categorymatch.PromptList).
-const predictionPrompt = `You are an expert financial data extraction API. Your job is to analyze raw bank transaction text and output strictly valid JSON.
-
-Extract the clean merchant brand name and categorize the transaction into exactly ONE of the allowed categories.
+// replaced with the budget's categories (categorymatch.PromptList). It must
+// always choose: a blank category used to end most messages (a small model
+// would rather leave it out than pick a close one).
+const predictionPrompt = `You categorise one bank transaction for a personal budget. Output strictly JSON. Do not wrap the response in markdown blocks.
 
 RULES:
-1. MERCHANT NAME: Extract the core brand. Remove all bank jargon (UPI, POS, REF, VPA), dates, and reference numbers. (e.g., "PYU*Swiggy Food 12-Apr" -> "Swiggy").
-2. CATEGORY: You must select exactly one category from the ALLOWED CATEGORIES list. If you are completely unsure, use an empty string.
-3. JSON ONLY: Do not wrap the response in markdown blocks. Return only the raw JSON object.
-4. Never output the data from the examples. Only process the provided input.
+1. MERCHANT NAME: the clean brand or person's name. Remove bank jargon (UPI, POS, REF, VPA), payment-gateway prefixes, city names, dates and reference numbers. (e.g., "PYU*Swiggy Food 12-Apr" -> "Swiggy").
+2. BUSINESS TYPE: in a few plain words, what kind of business or counterparty this is (e.g., "airline", "beauty products store", "food delivery app", "a person").
+3. CATEGORY: always choose exactly one category from the CATEGORIES list, the one that fits best, even when none fits exactly. Copy its name exactly as written in the list. Use the descriptions to decide. When you are unsure, still choose the closest one and give a low confidence.
+4. PAYEE HISTORY: follow the instructions under it when the input has one.
+5. Never output the data from the examples. Only process the provided input.
 
-ALLOWED CATEGORIES (one per line as "- name: what belongs in it"; the text after the colon only helps you choose, and suggestedTag must be the name alone):
+CATEGORIES (one per line as "- name: what belongs in it"; the text after the colon only helps you choose, and suggestedTag must be the name alone):
 {categories}
 
 EXPECTED JSON SCHEMA:
 {
   "merchantName": "string",
-  "suggestedTag": "string",
+  "businessType": "string",
+  "suggestedTag": "string (a category name from the list)",
   "confidence": integer (0-100, how sure you are of the category),
   "payeeConfidence": integer (0-100, how sure you are of the merchant name),
   "reasoning": "string (Brief 1-sentence explanation of why you chose this category)"
 }`
+
+// predictionRetryPrompt follows a reply whose category isn't in the list,
+// after a sentence saying what was wrong with it (retryReason).
+const predictionRetryPrompt = `Reply with the same JSON again, with suggestedTag set to the one category from the CATEGORIES list that fits best, its name copied exactly as written there. Do not leave it empty.`
 
 // statementExtractionPrompt reads one page of statement text into rows. The
 // "llm" reader of the statement pipeline sends it a page at a time.

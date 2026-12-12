@@ -24,10 +24,12 @@ type MessageJobService interface {
 	// a classified message and tells the budget's clients. Its result says what
 	// to learn from it.
 	//
-	// Runs at least once, so it must be safe to repeat. Returns
-	// CodeAccountLookupFailed or CodeCategoryLookupFailed for a message that
-	// doesn't fit this budget, CodeTransactionCreateFailed or
-	// CodePayeeCreateFailed otherwise.
+	// Runs at least once, so it must be safe to repeat. A message naming no
+	// account of the budget comes back with UnknownAccount set and nothing
+	// created. Returns CodeAccountLookupFailed or CodeCategoryLookupFailed when
+	// they can't be looked up (or a chosen one isn't the budget's),
+	// CodeCategoryLookupFailed for a category name the budget lacks, and
+	// CodeTransactionCreateFailed or CodePayeeCreateFailed otherwise.
 	CreateTransaction(ctx context.Context, p model.TransactionCreatePayload) (model.TransactionCreateResult, error)
 
 	// LearnTransaction teaches the lookup step who a transaction was. Safe to
@@ -82,18 +84,20 @@ func (s *messageJobService) CreateTransaction(
 	var result model.TransactionCreateResult
 	budgetID := utils.MustBudgetID(ctx)
 
-	suffix := utils.CleanAccountString(p.Entities.Account)
-	account, err := s.deps.Accounts.GetBySuffix(ctx, budgetID, suffix)
-	if err != nil {
-		return result, errs.Wrap(errs.CodeAccountLookupFailed, "find account", err)
-	}
-	if account == nil {
-		return result, errs.New(errs.CodeAccountLookupFailed, "no account ending in %q", suffix)
-	}
-	categoryID, err := s.categoryID(ctx, budgetID, p.Prediction.CategoryName)
+	account, err := s.account(ctx, budgetID, p)
 	if err != nil {
 		return result, err
 	}
+	if account == nil {
+		named := p.Entities.Account
+		result.UnknownAccount = &named
+		return result, nil
+	}
+	categoryID, err := s.chosenCategory(ctx, budgetID, p)
+	if err != nil {
+		return result, err
+	}
+	byPerson := p.Prediction.Source == model.MessagePredictionPerson
 
 	text := p.Message.Body
 	if p.Source != nil {
@@ -148,7 +152,7 @@ func (s *messageJobService) CreateTransaction(
 				return s.recordSource(ctx, budgetID, txn.ID, p)
 			}
 			if maybe != nil {
-				possible = maybe
+				possible, reason = &maybe.TransactionID, otherChannelReason(*maybe, amount)
 				return nil
 			}
 			// One added by hand or from a statement has no message to compare
@@ -166,6 +170,11 @@ func (s *messageJobService) CreateTransaction(
 		if err != nil {
 			return err
 		}
+		// A person's choice in Review is theirs, like a transaction they added.
+		status := model.TransactionStatusUnapproved
+		if byPerson {
+			status = model.TransactionStatusManual
+		}
 		txn, created, err = s.deps.Transactions.CreateDeduped(ctx, model.Transaction{
 			BudgetID:    budgetID,
 			AccountID:   &account.ID,
@@ -173,14 +182,15 @@ func (s *messageJobService) CreateTransaction(
 			CategoryID:  &categoryID,
 			Amount:      amount,
 			Date:        model.Date(date),
-			Status:      model.TransactionStatusUnapproved,
+			Status:      status,
 			DedupeHash:  &hash,
 			RawBankText: &text,
 		})
 		if err != nil {
 			return err
 		}
-		if created {
+		// Nothing was predicted for a person's choice, so there's nothing to review.
+		if created && !byPerson {
 			if _, err := s.deps.Predictions.CreateCipherPrediction(ctx, cipherPrediction(budgetID, txn, p, text, amount)); err != nil {
 				return err
 			}
@@ -214,12 +224,14 @@ func (s *messageJobService) CreateTransaction(
 	// was saved still has to queue this. LearnTransaction makes repeating it
 	// safe. A message matched to another channel's transaction teaches nothing
 	// that one didn't.
-	if p.Source != nil && txn.PayeeID != nil && !matched && learnable(p.Prediction) {
+	if p.Source != nil && txn.PayeeID != nil && !matched && (byPerson || learnable(p.Prediction)) {
 		result.Learn = &model.TransactionLearnPayload{
 			TransactionID: txn.ID,
 			PayeeID:       *txn.PayeeID,
 			CategoryID:    txn.CategoryID,
 			Source:        p.Source,
+			// A person's choice replaces what the alias says.
+			Confirmed: byPerson,
 		}
 	}
 	if created {
@@ -292,15 +304,17 @@ func unsourcedReason(m model.UnsourcedMatch, amount float64) string {
 }
 
 // otherChannelMatch finds the transaction another channel's message already
-// created for this payment. Card alerts have no reference, so it goes by
-// account, amount and the time each message gives. When a time is missing it
-// can't be sure, and returns the transaction as maybe instead.
+// created for this payment. Two messages giving different bank references are
+// different payments, and the same reference is the same one. Without both,
+// it goes by account, amount and the time each message gives (card alerts
+// have no reference). When a time is missing it can't be sure, and returns the
+// transaction as maybe instead.
 func (s *messageJobService) otherChannelMatch(
 	ctx context.Context,
 	budgetID, accountID uuid.UUID,
 	amount float64,
 	p model.TransactionCreatePayload,
-) (match *model.Transaction, maybe *uuid.UUID, err error) {
+) (match *model.Transaction, maybe *model.SourceMatchCandidate, err error) {
 	src := p.Source
 	if src == nil || (src.Kind != "EMAIL" && src.Kind != "SMS") {
 		return nil, nil, nil
@@ -318,15 +332,26 @@ func (s *messageJobService) otherChannelMatch(
 	if err != nil {
 		return nil, nil, err
 	}
+	ref := normalRef(src.Ref)
+	if ref == "" {
+		ref = normalRef(p.Entities.Ref)
+	}
 	var (
 		best    *model.SourceMatchCandidate
 		bestGap time.Duration
 	)
 	for i := range candidates {
 		c := &candidates[i]
+		if theirs := normalRef(c.Ref); ref != "" && theirs != "" {
+			if theirs == ref {
+				best, bestGap = c, 0
+				break
+			}
+			continue
+		}
 		if src.OccurredAt == nil || c.OccurredAt == nil {
 			if maybe == nil {
-				maybe = &c.TransactionID
+				maybe = c
 			}
 			continue
 		}
@@ -345,6 +370,34 @@ func (s *messageJobService) otherChannelMatch(
 		}, nil, nil
 	}
 	return nil, maybe, nil
+}
+
+func normalRef(ref string) string {
+	return strings.ToUpper(strings.TrimSpace(ref))
+}
+
+// otherChannelReason tells the reviewer which transaction this message may
+// repeat, and why it couldn't tell.
+func otherChannelReason(c model.SourceMatchCandidate, amount float64) string {
+	what := c.PayeeName
+	if what == "" {
+		what = "a transaction"
+	}
+	day := c.Date
+	if d, err := time.Parse(time.DateOnly, c.Date); err == nil {
+		day = d.Format("2 Jan 2006")
+	}
+	from := "another message"
+	switch c.Kind {
+	case "EMAIL":
+		from = "an email"
+	case "SMS":
+		from = "an SMS"
+	}
+	return fmt.Sprintf(
+		"This may be the same payment as %s, %.2f on %s, which was added from %s. "+
+			"One of the two messages gives no time, so they can't be compared. "+
+			"Continue adds it as a new transaction.", what, math.Abs(amount), day, from)
 }
 
 // recordSource saves the message the transaction came from. A transaction
@@ -434,6 +487,53 @@ func (s *messageJobService) learnFromSource(
 		PayeeID:    p.PayeeID,
 		CategoryID: p.CategoryID,
 	})
+}
+
+// account is the account a person chose for the message, else the one whose
+// number ends in the digits the message names. Nil when none does.
+func (s *messageJobService) account(
+	ctx context.Context,
+	budgetID uuid.UUID,
+	p model.TransactionCreatePayload,
+) (*model.Account, error) {
+	if p.AccountID != nil {
+		account, err := s.deps.Accounts.GetById(ctx, budgetID, *p.AccountID)
+		if err != nil {
+			return nil, errs.Wrap(errs.CodeAccountLookupFailed, "get chosen account", err)
+		}
+		if account == nil || account.Deleted {
+			return nil, errs.New(errs.CodeAccountLookupFailed, "the chosen account isn't in this budget")
+		}
+		return account, nil
+	}
+	suffix := utils.CleanAccountString(p.Entities.Account)
+	account, err := s.deps.Accounts.GetBySuffix(ctx, budgetID, suffix)
+	if err != nil {
+		return nil, errs.Wrap(errs.CodeAccountLookupFailed, "find account", err)
+	}
+	return account, nil
+}
+
+// chosenCategory is the category a person chose, else the one the prediction
+// names.
+func (s *messageJobService) chosenCategory(
+	ctx context.Context,
+	budgetID uuid.UUID,
+	p model.TransactionCreatePayload,
+) (uuid.UUID, error) {
+	if p.CategoryID == nil {
+		return s.categoryID(ctx, budgetID, p.Prediction.CategoryName)
+	}
+	categories, err := s.deps.Categories.GetAllSimplified(ctx, budgetID)
+	if err != nil {
+		return uuid.Nil, errs.Wrap(errs.CodeCategoryLookupFailed, "list categories", err)
+	}
+	for _, category := range categories {
+		if category.ID == *p.CategoryID {
+			return category.ID, nil
+		}
+	}
+	return uuid.Nil, errs.New(errs.CodeCategoryLookupFailed, "the chosen category isn't one of this budget's")
 }
 
 func (s *messageJobService) categoryID(ctx context.Context, budgetID uuid.UUID, name string) (uuid.UUID, error) {

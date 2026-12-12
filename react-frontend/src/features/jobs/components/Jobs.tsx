@@ -57,6 +57,7 @@ import styles from './Jobs.module.css';
 import { formatAgo, formatTime } from '../jobTime';
 import { PipelineView } from './PipelineView';
 import { ScheduleView } from './ScheduleView';
+import { ReviewView } from './ReviewView';
 import { messagePrefill } from '../messagePrefill';
 import { RowCost, UsageReceipt } from './UsageReceipt';
 import { MessageReviewPanel } from './MessageReviewPanel';
@@ -1033,7 +1034,8 @@ export default function Jobs() {
   const [daysShown, setDaysShown] = useState(DAYS_PER_STEP);
   const [searchParams, setSearchParams] = useSearchParams();
   const viewParam = searchParams.get('view');
-  const view = viewParam === 'pipeline' || viewParam === 'schedules' ? viewParam : 'activity';
+  const view =
+    viewParam === 'review' || viewParam === 'pipeline' || viewParam === 'schedules' ? viewParam : 'activity';
   const changeView = (next: typeof view) =>
     setSearchParams(
       (params) => {
@@ -1155,6 +1157,7 @@ export default function Jobs() {
           {(
             [
               ['activity', 'Activity'],
+              ['review', 'Review'],
               ['pipeline', 'Pipelines'],
               ['schedules', 'Schedules'],
             ] as const
@@ -1172,7 +1175,9 @@ export default function Jobs() {
           ))}
         </div>
 
-        {view === 'pipeline' ? (
+        {view === 'review' ? (
+          <ReviewView />
+        ) : view === 'pipeline' ? (
           <PipelineView />
         ) : view === 'schedules' ? (
           <ScheduleView />

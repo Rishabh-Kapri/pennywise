@@ -893,12 +893,15 @@
   display: inline-flex;
   align-self: flex-start;
   gap: 0.25rem;
+  overflow-x: auto;
+  max-width: 100%;
   padding: 0.25rem;
   border-radius: 0.625rem;
   background: var(--color-surface-secondary);
 }
 
 .page .view {
+  flex: none;
   min-height: 2rem;
   padding: 0 0.875rem;
   border-radius: 0.5rem;

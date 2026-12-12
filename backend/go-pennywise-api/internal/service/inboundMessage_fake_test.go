@@ -42,6 +42,16 @@ func (f *fakeMessages) Get(_ context.Context, key model.InboundMessageKey) (*mod
 	return &copied, nil
 }
 
+func (f *fakeMessages) GetByID(_ context.Context, budgetID, id uuid.UUID) (*model.InboundMessage, error) {
+	for _, row := range f.rows {
+		if row.BudgetID == budgetID && row.ID == id {
+			copied := *row
+			return &copied, nil
+		}
+	}
+	return nil, repository.ErrNotFound
+}
+
 func (f *fakeMessages) Transition(_ context.Context, key model.InboundMessageKey, from, to model.InboundMessageStatus) (bool, error) {
 	row, ok := f.rows[key]
 	if !ok || row.Status != from {

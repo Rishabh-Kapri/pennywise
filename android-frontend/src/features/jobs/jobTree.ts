@@ -13,11 +13,29 @@ export const MESSAGE_STEPS: { type: string; label: string; doing: string }[] = [
   { type: 'transaction.learn', label: 'Learn', doing: 'Learning' },
 ];
 
+/** A statement upload's jobs, in order. One fetched from email adds its own fetch and import jobs above. */
+export const STATEMENT_STEPS: { type: string; label: string; doing: string }[] = [
+  { type: 'statement.extract', label: 'Read', doing: 'Reading' },
+  { type: 'statement.save', label: 'Save', doing: 'Saving' },
+];
+
 const STEP_LABELS = new Map([
   ['mailbox.changed', 'Mailbox'],
   ['mailbox.backfill', 'Import'],
+  ['statement.fetch', 'Fetch statement'],
+  ['statement.import', 'Import statement'],
   ...MESSAGE_STEPS.map((step): [string, string] => [step.type, step.label]),
+  ...STATEMENT_STEPS.map((step): [string, string] => [step.type, step.label]),
 ]);
+
+export function isStatementRow(row: JobRow): boolean {
+  return row.jobs[0]?.type === 'statement.extract';
+}
+
+/** How many rows a statement's read found, once it has finished. */
+export function statementRowCount(row: JobRow): number | undefined {
+  return row.jobs[0]?.statementRows;
+}
 
 export function jobLabel(type: string): string {
   return STEP_LABELS.get(type) ?? type;
@@ -95,8 +113,66 @@ export function rowOutcome(row: JobRow): string | null {
   return row.jobs.find((job) => job.type === 'pipeline.report')?.label ?? null;
 }
 
-/** Outcomes where the message ended without a transaction it should have had. */
-const STOPPED_OUTCOMES = ['unverified', 'no_prediction', 'needs_review'];
+/**
+ * How a message can end: the `pipeline.report` label cipher writes. `stopped`
+ * marks an end without a transaction it should have had.
+ */
+const OUTCOMES: Record<string, { label: string; reason: string; stopped?: boolean }> = {
+  not_transaction: { label: 'Not a transaction', reason: "The check decided this email isn't a transaction." },
+  unverified: {
+    label: 'Not verified',
+    reason: "Marked as a transaction, but it couldn't be verified.",
+    stopped: true,
+  },
+  no_prediction: {
+    label: 'No category found',
+    reason: "Couldn't work out a payee and category for it.",
+    stopped: true,
+  },
+  needs_review: {
+    label: 'Needs review',
+    reason: 'A step was not sure about this email, so it is waiting for you.',
+    stopped: true,
+  },
+  transaction_created: { label: 'Transaction created', reason: 'A transaction was created from this email.' },
+  transaction_duplicate: {
+    label: 'Already added',
+    reason: 'This matches a transaction that already exists, so nothing new was added.',
+  },
+  statement: { label: 'Statement', reason: 'A statement email: its PDF was sent to Reconcile to be read.' },
+};
+
+export function outcomeLabel(outcome: string): string {
+  return OUTCOMES[outcome]?.label ?? outcome;
+}
+
+export function outcomeReason(outcome: string): string | undefined {
+  return OUTCOMES[outcome]?.reason;
+}
+
+function isStoppedOutcome(outcome: string | null): boolean {
+  return Boolean(outcome && OUTCOMES[outcome]?.stopped);
+}
+
+/** A row for one message (an email, SMS or API call). */
+export function isMessageRow(row: JobRow | null | undefined): boolean {
+  return row?.jobs[0]?.type === 'message.received';
+}
+
+/** A statement job finished, so statement screens should reload. */
+export function isStatementJob(type: string | undefined): boolean {
+  return Boolean(type?.startsWith('statement.'));
+}
+
+/** The pipeline ended this message on purpose, so there's no failed job to retry. */
+export function isStopped(row: JobRow): boolean {
+  return rowState(row) === 'done' && isStoppedOutcome(rowOutcome(row));
+}
+
+/** A step wasn't sure, so the message is waiting for a person. */
+export function isParked(row: JobRow): boolean {
+  return rowState(row) === 'done' && rowOutcome(row) === 'needs_review';
+}
 
 export type StepState = 'done' | 'running' | 'queued' | 'retrying' | 'failed' | 'stopped' | 'skipped' | 'pending';
 
@@ -118,7 +194,7 @@ export function messageSteps(row: JobRow): MessageStep[] {
     (step) => step.type !== 'pipeline.report' && (step.type !== 'transaction.learn' || known.has(step.type)),
   );
   const lastRan = steps.reduce((last, step, index) => (known.has(step.type) ? index : last), -1);
-  const stopped = STOPPED_OUTCOMES.includes(rowOutcome(row) ?? '');
+  const stopped = isStoppedOutcome(rowOutcome(row));
 
   return steps.map(({ type, label }, index) => {
     const job = known.get(type);
@@ -133,6 +209,17 @@ export function messageSteps(row: JobRow): MessageStep[] {
       return { label, state: 'stopped', job };
     }
     return { label, state, job };
+  });
+}
+
+/** A statement's steps: each one done, running, failed or still to come. */
+export function statementSteps(row: JobRow): MessageStep[] {
+  const known = new Map(rowJobs(row).map((job) => [job.type, job]));
+  return STATEMENT_STEPS.map(({ type, label }) => {
+    const job = known.get(type);
+    if (!job) return { label, state: 'pending' };
+    const state = jobState(job);
+    return { label, state: state === 'cancelled' ? 'stopped' : state, job };
   });
 }
 
@@ -159,16 +246,19 @@ export function emailGroup(row: JobRow): EmailGroup {
   if (state === 'running' || state === 'queued') return 'active';
   if (state === 'cancelled') return 'cancelled';
 
+  // A statement read without errors has its rows waiting to be reviewed,
+  // unless it found none.
+  if (isStatementRow(row)) return statementRowCount(row) === 0 ? 'skipped' : 'created';
   const outcome = rowOutcome(row);
   if (outcome === 'transaction_created') return 'created';
-  return STOPPED_OUTCOMES.includes(outcome ?? '') ? 'attention' : 'skipped';
+  return isStoppedOutcome(outcome) ? 'attention' : 'skipped';
 }
 
 /** One top-level job: a mailbox sync with its emails, or a job on its own. */
 export interface JobRun {
   id: string;
   root: JobSummary;
-  kind: 'mailbox' | 'message' | 'other';
+  kind: 'mailbox' | 'message' | 'statement' | 'other';
   /** The rows a person cares about: emails, plus the sync itself if it broke. */
   rows: JobRow[];
   emailCount: number;
@@ -189,9 +279,10 @@ export function isMailboxJob(type: string): boolean {
 
 const ACTIVE_STATES: JobState[] = ['running', 'queued', 'retrying'];
 
-function currentStep(jobs: JobSummary[]): string | null {
+/** What the running job among these is doing, like "Checking". */
+export function currentStep(jobs: JobSummary[]): string | null {
   const running = jobs.find((job) => jobState(job) === 'running');
-  return MESSAGE_STEPS.find((step) => step.type === running?.type)?.doing ?? null;
+  return [...MESSAGE_STEPS, ...STATEMENT_STEPS].find((step) => step.type === running?.type)?.doing ?? null;
 }
 
 export function buildRun(tree: JobTree): JobRun | null {
@@ -206,9 +297,10 @@ export function buildRun(tree: JobTree): JobRun | null {
   if (!isMailboxJob(root.type)) {
     return {
       ...base,
-      kind: root.type === 'message.received' ? 'message' : 'other',
+      kind: root.type === 'message.received' ? 'message' : isStatementRow(row) ? 'statement' : 'other',
       rows: [row],
-      emailCount: root.type === 'message.received' ? 1 : 0,
+      // Statements count too, so a day's statements fold into one row.
+      emailCount: root.type === 'message.received' || isStatementRow(row) ? 1 : 0,
       finished: active ? 0 : 1,
       reading: false,
     };

@@ -7,7 +7,7 @@ import { colors, radii, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
 import { errorText } from '../../ai/llmSetup';
 import { formatDuration, rowReason, rowTitle } from '../jobText';
-import { buildAttempts, focusJob, jobLabel, jobState, messageSteps, rowJobs, type JobRow, type MessageStep } from '../jobTree';
+import { buildAttempts, focusJob, isStatementRow, jobLabel, jobState, messageSteps, rowJobs, statementSteps, type JobRow, type MessageStep } from '../jobTree';
 import type { JobDetail, MessageStepResult } from '../types';
 
 function stepColor(state: MessageStep['state']): string {
@@ -103,6 +103,7 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
     >
       <ScrollView contentContainerStyle={styles.body}>
         {isMessage ? <StepLine steps={messageSteps(row)} /> : null}
+        {isStatementRow(row) ? <StepLine steps={statementSteps(row)} /> : null}
 
         <View style={styles.section}>
           <AppText variant="label" tone="faint">What happened</AppText>

@@ -6,6 +6,7 @@ package categorymatch
 import (
 	"context"
 	"strings"
+	"unicode"
 
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
@@ -52,6 +53,10 @@ type Result struct {
 // Match returns the category in categories named suggested, else the closest
 // one by trigram similarity. ok is false when nothing is close enough or the
 // two best are too close to call.
+//
+// Before trigrams it tries the name as a prompt shows it: without the emoji
+// (CleanName), in any case, and with a copied "Name: description" line cut
+// back to the name.
 func Match(
 	ctx context.Context,
 	repo repository.CategoryRepository,
@@ -59,6 +64,7 @@ func Match(
 	categories []sharedModel.CategorySimplified,
 	suggested string,
 ) (result Result, ok bool, err error) {
+	suggested = strings.TrimSpace(suggested)
 	if suggested == "" {
 		return Result{}, false, nil
 	}
@@ -68,9 +74,21 @@ func Match(
 		}
 	}
 
+	names := []string{suggested}
+	if name, _, cut := strings.Cut(suggested, ":"); cut && strings.TrimSpace(name) != "" {
+		names = append(names, strings.TrimSpace(name))
+	}
+	for _, name := range names {
+		if c, found := sameName(categories, name); found {
+			return Result{ID: c.ID, Name: c.Name, Kind: Exact, Score: 1}, true, nil
+		}
+	}
+
 	// Local models routinely return a category that is right but not
 	// byte-identical: dropping the emoji prefix, changing case or spacing.
-	matches, err := repo.FindClosestSimplified(ctx, budgetID, suggested, 2)
+	// A copied description would drag the score down, so the name alone goes
+	// to the trigram search when there is one.
+	matches, err := repo.FindClosestSimplified(ctx, budgetID, names[len(names)-1], 2)
 	if err != nil {
 		return Result{}, false, err
 	}
@@ -84,19 +102,73 @@ func Match(
 	return Result{ID: best.ID, Name: best.Name, Kind: Fuzzy, Score: best.Score}, true, nil
 }
 
+// sameName finds the one category whose name is name once both are cleaned
+// (CleanName) and case is ignored. Two categories that clean to the same name
+// can't be told apart, so neither is returned.
+func sameName(categories []sharedModel.CategorySimplified, name string) (sharedModel.CategorySimplified, bool) {
+	key := nameKey(name)
+	var (
+		found sharedModel.CategorySimplified
+		count int
+	)
+	for _, c := range categories {
+		if key != "" && nameKey(c.Name) == key {
+			found = c
+			count++
+		}
+	}
+	return found, count == 1
+}
+
+func nameKey(name string) string {
+	return strings.ToLower(CleanName(name))
+}
+
+// CleanName is a category name without the emoji or symbols around it, with
+// its spacing tidied: "✈️ Travel - LT" is "Travel - LT". A name that is only
+// symbols cleans to "".
+func CleanName(name string) string {
+	isWord := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }
+	name = strings.TrimLeftFunc(name, func(r rune) bool { return !isWord(r) })
+	// A closing bracket stays: "Purchases (Accessories, etc)".
+	name = strings.TrimRightFunc(name, func(r rune) bool { return !isWord(r) && !unicode.IsPunct(r) })
+	return strings.Join(strings.Fields(name), " ")
+}
+
+// PromptNames maps each category's name to how a prompt shows it (PromptList).
+func PromptNames(categories []sharedModel.CategorySimplified) map[string]string {
+	cleaned := make(map[string]int, len(categories))
+	for _, c := range categories {
+		cleaned[nameKey(c.Name)]++
+	}
+	names := make(map[string]string, len(categories))
+	for _, c := range categories {
+		name := CleanName(c.Name)
+		if name == "" || cleaned[nameKey(c.Name)] > 1 {
+			name = c.Name
+		}
+		names[c.Name] = name
+	}
+	return names
+}
+
 // PromptList renders a budget's categories for a prediction prompt's
 // {categories} placeholder: one per line, "- Name: what belongs in it", or just
-// "- Name" when it has no description. A description is guidance for choosing;
-// the model still answers with the name alone, which Match resolves.
+// "- Name" when it has no description. Names are shown cleaned (CleanName),
+// unless two would read the same, and Match maps a cleaned name back. A
+// description is guidance for choosing; the model still answers with the name
+// alone.
 func PromptList(categories []sharedModel.CategorySimplified) string {
+	names := PromptNames(categories)
 	lines := make([]string, 0, len(categories))
 	for _, c := range categories {
+		name := names[c.Name]
 		desc := strings.Join(strings.Fields(c.Description), " ")
 		if desc == "" {
-			lines = append(lines, "- "+c.Name)
+			lines = append(lines, "- "+name)
 			continue
 		}
-		lines = append(lines, "- "+c.Name+": "+desc)
+		lines = append(lines, "- "+name+": "+desc)
 	}
 	return strings.Join(lines, "\n")
 }

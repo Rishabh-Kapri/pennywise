@@ -5,6 +5,7 @@ import auth from '../features/auth/store/authSlice';
 import budgets from '../features/budget/store/budgetSlice';
 import categories from '../features/category/store/categorySlice';
 import dashboard from '../features/dashboard/store/dashboardSlice';
+import jobs from '../features/jobs/store/jobSlice';
 import loans from '../features/loans/store/loanSlice';
 import payees from '../features/payees/store/payeeSlice';
 import reports from '../features/reports/store/reportSlice';
@@ -28,6 +29,7 @@ const slices = combineReducers({
   budgets,
   categories,
   dashboard,
+  jobs,
   loans,
   payees,
   reports,

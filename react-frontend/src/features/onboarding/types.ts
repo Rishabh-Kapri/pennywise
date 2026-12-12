@@ -52,6 +52,10 @@ export interface AIModel {
   provider: AIProviderName;
   kind: AIModelKind;
   slug: string;
+  /** USD per million input tokens; null means unknown/unset. */
+  inputCostPerMillionTokens: number | null;
+  /** USD per million output tokens; null means unknown/unset. */
+  outputCostPerMillionTokens: number | null;
   /** Decision models only. */
   endpoint?: string;
   isDefault: boolean;
@@ -68,6 +72,8 @@ export interface CreateAIModelPayload {
   provider: AIProviderName;
   kind: AIModelKind;
   slug: string;
+  inputCostPerMillionTokens?: number | null;
+  outputCostPerMillionTokens?: number | null;
   endpoint?: string;
   makeDefault?: boolean;
 }
@@ -76,6 +82,8 @@ export interface CreateAIModelPayload {
 export interface UpdateAIModelPayload {
   slug: string;
   endpoint?: string;
+  inputCostPerMillionTokens?: number | null;
+  outputCostPerMillionTokens?: number | null;
 }
 
 export interface AIModelTestResult {

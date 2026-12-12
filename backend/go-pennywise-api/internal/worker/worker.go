@@ -6,6 +6,8 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
@@ -81,6 +83,9 @@ func transactionCreate(deps Deps) jobrunner.HandlerFunc {
 		if err != nil {
 			return nil, err
 		}
+		if created.UnknownAccount != nil {
+			return parkUnknownAccount(ctx, deps, j, budgetID, p, created)
+		}
 		if created.PossibleDuplicateOf != nil {
 			return parkPossibleDuplicate(ctx, deps, j, budgetID, p, created)
 		}
@@ -107,8 +112,8 @@ func transactionCreate(deps Deps) jobrunner.HandlerFunc {
 }
 
 // parkPossibleDuplicate sends a message that may repeat another channel's, or
-// a transaction added by hand or from a statement, to a person. Continuing creates it anyway; its run gets a new RunID so its jobs
-// don't share keys with this one's.
+// a transaction added by hand or from a statement, to a person. Continuing
+// creates it anyway.
 func parkPossibleDuplicate(
 	ctx context.Context,
 	deps Deps,
@@ -119,6 +124,48 @@ func parkPossibleDuplicate(
 ) (json.RawMessage, error) {
 	again := p
 	again.AllowDuplicate = true
+	reason := created.PossibleDuplicateReason
+	if reason == "" {
+		reason = "This may be the same payment as one already added from another message, but the times to be sure are missing."
+	}
+	return parkCreate(ctx, deps, j, budgetID, p, again, reason, model.MessageReview{
+		Reason: model.ReviewReasonPossibleDuplicate, DuplicateOf: created.PossibleDuplicateOf,
+	}, created)
+}
+
+// parkUnknownAccount sends a message naming no account of the budget to a
+// person, who picks the account in Review. Continuing tries the same account
+// again, for when one was added or given its number meanwhile.
+func parkUnknownAccount(
+	ctx context.Context,
+	deps Deps,
+	j *job.Job,
+	budgetID uuid.UUID,
+	p model.TransactionCreatePayload,
+	created model.TransactionCreateResult,
+) (json.RawMessage, error) {
+	reason := "No account ends in the number this message names, so choose the account."
+	if named := strings.TrimSpace(*created.UnknownAccount); named != "" {
+		reason = fmt.Sprintf("No account matches %q, so choose the account.", named)
+	}
+	return parkCreate(ctx, deps, j, budgetID, p, p, reason, model.MessageReview{
+		Reason: model.ReviewReasonUnknownAccount,
+	}, created)
+}
+
+// parkCreate parks a message at the create step. p is what was asked, which
+// a person can finish in Review (the draft); again is what Continue queues,
+// with its own RunID so its jobs don't share keys with this run's.
+func parkCreate(
+	ctx context.Context,
+	deps Deps,
+	j *job.Job,
+	budgetID uuid.UUID,
+	p, again model.TransactionCreatePayload,
+	reason string,
+	review model.MessageReview,
+	result model.TransactionCreateResult,
+) (json.RawMessage, error) {
 	again.Message.RunID = "review:" + j.ID.String()
 	payload, err := json.Marshal(again)
 	if err != nil {
@@ -129,20 +176,17 @@ func parkPossibleDuplicate(
 		text = p.Source.Text
 	}
 	entities := p.Entities
-	reason := created.PossibleDuplicateReason
-	if reason == "" {
-		reason = "This may be the same payment as one already added from another message, but the times to be sure are missing."
-	}
-	review := model.MessageReview{
-		Step:     "create",
-		Text:     text,
-		Entities: &entities,
-		Resume: &model.MessageResume{
-			JobType:        model.JobTypeTransactionCreate,
-			Queue:          model.QueuePennywise,
-			IdempotencyKey: again.Message.IdempotencyKey(budgetID),
-			Payload:        payload,
-		},
+	draft := p
+	draft.AllowDuplicate = false
+	review.Step = "create"
+	review.Text = text
+	review.Entities = &entities
+	review.Draft = &draft
+	review.Resume = &model.MessageResume{
+		JobType:        model.JobTypeTransactionCreate,
+		Queue:          model.QueuePennywise,
+		IdempotencyKey: again.Message.IdempotencyKey(budgetID),
+		Payload:        payload,
 	}
 	_, err = jobrunner.EnqueueNext(ctx, deps.Broker, j, model.JobTypePipelineReport, model.QueuePennywise,
 		p.Message.IdempotencyKey(budgetID), model.PipelineReportPayload{
@@ -154,7 +198,7 @@ func parkPossibleDuplicate(
 	if err != nil {
 		return nil, err
 	}
-	return jobrunner.EncodeResult(created)
+	return jobrunner.EncodeResult(result)
 }
 
 // pipelineReport handles model.JobTypePipelineReport, the last job of every

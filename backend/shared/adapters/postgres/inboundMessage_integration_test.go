@@ -156,3 +156,23 @@ func TestInboundMessageRepo_ListAndCountByStatus(t *testing.T) {
 		model.InboundMessageNeedsReview: 2, model.InboundMessageDone: 1,
 	}, counts)
 }
+
+func TestInboundMessageRepo_GetByIDIsScopedToTheBudget(t *testing.T) {
+	repo, s := inboundSetup(t)
+	ctx := context.Background()
+	key := model.InboundMessageKey{BudgetID: s.budgetID, Source: "sms", Provider: "android", ExternalID: "by-id"}
+	_, err := repo.RecordReport(ctx, parkedReport(key))
+	require.NoError(t, err)
+	row, err := repo.Get(ctx, key)
+	require.NoError(t, err)
+
+	got, err := repo.GetByID(ctx, s.budgetID, row.ID)
+	require.NoError(t, err)
+	assert.Equal(t, row.ID, got.ID)
+	assert.Equal(t, key, got.Key())
+
+	_, err = repo.GetByID(ctx, uuid.New(), row.ID)
+	assert.ErrorIs(t, err, repository.ErrNotFound)
+	_, err = repo.GetByID(ctx, s.budgetID, uuid.New())
+	assert.ErrorIs(t, err, repository.ErrNotFound)
+}

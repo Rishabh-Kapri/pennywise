@@ -293,6 +293,7 @@ func main() {
 		LLMModels:      database.UserLLMModel,
 		Categories:     database.Category,
 		Aliases:        database.CounterpartyAlias,
+		Sources:        database.TransactionSource,
 		Clients:        modelClients,
 		LLMCallTimeout: cfg.LLMCallTimeout,
 	})

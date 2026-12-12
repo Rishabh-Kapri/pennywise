@@ -20,6 +20,8 @@ type InboundMessageRepository interface {
 	RecordReport(ctx context.Context, report model.InboundMessageReport) (bool, error)
 	// Get returns a message, or ErrNotFound.
 	Get(ctx context.Context, key model.InboundMessageKey) (*model.InboundMessage, error)
+	// GetByID returns the budget's message with this id, or ErrNotFound.
+	GetByID(ctx context.Context, budgetID, id uuid.UUID) (*model.InboundMessage, error)
 	// Transition moves a message from `from` to `to` and reports whether it
 	// moved: false means it's no longer in `from`. Callers check CanMoveTo
 	// first. The review stays, so processing can go back to needs_review when

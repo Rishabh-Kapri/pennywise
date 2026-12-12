@@ -33,13 +33,14 @@ type Config struct {
 	JobStoreURL  string
 	JobQueues    []string // JOB_QUEUES, e.g. "pennywise"
 	// ServiceTokens is SERVICE_TOKENS: "name:token,..." for each service that may call in.
-	ServiceTokens       string
-	DemoMode            bool
-	NominatimURL        string
-	GeocodeCountryCodes string
-	DocumentStorage     string
-	UploadsDir          string
-	ExpoPushURL         string
+	ServiceTokens        string
+	DemoMode             bool
+	DemoOpenRouterAPIKey string
+	NominatimURL         string
+	GeocodeCountryCodes  string
+	DocumentStorage      string
+	UploadsDir           string
+	ExpoPushURL          string
 	// LLMCredentialsKey seals user AI provider keys (base64, 32 bytes). Cipher
 	// needs the same value to open them.
 	LLMCredentialsKey string
@@ -84,7 +85,8 @@ func Load() Config {
 
 		ServiceTokens: os.Getenv("SERVICE_TOKENS"),
 
-		DemoMode: os.Getenv("DEMO_MODE") == "true",
+		DemoMode:             os.Getenv("DEMO_MODE") == "true",
+		DemoOpenRouterAPIKey: os.Getenv("DEMO_OPENROUTER_API_KEY"),
 
 		// reverse geocoding (empty = public OSM Nominatim)
 		NominatimURL:        os.Getenv("NOMINATIM_URL"),

@@ -129,6 +129,7 @@ func main() {
 			"https://www.pennywise.cloud",
 			"https://pennywise.nastydomain.space",
 			"https://react-fe-dev.up.railway.app",
+			"https://pennywise-web-staging.fly.dev",
 		},
 		AllowMethods: []string{"GET", "POST", "PATCH", "PUT", "DELETE"},
 		AllowHeaders: []string{
@@ -338,6 +339,12 @@ func main() {
 			database.PayeeRule,
 			database.DBTxn,
 			database.BulkInserter,
+			service.DemoAIConfig{
+				Providers: database.UserLLMProvider,
+				Models:    database.UserLLMModel,
+				Box:       llmCredentialsBox,
+				APIKey:    config.DemoOpenRouterAPIKey,
+			},
 		)
 		demoHandler = handler.NewDemoHandler(demoService)
 	}
@@ -362,6 +369,11 @@ func main() {
 		service.NewJobService(
 			jobStore, broker, database.MailConnection, database.InboundMessage,
 			service.WithStatementImports(database.StatementImport),
+			service.WithReview(service.ReviewDeps{
+				Accounts:   database.Account,
+				Categories: database.Category,
+				LLMModels:  database.UserLLMModel,
+			}),
 		),
 	)
 	inboundMessageHandler := handler.NewInboundMessageHandler(service.NewInboundMessageService(database.InboundMessage))
@@ -1177,6 +1189,10 @@ func main() {
 			messageGroup := router.Group("/api/messages")
 			messageGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
 			messageGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), inboundMessageHandler.List)
+			messageGroup.POST("/rerun", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.Rerun)
+			messageGroup.POST("/:id/create", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.CreateFromReview)
+			messageGroup.POST("/:id/continue", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.ContinueMessage)
+			messageGroup.POST("/:id/dismiss", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.DismissMessage)
 		}
 		{
 			smsGroup := router.Group("/api/sms")

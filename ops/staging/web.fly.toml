@@ -1,0 +1,16 @@
+# react-frontend on Fly staging. Built with VITE_API_URL=/api; nginx proxies
+# /api and /ws to the branch's API app (API_UPSTREAM), so the browser stays on
+# one origin and the API's CORS list needs no preview URLs.
+primary_region = 'sin'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  memory = '256mb'
+  cpu_kind = 'shared'
+  cpus = 1

@@ -1,4 +1,17 @@
-import { focusJob, jobLabel, jobState, lastStepLabel, rowOutcome, rowState, type JobRow, type JobState } from './jobTree';
+import {
+  focusJob,
+  isStatementRow,
+  jobLabel,
+  jobState,
+  lastStepLabel,
+  outcomeLabel,
+  outcomeReason,
+  rowOutcome,
+  rowState,
+  statementRowCount,
+  type JobRow,
+  type JobState
+} from './jobTree';
 
 export const STATE_LABELS: Record<JobState, string> = {
   done: 'Done',
@@ -9,24 +22,6 @@ export const STATE_LABELS: Record<JobState, string> = {
   cancelled: 'Cancelled'
 };
 
-const OUTCOME_LABELS: Record<string, string> = {
-  not_transaction: 'Not a transaction',
-  unverified: 'Not verified',
-  no_prediction: 'No category found',
-  needs_review: 'Needs review',
-  transaction_created: 'Transaction created',
-  transaction_duplicate: 'Already added'
-};
-
-const OUTCOME_REASONS: Record<string, string> = {
-  not_transaction: "The check decided this message isn't a transaction.",
-  unverified: "Marked as a transaction, but it couldn't be verified.",
-  no_prediction: "Couldn't work out a payee and category for it.",
-  needs_review: 'A step was not sure about this message. Review it on the web app.',
-  transaction_created: 'A transaction was created from this message.',
-  transaction_duplicate: 'This matches a transaction that already exists, so nothing new was added.'
-};
-
 export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
@@ -35,14 +30,16 @@ export function rowTitle(row: JobRow): string {
   const first = row.jobs[0];
   if (first.type === 'mailbox.backfill') return 'Reading the chosen emails';
   if (first.type === 'mailbox.changed') return 'Reading the mailbox';
+  if (isStatementRow(row)) return first.label || `Statement from ${formatTime(first.createdAt)}`;
   return first.label || jobLabel(first.type);
 }
 
 export function rowStatus(row: JobRow): string {
   const state = rowState(row);
   if (state !== 'done') return STATE_LABELS[state];
+  if (isStatementRow(row)) return statementRowCount(row) === 0 ? 'Empty' : 'Read';
   const outcome = rowOutcome(row);
-  return outcome ? (OUTCOME_LABELS[outcome] ?? outcome) : STATE_LABELS.done;
+  return outcome ? outcomeLabel(outcome) : STATE_LABELS.done;
 }
 
 export function rowReason(row: JobRow, reason?: string): string {
@@ -51,8 +48,14 @@ export function rowReason(row: JobRow, reason?: string): string {
   const step = lastStepLabel(row);
   if (state === 'failed') return `${step} failed after ${plural(job.attempt, 'attempt', 'attempts')}.`;
   if (state === 'retrying') return `${step} failed. Trying again, attempt ${job.attempt + 1} of ${job.maxAttempts}.`;
+  if (isStatementRow(row) && rowState(row) === 'done') {
+    const count = statementRowCount(row);
+    if (count === 0) return 'The statement was read, but no transactions were found in it.';
+    const found = count === undefined ? 'the statement' : `${plural(count, 'transaction', 'transactions')} from the statement`;
+    return `Read ${found}. They are waiting for you in Statements.`;
+  }
   const outcome = rowOutcome(row) ?? '';
-  return reason || OUTCOME_REASONS[outcome] || STATE_LABELS[rowState(row)];
+  return reason || outcomeReason(outcome) || STATE_LABELS[rowState(row)];
 }
 
 export function formatTime(date: string): string {
@@ -71,4 +74,24 @@ export function formatDuration(ms: number): string {
   if (ms < 1000) return `${ms}ms`;
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
   return `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`;
+}
+
+/** A statement upload, or a day's uploads, as a headline. */
+export function statementTitle(rows: JobRow[], active: boolean, attention: number): string {
+  if (rows.length > 1) {
+    const statements = plural(rows.length, 'statement', 'statements');
+    if (active) return `Reading ${statements}`;
+    if (attention > 0) return `${attention} of ${statements} need${attention === 1 ? 's' : ''} attention`;
+    const empty = rows.filter((row) => statementRowCount(row) === 0).length;
+    if (empty === rows.length) return `No transactions found in ${statements}`;
+    return empty > 0 ? `${statements} read, ${empty} with no transactions` : `${statements} read`;
+  }
+  const state = rowState(rows[0]);
+  if (state === 'failed') return "Couldn't read the statement";
+  if (state === 'retrying') return 'Reading the statement, trying again';
+  if (state === 'cancelled') return 'Statement cancelled';
+  if (active) return 'Reading the statement';
+  const count = statementRowCount(rows[0]);
+  if (count === 0) return 'No transactions found in the statement';
+  return count === undefined ? 'Statement read' : `${plural(count, 'transaction', 'transactions')} read from a statement`;
 }

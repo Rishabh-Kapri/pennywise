@@ -1,0 +1,24 @@
+app = 'pennywise-staging-postgres'
+primary_region = 'sin'
+
+[build]
+  image = 'pgvector/pgvector:pg17'
+
+[env]
+  PGDATA = '/var/lib/postgresql/data/pgdata'
+  POSTGRES_DB = 'pennywise_staging'
+  POSTGRES_USER = 'postgres'
+
+[mounts]
+  source = 'pg_data'
+  destination = '/var/lib/postgresql/data'
+
+[[services]]
+  protocol = 'tcp'
+  internal_port = 5432
+  ports = []
+
+[[vm]]
+  memory = '1gb'
+  cpu_kind = 'shared'
+  cpus = 1

@@ -34,6 +34,14 @@ func (f *fakeJobService) RunAgain(context.Context, uuid.UUID) error        { ret
 func (f *fakeJobService) Continue(context.Context, uuid.UUID) error        { return f.err }
 func (f *fakeJobService) Dismiss(context.Context, uuid.UUID) error         { return f.err }
 func (f *fakeJobService) RetryFailed(context.Context, string) (int, error) { return 2, f.err }
+func (f *fakeJobService) CreateFromReview(context.Context, uuid.UUID, service.ReviewChoice) error {
+	return f.err
+}
+func (f *fakeJobService) ContinueMessage(context.Context, uuid.UUID) error { return f.err }
+func (f *fakeJobService) DismissMessage(context.Context, uuid.UUID) error  { return f.err }
+func (f *fakeJobService) Rerun(context.Context, service.RerunInput) (service.RerunResult, error) {
+	return service.RerunResult{Queued: 1, Skipped: []service.RerunSkip{}}, f.err
+}
 
 func jobRouter(svc service.JobService) *gin.Engine {
 	gin.SetMode(gin.TestMode)
@@ -46,6 +54,10 @@ func jobRouter(svc service.JobService) *gin.Engine {
 	r.POST("/jobs/retry-failed", h.RetryFailed)
 	r.POST("/jobs/:id/run-again", h.RunAgain)
 	r.POST("/jobs/:id/dismiss", h.Dismiss)
+	r.POST("/messages/rerun", h.Rerun)
+	r.POST("/messages/:id/create", h.CreateFromReview)
+	r.POST("/messages/:id/continue", h.ContinueMessage)
+	r.POST("/messages/:id/dismiss", h.DismissMessage)
 	return r
 }
 
@@ -96,5 +108,40 @@ func TestJobListPassesFilters(t *testing.T) {
 	if got.Status != "dead" || got.Type != "message.extract" || got.Queue != "cipher" || got.ErrorCode != "X" ||
 		got.Limit != 5 || got.Offset != 10 || got.Since == nil || got.JobID == nil || *got.JobID != jobID {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// Review's errors reach the person in words, without the code in front.
+func TestReviewRoutes(t *testing.T) {
+	id := uuid.New().String()
+	tests := []struct {
+		name     string
+		path     string
+		body     string
+		err      error
+		want     int
+		wantBody string
+	}{
+		{"create", "/messages/" + id + "/create", `{"payeeName":"Cab"}`, nil, http.StatusOK, "queued"},
+		{"create, bad id", "/messages/nope/create", `{}`, nil, http.StatusBadRequest, "invalid message id"},
+		{"create, bad body", "/messages/" + id + "/create", `{`, nil, http.StatusBadRequest, "invalid body"},
+		{"create, bad choice", "/messages/" + id + "/create", `{}`,
+			errs.New(errs.CodeInvalidArgument, "choose a payee"), http.StatusBadRequest, `"choose a payee"`},
+		{"create, not parked", "/messages/" + id + "/create", `{}`,
+			errs.New(errs.CodeJobInvalidState, "add it by hand"), http.StatusConflict, `"add it by hand"`},
+		{"continue", "/messages/" + id + "/continue", ``, nil, http.StatusOK, "queued"},
+		{"dismiss, gone", "/messages/" + id + "/dismiss", ``,
+			errs.New(errs.CodeJobNotFound, "message not found"), http.StatusNotFound, "message not found"},
+		{"rerun", "/messages/rerun", `{"messageIds":["` + id + `"],"from":"predict"}`, nil, http.StatusOK, `"queued":1`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, tt.path, strings.NewReader(tt.body))
+			jobRouter(&fakeJobService{err: tt.err}).ServeHTTP(w, req)
+			if w.Code != tt.want || !strings.Contains(w.Body.String(), tt.wantBody) {
+				t.Fatalf("got %d: %s", w.Code, w.Body)
+			}
+		})
 	}
 }

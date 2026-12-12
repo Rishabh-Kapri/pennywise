@@ -27,6 +27,12 @@ type JobHandler interface {
 	RunAgain(c *gin.Context)
 	Continue(c *gin.Context)
 	Dismiss(c *gin.Context)
+
+	// By message (inbound_messages id), for Review.
+	CreateFromReview(c *gin.Context)
+	ContinueMessage(c *gin.Context)
+	DismissMessage(c *gin.Context)
+	Rerun(c *gin.Context)
 }
 
 type jobHandler struct {

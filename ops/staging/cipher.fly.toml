@@ -1,0 +1,35 @@
+# cipher on Fly staging. See api.fly.toml.
+primary_region = 'sin'
+
+[env]
+  RAILWAY_ENVIRONMENT_NAME = 'staging'
+  SERVICE_NAME = 'cipher'
+  PORT = '5160'
+  DATABASE_DRIVER = 'postgres'
+  JOB_DRIVER = 'postgres'
+  JOB_QUEUES = 'cipher'
+  OTEL_SDK_DISABLED = 'true'
+  OTEL_TRACES_EXPORTER = 'none'
+  OTEL_METRICS_EXPORTER = 'none'
+  OTEL_LOGS_EXPORTER = 'none'
+
+[http_service]
+  internal_port = 5160
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  # The job worker runs inside this process: keep one machine up while the
+  # preview exists, or queued jobs wait until someone hits the URL.
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = '20s'
+    interval = '30s'
+    timeout = '5s'
+    method = 'GET'
+    path = '/api'
+
+[[vm]]
+  memory = '512mb'
+  cpu_kind = 'shared'
+  cpus = 1
