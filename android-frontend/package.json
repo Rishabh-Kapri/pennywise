@@ -51,7 +51,7 @@
     "react-redux": "^9.2.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.28.4",
+    "@babel/core": "^8.1.5",
     "@types/react": "19.1.10",
     "babel-preset-expo": "~54.0.10",
     "typescript": "~5.9.3"
