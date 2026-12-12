@@ -32,5 +32,7 @@ export interface CategoryState {
   inflowAmount: number;
   loading: LoadingState;
   inflowLoading: LoadingState;
+  /** `inflowAmount` is a real figure; stays true while it reloads. */
+  inflowLoaded: boolean;
   error: string | null;
 }

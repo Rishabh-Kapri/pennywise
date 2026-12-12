@@ -176,6 +176,7 @@ function AppShell() {
         state.budgets.loading === 'success' ||
         state.budgets.loading === 'error')
   );
+  const filled = useAppSelector((state) => Boolean(state.dashboard.cashFlow) && state.accounts.allAccounts.length > 0);
   const finishSplash = useCallback(() => setSplashDone(true), []);
   useReloadOnSchemeChange();
 
@@ -197,7 +198,7 @@ function AppShell() {
       <NavigationContainer theme={navigationTheme}>
         <RootContent />
       </NavigationContainer>
-      {splashDone ? null : <BootSplash ready={ready} onDone={finishSplash} />}
+      {splashDone ? null : <BootSplash ready={ready} filled={filled} onDone={finishSplash} />}
     </SafeAreaProvider>
   );
 }

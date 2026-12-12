@@ -8,28 +8,32 @@ export function shiftMonth(month: string, delta: number): string {
   return getCurrentMonthKey(date);
 }
 
-/**
- * Formatters are kept: Hermes takes milliseconds to build one, and a list
- * formats several values per row. Each is built on first use so app start
- * doesn't pay for them.
- *
- * Date formatters are pinned to UTC and only given UTC dates (`utcDay`,
- * `utcMonth`). A kept formatter holds on to the time zone it was built in, so
- * a phone that changes zone would otherwise show yesterday's date.
- */
-const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-function formatUtc(date: Date, options: Intl.DateTimeFormatOptions, locale = 'en-IN'): string {
-  const key = `${locale}|${options.weekday ?? ''}|${options.day ?? ''}|${options.month ?? ''}|${options.year ?? ''}`;
-  let formatter = dateFormatters.get(key);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' });
-    dateFormatters.set(key, formatter);
-  }
-  return formatter.format(date);
+interface DateStyle {
+  weekday?: 'long' | 'short';
+  day?: boolean;
+  month: 'long' | 'short';
+  year?: boolean;
 }
 
-let rupees: Intl.NumberFormat | undefined;
+/**
+ * The UTC day of `date` as `Intl` writes it for en-IN ("Fri, 11 Dec, 2026", and
+ * "Sept"), by hand: Hermes takes milliseconds to build each formatter, and the
+ * first screen needs several. en-US only differs here in "Sep".
+ */
+function formatUtc(date: Date, { weekday, day, month, year }: DateStyle, locale: 'en-IN' | 'en-US' = 'en-IN'): string {
+  const index = date.getUTCMonth();
+  const name = month === 'long' ? MONTHS[index] : locale === 'en-IN' && index === 8 ? 'Sept' : MONTHS[index].slice(0, 3);
+  const text = `${day ? `${date.getUTCDate()} ` : ''}${name}${year ? `${weekday === 'short' && month === 'short' ? ',' : ''} ${date.getUTCFullYear()}` : ''}`;
+  if (!weekday) return text;
+  const dayName = WEEKDAYS[date.getUTCDay()];
+  return `${weekday === 'long' ? dayName : dayName.slice(0, 3)}, ${text}`;
+}
 
 /** Midnight UTC on a YYYY-MM-DD date (a longer timestamp counts as its date). */
 function utcDay(date: string): Date {
@@ -44,18 +48,15 @@ function utcMonth(month: string): Date {
 
 export function getSelectedMonthInHumanFormat(month: string): string {
   if (!month) return '';
-  return formatUtc(utcMonth(month), { month: 'long', year: 'numeric' });
+  return formatUtc(utcMonth(month), { month: 'long', year: true });
 }
 
+/** ₹1,23,456 in whole rupees and en-IN grouping, without `Intl` for the same reason as `formatUtc`. */
 export function formatCurrency(amount: number, options?: { signed?: boolean }): string {
   const value = Number.isFinite(amount) ? amount : 0;
-  rupees ??= new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0
-  });
-  const formatted = rupees.format(Math.abs(value));
+  const digits = String(Math.round(Math.abs(value)));
+  const grouped = digits.length > 3 ? `${digits.slice(0, -3).replace(/\B(?=(\d\d)+$)/g, ',')},${digits.slice(-3)}` : digits;
+  const formatted = `₹${grouped}`;
 
   if (!options?.signed) {
     return value < 0 ? `-${formatted}` : formatted;
@@ -96,16 +97,21 @@ export function formatRelativeDay(date: string, today = todayKey()): string {
   const sameYear = parsed.getUTCFullYear() === new Date().getFullYear();
   return formatUtc(parsed, {
     weekday: 'short',
-    day: 'numeric',
+    day: true,
     month: 'short',
-    ...(sameYear ? {} : { year: 'numeric' })
+    year: !sameYear
   });
+}
+
+/** "Friday, 11 December", for today. */
+export function formatToday(): string {
+  return formatUtc(utcDay(todayKey()), { weekday: 'long', day: true, month: 'long' });
 }
 
 /** "14 Oct" */
 export function formatDayMonth(date: string): string {
   const parsed = utcDay(date);
-  return Number.isNaN(parsed.getTime()) ? date : formatUtc(parsed, { day: 'numeric', month: 'short' });
+  return Number.isNaN(parsed.getTime()) ? date : formatUtc(parsed, { day: true, month: 'short' });
 }
 
 /** "Oct ’25" for a YYYY-MM key; just "Oct" without the year. */
@@ -118,7 +124,7 @@ export function formatMonthShort(month: string, withYear = true): string {
 export function formatMonthName(month: string, style: 'long' | 'short' = 'long'): string {
   const date = utcMonth(month);
   const sameYear = date.getUTCFullYear() === new Date().getFullYear();
-  return formatUtc(date, sameYear ? { month: style } : { month: style, year: 'numeric' });
+  return formatUtc(date, { month: style, year: !sameYear });
 }
 
 /** Compact INR for chart axes and dense labels: ₹1.2L, ₹45K, ₹2Cr. */

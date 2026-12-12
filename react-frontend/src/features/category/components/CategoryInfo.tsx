@@ -255,15 +255,16 @@ export function CategoryInfo({ category, groupName, onClose }: CategoryInfoProps
         />
       </section>
 
-      <ActivityPopover
-        isOpen={showActivity}
-        onClose={() => setShowActivity(false)}
-        triggerRef={activityRef}
-        categoryId={category.id ?? ''}
-        categoryName={category.name}
-        month={month}
-        activityAmount={activity}
-      />
+      {showActivity && (
+        <ActivityPopover
+          onClose={() => setShowActivity(false)}
+          triggerRef={activityRef}
+          categoryId={category.id ?? ''}
+          categoryName={category.name}
+          month={month}
+          activityAmount={activity}
+        />
+      )}
     </aside>
   );
 }

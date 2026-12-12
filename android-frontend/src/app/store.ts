@@ -1,4 +1,4 @@
-import { configureStore } from '@reduxjs/toolkit';
+import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import accounts from '../features/accounts/store/accountSlice';
 import agent from '../features/agent/store/agentSlice';
 import auth from '../features/auth/store/authSlice';
@@ -11,6 +11,8 @@ import reports from '../features/reports/store/reportSlice';
 import tags from '../features/tags/store/tagSlice';
 import transactions from '../features/transactions/store/transactionSlice';
 import { apiClient } from '../utils/api';
+import { keepLastVisit, withLastVisit } from './lastVisit';
+import { reuseUnchanged } from './reuseUnchanged';
 import {
   budgetPersistenceMiddleware,
   budgetUpdateMiddleware,
@@ -19,20 +21,24 @@ import {
   widgetRefreshMiddleware
 } from './middlewares';
 
+const slices = combineReducers({
+  accounts,
+  agent,
+  auth,
+  budgets,
+  categories,
+  dashboard,
+  loans,
+  payees,
+  reports,
+  tags,
+  transactions
+});
+
+export type RootState = ReturnType<typeof slices>;
+
 export const store = configureStore({
-  reducer: {
-    accounts,
-    agent,
-    auth,
-    budgets,
-    categories,
-    dashboard,
-    loans,
-    payees,
-    reports,
-    tags,
-    transactions
-  },
+  reducer: withLastVisit(reuseUnchanged(slices)),
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({
       serializableCheck: false
@@ -48,6 +54,6 @@ export const store = configureStore({
 
 apiClient.setGetState(store.getState);
 apiClient.setDispatch(store.dispatch);
+keepLastVisit(store.getState, store.subscribe);
 
-export type RootState = ReturnType<typeof store.getState>;
 export type AppDispatch = typeof store.dispatch;

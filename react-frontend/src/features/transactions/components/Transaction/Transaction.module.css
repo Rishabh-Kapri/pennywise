@@ -456,7 +456,7 @@
 
 /* ── Transaction rows (card layout) ─────────────────────────── */
 
-/* react-window renders each row in its own absolutely positioned slot, so a
+/* VirtualList renders each row in its own absolutely positioned slot, so a
    month's card is drawn in slices: every slot carries the side borders and the
    first/last slots add the rounded top/bottom. Same surface as the budget's
    category-group cards. */

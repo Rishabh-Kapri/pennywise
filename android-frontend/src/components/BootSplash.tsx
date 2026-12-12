@@ -39,15 +39,18 @@ function hideNativeSplash() {
 /**
  * The launch animation: PennywiseMark's loop, picking up from the native
  * splash's still tile, so the first emails fall into the water and become its
- * lines. It shows at least MIN_SHOW_MS (the first line has come up by then),
- * waits for `ready`, never longer than MAX_WAIT_MS so a slow network can't trap
- * the user here, then fades out into the app.
+ * lines. It fills the wait, so once the app has figures to show (`filled`,
+ * usually the last visit's) it fades out into them at once. Without any it
+ * waits for `ready` and shows at least MIN_SHOW_MS (the first line has come up
+ * by then), never longer than MAX_WAIT_MS so a slow network can't trap the user
+ * here.
  */
 const MIN_SHOW_MS = 1500;
 const MAX_WAIT_MS = 4000;
 
-export function BootSplash({ ready, onDone }: { ready: boolean; onDone: () => void }) {
+export function BootSplash({ ready, filled, onDone }: { ready: boolean; filled: boolean; onDone: () => void }) {
   const exit = useRef(new Animated.Value(0)).current;
+  const [drawn, setDrawn] = useState(false);
   const [settled, setSettled] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const exiting = useRef(false);
@@ -58,6 +61,7 @@ export function BootSplash({ ready, onDone }: { ready: boolean; onDone: () => vo
     if (started.current) return;
     started.current = true;
     hideNativeSplash();
+    setDrawn(true);
     setTimeout(() => setSettled(true), MIN_SHOW_MS);
   };
 
@@ -67,7 +71,9 @@ export function BootSplash({ ready, onDone }: { ready: boolean; onDone: () => vo
   }, []);
 
   useEffect(() => {
-    if (!settled || (!ready && !timedOut) || exiting.current) return;
+    const waited = settled && (ready || timedOut);
+    if (!(drawn && ready && filled) && !waited) return;
+    if (exiting.current) return;
     exiting.current = true;
     Animated.timing(exit, {
       toValue: 1,
@@ -75,7 +81,7 @@ export function BootSplash({ ready, onDone }: { ready: boolean; onDone: () => vo
       easing: Easing.in(Easing.quad),
       useNativeDriver: true
     }).start(onDone);
-  }, [settled, ready, timedOut, exit, onDone]);
+  }, [drawn, settled, ready, filled, timedOut, exit, onDone]);
 
   const scale = exit.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] });
   const opacity = exit.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });

@@ -75,6 +75,31 @@ function RenameForm({ label, initial, onSave }: RenameFormProps) {
   );
 }
 
+/** The groups a category can move to. Its own component so a closed menu doesn't follow every change to the groups. */
+function MoveTargets({ category, onMove }: { category: Category; onMove: (group: CategoryGroup) => void }) {
+  const { allCategoryGroups } = useAppSelector(selectCategoryGroups);
+  return (
+    <div className={styles.groupList} role="menu" aria-label="Move to group">
+      {allCategoryGroups.filter(isUserGroup).map((group) => {
+        const isCurrent = group.id === category.categoryGroupId;
+        return (
+          <button
+            key={group.id}
+            type="button"
+            role="menuitemradio"
+            aria-checked={isCurrent}
+            className={`${styles.item} ${isCurrent ? styles.current : ''}`}
+            disabled={isCurrent}
+            onClick={() => onMove(group)}>
+            <span className={styles.itemLabel}>{group.name}</span>
+            {isCurrent && <Check size={14} weight="bold" className={styles.itemCaret} />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 type Mode = 'menu' | 'rename' | 'move';
 
 interface CategoryActionsProps {
@@ -84,7 +109,6 @@ interface CategoryActionsProps {
 /** Rename, move to another group, hide/unhide. */
 export function CategoryActions({ category }: CategoryActionsProps) {
   const dispatch = useAppDispatch();
-  const { allCategoryGroups } = useAppSelector(selectCategoryGroups);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [mode, setMode] = useState<Mode>('menu');
@@ -106,8 +130,6 @@ export function CategoryActions({ category }: CategoryActionsProps) {
     }
   };
 
-  const destinations = allCategoryGroups.filter(isUserGroup);
-
   return (
     <>
       <button
@@ -124,81 +146,64 @@ export function CategoryActions({ category }: CategoryActionsProps) {
         }}>
         <DotsThree size={18} weight="bold" />
       </button>
-      <Popover
-        id={`category-actions-${category.id}`}
-        isOpen={isOpen}
-        onClose={close}
-        triggerRef={triggerRef}
-        placement="bottom"
-        width={260}>
-        {/* the popover is portalled, but React still bubbles its clicks to the row */}
-        <div onClick={(e) => e.stopPropagation()}>
-          {mode === 'menu' && (
-            <div className={styles.menu} role="menu" aria-label={`${category.name} options`}>
-              <button type="button" role="menuitem" className={styles.item} onClick={() => setMode('rename')}>
-                <PencilSimple size={16} />
-                Rename
-              </button>
-              <button type="button" role="menuitem" className={styles.item} onClick={() => setMode('move')}>
-                <FolderSimple size={16} />
-                Move to group
-                <CaretRight size={12} className={styles.itemCaret} />
-              </button>
-              <div className={styles.separator} />
-              <button
-                type="button"
-                role="menuitem"
-                className={styles.item}
-                onClick={() =>
-                  apply(
-                    { hidden: !category.hidden },
-                    category.hidden ? `${category.name} is visible again` : `${category.name} hidden`,
-                  )
-                }>
-                {category.hidden ? <Eye size={16} /> : <EyeSlash size={16} />}
-                {category.hidden ? 'Unhide' : 'Hide'}
-              </button>
-            </div>
-          )}
-
-          {mode === 'rename' && (
-            <RenameForm
-              label="Rename category"
-              initial={category.name}
-              onSave={(name) => apply({ name }, 'Category renamed')}
-            />
-          )}
-
-          {mode === 'move' && (
-            <div className={styles.menu}>
-              <button type="button" className={styles.back} onClick={() => setMode('menu')}>
-                <ArrowLeft size={14} />
-                Move {category.name} to
-              </button>
-              <div className={styles.groupList} role="menu" aria-label="Move to group">
-                {destinations.map((group) => {
-                  const isCurrent = group.id === category.categoryGroupId;
-                  return (
-                    <button
-                      key={group.id}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={isCurrent}
-                      className={`${styles.item} ${isCurrent ? styles.current : ''}`}
-                      disabled={isCurrent}
-                      onClick={() =>
-                        apply({ categoryGroupId: group.id ?? '' }, `Moved to ${group.name}`)
-                      }>
-                      <span className={styles.itemLabel}>{group.name}</span>
-                      {isCurrent && <Check size={14} weight="bold" className={styles.itemCaret} />}
-                    </button>
-                  );
-                })}
+      {isOpen && (
+        <Popover
+          id={`category-actions-${category.id}`}
+          isOpen
+          onClose={close}
+          triggerRef={triggerRef}
+          placement="bottom"
+          width={260}>
+          {/* the popover is portalled, but React still bubbles its clicks to the row */}
+          <div onClick={(e) => e.stopPropagation()}>
+            {mode === 'menu' && (
+              <div className={styles.menu} role="menu" aria-label={`${category.name} options`}>
+                <button type="button" role="menuitem" className={styles.item} onClick={() => setMode('rename')}>
+                  <PencilSimple size={16} />
+                  Rename
+                </button>
+                <button type="button" role="menuitem" className={styles.item} onClick={() => setMode('move')}>
+                  <FolderSimple size={16} />
+                  Move to group
+                  <CaretRight size={12} className={styles.itemCaret} />
+                </button>
+                <div className={styles.separator} />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.item}
+                  onClick={() =>
+                    apply(
+                      { hidden: !category.hidden },
+                      category.hidden ? `${category.name} is visible again` : `${category.name} hidden`,
+                    )
+                  }>
+                  {category.hidden ? <Eye size={16} /> : <EyeSlash size={16} />}
+                  {category.hidden ? 'Unhide' : 'Hide'}
+                </button>
               </div>
-            </div>
-          )}
-        </div>
-      </Popover>
+            )}
+  
+            {mode === 'rename' && (
+              <RenameForm
+                label="Rename category"
+                initial={category.name}
+                onSave={(name) => apply({ name }, 'Category renamed')}
+              />
+            )}
+  
+            {mode === 'move' && (
+              <div className={styles.menu}>
+                <button type="button" className={styles.back} onClick={() => setMode('menu')}>
+                  <ArrowLeft size={14} />
+                  Move {category.name} to
+                </button>
+                  <MoveTargets category={category} onMove={(group) => apply({ categoryGroupId: group.id ?? '' }, `Moved to ${group.name}`)} />
+              </div>
+            )}
+          </div>
+        </Popover>
+      )}
     </>
   );
 }
@@ -235,17 +240,19 @@ export function GroupRenameButton({ group }: { group: CategoryGroup }) {
         }}>
         <PencilSimple size={14} />
       </button>
-      <Popover
-        id={`group-rename-${group.id}`}
-        isOpen={isOpen}
-        onClose={() => setIsOpen(false)}
-        triggerRef={triggerRef}
-        placement="bottom"
-        width={280}>
-        <div onClick={(e) => e.stopPropagation()}>
-          <RenameForm label="Rename group" initial={group.name} onSave={save} />
-        </div>
-      </Popover>
+      {isOpen && (
+        <Popover
+          id={`group-rename-${group.id}`}
+          isOpen
+          onClose={() => setIsOpen(false)}
+          triggerRef={triggerRef}
+          placement="bottom"
+          width={280}>
+          <div onClick={(e) => e.stopPropagation()}>
+            <RenameForm label="Rename group" initial={group.name} onSave={save} />
+          </div>
+        </Popover>
+      )}
     </>
   );
 }

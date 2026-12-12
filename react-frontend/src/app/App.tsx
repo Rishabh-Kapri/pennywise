@@ -6,22 +6,22 @@ import { ProtectedRoute } from '@/features/auth/components/ProtectedRoute';
 import { AppLoader } from '@/components/common/AppLoader/AppLoader';
 import { useAppSelector } from './hooks';
 import { selectIsAuthenticated } from '@/features/auth/store/authSlice';
-import { pages } from './pages';
+import { lazyPage } from './pages';
 
-const Layout = lazy(pages.layout);
-const Login = lazy(() => pages.login().then((module) => ({ default: module.Login })));
-const Homepage = lazy(pages.home);
+const Layout = lazyPage('layout');
+const Login = lazyPage('login');
+const Homepage = lazyPage('home');
 const LegalPage = lazy(() => import('@/features/home/components/LegalPage'));
-const Dashboard = lazy(pages.dashboard);
-const Budget = lazy(pages.budget);
+const Dashboard = lazyPage('dashboard');
+const Budget = lazyPage('budget');
 const BudgetOnboarding = lazy(
   () => import('@/features/budget/components/BudgetOnboarding'),
 );
-const Settings = lazy(pages.settings);
-const Accounts = lazy(pages.accounts);
-const Transaction = lazy(() => pages.transactions().then((module) => ({ default: module.Transaction })));
-const Payees = lazy(pages.payees);
-const Reports = lazy(pages.reports);
+const Settings = lazyPage('settings');
+const Accounts = lazyPage('accounts');
+const Transaction = lazyPage('transactions');
+const Payees = lazyPage('payees');
+const Reports = lazyPage('reports');
 
 /** /loans/:id kept working after loans moved into Settings. */
 function LoansRedirect() {

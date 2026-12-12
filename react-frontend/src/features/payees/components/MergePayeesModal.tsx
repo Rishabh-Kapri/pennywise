@@ -67,11 +67,12 @@ export function MergePayeesModal({
 
   const addable = useMemo(
     () =>
-      payees
+      // Closed, it's still rendered with the page, and sorting names is slow the first time.
+      (isOpen ? payees : [])
         .filter((payee) => payee.id && !payee.transferAccountId && !ids.includes(payee.id))
         .map((payee) => ({ id: payee.id!, name: payee.name }))
         .sort((a, b) => a.name.localeCompare(b.name)),
-    [payees, ids],
+    [isOpen, payees, ids],
   );
 
   const pickTarget = (id: string) => {

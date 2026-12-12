@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useDeferredValue, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChartBar, Info, Scales } from '@phosphor-icons/react';
 import { Card } from '@/components/common/Card/Card';
@@ -191,10 +191,22 @@ interface MonthDatum {
   oneOff: number;
 }
 
-function MonthlyCard({ summary }: { summary: CashFlowSummary }) {
-  const [view, setView] = useState<View>('chart');
-  // one big purchase (a house) flattens every other month; let it be hidden
-  const [everydayOnly, setEverydayOnly] = useState(false);
+const CHART_HEIGHT = 280;
+
+function spentOfIncome(summary: CashFlowSummary, month: string | null): string {
+  const income = month ? (summary.incomeMonthly[month] ?? 0) : summary.income;
+  const spent = month
+    ? (summary.spendingMonthly[month] ?? 0) + (summary.oneOffMonthly[month] ?? 0)
+    : summary.spending + summary.oneOff;
+  return formatPercent(shareOfIncome(spent, income));
+}
+
+interface MonthlyChartProps {
+  summary: CashFlowSummary;
+  everydayOnly: boolean;
+}
+
+const MonthlyChart = memo(function MonthlyChart({ summary, everydayOnly }: MonthlyChartProps) {
   const data: MonthDatum[] = summary.months.map((month) => ({
     month,
     income: summary.incomeMonthly[month] ?? 0,
@@ -205,13 +217,76 @@ function MonthlyCard({ summary }: { summary: CashFlowSummary }) {
   const hasOneOff = summary.oneOff > 0;
   const showOneOff = hasOneOff && !everydayOnly;
 
-  const rate = (month: string | null) => {
-    const income = month ? (summary.incomeMonthly[month] ?? 0) : summary.income;
-    const spent = month
-      ? (summary.spendingMonthly[month] ?? 0) + (summary.oneOffMonthly[month] ?? 0)
-      : summary.spending + summary.oneOff;
-    return formatPercent(shareOfIncome(spent, income));
-  };
+  return (
+    <ResponsiveContainer width="100%" height={CHART_HEIGHT} initialDimension={{ width: 600, height: CHART_HEIGHT }}>
+      <BarChart data={data} barGap={2} barCategoryGap="24%">
+        <CartesianGrid vertical={false} stroke={GRID_COLOR} />
+        <XAxis
+          dataKey="month"
+          tickFormatter={formatMonthTick}
+          axisLine={{ stroke: GRID_COLOR }}
+          tickLine={false}
+          tick={AXIS_TICK}
+          minTickGap={8}
+        />
+        <YAxis axisLine={false} tickLine={false} width={56} tick={AXIS_TICK} tickFormatter={axisCurrency} />
+        <Tooltip
+          cursor={{ fill: CURSOR_FILL }}
+          content={({ active, payload }) => {
+            const datum = payload?.[0]?.payload as MonthDatum | undefined;
+            if (!active || !datum) return null;
+            return (
+              <TooltipCard
+                title={monthLabel(datum.month)}
+                rows={[
+                  { name: 'Earned income', color: COLORS.income, value: formatCurrency(datum.income) },
+                  { name: 'Spending', color: COLORS.spending, value: formatCurrency(datum.spending) },
+                  ...(hasOneOff
+                    ? [{ name: 'One-off', color: COLORS.oneOff, value: formatCurrency(datum.oneOff) }]
+                    : []),
+                ]}
+                footer={`Spent ${spentOfIncome(summary, datum.month)} of income`}
+              />
+            );
+          }}
+        />
+        <Bar
+          dataKey="income"
+          fill={COLORS.income}
+          radius={[4, 4, 0, 0]}
+          maxBarSize={18}
+          isAnimationActive={false}
+        />
+        <Bar
+          dataKey="spending"
+          stackId="out"
+          fill={COLORS.spending}
+          radius={showOneOff ? 0 : [4, 4, 0, 0]}
+          maxBarSize={18}
+          isAnimationActive={false}
+        />
+        <Bar
+          dataKey="oneOff"
+          stackId="out"
+          fill={COLORS.oneOff}
+          radius={[4, 4, 0, 0]}
+          maxBarSize={18}
+          isAnimationActive={false}
+        />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+});
+
+function MonthlyCard({ summary }: { summary: CashFlowSummary }) {
+  const [view, setView] = useState<View>('chart');
+  // one big purchase (a house) flattens every other month; let it be hidden
+  const [everydayOnly, setEverydayOnly] = useState(false);
+  const hasOneOff = summary.oneOff > 0;
+  const showOneOff = hasOneOff && !everydayOnly;
+
+  const drawn = useDeferredValue(summary, null);
+  const rate = (month: string | null) => spentOfIncome(summary, month);
 
   return (
     <Card
@@ -234,63 +309,12 @@ function MonthlyCard({ summary }: { summary: CashFlowSummary }) {
               </label>
             )}
           </div>
-          <ResponsiveContainer width="100%" height={280} initialDimension={{ width: 600, height: 280 }}>
-            <BarChart data={data} barGap={2} barCategoryGap="24%">
-              <CartesianGrid vertical={false} stroke={GRID_COLOR} />
-              <XAxis
-                dataKey="month"
-                tickFormatter={formatMonthTick}
-                axisLine={{ stroke: GRID_COLOR }}
-                tickLine={false}
-                tick={AXIS_TICK}
-                minTickGap={8}
-              />
-              <YAxis axisLine={false} tickLine={false} width={56} tick={AXIS_TICK} tickFormatter={axisCurrency} />
-              <Tooltip
-                cursor={{ fill: CURSOR_FILL }}
-                content={({ active, payload }) => {
-                  const datum = payload?.[0]?.payload as MonthDatum | undefined;
-                  if (!active || !datum) return null;
-                  return (
-                    <TooltipCard
-                      title={monthLabel(datum.month)}
-                      rows={[
-                        { name: 'Earned income', color: COLORS.income, value: formatCurrency(datum.income) },
-                        { name: 'Spending', color: COLORS.spending, value: formatCurrency(datum.spending) },
-                        ...(hasOneOff
-                          ? [{ name: 'One-off', color: COLORS.oneOff, value: formatCurrency(datum.oneOff) }]
-                          : []),
-                      ]}
-                      footer={`Spent ${rate(datum.month)} of income`}
-                    />
-                  );
-                }}
-              />
-              <Bar
-                dataKey="income"
-                fill={COLORS.income}
-                radius={[4, 4, 0, 0]}
-                maxBarSize={18}
-                isAnimationActive={false}
-              />
-              <Bar
-                dataKey="spending"
-                stackId="out"
-                fill={COLORS.spending}
-                radius={showOneOff ? 0 : [4, 4, 0, 0]}
-                maxBarSize={18}
-                isAnimationActive={false}
-              />
-              <Bar
-                dataKey="oneOff"
-                stackId="out"
-                fill={COLORS.oneOff}
-                radius={[4, 4, 0, 0]}
-                maxBarSize={18}
-                isAnimationActive={false}
-              />
-            </BarChart>
-          </ResponsiveContainer>
+          {/* Drawn after the figures, which it would otherwise hold up. */}
+          {drawn ? (
+            <MonthlyChart summary={drawn} everydayOnly={everydayOnly} />
+          ) : (
+            <div style={{ height: CHART_HEIGHT }} />
+          )}
         </>
       ) : (
         <MonthTable

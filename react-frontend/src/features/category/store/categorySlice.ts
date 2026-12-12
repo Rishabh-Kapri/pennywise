@@ -11,7 +11,9 @@ import type {
   CategoryGroup,
 } from '../types/category.types';
 import { apiClient, LoadingState } from '@/utils';
+import { categoryGroupsEndpoint } from '@/app/startupRequests';
 import type { RootState } from '@/app/store';
+import { createBudget, setSelectedBudget } from '@/features/budget/store/budgetSlice';
 
 interface CreateCategoryPayload {
   name: string;
@@ -31,7 +33,9 @@ interface CreateCategoryResponse {
 const initialCategoryState: CategoryState = {
   allCategories: [],
   allCategoryGroups: [],
+  groupsMonth: null,
   inflowAmount: 0,
+  inflowLoaded: false,
   loading: LoadingState.IDLE,
   inflowLoading: LoadingState.IDLE,
   error: null,
@@ -178,9 +182,7 @@ function forEachCategoryCopy(state: CategoryState, categoryId: string, update: (
 export const fetchAllCategoryGroups = createAsyncThunk<CategoryGroup[], string>(
   'categoryGroups/fetchAllCategoryGroups',
   async (month: string) => {
-    const res = await apiClient.get<CategoryGroup[]>(
-      `category-groups?month=${month}`,
-    );
+    const res = await apiClient.get<CategoryGroup[]>(categoryGroupsEndpoint(month));
     return res.map((group) => {
       if (group.id === HIDDEN_GROUP_ID) {
         group.collapsed = true;
@@ -205,6 +207,9 @@ const categoriesSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      // Another budget's figures must not linger while the new ones load.
+      .addCase(setSelectedBudget, () => initialCategoryState)
+      .addCase(createBudget.fulfilled, () => initialCategoryState)
       .addCase(fetchInflowAmount.pending, (state) => {
         state.inflowLoading = LoadingState.PENDING;
         state.error = null;
@@ -212,6 +217,7 @@ const categoriesSlice = createSlice({
       .addCase(fetchInflowAmount.fulfilled, (state, action) => {
         state.inflowLoading = LoadingState.SUCCESS;
         state.inflowAmount = action.payload;
+        state.inflowLoaded = true;
         state.error = null;
       })
       .addCase(fetchInflowAmount.rejected, (state, action) => {
@@ -362,6 +368,7 @@ const categoriesSlice = createSlice({
       .addCase(fetchAllCategoryGroups.fulfilled, (state, action) => {
         state.loading = LoadingState.SUCCESS;
         state.allCategoryGroups = action.payload ?? [];
+        state.groupsMonth = action.meta.arg;
         state.error = null;
       })
       .addCase(fetchAllCategoryGroups.rejected, (state, action) => {
@@ -383,8 +390,8 @@ export const selectInflowAmount = (state: RootState) =>
   state.categories.inflowAmount;
 export const selectCategoryLoading = (state: RootState) =>
   state.categories.loading;
-export const selectInflowLoading = (state: RootState) =>
-  state.categories.inflowLoading;
+/** True once Ready to Assign is known; it stays up while it reloads. */
+export const selectInflowLoaded = (state: RootState) => state.categories.inflowLoaded;
 
 export const selectInflowCategory = createSelector(
   [selectCategoriesState, selectBudgetState],

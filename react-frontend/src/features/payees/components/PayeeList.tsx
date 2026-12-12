@@ -4,6 +4,7 @@ import { formatBudgetAmount } from '@/utils/format';
 import type { Payee, PayeeRule, PayeeStats } from '../types/payee.types';
 import { type DuplicateGroup, formatLastUsed } from '../payeeUtils';
 import { PayeeAvatar } from './PayeeAvatar';
+import { compareNames } from '@/utils/compareNames';
 import styles from './Payees.module.css';
 
 export type PayeeFilter = 'all' | 'rules' | 'norules' | 'unused' | 'duplicates' | 'transfers';
@@ -124,7 +125,7 @@ export function PayeeList({
         case 'spend':
           return (sb?.totalOutflow ?? 0) - (sa?.totalOutflow ?? 0) || a.name.localeCompare(b.name);
         default:
-          return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+          return compareNames(a.name, b.name);
       }
     };
     return payees

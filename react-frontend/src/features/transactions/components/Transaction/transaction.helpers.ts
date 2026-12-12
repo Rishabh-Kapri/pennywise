@@ -1,5 +1,5 @@
 import { parseAmount } from '@/utils/expression';
-import { getTodaysDate } from '@/utils/date.utils';
+import { formatDate, getTodaysDate } from '@/utils/date.utils';
 import type { TransactionColumns } from '@/features/transactions/types/transaction.types';
 import { allAccountTxnCols, specificAccountTxnCols } from '@/features/transactions/components/TransactionColumns/TransactionColumns';
 import type { MobileFilter } from '@/features/transactions/components/TransactionHeader/TransactionHeader';
@@ -49,7 +49,7 @@ export function groupTransactions(txns: Transaction[]): ListItem[] {
     const key = `${year}-${month}`;
     if (!groups.has(key)) {
       const date = new Date(Number(year), Number(month) - 1, 1);
-      const label = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      const label = formatDate(date, { month: 'long', year: 'numeric' }, 'en-US');
       groups.set(key, { label, txns: [] });
     }
     groups.get(key)!.txns.push(txn);

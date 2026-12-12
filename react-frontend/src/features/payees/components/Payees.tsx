@@ -1,10 +1,12 @@
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { takeStarted } from '@/app/startup';
 import { useHeader } from '@/components/layout/slots';
 import { selectInflowCategory } from '@/features/category/store/categorySlice';
 import { createPayee, deletePayeeRule, deletePayees, mergePayees, type PayeeRuleInput, refreshPayeeData, renamePayee, savePayeeRule } from '@/features/payees/store/payeeSlice';
 import type { PayeeRule } from '@/features/payees/types/payee.types';
 import type { TransactionsLocationState } from '@/features/transactions/types/filter.types';
 import { LoadingState, errorMessage, toast } from '@/utils';
+import { compareNames } from '@/utils/compareNames';
 import { ListChecks, MagnifyingGlass, Plus, Users, X } from '@phosphor-icons/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -45,7 +47,7 @@ export default function Payees() {
 
   useEffect(() => {
     setHeaderContent(null);
-    dispatch(refreshPayeeData());
+    if (!takeStarted('payees')) dispatch(refreshPayeeData());
   }, [dispatch, setHeaderContent]);
 
   // "/" jumps to search from anywhere on the page
@@ -94,7 +96,7 @@ export default function Payees() {
   const rulesByPayee = useMemo(() => {
     const grouped: Record<string, PayeeRule[]> = {};
     for (const rule of rules) (grouped[rule.payeeId] ??= []).push(rule);
-    for (const list of Object.values(grouped)) list.sort((a, b) => a.matchString.localeCompare(b.matchString));
+    for (const list of Object.values(grouped)) list.sort((a, b) => compareNames(a.matchString, b.matchString));
     return grouped;
   }, [rules]);
 

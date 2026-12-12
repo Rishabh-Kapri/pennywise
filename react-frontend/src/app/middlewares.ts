@@ -29,7 +29,8 @@ export function loadBudgetData(dispatch: AppDispatch, getState: () => RootState)
   // fetches the budgets again, which lands back here.
   if (!selectedBudget) return;
   dispatch(fetchAllAccounts());
-  dispatch(fetchAllTransaction());
+  // The accounts page loads one account's list into the same place.
+  if (window.location.pathname !== '/accounts') dispatch(fetchAllTransaction());
   dispatch(fetchAllCategoryGroups(selectedMonth));
   dispatch(fetchAllCategories());
   dispatch(fetchInflowAmount());

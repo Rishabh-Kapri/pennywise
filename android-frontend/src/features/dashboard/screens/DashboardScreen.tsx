@@ -38,6 +38,7 @@ import {
   formatMonthName,
   formatRelativeDay,
   formatSignedCurrency,
+  formatToday,
   shiftMonth,
   todayKey
 } from '../../../utils/date';
@@ -141,10 +142,7 @@ type Range = (typeof RANGES)[number]['value'];
 /** Ready-to-assign state as a chip on the hero card. */
 function ReadyChip({ onPress }: { onPress: () => void }) {
   const inflowAmount = useAppSelector((state) => state.categories.inflowAmount);
-  const inflowSuccess = useAppSelector((state) => state.categories.inflowLoading === 'success');
-  // keep the chip up through refetches; only the very first load hides it
-  const [loaded, setLoaded] = useState(inflowSuccess);
-  if (!loaded && inflowSuccess) setLoaded(true);
+  const loaded = useAppSelector((state) => state.categories.inflowLoaded);
   if (!loaded) return null;
 
   const over = inflowAmount < 0;
@@ -673,10 +671,21 @@ export function DashboardScreen() {
   const revision = useAppSelector((state) => state.dashboard.revision);
   const error = useAppSelector((state) => state.dashboard.error);
   const loanAccounts = useAppSelector((state) => state.accounts.loanAccounts);
-  const refreshing = useAppSelector(
+  const loading = useAppSelector(
     (state) => state.dashboard.activityLoading === 'pending' || state.dashboard.cashFlowLoading === 'pending'
   );
   const balance = useBalance();
+  // The spinner is for a pull; the reload at launch happens behind the last visit's figures.
+  const [pulled, setPulled] = useState(false);
+  useEffect(() => {
+    if (!loading) setPulled(false);
+  }, [loading]);
+  // What's below the screen waits a frame, so the first one isn't held up by it.
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setOpened(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   // balance history walks back from the current balances through the
   // activity, so both reload together whenever a transaction changes
@@ -691,6 +700,7 @@ export function DashboardScreen() {
   }, [dispatch, budgetId, month, revision]);
 
   const refresh = () => {
+    setPulled(true);
     dispatch(fetchAllAccounts());
     dispatch(fetchInflowAmount());
     if (month) dispatch(fetchAllCategoryGroups(month));
@@ -709,7 +719,7 @@ export function DashboardScreen() {
   return (
     <Screen
       style={styles.screen}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}
+      refreshControl={<RefreshControl refreshing={pulled && loading} onRefresh={refresh} tintColor={colors.primary} />}
     >
       <View style={styles.headerRow}>
         <Pressable
@@ -727,7 +737,7 @@ export function DashboardScreen() {
         <View style={styles.grow}>
           <AppText variant="heading" numberOfLines={1}>{`${greeting()}${firstName ? `, ${firstName}` : ''}`}</AppText>
           <AppText variant="caption" muted numberOfLines={1}>
-            {[budgetName, new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())]
+            {[budgetName, formatToday()]
               .filter(Boolean)
               .join(' · ')}
           </AppText>
@@ -754,31 +764,35 @@ export function DashboardScreen() {
       <BalanceHero balance={balance} onReady={goBudget} />
       <CardWalletRow />
       <ThisMonthCard onReports={goReports} />
-      <SpendingBarsCard />
-      <CategoriesSection onBudget={goBudget} onUncategorized={goTransactions} onCategory={goCategory} />
-      <RecentActivity onSeeAll={goTransactions} />
-      <BalanceTrendCard balance={balance} />
+      {opened ? (
+        <>
+          <SpendingBarsCard />
+          <CategoriesSection onBudget={goBudget} onUncategorized={goTransactions} onCategory={goCategory} />
+          <RecentActivity onSeeAll={goTransactions} />
+          <BalanceTrendCard balance={balance} />
 
-      {loanAccounts.length ? (
-        <Pressable style={styles.goalCard} onPress={() => navigation.navigate('Loans')}>
-          <View style={styles.cardHead}>
-            <View style={styles.loanTile}>
-              <Landmark size={18} color={colors.primary} />
-            </View>
-            <View style={styles.grow}>
-              <AppText weight="semibold">Loans</AppText>
-              <AppText variant="caption" muted>
-                {loanAccounts.length === 1 ? loanAccounts[0].name : `${loanAccounts.length} loans`} · payoff progress
-              </AppText>
-            </View>
-            <CircleButton label="Open loans">
-              <ChevronRight size={16} color={colors.text} />
-            </CircleButton>
-          </View>
-        </Pressable>
+          {loanAccounts.length ? (
+            <Pressable style={styles.goalCard} onPress={() => navigation.navigate('Loans')}>
+              <View style={styles.cardHead}>
+                <View style={styles.loanTile}>
+                  <Landmark size={18} color={colors.primary} />
+                </View>
+                <View style={styles.grow}>
+                  <AppText weight="semibold">Loans</AppText>
+                  <AppText variant="caption" muted>
+                    {loanAccounts.length === 1 ? loanAccounts[0].name : `${loanAccounts.length} loans`} · payoff progress
+                  </AppText>
+                </View>
+                <CircleButton label="Open loans">
+                  <ChevronRight size={16} color={colors.text} />
+                </CircleButton>
+              </View>
+            </Pressable>
+          ) : null}
+
+          <RecentDocumentsCard />
+        </>
       ) : null}
-
-      <RecentDocumentsCard />
     </Screen>
   );
 }

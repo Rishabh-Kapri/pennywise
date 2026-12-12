@@ -30,7 +30,7 @@ import {
   type TransactionsLocationState,
 } from '../../types/filter.types';
 import { TransactionSkeleton } from '@/features/transactions/components/TransactionSkeleton/TransactionSkeleton';
-import { List } from 'react-window';
+import { VirtualList } from '@/components/common/VirtualList/VirtualList';
 import { TransactionRow } from '@/features/transactions/components/TransactionRow/TransactionRow';
 import { TransactionDetailPanel } from '@/features/transactions/components/TransactionDetailPanel/TransactionDetailPanel';
 import { fetchAllAccounts } from '@/features/accounts/store/accountSlice';
@@ -490,7 +490,8 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
   }, []);
 
   useEffect(() => {
-    setBulkSelectedIds(new Set());
+    // An empty selection is kept as it is: a new one would draw every row again.
+    setBulkSelectedIds((current) => (current.size > 0 ? new Set() : current));
   }, [filters, paramId, selectedBudgetId]);
   const isLoadingMore = loadingMore === LoadingState.PENDING;
 
@@ -813,9 +814,8 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
               </div>
               <div className={`${styles.txnContainer} ${isLoadingMore ? styles.txnContainerLoadingMore : ''}`}>
                 {stickyHeader && <StickyMonthHeader stickyHeader={stickyHeader} />}
-                <List
+                <VirtualList
                   className={styles.virtualList}
-                  defaultHeight={500}
                   rowCount={listItems.length}
                   rowHeight={dynamicRowHeight}
                   rowComponent={TransactionRow}

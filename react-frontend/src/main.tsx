@@ -12,17 +12,31 @@ const ToastHost = lazy<ComponentType>(() =>
   import('./components/common/ToastHost/ToastHost').catch(() => ({ default: () => null })),
 );
 
-startApp();
+const render = () =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <ThemeProvider>
+        <Suspense fallback={null}>
+          <ToastHost />
+        </Suspense>
+        <Suspense fallback={<AppLoader fullScreen />}>
+          <App />
+        </Suspense>
+      </ThemeProvider>
+    </StrictMode>,
+  );
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ThemeProvider>
-      <Suspense fallback={null}>
-        <ToastHost />
-      </Suspense>
-      <Suspense fallback={<AppLoader fullScreen />}>
-        <App />
-      </Suspense>
-    </ThemeProvider>
-  </StrictMode>,
-);
+/** How long to hold the first render for the page's code, so it isn't preceded by a loading screen. */
+const PAGE_WAIT_MS = 300;
+
+// Opens the next visit without waiting for the server (public/sw.js).
+if ('serviceWorker' in navigator) {
+  if (import.meta.env.PROD) {
+    window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => undefined));
+  } else {
+    // A build opened on this port earlier would answer for the dev server.
+    void navigator.serviceWorker.getRegistrations().then((all) => all.forEach((worker) => void worker.unregister()));
+  }
+}
+
+void Promise.race([startApp(), new Promise((resolve) => setTimeout(resolve, PAGE_WAIT_MS))]).then(render);

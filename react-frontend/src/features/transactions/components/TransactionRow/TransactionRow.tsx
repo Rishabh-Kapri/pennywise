@@ -3,7 +3,7 @@ import type { TransactionColumns } from '@/features/transactions/types/transacti
 import { type Transaction, type ListItem } from '../../types/transaction.types';
 import styles from '../Transaction/Transaction.module.css';
 import { TransactionCell } from '@/features/transactions/components/TransactionCell/TransactionCell';
-import type { RowComponentProps } from 'react-window';
+import type { VirtualRowProps } from '@/components/common/VirtualList/VirtualList';
 import { formatBudgetAmount } from '@/utils/format';
 
 const INLINE_EDIT_TRANSACTION_KEYS = new Set<keyof Transaction>([
@@ -83,7 +83,7 @@ export function TransactionRow({
   onAutoSave,
   bulkSelectedIds,
   onBulkToggle,
-}: RowComponentProps<Props>) {
+}: Props & VirtualRowProps) {
   const item = listItems[index];
   const [activeInlineEditKey, setActiveInlineEditKey] = useState<keyof Transaction | null>(null);
   const activeInlineEditRef = useRef<HTMLDivElement | null>(null);

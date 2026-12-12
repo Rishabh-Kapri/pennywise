@@ -1,3 +1,4 @@
+import { formatDate } from '@/utils/date.utils';
 import type { AccountFlow, CashFlowReport, GroupTreatment } from './types/report.types';
 
 /** The nil uuid the API uses for uncategorized spending. */
@@ -236,13 +237,8 @@ export function formatPercent(value: number | null): string {
   return `${value.toFixed(1).replace(/\.0$/, '')}%`;
 }
 
-// Made once, on first use: building a formatter per axis label is slow on a phone.
-let monthName: Intl.DateTimeFormat | undefined;
-
 export function monthLabel(monthKey: string, withYear = true): string {
   const [year, month] = monthKey.split('-');
-  const date = new Date(Date.UTC(parseInt(year, 10), parseInt(month, 10) - 1, 1));
-  monthName ??= new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
-  const name = monthName.format(date);
+  const name = formatDate(new Date(parseInt(year, 10), parseInt(month, 10) - 1, 1), { month: 'short' }, 'en-US');
   return withYear ? `${name} ’${year.slice(2)}` : name;
 }

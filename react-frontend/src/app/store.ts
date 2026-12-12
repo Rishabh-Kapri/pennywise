@@ -1,4 +1,4 @@
-import { configureStore } from '@reduxjs/toolkit';
+import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import accounts from '../features/accounts/store/accountSlice';
 import budgets, { saveBudgets } from '../features/budget/store/budgetSlice';
 import categorySlice from '@/features/category/store/categorySlice';
@@ -15,24 +15,35 @@ import recurring from '@/features/recurring/store/recurringSlice';
 import predictionReview from '@/features/predictionReview/store/predictionReviewSlice';
 import { apiClient } from '@/utils';
 import { appDataListener } from './middlewares';
+import { keepLastVisit, withLastVisit } from './lastVisit';
+import { reuseUnchanged } from './reuseUnchanged';
+
+const slices = combineReducers({
+  auth: authSlice,
+  accounts: accounts,
+  budgets: budgets,
+  payees: payees,
+  dashboard: dashboardSlice,
+  categories: categorySlice,
+  transactions: transactions,
+  loans: loans,
+  tags: tags,
+  agent: agent,
+  reports: reports,
+  jobs: jobs,
+  recurring: recurring,
+  predictionReview: predictionReview,
+});
+
+// A reloaded transaction list is always new: the page takes that as its cue to
+// refresh the totals and filter counts, which can change without the rows.
+const reducer = reuseUnchanged(slices, ['transactions']);
+
+export type RootState = ReturnType<typeof slices>;
 
 export const store = configureStore({
-  reducer: {
-    auth: authSlice,
-    accounts: accounts,
-    budgets: budgets,
-    payees: payees,
-    dashboard: dashboardSlice,
-    categories: categorySlice,
-    transactions: transactions,
-    loans: loans,
-    tags: tags,
-    agent: agent,
-    reports: reports,
-    jobs: jobs,
-    recurring: recurring,
-    predictionReview: predictionReview,
-  },
+  reducer,
+  preloadedState: withLastVisit(reducer(undefined, { type: 'app/start' })),
   middleware: (getDefaultMiddleware) => getDefaultMiddleware().prepend(appDataListener.middleware),
 });
 
@@ -64,5 +75,6 @@ store.subscribe(() => {
   saved = state;
 });
 
-export type RootState = ReturnType<typeof store.getState>;
+keepLastVisit(store.getState, store.subscribe);
+
 export type AppDispatch = typeof store.dispatch;

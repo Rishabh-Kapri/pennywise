@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import type { Category } from '../types/category.types';
 import styles from './CategoryItemList.module.css';
 import { MovePopover } from './popovers/MovePopover';
@@ -21,8 +21,10 @@ interface Props {
   onPopoverClose: () => void;
 }
 
-interface CategoryItemProps extends Omit<Props, 'categories'> {
+interface CategoryItemProps extends Pick<Props, 'month' | 'onSelectCategory' | 'onPopoverOpen' | 'onPopoverClose'> {
   category: Category;
+  isSelected: boolean;
+  isPopoverOpen: boolean;
 }
 
 type MeterStatus = 'healthy' | 'warning' | 'danger';
@@ -49,12 +51,13 @@ const STATUS_CLASS: Record<MeterStatus | 'snoozed', string> = {
   snoozed: styles.snoozed,
 };
 
-export function CategoryItem({
+// Memoized: a reload, a selection or an edit then draws only the rows it changes.
+const CategoryItem = memo(function CategoryItem({
   month,
   category,
-  selectedCategoryId,
+  isSelected,
   onSelectCategory,
-  openPopoverId,
+  isPopoverOpen,
   onPopoverOpen,
   onPopoverClose,
 }: CategoryItemProps) {
@@ -72,7 +75,6 @@ export function CategoryItem({
   const showMeter = goal !== null || assigned > 0 || spent > 0;
   const meterStatus = goal ? GOAL_STATUS[goal.status] : getMeterStatus(balance, percentUsed);
   const meterPercent = goal ? goal.percent : Math.min(percentUsed, 100);
-  const isSelected = selectedCategoryId === category.id;
 
   const pillClass = [
     styles.pill,
@@ -145,15 +147,16 @@ export function CategoryItem({
           }}>
           <AmountCell value={activity} />
         </button>
-        <ActivityPopover
-          isOpen={showActivity}
-          onClose={() => setShowActivity(false)}
-          triggerRef={activityRef}
-          categoryId={category.id ?? ''}
-          categoryName={category.name}
-          month={month}
-          activityAmount={activity}
-        />
+        {showActivity && (
+          <ActivityPopover
+            onClose={() => setShowActivity(false)}
+            triggerRef={activityRef}
+            categoryId={category.id ?? ''}
+            categoryName={category.name}
+            month={month}
+            activityAmount={activity}
+          />
+        )}
       </div>
 
       <div className={styles.cell} role="cell">
@@ -170,20 +173,21 @@ export function CategoryItem({
           }}>
           {formatBudgetAmount(balance)}
         </button>
-        <MovePopover
-          triggerRef={availableRef}
-          isOpen={openPopoverId === category.id}
-          categoryId={category.id ?? ''}
-          categoryName={category.name}
-          amount={balance}
-          onClose={onPopoverClose}
-        />
+        {isPopoverOpen && (
+          <MovePopover
+            triggerRef={availableRef}
+            categoryId={category.id ?? ''}
+            categoryName={category.name}
+            amount={balance}
+            onClose={onPopoverClose}
+          />
+        )}
       </div>
     </div>
   );
-}
+});
 
-export default function CategoryItemList({ categories, ...rest }: Props) {
+export default function CategoryItemList({ categories, selectedCategoryId, openPopoverId, ...rest }: Props) {
   if (!categories?.length) {
     return <div className={styles.empty}>No categories in this group yet.</div>;
   }
@@ -191,7 +195,13 @@ export default function CategoryItemList({ categories, ...rest }: Props) {
   return (
     <div role="rowgroup">
       {categories.map((category) => (
-        <CategoryItem key={category.id} category={category} {...rest} />
+        <CategoryItem
+          key={category.id}
+          category={category}
+          isSelected={selectedCategoryId === category.id}
+          isPopoverOpen={openPopoverId === category.id}
+          {...rest}
+        />
       ))}
     </div>
   );

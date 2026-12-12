@@ -1,5 +1,37 @@
 const pad = (value: string) => value.padStart(2, '0');
 
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+export interface DateStyle {
+  weekday?: 'long' | 'short';
+  day?: 'numeric';
+  month: 'long' | 'short';
+  year?: 'numeric';
+}
+
+/**
+ * The local day of `date` written as `toLocaleDateString` would, by hand:
+ * the first `Intl` formatters a page builds hold up its first screen. 'en-IN'
+ * reads "Fri, 11 Dec, 2026" (and "Sept"), 'en-US' reads "Dec 11, 2026".
+ */
+export function formatDate(date: Date, { weekday, day, month, year }: DateStyle, locale: 'en-IN' | 'en-US'): string {
+  const index = date.getMonth();
+  const american = locale === 'en-US';
+  const name = month === 'long' ? MONTHS[index] : !american && index === 8 ? 'Sept' : MONTHS[index].slice(0, 3);
+  const dayNumber = day ? String(date.getDate()) : '';
+  const monthDay = (american ? [name, dayNumber] : [dayNumber, name]).filter(Boolean).join(' ');
+  const full = year ? `${monthDay}${(american ? day : weekday === 'short' && month === 'short') ? ',' : ''} ${date.getFullYear()}` : monthDay;
+  if (!weekday) return full;
+  const dayName = WEEKDAYS[date.getDay()];
+  return `${weekday === 'long' ? dayName : dayName.slice(0, 3)}, ${full}`;
+}
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
 /**
  * Returns the month key in format yyyy-mm
  * JS months start from 0, incrementing by 1 to match human language
@@ -27,7 +59,26 @@ export function getLocaleDate(
     ? new Date(`${dateStr.length === 7 ? `${dateStr}-01` : dateStr}T00:00:00`)
     : new Date(dateStr);
 
-  return date.toLocaleDateString(locales, options);
+  const { weekday, day, month, year, ...others } = options;
+  const [locale] = locales;
+  if (
+    (locale === 'en-US' || locale === 'en-GB') &&
+    !weekday &&
+    (day === undefined || day === 'numeric') &&
+    (month === 'long' || month === 'short') &&
+    (year === undefined || year === 'numeric') &&
+    Object.keys(others).length === 0 &&
+    !Number.isNaN(date.getTime())
+  ) {
+    return formatDate(date, { day, month, year }, locale === 'en-US' ? 'en-US' : 'en-IN');
+  }
+  const key = JSON.stringify([locales, options]);
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locales, options);
+    formatters.set(key, formatter);
+  }
+  return Number.isNaN(date.getTime()) ? 'Invalid Date' : formatter.format(date);
 }
 
 /**
@@ -49,6 +100,13 @@ export function getTodaysDate(): string {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
+/** Shifts a YYYY-MM-DD date by whole days. Runs in UTC so DST never skips a day. */
+export function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 /**
  * Shifts a month key (yyyy-mm) by delta months, handling year rollover
  */
@@ -65,5 +123,5 @@ export function getSelectedMonthInHumanFormat(key: string): string {
   const monthInt = parseInt(month, 10);
   const date = new Date(yearInt, monthInt - 1, 1);
 
-  return `${date.toLocaleString('en-us', { month: 'short' })}, ${year}`;
+  return `${formatDate(date, { month: 'short' }, 'en-US')}, ${year}`;
 }

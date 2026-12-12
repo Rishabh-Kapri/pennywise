@@ -1,4 +1,5 @@
 import { config } from '@/config/env';
+import { takeEarlyAnswer } from './earlyAnswers';
 
 /** A response from the server, as opposed to not reaching it at all. */
 export class ApiError extends Error {
@@ -86,6 +87,11 @@ class ApiClient {
         body: body ? ('form' in body ? body.form : JSON.stringify(body.json)) : undefined,
         credentials: 'include',
       });
+
+    if (method === 'GET') {
+      const early = await takeEarlyAnswer(endpoint, this.session?.budgetId())?.catch(() => null);
+      if (early && early.status !== 401) return early;
+    }
 
     // Past its expiry the first try can only come back as a 401, so refresh up
     // front: a visit after a break would otherwise send every request twice.

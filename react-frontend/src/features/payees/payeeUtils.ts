@@ -1,3 +1,4 @@
+import { formatDate } from '@/utils/date.utils';
 import type { Payee, PayeeRule, PayeeStats } from './types/payee.types';
 
 // ── Rule matching ─────────────────────────────────────────────────────────────
@@ -136,9 +137,9 @@ export function formatLastUsed(date?: string): string | null {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const days = Math.round((today.getTime() - then.getTime()) / DAY_MS);
-  if (days <= 0) return days === 0 ? 'today' : then.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  if (days <= 0) return days === 0 ? 'today' : formatDate(then, { month: 'short', day: 'numeric' }, 'en-US');
   if (days === 1) return 'yesterday';
   if (days < 14) return `${days} days ago`;
   if (days < 60) return `${Math.round(days / 7)} weeks ago`;
-  return then.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  return formatDate(then, { month: 'short', year: 'numeric' }, 'en-US');
 }

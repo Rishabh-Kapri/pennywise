@@ -2,17 +2,17 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, TrendDown, TrendUp, Wallet } from '@phosphor-icons/react';
 import { useAppSelector } from '@/app/hooks';
+import { ACTIVITY_DAYS } from '@/app/startupRequests';
 import { BankLogo } from '@/features/accounts/components/BankLogo/BankLogo';
 import { BudgetAccountNames, TrackingAccountNames } from '@/features/accounts/types/account.types';
-import { getTodaysDate } from '@/utils/date.utils';
+import { addDays, getTodaysDate } from '@/utils/date.utils';
 import {
-  ACTIVITY_DAYS,
   selectActivityWindow,
   selectDashboardAccounts,
   selectDashboardActivity,
 } from '../../store/dashboardSlice';
 import { useExcludedAccounts } from '../../hooks/useExcludedAccounts';
-import { addDays, buildBalanceHistory, formatDayMonth } from '../../utils';
+import { buildBalanceHistory, formatDayMonth } from '../../utils';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
 import { Amount } from '@/components/common/Amount/Amount';
 import { Card } from '@/components/common/Card/Card';
