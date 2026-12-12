@@ -21,7 +21,7 @@
     "@reduxjs/toolkit": "^2.10.1",
     "@tailwindcss/vite": "^4.1.18",
     "@types/leaflet": "^1.9.21",
-    "framer-motion": "^12.27.1",
+    "framer-motion": "^15.0.2",
     "leaflet": "^1.9.4",
     "react": "^19.1.1",
     "react-aria": "^3.53.1",
