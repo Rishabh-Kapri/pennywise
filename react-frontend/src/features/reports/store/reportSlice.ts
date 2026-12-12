@@ -10,7 +10,8 @@ import {
   type ReportState,
 } from '../types/report.types';
 import { apiClient, LoadingState } from '@/utils';
-import { addMonths, getCurrentMonthKey } from '@/utils/date.utils';
+import { getCurrentMonthKey } from '@/utils/date.utils';
+import { cashFlowReportEndpoint, reportStartMonth } from '@/app/startupRequests';
 import { setSelectedBudget } from '@/features/budget/store/budgetSlice';
 import type { RootState } from '@/app/store';
 
@@ -19,10 +20,9 @@ export interface ReportQueryArgs {
   filters: ReportFilters;
 }
 
-function reportQuery({ range, filters }: ReportQueryArgs): string {
+/** The filters, as they follow a report's months. */
+function filterQuery({ filters }: ReportQueryArgs): string {
   const params = new URLSearchParams();
-  params.set('startMonth', range.startMonth);
-  params.set('endMonth', range.endMonth);
   if (filters.accountIds.length > 0) {
     params.set('accountIds', filters.accountIds.join(','));
   }
@@ -32,20 +32,25 @@ function reportQuery({ range, filters }: ReportQueryArgs): string {
   if (filters.tagIds.length > 0) {
     params.set('tagIds', filters.tagIds.join(','));
   }
-  return params.toString();
+  const query = params.toString();
+  return query && `&${query}`;
 }
 
 export const fetchCashFlowReport = createAsyncThunk<CashFlowReport, ReportQueryArgs>(
   'reports/fetchCashFlow',
   async (args) => {
-    return await apiClient.get<CashFlowReport>(`reports/cashflow?${reportQuery(args)}`);
+    return await apiClient.get<CashFlowReport>(
+      cashFlowReportEndpoint(args.range.startMonth, args.range.endMonth) + filterQuery(args),
+    );
   },
 );
 
 export const fetchNetWorthReport = createAsyncThunk<NetWorthReport, ReportQueryArgs>(
   'reports/fetchNetWorth',
   async (args) => {
-    return await apiClient.get<NetWorthReport>(`reports/networth?${reportQuery(args)}`);
+    return await apiClient.get<NetWorthReport>(
+      `reports/networth?startMonth=${args.range.startMonth}&endMonth=${args.range.endMonth}${filterQuery(args)}`,
+    );
   },
 );
 
@@ -72,7 +77,7 @@ function loadTreatments(): Record<string, GroupTreatment> {
 
 const initialState: ReportState = {
   range: {
-    startMonth: addMonths(getCurrentMonthKey(), -11),
+    startMonth: reportStartMonth(getCurrentMonthKey()),
     endMonth: getCurrentMonthKey(),
   },
   preset: '12m',

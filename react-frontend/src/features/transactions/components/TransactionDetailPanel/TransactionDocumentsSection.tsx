@@ -3,6 +3,7 @@ import { FilePdfIcon, PaperclipIcon, PlusIcon, TrashIcon } from '@phosphor-icons
 import { useTransactionDocuments } from '@/features/documents/hooks/useTransactionDocuments';
 import type { DocumentFile } from '@/features/documents/types/document.types';
 import type { Transaction } from '../../types/transaction.types';
+import { Button } from '@/components/common';
 import styles from './TransactionDetailPanel.module.css';
 import { formatFileSize } from '@/utils/format';
 
@@ -107,15 +108,15 @@ export function TransactionDocumentsSection({ txn }: { txn: Transaction }) {
       </div>
 
       <div className={styles.locationActions}>
-        <button
-          type="button"
-          className={styles.locationBtnSecondary}
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={() => pdfInputRef.current?.click()}
           disabled={isUploading}
           title="Combine several page images into a single PDF">
           <FilePdfIcon size={14} />
           Combine images to PDF
-        </button>
+        </Button>
       </div>
 
       {isLoading && documents.length === 0 && <span className={styles.emptyValue}>Loading documents…</span>}

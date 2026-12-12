@@ -71,31 +71,6 @@
   color: color-mix(in srgb, var(--color-text-secondary) 75%, transparent);
 }
 
-.saveButton {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  border: 0;
-  border-radius: 0.45rem;
-  background: var(--color-primary);
-  color: var(--on-accent, #fff);
-  cursor: pointer;
-  transition: background 0.15s ease, opacity 0.15s ease;
-}
-
-.saveButton:hover:not(:disabled) {
-  background: var(--accent-hover, var(--color-primary));
-}
-
-.saveButton:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
 .hint {
   color: var(--color-text-secondary);
   font-size: 0.75rem;

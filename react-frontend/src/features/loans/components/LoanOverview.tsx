@@ -12,6 +12,7 @@ import { useLoanHistory } from '../hooks/useLoanHistory';
 import LoanPaymentSplit from './LoanPaymentSplit';
 import PayoffSimulator from './PayoffSimulator';
 import LoanAccountForm from './LoanAccountForm';
+import { Button } from '@/components/common';
 import styles from './LoanOverview.module.css';
 import { formatCurrency } from '@/utils/format';
 
@@ -136,9 +137,9 @@ export default function LoanOverview() {
             Track your mortgages, auto loans, student loans, and more. Add a loan to start visualizing your path to
             being debt-free.
           </p>
-          <button className={styles.addBtn} onClick={() => setShowAddForm(true)}>
+          <Button variant="primary" onClick={() => setShowAddForm(true)}>
             <PlusIcon size={16} /> Add Loan Account
-          </button>
+          </Button>
         </div>
         <LoanAccountForm isOpen={showAddForm} onClose={() => setShowAddForm(false)} />
       </div>
@@ -185,12 +186,12 @@ export default function LoanOverview() {
       <div className={styles.header}>
         <h2>{selectedAccount.name}</h2>
         <div className={styles.headerRight}>
-          <button className={styles.editBtn} onClick={() => setShowEditForm(true)}>
+          <Button variant="secondary" size="sm" className={styles.growOnPhone} onClick={() => setShowEditForm(true)}>
             <PencilIcon size={16} /> Edit
-          </button>
-          <button className={styles.simulatorBtn} onClick={() => setShowSimulator(true)}>
+          </Button>
+          <Button variant="primary" className={styles.growOnPhone} onClick={() => setShowSimulator(true)}>
             Payoff Simulator
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -292,9 +293,9 @@ export default function LoanOverview() {
                 interest.
               </p>
               <div className={styles.insightActions}>
-                <button className={styles.simulatorBtn} onClick={() => setShowSimulator(true)}>
+                <Button variant="primary" className={styles.growOnPhone} onClick={() => setShowSimulator(true)}>
                   Open Payoff Simulator
-                </button>
+                </Button>
               </div>
             </div>
 

@@ -1,6 +1,7 @@
 import { EnvelopeOpen } from '@phosphor-icons/react';
 import { useMyInvites } from '../hooks/useMyInvites';
 import { ROLE_LABELS } from '../types';
+import { Button } from '@/components/common';
 import styles from './Sharing.module.css';
 
 interface PendingInvitesProps {
@@ -37,16 +38,12 @@ export function PendingInvites({ title = 'Invitations to you', className }: Pend
                   </span>
                 </span>
                 <span className={styles.actions}>
-                  <button type="button" className={styles.action} disabled={busy} onClick={() => decline(invite)}>
+                  <Button variant="ghost" size="sm" disabled={busy} onClick={() => decline(invite)}>
                     Decline
-                  </button>
-                  <button
-                    type="button"
-                    className={`${styles.action} ${styles.emphasis}`}
-                    disabled={busy}
-                    onClick={() => accept(invite)}>
+                  </Button>
+                  <Button variant="soft" size="sm" disabled={busy} onClick={() => accept(invite)}>
                     {busy ? 'Joining…' : 'Join'}
-                  </button>
+                  </Button>
                 </span>
               </li>
             );

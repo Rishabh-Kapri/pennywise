@@ -25,5 +25,3 @@ export function AppLoader({ fullScreen = false, label = 'Loading' }: AppLoaderPr
     </div>
   );
 }
-
-export default AppLoader;

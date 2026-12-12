@@ -35,6 +35,9 @@ type AIModelService interface {
 	Create(ctx context.Context, userID uuid.UUID, req model.CreateUserLLMModelRequest) (*model.UserLLMModel, error)
 	Update(ctx context.Context, userID, id uuid.UUID, req model.UpdateUserLLMModelRequest) (*model.UserLLMModel, error)
 	SetDefault(ctx context.Context, userID, id uuid.UUID) (*model.UserLLMModel, error)
+	// SetPricing replaces what the user says the model costs and reprices its
+	// past calls that had no provider cost.
+	SetPricing(ctx context.Context, userID, id uuid.UUID, pricing model.LLMModelPricing) (*model.UserLLMModel, error)
 	// SetEnabled switches one model on or off without deleting it.
 	SetEnabled(ctx context.Context, userID, id uuid.UUID, enabled bool) (*model.UserLLMModel, error)
 	// Reorder sets the order of the kind's models. ids must list all of them.
@@ -149,6 +152,20 @@ func (s *aiModelService) SetEnabled(
 		return nil, ErrAIProviderReadOnly
 	}
 	return s.repo.SetEnabled(ctx, userID, id, enabled)
+}
+
+func (s *aiModelService) SetPricing(
+	ctx context.Context,
+	userID, id uuid.UUID,
+	pricing model.LLMModelPricing,
+) (*model.UserLLMModel, error) {
+	if s.isDemoUser(ctx, userID) {
+		return nil, ErrAIProviderReadOnly
+	}
+	if !pricing.Valid() {
+		return nil, fmt.Errorf("%w: prices can't be negative", ErrInvalidAIModel)
+	}
+	return s.repo.SetPricing(ctx, userID, id, pricing)
 }
 
 func (s *aiModelService) Reorder(

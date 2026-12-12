@@ -282,6 +282,21 @@ func TestDecisionsErrorDefaultsPurpose(t *testing.T) {
 	require.Equal(t, sharedModel.LLMUsageStatusError, row.Status)
 }
 
+// The row names the saved model, so the store can apply its price when the
+// provider reports no cost.
+func TestRowNamesTheSavedModel(t *testing.T) {
+	rec := &fakeRecorder{}
+	modelID := uuid.New()
+	d := WrapDecisions(fakeDecisions{res: &sharedModel.DecisionResponse{Model: "typesafe/jev-1.13"}},
+		Key{Provider: sharedModel.LLMProviderTypeSafe, ModelID: modelID}, rec)
+	_, err := d.Ask(context.Background(), sharedModel.DecisionRequest{Model: "jev-latest"})
+	require.NoError(t, err)
+	row := rec.only(t)
+	require.NotNil(t, row.ModelID)
+	require.Equal(t, modelID, *row.ModelID)
+	require.Nil(t, row.CostMicros)
+}
+
 func TestNoRecorderReturnsClientUnchanged(t *testing.T) {
 	inner := &fakeLLM{}
 	require.Same(t, inner, WrapLLM(inner, Key{}, nil))

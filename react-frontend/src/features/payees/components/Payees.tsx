@@ -1,10 +1,12 @@
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { takeStarted } from '@/app/startup';
 import { useHeader } from '@/components/layout/slots';
 import { selectInflowCategory } from '@/features/category/store/categorySlice';
 import { createPayee, deletePayeeRule, deletePayees, mergePayees, type PayeeRuleInput, refreshPayeeData, renamePayee, savePayeeRule } from '@/features/payees/store/payeeSlice';
 import type { PayeeRule } from '@/features/payees/types/payee.types';
 import type { TransactionsLocationState } from '@/features/transactions/types/filter.types';
 import { LoadingState, errorMessage, toast } from '@/utils';
+import { compareNames } from '@/utils/compareNames';
 import { ListChecks, MagnifyingGlass, Plus, Users, X } from '@phosphor-icons/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -14,6 +16,7 @@ import { ConfirmDeleteDialog, NewPayeeDialog } from './PayeeDialogs';
 import { PayeeDetail } from './PayeeDetail';
 import { type PayeeFilter, PayeeList, type PayeeSort } from './PayeeList';
 import { RulesView } from './RulesView';
+import { Button } from '@/components/common';
 import styles from './Payees.module.css';
 
 type View = 'payees' | 'rules';
@@ -45,7 +48,7 @@ export default function Payees() {
 
   useEffect(() => {
     setHeaderContent(null);
-    dispatch(refreshPayeeData());
+    if (!takeStarted('payees')) dispatch(refreshPayeeData());
   }, [dispatch, setHeaderContent]);
 
   // "/" jumps to search from anywhere on the page
@@ -94,7 +97,7 @@ export default function Payees() {
   const rulesByPayee = useMemo(() => {
     const grouped: Record<string, PayeeRule[]> = {};
     for (const rule of rules) (grouped[rule.payeeId] ??= []).push(rule);
-    for (const list of Object.values(grouped)) list.sort((a, b) => a.matchString.localeCompare(b.matchString));
+    for (const list of Object.values(grouped)) list.sort((a, b) => compareNames(a.matchString, b.matchString));
     return grouped;
   }, [rules]);
 
@@ -283,9 +286,9 @@ export default function Payees() {
               <dd>{unusedCount}</dd>
             </div>
           </dl>
-          <button type="button" className={styles.addButton} onClick={() => setIsCreating(true)}>
+          <Button variant="primary" onClick={() => setIsCreating(true)}>
             <Plus size={16} weight="bold" /> New payee
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -381,9 +384,9 @@ export default function Payees() {
                 <h3>Pick a payee</h3>
                 <p>See how much goes to them, which category they usually land in, and the rules that match them.</p>
                 {duplicateGroups.length > 0 && (
-                  <button type="button" className={styles.secondaryButton} onClick={() => setFilter('duplicates')}>
+                  <Button variant="secondary" onClick={() => setFilter('duplicates')}>
                     Review {duplicateGroups.length} possible {duplicateGroups.length === 1 ? 'duplicate' : 'duplicates'}
-                  </button>
+                  </Button>
                 )}
                 <p className={styles.kbdHint}>
                   <kbd>/</kbd> search · <kbd>↑</kbd>

@@ -1,4 +1,5 @@
 import { createAsyncThunk, createSelector, createSlice, isAnyOf } from '@reduxjs/toolkit';
+import { activityEndpoint, activityStartDate, cashFlowEndpoint } from '@/app/startupRequests';
 import type { RootState } from '@/app/store';
 import type { Account } from '@/features/accounts/types/account.types';
 import { BudgetAccountType, TrackingAccountType } from '@/features/accounts/types/account.types';
@@ -7,22 +8,14 @@ import type { IncomeExpenseReport } from '@/features/reports/types/report.types'
 import {
   createTransaction,
   deleteTransactionById,
-  fetchAllTransaction,
   updateTransaction,
   updateTransactionStatus,
 } from '@/features/transactions/store/transactionSlice';
 import { TransactionStatus, type Transaction } from '@/features/transactions/types/transaction.types';
 import { apiClient, LoadingState } from '@/utils';
 import type { PaginationResponse } from '@/utils/common.constants';
-import { addMonths, getTodaysDate } from '@/utils/date.utils';
+import { addMonths } from '@/utils/date.utils';
 import type { DashboardState, MonthCashFlow, SpendingGroup, SpendingSummary } from '../types/dashboard.types';
-import { addDays } from '../utils';
-
-/** Days of history behind the balance chart's longest range. */
-export const ACTIVITY_DAYS = 183;
-const ACTIVITY_LIMIT = 1000;
-/** Months before the selected one that feed the cash-flow averages. */
-const AVERAGE_MONTHS = 6;
 
 const initialState: DashboardState = {
   activity: [],
@@ -38,9 +31,8 @@ const initialState: DashboardState = {
 };
 
 export const fetchDashboardActivity = createAsyncThunk('dashboard/fetchActivity', async () => {
-  const startDate = addDays(getTodaysDate(), -ACTIVITY_DAYS);
-  const params = new URLSearchParams({ startDate, limit: String(ACTIVITY_LIMIT) });
-  const res = await apiClient.get<PaginationResponse<Transaction[]>>(`transactions/normalized?${params}`);
+  const startDate = activityStartDate();
+  const res = await apiClient.get<PaginationResponse<Transaction[]>>(activityEndpoint(startDate));
   return {
     startDate,
     transactions: res.data ?? [],
@@ -49,8 +41,7 @@ export const fetchDashboardActivity = createAsyncThunk('dashboard/fetchActivity'
 });
 
 export const fetchDashboardCashFlow = createAsyncThunk('dashboard/fetchCashFlow', async (month: string) => {
-  const params = new URLSearchParams({ startMonth: addMonths(month, -AVERAGE_MONTHS), endMonth: month });
-  return await apiClient.get<IncomeExpenseReport>(`reports/income-expense?${params}`);
+  return await apiClient.get<IncomeExpenseReport>(cashFlowEndpoint(month));
 });
 
 const transactionsChanged = isAnyOf(
@@ -63,7 +54,12 @@ const transactionsChanged = isAnyOf(
 const dashboardSlice = createSlice({
   name: 'dashboard',
   initialState,
-  reducers: {},
+  reducers: {
+    /** Transactions changed on the server (a websocket push): load the figures again. */
+    dashboardOutdated: (state) => {
+      state.revision += 1;
+    },
+  },
   extraReducers: (builder) => {
     builder
       .addCase(fetchDashboardActivity.pending, (state, action) => {
@@ -100,17 +96,13 @@ const dashboardSlice = createSlice({
       })
       // another budget's numbers must not linger while the new ones load
       .addCase(setSelectedBudget, () => initialState)
-      // Websocket pushes and the app-start load refetch the shared list
-      // (first page only); edits anywhere change it. Either way, refresh.
-      .addCase(fetchAllTransaction.fulfilled, (state, action) => {
-        if (!action.meta.arg?.cursor) state.revision += 1;
-      })
       .addMatcher(transactionsChanged, (state) => {
         state.revision += 1;
       });
   },
 });
 
+export const { dashboardOutdated } = dashboardSlice.actions;
 export default dashboardSlice.reducer;
 
 // ── Base selectors ──

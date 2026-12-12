@@ -3,12 +3,14 @@ import { apiClient } from '../../../utils/api';
 import { getCurrentMonthKey, getSelectedMonthInHumanFormat } from '../../../utils/date';
 import { LoadingState } from '../../../utils/constants';
 import type { RootState } from '../../../app/store';
+import { hydrateAuth } from '../../auth/store/authSlice';
 import type { Budget, BudgetState, CreateBudgetPayload } from '../types';
 
 const initialState: BudgetState = {
   allBudgets: [],
   selectedBudget: null,
   selectedMonth: '',
+  isRestored: false,
   loading: LoadingState.IDLE,
   error: null
 };
@@ -38,6 +40,7 @@ const budgetSlice = createSlice({
     },
     setSelectedBudget: (state, action: PayloadAction<Budget>) => {
       state.selectedBudget = { ...action.payload, isSelected: true };
+      state.isRestored = false;
       state.allBudgets = state.allBudgets.map((budget) => ({
         ...budget,
         isSelected: budget.id === action.payload.id
@@ -46,6 +49,14 @@ const budgetSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      .addCase(hydrateAuth.fulfilled, (state, action) => {
+        const selected = action.payload.budgets.find((budget) => budget.isSelected);
+        if (!action.payload.tokens || !selected) return;
+        state.allBudgets = action.payload.budgets;
+        state.selectedBudget = selected;
+        state.selectedMonth = getCurrentMonthKey();
+        state.isRestored = true;
+      })
       .addCase(fetchAllBudgets.pending, (state) => {
         state.loading = LoadingState.PENDING;
         state.error = null;
@@ -53,7 +64,14 @@ const budgetSlice = createSlice({
       .addCase(fetchAllBudgets.fulfilled, (state, action) => {
         state.loading = LoadingState.SUCCESS;
         state.allBudgets = action.payload;
-        state.selectedBudget = state.selectedBudget ?? action.payload.find((budget) => budget.isSelected) ?? action.payload[0] ?? null;
+        // A restored selection is only a guess: the server's wins, since the
+        // user may have switched budgets on another device. A budget the user
+        // left (or was removed from) isn't in the list any more.
+        const current = state.isRestored
+          ? undefined
+          : action.payload.find((budget) => budget.id === state.selectedBudget?.id);
+        state.selectedBudget = current ?? action.payload.find((budget) => budget.isSelected) ?? action.payload[0] ?? null;
+        state.isRestored = false;
         state.selectedMonth = state.selectedMonth || getCurrentMonthKey();
       })
       .addCase(fetchAllBudgets.rejected, (state, action) => {

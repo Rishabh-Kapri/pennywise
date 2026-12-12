@@ -17,6 +17,7 @@ import { AIProvidersPanel, type AISetup } from '@/features/onboarding/components
 import { usableModels } from '@/features/onboarding/types';
 import type { CipherPrediction } from '@/features/transactions/types/transaction.types';
 import { apiClient, errorMessage, toast } from '@/utils';
+import { Button, Chip, ChipGroup, Input, Pill } from '@/components/common';
 import settingsStyles from './Settings.module.css';
 import styles from './AISettings.module.css';
 import { formatCount, formatSignedCurrency } from '@/utils/format';
@@ -426,7 +427,7 @@ function HistoryCard({ predictions }: { predictions: CipherPrediction[] }) {
       icon={<MagnifyingGlass size={18} weight="duotone" />}
       title="Prediction history"
       description="Every prediction, newest first. Open one to see what was read from the email and why."
-      aside={<span className={styles.countPill}>{formatCount(rows.length)}</span>}
+      aside={<Pill>{formatCount(rows.length)}</Pill>}
     >
       {rows.length === 0 ? (
         <p className={styles.empty}>No predictions yet.</p>
@@ -443,29 +444,22 @@ function HistoryCard({ predictions }: { predictions: CipherPrediction[] }) {
                 onChange={(event) => setQuery(event.target.value)}
               />
             </label>
-            <div className={styles.chips} role="group" aria-label="Filter by source">
-              <button
-                type="button"
-                className={`${styles.chip} ${sourceFilter === 'ALL' ? styles.chipActive : ''}`}
-                aria-pressed={sourceFilter === 'ALL'}
-                onClick={() => setSourceFilter('ALL')}
-              >
+            <ChipGroup aria-label="Filter by source">
+              <Chip active={sourceFilter === 'ALL'} onClick={() => setSourceFilter('ALL')}>
                 All
-              </button>
+              </Chip>
               {SOURCES.filter((s) => sourceCounts[s.id]).map((source) => (
-                <button
+                <Chip
                   key={source.id}
-                  type="button"
-                  className={`${styles.chip} ${sourceFilter === source.id ? styles.chipActive : ''}`}
-                  aria-pressed={sourceFilter === source.id}
+                  active={sourceFilter === source.id}
+                  count={sourceCounts[source.id]}
                   onClick={() => setSourceFilter(sourceFilter === source.id ? 'ALL' : source.id)}
                 >
                   <span className={styles.sourceDot} data-source={source.id} aria-hidden="true" />
                   {source.label}
-                  <span className={styles.chipCount}>{sourceCounts[source.id]}</span>
-                </button>
+                </Chip>
               ))}
-            </div>
+            </ChipGroup>
             <label className={styles.toggle}>
               <input type="checkbox" checked={correctedOnly} onChange={(e) => setCorrectedOnly(e.target.checked)} />
               <span className={styles.toggleTrack} aria-hidden="true" />
@@ -517,8 +511,10 @@ function HistoryCard({ predictions }: { predictions: CipherPrediction[] }) {
                             )}
                           </td>
                           <td className={styles.expandCell}>
-                            <button
-                              type="button"
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              iconOnly
                               className={styles.expandButton}
                               aria-expanded={expanded}
                               aria-label={expanded ? 'Hide details' : 'Show details'}
@@ -528,7 +524,7 @@ function HistoryCard({ predictions }: { predictions: CipherPrediction[] }) {
                               }}
                             >
                               <CaretDown size={14} weight="bold" />
-                            </button>
+                            </Button>
                           </td>
                         </tr>
                         {expanded && (
@@ -552,9 +548,9 @@ function HistoryCard({ predictions }: { predictions: CipherPrediction[] }) {
                 Showing {formatCount(shown.length)} of {formatCount(filtered.length)}
               </span>
               {shown.length < filtered.length && (
-                <button type="button" className={styles.secondaryButton} onClick={() => setLimit(limit + PAGE_SIZE)}>
+                <Button variant="secondary" size="sm" onClick={() => setLimit(limit + PAGE_SIZE)}>
                   Show more
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -624,7 +620,7 @@ function APIKeysCard() {
       icon={<Key size={18} weight="duotone" />}
       title="Pennywise API keys"
       description="For scripts and other apps that read or write this budget through the Pennywise API."
-      aside={<span className={styles.countPill}>{keys.length}</span>}
+      aside={<Pill>{keys.length}</Pill>}
     >
       {createdKey && (
         <div className={styles.newKey} role="status">
@@ -633,9 +629,9 @@ function APIKeysCard() {
             <span>It won't be shown again.</span>
           </div>
           <code className={styles.keyValue}>{createdKey}</code>
-          <button type="button" className={styles.secondaryButton} onClick={copyKey}>
+          <Button variant="secondary" size="sm" onClick={copyKey}>
             <Copy size={14} aria-hidden="true" /> Copy
-          </button>
+          </Button>
         </div>
       )}
 
@@ -673,9 +669,10 @@ function APIKeysCard() {
 
       {!isDemoUser && (
         <form onSubmit={handleCreate} className={styles.createKey}>
-          <input
+          <Input
+            size="sm"
+            className={styles.grow}
             type="text"
-            className={styles.input}
             placeholder="Name, e.g. Home Assistant"
             aria-label="New key name"
             value={newKeyName}
@@ -683,9 +680,9 @@ function APIKeysCard() {
             onChange={(event) => setNewKeyName(event.target.value)}
             disabled={creating}
           />
-          <button type="submit" className={styles.primaryButton} disabled={creating || !newKeyName.trim()}>
+          <Button variant="primary" size="sm" type="submit" disabled={creating || !newKeyName.trim()}>
             {creating ? 'Creating…' : 'Create key'}
-          </button>
+          </Button>
         </form>
       )}
     </Card>

@@ -1,3 +1,4 @@
+import { formatDate } from '@/utils/date.utils';
 import type { AccountFlow, CashFlowReport, GroupTreatment } from './types/report.types';
 
 /** The nil uuid the API uses for uncategorized spending. */
@@ -238,7 +239,6 @@ export function formatPercent(value: number | null): string {
 
 export function monthLabel(monthKey: string, withYear = true): string {
   const [year, month] = monthKey.split('-');
-  const date = new Date(parseInt(year, 10), parseInt(month, 10) - 1, 1);
-  const name = date.toLocaleString('en-us', { month: 'short' });
+  const name = formatDate(new Date(parseInt(year, 10), parseInt(month, 10) - 1, 1), { month: 'short' }, 'en-US');
   return withYear ? `${name} ’${year.slice(2)}` : name;
 }

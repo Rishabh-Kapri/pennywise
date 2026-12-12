@@ -15,6 +15,7 @@ import {
 } from '../types';
 import { Avatar } from './Avatar';
 import { PendingInvites } from './PendingInvites';
+import { Button, Input, Select } from '@/components/common';
 import styles from './Sharing.module.css';
 
 const INVITABLE: InvitableRole[] = ['editor', 'viewer'];
@@ -58,22 +59,17 @@ function MemberRow({ member, isYou, manage, onChangeRole, onRemove }: MemberRowP
         {!editable && <span className={styles.roleLabel}>{ROLE_LABELS[member.role]}</span>}
         {editable && confirming && (
           <>
-            <button type="button" className={styles.action} disabled={busy} onClick={() => setConfirming(false)}>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(false)}>
               Keep
-            </button>
-            <button
-              type="button"
-              className={`${styles.action} ${styles.danger}`}
-              disabled={busy}
-              onClick={() => run(onRemove)}>
+            </Button>
+            <Button variant="dangerGhost" size="sm" disabled={busy} onClick={() => run(onRemove)}>
               Remove {member.name ? member.name.split(' ')[0] : 'them'}
-            </button>
+            </Button>
           </>
         )}
         {editable && !confirming && (
           <>
-            <select
-              className={styles.select}
+            <Select
               aria-label={`Access for ${displayName}`}
               value={member.role}
               disabled={busy}
@@ -83,10 +79,10 @@ function MemberRow({ member, isYou, manage, onChangeRole, onRemove }: MemberRowP
                   {ROLE_LABELS[role]}
                 </option>
               ))}
-            </select>
-            <button type="button" className={styles.action} disabled={busy} onClick={() => setConfirming(true)}>
+            </Select>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
               Remove
-            </button>
+            </Button>
           </>
         )}
       </span>
@@ -106,9 +102,9 @@ function InviteRow({ invite, onRevoke }: { invite: BudgetInvite; onRevoke: () =>
         </span>
       </span>
       <span className={styles.actions}>
-        <button
-          type="button"
-          className={styles.action}
+        <Button
+          variant="ghost"
+          size="sm"
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -116,7 +112,7 @@ function InviteRow({ invite, onRevoke }: { invite: BudgetInvite; onRevoke: () =>
             setBusy(false);
           }}>
           Cancel invite
-        </button>
+        </Button>
       </span>
     </li>
   );
@@ -146,8 +142,7 @@ function InviteForm({ onInvite }: { onInvite: (email: string, role: InvitableRol
     <div className={styles.group}>
       <h3>Invite someone</h3>
       <form className={styles.form} onSubmit={submit}>
-        <input
-          className={styles.input}
+        <Input
           type="email"
           required
           autoComplete="off"
@@ -156,20 +151,16 @@ function InviteForm({ onInvite }: { onInvite: (email: string, role: InvitableRol
           value={email}
           onChange={(event) => setEmail(event.target.value)}
         />
-        <select
-          className={styles.select}
-          aria-label="Access"
-          value={role}
-          onChange={(event) => setRole(event.target.value as InvitableRole)}>
+        <Select aria-label="Access" value={role} onChange={(event) => setRole(event.target.value as InvitableRole)}>
           {INVITABLE.map((r) => (
             <option key={r} value={r}>
               {ROLE_LABELS[r]}
             </option>
           ))}
-        </select>
-        <button type="submit" className={styles.primary} disabled={sending || !email.trim()}>
+        </Select>
+        <Button variant="primary" type="submit" disabled={sending || !email.trim()}>
           {sending ? 'Sending…' : 'Send invite'}
-        </button>
+        </Button>
       </form>
       <p className={styles.muted}>{ROLE_HINTS[role]} No email is sent: they'll find the invite when they sign in.</p>
     </div>
@@ -254,22 +245,18 @@ export function SharingSettings() {
           <div className={styles.form}>
             {confirmLeave ? (
               <>
-                <button type="button" className={styles.action} disabled={leaving} onClick={() => setConfirmLeave(false)}>
+                <Button variant="ghost" size="sm" disabled={leaving} onClick={() => setConfirmLeave(false)}>
                   Stay
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.action} ${styles.danger}`}
-                  disabled={leaving}
-                  onClick={leave}>
+                </Button>
+                <Button variant="dangerGhost" size="sm" disabled={leaving} onClick={leave}>
                   {leaving ? 'Leaving…' : `Leave ${budget?.name ?? 'budget'}`}
-                </button>
+                </Button>
                 <span className={styles.muted}>You'd need a new invite to come back.</span>
               </>
             ) : (
-              <button type="button" className={`${styles.action} ${styles.danger}`} onClick={() => setConfirmLeave(true)}>
+              <Button variant="dangerGhost" size="sm" onClick={() => setConfirmLeave(true)}>
                 Leave this budget
-              </button>
+              </Button>
             )}
           </div>
         </div>

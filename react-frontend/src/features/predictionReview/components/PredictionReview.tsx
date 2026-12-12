@@ -17,6 +17,7 @@ import {
 } from '../store/predictionReviewSlice';
 import type { PredictionReviewItem } from '../types/predictionReview.types';
 import { confidenceLevel, formatConfidence } from '@/utils/format';
+import { Button, Pill } from '@/components/common';
 import styles from './PredictionReview.module.css';
 import { formatAmount } from '@/utils/format';
 
@@ -80,7 +81,11 @@ function ReviewCard({ item }: { item: PredictionReviewItem }) {
             {formatAmount(Math.abs(item.transactionAmount))}
           </span>
           {item.accountName && <span className={styles.txnAccount}>{item.accountName}</span>}
-          {item.reviewedAt && <span className={styles.reviewedBadge}>Reviewed</span>}
+          {item.reviewedAt && (
+            <Pill size="sm" caps>
+              Reviewed
+            </Pill>
+          )}
         </div>
         <div className={styles.chips}>
           <ConfidenceChip label="payee" value={item.payeeConfidence} />
@@ -125,21 +130,18 @@ function ReviewCard({ item }: { item: PredictionReviewItem }) {
             />
           </div>
           <div className={styles.correctActions}>
-            <button
-              type="button"
-              className={styles.primaryBtn}
-              onClick={submitCorrection}
-              disabled={isSubmitting}>
+            <Button variant="primary" size="sm" onClick={submitCorrection} disabled={isSubmitting}>
               <CheckIcon size={15} />
               Save
-            </button>
-            <button
-              type="button"
-              className={styles.iconBtn}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
               onClick={() => setIsCorrecting(false)}
               aria-label="Cancel correction">
               <XIcon size={16} />
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
@@ -152,14 +154,10 @@ function ReviewCard({ item }: { item: PredictionReviewItem }) {
             <CheckIcon size={15} />
             Looks right
           </button>
-          <button
-            type="button"
-            className={styles.correctBtn}
-            onClick={startCorrecting}
-            disabled={isSubmitting}>
+          <Button variant="secondary" size="sm" onClick={startCorrecting} disabled={isSubmitting}>
             <PencilSimpleIcon size={15} />
             Correct
-          </button>
+          </Button>
         </div>
       )}
     </li>

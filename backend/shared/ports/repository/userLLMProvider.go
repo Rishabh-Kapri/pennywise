@@ -75,6 +75,9 @@ type UserLLMModelRepository interface {
 	// with ErrLLMModelNotFound.
 	Reorder(ctx context.Context, userID uuid.UUID, kind model.LLMModelKind, ids []uuid.UUID) error
 	Delete(ctx context.Context, userID, id uuid.UUID) error
+	// SetPricing replaces the model's prices and reprices its past calls that
+	// have no provider cost (and their agent runs' totals) in one transaction.
+	SetPricing(ctx context.Context, userID, id uuid.UUID, pricing model.LLMModelPricing) (*model.UserLLMModel, error)
 	// RecordVerification stores a test result on a model of the budget's owner.
 	RecordVerification(ctx context.Context, budgetID, id uuid.UUID, testErr string) error
 }

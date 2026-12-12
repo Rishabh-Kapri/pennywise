@@ -1,4 +1,4 @@
-import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { RootState } from '../../../app/store';
 import { LoadingState } from '../../../utils/constants';
 import { apiClient } from '../../../utils/api';
@@ -592,10 +592,14 @@ export const {
 } = agentSlice.actions;
 
 export const selectAgentMessages = (state: RootState) => state.agent.messages;
-export const selectAgentChatHistory = (state: RootState) =>
-  Array.from(new Set(state.agent.chatHistoryOrder))
-    .map((id) => state.agent.chatHistoryById[id])
-    .filter((conversation): conversation is AgentChatHistoryItem => Boolean(conversation));
+// Kept between calls: a new array each time would re-render the chat on every store update.
+export const selectAgentChatHistory = createSelector(
+  [(state: RootState) => state.agent.chatHistoryOrder, (state: RootState) => state.agent.chatHistoryById],
+  (order, byId) =>
+    Array.from(new Set(order))
+      .map((id) => byId[id])
+      .filter((conversation): conversation is AgentChatHistoryItem => Boolean(conversation))
+);
 export const selectAgentCreateRunLoading = (state: RootState) => state.agent.createRunLoading;
 export const selectAgentError = (state: RootState) => state.agent.error;
 export const selectCurrentAgentConversationId = (state: RootState) => state.agent.currentConversationId;

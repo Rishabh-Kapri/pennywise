@@ -1,11 +1,13 @@
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { shallowEqual } from 'react-redux';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react';
-import { createTransaction, deleteTransactionById, fetchAllTransaction, updateTransaction, updateTransactionStatus, bulkDeleteTransactions, fetchPendingApprovalCount, isVersionConflict } from '@/features/transactions/store/transactionSlice';
+import { createTransaction, deleteTransactionById, fetchAllTransaction, loadTransactionList, updateTransaction, updateTransactionStatus, bulkDeleteTransactions, fetchPendingApprovalCount, isVersionConflict } from '@/features/transactions/store/transactionSlice';
 import { LoadingState } from '@/utils';
 import { apiClient, errorMessage, toast } from '@/utils';
 import type { PaginationResponse } from '@/utils/common.constants';
+import { Button } from '@/components/common';
 import styles from './Transaction.module.css';
 import { useHeader, useSidePanel } from '@/components/layout/slots';
 import { formatBudgetAmount, formatPoints } from '@/utils/format';
@@ -29,7 +31,7 @@ import {
   type TransactionsLocationState,
 } from '../../types/filter.types';
 import { TransactionSkeleton } from '@/features/transactions/components/TransactionSkeleton/TransactionSkeleton';
-import { List } from 'react-window';
+import { VirtualList } from '@/components/common/VirtualList/VirtualList';
 import { TransactionRow } from '@/features/transactions/components/TransactionRow/TransactionRow';
 import { TransactionDetailPanel } from '@/features/transactions/components/TransactionDetailPanel/TransactionDetailPanel';
 import { fetchAllAccounts } from '@/features/accounts/store/accountSlice';
@@ -119,8 +121,9 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
   const { loading, transactions, loadingMore, nextCursor, error, pendingApprovalCount } = useAppSelector(
     (state) => state.transactions,
   );
-  const { name: accountName, balance: accountBal, type: accountType, bank: accountBank } = useAppSelector((state) =>
-    selectAccountInfoFromId(state, paramId ?? ''),
+  const { name: accountName, balance: accountBal, type: accountType, bank: accountBank } = useAppSelector(
+    (state) => selectAccountInfoFromId(state, paramId ?? ''),
+    shallowEqual, // it builds a new object each time
   );
   const selectedBudget = useAppSelector(selectSelectedBudget);
   const selectedBudgetId = selectedBudget?.id ?? '';
@@ -160,6 +163,8 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
   }, [filters, paramId]);
   const listArgsRef = useRef(listArgs);
   listArgsRef.current = listArgs;
+  // The query the page opened with, so the filter effect below doesn't load it again.
+  const openedWithRef = useRef<typeof listArgs | null>(null);
   // The filter fields stay folded behind the toolbar's Filters button until asked for.
   const [filtersOpen, setFiltersOpen] = useState(() => hasActiveFilters(initialFilters));
   const [stickyHeader, setStickyHeader] = useState<StickyHeaderState>(null);
@@ -180,7 +185,8 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
       if (e.key === 'Escape') resetSelectedTxn();
     };
     resetSelectedTxn();
-    dispatch(fetchAllTransaction(listArgsRef.current));
+    openedWithRef.current = listArgsRef.current;
+    dispatch(loadTransactionList(listArgsRef.current));
     document.addEventListener('keydown', handleEscape);
     return () => {
       document.removeEventListener('keydown', handleEscape);
@@ -485,7 +491,8 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
   }, []);
 
   useEffect(() => {
-    setBulkSelectedIds(new Set());
+    // An empty selection is kept as it is: a new one would draw every row again.
+    setBulkSelectedIds((current) => (current.size > 0 ? new Set() : current));
   }, [filters, paramId, selectedBudgetId]);
   const isLoadingMore = loadingMore === LoadingState.PENDING;
 
@@ -611,6 +618,7 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
   );
 
   useEffect(() => {
+    if (openedWithRef.current === listArgs) return;
     const timer = setTimeout(() => dispatch(fetchAllTransaction(listArgs)), 500);
 
     return () => {
@@ -807,9 +815,8 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
               </div>
               <div className={`${styles.txnContainer} ${isLoadingMore ? styles.txnContainerLoadingMore : ''}`}>
                 {stickyHeader && <StickyMonthHeader stickyHeader={stickyHeader} />}
-                <List
+                <VirtualList
                   className={styles.virtualList}
-                  defaultHeight={500}
                   rowCount={listItems.length}
                   rowHeight={dynamicRowHeight}
                   rowComponent={TransactionRow}
@@ -829,28 +836,33 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
               {bulkIds.length > 0 && (
                 <div className={styles.bulkBar} role="toolbar" aria-label="Selected transactions">
                   <span className={styles.bulkCount}>{bulkIds.length} selected</span>
-                  <button
-                    type="button"
-                    className={styles.bulkButton}
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     disabled={bulkDeleting || bulkApproving}
                     onClick={() => setBulkSelectedIds(new Set())}>
                     Clear
-                  </button>
-                  <button
-                    type="button"
-                    className={`${styles.bulkButton} ${styles.bulkApprove}`}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
                     disabled={bulkDeleting || bulkApproving || bulkApprovableIds.length === 0}
-                    title={bulkApprovableIds.length === 0 ? 'None of the selected transactions need approval' : undefined}
-                    onClick={() => void handleBulkApprove()}>
-                    {bulkApproving ? 'Approving…' : `Approve${bulkApprovableIds.length > 0 ? ` (${bulkApprovableIds.length})` : ''}`}
-                  </button>
-                  <button
-                    type="button"
-                    className={`${styles.bulkButton} ${styles.bulkDelete}`}
+                    title={
+                      bulkApprovableIds.length === 0 ? 'None of the selected transactions need approval' : undefined
+                    }
+                    onClick={() => void handleBulkApprove()}
+                  >
+                    {bulkApproving
+                      ? 'Approving…'
+                      : `Approve${bulkApprovableIds.length > 0 ? ` (${bulkApprovableIds.length})` : ''}`}
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
                     disabled={bulkDeleting || bulkApproving}
                     onClick={() => void handleBulkDelete()}>
                     {bulkDeleting ? 'Deleting…' : 'Delete'}
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>

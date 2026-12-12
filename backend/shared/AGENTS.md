@@ -30,7 +30,7 @@ Redis queue integration tests (`adapters/redis/*_integration_test.go`) skip unle
 - `logger/` — structured logging: `Setup` installs a readable console format locally (`RAILWAY_ENVIRONMENT_NAME` unset/`local`; `NO_COLOR` drops colors) and JSON elsewhere. Log through `logger.Logger(ctx)` so the source line and request context are right
 - `errors/` — typed errors and error codes
 - `utils/` — context helpers (`MustUserID`, `MustBudgetID`, request metadata), pagination, text cleaning
-- `otelSDK/` — OpenTelemetry setup
+- `otelSDK/` — OpenTelemetry setup. The Postgres pool's tracer (`adapters/postgres/tracer.go`) times every query into the request's `utils.RequestTiming` and, only inside a traced request, records a span with the SQL text (never parameters); `middleware.ServerTiming` reports the tally
 
 ## Re-vendoring (required after ANY change here)
 

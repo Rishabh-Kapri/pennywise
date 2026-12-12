@@ -6,15 +6,8 @@ import {
   formatPayoffDuration,
 } from '../utils/payoffCalculator';
 import type { PayoffSimulatorInput } from '../types/loan.types';
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { Button, Input } from '@/components/common';
 import styles from './PayoffSimulator.module.css';
 import { formatCurrency } from '@/utils/format';
 
@@ -114,9 +107,9 @@ export default function PayoffSimulator({
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.header}>
           <h2>Loan Payoff Simulator</h2>
-          <button className={styles.closeBtn} onClick={onClose}>
+          <Button variant="ghost" size="sm" iconOnly onClick={onClose}>
             <X size={20} />
-          </button>
+          </Button>
         </div>
 
         {/* Inputs */}
@@ -128,7 +121,7 @@ export default function PayoffSimulator({
 
           <div className={styles.field}>
             <label htmlFor="sim-payment">Monthly Payment (₹)</label>
-            <input
+            <Input
               id="sim-payment"
               type="number"
               min={minimumPayment}
@@ -140,7 +133,7 @@ export default function PayoffSimulator({
 
           <div className={styles.field}>
             <label htmlFor="sim-extra">One-time Extra Payment (₹)</label>
-            <input
+            <Input
               id="sim-extra"
               type="number"
               min="0"
@@ -153,7 +146,7 @@ export default function PayoffSimulator({
 
           <div className={styles.field}>
             <label htmlFor="sim-extra-month">Apply in Month #</label>
-            <input
+            <Input
               id="sim-extra-month"
               type="number"
               min="1"

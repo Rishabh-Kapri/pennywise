@@ -37,12 +37,6 @@ export const ROLE_HINTS: Record<InvitableRole, string> = {
   viewer: 'See everything, change nothing.',
 };
 
-/** Read-only budgets can't be changed by this user (the API answers 403). */
-export function canWrite(role: BudgetRole | undefined): boolean {
-  // Budgets loaded before roles existed have no role: they're the user's own.
-  return role === undefined || role === 'owner' || role === 'editor';
-}
-
 export function isOwner(role: BudgetRole | undefined): boolean {
   return role === undefined || role === 'owner';
 }

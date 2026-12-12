@@ -90,21 +90,6 @@
   outline-offset: 2px;
 }
 
-.root .selectAll {
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-primary-light);
-  font: inherit;
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.selectAll:hover {
-  text-decoration: underline;
-}
-
 .root .list {
   overflow-y: auto;
   max-height: 16rem;
@@ -143,39 +128,6 @@
   white-space: nowrap;
 }
 
-.root .import {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  align-self: flex-start;
-  min-height: 2.5rem;
-  padding: 0 1rem;
-  border: 1px solid var(--color-border-muted);
-  border-radius: 10px;
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    transform 0.1s ease;
-}
-
-.root .import:hover:not(:disabled) {
-  background: var(--color-surface-secondary);
-}
-
-.root .import:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
-.root .import:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .spin {
     animation: none;
@@ -185,8 +137,8 @@
   .switch::after {
     transition: none;
   }
+}
 
-  .root .import:active:not(:disabled) {
-    transform: none;
-  }
+.alignStart {
+  align-self: flex-start;
 }

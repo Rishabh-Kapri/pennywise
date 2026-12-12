@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CaretRight, PencilSimple, Plus } from '@phosphor-icons/react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { saveOpeningAccount } from '@/app/startupRequests';
 import { fetchAllAccounts } from '@/features/accounts/store/accountSlice';
 import {
   BudgetAccountNames,
@@ -10,10 +11,12 @@ import {
   type Account,
 } from '@/features/accounts/types/account.types';
 import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
+import { formatDate } from '@/utils/date.utils';
 import { formatBudgetAmount } from '@/utils/format';
 import { Transaction } from '@/features/transactions/components/Transaction/Transaction';
 import Statements from '@/features/statements/components/Statements';
 import { LoadingState } from '@/utils';
+import { Button, Pill } from '@/components/common';
 import styles from './Accounts.module.css';
 import { BankLogo } from './BankLogo/BankLogo';
 import { AccountFormModal } from './AccountFormModal';
@@ -25,11 +28,11 @@ function typeName(type: Account['type']) {
   return accountTypeNames.find((item) => item.value === type)?.name ?? type;
 }
 
-function formatDate(date: string) {
+function formatAdded(date: string) {
   const parsed = new Date(date);
   return Number.isNaN(parsed.getTime())
     ? date
-    : parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    : formatDate(parsed, { day: 'numeric', month: 'short', year: 'numeric' }, 'en-IN');
 }
 
 export default function Accounts() {
@@ -89,6 +92,12 @@ export default function Accounts() {
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selectedAccountId]);
 
+  // So the next visit can ask for its transactions before the accounts are known.
+  const budgetId = selectedBudget?.id;
+  useEffect(() => {
+    if (budgetId && selectedAccountId && !requestedAccountId) saveOpeningAccount(budgetId, selectedAccountId);
+  }, [budgetId, selectedAccountId, requestedAccountId]);
+
   const selectedBalance = selectedAccount?.balance ?? 0;
 
   return (
@@ -112,10 +121,10 @@ export default function Accounts() {
               </div>
             </dl>
           )}
-          <button type="button" className={styles.addAccount} onClick={() => setShowNewAccount(true)}>
+          <Button variant="primary" onClick={() => setShowNewAccount(true)}>
             <Plus size={14} weight="bold" />
             New account
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -191,19 +200,21 @@ export default function Accounts() {
                     <span className={styles.eyebrow}>
                       {typeName(selectedAccount.type)}
                       {selectedAccount.suffix && <> · ••{selectedAccount.suffix}</>}
-                      {selectedAccount.closed && <span className={styles.closedBadge}>Closed</span>}
-                      {selectedAccount.createdAt && <> · Added {formatDate(selectedAccount.createdAt)}</>}
+                      {selectedAccount.closed && <Pill size="sm">Closed</Pill>}
+                      {selectedAccount.createdAt && <> · Added {formatAdded(selectedAccount.createdAt)}</>}
                     </span>
                     <h2 className={styles.accountTitle}>{selectedAccount.name}</h2>
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    iconOnly
                     className={styles.editAccount}
                     onClick={() => setEditingAccount(selectedAccount)}
                     aria-label={`Edit ${selectedAccount.name}`}
                     title="Edit account">
                     <PencilSimple size={16} weight="bold" />
-                  </button>
+                  </Button>
                 </div>
                 <div className={styles.headerBalance}>
                   <span className={styles.eyebrow}>Balance</span>

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { Appearance, DevSettings } from 'react-native';
-import * as Updates from 'expo-updates';
+import { Appearance } from 'react-native';
 import { scheme } from '../theme';
+import { reloadApp } from './reloadApp';
 
 /**
  * Restart the JS bundle when the system light/dark setting changes.
@@ -16,11 +16,7 @@ export function useReloadOnSchemeChange() {
     const subscription = Appearance.addChangeListener(({ colorScheme }) => {
       const next = colorScheme === 'light' ? 'light' : 'dark';
       if (next === scheme) return;
-      if (__DEV__) {
-        DevSettings.reload();
-        return;
-      }
-      Updates.reloadAsync().catch((error: unknown) => console.log('[theme] reload failed', error));
+      reloadApp().catch((error: unknown) => console.log('[theme] reload failed', error));
     });
     return () => subscription.remove();
   }, []);

@@ -2,6 +2,7 @@ import { apiClient } from '@/utils';
 import type {
   AIModel,
   AIModelKind,
+  AIModelPricing,
   AIModelTestResult,
   AIProvider,
   AIProviderName,
@@ -38,6 +39,10 @@ export const setDefaultAIModel = (id: string) =>
 
 export const setAIModelEnabled = (id: string, enabled: boolean) =>
   apiClient.put<AIModel, { enabled: boolean }>(`ai-models/${id}/enabled`, { enabled });
+
+/** Replaces the model's prices; the server reprices its past calls that had no provider cost. */
+export const setAIModelPricing = (id: string, pricing: AIModelPricing) =>
+  apiClient.put<AIModel, AIModelPricing>(`ai-models/${id}/pricing`, pricing);
 
 /** ids must list every model of the kind, in the order they should run. */
 export const reorderAIModels = (kind: AIModelKind, ids: string[]) =>

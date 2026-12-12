@@ -68,26 +68,6 @@
   margin: -0.25rem -0.4rem 0 0;
 }
 
-.closeButton {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
-.closeButton:hover {
-  background: color-mix(in srgb, var(--color-text) 8%, transparent);
-  color: var(--color-text);
-}
-
 .label {
   color: var(--color-text-secondary);
   font-size: 0.9rem;
@@ -181,28 +161,6 @@
   color: var(--color-text-secondary);
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
-}
-
-.coverButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  margin-top: 0.6rem;
-  padding: 0.6rem 0.9rem;
-  border: 0;
-  border-radius: 0.6rem;
-  background: var(--color-primary);
-  color: var(--on-accent, #fff);
-  font: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.coverButton:hover {
-  background: var(--accent-hover, var(--color-primary));
 }
 
 /* ── Figures ── */
@@ -310,39 +268,6 @@
   gap: 0.5rem;
 }
 
-.aiButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin-right: -0.4rem;
-  padding: 0.25rem 0.55rem;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-primary-light);
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.aiButton:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
-}
-
-.aiButton:disabled {
-  color: var(--color-text-secondary);
-  cursor: progress;
-}
-
-.aiButton:focus-visible,
-.useButton:focus-visible,
-.ghostButton:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
-}
-
 .spin {
   animation: spin 0.8s linear infinite;
 }
@@ -397,42 +322,6 @@
   gap: 0.35rem;
 }
 
-.useButton,
-.ghostButton {
-  padding: 0.35rem 0.75rem;
-  border: 0;
-  border-radius: 0.5rem;
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.useButton {
-  background: var(--color-primary);
-  color: var(--on-accent, #fff);
-}
-
-.useButton:hover {
-  background: var(--accent-hover, var(--color-primary));
-}
-
-.ghostButton {
-  background: transparent;
-  color: var(--color-text-secondary);
-}
-
-.ghostButton:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-text) 8%, transparent);
-  color: var(--color-text);
-}
-
-.ghostButton:disabled {
-  opacity: 0.5;
-  cursor: progress;
-}
-
 /* Narrow desktops: the card floats over the table as a drawer. */
 @media (max-width: 1100px) {
   .inspector {
@@ -472,4 +361,12 @@
       transform: none;
     }
   }
+}
+
+.coverButton {
+  margin-top: 0.6rem;
+}
+
+.aiButton {
+  margin-right: -0.4rem;
 }

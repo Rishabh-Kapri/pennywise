@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
 import {
   CaretDownIcon,
   ChatsIcon,
@@ -12,8 +12,6 @@ import {
   TrashIcon,
   XIcon,
 } from '@phosphor-icons/react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { AGENT_MODEL_OPTIONS, appendAgentEvent, appendAgentMessagePart, appendAgentReasoningDelta, appendAgentTextDelta, clearAgentChat, createAgentRun, deleteAgentConversation, fetchAgentConversationMessages, fetchAgentConversationUsage, listAgentConversations, selectConversationUsage, selectRunUsage, selectAgentChatHistory, selectAgentCreateRunLoading, selectAgentMessages, selectCurrentAgentConversationId, selectAgentConversation, selectSelectedAgentModelKey, setSelectedAgentModel, updateAgentConversationTitle } from '@/features/agent/store/agentSlice';
 import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
@@ -24,6 +22,7 @@ import { LoadingState } from '@/utils';
 import { apiClient } from '@/utils';
 import { formatTokens, formatUsd } from '@/utils/format';
 import type { ModelUsage } from '@/features/jobs/types/job.types';
+import { Button } from '@/components/common';
 import styles from './AgentChat.module.css';
 
 /** "$0.0031 · 4.2k tokens", or the tokens alone when no cost was reported. */
@@ -112,26 +111,13 @@ function agentMessageLabel(eventName: string) {
   return eventName.replace(/^agent::chat::/, '');
 }
 
+const AgentMarkdown = lazy(() => import('./AgentMarkdown'));
+
 function MarkdownAgentText({ text }: { text: string }) {
   return (
-    <div className={styles.markdownMessage}>
-      <ReactMarkdown
-        skipHtml
-        remarkPlugins={[remarkGfm]}
-        components={{
-          table: ({ children }) => <div className={styles.tableScroll}><table>{children}</table></div>,
-          pre: ({ children }) => (
-            <div className={styles.codeBlock}>
-              <button type="button" className={styles.copyCodeButton} onClick={(event) => {
-                copyText(event.currentTarget.nextElementSibling?.textContent ?? '');
-              }}>Copy code</button>
-              <pre>{children}</pre>
-            </div>
-          ),
-        }}>
-        {text}
-      </ReactMarkdown>
-    </div>
+    <Suspense fallback={<div className={styles.markdownMessage}>{text}</div>}>
+      <AgentMarkdown text={text} />
+    </Suspense>
   );
 }
 
@@ -316,10 +302,11 @@ export function AgentChat() {
 
   useEffect(() => {
     const composer = composerInputRef.current;
-    if (!composer) return;
+    // Reading scrollHeight lays out the whole page, so not while the panel is closed.
+    if (!composer || !isOpen) return;
     composer.style.height = 'auto';
     composer.style.height = `${Math.min(composer.scrollHeight, 160)}px`;
-  }, [composerValue]);
+  }, [composerValue, isOpen]);
 
   const scrollMessagesToBottom = useCallback(() => {
     const messages = messagesRef.current;
@@ -849,12 +836,15 @@ export function AgentChat() {
             )}
           </div>
           <div className={styles.headerActions}>
-            <button type="button" className={styles.closeButton}
+            <Button
+              variant="secondary"
+              size="sm"
+              iconOnly
               aria-label={isMaximized ? 'Restore chat window' : 'Maximize chat window'}
               title={isMaximized ? 'Restore chat window' : 'Maximize chat window'}
               onClick={() => setIsMaximized((value) => !value)}>
               {isMaximized ? <ArrowsInIcon size={17} /> : <ArrowsOutIcon size={17} />}
-            </button>
+            </Button>
             <div ref={historyMenuRef} className={styles.historyMenu}>
               <button
                 type="button"
@@ -900,18 +890,20 @@ export function AgentChat() {
                 </div>
               )}
             </div>
-            <button
-              type="button"
-              className={styles.newChatButton}
+            <Button
+              variant="secondary"
+              size="sm"
+              iconOnly
               aria-label="Start new chat"
               title="Start new chat"
               disabled={isSending}
               onClick={handleNewChat}>
               <PlusIcon size={17} />
-            </button>
-            <button
-              type="button"
-              className={styles.closeButton}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              iconOnly
               aria-label="Close agent chat"
               onClick={() => {
                 setIsAwaitingAgentResponse(false);
@@ -919,7 +911,7 @@ export function AgentChat() {
                 setIsMaximized(false);
               }}>
               <XIcon size={18} />
-            </button>
+            </Button>
           </div>
         </header>
 
@@ -1034,20 +1026,20 @@ export function AgentChat() {
             <h3 id="delete-agent-chat-title">Delete chat?</h3>
             <p>This will remove "{deleteConversationTitle}" from your chat history.</p>
             <div className={styles.confirmActions}>
-              <button
-                type="button"
-                className={styles.confirmCancelButton}
+              <Button
+                variant="secondary"
+                size="sm"
                 disabled={isDeletingConversation}
                 onClick={handleCancelDeleteConversation}>
                 Cancel
-              </button>
-              <button
-                type="button"
-                className={styles.confirmDeleteButton}
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
                 disabled={isDeletingConversation}
                 onClick={handleConfirmDeleteConversation}>
                 {isDeletingConversation ? 'Deleting...' : 'Delete'}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import StatementReconcile from '@/features/reconcile/components/StatementReconcile';
 import { sampleCharges, sampleEntries, sampleLoans, samplePrograms } from '../data/sampleStatement';
 import { formatAmount } from '@/utils/format';
+import { Pill } from '@/components/common';
 import styles from './Statements.module.css';
 
 const tabs = ['Overview', 'Charges', 'Rewards', 'EMI', 'Review'] as const;
@@ -53,7 +54,7 @@ export default function Statements({ accountId, accountName }: { accountId: stri
           {tab === 'Charges' && <>
             <div className={styles.toolbar}><label>Search charges<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Merchant, charge, or reference" /></label><label>Evidence<select value={evidence} onChange={(event) => setEvidence(event.target.value)}>{['All', 'Reference match', 'Reported', 'Inferred', 'Unassigned'].map((value) => <option key={value}>{value}</option>)}</select></label></div>
             <p className={styles.muted}>FX markup is allocated across three purchases below; the consolidated fee is counted once. Expand a row to inspect its evidence.</p>
-            <div className={styles.tableWrap}><table><caption>Extra charges by transaction or reason</caption><thead><tr><th scope="col">Transaction / reason</th><th scope="col">Fee / interest</th><th scope="col">GST</th><th scope="col">Total</th><th scope="col">Evidence</th></tr></thead><tbody>{charges.map((charge) => <tr key={charge.name}><td><details><summary>{charge.name}</summary><p>{charge.detail}</p><p>{charge.source}</p></details></td><td>{formatAmount(charge.fee)}</td><td>{charge.gst ? formatAmount(charge.gst) : 'Not assigned'}</td><td><strong>{formatAmount(charge.fee + charge.gst)}</strong></td><td><span className={styles.badge}>{charge.evidence}</span></td></tr>)}</tbody></table>{charges.length === 0 && <p>No charges match these filters.</p>}</div>
+            <div className={styles.tableWrap}><table><caption>Extra charges by transaction or reason</caption><thead><tr><th scope="col">Transaction / reason</th><th scope="col">Fee / interest</th><th scope="col">GST</th><th scope="col">Total</th><th scope="col">Evidence</th></tr></thead><tbody>{charges.map((charge) => <tr key={charge.name}><td><details><summary>{charge.name}</summary><p>{charge.detail}</p><p>{charge.source}</p></details></td><td>{formatAmount(charge.fee)}</td><td>{charge.gst ? formatAmount(charge.gst) : 'Not assigned'}</td><td><strong>{formatAmount(charge.fee + charge.gst)}</strong></td><td><Pill variant="outline" size="sm">{charge.evidence}</Pill></td></tr>)}</tbody></table>{charges.length === 0 && <p>No charges match these filters.</p>}</div>
           </>}
           {tab === 'Rewards' && <>
             <div className={styles.metrics}><Metric label="Earned on transactions" value={earned.toLocaleString('en-IN')} detail="Explicit positive points" /><Metric label="Reversed" value={String(reversed)} detail="Refund-associated reversals" /><Metric label="Net transaction points" value={(earned + reversed).toLocaleString('en-IN')} detail="Earned minus reversals" /><Metric label="Program points" value="500" detail="Kept separate from transaction points" /></div>

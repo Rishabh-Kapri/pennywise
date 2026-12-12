@@ -10,7 +10,7 @@ import {
   selectCategoryGroups,
   selectCategoryLoading,
   selectInflowAmount,
-  selectInflowLoading,
+  selectInflowLoaded,
 } from '@/features/category/store/categorySlice';
 import { selectSelectedMonth } from '@/features/budget/store/budgetSlice';
 import { LoadingState } from '@/utils';
@@ -26,11 +26,11 @@ function readyToAssignCopy(amount: number) {
 export default function Budget() {
   const { setHeaderContent } = useHeader();
 
-  const { allCategoryGroups: groups } = useAppSelector(selectCategoryGroups);
+  const { allCategoryGroups: groups, groupsMonth } = useAppSelector(selectCategoryGroups);
   const inflowAmount = useAppSelector(selectInflowAmount);
   const month = useAppSelector(selectSelectedMonth);
   const categoryGroupsLoading = useAppSelector(selectCategoryLoading);
-  const inflowLoading = useAppSelector(selectInflowLoading);
+  const inflowLoaded = useAppSelector(selectInflowLoaded);
 
   const totals = useMemo(
     () =>
@@ -51,7 +51,8 @@ export default function Budget() {
   }, [setHeaderContent]);
 
   const ready = readyToAssignCopy(inflowAmount);
-  const isLoading = categoryGroupsLoading === LoadingState.PENDING;
+  // A reload of the month on screen keeps its figures up until the new ones land.
+  const isLoading = categoryGroupsLoading === LoadingState.PENDING && groupsMonth !== month;
 
   return (
     <section className={styles.page}>
@@ -66,7 +67,7 @@ export default function Budget() {
             {inflowAmount === 0 && <CheckCircle size={15} weight="fill" />}
             {ready.label}
           </span>
-          {inflowLoading === LoadingState.PENDING ? (
+          {!inflowLoaded ? (
             <Skeleton width={180} height={40} />
           ) : (
             <strong className={styles.readyAmount}>{formatBudgetAmount(inflowAmount)}</strong>

@@ -242,7 +242,7 @@ func connectAdapter(t *testing.T, mb *fakeMailbox, token *oauth2.Token, exchange
 	t.Helper()
 	a, _ := newAdapter(t, mb)
 	a.cfg.WebClientID, a.cfg.WebClientSecret = "id", "secret"
-	a.exchange = func(_ context.Context, cfg *oauth2.Config, code string) (*oauth2.Token, error) {
+	a.exchange = func(_ context.Context, cfg *oauth2.Config, code string, _ ...oauth2.AuthCodeOption) (*oauth2.Token, error) {
 		if cfg.RedirectURL != webRedirectURL || code != "the-code" {
 			t.Fatalf("exchange got redirect %q code %q", cfg.RedirectURL, code)
 		}
@@ -251,12 +251,14 @@ func connectAdapter(t *testing.T, mb *fakeMailbox, token *oauth2.Token, exchange
 	return a
 }
 
+var webGrant = ports.ConsentGrant{Code: "the-code"}
+
 func TestConnect(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("seals a web credential for the granted address", func(t *testing.T) {
 		a := connectAdapter(t, &fakeMailbox{address: "Me@Gmail.com"}, &oauth2.Token{RefreshToken: "rt"}, nil)
-		got, err := a.Connect(ctx, "the-code")
+		got, err := a.Connect(ctx, webGrant)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -274,14 +276,49 @@ func TestConnect(t *testing.T) {
 
 	t.Run("no refresh token", func(t *testing.T) {
 		a := connectAdapter(t, &fakeMailbox{}, &oauth2.Token{AccessToken: "at"}, nil)
-		if _, err := a.Connect(ctx, "the-code"); !errs.HasCode(err, errs.CodeMailNoRefreshToken) {
+		if _, err := a.Connect(ctx, webGrant); !errs.HasCode(err, errs.CodeMailNoRefreshToken) {
 			t.Fatalf("got %v", err)
 		}
 	})
 
 	t.Run("google refuses the code", func(t *testing.T) {
 		a := connectAdapter(t, &fakeMailbox{}, nil, &oauth2.RetrieveError{})
-		if _, err := a.Connect(ctx, "the-code"); !errs.HasCode(err, errs.CodeMailAuthFailed) {
+		if _, err := a.Connect(ctx, webGrant); !errs.HasCode(err, errs.CodeMailAuthFailed) {
+			t.Fatalf("got %v", err)
+		}
+	})
+
+	t.Run("an app grant uses the android client and its redirect", func(t *testing.T) {
+		a, _ := newAdapter(t, &fakeMailbox{address: "me@gmail.com"})
+		a.cfg.AndroidClientID = "android-id"
+		var gotOpts int
+		a.exchange = func(_ context.Context, cfg *oauth2.Config, code string, opts ...oauth2.AuthCodeOption) (*oauth2.Token, error) {
+			if cfg.ClientID != "android-id" || cfg.RedirectURL != "dev.app:/oauthredirect" || code != "the-code" {
+				t.Fatalf("exchange got client %q redirect %q code %q", cfg.ClientID, cfg.RedirectURL, code)
+			}
+			gotOpts = len(opts)
+			return &oauth2.Token{RefreshToken: "rt"}, nil
+		}
+		got, err := a.Connect(ctx, ports.ConsentGrant{Code: "the-code", RedirectURI: "dev.app:/oauthredirect", CodeVerifier: "v"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if gotOpts != 1 {
+			t.Fatalf("exchange got %d options, want the code verifier", gotOpts)
+		}
+		creds, err := a.openCredentials(model.MailConnection{Credentials: got.Credentials})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if creds.OAuthClientType != model.GoogleOAuthClientTypeAndroid {
+			t.Fatalf("%+v", creds)
+		}
+	})
+
+	t.Run("an app grant without its verifier", func(t *testing.T) {
+		a := connectAdapter(t, &fakeMailbox{}, &oauth2.Token{RefreshToken: "rt"}, nil)
+		_, err := a.Connect(ctx, ports.ConsentGrant{Code: "the-code", RedirectURI: "dev.app:/oauthredirect"})
+		if !errs.HasCode(err, errs.CodeInvalidArgument) {
 			t.Fatalf("got %v", err)
 		}
 	})

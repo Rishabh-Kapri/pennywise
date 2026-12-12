@@ -173,6 +173,10 @@ export interface TransactionState {
   /** Waiting for approval across the whole list, not just the loaded page. */
   pendingApprovalCount: number;
   error: string | null;
+  /** The query string the list was last loaded with. */
+  query: string | null;
+  /** The newest list request; answers to older ones are dropped. */
+  requestId: string | null;
 }
 
 export interface MonthGroupStats {

@@ -3,16 +3,41 @@
  * en-IN grouping (1,23,456) everywhere; negative amounts use a true minus (−).
  */
 
-const LOCALE = 'en-IN';
+/**
+ * `Intl.NumberFormat('en-IN')` by hand: the first formatter a page builds
+ * takes longer than drawing a whole screen of amounts, and every screen needs
+ * them at once. `minimumFractionDigits` is `min`, `maximumFractionDigits` `max`.
+ */
+function groupDigits(value: number, min: number, max: number): string {
+  const abs = Math.abs(value);
+  // Outside this the steps below lose digits; no amount gets there.
+  if (!(abs < 1e12)) {
+    return new Intl.NumberFormat('en-IN', { minimumFractionDigits: min, maximumFractionDigits: max }).format(abs);
+  }
+  // Rounds the number as written (1.005 → 1.01), like Intl. `toFixed` rounds
+  // the binary value just below it.
+  const scaled = abs < 1e-6 ? '0' : String(Math.round(Number(`${abs}e${max}`)));
+  const digits = scaled.padStart(max + 1, '0');
+  const whole = max > 0 ? digits.slice(0, -max) : digits;
+  const decimals = max > 0 ? digits.slice(-max) : '';
+  let kept = decimals.length;
+  while (kept > min && decimals[kept - 1] === '0') kept -= 1;
+  const grouped =
+    whole.length > 3 ? `${whole.slice(0, -3).replace(/\B(?=(\d\d)+$)/g, ',')},${whole.slice(-3)}` : whole;
+  return kept > 0 ? `${grouped}.${decimals.slice(0, kept)}` : grouped;
+}
 
-const rupees = (options: Intl.NumberFormatOptions = {}) =>
-  new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'INR', ...options });
+const isNegative = (value: number) => value < 0 || Object.is(value, -0);
 
-const wholeRupees = rupees({ minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const rupees = (amount: number, min: number, max: number) =>
+  `${isNegative(amount) ? '-' : ''}₹${groupDigits(amount, min, max)}`;
+
+const plain = (value: number, min: number, max: number) =>
+  `${isNegative(value) ? '-' : ''}${groupDigits(value, min, max)}`;
 
 /** ₹1,23,456 in whole rupees. The sign is dropped so callers control +/− display. */
 export function formatCurrency(amount: number): string {
-  return wholeRupees.format(Math.abs(amount));
+  return rupees(Math.abs(amount), 0, 0);
 }
 
 /** −₹1,191 / +₹500 (with `plus`) / ₹0, in whole rupees. */
@@ -25,12 +50,12 @@ export function formatSignedCurrency(amount: number, plus = false): string {
 
 /** ₹1,23,456.50, with paise. */
 export function formatAmount(amount: number): string {
-  return rupees().format(amount);
+  return rupees(amount, 2, 2);
 }
 
 /** Whole rupees unless there are paise; `|| 0` keeps -0 from rendering as "-₹0". */
 export function formatBudgetAmount(amount: number): string {
-  return rupees({ minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount || 0);
+  return rupees(amount || 0, 0, 2);
 }
 
 /** Compact INR for axis ticks and dense labels, e.g. ₹1.2L, ₹45K. */
@@ -64,17 +89,17 @@ function trimZero(value: number): string {
 
 /** Whole rupees without the symbol, e.g. 1,59,006. */
 export function formatDigits(amount: number): string {
-  return new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 }).format(Math.abs(Math.round(amount)));
+  return plain(Math.abs(Math.round(amount)), 0, 0);
 }
 
 /** Two decimals without the symbol, as statements print them: 1,59,006.50. */
 export function formatDecimal(amount: number): string {
-  return new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
+  return plain(amount, 2, 2);
 }
 
 /** A count in the en-IN grouping: 1,00,000. */
 export function formatCount(n: number): string {
-  return new Intl.NumberFormat(LOCALE).format(n);
+  return plain(n, 0, 3);
 }
 
 /** Card reward points with their sign: +1,250 pts / −40 pts. */

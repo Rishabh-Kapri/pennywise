@@ -1,11 +1,10 @@
 import type React from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './Popover.module.css';
 
 interface PopoverProps {
   id: string;
-  isOpen: boolean;
   children: React.ReactNode;
   triggerRef: React.RefObject<HTMLElement | null>;
   width?: number;
@@ -19,9 +18,16 @@ interface PopoverProps {
   className?: string;
 }
 
-export function Popover({
+/**
+ * A floating box beside its trigger. Nothing behind a closed one runs: there's
+ * one for every picker in a long table.
+ */
+export function Popover({ isOpen, ...props }: PopoverProps & { isOpen: boolean }) {
+  return isOpen ? <OpenPopover {...props} /> : null;
+}
+
+function OpenPopover({
   id,
-  isOpen,
   triggerRef,
   children,
   width,
@@ -42,7 +48,7 @@ export function Popover({
 
   // Handle Escape key to close popover first (before parent handlers)
   useEffect(() => {
-    if (!isOpen || !onClose) return;
+    if (!onClose) return;
 
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -53,11 +59,11 @@ export function Popover({
 
     document.addEventListener('keydown', handleEscape, true); // capture phase
     return () => document.removeEventListener('keydown', handleEscape, true);
-  }, [isOpen, onClose]);
+  }, [onClose]);
 
   // Handle outside click to close popover
   useEffect(() => {
-    if (!isOpen || !onClose) return;
+    if (!onClose) return;
 
     const handleOutsideClick = (e: MouseEvent) => {
       const target = e.target as Node;
@@ -79,7 +85,7 @@ export function Popover({
 
     document.addEventListener('mousedown', handleOutsideClick);
     return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, [isOpen, onClose, triggerRef]);
+  }, [onClose, triggerRef]);
 
   /*
    * Handle rendering the popover relative to the triggerRef element
@@ -87,7 +93,7 @@ export function Popover({
    */
   const updatePosition = useCallback(
     (event: string = 'scroll') => {
-      if (isOpen && triggerRef.current && popoverRef.current) {
+      if (triggerRef.current && popoverRef.current) {
         const triggerRect = triggerRef.current.getBoundingClientRect();
         const popover = popoverRef.current;
         const popoverHeight = popover.offsetHeight;
@@ -161,7 +167,7 @@ export function Popover({
         }
       }
     },
-    [isOpen, triggerRef, width, placement, alignment],
+    [triggerRef, width, placement, alignment],
   );
 
   const updateWidth = useCallback(() => {
@@ -173,10 +179,7 @@ export function Popover({
     }
   }, [triggerRef, width, placement]);
 
-  // Listen only while open: a closed popover sits behind every picker in a
-  // long table, and hundreds of scroll listeners make scrolling lag.
   useEffect(() => {
-    if (!isOpen) return;
     updatePosition('scroll');
 
     const handleScroll = () => {
@@ -199,28 +202,20 @@ export function Popover({
         cancelAnimationFrame(rafRef.current);
       }
     };
-  }, [isOpen, updatePosition]);
+  }, [updatePosition]);
 
   // The content can change size while open (a filtered list): place it again.
   useEffect(() => {
-    if (!isOpen) {
-      sideRef.current = null;
-      return;
-    }
     const el = popoverRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => updatePosition('scroll'));
     observer.observe(el);
     return () => observer.disconnect();
-  }, [isOpen, updatePosition]);
+  }, [updatePosition]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     updateWidth();
   }, [updateWidth]);
-
-  if (!isOpen) {
-    return null;
-  }
 
   return createPortal(
     <div

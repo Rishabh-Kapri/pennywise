@@ -1,5 +1,6 @@
 import { ArrowsClockwise, CircleNotch, Sparkle, X } from '@phosphor-icons/react';
 import type { Category } from '../types/category.types';
+import { Button } from '@/components/common';
 import styles from './CategoryInfo.module.css';
 import { ActivityPopover } from './ActivityModal';
 import { AmountCell } from './AmountCell';
@@ -103,9 +104,9 @@ export function CategoryInfo({ category, groupName, onClose }: CategoryInfoProps
         </div>
         <div className={styles.headerActions}>
           <CategoryActions category={category} />
-          <button type="button" className={styles.closeButton} aria-label="Close" onClick={onClose}>
+          <Button variant="ghost" size="sm" iconOnly aria-label="Close" onClick={onClose}>
             <X size={18} />
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -131,13 +132,10 @@ export function CategoryInfo({ category, groupName, onClose }: CategoryInfoProps
           </div>
         )}
         {available < 0 && (
-          <button
-            type="button"
-            className={styles.coverButton}
-            onClick={() => editor.save(assigned - available)}>
+          <Button variant="primary" className={styles.coverButton} onClick={() => editor.save(assigned - available)}>
             <ArrowsClockwise size={16} weight="bold" />
             Cover overspending · assign {formatBudgetAmount(-available)}
-          </button>
+          </Button>
         )}
       </section>
 
@@ -190,18 +188,20 @@ export function CategoryInfo({ category, groupName, onClose }: CategoryInfoProps
           <label htmlFor={`category-description-${category.id}`} className={styles.label}>
             Description
           </label>
-          <button
-            type="button"
+          <Button
+            variant="soft"
+            size="sm"
             className={styles.aiButton}
             onClick={suggestDescription}
-            disabled={suggesting}>
+            disabled={suggesting}
+          >
             {suggesting ? (
               <CircleNotch size={14} weight="bold" className={styles.spin} />
             ) : (
               <Sparkle size={14} weight="fill" />
             )}
             {suggesting ? 'Thinking…' : description ? 'Rewrite with AI' : 'Suggest with AI'}
-          </button>
+          </Button>
         </div>
 
         {suggestion && (
@@ -211,19 +211,15 @@ export function CategoryInfo({ category, groupName, onClose }: CategoryInfoProps
             </span>
             <p className={styles.suggestionText}>{suggestion}</p>
             <div className={styles.suggestionActions}>
-              <button type="button" className={styles.useButton} onClick={acceptSuggestion}>
+              <Button variant="primary" size="sm" onClick={acceptSuggestion}>
                 Use this
-              </button>
-              <button
-                type="button"
-                className={styles.ghostButton}
-                onClick={suggestDescription}
-                disabled={suggesting}>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={suggestDescription} disabled={suggesting}>
                 Try again
-              </button>
-              <button type="button" className={styles.ghostButton} onClick={() => setSuggestion(null)}>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setSuggestion(null)}>
                 Dismiss
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -255,15 +251,16 @@ export function CategoryInfo({ category, groupName, onClose }: CategoryInfoProps
         />
       </section>
 
-      <ActivityPopover
-        isOpen={showActivity}
-        onClose={() => setShowActivity(false)}
-        triggerRef={activityRef}
-        categoryId={category.id ?? ''}
-        categoryName={category.name}
-        month={month}
-        activityAmount={activity}
-      />
+      {showActivity && (
+        <ActivityPopover
+          onClose={() => setShowActivity(false)}
+          triggerRef={activityRef}
+          categoryId={category.id ?? ''}
+          categoryName={category.name}
+          month={month}
+          activityAmount={activity}
+        />
+      )}
     </aside>
   );
 }

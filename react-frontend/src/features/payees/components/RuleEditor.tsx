@@ -5,6 +5,7 @@ import { SearchSelect } from '@/components/common/pickers/SearchSelect';
 import type { Payee, PayeeMatchType, PayeeRule } from '../types/payee.types';
 import type { PayeeRuleInput } from '../store/payeeSlice';
 import { hasWildcard, ruleMatches } from '../payeeUtils';
+import { Button, Input, Segmented } from '@/components/common';
 import styles from './Payees.module.css';
 
 interface RuleEditorProps {
@@ -92,8 +93,8 @@ export function RuleEditor({
       <div className={styles.ruleEditorGrid}>
         <label className={styles.field}>
           <span>Bank string</span>
-          <input
-            className={`${styles.input} ${styles.mono}`}
+          <Input
+            className={styles.mono}
             value={matchString}
             autoFocus
             spellCheck={false}
@@ -104,19 +105,17 @@ export function RuleEditor({
 
         <div className={styles.field}>
           <span>Match</span>
-          <div className={styles.segmented} role="radiogroup" aria-label="Match type">
-            {(['EXACT', 'PATTERN'] as const).map((type) => (
-              <button
-                key={type}
-                type="button"
-                role="radio"
-                aria-checked={matchType === type}
-                className={matchType === type ? styles.segmentActive : ''}
-                onClick={() => setMatchType(type)}>
-                {type === 'EXACT' ? 'Exact' : 'Pattern'}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Match type"
+            size="md"
+            block
+            value={matchType}
+            onChange={setMatchType}
+            options={[
+              { value: 'EXACT', label: 'Exact' },
+              { value: 'PATTERN', label: 'Pattern' },
+            ]}
+          />
         </div>
 
         {showPayeeField && (
@@ -179,8 +178,8 @@ export function RuleEditor({
 
       {matchType === 'PATTERN' && (
         <div className={styles.sampleRow}>
-          <input
-            className={`${styles.input} ${styles.mono}`}
+          <Input
+            className={styles.mono}
             value={sample}
             spellCheck={false}
             placeholder="Try it on a bank string"
@@ -200,12 +199,12 @@ export function RuleEditor({
       )}
 
       <div className={styles.editorActions}>
-        <button type="button" className={styles.ghostButton} onClick={onCancel}>
+        <Button variant="ghost" onClick={onCancel}>
           Cancel
-        </button>
-        <button type="submit" className={styles.primaryButton} disabled={!canSave}>
+        </Button>
+        <Button variant="primary" type="submit" disabled={!canSave}>
           {saving ? 'Saving…' : rule ? (isMove ? 'Save and move' : 'Save rule') : 'Add rule'}
-        </button>
+        </Button>
       </div>
     </form>
   );

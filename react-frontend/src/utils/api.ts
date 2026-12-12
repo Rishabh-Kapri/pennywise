@@ -1,4 +1,5 @@
 import { config } from '@/config/env';
+import { takeEarlyAnswer } from './earlyAnswers';
 
 /** A response from the server, as opposed to not reaching it at all. */
 export class ApiError extends Error {
@@ -38,6 +39,8 @@ export interface RefreshedToken {
  */
 export interface ApiSession {
   accessToken(): string | undefined;
+  /** When the access token runs out, in ms since the epoch. */
+  accessTokenExpiresAt(): number | undefined;
   refreshToken(): string | undefined;
   budgetId(): string | undefined;
   tokenRefreshed(token: RefreshedToken): void;
@@ -85,7 +88,16 @@ class ApiClient {
         credentials: 'include',
       });
 
-    const res = await request();
+    if (method === 'GET') {
+      const early = await takeEarlyAnswer(endpoint, this.session?.budgetId())?.catch(() => null);
+      if (early && early.status !== 401) return early;
+    }
+
+    // Past its expiry the first try can only come back as a 401, so refresh up
+    // front: a visit after a break would otherwise send every request twice.
+    const expiresAt = this.session?.accessTokenExpiresAt();
+    const expired = expiresAt !== undefined && Date.now() >= expiresAt;
+    const res = await request(expired && !PUBLIC_AUTH_ENDPOINTS.has(endpoint) ? await this.refreshSession() : undefined);
     if (res.status !== 401 || endpoint === 'auth/refresh') return res;
     return request(await this.refreshSession());
   }

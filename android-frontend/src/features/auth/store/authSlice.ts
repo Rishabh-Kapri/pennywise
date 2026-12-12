@@ -1,8 +1,9 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { apiClient, isSessionExpired } from '../../../utils/api';
 import { LoadingState } from '../../../utils/constants';
-import { clearAuthFromStorage, loadAuthFromStorage, saveAuthToStorage } from '../../../utils/storage';
+import { clearAuthFromStorage, loadAuthFromStorage, loadBudgets, loadLastVisit, saveAuthToStorage, type LastVisit } from '../../../utils/storage';
 import type { RootState } from '../../../app/store';
+import type { Budget } from '../../budget/types';
 import type { AuthState, GoogleLoginRequest, LoginResponse, RefreshTokenResponse, AuthTokens, User } from '../types';
 
 const initialState: AuthState = {
@@ -14,9 +15,20 @@ const initialState: AuthState = {
   error: null
 };
 
-export const hydrateAuth = createAsyncThunk<{ user: User | null; tokens: AuthTokens | null }>(
+interface RestoredSession {
+  user: User | null;
+  tokens: AuthTokens | null;
+  budgets: Budget[];
+  lastVisit: LastVisit | null;
+}
+
+/** Restores the last launch's session, budgets (for the budget slice) and figures (`app/lastVisit.ts`). */
+export const hydrateAuth = createAsyncThunk<RestoredSession>(
   'auth/hydrateAuth',
-  async () => loadAuthFromStorage()
+  async () => {
+    const [session, budgets, lastVisit] = await Promise.all([loadAuthFromStorage(), loadBudgets(), loadLastVisit()]);
+    return { ...session, budgets, lastVisit };
+  }
 );
 
 export const loginWithGoogle = createAsyncThunk<LoginResponse, GoogleLoginRequest, { rejectValue: string }>(

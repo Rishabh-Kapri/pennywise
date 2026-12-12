@@ -9,7 +9,6 @@ import { formatBudgetAmount } from '@/utils/format';
 import styles from './ActivityModal.module.css';
 
 interface ActivityPopoverProps {
-  isOpen: boolean;
   onClose: () => void;
   triggerRef: React.RefObject<HTMLElement | null>;
   categoryId: string;
@@ -33,8 +32,8 @@ function monthBounds(month: string): { startDate: string; endDate: string } {
   };
 }
 
+/** A category's transactions for the month. Rendered only while open. */
 export function ActivityPopover({
-  isOpen,
   onClose,
   triggerRef,
   categoryId,
@@ -43,11 +42,11 @@ export function ActivityPopover({
   activityAmount,
 }: ActivityPopoverProps) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isOpen || !categoryId || !month) return;
+    if (!categoryId || !month) return;
 
     let cancelled = false;
     const { startDate, endDate } = monthBounds(month);
@@ -78,14 +77,12 @@ export function ActivityPopover({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, categoryId, month]);
-
-  if (!isOpen) return null;
+  }, [categoryId, month]);
 
   return (
     <Popover
       id={`activity-popover-${categoryId}`}
-      isOpen={isOpen}
+      isOpen
       triggerRef={triggerRef}
       width={380}
       alignment="center"

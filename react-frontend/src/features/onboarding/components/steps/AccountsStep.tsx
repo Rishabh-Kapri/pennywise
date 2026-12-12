@@ -11,6 +11,7 @@ import { formatCurrency } from '@/utils/format';
 import { errorMessage, toast } from '@/utils';
 import { getTodaysDate } from '@/utils/date.utils';
 import type { StepProps } from '../OnboardingWizard';
+import { Button, Chip, Input } from '@/components/common';
 import styles from './steps.module.css';
 
 const NO_BANK = 'none';
@@ -150,16 +151,15 @@ export function AccountsStep({ onNext, onBack, busy }: StepProps) {
       <form className={`${styles.section} ${styles.panel} ${styles.form}`} onSubmit={addAccount}>
         <div className={styles.segmented} role="radiogroup" aria-label="Account type">
           {BudgetAccountNames.map((option) => (
-            <button
+            <Chip
               key={option.value}
-              type="button"
               role="radio"
               aria-checked={type === option.value}
-              className={`${styles.segment} ${type === option.value ? styles.segmentSelected : ''}`}
+              active={type === option.value}
               onClick={() => setType(option.value)}
             >
               {option.name}
-            </button>
+            </Chip>
           ))}
         </div>
 
@@ -178,8 +178,7 @@ export function AccountsStep({ onNext, onBack, busy }: StepProps) {
         <div className={styles.row}>
           <label className={styles.field}>
             <span className={styles.label}>Name</span>
-            <input
-              className={styles.input}
+            <Input
               value={shownName}
               placeholder="e.g. HDFC Savings"
               maxLength={80}
@@ -191,8 +190,8 @@ export function AccountsStep({ onNext, onBack, busy }: StepProps) {
           </label>
           <label className={styles.field}>
             <span className={styles.label}>Last digits</span>
-            <input
-              className={`${styles.input} ${suffix && !suffixValid ? styles.inputInvalid : ''}`}
+            <Input
+              invalid={Boolean(suffix && !suffixValid)}
               value={suffix}
               placeholder="1234"
               inputMode="numeric"
@@ -202,8 +201,8 @@ export function AccountsStep({ onNext, onBack, busy }: StepProps) {
           </label>
           <label className={styles.field}>
             <span className={styles.label}>{isCard ? 'Amount owed today' : 'Balance today'}</span>
-            <input
-              className={`${styles.input} ${amountValid ? '' : styles.inputInvalid}`}
+            <Input
+              invalid={!amountValid}
               value={balance}
               placeholder="0"
               inputMode="decimal"
@@ -218,26 +217,26 @@ export function AccountsStep({ onNext, onBack, busy }: StepProps) {
         </p>
 
         <div>
-          <button type="submit" className={styles.secondary} disabled={!canAdd}>
+          <Button variant="secondary" size="lg" type="submit" disabled={!canAdd}>
             {saving ? 'Adding…' : 'Add account'}
-          </button>
+          </Button>
         </div>
       </form>
 
       <div className={styles.actions}>
-        <button type="button" className={styles.ghost} onClick={onBack} disabled={busy}>
+        <Button variant="ghost" size="lg" onClick={onBack} disabled={busy}>
           <ArrowLeft size={16} /> Back
-        </button>
+        </Button>
         <span className={styles.spacer} />
-        <button
-          type="button"
-          className={styles.primary}
+        <Button
+          variant="primary"
+          size="lg"
           onClick={() => onNext()}
           disabled={busy || accounts.length === 0}
           title={accounts.length === 0 ? 'Add at least one account to continue' : undefined}
         >
           Continue <ArrowRight size={16} />
-        </button>
+        </Button>
       </div>
     </>
   );

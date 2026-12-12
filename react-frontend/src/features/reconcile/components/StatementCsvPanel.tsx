@@ -2,6 +2,7 @@ import { CircleNotch, X } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient, errorMessage } from '@/utils';
 import { parseExport } from '../parseExport';
+import { Button } from '@/components/common';
 import styles from './StatementReconcile.module.css';
 
 /** A line to show, 1-based; `at` makes asking for the same line again count. */
@@ -58,15 +59,9 @@ export function StatementCsvPanel({
       <div className={styles.pdfBar}>
         <span>{request ? `Line ${request.line}` : 'Statement CSV'}</span>
         <span className={styles.spacer} />
-        <button
-          type="button"
-          className={styles.iconButton}
-          title="Close the CSV"
-          aria-label="Close the CSV"
-          onClick={onClose}
-        >
+        <Button variant="ghost" iconOnly title="Close the CSV" aria-label="Close the CSV" onClick={onClose}>
           <X size={17} />
-        </button>
+        </Button>
       </div>
       {error ? (
         <p className={styles.error}>{error}</p>

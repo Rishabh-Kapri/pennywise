@@ -1,6 +1,7 @@
 import { apiClient, errorMessage } from '@/utils';
 import { CircleNotch } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
+import { Button } from '@/components/common';
 import styles from './EmailBackfill.module.css';
 
 /** How far back an import reaches. */
@@ -119,15 +120,15 @@ export function EmailBackfill({
 
       {!automatic && (
         <>
-          <button
-            type="button"
-            className={styles.selectAll}
+          <Button
+            variant="link"
+            className={styles.alignStart}
             onClick={() =>
               setPicked(allPicked ? new Set() : new Set(candidates.map((candidate) => candidate.externalId)))
             }
           >
             {allPicked ? 'Clear all' : 'Select all'}
-          </button>
+          </Button>
           <ul className={styles.list}>
             {candidates.map((candidate) => (
               <li key={candidate.externalId}>
@@ -152,15 +153,16 @@ export function EmailBackfill({
 
       {importError && <p className={styles.error}>{importError}</p>}
 
-      <button
-        type="button"
-        className={styles.import}
+      <Button
+        variant="secondary"
+        size="lg"
+        className={styles.alignStart}
         disabled={importing || chosen.length === 0}
         onClick={importEmails}
       >
         {importing && <CircleNotch size={16} className={styles.spin} />}
         {chosen.length === 0 ? 'Choose emails to import' : `Import ${plural(chosen.length)}`}
-      </button>
+      </Button>
     </div>
   );
 }

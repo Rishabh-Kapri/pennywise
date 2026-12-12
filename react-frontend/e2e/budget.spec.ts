@@ -73,6 +73,8 @@ test('demo transaction changes balances and survives reload', async ({ page }, t
     const updatedResponse = page.waitForResponse(r => r.url().includes(`/api/transactions/${transactionId}`) && r.request().method() === 'PATCH');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     expect((await updatedResponse).ok()).toBeTruthy();
+    // Saving closes the panel. Reloading before that would open it again from the URL.
+    await expect(page).toHaveURL(/\/transactions$/);
     await page.reload();
     await page.getByPlaceholder('Search transactions').fill(`${note} edited`);
     await expect(page.getByText(`${note} edited`, { exact: true })).toBeVisible();

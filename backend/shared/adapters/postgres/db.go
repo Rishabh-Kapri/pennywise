@@ -12,7 +12,13 @@ func ConnectWithURL(ctx context.Context, databaseURL string) (*pgxpool.Pool, err
 		return nil, errs.New(errs.CodeInvalidArgument, "database URL cannot be empty")
 	}
 
-	dbpool, err := pgxpool.New(ctx, databaseURL)
+	config, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, errs.Wrap(errs.CodeInvalidArgument, "invalid database URL", err)
+	}
+	config.ConnConfig.Tracer = dbTracer{}
+
+	dbpool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, errs.Wrap(errs.CodeHTTPClientError, "Unable to connect to database", err)
 	}

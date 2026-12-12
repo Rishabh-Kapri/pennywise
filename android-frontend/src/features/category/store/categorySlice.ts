@@ -9,6 +9,7 @@ const initialState: CategoryState = {
   inflowAmount: 0,
   loading: LoadingState.IDLE,
   inflowLoading: LoadingState.IDLE,
+  inflowLoaded: false,
   error: null
 };
 
@@ -59,6 +60,7 @@ const categorySlice = createSlice({
       })
       .addCase(fetchInflowAmount.fulfilled, (state, action) => {
         state.inflowLoading = LoadingState.SUCCESS;
+        state.inflowLoaded = true;
         state.inflowAmount = action.payload;
       })
       .addCase(fetchInflowAmount.rejected, (state, action) => {

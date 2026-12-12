@@ -1,0 +1,19 @@
+/* What HeroUI v3's stylesheet brings, minus the components the app doesn't
+   draw: all of them together are 450 kB that every page would wait for. Only
+   Toast is used (ToastHost); using another component means importing its CSS
+   here, in the order of @heroui/styles/dist/components/index.css. */
+@layer theme, base, components, utilities;
+
+@import 'tailwindcss';
+
+@import '@heroui/styles/base/base.css' layer(base);
+@import '@heroui/styles/base/scrollbar.css' layer(base);
+
+@import '@heroui/styles/components/close-button.css' layer(components);
+@import '@heroui/styles/components/button.css' layer(components);
+@import '@heroui/styles/components/spinner.css' layer(components);
+@import '@heroui/styles/components/toast.css' layer(components);
+
+@import '@heroui/styles/themes/default' layer(theme);
+@import '@heroui/styles/utilities';
+@import '@heroui/styles/variants';

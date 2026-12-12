@@ -36,6 +36,8 @@ interface DashboardState {
   cashFlowLoading: LoadingState;
   /** bumped whenever transactions change elsewhere, so the dashboard refetches */
   revision: number;
+  /** the shared list was asked to load after the activity here was, so it may know of changes this doesn't */
+  listIsNewer: boolean;
   error: string | null;
 }
 
@@ -49,6 +51,7 @@ const initialState: DashboardState = {
   cashFlowMonth: '',
   cashFlowLoading: LoadingState.IDLE,
   revision: 0,
+  listIsNewer: false,
   error: null
 };
 
@@ -82,6 +85,7 @@ const dashboardSlice = createSlice({
       .addCase(fetchDashboardActivity.pending, (state, action) => {
         state.activityLoading = LoadingState.PENDING;
         state.activityRequestId = action.meta.requestId;
+        state.listIsNewer = false;
       })
       .addCase(fetchDashboardActivity.fulfilled, (state, action) => {
         if (state.activityRequestId !== action.meta.requestId) return;
@@ -113,10 +117,14 @@ const dashboardSlice = createSlice({
       })
       // another budget's numbers must not linger while the new ones load
       .addCase(setSelectedBudget, () => initialState)
-      // websocket pushes and the app-start load refetch the shared list's
-      // first page; edits anywhere change it. Either way, refresh.
+      // Websocket pushes refetch the shared list's first page and edits
+      // anywhere change it; either way, refresh. At app start both load
+      // together, and what the dashboard asked for is already current.
+      .addCase(fetchAllTransactions.pending, (state, action) => {
+        if (!action.meta.arg?.cursor) state.listIsNewer = true;
+      })
       .addCase(fetchAllTransactions.fulfilled, (state, action) => {
-        if (!action.meta.arg?.cursor) state.revision += 1;
+        if (!action.meta.arg?.cursor && state.listIsNewer) state.revision += 1;
       })
       .addMatcher(transactionsChanged, (state) => {
         state.revision += 1;

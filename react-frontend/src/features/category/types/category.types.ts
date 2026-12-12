@@ -68,7 +68,11 @@ export interface CategoryGroup {
 export interface CategoryState {
   allCategories: Category[];
   allCategoryGroups: CategoryGroup[];
+  /** The month `allCategoryGroups` was loaded for. */
+  groupsMonth: string | null;
   inflowAmount: number;
+  /** Whether `inflowAmount` is a real figure yet, rather than the initial 0. */
+  inflowLoaded: boolean;
   loading: LoadingState;
   inflowLoading: LoadingState;
   error: string | null;

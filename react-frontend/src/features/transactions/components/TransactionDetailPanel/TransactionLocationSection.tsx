@@ -1,26 +1,11 @@
-import { useMemo, useState } from 'react';
-import { config } from '@/config/env';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { CrosshairIcon, MagnifyingGlassIcon, MapPinIcon, TrashIcon } from '@phosphor-icons/react';
-import { MapContainer, Marker, TileLayer, useMapEvents } from 'react-leaflet';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
-import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
-import markerIcon from 'leaflet/dist/images/marker-icon.png';
-import markerShadow from 'leaflet/dist/images/marker-shadow.png';
+import { Button, Pill } from '@/components/common';
 import { useAppDispatch } from '@/app/hooks';
 import { apiClient } from '@/utils/api';
 import { updateTransactionLocation } from '../../store/transactionSlice';
 import { LocationSource, type Transaction } from '../../types/transaction.types';
 import styles from './TransactionDetailPanel.module.css';
-
-// Vite bundling breaks leaflet's default icon path resolution; the legacy
-// _getIconUrl ignores merged options, so it has to go first
-delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: markerIcon2x,
-  iconUrl: markerIcon,
-  shadowUrl: markerShadow,
-});
 
 // fallback map center when picking a pin with no location yet (India)
 const DEFAULT_CENTER: [number, number] = [20.5937, 78.9629];
@@ -28,14 +13,7 @@ const DEFAULT_CENTER: [number, number] = [20.5937, 78.9629];
 type PlaceResult = { name: string; lat: number; lng: number };
 
 
-function PinPicker({ onPick }: { onPick: (lat: number, lng: number) => void }) {
-  useMapEvents({
-    click(event) {
-      onPick(event.latlng.lat, event.latlng.lng);
-    },
-  });
-  return null;
-}
+const LocationMap = lazy(() => import('./LocationMap'));
 
 export function TransactionLocationSection({ txn }: { txn: Transaction }) {
   const dispatch = useAppDispatch();
@@ -130,9 +108,9 @@ export function TransactionLocationSection({ txn }: { txn: Transaction }) {
       <div className={styles.sectionHeader}>
         <span className={styles.sectionTitle}>Location</span>
         {txn.locationSource === LocationSource.AUTO && (
-          <span className={styles.autoBadge} title="Attached automatically from your phone's location">
+          <Pill tone="accent" title="Attached automatically from your phone's location">
             Auto
-          </span>
+          </Pill>
         )}
       </div>
 
@@ -154,10 +132,10 @@ export function TransactionLocationSection({ txn }: { txn: Transaction }) {
               placeholder="Search a place"
               className={styles.locationSearchInput}
             />
-            <button type="submit" className={styles.locationBtnSecondary} disabled={isSearching}>
+            <Button variant="secondary" size="sm" type="submit" disabled={isSearching}>
               <MagnifyingGlassIcon size={14} />
               {isSearching ? 'Searching…' : 'Search'}
-            </button>
+            </Button>
           </form>
           {results.length > 0 && (
             <ul className={styles.locationResults}>
@@ -179,16 +157,15 @@ export function TransactionLocationSection({ txn }: { txn: Transaction }) {
 
       {showMap && (
         <div className={styles.locationMapWrap}>
-          <MapContainer
-            key={`${mapCenter[0]},${mapCenter[1]},${isPicking}`}
-            center={mapCenter}
-            zoom={hasLocation || draftPin ? 16 : 5}
-            className={styles.locationMap}
-            scrollWheelZoom={false}>
-            <TileLayer attribution={config.mapTileAttribution} url={config.mapTileUrl} />
-            {markerPosition && <Marker position={markerPosition} />}
-            {isPicking && <PinPicker onPick={(lat, lng) => setDraftPin([lat, lng])} />}
-          </MapContainer>
+          <Suspense fallback={<div className={styles.locationMap} />}>
+            <LocationMap
+              key={`${mapCenter[0]},${mapCenter[1]},${isPicking}`}
+              center={mapCenter}
+              zoom={hasLocation || draftPin ? 16 : 5}
+              marker={markerPosition}
+              onPick={isPicking ? (lat, lng) => setDraftPin([lat, lng]) : undefined}
+            />
+          </Suspense>
           {isPicking && <span className={styles.locationHint}>Click the map to place the pin</span>}
         </div>
       )}
@@ -196,42 +173,38 @@ export function TransactionLocationSection({ txn }: { txn: Transaction }) {
       <div className={styles.locationActions}>
         {isPicking ? (
           <>
-            <button
-              type="button"
-              className={styles.locationBtn}
+            <Button
+              variant="soft"
+              size="sm"
               disabled={!draftPin}
               onClick={() => draftPin && saveLocation(draftPin[0], draftPin[1])}>
               Save pin
-            </button>
-            <button
-              type="button"
-              className={styles.locationBtnSecondary}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 setIsPicking(false);
                 setDraftPin(null);
               }}>
               Cancel
-            </button>
+            </Button>
           </>
         ) : (
           <>
-            <button type="button" className={styles.locationBtn} onClick={() => setIsPicking(true)}>
+            <Button variant="soft" size="sm" onClick={() => setIsPicking(true)}>
               <MapPinIcon size={14} />
               {hasLocation ? 'Move pin' : 'Pick on map'}
-            </button>
-            <button
-              type="button"
-              className={styles.locationBtnSecondary}
-              onClick={useMyLocation}
-              disabled={isLocating}>
+            </Button>
+            <Button variant="secondary" size="sm" onClick={useMyLocation} disabled={isLocating}>
               <CrosshairIcon size={14} />
               {isLocating ? 'Locating…' : 'Use my location'}
-            </button>
+            </Button>
             {hasLocation && (
-              <button type="button" className={styles.locationBtnDanger} onClick={removeLocation}>
+              <Button variant="dangerGhost" size="sm" onClick={removeLocation}>
                 <TrashIcon size={14} />
                 Remove
-              </button>
+              </Button>
             )}
           </>
         )}

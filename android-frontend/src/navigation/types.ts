@@ -28,11 +28,15 @@ export type RootStackParamList = {
   Statement: { id: string };
   Tags: undefined;
   /** opens on Review unless told otherwise */
-  Jobs: { view?: 'review' | 'activity' } | undefined;
+  Jobs: { view?: 'review' | 'activity' | 'schedules' } | undefined;
   Pipelines: undefined;
   AI: undefined;
   Loans: undefined;
   Payees: undefined;
+  Sharing: undefined;
+  Recurring: undefined;
+  PredictionReview: undefined;
+  Mail: undefined;
   Penny: undefined;
   /** a budget category, for the budget's selected month */
   Category: { id: string };

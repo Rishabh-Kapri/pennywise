@@ -4,6 +4,8 @@ import { formatBudgetAmount } from '@/utils/format';
 import type { Payee, PayeeRule, PayeeStats } from '../types/payee.types';
 import { type DuplicateGroup, formatLastUsed } from '../payeeUtils';
 import { PayeeAvatar } from './PayeeAvatar';
+import { compareNames } from '@/utils/compareNames';
+import { Button, Chip, ChipGroup, Pill, Select } from '@/components/common';
 import styles from './Payees.module.css';
 
 export type PayeeFilter = 'all' | 'rules' | 'norules' | 'unused' | 'duplicates' | 'transfers';
@@ -124,7 +126,7 @@ export function PayeeList({
         case 'spend':
           return (sb?.totalOutflow ?? 0) - (sa?.totalOutflow ?? 0) || a.name.localeCompare(b.name);
         default:
-          return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+          return compareNames(a.name, b.name);
       }
     };
     return payees
@@ -217,10 +219,10 @@ export function PayeeList({
             <span className={styles.payeeRowAmount}>{formatBudgetAmount(stats!.totalOutflow)}</span>
           )}
           {(stats?.ruleCount ?? 0) > 0 && (
-            <span className={styles.rulePill} title={`${stats!.ruleCount} rules`}>
+            <Pill tone="accent" size="sm" title={`${stats!.ruleCount} rules`}>
               <ListChecks size={12} weight="bold" />
               {stats!.ruleCount}
-            </span>
+            </Pill>
           )}
         </div>
         <CaretRight size={14} className={styles.payeeRowCaret} />
@@ -231,21 +233,22 @@ export function PayeeList({
   return (
     <div className={styles.listPanel}>
       <div className={styles.listToolbar}>
-        <div className={styles.chips} role="tablist" aria-label="Filter payees">
+        <ChipGroup role="tablist" aria-label="Filter payees">
           {FILTERS.filter((item) => item.id === 'all' || item.id === filter || counts[item.id] > 0).map((item) => (
-            <button
+            <Chip
               key={item.id}
-              type="button"
               role="tab"
               aria-selected={filter === item.id}
-              className={`${styles.chip} ${filter === item.id ? styles.chipActive : ''} ${item.id === 'duplicates' ? styles.chipAccent : ''}`}
-              onClick={() => onFilterChange(item.id)}>
+              active={filter === item.id}
+              tone={item.id === 'duplicates' ? 'warning' : 'neutral'}
+              count={counts[item.id]}
+              onClick={() => onFilterChange(item.id)}
+            >
               {item.id === 'duplicates' && <Sparkle size={12} weight="fill" />}
               {item.label}
-              <span className={styles.chipCount}>{counts[item.id]}</span>
-            </button>
+            </Chip>
           ))}
-        </div>
+        </ChipGroup>
         <div className={styles.listHeaderRow}>
           {filter !== 'transfers' && checkable.length > 0 ? (
             <label className={styles.selectAll}>
@@ -267,8 +270,8 @@ export function PayeeList({
             <span className={styles.selectAll}>{flatRows.length} shown</span>
           )}
           {filter !== 'duplicates' && (
-            <select
-              className={styles.sortSelect}
+            <Select
+              size="sm"
               value={sort}
               aria-label="Sort payees"
               onChange={(event) => onSortChange(event.target.value as PayeeSort)}>
@@ -276,7 +279,7 @@ export function PayeeList({
               <option value="used">Most used</option>
               <option value="recent">Recently used</option>
               <option value="spend">Most spent</option>
-            </select>
+            </Select>
           )}
         </div>
       </div>
@@ -292,12 +295,18 @@ export function PayeeList({
                   <span>
                     {group.payees.length} payees look like <strong>{group.payees[0].name}</strong>
                   </span>
-                  <button
-                    type="button"
-                    className={styles.dupMergeButton}
-                    onClick={() => onMerge(group.payees.map((payee) => payee.id!), group.suggestedTargetId)}>
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    onClick={() =>
+                      onMerge(
+                        group.payees.map((payee) => payee.id!),
+                        group.suggestedTargetId,
+                      )
+                    }
+                  >
                     <GitMerge size={14} /> Review merge
-                  </button>
+                  </Button>
                 </div>
                 {group.rows.map(renderRow)}
               </div>
@@ -321,20 +330,20 @@ export function PayeeList({
             <strong>{checkedIds.length}</strong> selected
           </span>
           <div className={styles.bulkActions}>
-            <button
-              type="button"
-              className={styles.bulkButton}
+            <Button
+              variant="ghost"
+              size="sm"
               disabled={checkedIds.length < 2}
               title={checkedIds.length < 2 ? 'Select at least two payees to merge' : undefined}
               onClick={() => onMerge(checkedIds)}>
               <GitMerge size={15} /> Merge
-            </button>
-            <button type="button" className={`${styles.bulkButton} ${styles.bulkDanger}`} onClick={() => onDelete(checkedIds)}>
+            </Button>
+            <Button variant="dangerGhost" size="sm" onClick={() => onDelete(checkedIds)}>
               <Trash size={15} /> Delete
-            </button>
-            <button type="button" className={styles.bulkIcon} aria-label="Clear selection" onClick={() => onCheckedChange([])}>
+            </Button>
+            <Button variant="ghost" size="sm" iconOnly aria-label="Clear selection" onClick={() => onCheckedChange([])}>
               <X size={15} />
-            </button>
+            </Button>
           </div>
         </div>
       )}

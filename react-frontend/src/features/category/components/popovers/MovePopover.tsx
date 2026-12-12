@@ -7,12 +7,12 @@ import { evaluateAmount } from '@/utils/expression';
 import type { Category } from '../../types/category.types';
 import { selectCategoryGroups, updateCategoryBudget } from '@/features/category/store/categorySlice';
 import { AmountCell } from '../AmountCell';
+import { Button } from '@/components/common';
 import styles from './Popover.module.css';
 import { isUserGroup } from '@/features/category/store/categorySlice';
 
 interface Props {
   triggerRef: React.RefObject<HTMLElement | null>;
-  isOpen: boolean;
   categoryId: string;
   categoryName: string;
   /** the category's available balance this month */
@@ -24,16 +24,16 @@ interface Props {
 /**
  * Move money between categories for the selected month. A positive balance
  * moves out of this category; an overspent one is covered from the chosen
- * category. Both sides are changes to what's assigned.
+ * category. Both sides are changes to what's assigned. Rendered only while open.
  */
-export function MovePopover({ triggerRef, isOpen, categoryId, categoryName, amount, onClose }: Props) {
+export function MovePopover({ triggerRef, categoryId, categoryName, amount, onClose }: Props) {
   const dispatch = useAppDispatch();
   const selectedMonth = useAppSelector(selectSelectedMonth);
   const { allCategoryGroups } = useAppSelector(selectCategoryGroups);
   const groups = allCategoryGroups.filter(isUserGroup);
   const covering = amount < 0;
 
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(() => String(Math.abs(amount)));
   const [other, setOther] = useState<Category | null>(null);
   const [toReady, setToReady] = useState(false);
   const [listOpen, setListOpen] = useState(false);
@@ -42,16 +42,8 @@ export function MovePopover({ triggerRef, isOpen, categoryId, categoryName, amou
   const pickerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setDraft(String(Math.abs(amount)));
-    } else {
-      setOther(null);
-      setToReady(false);
-      setListOpen(false);
-      setBusy(false);
-      setMissingTarget(false);
-    }
-  }, [isOpen, amount]);
+    setDraft(String(Math.abs(amount)));
+  }, [amount]);
 
   const assignedOf = (id: string): number => {
     for (const g of allCategoryGroups) {
@@ -118,7 +110,7 @@ export function MovePopover({ triggerRef, isOpen, categoryId, categoryName, amou
   const otherLabel = toReady ? 'Ready to Assign' : (other?.name ?? '');
 
   return (
-    <Popover id={`popover-content-${categoryId}`} isOpen={isOpen} width={280} triggerRef={triggerRef} onClose={onClose}>
+    <Popover id={`popover-content-${categoryId}`} isOpen width={280} triggerRef={triggerRef} onClose={onClose}>
       <form
         className={styles.moveContainer}
         // The popover is portaled, but React still bubbles its clicks to the
@@ -216,12 +208,12 @@ export function MovePopover({ triggerRef, isOpen, categoryId, categoryName, amou
           </Popover>
         </div>
         <div className={styles.moveActions}>
-          <button type="button" className={styles.moveCancel} onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
-          </button>
-          <button type="submit" className={styles.moveSubmit} disabled={busy}>
+          </Button>
+          <Button variant="primary" type="submit" disabled={busy}>
             {busy ? 'Moving…' : 'Move'}
-          </button>
+          </Button>
         </div>
       </form>
     </Popover>

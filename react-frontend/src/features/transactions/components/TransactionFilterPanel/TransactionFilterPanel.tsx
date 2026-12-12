@@ -12,6 +12,7 @@ import {
   type FilterLogicMode,
   type TransactionFilters,
 } from '../../types/filter.types';
+import { Button, Segmented } from '@/components/common';
 import styles from './TransactionFilterPanel.module.css';
 
 interface TransactionFilterPanelProps {
@@ -126,25 +127,21 @@ export function TransactionFilterPanel({
       <div className={styles.filterGroup}>
         <span className={styles.filterLabel}>Match</span>
         <div className={styles.filterActions}>
-          <div className={styles.logicToggle} role="radiogroup" aria-label="Match filters">
-            {(['AND', 'OR'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                role="radio"
-                aria-checked={filters.logicMode === mode}
-                className={`${styles.logicBtn} ${filters.logicMode === mode ? styles.logicBtnActive : ''}`}
-                title={mode === 'AND' ? 'Transactions matching every filter' : 'Transactions matching any filter'}
-                onClick={() => setLogicMode(mode)}>
-                {mode === 'AND' ? 'All' : 'Any'}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Match filters"
+            size="md"
+            value={filters.logicMode}
+            onChange={setLogicMode}
+            options={[
+              { value: 'AND', label: 'All', title: 'Transactions matching every filter' },
+              { value: 'OR', label: 'Any', title: 'Transactions matching any filter' },
+            ]}
+          />
           {isActive && (
-            <button type="button" className={styles.clearBtn} onClick={clearAll}>
+            <Button variant="ghost" onClick={clearAll}>
               <XIcon size={13} weight="bold" />
               Clear
-            </button>
+            </Button>
           )}
         </div>
       </div>

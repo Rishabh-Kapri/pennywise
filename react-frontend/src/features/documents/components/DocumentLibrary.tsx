@@ -18,6 +18,7 @@ import {
   type DocumentKind,
   type DocumentListItem,
 } from '../types/document.types';
+import { Button } from '@/components/common';
 import styles from './DocumentLibrary.module.css';
 import { formatFileSize } from '@/utils/format';
 import { formatAmount } from '@/utils/format';
@@ -171,9 +172,9 @@ export default function DocumentLibrary() {
               : `${total} ${total === 1 ? 'receipt' : 'receipts'} across this budget`}
           </p>
         </div>
-        <button type="button" className={styles.refreshButton} onClick={refresh} title="Refresh">
+        <Button variant="secondary" size="sm" iconOnly onClick={refresh} title="Refresh">
           <ArrowClockwiseIcon size={16} />
-        </button>
+        </Button>
       </header>
 
       <div className={styles.filters}>
@@ -223,9 +224,9 @@ export default function DocumentLibrary() {
         </div>
 
         {hasActiveFilters && (
-          <button type="button" className={styles.clearButton} onClick={clearFilters}>
+          <Button variant="secondary" size="sm" onClick={clearFilters}>
             <XIcon size={14} /> Clear
-          </button>
+          </Button>
         )}
       </div>
 
@@ -246,9 +247,9 @@ export default function DocumentLibrary() {
               : 'No receipts yet. Attach one from a transaction, or scan a bill from the mobile app.'}
           </p>
           {hasActiveFilters && (
-            <button type="button" className={styles.clearButton} onClick={clearFilters}>
+            <Button variant="secondary" size="sm" onClick={clearFilters}>
               Clear filters
-            </button>
+            </Button>
           )}
         </div>
       ) : (
@@ -266,13 +267,9 @@ export default function DocumentLibrary() {
           </ul>
 
           {hasMore && (
-            <button
-              type="button"
-              className={styles.loadMore}
-              onClick={loadMore}
-              disabled={isLoadingMore}>
+            <Button variant="secondary" className={styles.loadMore} onClick={loadMore} disabled={isLoadingMore}>
               {isLoadingMore ? 'Loading…' : 'Load more'}
-            </button>
+            </Button>
           )}
         </>
       )}

@@ -86,35 +86,6 @@
   gap: 0.6rem;
 }
 
-.filterToggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.4rem 0.8rem;
-  border: 1px solid var(--color-border-muted);
-  border-radius: 0.6rem;
-  background: var(--dash-surface);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    color 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.filterToggle:hover,
-.filterToggle[aria-expanded='true'] {
-  border-color: var(--color-border);
-  color: var(--color-text);
-}
-
-.filterToggle:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 .filterCount {
   min-width: 1.15rem;
   padding: 0 0.3rem;

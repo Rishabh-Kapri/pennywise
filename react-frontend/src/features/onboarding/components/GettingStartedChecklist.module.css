@@ -24,19 +24,6 @@
   font-size: 0.85rem;
 }
 
-.dismiss {
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
 .progress {
   height: 6px;
   margin: 0.9rem 0;

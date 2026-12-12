@@ -101,82 +101,9 @@
   margin-left: auto;
 }
 
-.page .action {
-  min-height: 2rem;
-  padding: 0 0.75rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: 0.875rem;
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease,
-    transform 0.1s ease;
-}
-
-.page .action:hover:not(:disabled) {
-  background: rgb(255 255 255 / 0.08);
-  color: var(--color-text);
-}
-
-.page .action:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-.page .action:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.page .emphasis {
-  color: var(--color-primary);
-}
-
-.page .danger {
-  color: var(--color-error);
-}
-
-.page .connect {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2.5rem;
-  padding: 0 1rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: var(--color-primary);
-  color: var(--on-accent);
-  font: inherit;
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    transform 0.1s ease;
-}
-
-.page .connect:hover:not(:disabled) {
-  background: #5196b8;
-}
-
-.page .connect:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
-.page .connect:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .spin {
     animation: none;
-  }
-
-  .page .connect:active:not(:disabled),
-  .page .action:active:not(:disabled) {
-    transform: none;
   }
 }
 

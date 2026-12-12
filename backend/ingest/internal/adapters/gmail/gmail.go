@@ -71,7 +71,9 @@ func SealCredentials(box *utils.SecretBox, c Credentials) ([]byte, error) {
 }
 
 // exchangeCode swaps a consent screen's one-time code for tokens.
-type exchangeCode func(ctx context.Context, cfg *oauth2.Config, code string) (*oauth2.Token, error)
+type exchangeCode func(
+	ctx context.Context, cfg *oauth2.Config, code string, opts ...oauth2.AuthCodeOption,
+) (*oauth2.Token, error)
 
 type adapter struct {
 	cfg      Config
@@ -96,23 +98,41 @@ func New(cfg Config) (ports.MailProvider, error) {
 	return &adapter{
 		cfg:  cfg,
 		open: openSDKMailbox,
-		exchange: func(ctx context.Context, cfg *oauth2.Config, code string) (*oauth2.Token, error) {
-			return cfg.Exchange(ctx, code)
+		exchange: func(
+			ctx context.Context, cfg *oauth2.Config, code string, opts ...oauth2.AuthCodeOption,
+		) (*oauth2.Token, error) {
+			return cfg.Exchange(ctx, code, opts...)
 		},
 	}, nil
 }
 
-// Connect implements [ports.MailProvider] for the web client. The address comes
-// from Gmail, not the caller, so a user can only connect a mailbox they granted.
-func (a *adapter) Connect(ctx context.Context, code string) (ports.ConnectedMailbox, error) {
-	oauthCfg, err := a.oauthConfig(model.GoogleOAuthClientTypeWeb)
+// Connect implements [ports.MailProvider]. A web grant is exchanged on the web
+// client; a mobile one (redirect URI and PKCE verifier) on the Android client,
+// which then refreshes the tokens. The address comes from Gmail, not the
+// caller, so a user can only connect a mailbox they granted.
+func (a *adapter) Connect(ctx context.Context, grant ports.ConsentGrant) (ports.ConnectedMailbox, error) {
+	clientType := model.GoogleOAuthClientTypeWeb
+	if grant.Mobile() {
+		if grant.RedirectURI == "" || grant.CodeVerifier == "" {
+			return ports.ConnectedMailbox{}, errs.New(errs.CodeInvalidArgument,
+				"redirectUri and codeVerifier are both required to connect from the app")
+		}
+		clientType = model.GoogleOAuthClientTypeAndroid
+	}
+	oauthCfg, err := a.oauthConfig(clientType)
 	if err != nil {
 		return ports.ConnectedMailbox{}, err
 	}
-	oauthCfg.RedirectURL = webRedirectURL
+	var opts []oauth2.AuthCodeOption
+	if clientType == model.GoogleOAuthClientTypeAndroid {
+		oauthCfg.RedirectURL = grant.RedirectURI
+		opts = append(opts, oauth2.SetAuthURLParam("code_verifier", grant.CodeVerifier))
+	} else {
+		oauthCfg.RedirectURL = webRedirectURL
+	}
 
 	var noConn model.MailConnection
-	token, err := a.exchange(ctx, oauthCfg, code)
+	token, err := a.exchange(ctx, oauthCfg, grant.Code, opts...)
 	if err != nil {
 		return ports.ConnectedMailbox{}, googleError("exchange code", noConn, err)
 	}
@@ -132,7 +152,7 @@ func (a *adapter) Connect(ctx context.Context, code string) (ports.ConnectedMail
 
 	sealed, err := SealCredentials(a.cfg.Box, Credentials{
 		RefreshToken:    token.RefreshToken,
-		OAuthClientType: model.GoogleOAuthClientTypeWeb,
+		OAuthClientType: clientType,
 	})
 	if err != nil {
 		return ports.ConnectedMailbox{}, errs.Wrap(errs.CodeInternalError, "seal gmail credentials", err)

@@ -24,13 +24,17 @@ func NewUserLLMModelRepository(pool *pgxpool.Pool) repository.UserLLMModelReposi
 
 const userLLMModelColumns = `
 	m.id, m.user_id, m.provider_id, p.provider, m.kind, m.slug, COALESCE(m.endpoint, ''),
-	m.is_default, m.enabled, m.priority, m.last_verified_at, COALESCE(m.last_error, ''), m.created_at, m.updated_at`
+	m.is_default, m.enabled, m.priority, m.last_verified_at, COALESCE(m.last_error, ''),
+	m.price_per_call_micros, m.price_input_per_mtok_micros, m.price_output_per_mtok_micros,
+	m.created_at, m.updated_at`
 
 func scanUserLLMModel(row pgx.Row, extra ...any) (*model.UserLLMModel, error) {
 	var m model.UserLLMModel
 	dest := []any{
 		&m.ID, &m.UserID, &m.ProviderID, &m.Provider, &m.Kind, &m.Slug, &m.Endpoint,
-		&m.IsDefault, &m.Enabled, &m.Priority, &m.LastVerifiedAt, &m.LastError, &m.CreatedAt, &m.UpdatedAt,
+		&m.IsDefault, &m.Enabled, &m.Priority, &m.LastVerifiedAt, &m.LastError,
+		&m.PricePerCallMicros, &m.PriceInputPerMTokMicros, &m.PriceOutputPerMTokMicros,
+		&m.CreatedAt, &m.UpdatedAt,
 	}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		return nil, err
@@ -265,6 +269,55 @@ func (r *userLLMModelRepo) Delete(ctx context.Context, userID, id uuid.UUID) err
 		}
 		return promoteDefaults(ctx, db, userID)
 	})
+}
+
+func (r *userLLMModelRepo) SetPricing(
+	ctx context.Context,
+	userID, id uuid.UUID,
+	pricing model.LLMModelPricing,
+) (*model.UserLLMModel, error) {
+	err := r.InTx(ctx, func(ctx context.Context) error {
+		db := r.Executor(ctx)
+		tag, err := db.Exec(ctx, `
+			UPDATE user_llm_models
+			SET price_per_call_micros = $3, price_input_per_mtok_micros = $4,
+				price_output_per_mtok_micros = $5, updated_at = now()
+			WHERE user_id = $1 AND id = $2
+		`, userID, id, pricing.PricePerCallMicros, pricing.PriceInputPerMTokMicros, pricing.PriceOutputPerMTokMicros)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return repository.ErrLLMModelNotFound
+		}
+		// Only costs the provider didn't report: theirs stay as they are.
+		if _, err := db.Exec(ctx, `
+			UPDATE llm_usage u
+			SET cost_micros = llm_call_cost_micros(u.status, u.input_tokens, u.output_tokens,
+					m.price_per_call_micros, m.price_input_per_mtok_micros, m.price_output_per_mtok_micros),
+				cost_estimated = llm_call_cost_micros(u.status, u.input_tokens, u.output_tokens,
+					m.price_per_call_micros, m.price_input_per_mtok_micros, m.price_output_per_mtok_micros) IS NOT NULL
+			FROM user_llm_models m
+			WHERE m.id = $1 AND u.model_id = m.id AND (u.cost_micros IS NULL OR u.cost_estimated)
+		`, id); err != nil {
+			return err
+		}
+		// Agent runs keep a copy of their calls' cost; same rule as the run's
+		// own rollup (a chat run counts only its turns).
+		_, err = db.Exec(ctx, `
+			UPDATE agent_runs ar
+			SET cost_micros = (
+				SELECT sum(u.cost_micros) FROM llm_usage u
+				WHERE u.agent_run_id = ar.id AND (u.purpose = 'agent_turn' OR ar.agent_key <> 'chat'::agent_key)
+			)
+			WHERE ar.id IN (SELECT DISTINCT agent_run_id FROM llm_usage WHERE model_id = $1 AND agent_run_id IS NOT NULL)
+		`, id)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r.Get(ctx, userID, id)
 }
 
 func (r *userLLMModelRepo) RecordVerification(ctx context.Context, budgetID, id uuid.UUID, testErr string) error {

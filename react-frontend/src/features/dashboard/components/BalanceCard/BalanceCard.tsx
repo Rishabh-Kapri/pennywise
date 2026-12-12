@@ -1,24 +1,29 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, TrendDown, TrendUp, Wallet } from '@phosphor-icons/react';
 import { useAppSelector } from '@/app/hooks';
+import { ACTIVITY_DAYS } from '@/app/startupRequests';
 import { BankLogo } from '@/features/accounts/components/BankLogo/BankLogo';
 import { BudgetAccountNames, TrackingAccountNames } from '@/features/accounts/types/account.types';
-import { getTodaysDate } from '@/utils/date.utils';
+import { addDays, getTodaysDate } from '@/utils/date.utils';
 import {
-  ACTIVITY_DAYS,
   selectActivityWindow,
   selectDashboardAccounts,
   selectDashboardActivity,
 } from '../../store/dashboardSlice';
 import { useExcludedAccounts } from '../../hooks/useExcludedAccounts';
-import { addDays, buildBalanceHistory, formatDayMonth } from '../../utils';
+import { buildBalanceHistory, formatDayMonth } from '../../utils';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
 import { Amount } from '@/components/common/Amount/Amount';
 import { Card } from '@/components/common/Card/Card';
-import { Segmented } from '@/components/common/Card/Segmented';
-import BalanceChart from './BalanceChart';
+import { Segmented } from '@/components/common';
 import styles from './BalanceCard.module.css';
+
+// The chart library is bigger than the rest of the page. Fetched right away, but
+// the figures around it don't wait for it.
+const loadBalanceChart = () => import('./BalanceChart');
+void loadBalanceChart().catch(() => undefined);
+const BalanceChart = lazy(loadBalanceChart);
 
 const RANGES = [
   { value: '1m', label: '1M', days: 30 },
@@ -149,7 +154,9 @@ export default function BalanceCard({ className = '' }: { className?: string }) 
             {includedCount === 0 ? (
               <div className={styles.chartEmpty}>Tick an account to chart its balance</div>
             ) : (
-              <BalanceChart data={history} />
+              <Suspense fallback={<div className={styles.chartEmpty} aria-hidden="true" />}>
+                <BalanceChart data={history} />
+              </Suspense>
             )}
           </div>
         </div>

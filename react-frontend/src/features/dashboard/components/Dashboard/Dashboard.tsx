@@ -1,22 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowClockwise, CheckCircle, Warning, WarningCircle } from '@phosphor-icons/react';
 import { useHeader } from '@/components/layout/slots';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { takeStarted } from '@/app/startup';
 import { Skeleton } from '@/components/common/Skeleton/Skeleton';
 import DateSelector from '@/features/budget/components/DateSelector';
 import { fetchAllAccounts } from '@/features/accounts/store/accountSlice';
 import { selectUser } from '@/features/auth/store/authSlice';
 import { selectSelectedBudget, selectSelectedMonth } from '@/features/budget/store/budgetSlice';
-import { fetchInflowAmount, selectInflowAmount, selectInflowLoading } from '@/features/category/store/categorySlice';
+import { fetchInflowAmount, selectInflowAmount, selectInflowLoaded } from '@/features/category/store/categorySlice';
 import BalanceCard from '@/features/dashboard/components/BalanceCard/BalanceCard';
 import CashFlowCard from '@/features/dashboard/components/CashFlowCard/CashFlowCard';
 import RecentActivity from '@/features/dashboard/components/RecentActivity/RecentActivity';
 import SpendingCard from '@/features/dashboard/components/SpendingCard/SpendingCard';
 import { fetchDashboardActivity, fetchDashboardCashFlow, selectDashboardError, selectDashboardReady, selectDashboardRevision } from '@/features/dashboard/store/dashboardSlice';
+import { formatDate } from '@/utils/date.utils';
 import { formatCurrency } from '@/utils/format';
 import { GettingStartedChecklist } from '@/features/onboarding/components/GettingStartedChecklist';
 import { LoadingState } from '@/utils';
+import { Button } from '@/components/common';
 import styles from './Dashboard.module.css';
 
 const getGreeting = (): string => {
@@ -70,11 +73,7 @@ export default function Dashboard() {
   const ready = useAppSelector(selectDashboardReady);
   const error = useAppSelector(selectDashboardError);
   const inflowAmount = useAppSelector(selectInflowAmount);
-  const inflowLoading = useAppSelector(selectInflowLoading);
-
-  // Keep the pill up through refetches; only the very first load hides it.
-  const [inflowLoaded, setInflowLoaded] = useState(inflowLoading === LoadingState.SUCCESS);
-  if (!inflowLoaded && inflowLoading === LoadingState.SUCCESS) setInflowLoaded(true);
+  const inflowLoaded = useAppSelector(selectInflowLoaded);
 
   // The greeting is the page heading, so the shared header slot stays empty.
   useEffect(() => {
@@ -83,15 +82,33 @@ export default function Dashboard() {
 
   // Balance history walks back from the current balances through the
   // activity, so both reload together whenever a transaction changes.
+  const loadedRevision = useRef(revision);
+  const cashFlowStarted = useRef(false);
   useEffect(() => {
     if (!budgetId) return;
+    const changed = loadedRevision.current !== revision;
+    loadedRevision.current = revision;
+    // App start loaded all of this already, unless a transaction changed since.
+    if (takeStarted('dashboard') && revision === 0) {
+      cashFlowStarted.current = true;
+      return;
+    }
     dispatch(fetchDashboardActivity());
-    dispatch(fetchAllAccounts());
-    dispatch(fetchInflowAmount());
+    // App start and a budget switch load these two themselves. A load that was
+    // already running when a transaction changed may have missed the change.
+    dispatch((_, getState) => {
+      const { accounts, categories } = getState();
+      if (changed || accounts.loading !== LoadingState.PENDING) void dispatch(fetchAllAccounts());
+      if (changed || categories.inflowLoading !== LoadingState.PENDING) void dispatch(fetchInflowAmount());
+    });
   }, [dispatch, budgetId, revision]);
 
   useEffect(() => {
     if (!budgetId || !selectedMonth) return;
+    if (cashFlowStarted.current) {
+      cashFlowStarted.current = false;
+      return;
+    }
     dispatch(fetchDashboardCashFlow(selectedMonth));
   }, [dispatch, budgetId, selectedMonth, revision]);
 
@@ -101,7 +118,7 @@ export default function Dashboard() {
   };
 
   const firstName = user?.name?.trim().split(/\s+/)[0];
-  const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+  const today = formatDate(new Date(), { weekday: 'long', day: 'numeric', month: 'long' }, 'en-IN');
 
   return (
     <div className={styles.container}>
@@ -123,10 +140,10 @@ export default function Dashboard() {
         <div className={styles.error} role="alert">
           <WarningCircle size={18} weight="bold" aria-hidden="true" />
           <span>Some of your numbers didn't load. {error}</span>
-          <button type="button" className={styles.retry} onClick={retry}>
+          <Button variant="secondary" size="sm" onClick={retry}>
             <ArrowClockwise size={14} aria-hidden="true" />
             Retry
-          </button>
+          </Button>
         </div>
       )}
 

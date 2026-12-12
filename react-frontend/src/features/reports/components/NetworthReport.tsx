@@ -4,7 +4,7 @@ import { TrendUp } from '@phosphor-icons/react';
 import { useAppSelector } from '@/app/hooks';
 import { LoadingState } from '@/utils';
 import { Card } from '@/components/common/Card/Card';
-import { Segmented } from '@/components/common/Card/Segmented';
+import { Segmented } from '@/components/common';
 import { formatCurrency } from '@/utils/format';
 import { monthLabel } from '../cashFlow';
 import { selectNetWorthLoading, selectNetWorthReport } from '../store/reportSlice';

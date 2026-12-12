@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { BankLogo } from '@/features/accounts/components/BankLogo/BankLogo';
 import type { StatementIdentity as Identity } from '../statementIdentity';
 import { formatDecimal } from '@/utils/format';
+import { Pill } from '@/components/common';
 import styles from './StatementReconcile.module.css';
 
 /**
@@ -37,9 +38,9 @@ export function StatementIdentity({
           <Title title={identity.name}>{identity.name}</Title>
           {identity.ending && <span className={styles.identityEnding}>•••• {identity.ending}</span>}
           {more > 0 && (
-            <span className={styles.badgeMuted}>
+            <Pill className={styles.pillGap}>
               +{more} more account{more === 1 ? '' : 's'}
-            </span>
+            </Pill>
           )}
         </div>
         <div className={styles.identityFacts}>

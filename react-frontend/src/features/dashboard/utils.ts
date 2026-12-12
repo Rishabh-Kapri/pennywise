@@ -1,28 +1,20 @@
 import type { Transaction } from '@/features/transactions/types/transaction.types';
 import { transactionNet } from '@/features/transactions/utils/amount';
+import { addDays, formatDate } from '@/utils/date.utils';
 import type { BalancePoint } from './types/dashboard.types';
 
 // ── Dates (transaction dates are plain YYYY-MM-DD strings) ──
 
-/** Shifts a YYYY-MM-DD date by whole days. Runs in UTC so DST never skips a day. */
-export function addDays(date: string, days: number): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-function parseDay(date: string): Date {
-  return new Date(`${date}T00:00:00`);
-}
+const parseDay = (date: string) => new Date(`${date}T00:00:00`);
 
 /** "14 Oct" */
 export function formatDayMonth(date: string): string {
-  return parseDay(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  return formatDate(parseDay(date), { day: 'numeric', month: 'short' }, 'en-IN');
 }
 
 /** "Wed, 14 Oct" */
 export function formatWeekdayDate(date: string): string {
-  return parseDay(date).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  return formatDate(parseDay(date), { weekday: 'short', day: 'numeric', month: 'short' }, 'en-IN');
 }
 
 /** "Today", "Yesterday", else "Mon, 19 Oct". */
@@ -37,7 +29,7 @@ export function formatMonthName(month: string, style: 'long' | 'short' = 'long')
   const [year, monthNum] = month.split('-').map(Number);
   const date = new Date(year, monthNum - 1, 1);
   const sameYear = year === new Date().getFullYear();
-  return date.toLocaleDateString('en-IN', sameYear ? { month: style } : { month: style, year: 'numeric' });
+  return formatDate(date, sameYear ? { month: style } : { month: style, year: 'numeric' }, 'en-IN');
 }
 
 // ── Balance history ──

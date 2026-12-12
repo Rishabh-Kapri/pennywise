@@ -22,23 +22,40 @@ import type { AppDispatch, RootState } from './store';
 export const appDataListener = createListenerMiddleware();
 const startListening = appDataListener.startListening.withTypes<RootState, AppDispatch>();
 
+/** Loads the selected budget's data. */
+export function loadBudgetData(dispatch: AppDispatch, getState: () => RootState) {
+  const { selectedBudget, selectedMonth } = getState().budgets;
+  // A new user has no budget yet, and these all need one. Creating it
+  // fetches the budgets again, which lands back here.
+  if (!selectedBudget) return;
+  dispatch(fetchAllAccounts());
+  // The accounts page loads one account's list into the same place.
+  if (window.location.pathname !== '/accounts') dispatch(fetchAllTransaction());
+  dispatch(fetchAllCategoryGroups(selectedMonth));
+  dispatch(fetchAllCategories());
+  dispatch(fetchInflowAmount());
+  dispatch(fetchAllPayees());
+  dispatch(fetchAllLoanMetadata());
+  dispatch(fetchAllTags());
+  const inflowCategoryId = selectedBudget.metadata?.inflowCategoryId;
+  if (inflowCategoryId) dispatch(fetchCategoryById(inflowCategoryId));
+}
+
 startListening({
   matcher: isAnyOf(fetchAllBudgets.fulfilled, setSelectedBudget),
-  effect: (_action, { dispatch, getState }) => {
-    const { selectedBudget, selectedMonth } = getState().budgets;
-    // A new user has no budget yet, and these all need one. Creating it
-    // fetches the budgets again, which lands back here.
-    if (!selectedBudget) return;
-    dispatch(fetchAllAccounts());
-    dispatch(fetchAllTransaction());
-    dispatch(fetchAllCategoryGroups(selectedMonth));
-    dispatch(fetchAllCategories());
-    dispatch(fetchInflowAmount());
-    dispatch(fetchAllPayees());
-    dispatch(fetchAllLoanMetadata());
-    dispatch(fetchAllTags());
-    const inflowCategoryId = selectedBudget.metadata?.inflowCategoryId;
-    if (inflowCategoryId) dispatch(fetchCategoryById(inflowCategoryId));
+  effect: (action, { dispatch, getState, getOriginalState }) => {
+    const before = getOriginalState().budgets;
+    const selectedId = getState().budgets.selectedBudget?.id;
+    // `startup.ts` already loaded the budget restored from the last visit.
+    if (fetchAllBudgets.fulfilled.match(action) && before.isRestored && selectedId) {
+      if (selectedId === before.selectedBudget?.id) return;
+      // Another device switched budgets since. Start over rather than let the
+      // old budget's answers, still on their way, mix with the new one's. The
+      // saved list has the new selection by now, so this happens once.
+      window.location.reload();
+      return;
+    }
+    loadBudgetData(dispatch, getState);
   },
 });
 

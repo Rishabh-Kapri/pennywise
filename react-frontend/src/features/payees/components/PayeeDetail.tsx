@@ -19,6 +19,7 @@ import type { PayeeRuleInput } from '../store/payeeSlice';
 import { formatLastUsed } from '../payeeUtils';
 import { PayeeAvatar } from './PayeeAvatar';
 import { RuleEditor } from './RuleEditor';
+import { Button } from '@/components/common';
 import styles from './Payees.module.css';
 
 interface PayeeDetailProps {
@@ -124,19 +125,20 @@ export function PayeeDetail({
                   }
                 }}
               />
-              <button type="submit" className={styles.iconButton} aria-label="Save name" disabled={saving}>
+              <Button variant="ghost" size="sm" iconOnly type="submit" aria-label="Save name" disabled={saving}>
                 <Check size={16} />
-              </button>
-              <button
-                type="button"
-                className={styles.iconButton}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
                 aria-label="Cancel rename"
                 onClick={() => {
                   setIsRenaming(false);
                   setNameDraft(payee.name);
                 }}>
                 <X size={16} />
-              </button>
+              </Button>
             </form>
           ) : (
             <h2>
@@ -161,17 +163,17 @@ export function PayeeDetail({
           </p>
         </div>
         <div className={styles.detailActions}>
-          <button type="button" className={styles.secondaryButton} onClick={onViewTransactions} disabled={count === 0}>
+          <Button variant="secondary" onClick={onViewTransactions} disabled={count === 0}>
             <ListMagnifyingGlass size={16} /> Transactions
-          </button>
+          </Button>
           {!isTransfer && (
             <>
-              <button type="button" className={styles.secondaryButton} onClick={onMerge}>
+              <Button variant="secondary" onClick={onMerge}>
                 <GitMerge size={16} /> Merge
-              </button>
-              <button type="button" className={styles.dangerIconButton} aria-label="Delete payee" onClick={onDelete}>
+              </Button>
+              <Button variant="dangerGhost" size="sm" iconOnly aria-label="Delete payee" onClick={onDelete}>
                 <Trash size={16} />
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -212,9 +214,9 @@ export function PayeeDetail({
               <p>When a bank email’s merchant or UPI handle matches, the transaction gets this payee and category.</p>
             </div>
             {editing !== 'new' && (
-              <button type="button" className={styles.primaryButton} onClick={() => setEditing('new')}>
+              <Button variant="primary" onClick={() => setEditing('new')}>
                 <Plus size={15} weight="bold" /> Add rule
-              </button>
+              </Button>
             )}
           </div>
 
@@ -281,16 +283,23 @@ export function PayeeDetail({
                     </span>
                   )}
                   <div className={styles.ruleCardActions}>
-                    <button type="button" className={styles.iconButton} aria-label="Edit rule" onClick={() => setEditing(rule.id)}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      iconOnly
+                      aria-label="Edit rule"
+                      onClick={() => setEditing(rule.id)}
+                    >
                       <PencilSimpleLine size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      className={`${styles.iconButton} ${styles.iconDanger}`}
+                    </Button>
+                    <Button
+                      variant="dangerGhost"
+                      size="sm"
+                      iconOnly
                       aria-label="Delete rule"
                       onClick={() => onDeleteRule(rule)}>
                       <Trash size={15} />
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ),
