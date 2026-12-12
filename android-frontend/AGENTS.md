@@ -26,7 +26,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 ## Architecture
 - Navigation: React Navigation (native-stack + bottom-tabs), not Expo Router. `src/App.tsx` owns the navigators. `src/app/` is the Redux store, not a route folder. `app.config.ts` `extra.router.root` is a leftover.
 - Bottom tabs (`AppTabParamList`): Dashboard, Budget, Transactions, Reports. Tab labels (Home, Transactions, …) live in `TABS` in `App.tsx`.
-- Root stack (`src/navigation/types.ts`, `RootStackParamList`): Main, Settings, Documents, Reconcile, Statement (`{ id }`), Tags, Jobs, Pipelines, AI, Loans, Payees, Penny (AgentChat, opened from the Dashboard header), Category (`{ id }`, for the budget's selected month; opened from Budget and Dashboard rows). Occasional screens are pushed here; there is no settings shell. Settings groups them under Library (Payees, Documents, Statements, Tags, Loans) and Automation (Jobs, Pipelines, AI). Stack screens use `components/StackHeader`.
+- Root stack (`src/navigation/types.ts`, `RootStackParamList`): Main, Settings, Documents, Reconcile, Statement (`{ id }`), Tags, Jobs, Pipelines, AI, Loans, Payees, Sharing, Recurring, PredictionReview, Mail, Penny (AgentChat, opened from the Dashboard header), Category (`{ id }`, for the budget's selected month; opened from Budget and Dashboard rows). Occasional screens are pushed here; there is no settings shell. Settings groups them under Library (Payees, Documents, Statements, Tags, Loans, Recurring), Automation (Jobs, Pipelines, AI, Prediction Review, Email sync) and Budgets (switcher, Sharing), with Delete account under Danger zone. Stack screens use `components/StackHeader`; form pieces (`TextField`, `PillButton`, `ChoiceChips`, `SwitchRow`, `ErrorNote`) are in `components/Form.tsx`.
 - State: feature slices in `src/features/*/store/`, registered in `src/app/store.ts`. Typed hooks in `src/app/hooks.ts`.
 - Transport: `src/utils/api.ts` (`apiClient`) is the only REST client. It injects `Authorization` and `x-budget-id`, and refreshes on 401. It is wired to the store at boot, so it is unusable headlessly.
 - Transaction writes (update, status, location, delete) send `If-Match` with the version the screen read, or a newer one this app got back from its own write (`latestVersions` in `transactionSlice`, since screens keep their own lists), and run one at a time per transaction. A 412 is `isVersionConflict`; the editor tells the user to reopen the transaction.
@@ -45,7 +45,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 - Charts: `components/charts.tsx` (bars are Views; lines and rings use `react-native-svg`, already in the native build via lucide).
 
 ## Data ported from react-frontend
-- Jobs (`features/jobs`): `jobTree.ts`, `runGroups.ts` and `reviewForm.ts` are copies of the web's; keep them in step. The screen has two tabs. Review (`ReviewView`, the default) settles messages parked as `needs_review`: `ReviewSheet` for one, `BulkBar` for many. Settled messages are hidden by run (`withoutSettled`), so one that parks again after a rerun comes back. Activity (`ActivityView`) groups like the web (one card per source per day, outcome sections inside) but pages by `offset`, so a day can split across pages. AI keys and models are in `features/ai/llmSetup.ts` and `AIModelsPanel.tsx`.
+- Jobs (`features/jobs`): `jobTree.ts`, `runGroups.ts` and `reviewForm.ts` are copies of the web's; keep them in step. The screen has three tabs; the third, Schedules (`ScheduleView`), is a read-only port of the web's. Review (`ReviewView`, the default) settles messages parked as `needs_review`: `ReviewSheet` for one, `BulkBar` for many. Settled messages are hidden by run (`withoutSettled`), so one that parks again after a rerun comes back. Activity (`ActivityView`) groups like the web (one card per source per day, outcome sections inside) but pages by `offset`, so a day can split across pages. AI keys and models are in `features/ai/llmSetup.ts` and `AIModelsPanel.tsx`.
 - Reports (`features/reports`): `cashFlow.ts` is a verbatim copy of the web's; keep the two in step. Group treatments persist per device in AsyncStorage.
 - Dashboard (`features/dashboard/store`): its own 6-month transaction window plus `reports/income-expense`, never the shared transactions slice (same rule as the web).
 - Loans: balances come from `GET /reports/loans` (amortized server-side); don't go back to original-minus-payments.
@@ -78,8 +78,11 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 - `RECEIVE_SMS` is requested on boot, after the push permission (concurrent permission dialogs get dropped). `READ_SMS` is requested by Settings → SMS → Import recent messages (`smsInbox.ts`, always the last 30 days, so re-imports resend).
 - Any non-2xx from ingest keeps the message in the outbox and shows the error. SMS permissions are Play-restricted; fine for sideloaded APKs.
 
+- Sharing, Recurring, Prediction Review: `features/sharing`, `features/recurring`, `features/predictionReview` port the web's sections; their `types.ts` (and the two slices) mirror the web's, so keep them in step. `Budget.role` gates owner-only UI (`isOwner`): invites and member changes in Sharing, the AI keys/models and usage on the AI screen.
+- Email sync (`features/mail`): connecting asks Google for `gmail.readonly` through `expo-auth-session` and posts the code with its `redirectUri` and `codeVerifier` to `mail-connections`; ingest exchanges that on the Android client. Reconnect can't pre-fill the account (the auth request is fixed per render), so Google always shows the account picker.
+
 ## Parity gaps vs react-frontend
-- Not ported: Recurring, Prediction Review, report filters (account/category/tag) and custom report ranges, loan creation, job schedules. Delete-account Danger Zone is also not ported.
+- Not ported: report filters (account/category/tag) and custom report ranges, loan creation.
 - Android does not show category goals.
 
 ## Key files

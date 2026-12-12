@@ -35,6 +35,10 @@ import { TagsScreen } from './features/tags/screens/TagsScreen';
 import { JobsScreen } from './features/jobs/screens/JobsScreen';
 import { PipelinesScreen } from './features/jobs/screens/PipelinesScreen';
 import { AIScreen } from './features/ai/screens/AIScreen';
+import { SharingScreen } from './features/sharing/screens/SharingScreen';
+import { RecurringScreen } from './features/recurring/screens/RecurringScreen';
+import { PredictionReviewScreen } from './features/predictionReview/screens/PredictionReviewScreen';
+import { MailScreen } from './features/mail/screens/MailScreen';
 import { WebSocketProvider } from './features/websocket/WebSocketProvider';
 import { AgentChat } from './features/agent/components/AgentChat';
 import { registerDevicePushToken } from './features/notifications/push';
@@ -112,6 +116,10 @@ function AppNavigator() {
         <RootStack.Screen name="AI" component={AIScreen} />
         <RootStack.Screen name="Loans" component={LoansScreen} />
         <RootStack.Screen name="Payees" component={PayeesScreen} />
+        <RootStack.Screen name="Sharing" component={SharingScreen} />
+        <RootStack.Screen name="Recurring" component={RecurringScreen} />
+        <RootStack.Screen name="PredictionReview" component={PredictionReviewScreen} />
+        <RootStack.Screen name="Mail" component={MailScreen} />
         <RootStack.Screen name="Penny" component={AgentChat} />
         <RootStack.Screen name="Category" component={CategoryScreen} />
       </RootStack.Navigator>

@@ -53,7 +53,9 @@ const budgetSlice = createSlice({
       .addCase(fetchAllBudgets.fulfilled, (state, action) => {
         state.loading = LoadingState.SUCCESS;
         state.allBudgets = action.payload;
-        state.selectedBudget = state.selectedBudget ?? action.payload.find((budget) => budget.isSelected) ?? action.payload[0] ?? null;
+        // A budget the user left (or was removed from) isn't in the list any more.
+        const selected = action.payload.find((budget) => budget.id === state.selectedBudget?.id);
+        state.selectedBudget = selected ?? action.payload.find((budget) => budget.isSelected) ?? action.payload[0] ?? null;
         state.selectedMonth = state.selectedMonth || getCurrentMonthKey();
       })
       .addCase(fetchAllBudgets.rejected, (state, action) => {
