@@ -87,10 +87,12 @@ type MailboxService interface {
 	// provider:account:cursor.
 	Changed(ctx context.Context, n model.MailboxChanged) (job.EnqueueResult, error)
 
-	// Connect attaches the mailbox behind a consent code to budgetID and starts
+	// Connect attaches the mailbox behind a consent grant to budgetID and starts
 	// watching it from now. Connecting it again replaces its credentials and
 	// restarts the watch, so mail from before this call isn't fetched.
-	Connect(ctx context.Context, budgetID uuid.UUID, provider, code string) (*model.MailConnection, error)
+	Connect(
+		ctx context.Context, budgetID uuid.UUID, provider string, grant ports.ConsentGrant,
+	) (*model.MailConnection, error)
 
 	// BackfillCandidates lists the recent emails in one of budgetID's mailboxes,
 	// without bodies, for the user to choose from. Nothing is queued.
@@ -250,13 +252,14 @@ func (s *mailboxService) Changed(ctx context.Context, n model.MailboxChanged) (j
 func (s *mailboxService) Connect(
 	ctx context.Context,
 	budgetID uuid.UUID,
-	providerName, code string,
+	providerName string,
+	grant ports.ConsentGrant,
 ) (*model.MailConnection, error) {
 	provider, err := s.deps.Providers.For(providerName)
 	if err != nil {
 		return nil, err
 	}
-	mailbox, err := provider.Connect(ctx, code)
+	mailbox, err := provider.Connect(ctx, grant)
 	if err != nil {
 		return nil, err
 	}

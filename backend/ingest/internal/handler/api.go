@@ -46,10 +46,13 @@ type SmsMessageReq struct {
 	ReceivedAt time.Time `json:"receivedAt" binding:"required"`
 }
 
-// ConnectMailboxReq carries the one-time code from the consent screen.
+// ConnectMailboxReq carries the one-time code from the consent screen. The
+// Android app also sends the redirect URI and PKCE verifier it used.
 type ConnectMailboxReq struct {
-	Provider string `json:"provider" binding:"max=50"` // default gmail
-	Code     string `json:"code"     binding:"required,max=4096"`
+	Provider     string `json:"provider"     binding:"max=50"` // default gmail
+	Code         string `json:"code"         binding:"required,max=4096"`
+	RedirectURI  string `json:"redirectUri"  binding:"max=2048"`
+	CodeVerifier string `json:"codeVerifier" binding:"max=256"`
 }
 
 // ConnectionView is a mail connection without its credentials.
@@ -186,7 +189,8 @@ func (h *APIHandler) Connect(c *gin.Context) {
 		return
 	}
 	provider := cmp.Or(req.Provider, ports.ProviderGmail)
-	conn, err := h.mailbox.Connect(c.Request.Context(), budgetID, provider, req.Code)
+	grant := ports.ConsentGrant{Code: req.Code, RedirectURI: req.RedirectURI, CodeVerifier: req.CodeVerifier}
+	conn, err := h.mailbox.Connect(c.Request.Context(), budgetID, provider, grant)
 	if err != nil {
 		writeError(c, err)
 		return

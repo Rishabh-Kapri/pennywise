@@ -114,7 +114,7 @@ type connectProvider struct {
 	watchErr   error
 }
 
-func (p *connectProvider) Connect(context.Context, string) (ports.ConnectedMailbox, error) {
+func (p *connectProvider) Connect(context.Context, ports.ConsentGrant) (ports.ConnectedMailbox, error) {
 	return ports.ConnectedMailbox{Account: "me@gmail.com", Credentials: []byte("sealed")}, p.connectErr
 }
 
@@ -127,7 +127,7 @@ func TestConnect(t *testing.T) {
 	budget := uuid.New()
 	connect := func(p *connectProvider, conns *connectConns) (*model.MailConnection, error) {
 		s := NewMailboxService(MailboxDeps{Connections: conns, Providers: oneProvider{p}})
-		return s.Connect(ctx, budget, "gmail", "code")
+		return s.Connect(ctx, budget, "gmail", ports.ConsentGrant{Code: "code"})
 	}
 
 	t.Run("saves the mailbox and its watch", func(t *testing.T) {

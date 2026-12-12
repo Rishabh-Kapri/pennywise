@@ -42,7 +42,7 @@ type BackfillResult struct {
 type MailConnectionService interface {
 	List(ctx context.Context) ([]MailConnection, error)
 	// Connect turns a Google consent code into a connected mailbox.
-	Connect(ctx context.Context, code string) (MailConnection, error)
+	Connect(ctx context.Context, grant MailConsent) (MailConnection, error)
 	// SetPaused pauses or resumes a mailbox's sync.
 	SetPaused(ctx context.Context, connectionID uuid.UUID, paused bool) (MailConnection, error)
 	// Disconnect removes a mailbox from the budget.
@@ -68,11 +68,20 @@ func (s *mailConnectionService) List(ctx context.Context) ([]MailConnection, err
 	return transport.Get[[]MailConnection](ctx, s.ingest, ingestConnectionsPath)
 }
 
-func (s *mailConnectionService) Connect(ctx context.Context, code string) (MailConnection, error) {
+// MailConsent is what Google's consent screen handed the client. The web
+// popup sends only Code; the Android app (PKCE) also sends the redirect URI it
+// used and its code verifier. Ingest exchanges it.
+type MailConsent struct {
+	Code         string `json:"code"`
+	RedirectURI  string `json:"redirectUri,omitempty"`
+	CodeVerifier string `json:"codeVerifier,omitempty"`
+}
+
+func (s *mailConnectionService) Connect(ctx context.Context, grant MailConsent) (MailConnection, error) {
 	if s.ingest == nil {
 		return MailConnection{}, errs.New(errs.CodeMailNotConfigured, "INGEST_SERVICE_URL not set")
 	}
-	return transport.Post[MailConnection](ctx, s.ingest, ingestConnectionsPath, nil, map[string]string{"code": code})
+	return transport.Post[MailConnection](ctx, s.ingest, ingestConnectionsPath, nil, grant)
 }
 
 func connectionPath(connectionID uuid.UUID) string {

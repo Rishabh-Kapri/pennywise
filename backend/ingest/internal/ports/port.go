@@ -43,11 +43,25 @@ type ConnectedMailbox struct {
 	Credentials []byte // sealed by the adapter; store it as is
 }
 
+// ConsentGrant is what a provider's consent screen hands back. The web
+// popup sends only Code; a mobile app (PKCE) also sends the redirect URI it
+// used and its code verifier.
+type ConsentGrant struct {
+	Code         string
+	RedirectURI  string
+	CodeVerifier string
+}
+
+// Mobile reports whether the grant came from a mobile app's PKCE flow.
+func (g ConsentGrant) Mobile() bool {
+	return g.RedirectURI != "" || g.CodeVerifier != ""
+}
+
 type MailProvider interface {
-	// Connect turns the one-time code from the provider's consent screen into
+	// Connect turns the grant from the provider's consent screen into
 	// credentials for the mailbox the user picked, which may not be the one
 	// they log in with.
-	Connect(ctx context.Context, code string) (ConnectedMailbox, error)
+	Connect(ctx context.Context, grant ConsentGrant) (ConnectedMailbox, error)
 	// Watch starts (or renews) push notifications for the mailbox. It returns
 	// the cursor to fetch from next and when the watch runs out; the caller
 	// saves both on the connection.
