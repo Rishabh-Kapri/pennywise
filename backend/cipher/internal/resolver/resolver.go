@@ -59,8 +59,9 @@ func NewResolver(
 }
 
 func (r *resolver) cacheKey(m sharedModel.UserLLMModel) string {
-	// A new key, URL or endpoint is a new client.
-	key := fmt.Sprintf("%s|%s|%s|%s|%d", m.Provider, m.ProviderID, m.Endpoint, m.BaseURL, m.KeyUpdatedAt.UnixNano())
+	// A new key, URL or endpoint is a new client. One client per model, so its
+	// usage rows name the model (and get its price).
+	key := fmt.Sprintf("%s|%s|%s|%s|%d|%s", m.Provider, m.ProviderID, m.Endpoint, m.BaseURL, m.KeyUpdatedAt.UnixNano(), m.ID)
 	return base64.StdEncoding.EncodeToString([]byte(key))
 }
 
@@ -106,9 +107,10 @@ func (r *resolver) ResolveLLM(m sharedModel.UserLLMModel) (*llm.ObservedLLM, err
 	return observed, nil
 }
 
-// usageKey says whose key a model runs on, for its llm_usage rows.
+// usageKey says which saved model, on whose key, a call ran on, for its
+// llm_usage rows.
 func usageKey(m sharedModel.UserLLMModel) llmusage.Key {
-	return llmusage.Key{Provider: m.Provider, OwnerID: m.UserID}
+	return llmusage.Key{Provider: m.Provider, OwnerID: m.UserID, ModelID: m.ID}
 }
 
 // openKey decrypts the model's key. A self-hosted Ollama may have none.

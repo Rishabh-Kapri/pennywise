@@ -24,6 +24,7 @@ type AIModelHandler interface {
 	Delete(c *gin.Context)
 	Test(c *gin.Context)
 	SetEnabled(c *gin.Context)
+	SetPricing(c *gin.Context)
 	Reorder(c *gin.Context)
 }
 
@@ -144,6 +145,26 @@ func (h *aiModelHandler) SetEnabled(c *gin.Context) {
 		return
 	}
 	m, err := h.service.SetEnabled(c.Request.Context(), userID, id, *body.Enabled)
+	if err != nil {
+		c.JSON(aiModelErrorStatus(err), gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, m)
+}
+
+// SetPricing replaces the model's prices; an omitted price is cleared. Its
+// past calls without a provider cost are repriced in the same request.
+func (h *aiModelHandler) SetPricing(c *gin.Context) {
+	userID, id, ok := userAndID(c)
+	if !ok {
+		return
+	}
+	var body model.SetUserLLMModelPricingRequest
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	m, err := h.service.SetPricing(c.Request.Context(), userID, id, body)
 	if err != nil {
 		c.JSON(aiModelErrorStatus(err), gin.H{"error": err.Error()})
 		return

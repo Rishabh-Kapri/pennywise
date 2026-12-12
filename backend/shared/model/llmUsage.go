@@ -41,13 +41,16 @@ const (
 // holds prompt or response text. Token and cost fields are nil when the
 // provider didn't report them.
 type LLMUsage struct {
-	ID         uuid.UUID       `json:"id"`
-	BudgetID   *uuid.UUID      `json:"budgetId,omitempty"`
-	UserID     *uuid.UUID      `json:"userId,omitempty"` // the key's owner
-	AgentRunID *uuid.UUID      `json:"agentRunId,omitempty"`
-	Purpose    LLMUsagePurpose `json:"purpose"`
-	Provider   string          `json:"provider"`
-	Model      string          `json:"model"`
+	ID         uuid.UUID  `json:"id"`
+	BudgetID   *uuid.UUID `json:"budgetId,omitempty"`
+	UserID     *uuid.UUID `json:"userId,omitempty"` // the key's owner
+	AgentRunID *uuid.UUID `json:"agentRunId,omitempty"`
+	// ModelID is the saved model (user_llm_models) the call ran on. Its price
+	// fills in the cost when the provider reports none.
+	ModelID  *uuid.UUID      `json:"modelId,omitempty"`
+	Purpose  LLMUsagePurpose `json:"purpose"`
+	Provider string          `json:"provider"`
+	Model    string          `json:"model"`
 	// PromptVersion identifies the prompt the call was made with, where the
 	// caller knows it (agent runs).
 	PromptVersion *string `json:"promptVersion,omitempty"`
@@ -112,13 +115,15 @@ type ToolInvocation struct {
 	CreatedAt   time.Time       `json:"createdAt"`
 }
 
-// LLMUsageTotals adds up model calls. CostMicros sums only the calls whose
-// provider reported a cost; UnpricedCalls counts the rest (local models count
-// as priced at 0).
+// LLMUsageTotals adds up model calls. CostMicros sums the calls with a cost,
+// from the provider or from the price the user entered for the model
+// (EstimatedCalls counts those); UnpricedCalls counts the rest (local models
+// count as priced at 0).
 type LLMUsageTotals struct {
 	Calls           int   `json:"calls"`
 	FailedCalls     int   `json:"failedCalls"`
 	UnpricedCalls   int   `json:"unpricedCalls"`
+	EstimatedCalls  int   `json:"estimatedCalls"`
 	InputTokens     int64 `json:"inputTokens"`
 	OutputTokens    int64 `json:"outputTokens"`
 	CacheReadTokens int64 `json:"cacheReadTokens"`

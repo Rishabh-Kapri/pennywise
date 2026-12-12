@@ -40,6 +40,7 @@ top to bottom with no ALTER history to replay.
 | `00031_llm_provider_lumo` | adds `lumo` to `llm_provider` (chat only) |
 | `00032_pipeline_agent_runs` | adds `pipeline` to `agent_key`; `jobs.agent_run_id`: the agent run a model-calling pipeline job recorded (one per job, retries included) |
 | `00033_transaction_version` | `transactions.version`: bumped on every write, the ETag that update and delete check against |
+| `00034_llm_model_pricing` | prices a user enters per model (`user_llm_models.price_*_micros`: per call, per million input/output tokens); `llm_usage.model_id` (backfilled by slug, else the key's only model) and `cost_estimated` (the cost came from that price); `llm_call_cost_micros()` turns a price into a cost on insert and on repricing |
 
 ## Commands (from `backend/go-pennywise-api`)
 

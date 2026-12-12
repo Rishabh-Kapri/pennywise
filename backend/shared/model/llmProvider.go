@@ -107,8 +107,9 @@ type UserLLMModel struct {
 	Priority       int        `json:"priority"`
 	LastVerifiedAt *time.Time `json:"lastVerifiedAt,omitempty"`
 	LastError      string     `json:"lastError,omitempty"`
-	CreatedAt      time.Time  `json:"createdAt"`
-	UpdatedAt      time.Time  `json:"updatedAt"`
+	LLMModelPricing
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 
 	// The key's settings, only filled for cipher, which calls the model.
 	APIKeyEncrypted []byte    `json:"-"`
@@ -132,6 +133,32 @@ type UpdateUserLLMModelRequest struct {
 	Slug     string `json:"slug"`
 	Endpoint string `json:"endpoint"`
 }
+
+// LLMModelPricing is what the user says a model costs, for providers that
+// don't report a cost (TypeSafe, Lumo; OpenAI and Anthropic send tokens but no
+// price). Millionths of a US dollar; nil means no price. A call costs
+// PerCall (successful calls only) plus its tokens at the per-million rates:
+// the database's llm_call_cost_micros does the sum.
+type LLMModelPricing struct {
+	PricePerCallMicros       *int64 `json:"pricePerCallMicros,omitempty"`
+	PriceInputPerMTokMicros  *int64 `json:"priceInputPerMTokMicros,omitempty"`
+	PriceOutputPerMTokMicros *int64 `json:"priceOutputPerMTokMicros,omitempty"`
+}
+
+// Valid reports that no price is negative.
+func (p LLMModelPricing) Valid() bool {
+	for _, v := range []*int64{p.PricePerCallMicros, p.PriceInputPerMTokMicros, p.PriceOutputPerMTokMicros} {
+		if v != nil && *v < 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// SetUserLLMModelPricingRequest is PUT /api/ai-models/:id/pricing. Every field
+// is replaced: an omitted one clears that price. The model's past calls that
+// had no provider cost are repriced with it.
+type SetUserLLMModelPricingRequest = LLMModelPricing
 
 // SetUserLLMModelEnabledRequest is PUT /api/ai-models/:id/enabled.
 type SetUserLLMModelEnabledRequest struct {
