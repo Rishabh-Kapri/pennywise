@@ -17,14 +17,14 @@ import (
 
 type fakeMailConnections struct {
 	service.MailConnectionService
-	code         string
+	grant        service.MailConsent
 	paused       *bool
 	disconnected bool
 	err          error
 }
 
-func (f *fakeMailConnections) Connect(_ context.Context, code string) (service.MailConnection, error) {
-	f.code = code
+func (f *fakeMailConnections) Connect(_ context.Context, grant service.MailConsent) (service.MailConnection, error) {
+	f.grant = grant
 	return service.MailConnection{Account: "me@example.com"}, f.err
 }
 
@@ -63,6 +63,20 @@ func TestMailConnectionConnect(t *testing.T) {
 				t.Fatalf("leaked the internal url: %s", w.Body)
 			}
 		})
+	}
+}
+
+func TestMailConnectionConnectForwardsAppGrant(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	fake := &fakeMailConnections{}
+	r := gin.New()
+	r.POST("/", NewMailConnectionHandler(fake).Connect)
+	w := httptest.NewRecorder()
+	body := `{"code":"abc","redirectUri":"dev.app:/oauthredirect","codeVerifier":"v"}`
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
+	want := service.MailConsent{Code: "abc", RedirectURI: "dev.app:/oauthredirect", CodeVerifier: "v"}
+	if w.Code != http.StatusCreated || fake.grant != want {
+		t.Fatalf("status = %d, grant = %+v", w.Code, fake.grant)
 	}
 }
 

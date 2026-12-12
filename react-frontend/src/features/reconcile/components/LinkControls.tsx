@@ -18,6 +18,7 @@ import {
   type StatementRow,
   type StatementRowEdit,
 } from '../types/reconcile.types';
+import { Button, Segmented } from '@/components/common';
 import styles from './StatementReconcile.module.css';
 
 function day(date: string): string {
@@ -96,9 +97,9 @@ export function LinkCandidates({
             ? `Link ${rows.length} rows (${signed(total)}) to transactions`
             : `Link ${signed(total)} on ${day(rows[0].date)} to transactions that aren't on the statement`}
         </strong>
-        <button type="button" className={styles.textButton} onClick={onCancel}>
+        <Button variant="link" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
       {sorted.length === 0 ? (
         <p className={styles.muted}>Every transaction in this account for the statement's period is already matched.</p>
@@ -152,15 +153,10 @@ export function LinkCandidates({
                   ? `${picked.length} picked · adds up exactly`
                   : `${picked.length} picked · ${formatDecimal(Math.abs(left))} ${left > 0 ? 'short' : 'over'}; you can book the difference after linking`}
             </span>
-            <button
-              type="button"
-              className={styles.secondaryButton}
-              disabled={busy || picked.length === 0}
-              onClick={() => void link()}
-            >
+            <Button variant="secondary" disabled={busy || picked.length === 0} onClick={() => void link()}>
               {busy ? <CircleNotch size={16} className={styles.spin} /> : <LinkSimple size={16} />}
               Link {picked.length > 1 ? picked.length : ''}
-            </button>
+            </Button>
           </div>
         </>
       )}
@@ -217,16 +213,15 @@ export function DifferenceForm({
           onClick={(id, name) => setCategory({ id, name })}
         />
       </div>
-      <button
-        type="button"
-        className={styles.secondaryButton}
+      <Button
+        variant="secondary"
         disabled={busy || !payeeName.trim()}
         title={payeeName.trim() ? undefined : 'Name a payee first'}
         onClick={() => void add()}
       >
         {busy ? <CircleNotch size={16} className={styles.spin} /> : <Plus size={16} />}
         Add {signed(difference)}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -269,9 +264,9 @@ export function RowPicker({
     <div className={styles.linkPanel}>
       <div className={styles.linkPanelHeader}>
         <strong>Statement rows this transaction pays for</strong>
-        <button type="button" className={styles.textButton} onClick={onCancel}>
+        <Button variant="link" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
       {sorted.length === 0 ? (
         <p className={styles.muted}>Every row on this statement already has a transaction.</p>
@@ -313,15 +308,10 @@ export function RowPicker({
                   ? `${picked.length} picked · adds up exactly`
                   : `${picked.length} picked · ${formatDecimal(Math.abs(left))} ${left < 0 ? 'more on the statement' : 'more in Pennywise'}`}
             </span>
-            <button
-              type="button"
-              className={styles.secondaryButton}
-              disabled={busy || picked.length === 0}
-              onClick={() => void link()}
-            >
+            <Button variant="secondary" disabled={busy || picked.length === 0} onClick={() => void link()}>
               {busy ? <CircleNotch size={16} className={styles.spin} /> : <LinkSimple size={16} />}
               Link {picked.length > 1 ? picked.length : ''}
-            </button>
+            </Button>
           </div>
         </>
       )}
@@ -407,41 +397,36 @@ export function RowEditor({
       </label>
       <div className={styles.field}>
         <span>Direction</span>
-        <div className={styles.segmented} role="radiogroup" aria-label="Direction">
-          {(['debit', 'credit'] as const).map((d) => (
-            <button
-              key={d}
-              type="button"
-              role="radio"
-              aria-checked={direction === d}
-              className={direction === d ? styles.segmentOn : undefined}
-              onClick={() => setDirection(d)}
-            >
-              {d === 'debit' ? 'Money out' : 'Money in'}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Direction"
+          size="md"
+          value={direction}
+          onChange={setDirection}
+          options={[
+            { value: 'debit', label: 'Money out' },
+            { value: 'credit', label: 'Money in' },
+          ]}
+        />
       </div>
       <div className={styles.rowEditorActions}>
         {row.edited && (
-          <button
-            type="button"
-            className={styles.textButton}
+          <Button
+            variant="link"
             disabled={busy}
             title={`Read as ${row.edited.description}, ${row.edited.direction === 'debit' ? '−' : '+'}${formatDecimal(row.edited.amount)} on ${day(row.edited.date)}${row.edited.time ? ` at ${row.edited.time}` : ''}`}
             onClick={() => void run(onRevert, "Couldn't restore the row")}
           >
             <ArrowCounterClockwise size={15} /> Restore what was read
-          </button>
+          </Button>
         )}
         <span className={styles.spacer} />
-        <button type="button" className={styles.ghostButton} disabled={busy} onClick={onCancel}>
+        <Button variant="ghost" disabled={busy} onClick={onCancel}>
           Cancel
-        </button>
-        <button type="submit" className={styles.secondaryButton} disabled={busy}>
+        </Button>
+        <Button variant="secondary" type="submit" disabled={busy}>
           {busy ? <CircleNotch size={16} className={styles.spin} /> : <FloppyDisk size={16} />}
           Save
-        </button>
+        </Button>
       </div>
     </form>
   );

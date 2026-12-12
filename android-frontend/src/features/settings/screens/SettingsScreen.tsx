@@ -2,7 +2,25 @@ import type { ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Bot, Check, ChevronLeft, ChevronRight, FileCheck2, Files, Landmark, ListChecks, LogOut, Store, Tags, UserRound, Workflow } from 'lucide-react-native';
+import {
+  BadgeCheck,
+  Bot,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  FileCheck2,
+  Files,
+  Landmark,
+  ListChecks,
+  LogOut,
+  Mail,
+  Repeat,
+  Store,
+  Tags,
+  UserRound,
+  Users,
+  Workflow
+} from 'lucide-react-native';
 import Constants from 'expo-constants';
 import type { RootStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
@@ -16,6 +34,7 @@ import { selectAllBudgets, selectSelectedBudget, setSelectedBudget, updateBudget
 import { config } from '../../../config/env';
 import { AppUpdates } from '../components/AppUpdates';
 import { ConnectedProviders } from '../components/ConnectedProviders';
+import { DeleteAccount } from '../components/DeleteAccount';
 import { SmsSettings } from '../components/SmsSettings';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { colors, spacing } from '../../../theme';
@@ -159,6 +178,13 @@ export function SettingsScreen() {
             onPress={() => navigation.navigate('Loans')}
             divider
           />
+          <NavRow
+            icon={<Repeat color={colors.primary} size={18} />}
+            label="Recurring"
+            description="Rent, salary, subscriptions: created when due"
+            onPress={() => navigation.navigate('Recurring')}
+            divider
+          />
         </Card>
       </View>
 
@@ -184,6 +210,20 @@ export function SettingsScreen() {
             label="AI & Predictions"
             description="AI keys and models, classifier performance, API keys"
             onPress={() => navigation.navigate('AI')}
+            divider
+          />
+          <NavRow
+            icon={<BadgeCheck color={colors.primary} size={18} />}
+            label="Prediction Review"
+            description="Confirm or correct what the AI classified"
+            onPress={() => navigation.navigate('PredictionReview')}
+            divider
+          />
+          <NavRow
+            icon={<Mail color={colors.primary} size={18} />}
+            label="Email sync"
+            description="Gmail accounts that bank alerts are read from"
+            onPress={() => navigation.navigate('Mail')}
             divider
           />
         </Card>
@@ -213,6 +253,14 @@ export function SettingsScreen() {
               </Pressable>
             );
           })}
+        </Card>
+        <Card style={styles.listCard}>
+          <NavRow
+            icon={<Users color={colors.primary} size={18} />}
+            label="Sharing"
+            description={`Who else can open ${selectedBudget?.name ?? 'this budget'}, and invites to you`}
+            onPress={() => navigation.navigate('Sharing')}
+          />
         </Card>
       </View>
 
@@ -244,6 +292,11 @@ export function SettingsScreen() {
           </View>
           <AppUpdates />
         </Card>
+      </View>
+
+      <View style={styles.section}>
+        <AppText variant="label" tone="faint" style={styles.sectionLabel}>Danger zone</AppText>
+        <DeleteAccount />
       </View>
 
       <Button variant="danger" onPress={() => void dispatch(logout())}>

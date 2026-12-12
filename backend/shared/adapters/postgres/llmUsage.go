@@ -32,16 +32,27 @@ func (r *llmUsageRepo) Record(ctx context.Context, u model.LLMUsage) error {
 	if latency < 0 {
 		latency = 0
 	}
+	// A call without a provider cost takes its model's price, if it has one.
 	_, err := r.Executor(ctx).Exec(
 		ctx,
 		`INSERT INTO llm_usage (
 			budget_id, user_id, agent_run_id, purpose, provider, model, prompt_version,
 			input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_micros,
-			latency_ms, stop_reason, status, error
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+			latency_ms, stop_reason, status, error, model_id, cost_estimated
+		)
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+			COALESCE($12::bigint, est.cost), $13, $14, $15, $16, $17,
+			$12::bigint IS NULL AND est.cost IS NOT NULL
+		FROM (
+			SELECT (
+				SELECT llm_call_cost_micros($15::text, $8::integer, $9::integer,
+					m.price_per_call_micros, m.price_input_per_mtok_micros, m.price_output_per_mtok_micros)
+				FROM user_llm_models m WHERE m.id = $17::uuid
+			) AS cost
+		) est`,
 		u.BudgetID, u.UserID, u.AgentRunID, string(purpose), u.Provider, u.Model, u.PromptVersion,
 		u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens, u.CostMicros,
-		latency, u.StopReason, string(status), u.Error,
+		latency, u.StopReason, string(status), u.Error, u.ModelID,
 	)
 	return err
 }
@@ -51,13 +62,14 @@ func (r *llmUsageRepo) Record(ctx context.Context, u model.LLMUsage) error {
 const usageTotalsSQL = `count(*),
 	count(*) FILTER (WHERE status <> 'ok'),
 	count(*) FILTER (WHERE cost_micros IS NULL),
+	count(*) FILTER (WHERE cost_estimated),
 	COALESCE(sum(input_tokens), 0),
 	COALESCE(sum(output_tokens), 0),
 	COALESCE(sum(cache_read_tokens), 0),
 	COALESCE(sum(cost_micros), 0)`
 
 func usageTotalsDest(t *model.LLMUsageTotals) []any {
-	return []any{&t.Calls, &t.FailedCalls, &t.UnpricedCalls, &t.InputTokens, &t.OutputTokens, &t.CacheReadTokens, &t.CostMicros}
+	return []any{&t.Calls, &t.FailedCalls, &t.UnpricedCalls, &t.EstimatedCalls, &t.InputTokens, &t.OutputTokens, &t.CacheReadTokens, &t.CostMicros}
 }
 
 func (r *llmUsageRepo) Summary(

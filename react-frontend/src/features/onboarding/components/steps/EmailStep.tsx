@@ -6,6 +6,7 @@ import { useMailConnections } from '@/features/mail/useMailConnections';
 import { useOnboarding } from '../../hooks/useOnboarding';
 import { fetchHasChatModel } from '../../api';
 import type { StepProps } from '../OnboardingWizard';
+import { Button } from '@/components/common';
 import styles from './steps.module.css';
 
 /** Connects the Gmail account that receives the user's bank alerts. */
@@ -49,15 +50,10 @@ function EmailStepContent({ onNext, onBack, goTo, busy }: StepProps) {
           {connected && <CheckCircle size={20} weight="fill" color="var(--color-success)" />}
           {!connected && broken && <Warning size={20} weight="fill" color="var(--color-warning)" />}
           {!connected && connections && (
-            <button
-              type="button"
-              className={styles.secondary}
-              disabled={connecting}
-              onClick={() => connect(broken?.account)}
-            >
+            <Button variant="secondary" size="lg" disabled={connecting} onClick={() => connect(broken?.account)}>
               {connecting && <CircleNotch size={16} className={styles.spin} />}
               {broken ? 'Reconnect' : 'Connect'}
-            </button>
+            </Button>
           )}
         </div>
         {connected && hasProvider && onboarding?.emailsImportedAt && (
@@ -83,26 +79,26 @@ function EmailStepContent({ onNext, onBack, goTo, busy }: StepProps) {
         <div className={`${styles.callout} ${styles.calloutWarning}`}>
           <span>
             Reading emails needs an AI provider.{' '}
-            <button type="button" className={styles.ghost} style={{ padding: 0 }} onClick={() => goTo('ai')}>
+            <Button variant="ghost" size="lg" style={{ padding: 0 }} onClick={() => goTo('ai')}>
               Add one now
-            </button>
+            </Button>
           </span>
         </div>
       )}
 
       <div className={styles.actions}>
-        <button type="button" className={styles.ghost} onClick={onBack} disabled={busy}>
+        <Button variant="ghost" size="lg" onClick={onBack} disabled={busy}>
           <ArrowLeft size={16} /> Back
-        </button>
+        </Button>
         <span className={styles.spacer} />
         {connected ? (
-          <button type="button" className={styles.primary} onClick={() => onNext()} disabled={busy}>
+          <Button variant="primary" size="lg" onClick={() => onNext()} disabled={busy}>
             Continue <ArrowRight size={16} />
-          </button>
+          </Button>
         ) : (
-          <button type="button" className={styles.ghost} onClick={() => onNext({ skipped: true })} disabled={busy}>
+          <Button variant="ghost" size="lg" onClick={() => onNext({ skipped: true })} disabled={busy}>
             Skip
-          </button>
+          </Button>
         )}
       </div>
     </>

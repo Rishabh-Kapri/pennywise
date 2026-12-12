@@ -45,18 +45,10 @@
   pointer-events: none;
 }
 
-.item {
-  padding: 0.5rem 1rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.item:hover,
 .category:hover {
   background: var(--color-surface-tertiary);
 }
 
-.item:focus,
 .category:focus {
   border: none;
   outline: none;
@@ -100,31 +92,6 @@
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
-}
-
-.moveCancel,
-.moveSubmit {
-  border: 1px solid transparent;
-  border-radius: 0.375rem;
-  padding: 0.4rem 0.9rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.moveCancel {
-  background: transparent;
-  color: var(--color-text-secondary);
-}
-
-.moveSubmit {
-  background: var(--color-primary);
-  color: var(--color-on-primary, #fff);
-}
-
-.moveSubmit:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .category:focus-visible {

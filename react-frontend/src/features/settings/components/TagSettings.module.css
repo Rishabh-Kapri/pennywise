@@ -19,26 +19,6 @@
   gap: 0.3rem;
 }
 
-.root .infoBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: none;
-  border-radius: 999px;
-  background: none;
-  color: var(--color-text-secondary);
-  cursor: help;
-}
-
-.root .infoBtn:hover,
-.root .infoBtn[aria-expanded='true'] {
-  background: color-mix(in srgb, var(--color-text) 8%, transparent);
-  color: var(--color-text);
-}
-
 /* The info popover renders in a portal, outside .root: doubled classes beat the index.css reset. */
 .infoBody.infoBody {
   display: flex;
@@ -170,27 +150,6 @@
   background: color-mix(in srgb, var(--color-text) 8%, transparent);
   color: var(--color-text-secondary);
   cursor: pointer;
-}
-
-.root .addBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  height: 2.85rem;
-  padding: 0 1.15rem;
-  border: none;
-  border-radius: 12px;
-  background: var(--color-primary);
-  color: var(--on-accent);
-  font-size: 0.95rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: opacity 0.15s;
-}
-
-.root .addBtn:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 
 /* Colour dot + picker */
@@ -386,45 +345,6 @@
   .root .actions {
     opacity: 1;
   }
-}
-
-.root .iconBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border: none;
-  border-radius: 8px;
-  background: none;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
-.root .iconBtn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-text) 8%, transparent);
-  color: var(--color-text);
-}
-
-.root .iconBtn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.root .iconBtnDanger:hover:not(:disabled) {
-  color: var(--color-error);
-}
-
-.root .dangerBtn {
-  height: 34px;
-  padding: 0 0.9rem;
-  border: none;
-  border-radius: 8px;
-  background: var(--color-error);
-  color: #fff;
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 /* Empty states */

@@ -53,8 +53,6 @@
 
 /* Toolbar controls share one box: 2.5rem tall, 1px border that only changes
    colour, focus shown as a ring, so nothing shifts on focus. */
-.addButton,
-.filterToggle,
 .searchContainer {
   height: 2.5rem;
   border: 1px solid transparent;
@@ -62,33 +60,6 @@
   font: inherit;
   font-size: 0.92rem;
   transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
-}
-
-.addButton {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0 0.95rem 0 0.8rem;
-  background: var(--color-primary);
-  box-shadow: 0 1px 2px rgb(16 24 40 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.14);
-  color: var(--on-accent);
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.addButton:hover {
-  filter: brightness(1.08);
-}
-
-.addButton:active {
-  filter: brightness(0.96);
-}
-
-.addButton:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 35%, transparent);
 }
 
 .searchContainer {
@@ -141,43 +112,6 @@
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
-}
-
-.filterToggle {
-  position: relative;
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0 0.85rem;
-  border-color: var(--color-border-muted);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.filterToggle:hover {
-  border-color: color-mix(in srgb, var(--color-border) 70%, transparent);
-}
-
-.filterToggle > svg {
-  color: var(--color-text-secondary);
-}
-
-.filterToggleOpen {
-  border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
-  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
-  color: var(--color-primary);
-}
-
-.filterToggleOpen > svg {
-  color: currentColor;
-}
-
-.filterToggle:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent);
 }
 
 .filterDot {
@@ -245,18 +179,9 @@
     margin: 0;
   }
 
-  .addButton,
   .searchContainer {
     width: 100%;
     min-width: 0;
-  }
-
-  .addButton {
-    display: none;
-    justify-content: center;
-    padding: 0.5rem;
-    font-size: 0.9rem;
-    line-height: 1.15;
   }
 
   .trailingActions {
@@ -306,5 +231,17 @@
     justify-content: center;
     max-width: 8.5rem;
     white-space: nowrap;
+  }
+}
+
+/* the dot in the corner marks filters that are on */
+.filterToggle {
+  position: relative;
+}
+
+@media (max-width: 768px) {
+  /* phones add from the floating button */
+  .addButton {
+    display: none;
   }
 }

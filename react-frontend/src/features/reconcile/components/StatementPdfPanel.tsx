@@ -1,6 +1,7 @@
 import { ArrowSquareOut, CircleNotch, X } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import { apiClient, errorMessage } from '@/utils';
+import { Button, buttonClassName } from '@/components/common';
 import styles from './StatementReconcile.module.css';
 
 /** A page to turn to, 1-based; `at` makes asking for the same page again count. */
@@ -52,19 +53,19 @@ export function StatementPdfPanel({
         <span>{request ? `Page ${request.page}` : 'Statement PDF'}</span>
         <span className={styles.spacer} />
         {url && (
-          <a className={styles.iconButton} href={url} target="_blank" rel="noreferrer" title="Open in a new tab">
+          <a
+            className={buttonClassName({ variant: 'ghost', iconOnly: true })}
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            title="Open in a new tab"
+          >
             <ArrowSquareOut size={17} />
           </a>
         )}
-        <button
-          type="button"
-          className={styles.iconButton}
-          title="Close the PDF"
-          aria-label="Close the PDF"
-          onClick={onClose}
-        >
+        <Button variant="ghost" iconOnly title="Close the PDF" aria-label="Close the PDF" onClick={onClose}>
           <X size={17} />
-        </button>
+        </Button>
       </div>
       {error ? (
         <p className={styles.error}>{error}</p>

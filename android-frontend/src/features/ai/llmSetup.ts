@@ -25,7 +25,17 @@ export interface AIModel {
   priority: number;
   lastVerifiedAt?: string;
   lastError?: string;
+  /**
+   * What the user says the model costs, in millionths of a US dollar, for
+   * providers that report no cost (TypeSafe, Lumo). A provider's own cost wins.
+   */
+  pricePerCallMicros?: number;
+  priceInputPerMTokMicros?: number;
+  priceOutputPerMTokMicros?: number;
 }
+
+/** PUT /ai-models/:id/pricing. Replaces every price (omitted = cleared) and reprices past calls. */
+export type AIModelPricing = Pick<AIModel, 'pricePerCallMicros' | 'priceInputPerMTokMicros' | 'priceOutputPerMTokMicros'>;
 
 export interface AIModelTestResult {
   ok: boolean;
@@ -144,6 +154,7 @@ export const llmApi = {
   updateModel: (id: string, body: { slug: string; endpoint?: string }) =>
     apiClient.put<AIModel>(`ai-models/${id}`, body),
   setDefault: (id: string) => apiClient.post<AIModel>(`ai-models/${id}/default`, {}),
+  setPricing: (id: string, pricing: AIModelPricing) => apiClient.put<AIModel>(`ai-models/${id}/pricing`, pricing),
   setEnabled: (id: string, enabled: boolean) => apiClient.put<AIModel>(`ai-models/${id}/enabled`, { enabled }),
   reorder: (kind: AIModelKind, ids: string[]) => apiClient.put<void>('ai-models/order', { kind, ids }),
   deleteModel: (id: string) => apiClient.delete<void>(`ai-models/${id}`),

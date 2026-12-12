@@ -7,15 +7,19 @@ import { colors, radii } from '../../../theme';
 import { ActivityView } from '../components/ActivityView';
 import { ReviewSheet } from '../components/ReviewSheet';
 import { ReviewView } from '../components/ReviewView';
+import { ScheduleView } from '../components/ScheduleView';
 import { useRerunOptions } from '../hooks/useRerunOptions';
 import { useReviewInbox } from '../hooks/useReviewInbox';
 import { REVIEW_LIMIT } from '../reviewApi';
 import { groupByReason, nextAfter } from '../reviewList';
 import type { InboundMessage } from '../types';
 
-type JobsView = 'review' | 'activity';
+type JobsView = 'review' | 'activity' | 'schedules';
 
-/** Review: the messages waiting for a person. Activity: what happened to every message. */
+/**
+ * Review: the messages waiting for a person. Activity: what happened to every
+ * message. Schedules: the jobs that run on a timer.
+ */
 export function JobsScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'Jobs'>>();
   const [view, setView] = useState<JobsView>(route.params?.view ?? 'review');
@@ -38,9 +42,10 @@ export function JobsScreen() {
 
   const tabs = (
     <View style={styles.tabs}>
-      {(['review', 'activity'] as const).map((id) => {
+      {(['review', 'activity', 'schedules'] as const).map((id) => {
         const on = view === id;
-        const label = id === 'activity' ? 'Activity' : inbox.count > 0 ? `Review ${inbox.count}` : 'Review';
+        const label =
+          id === 'activity' ? 'Activity' : id === 'schedules' ? 'Schedules' : inbox.count > 0 ? `Review ${inbox.count}` : 'Review';
         return (
           <Pressable
             key={id}
@@ -60,8 +65,10 @@ export function JobsScreen() {
     <View style={styles.flex}>
       {view === 'review' ? (
         <ReviewView tabs={tabs} inbox={inbox} groups={groups} options={options} onOpen={(message) => setOpenId(message.id)} />
-      ) : (
+      ) : view === 'activity' ? (
         <ActivityView tabs={tabs} waiting={inbox.items} onOpenMessage={(message) => setOpenId(message.id)} />
+      ) : (
+        <ScheduleView tabs={tabs} />
       )}
       {open ? (
         <ReviewSheet

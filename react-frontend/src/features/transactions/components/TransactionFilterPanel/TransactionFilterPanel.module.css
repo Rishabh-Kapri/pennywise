@@ -62,60 +62,6 @@
   height: 2.5rem;
 }
 
-.logicToggle {
-  display: inline-flex;
-  flex: 1;
-  height: 100%;
-  padding: 0.2rem;
-  border: 1px solid var(--color-border-muted);
-  border-radius: 0.6rem;
-  background: var(--color-surface);
-}
-
-.logicBtn {
-  flex: 1;
-  padding: 0 0.7rem;
-  border: 0;
-  border-radius: 0.42rem;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.logicBtn:hover {
-  color: var(--color-text);
-}
-
-.logicBtnActive {
-  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
-  color: var(--color-primary);
-}
-
-.clearBtn {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.3rem;
-  height: 100%;
-  padding: 0 0.7rem;
-  border: 0;
-  border-radius: 0.6rem;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.clearBtn:hover {
-  background: color-mix(in srgb, var(--color-text) 6%, transparent);
-  color: var(--color-text);
-}
-
 @media (max-width: 768px) {
   .filterRow {
     grid-template-columns: repeat(2, minmax(0, 1fr));

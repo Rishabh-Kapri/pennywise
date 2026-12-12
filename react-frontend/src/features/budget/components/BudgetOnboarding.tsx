@@ -10,6 +10,7 @@ import {
 } from '../constants/budgetTemplates';
 import { LoadingState, toast } from '@/utils';
 import { PendingInvites } from '@/features/sharing/components/PendingInvites';
+import { Button, Input } from '@/components/common';
 import styles from './BudgetOnboarding.module.css';
 
 export default function BudgetOnboarding() {
@@ -100,9 +101,9 @@ export default function BudgetOnboarding() {
         <label className={styles.label} htmlFor="budget-name">
           Budget name
         </label>
-        <input
+        <Input
+          size="md"
           id="budget-name"
-          className={styles.input}
           value={budgetName}
           onChange={(event) => setBudgetName(event.target.value)}
           disabled={isCreating}
@@ -113,13 +114,12 @@ export default function BudgetOnboarding() {
             <h2>Choose starter groups</h2>
             <p>{selectedTemplateGroups.length} groups selected</p>
           </div>
-          <button
-            type="button"
-            className={styles.secondaryButton}
+          <Button
+            variant="secondary"
             onClick={() => setSelectedGroups(DEFAULT_SELECTED_TEMPLATE_GROUPS)}
             disabled={isCreating}>
             Select all
-          </button>
+          </Button>
         </div>
 
         <div className={styles.groupGrid}>
@@ -148,22 +148,14 @@ export default function BudgetOnboarding() {
 
         <div className={styles.actions}>
           {budgets.length > 0 && (
-            <button
-              type="button"
-              className={styles.cancelButton}
-              onClick={() => navigate(-1)}
-              disabled={isCreating}>
+            <Button variant="secondary" size="lg" onClick={() => navigate(-1)} disabled={isCreating}>
               Cancel
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            className={styles.createButton}
-            onClick={handleCreateBudget}
-            disabled={isCreating}>
+          <Button variant="primary" size="lg" onClick={handleCreateBudget} disabled={isCreating}>
             {isCreating ? 'Creating budget...' : 'Create budget'}
             {!isCreating && <ChevronRight size={18} />}
-          </button>
+          </Button>
         </div>
       </section>
     </main>

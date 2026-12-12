@@ -186,16 +186,10 @@
 
 /* ── Cards (shared by all sections) ──────────────────────────── */
 
-.avatar,
 .providerImage {
   border-radius: 50%;
   object-fit: cover;
   flex-shrink: 0;
-}
-
-.avatar {
-  width: 2.25rem;
-  height: 2.25rem;
 }
 
 .card {
@@ -318,23 +312,6 @@
   font-size: 0.9rem;
 }
 
-.deleteButton {
-  background-color: transparent;
-  color: var(--color-error);
-  border: 1px solid var(--color-error);
-  padding: 0.6rem 1.2rem;
-  font-weight: 600;
-  border-radius: 0.5rem;
-  transition: all 0.2s ease;
-  white-space: nowrap;
-}
-
-.deleteButton:hover {
-  background-color: var(--color-error);
-  color: white;
-  border-color: var(--color-error);
-}
-
 /* ── Delete Modal ────────────────────────────────────────────── */
 
 .deleteForm {
@@ -419,40 +396,6 @@
   align-items: center;
   justify-content: flex-end;
   gap: 0.75rem;
-}
-
-.cancelButton,
-.confirmDeleteButton {
-  padding: 0.65rem 1.25rem;
-  font-weight: 600;
-  border-radius: 0.5rem;
-  font-size: 0.95rem;
-  transition: all 0.2s ease;
-}
-
-.cancelButton {
-  background-color: var(--color-surface-secondary);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-}
-
-.cancelButton:hover:not(:disabled) {
-  background-color: var(--color-surface-tertiary);
-}
-
-.confirmDeleteButton {
-  background-color: var(--color-error);
-  color: white;
-  border: none;
-}
-
-.confirmDeleteButton:hover:not(:disabled) {
-  opacity: 0.9;
-}
-
-.confirmDeleteButton:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* ── Responsive ──────────────────────────────────────────────── */
@@ -571,17 +514,13 @@
     gap: 1rem;
   }
 
-  .deleteButton {
-    width: 100%;
-  }
-
   .modalActions {
     flex-direction: column-reverse;
     gap: 0.5rem;
   }
 
-  .cancelButton,
-  .confirmDeleteButton {
+  .modalActions > *,
+  .deleteButton {
     width: 100%;
   }
 }

@@ -1,5 +1,6 @@
 import { ArrowRight, Envelope, Wallet } from '@phosphor-icons/react';
 import type { StepProps } from '../OnboardingWizard';
+import { Button } from '@/components/common';
 import styles from './steps.module.css';
 
 export function WelcomeStep({ onNext, busy }: StepProps) {
@@ -39,9 +40,9 @@ export function WelcomeStep({ onNext, busy }: StepProps) {
       </ul>
 
       <div className={styles.actions}>
-        <button type="button" className={styles.primary} onClick={() => onNext()} disabled={busy}>
+        <Button variant="primary" size="lg" onClick={() => onNext()} disabled={busy}>
           Get started <ArrowRight size={16} />
-        </button>
+        </Button>
       </div>
     </>
   );

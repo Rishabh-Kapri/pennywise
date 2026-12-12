@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAppSelector } from '@/app/hooks';
 import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
 import { ArrowRight, PencilSimple as Edit, Plus } from '@phosphor-icons/react';
+import { Button } from '@/components/common';
 import styles from './CategoryFormDropdown.module.css';
 import { Popover } from '@/components/common/Popover/Popover';
 
@@ -130,13 +131,15 @@ export function CategoryFormDropdown({
               required
               autoFocus
             />
-            <button
+            <Button
+              variant="primary"
+              size="sm"
+              iconOnly
               type="submit"
-              className={styles.saveButton}
               disabled={!formData.name.trim()}
               aria-label={category ? 'Save category' : 'Create category'}>
               <ArrowRight size={16} weight="bold" />
-            </button>
+            </Button>
           </div>
           <span className={styles.hint}>Press Enter to {category ? 'save' : 'add'} · Esc to cancel</span>
         </form>

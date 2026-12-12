@@ -32,6 +32,7 @@ import { TransactionDocumentsSection } from './TransactionDocumentsSection';
 import { TransactionSources } from './TransactionSources';
 import { formatSourceTime, transactionTime } from '../../utils/sourceTime';
 import { useTransactionSources } from '../../hooks/useTransactionSources';
+import { Button, Segmented } from '@/components/common';
 import styles from './TransactionDetailPanel.module.css';
 import { getAutoColor, tagColor, tagLabel, tagMatches } from '@/features/tags/utils';
 import { confidenceLevel, confidencePercent, formatAmount, formatConfidence, formatPoints } from '@/utils/format';
@@ -123,9 +124,9 @@ function PanelFrame({
             <h2 className={styles.title}>{title}</h2>
           </div>
         </div>
-        <button type="button" className={styles.closeButton} onClick={onClose} aria-label="Close">
+        <Button variant="ghost" size="sm" iconOnly className={styles.closeButton} onClick={onClose} aria-label="Close">
           <XIcon size={18} />
-        </button>
+        </Button>
       </header>
       {children}
       <footer className={styles.panelFooter}>{footer}</footer>
@@ -174,19 +175,16 @@ function AmountHero({
   return (
     <>
       <div className={styles.heroTop}>
-        <div className={styles.amountTypeControl} role="radiogroup" aria-label="Direction">
-          {[false, true].map((inflow) => (
-            <button
-              key={String(inflow)}
-              type="button"
-              role="radio"
-              aria-checked={isInflow === inflow}
-              className={`${styles.amountTypeBtn} ${isInflow === inflow ? styles.amountTypeBtnActive : ''}`}
-              onClick={() => setDirection(inflow)}>
-              {inflow ? 'Received' : 'Spent'}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Direction"
+          size="md"
+          value={isInflow ? 'in' : 'out'}
+          onChange={(value) => setDirection(value === 'in')}
+          options={[
+            { value: 'out', label: 'Spent' },
+            { value: 'in', label: 'Received' },
+          ]}
+        />
         <StatusBadge status={status} />
       </div>
       <label className={`${styles.heroAmount} ${isInflow ? styles.heroAmountInflow : ''}`}>
@@ -363,21 +361,18 @@ function DetailTagPicker({
 
   return (
     <>
-      <button
+      <Button
+        variant="ghost"
+        size="sm"
+        className={styles.textButton}
         ref={triggerRef}
-        type="button"
-        className={`${styles.textButton} ${isOpen ? styles.textButtonOpen : ''}`}
+        aria-pressed={isOpen}
         onClick={() => (isOpen ? closePicker() : setIsOpen(true))}
         aria-expanded={isOpen}>
         <PlusIcon size={13} weight="bold" />
         {selectedTagIds.length > 0 ? 'Edit' : 'Add'}
-      </button>
-      <Popover
-        id="transaction-detail-tags"
-        isOpen={isOpen}
-        triggerRef={triggerRef}
-        width={240}
-        onClose={closePicker}>
+      </Button>
+      <Popover id="transaction-detail-tags" isOpen={isOpen} triggerRef={triggerRef} width={240} onClose={closePicker}>
         <div className={styles.tagPickerSearch}>
           <input
             className={styles.tagPickerInput}
@@ -776,22 +771,20 @@ function StatusBadge({ status }: { status: Transaction['status'] }) {
 function ReviewActions({ onStatusChange }: { onStatusChange: (status: TransactionStatusAction) => void }) {
   return (
     <div className={styles.reviewActions}>
-      <button
-        type="button"
-        className={styles.approveBtn}
+      <Button
+        variant="primary"
         onClick={() => onStatusChange(TransactionStatus.APPROVED)}
         aria-label="Approve transaction">
         <CheckIcon size={15} weight="bold" />
         Approve
-      </button>
-      <button
-        type="button"
-        className={styles.rejectBtn}
+      </Button>
+      <Button
+        variant="secondary"
         onClick={() => onStatusChange(TransactionStatus.REJECTED)}
         aria-label="Reject transaction">
         <XIcon size={15} weight="bold" />
         Reject
-      </button>
+      </Button>
     </div>
   );
 }
@@ -827,12 +820,12 @@ export function TransactionDetailPanel({
         onAnimationEnd={onAnimationEnd}
         footer={
           <>
-            <button type="button" className={styles.cancelBtn} onClick={onClose}>
+            <Button variant="secondary" onClick={onClose}>
               Cancel
-            </button>
-            <button type="button" className={styles.saveBtn} onClick={onSave}>
+            </Button>
+            <Button variant="primary" onClick={onSave}>
               Save
-            </button>
+            </Button>
           </>
         }>
         <AddTransactionForm txn={selectedTxn} isInflow={isInflow} onChange={onChange} onSelectChange={onSelectChange} />
@@ -850,13 +843,13 @@ export function TransactionDetailPanel({
       onAnimationEnd={onAnimationEnd}
       footer={
         <>
-          <button type="button" className={styles.deleteBtn} onClick={onDelete}>
+          <Button variant="dangerGhost" className={styles.deleteBtn} onClick={onDelete}>
             <Trash2 size={16} />
             Delete
-          </button>
-          <button type="button" className={styles.saveBtn} onClick={onSave}>
+          </Button>
+          <Button variant="primary" onClick={onSave}>
             Save
-          </button>
+          </Button>
         </>
       }>
       <TransactionView

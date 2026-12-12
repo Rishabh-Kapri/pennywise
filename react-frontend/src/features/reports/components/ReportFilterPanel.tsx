@@ -4,11 +4,8 @@ import { AccountDropdown } from '@/features/accounts/components/AccountDropdown'
 import { CategoryDropdown } from '@/features/category/components/CategoryDropdown';
 import { TagFilterDropdown } from '@/features/tags/components/TagFilterDropdown';
 import { selectReportFilters, setReportFilters } from '../store/reportSlice';
-import {
-  EMPTY_REPORT_FILTERS,
-  hasActiveReportFilters,
-  type ReportFilters,
-} from '../types/report.types';
+import { EMPTY_REPORT_FILTERS, hasActiveReportFilters, type ReportFilters } from '../types/report.types';
+import { Button } from '@/components/common';
 import styles from './ReportFilterPanel.module.css';
 
 export default function ReportFilterPanel() {
@@ -54,14 +51,14 @@ export default function ReportFilterPanel() {
       </div>
 
       {hasActiveReportFilters(filters) && (
-        <button
-          type="button"
-          className={styles.clearBtn}
+        <Button
+          variant="dangerGhost"
+          size="sm"
           onClick={() => dispatch(setReportFilters(EMPTY_REPORT_FILTERS))}
           title="Clear filters">
           <TrashIcon size={14} />
           Clear
-        </button>
+        </Button>
       )}
     </div>
   );

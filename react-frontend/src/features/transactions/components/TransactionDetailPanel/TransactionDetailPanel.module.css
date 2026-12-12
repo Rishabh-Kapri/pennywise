@@ -145,28 +145,6 @@
   white-space: nowrap;
 }
 
-.closeButton {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  margin: -0.25rem -0.4rem 0 0;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
-}
-
-.closeButton:hover {
-  background: color-mix(in srgb, var(--color-text) 8%, transparent);
-  color: var(--color-text);
-}
-
 /* ── Body ── */
 
 .panelBody {
@@ -296,41 +274,6 @@
   margin-top: 0.6rem;
 }
 
-.approveBtn,
-.rejectBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  padding: 0.6rem 0.9rem;
-  border: 0;
-  border-radius: 0.6rem;
-  font: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.approveBtn {
-  background: var(--color-primary);
-  color: var(--on-accent, #fff);
-}
-
-.approveBtn:hover {
-  background: var(--accent-hover, var(--color-primary));
-}
-
-.rejectBtn {
-  background: var(--panel-tint);
-  color: var(--color-text);
-}
-
-.rejectBtn:hover {
-  background: color-mix(in srgb, var(--color-error) 14%, transparent);
-  color: var(--color-error);
-}
-
 /* ── Facts (label / value rows) ── */
 
 .facts {
@@ -427,29 +370,6 @@
   color: var(--color-text-secondary);
   font-size: 0.9rem;
   font-weight: 500;
-}
-
-/* small inline action, as the inspector's "Suggest" button */
-.textButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  margin-right: -0.4rem;
-  padding: 0.25rem 0.55rem;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-primary-light);
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.textButton:hover,
-.textButtonOpen {
-  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
 }
 
 .emptyValue {
@@ -764,39 +684,6 @@
   gap: 0.4rem;
 }
 
-/* segmented control, as the Accounts page's view switcher */
-.amountTypeControl {
-  display: inline-flex;
-  flex-shrink: 0;
-  gap: 0.2rem;
-  padding: 0.25rem;
-  border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--color-text) 6%, transparent);
-}
-
-.amountTypeBtn {
-  padding: 0.4rem 0.8rem;
-  border: 0;
-  border-radius: 0.55rem;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: 0.88rem;
-  font-weight: 550;
-  cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
-}
-
-.amountTypeBtn:hover {
-  color: var(--color-text);
-}
-
-.amountTypeBtnActive {
-  background: var(--color-popover, var(--color-surface-secondary));
-  color: var(--color-text);
-  box-shadow: var(--shadow-sm);
-}
-
 .textInput {
   padding: 0.6rem 0.8rem;
   font-size: 0.95rem;
@@ -814,77 +701,6 @@
   gap: 0.5rem;
   padding: 0.85rem var(--panel-pad);
   border-top: 1px solid var(--panel-hairline);
-}
-
-.saveBtn,
-.cancelBtn,
-.deleteBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  padding: 0.55rem 1rem;
-  border: 0;
-  border-radius: 0.6rem;
-  font: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.saveBtn {
-  min-width: 5.5rem;
-  background: var(--color-primary);
-  color: var(--on-accent, #fff);
-}
-
-.saveBtn:hover {
-  background: var(--accent-hover, var(--color-primary));
-}
-
-.cancelBtn {
-  background: var(--panel-tint);
-  color: var(--color-text);
-}
-
-.cancelBtn:hover {
-  background: color-mix(in srgb, var(--color-text) 9%, transparent);
-}
-
-/* destructive but quiet: pushed to the far left, tinted only on hover */
-.deleteBtn {
-  margin-right: auto;
-  margin-left: -0.5rem;
-  padding-inline: 0.65rem;
-  background: transparent;
-  color: var(--color-error);
-}
-
-.deleteBtn:hover {
-  background: color-mix(in srgb, var(--color-error) 12%, transparent);
-}
-
-.saveBtn:focus-visible,
-.cancelBtn:focus-visible,
-.deleteBtn:focus-visible,
-.approveBtn:focus-visible,
-.rejectBtn:focus-visible,
-.textButton:focus-visible,
-.closeButton:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
-}
-
-/* ── Location ── */
-
-.autoBadge {
-  padding: 0.1rem 0.5rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
-  color: var(--color-primary-light);
-  font-size: 0.75rem;
-  font-weight: 600;
 }
 
 .locationNameRow {
@@ -923,65 +739,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
-}
-
-.locationBtn,
-.locationBtnSecondary,
-.locationBtnDanger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  min-width: 0;
-  padding: 0.4rem 0.75rem;
-  border: 0;
-  border-radius: 0.55rem;
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 550;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.locationBtn {
-  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
-  color: var(--color-primary-light);
-}
-
-.locationBtn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-primary) 22%, transparent);
-}
-
-.locationBtnSecondary {
-  background: var(--panel-tint);
-  color: var(--color-text);
-}
-
-.locationBtnSecondary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-text) 9%, transparent);
-}
-
-.locationBtnDanger {
-  background: transparent;
-  color: var(--color-error);
-}
-
-.locationBtnDanger:hover {
-  background: color-mix(in srgb, var(--color-error) 12%, transparent);
-}
-
-.locationBtn:disabled,
-.locationBtnSecondary:disabled,
-.locationBtnDanger:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.locationBtn:focus-visible,
-.locationBtnSecondary:focus-visible,
-.locationBtnDanger:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
 }
 
 .locationSearch {
@@ -1181,4 +938,18 @@
 
 .fact dd.rewardsReversed {
   color: var(--color-error);
+}
+
+.closeButton {
+  margin: -0.25rem -0.4rem 0 0;
+}
+
+.textButton {
+  margin-right: -0.4rem;
+}
+
+/* delete sits apart from save, on the left */
+.deleteBtn {
+  margin-right: auto;
+  margin-left: -0.5rem;
 }

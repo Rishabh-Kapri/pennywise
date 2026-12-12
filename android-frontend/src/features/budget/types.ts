@@ -1,4 +1,5 @@
 import type { LoadingState } from '../../utils/constants';
+import type { BudgetRole } from '../sharing/types';
 
 export interface Budget {
   id?: string;
@@ -6,6 +7,8 @@ export interface Budget {
   createdAt?: string;
   updatedAt?: string;
   isSelected?: boolean;
+  /** The signed-in user's role in this budget. */
+  role?: BudgetRole;
   metadata?: {
     inflowCategoryId: string;
     startingBalPayeeId: string;

@@ -3,7 +3,9 @@
 @import './heroui.css';
 /* @custom-variant dark (&:is(.dark *)); */
 
-*:not([data-slot='toast-region'], [data-slot='toast-region'] *) {
+/* :where() keeps this reset at zero specificity, so any class (a component's
+   padding, a feature's margin) beats it without a parent-class prefix. */
+:where(*:not([data-slot='toast-region'], [data-slot='toast-region'] *)) {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
@@ -122,10 +124,10 @@ h1 {
   line-height: 1.1;
 }
 
-button {
+/* Element defaults sit at zero specificity: any class (the UI kit, a feature) beats them. */
+:where(button) {
   border-radius: 8px;
   border: 1px solid transparent;
-  padding: 0.6em 1.2em;
   font-size: 1em;
   font-weight: 500;
   font-family: inherit;
@@ -133,11 +135,10 @@ button {
   cursor: pointer;
   transition: border-color 0.25s;
 }
-button:hover {
+:where(button:hover) {
   border-color: transparent;
 }
-button:focus,
-button:focus-visible {
+:where(button:focus, button:focus-visible) {
   outline: none;
 }
 
@@ -179,7 +180,7 @@ input[type='number'] {
   a:hover {
     color: #747bff;
   }
-  button {
+  :where(button) {
     background-color: #f9f9f9;
   }
 }

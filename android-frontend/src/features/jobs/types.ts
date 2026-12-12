@@ -223,3 +223,30 @@ export interface PipelineCatalog {
   defaults: Partial<Record<AIModelKind, PipelineModelRef>>;
   pipelines: Pipeline[];
 }
+
+/** Mirrors react-frontend jobs/types/schedule.types.ts. */
+export interface JobScheduleRun {
+  jobId: string;
+  status: JobStatus;
+  scheduledFor: string;
+  completedAt?: string;
+  lastError?: string;
+}
+
+export interface JobSchedule {
+  id: string;
+  type: string;
+  /** What it's for, such as the mailbox address. */
+  label?: string;
+  cron: string;
+  timezone: string;
+  enabled: boolean;
+  nextRunAt: string;
+  lastRun?: JobScheduleRun;
+}
+
+export interface JobScheduleList {
+  /** False when the server has no job store. */
+  enabled: boolean;
+  schedules: JobSchedule[];
+}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Coins } from '@phosphor-icons/react';
-import { Segmented } from '@/components/common/Card/Segmented';
+import { Segmented } from '@/components/common';
 import { apiClient, errorMessage } from '@/utils';
 import { formatCount, formatTokens, formatUsd } from '@/utils/format';
 import settingsStyles from './Settings.module.css';
@@ -11,8 +11,10 @@ import styles from './AIUsageCard.module.css';
 interface UsageTotals {
   calls: number;
   failedCalls: number;
-  /** Calls whose provider said nothing about cost; not in costMicros. */
+  /** Calls whose provider said nothing about cost and whose model has no price; not in costMicros. */
   unpricedCalls: number;
+  /** Calls priced from the cost entered for their model, not by the provider. */
+  estimatedCalls: number;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
@@ -235,7 +237,14 @@ export function AIUsageCard() {
           {totals.unpricedCalls > 0 && (
             <p className={styles.note}>
               {formatCount(totals.unpricedCalls)} of {formatCount(totals.calls)} calls had no cost reported (local
-              models, or a provider that doesn't say), so the total may be low.
+              models, or a provider that doesn't say), so the total may be low. Add a price to the model above to count
+              them.
+            </p>
+          )}
+          {totals.estimatedCalls > 0 && (
+            <p className={styles.note}>
+              {formatCount(totals.estimatedCalls)} of {formatCount(totals.calls)} calls are priced from the costs you
+              entered for their models.
             </p>
           )}
 
@@ -305,5 +314,3 @@ export function AIUsageCard() {
     </section>
   );
 }
-
-export default AIUsageCard;

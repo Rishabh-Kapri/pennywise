@@ -8,6 +8,8 @@ import dashboard from '../features/dashboard/store/dashboardSlice';
 import jobs from '../features/jobs/store/jobSlice';
 import loans from '../features/loans/store/loanSlice';
 import payees from '../features/payees/store/payeeSlice';
+import predictionReview from '../features/predictionReview/store/predictionReviewSlice';
+import recurring from '../features/recurring/store/recurringSlice';
 import reports from '../features/reports/store/reportSlice';
 import tags from '../features/tags/store/tagSlice';
 import transactions from '../features/transactions/store/transactionSlice';
@@ -32,6 +34,8 @@ const slices = combineReducers({
   jobs,
   loans,
   payees,
+  predictionReview,
+  recurring,
   reports,
   tags,
   transactions

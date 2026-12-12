@@ -299,28 +299,4 @@
 
 .assignButton {
   align-self: flex-start;
-  padding: 0.5rem 0.85rem;
-  border: 0;
-  border-radius: 0.6rem;
-  background: var(--color-primary);
-  color: var(--on-accent, #fff);
-  font: inherit;
-  font-size: 0.88rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.assignButton:hover:not(:disabled) {
-  background: var(--accent-hover, var(--color-primary));
-}
-
-.assignButton:disabled {
-  opacity: 0.6;
-  cursor: progress;
-}
-
-.assignButton:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
 }

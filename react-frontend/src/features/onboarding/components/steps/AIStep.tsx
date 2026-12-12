@@ -5,6 +5,7 @@ import { selectIsDemoUser } from '@/features/auth/store/authSlice';
 import { AIProvidersPanel, type AISetup } from '../AIProvidersPanel';
 import { usableModels } from '../../types';
 import type { StepProps } from '../OnboardingWizard';
+import { Button } from '@/components/common';
 import styles from './steps.module.css';
 
 export function AIStep({ onNext, onBack, busy }: StepProps) {
@@ -43,18 +44,18 @@ export function AIStep({ onNext, onBack, busy }: StepProps) {
       )}
 
       <div className={styles.actions}>
-        <button type="button" className={styles.ghost} onClick={onBack} disabled={busy}>
+        <Button variant="ghost" size="lg" onClick={onBack} disabled={busy}>
           <ArrowLeft size={16} /> Back
-        </button>
+        </Button>
         <span className={styles.spacer} />
         {!hasProvider && (
-          <button type="button" className={styles.ghost} onClick={() => onNext({ skipped: true })} disabled={busy}>
+          <Button variant="ghost" size="lg" onClick={() => onNext({ skipped: true })} disabled={busy}>
             Skip
-          </button>
+          </Button>
         )}
-        <button type="button" className={styles.primary} onClick={() => onNext()} disabled={busy || !hasProvider}>
+        <Button variant="primary" size="lg" onClick={() => onNext()} disabled={busy || !hasProvider}>
           Continue <ArrowRight size={16} />
-        </button>
+        </Button>
       </div>
     </>
   );

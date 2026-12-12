@@ -106,21 +106,6 @@
   font-weight: 600;
 }
 
-.input {
-  width: 100%;
-  padding: 0.875rem 1rem;
-  border: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
-  border-radius: 12px;
-  background: #0f0f0f;
-  color: #fff;
-  font-size: 1rem;
-  outline: none;
-}
-
-.input:focus {
-  border-color: var(--color-primary);
-}
-
 .templateHeader {
   margin-top: 1.5rem;
   display: flex;
@@ -138,15 +123,6 @@
   margin: 0.25rem 0 0;
   color: #737373;
   font-size: 0.9rem;
-}
-
-.secondaryButton {
-  padding: 0.55rem 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
-  border-radius: 10px;
-  background: var(--color-surface);
-  color: #d4d4d4;
-  cursor: pointer;
 }
 
 .groupGrid {
@@ -220,36 +196,7 @@
   gap: 0.75rem;
 }
 
-.cancelButton,
-.createButton {
-  padding: 0.9rem 1rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  border: 0;
-  border-radius: 12px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.cancelButton {
-  flex: 0 0 auto;
-  background: var(--color-surface-secondary);
-  color: var(--color-text-secondary);
-}
-
-.createButton {
-  flex: 1;
-  background: var(--color-primary);
-  color: var(--on-accent);
-}
-
-.createButton:disabled,
-.cancelButton:disabled,
-.groupCard:disabled,
-.secondaryButton:disabled,
-.input:disabled {
+.groupCard:disabled {
   cursor: not-allowed;
   opacity: 0.65;
 }

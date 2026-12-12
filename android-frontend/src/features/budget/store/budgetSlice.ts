@@ -65,8 +65,11 @@ const budgetSlice = createSlice({
         state.loading = LoadingState.SUCCESS;
         state.allBudgets = action.payload;
         // A restored selection is only a guess: the server's wins, since the
-        // user may have switched budgets on another device.
-        const current = state.isRestored ? null : state.selectedBudget;
+        // user may have switched budgets on another device. A budget the user
+        // left (or was removed from) isn't in the list any more.
+        const current = state.isRestored
+          ? undefined
+          : action.payload.find((budget) => budget.id === state.selectedBudget?.id);
         state.selectedBudget = current ?? action.payload.find((budget) => budget.isSelected) ?? action.payload[0] ?? null;
         state.isRestored = false;
         state.selectedMonth = state.selectedMonth || getCurrentMonthKey();

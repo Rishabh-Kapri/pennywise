@@ -8,7 +8,10 @@ import { Screen } from '../../../components/Screen';
 import { colors, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
 import type { CipherPrediction } from '../../transactions/types';
+import { useAppSelector } from '../../../app/hooks';
+import { isOwner } from '../../sharing/types';
 import { AIModelsPanel } from '../components/AIModelsPanel';
+import { AIUsageCard } from '../components/AIUsageCard';
 import { APIKeys } from '../components/APIKeys';
 import { ClassificationPipeline } from '../components/ClassificationPipeline';
 import { PredictionHistory } from '../components/PredictionHistory';
@@ -16,6 +19,8 @@ import { PredictionOverview } from '../components/PredictionOverview';
 
 export function AIScreen() {
   const navigation = useNavigation();
+  const budget = useAppSelector((state) => state.budgets.selectedBudget);
+  const owner = isOwner(budget?.role);
   const [predictions, setPredictions] = useState<CipherPrediction[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -71,7 +76,20 @@ export function AIScreen() {
         </Card>
       ) : null}
 
-      <AIModelsPanel />
+      {owner ? (
+        <>
+          <AIModelsPanel />
+          <AIUsageCard />
+        </>
+      ) : (
+        // The API refuses AI settings to members: a shared budget runs on its owner's keys and models.
+        <Card>
+          <AppText variant="caption" muted>
+            {budget?.name ?? 'This budget'} is shared with you. Its AI runs on the owner's keys and models, so only
+            they can change them.
+          </AppText>
+        </Card>
+      )}
 
       {loading ? (
         <Card>

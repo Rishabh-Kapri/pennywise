@@ -5,6 +5,7 @@ import { SearchSelect } from '@/components/common/pickers/SearchSelect';
 import type { Payee, PayeeStats } from '../types/payee.types';
 import { formatLastUsed } from '../payeeUtils';
 import { PayeeAvatar } from './PayeeAvatar';
+import { Button, Chip, Input, Pill } from '@/components/common';
 import styles from './Payees.module.css';
 
 interface MergePayeesModalProps {
@@ -100,9 +101,9 @@ export function MergePayeesModal({
           <h2>Merge payees</h2>
           <p>Pick the payee to keep. Everything from the others moves onto it, and they are deleted.</p>
         </div>
-        <button type="button" className={styles.iconButton} aria-label="Close" onClick={onClose}>
+        <Button variant="ghost" size="sm" iconOnly aria-label="Close" onClick={onClose}>
           <X size={16} />
-        </button>
+        </Button>
       </header>
 
       <div className={styles.mergeList} role="radiogroup" aria-label="Payee to keep">
@@ -123,18 +124,21 @@ export function MergePayeesModal({
                   {lastUsed ? ` · ${lastUsed}` : ''}
                 </span>
               </span>
-              <span className={isTarget ? styles.keepBadge : styles.mergeBadge}>{isTarget ? 'Keep' : 'Merge in'}</span>
+              <Pill tone={isTarget ? 'accent' : 'neutral'} variant={isTarget ? 'solid' : 'soft'}>
+                {isTarget ? 'Keep' : 'Merge in'}
+              </Pill>
               {chosen.length > 1 && (
-                <button
-                  type="button"
-                  className={styles.iconButton}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
                   aria-label={`Leave ${payee.name} out`}
                   onClick={(event) => {
                     event.preventDefault();
                     remove(id);
                   }}>
                   <X size={14} />
-                </button>
+                </Button>
               )}
             </label>
           );
@@ -159,17 +163,13 @@ export function MergePayeesModal({
 
       <div className={styles.field}>
         <span>Name after merge</span>
-        <input className={styles.input} value={name} onChange={(event) => setName(event.target.value)} />
+        <Input value={name} onChange={(event) => setName(event.target.value)} />
         {nameOptions.length > 1 && (
           <div className={styles.nameOptions}>
             {nameOptions.map((option) => (
-              <button
-                key={option}
-                type="button"
-                className={`${styles.chip} ${option === name ? styles.chipActive : ''}`}
-                onClick={() => setName(option)}>
+              <Chip key={option} active={option === name} onClick={() => setName(option)}>
                 {option}
-              </button>
+              </Chip>
             ))}
           </div>
         )}
@@ -195,16 +195,15 @@ export function MergePayeesModal({
       )}
 
       <footer className={styles.modalFooter}>
-        <button type="button" className={styles.ghostButton} onClick={onClose}>
+        <Button variant="ghost" onClick={onClose}>
           Cancel
-        </button>
-        <button
-          type="button"
-          className={styles.primaryButton}
+        </Button>
+        <Button
+          variant="primary"
           disabled={!canMerge}
           onClick={() => onConfirm(targetId, sources.map((payee) => payee.id!), name.trim())}>
           {saving ? 'Merging…' : chosen.length > 1 ? `Merge ${chosen.length} payees` : 'Merge'}
-        </button>
+        </Button>
       </footer>
     </Modal>
   );

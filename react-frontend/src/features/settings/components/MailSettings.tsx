@@ -5,6 +5,7 @@ import { GoogleSignIn } from '@/features/auth/components/GoogleSignIn';
 import { useMailConnections, type MailConnection } from '@/features/mail/useMailConnections';
 import { CheckCircle, CircleNotch, EnvelopeSimple, PauseCircle, Warning } from '@phosphor-icons/react';
 import { useState } from 'react';
+import { Button } from '@/components/common';
 import styles from './MailSettings.module.css';
 
 function statusText(connection: MailConnection): string {
@@ -68,48 +69,38 @@ function MailRow({ connection, connecting, readOnly, onReconnect, onSetPaused, o
           <div className={styles.actions}>
             {confirming ? (
               <>
-                <button type="button" className={styles.action} disabled={busy} onClick={() => setConfirming(false)}>
+                <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(false)}>
                   Keep
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.action} ${styles.danger}`}
-                  disabled={busy}
-                  onClick={() => void run(onDisconnect)}
-                >
+                </Button>
+                <Button variant="dangerGhost" size="sm" disabled={busy} onClick={() => void run(onDisconnect)}>
                   Disconnect
-                </button>
+                </Button>
               </>
             ) : (
               <>
                 {canReconnect && (
-                  <button
-                    type="button"
-                    className={`${styles.action} ${styles.emphasis}`}
-                    disabled={connecting}
-                    onClick={onReconnect}
-                  >
+                  <Button variant="soft" size="sm" disabled={connecting} onClick={onReconnect}>
                     Reconnect
-                  </button>
+                  </Button>
                 )}
                 {canPause && (
-                  <button type="button" className={styles.action} onClick={() => setImporting(!importing)}>
+                  <Button variant="ghost" size="sm" onClick={() => setImporting(!importing)}>
                     {importing ? 'Close import' : 'Import past emails'}
-                  </button>
+                  </Button>
                 )}
                 {canPause && (
-                  <button
-                    type="button"
-                    className={styles.action}
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     disabled={busy}
                     onClick={() => void run(() => onSetPaused(!paused))}
                   >
                     {paused ? 'Resume' : 'Pause'}
-                  </button>
+                  </Button>
                 )}
-                <button type="button" className={styles.action} disabled={busy} onClick={() => setConfirming(true)}>
+                <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
                   Disconnect
-                </button>
+                </Button>
               </>
             )}
           </div>
@@ -167,10 +158,10 @@ function MailSettingsContent() {
 
       {connections && !isDemoUser && (
         <div>
-          <button type="button" className={styles.connect} disabled={connecting} onClick={() => connect()}>
+          <Button variant="primary" disabled={connecting} onClick={() => connect()}>
             {connecting ? <CircleNotch size={18} className={styles.spin} /> : <EnvelopeSimple size={18} />}
             {connections.length > 0 ? 'Connect another Gmail' : 'Connect Gmail'}
-          </button>
+          </Button>
         </div>
       )}
       {isDemoUser && <p className={styles.muted}>Email sync isn't available in the demo.</p>}

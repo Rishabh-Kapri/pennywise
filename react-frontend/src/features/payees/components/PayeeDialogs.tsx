@@ -3,6 +3,7 @@ import { Plus, Trash, Warning, X } from '@phosphor-icons/react';
 import { Modal } from '@/components/common/Modal/Modal';
 import type { Payee } from '../types/payee.types';
 import { normalizePayeeName } from '../payeeUtils';
+import { Button, Input } from '@/components/common';
 import styles from './Payees.module.css';
 
 interface ConfirmDeleteProps {
@@ -39,17 +40,17 @@ export function ConfirmDeleteDialog({
         </div>
       </header>
       <footer className={styles.modalFooter}>
-        <button type="button" className={styles.ghostButton} onClick={onClose}>
+        <Button variant="ghost" onClick={onClose}>
           Cancel
-        </button>
+        </Button>
         {alternative && (
-          <button type="button" className={styles.secondaryButton} onClick={alternative.onClick}>
+          <Button variant="secondary" onClick={alternative.onClick}>
             {alternative.label}
-          </button>
+          </Button>
         )}
-        <button type="button" className={styles.dangerButton} disabled={saving} autoFocus onClick={onConfirm}>
+        <Button variant="danger" disabled={saving} autoFocus onClick={onConfirm}>
           {saving ? 'Deleting…' : confirmLabel}
-        </button>
+        </Button>
       </footer>
     </Modal>
   );
@@ -95,38 +96,32 @@ export function NewPayeeDialog({ isOpen, payees, saving, onClose, onCreate, onOp
             <h2>New payee</h2>
             <p>Add rules afterwards so bank emails find it automatically.</p>
           </div>
-          <button type="button" className={styles.iconButton} aria-label="Close" onClick={onClose}>
+          <Button variant="ghost" size="sm" iconOnly aria-label="Close" onClick={onClose}>
             <X size={16} />
-          </button>
+          </Button>
         </header>
         <label className={styles.field}>
           <span>Name</span>
-          <input
-            className={styles.input}
-            value={name}
-            autoFocus
-            placeholder="e.g. Swiggy"
-            onChange={(event) => setName(event.target.value)}
-          />
+          <Input value={name} autoFocus placeholder="e.g. Swiggy" onChange={(event) => setName(event.target.value)} />
         </label>
         {lookalike && (
           <p className={exact ? styles.hintError : styles.hintWarn}>
             <Warning size={14} />
             <span>
               {exact ? 'A payee with this name already exists: ' : 'Looks like an existing payee: '}
-              <button type="button" className={styles.linkButton} onClick={() => onOpenExisting(lookalike.id!)}>
+              <Button variant="link" onClick={() => onOpenExisting(lookalike.id!)}>
                 {lookalike.name}
-              </button>
+              </Button>
             </span>
           </p>
         )}
         <footer className={styles.modalFooter}>
-          <button type="button" className={styles.ghostButton} onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
-          </button>
-          <button type="submit" className={styles.primaryButton} disabled={!name.trim() || exact || saving}>
+          </Button>
+          <Button variant="primary" type="submit" disabled={!name.trim() || exact || saving}>
             {saving ? 'Adding…' : 'Add payee'}
-          </button>
+          </Button>
         </footer>
       </form>
     </Modal>

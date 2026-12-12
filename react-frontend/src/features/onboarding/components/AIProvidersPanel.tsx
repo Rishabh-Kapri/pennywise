@@ -22,12 +22,22 @@ import {
   reorderAIModels,
   saveAIProvider,
   setAIModelEnabled,
+  setAIModelPricing,
   setDefaultAIModel,
   testAIModel,
   updateAIModel,
 } from '../api';
 import { AI_PROVIDERS } from '../aiProviders';
-import type { AIModel, AIModelKind, AIModelTestResult, AIProvider, AIProviderName } from '../types';
+import {
+  EMPTY_PRICES,
+  describePricing,
+  priceFields,
+  pricesValid,
+  samePricing,
+  toPricing,
+  type PriceFields,
+} from '../modelPricing';
+import type { AIModel, AIModelKind, AIModelPricing, AIModelTestResult, AIProvider, AIProviderName } from '../types';
 import styles from './AIProvidersPanel.module.css';
 
 const PROVIDER_NAMES = Object.keys(AI_PROVIDERS) as AIProviderName[];
@@ -102,8 +112,13 @@ interface ModelForm {
   provider: AIProviderName | '';
   slug: string;
   endpoint: string;
-  inputCostPerMillionTokens: string;
-  outputCostPerMillionTokens: string;
+  /** What the model costs, in dollars as typed; blank is no price. */
+  prices: PriceFields;
+  /** The saved prices, to tell whether the form changed them. */
+  savedPricing?: AIModelPricing;
+  /** When editing: what was saved, so a price-only change skips the test call. */
+  originalSlug?: string;
+  originalEndpoint?: string;
   makeDefault: boolean;
 }
 
@@ -223,8 +238,7 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
           provider,
           slug: defaultSlug(kind, provider),
           endpoint: defaultEndpoint(kind, provider),
-          inputCostPerMillionTokens: '',
-          outputCostPerMillionTokens: '',
+          prices: EMPTY_PRICES,
           makeDefault: false,
         });
       }
@@ -269,8 +283,7 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
       provider: first?.provider ?? '',
       slug: first ? defaultSlug(kind, first.provider) : '',
       endpoint: first ? defaultEndpoint(kind, first.provider) : '',
-      inputCostPerMillionTokens: '',
-      outputCostPerMillionTokens: '',
+      prices: EMPTY_PRICES,
       makeDefault: false,
     });
   };
@@ -287,22 +300,44 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
     setModelError(null);
     try {
       const endpoint = modelForm.kind === 'decision' ? modelForm.endpoint.trim() : undefined;
-      const inputCostPerMillionTokens = modelForm.inputCostPerMillionTokens.trim() === '' ? null : Number(modelForm.inputCostPerMillionTokens);
-      const outputCostPerMillionTokens = modelForm.outputCostPerMillionTokens.trim() === '' ? null : Number(modelForm.outputCostPerMillionTokens);
-      if (modelForm.id) {
-        await updateAIModel(modelForm.id, { slug: modelForm.slug.trim(), endpoint, inputCostPerMillionTokens, outputCostPerMillionTokens });
-      } else {
-        await createAIModel({
+      if (!pricesValid(modelForm.prices)) {
+        setModelError('Prices must be numbers of dollars, 0 or more.');
+        return;
+      }
+      const slugChanged =
+        !modelForm.id ||
+        modelForm.slug.trim() !== modelForm.originalSlug ||
+        (endpoint ?? '') !== (modelForm.originalEndpoint ?? '');
+      let saved: AIModel | undefined;
+      // Changing only the price needs no test call.
+      if (modelForm.id && slugChanged) {
+        saved = await updateAIModel(modelForm.id, { slug: modelForm.slug.trim(), endpoint });
+      } else if (!modelForm.id) {
+        saved = await createAIModel({
           provider: modelForm.provider,
           kind: modelForm.kind,
           slug: modelForm.slug.trim(),
           endpoint,
           makeDefault: modelForm.makeDefault,
-          inputCostPerMillionTokens,
-          outputCostPerMillionTokens,
         });
       }
-      toast.success(modelForm.id ? 'Model updated' : 'Model added', { description: 'It answered the test call.' });
+      const id = modelForm.id ?? saved?.id;
+      const pricing = toPricing(modelForm.prices);
+      const pricingChanged = !samePricing(pricing, modelForm.savedPricing ?? {});
+      if (id && pricingChanged) {
+        try {
+          await setAIModelPricing(id, pricing);
+        } catch (err) {
+          toast.error("Couldn't save the price", { description: errorMessage(err, 'Try again.') });
+        }
+      }
+      toast.success(modelForm.id ? 'Model updated' : 'Model added', {
+        description: slugChanged
+          ? 'It answered the test call.'
+          : pricingChanged
+            ? 'Past calls without a provider cost were repriced.'
+            : undefined,
+      });
       setModelForm(null);
       await load();
     } catch (err) {
@@ -649,6 +684,7 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
                           <span className={styles.rowMeta}>
                             {AI_PROVIDERS[model.provider].label} key
                             {model.endpoint ? ` · ${model.endpoint}` : ''}
+                            {describePricing(model) ? ` · ${describePricing(model)}` : ''}
                           </span>
                           {error && <span className={styles.rowError}>{error}</span>}
                         </div>
@@ -711,8 +747,10 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
                                   provider: model.provider,
                                   slug: model.slug,
                                   endpoint: model.endpoint ?? '',
-                                  inputCostPerMillionTokens: model.inputCostPerMillionTokens == null ? '' : String(model.inputCostPerMillionTokens),
-                                  outputCostPerMillionTokens: model.outputCostPerMillionTokens == null ? '' : String(model.outputCostPerMillionTokens),
+                                  originalSlug: model.slug,
+                                  originalEndpoint: model.endpoint,
+                                  prices: priceFields(model),
+                                  savedPricing: model,
                                   makeDefault: false,
                                 });
                               }}
@@ -793,15 +831,55 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
                     </label>
                   )}
                   <label className={styles.field}>
+                    <span>Cost per call (USD)</span>
+                    <input
+                      className={styles.input}
+                      type="number"
+                      min="0"
+                      step="any"
+                      inputMode="decimal"
+                      placeholder="Not set"
+                      value={modelForm.prices.perCall}
+                      onChange={(event) =>
+                        setModelForm({ ...modelForm, prices: { ...modelForm.prices, perCall: event.target.value } })
+                      }
+                    />
+                    <small>For providers that charge per request, like TypeSafe. Failed calls aren't charged.</small>
+                  </label>
+                  <label className={styles.field}>
                     <span>Input cost (USD / 1M tokens)</span>
-                    <input className={styles.input} type="number" min="0" step="any" inputMode="decimal" placeholder="Not set" value={modelForm.inputCostPerMillionTokens} onChange={(event) => setModelForm({ ...modelForm, inputCostPerMillionTokens: event.target.value })} />
-                    <small>Leave blank if unknown. Enter 0 to record a free input rate.</small>
+                    <input
+                      className={styles.input}
+                      type="number"
+                      min="0"
+                      step="any"
+                      inputMode="decimal"
+                      placeholder="Not set"
+                      value={modelForm.prices.inputPerMillion}
+                      onChange={(event) =>
+                        setModelForm({ ...modelForm, prices: { ...modelForm.prices, inputPerMillion: event.target.value } })
+                      }
+                    />
                   </label>
                   <label className={styles.field}>
                     <span>Output cost (USD / 1M tokens)</span>
-                    <input className={styles.input} type="number" min="0" step="any" inputMode="decimal" placeholder="Not set" value={modelForm.outputCostPerMillionTokens} onChange={(event) => setModelForm({ ...modelForm, outputCostPerMillionTokens: event.target.value })} />
-                    <small>Leave blank if unknown. Enter 0 to record a free output rate.</small>
+                    <input
+                      className={styles.input}
+                      type="number"
+                      min="0"
+                      step="any"
+                      inputMode="decimal"
+                      placeholder="Not set"
+                      value={modelForm.prices.outputPerMillion}
+                      onChange={(event) =>
+                        setModelForm({ ...modelForm, prices: { ...modelForm.prices, outputPerMillion: event.target.value } })
+                      }
+                    />
                   </label>
+                  <small className={styles.fieldWide}>
+                    Used only when the provider doesn't report a cost itself. Saving a price reprices this model's
+                    earlier calls too. Leave blank for no price.
+                  </small>
                 </div>
 
                 {kind === 'decision' && (

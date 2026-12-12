@@ -16,6 +16,7 @@ import { formatBudgetAmount } from '@/utils/format';
 import { Transaction } from '@/features/transactions/components/Transaction/Transaction';
 import Statements from '@/features/statements/components/Statements';
 import { LoadingState } from '@/utils';
+import { Button, Pill } from '@/components/common';
 import styles from './Accounts.module.css';
 import { BankLogo } from './BankLogo/BankLogo';
 import { AccountFormModal } from './AccountFormModal';
@@ -120,10 +121,10 @@ export default function Accounts() {
               </div>
             </dl>
           )}
-          <button type="button" className={styles.addAccount} onClick={() => setShowNewAccount(true)}>
+          <Button variant="primary" onClick={() => setShowNewAccount(true)}>
             <Plus size={14} weight="bold" />
             New account
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -199,19 +200,21 @@ export default function Accounts() {
                     <span className={styles.eyebrow}>
                       {typeName(selectedAccount.type)}
                       {selectedAccount.suffix && <> · ••{selectedAccount.suffix}</>}
-                      {selectedAccount.closed && <span className={styles.closedBadge}>Closed</span>}
+                      {selectedAccount.closed && <Pill size="sm">Closed</Pill>}
                       {selectedAccount.createdAt && <> · Added {formatAdded(selectedAccount.createdAt)}</>}
                     </span>
                     <h2 className={styles.accountTitle}>{selectedAccount.name}</h2>
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    iconOnly
                     className={styles.editAccount}
                     onClick={() => setEditingAccount(selectedAccount)}
                     aria-label={`Edit ${selectedAccount.name}`}
                     title="Edit account">
                     <PencilSimple size={16} weight="bold" />
-                  </button>
+                  </Button>
                 </div>
                 <div className={styles.headerBalance}>
                   <span className={styles.eyebrow}>Balance</span>

@@ -16,7 +16,7 @@ import { buildBalanceHistory, formatDayMonth } from '../../utils';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
 import { Amount } from '@/components/common/Amount/Amount';
 import { Card } from '@/components/common/Card/Card';
-import { Segmented } from '@/components/common/Card/Segmented';
+import { Segmented } from '@/components/common';
 import styles from './BalanceCard.module.css';
 
 // The chart library is bigger than the rest of the page. Fetched right away, but

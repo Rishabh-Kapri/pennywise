@@ -18,10 +18,13 @@ import (
 // errorLimit bounds the provider error kept on a row.
 const errorLimit = 500
 
-// Key is the saved key a client runs on: who owns it and which provider it's for.
+// Key is the saved model a client runs: which provider's key, who owns it,
+// and the model's row, whose price the store applies when the provider
+// reports no cost.
 type Key struct {
 	Provider sharedModel.LLMProviderName
 	OwnerID  uuid.UUID
+	ModelID  uuid.UUID
 }
 
 // call is one model call being timed; finish turns it into a row.
@@ -53,6 +56,10 @@ func (c call) finish(model string, usage *sharedModel.Usage, stopReason sharedMo
 	if c.key.OwnerID != uuid.Nil {
 		owner := c.key.OwnerID
 		row.UserID = &owner
+	}
+	if c.key.ModelID != uuid.Nil {
+		modelID := c.key.ModelID
+		row.ModelID = &modelID
 	}
 	if budgetID, berr := utils.BudgetIDFromContext(c.ctx); berr == nil && budgetID != uuid.Nil {
 		row.BudgetID = &budgetID

@@ -696,6 +696,11 @@ func main() {
 				middleware.RouteAuthMiddleware(sharedModel.ScopeWrite),
 				aiModelHandler.SetEnabled,
 			)
+			aiModelGroup.PUT(
+				"/:id/pricing",
+				middleware.RouteAuthMiddleware(sharedModel.ScopeWrite),
+				aiModelHandler.SetPricing,
+			)
 			aiModelGroup.POST(
 				"/:id/default",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeWrite),

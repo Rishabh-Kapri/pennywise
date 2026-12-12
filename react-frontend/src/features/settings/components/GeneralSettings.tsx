@@ -5,6 +5,7 @@ import { logout } from '@/features/auth/store/authSlice';
 import { Modal } from '@/components/common/Modal/Modal';
 import { apiClient } from '@/utils';
 import { useAccountProfile, type ConnectedProvider } from '@/features/auth/hooks/useAccountProfile';
+import { Button } from '@/components/common';
 import styles from './Settings.module.css';
 
 /** One sign-in has a row per app (web, Android) with the same provider ID. */
@@ -88,12 +89,9 @@ export function GeneralSettings() {
             <strong>Delete account</strong>
             <span>Permanently delete your account and all associated budgets, transactions, and data. This action cannot be undone.</span>
           </div>
-          <button
-            type="button"
-            className={styles.deleteButton}
-            onClick={() => setIsDeleteModalOpen(true)}>
+          <Button variant="dangerGhost" className={styles.deleteButton} onClick={() => setIsDeleteModalOpen(true)}>
             Delete Account
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -132,19 +130,12 @@ export function GeneralSettings() {
           )}
 
           <div className={styles.modalActions}>
-            <button
-              type="button"
-              className={styles.cancelButton}
-              onClick={closeDeleteModal}
-              disabled={isDeleting}>
+            <Button variant="secondary" onClick={closeDeleteModal} disabled={isDeleting}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              className={styles.confirmDeleteButton}
-              disabled={isDeleting || confirmEmail !== user?.email}>
+            </Button>
+            <Button variant="danger" type="submit" disabled={isDeleting || confirmEmail !== user?.email}>
               {isDeleting ? 'Deleting...' : 'Permanently Delete'}
-            </button>
+            </Button>
           </div>
         </form>
       </Modal>

@@ -74,5 +74,3 @@ export function PennywiseMark({ animated = false, className, title }: PennywiseM
     </svg>
   );
 }
-
-export default PennywiseMark;

@@ -1,0 +1,154 @@
+.button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: var(--btn-h);
+  padding: 0 var(--btn-px);
+  border: 1px solid transparent;
+  border-radius: var(--btn-radius);
+  font: inherit;
+  font-size: var(--btn-font);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.sm {
+  --btn-h: 2rem;
+  --btn-px: 0.7rem;
+  --btn-font: 0.8125rem;
+  --btn-radius: 0.5rem;
+}
+
+.md {
+  --btn-h: 2.25rem;
+  --btn-px: 0.9rem;
+  --btn-font: 0.875rem;
+  --btn-radius: 0.6rem;
+}
+
+/* lg matches the Input's height, for a button beside a field */
+.lg {
+  --btn-h: 2.5rem;
+  --btn-px: 1rem;
+  --btn-font: 0.9rem;
+  --btn-radius: 0.6rem;
+}
+
+.iconOnly {
+  width: var(--btn-h);
+  padding: 0;
+}
+
+.block {
+  width: 100%;
+}
+
+.primary {
+  background: var(--color-primary);
+  color: var(--on-accent);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--accent-hover, var(--color-primary));
+}
+
+.secondary {
+  border-color: var(--color-border-muted);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.secondary:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--color-border) 70%, transparent);
+  background: var(--color-surface-tertiary);
+}
+
+.soft {
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  color: var(--color-primary-light);
+}
+
+.soft:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+}
+
+.ghost {
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+.ghost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-text) 8%, transparent);
+  color: var(--color-text);
+}
+
+.danger {
+  background: var(--color-error);
+  color: #fff;
+}
+
+.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-error) 88%, #000);
+}
+
+.dangerGhost {
+  background: transparent;
+  color: var(--color-error);
+}
+
+.dangerGhost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-error) 12%, transparent);
+}
+
+/* A row of trash icons stays quiet; it turns red only on hover. */
+.dangerGhost.iconOnly:not(:hover) {
+  color: var(--color-text-secondary);
+}
+
+.link {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary-light);
+  font-weight: 550;
+  line-height: inherit;
+  text-align: left;
+}
+
+.link:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* A toggle that is on (aria-pressed): the compare view, the open row editor. */
+.secondary[aria-pressed='true'],
+.ghost[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  color: var(--color-primary-light);
+}
+
+.ghost[aria-pressed='true'] {
+  border-color: transparent;
+}

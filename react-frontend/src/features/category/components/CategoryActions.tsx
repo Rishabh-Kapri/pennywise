@@ -22,6 +22,7 @@ import {
   updateCategory,
   type CategoryChanges,
 } from '../store/categorySlice';
+import { Button } from '@/components/common';
 import styles from './CategoryActions.module.css';
 
 interface RenameFormProps {
@@ -62,13 +63,15 @@ function RenameForm({ label, initial, onSave }: RenameFormProps) {
           autoComplete="off"
           autoFocus
         />
-        <button
+        <Button
+          variant="primary"
+          size="sm"
+          iconOnly
           type="submit"
-          className={styles.saveButton}
           disabled={!trimmed || trimmed === initial || saving}
           aria-label="Save name">
           <ArrowRight size={16} weight="bold" />
-        </button>
+        </Button>
       </div>
       <span className={styles.hint}>Enter to save · Esc to cancel</span>
     </form>

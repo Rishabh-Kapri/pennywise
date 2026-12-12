@@ -37,8 +37,12 @@ func (h *mailConnectionHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, connections)
 }
 
+// connectMailRequest is a Google consent code. The Android app also sends the
+// redirect URI and PKCE verifier it used; the web popup sends neither.
 type connectMailRequest struct {
-	Code string `json:"code" binding:"required,max=4096"`
+	Code         string `json:"code"         binding:"required,max=4096"`
+	RedirectURI  string `json:"redirectUri"  binding:"max=2048"`
+	CodeVerifier string `json:"codeVerifier" binding:"max=256"`
 }
 
 func (h *mailConnectionHandler) Connect(c *gin.Context) {
@@ -47,7 +51,11 @@ func (h *mailConnectionHandler) Connect(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "code is required"})
 		return
 	}
-	connection, err := h.service.Connect(c.Request.Context(), req.Code)
+	connection, err := h.service.Connect(c.Request.Context(), service.MailConsent{
+		Code:         req.Code,
+		RedirectURI:  req.RedirectURI,
+		CodeVerifier: req.CodeVerifier,
+	})
 	if err != nil {
 		writeMailConnectionError(c, err)
 		return

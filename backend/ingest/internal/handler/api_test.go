@@ -168,15 +168,17 @@ type fakeMailbox struct {
 	service.MailboxService
 	budget, connection uuid.UUID
 	provider, arg      string // arg: the consent code or the account
+	grant              ports.ConsentGrant
 	paused             *bool
 	disconnected       bool
 	err                error
 }
 
 func (f *fakeMailbox) Connect(
-	_ context.Context, budget uuid.UUID, provider, code string,
+	_ context.Context, budget uuid.UUID, provider string, grant ports.ConsentGrant,
 ) (*model.MailConnection, error) {
-	f.budget, f.provider, f.arg = budget, provider, code
+	f.budget, f.provider, f.arg = budget, provider, grant.Code
+	f.grant = grant
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -255,6 +257,16 @@ func TestConnect(t *testing.T) {
 		}
 		if strings.Contains(w.Body.String(), "secret") || !strings.Contains(w.Body.String(), "me@example.com") {
 			t.Fatalf("body = %s", w.Body)
+		}
+	})
+
+	t.Run("passes the app's redirect and verifier on", func(t *testing.T) {
+		m := &fakeMailbox{}
+		body := `{"code":"abc","redirectUri":"dev.app:/oauthredirect","codeVerifier":"v"}`
+		w := mailboxRequest(m, http.MethodPost, "/connections", body)
+		want := ports.ConsentGrant{Code: "abc", RedirectURI: "dev.app:/oauthredirect", CodeVerifier: "v"}
+		if w.Code != http.StatusCreated || m.grant != want {
+			t.Fatalf("status = %d, grant = %+v", w.Code, m.grant)
 		}
 	})
 

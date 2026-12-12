@@ -15,6 +15,7 @@ import { createTag, deleteTag, selectAllTags, updateTag } from '@/features/tags/
 import type { Tag } from '@/features/tags/types/tag.types';
 import { type DatedTag, TAG_COLORS, getAutoColor, parseDatedTag, tagColor, tagMatches } from '@/features/tags/utils';
 import { errorMessage, toast } from '@/utils';
+import { Button } from '@/components/common';
 import settingsStyles from './Settings.module.css';
 import styles from './TagSettings.module.css';
 
@@ -127,17 +128,18 @@ function FormatInfo() {
 
   return (
     <>
-      <button
+      <Button
+        variant="ghost"
+        size="sm"
+        iconOnly
         ref={triggerRef}
-        type="button"
-        className={styles.infoBtn}
         onClick={() => setIsOpen(true)}
         onMouseEnter={() => setIsOpen(true)}
         onMouseLeave={() => setIsOpen(false)}
         aria-label="Tag name formats"
         aria-expanded={isOpen}>
         <InfoIcon size={19} />
-      </button>
+      </Button>
       <Popover
         id="tag-format-info"
         isOpen={isOpen}
@@ -262,36 +264,32 @@ function TagRow({
       <div className={`${styles.actions} ${isEditing || isConfirmingDelete ? styles.actionsVisible : ''}`}>
         {isEditing ? (
           <>
-            <button
-              type="button"
-              className={styles.iconBtn}
+            <Button
+              variant="ghost"
+              iconOnly
               onClick={commitRename}
               disabled={!trimmed || duplicate}
               aria-label="Save name">
               <CheckIcon size={18} />
-            </button>
-            <button type="button" className={styles.iconBtn} onClick={cancelRename} aria-label="Cancel rename">
+            </Button>
+            <Button variant="ghost" iconOnly onClick={cancelRename} aria-label="Cancel rename">
               <XIcon size={18} />
-            </button>
+            </Button>
           </>
         ) : isConfirmingDelete ? (
           <>
-            <button type="button" className={styles.dangerBtn} onClick={remove}>
+            <Button variant="danger" onClick={remove}>
               Delete
-            </button>
-            <button
-              type="button"
-              className={styles.iconBtn}
-              onClick={() => setIsConfirmingDelete(false)}
-              aria-label="Keep tag">
+            </Button>
+            <Button variant="ghost" iconOnly onClick={() => setIsConfirmingDelete(false)} aria-label="Keep tag">
               <XIcon size={18} />
-            </button>
+            </Button>
           </>
         ) : (
           <>
-            <button
-              type="button"
-              className={styles.iconBtn}
+            <Button
+              variant="ghost"
+              iconOnly
               onClick={() => {
                 setName(tag.name);
                 setIsEditing(true);
@@ -299,15 +297,15 @@ function TagRow({
               aria-label={`Rename ${tag.name}`}
               title="Rename">
               <PencilSimpleIcon size={18} />
-            </button>
-            <button
-              type="button"
-              className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
+            </Button>
+            <Button
+              variant="dangerGhost"
+              iconOnly
               onClick={() => setIsConfirmingDelete(true)}
               aria-label={`Delete ${tag.name}`}
               title="Delete">
               <TrashIcon size={18} />
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -393,10 +391,10 @@ export function TagSettings() {
             </button>
           )}
         </div>
-        <button type="button" className={styles.addBtn} onClick={handleCreate} disabled={!canCreate}>
+        <Button variant="primary" size="lg" className={styles.addBtn} onClick={handleCreate} disabled={!canCreate}>
           <PlusIcon size={17} weight="bold" />
           <span>Add</span>
-        </button>
+        </Button>
       </div>
 
       {allTags.length === 0 ? (

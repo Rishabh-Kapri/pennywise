@@ -22,6 +22,7 @@ import {
   type AIProvider,
   type AIProviderName
 } from '../llmSetup';
+import { EMPTY_PRICES, describePricing, priceFields, pricesValid, samePricing, toPricing, type PriceFields } from '../modelPricing';
 
 interface KeyForm {
   provider: AIProviderName;
@@ -36,6 +37,10 @@ interface ModelForm {
   provider: AIProviderName | '';
   slug: string;
   endpoint: string;
+  /** Dollars as typed; blank is no price. */
+  prices: PriceFields;
+  /** When editing: what was saved, so a price-only change skips the test call. */
+  saved?: AIModel;
   makeDefault: boolean;
 }
 
@@ -144,6 +149,7 @@ export function AIModelsPanel() {
       provider: first?.provider ?? '',
       slug: first ? defaultSlug(kind, first.provider) : '',
       endpoint: first ? defaultEndpoint(kind, first.provider) : '',
+      prices: EMPTY_PRICES,
       makeDefault: false
     });
   };
@@ -174,6 +180,7 @@ export function AIModelsPanel() {
           provider,
           slug: defaultSlug(kind, provider),
           endpoint: defaultEndpoint(kind, provider),
+          prices: EMPTY_PRICES,
           makeDefault: false
         });
       }
@@ -190,16 +197,35 @@ export function AIModelsPanel() {
     setFormError(null);
     try {
       const endpoint = modelForm.kind === 'decision' ? modelForm.endpoint.trim() : undefined;
-      if (modelForm.id) {
-        await llmApi.updateModel(modelForm.id, { slug: modelForm.slug.trim(), endpoint });
-      } else {
-        await llmApi.createModel({
+      if (!pricesValid(modelForm.prices)) {
+        setFormError('Prices must be numbers of dollars, 0 or more.');
+        return;
+      }
+      const { saved } = modelForm;
+      const slugChanged =
+        !saved || modelForm.slug.trim() !== saved.slug || (endpoint ?? '') !== (saved.endpoint ?? '');
+      let id = saved?.id;
+      // Changing only the price needs no test call.
+      if (saved && slugChanged) {
+        await llmApi.updateModel(saved.id, { slug: modelForm.slug.trim(), endpoint });
+      } else if (!saved) {
+        const created = await llmApi.createModel({
           provider: modelForm.provider,
           kind: modelForm.kind,
           slug: modelForm.slug.trim(),
           endpoint,
           makeDefault: modelForm.makeDefault
         });
+        id = created.id;
+      }
+      const pricing = toPricing(modelForm.prices);
+      if (id && !samePricing(pricing, saved ?? {})) {
+        try {
+          // The server reprices this model's earlier calls without a provider cost.
+          await llmApi.setPricing(id, pricing);
+        } catch (err) {
+          Alert.alert("Couldn't save the price", errorText(err, 'Try again.'));
+        }
       }
       setModelForm(null);
       await load();
@@ -375,6 +401,9 @@ export function AIModelsPanel() {
                         {model.endpoint ? (
                           <AppText variant="caption" tone="faint" numberOfLines={1}>{model.endpoint}</AppText>
                         ) : null}
+                        {describePricing(model) ? (
+                          <AppText variant="caption" tone="faint" numberOfLines={1}>{describePricing(model)}</AppText>
+                        ) : null}
                         {error ? (
                           <AppText variant="caption" tone="danger" numberOfLines={3}>{error}</AppText>
                         ) : null}
@@ -442,6 +471,8 @@ export function AIModelsPanel() {
                   provider: model.provider,
                   slug: model.slug,
                   endpoint: model.endpoint ?? '',
+                  prices: priceFields(model),
+                  saved: model,
                   makeDefault: false
                 });
               }}
@@ -554,6 +585,33 @@ export function AIModelsPanel() {
                 onChangeText={(endpoint) => setModelForm({ ...modelForm, endpoint })}
               />
             ) : null}
+            <Field
+              label="Cost per call (USD)"
+              value={modelForm.prices.perCall}
+              placeholder="Not set"
+              keyboardType="decimal-pad"
+              hint="For providers that charge per request, like TypeSafe. Failed calls aren't charged."
+              onChangeText={(perCall) => setModelForm({ ...modelForm, prices: { ...modelForm.prices, perCall } })}
+            />
+            <Field
+              label="Input cost (USD / 1M tokens)"
+              value={modelForm.prices.inputPerMillion}
+              placeholder="Not set"
+              keyboardType="decimal-pad"
+              onChangeText={(inputPerMillion) =>
+                setModelForm({ ...modelForm, prices: { ...modelForm.prices, inputPerMillion } })
+              }
+            />
+            <Field
+              label="Output cost (USD / 1M tokens)"
+              value={modelForm.prices.outputPerMillion}
+              placeholder="Not set"
+              keyboardType="decimal-pad"
+              hint="Used only when the provider reports no cost. Saving a price reprices this model's earlier calls."
+              onChangeText={(outputPerMillion) =>
+                setModelForm({ ...modelForm, prices: { ...modelForm.prices, outputPerMillion } })
+              }
+            />
             {modelForm.kind !== 'chat' ? (
               <View style={styles.warning}>
                 <AppText variant="caption">

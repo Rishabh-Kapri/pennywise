@@ -38,25 +38,6 @@
   gap: 1rem 2rem;
 }
 
-.addAccount {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.55rem 0.95rem;
-  border: 0;
-  border-radius: 0.6rem;
-  background: var(--color-primary);
-  color: var(--on-accent, #fff);
-  font: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.addAccount:hover {
-  opacity: 0.9;
-}
-
 .stats {
   display: flex;
   gap: 2.5rem;
@@ -334,15 +315,6 @@
   font-weight: 500;
 }
 
-.closedBadge {
-  padding: 0.05rem 0.5rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-text) 8%, transparent);
-  color: var(--color-text-secondary);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
 .accountTitle {
   margin: 0;
   overflow: hidden;
@@ -353,26 +325,6 @@
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.editAccount {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  align-self: flex-start;
-  width: 2rem;
-  height: 2rem;
-  border: 1px solid var(--accounts-hairline);
-  border-radius: 0.6rem;
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
-}
-
-.editAccount:hover {
-  background: color-mix(in srgb, var(--color-text) 6%, transparent);
-  color: var(--color-text);
 }
 
 .headerBalance {
@@ -582,4 +534,8 @@
   .heroAmount {
     font-size: 1.6rem;
   }
+}
+
+.editAccount {
+  align-self: flex-start;
 }

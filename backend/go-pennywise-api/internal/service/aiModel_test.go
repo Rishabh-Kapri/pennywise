@@ -164,3 +164,47 @@ func TestAIModelCreate(t *testing.T) {
 		}
 	})
 }
+
+type pricingRepo struct {
+	fakeLLMModelRepo
+	pricing *model.LLMModelPricing
+}
+
+func (f *pricingRepo) SetPricing(_ context.Context, _, _ uuid.UUID, p model.LLMModelPricing) (*model.UserLLMModel, error) {
+	f.pricing = &p
+	return &model.UserLLMModel{LLMModelPricing: p}, nil
+}
+
+func TestAIModelSetPricing(t *testing.T) {
+	ctx := context.Background()
+	notDemo := func(context.Context, uuid.UUID) bool { return false }
+	price := func(v int64) *int64 { return &v }
+
+	t.Run("saves the prices", func(t *testing.T) {
+		repo := &pricingRepo{}
+		svc := NewAIModelService(repo, nil, notDemo)
+		in := model.LLMModelPricing{PricePerCallMicros: price(500)}
+		if _, err := svc.SetPricing(ctx, uuid.New(), uuid.New(), in); err != nil {
+			t.Fatal(err)
+		}
+		if repo.pricing == nil || *repo.pricing.PricePerCallMicros != 500 {
+			t.Fatalf("saved %+v", repo.pricing)
+		}
+	})
+
+	t.Run("refuses a negative price", func(t *testing.T) {
+		repo := &pricingRepo{}
+		svc := NewAIModelService(repo, nil, notDemo)
+		_, err := svc.SetPricing(ctx, uuid.New(), uuid.New(), model.LLMModelPricing{PriceInputPerMTokMicros: price(-1)})
+		if !errors.Is(err, ErrInvalidAIModel) || repo.pricing != nil {
+			t.Fatalf("err = %v, saved %+v", err, repo.pricing)
+		}
+	})
+
+	t.Run("demo users can't change it", func(t *testing.T) {
+		svc := NewAIModelService(&pricingRepo{}, nil, func(context.Context, uuid.UUID) bool { return true })
+		if _, err := svc.SetPricing(ctx, uuid.New(), uuid.New(), model.LLMModelPricing{}); !errors.Is(err, ErrAIProviderReadOnly) {
+			t.Fatalf("err = %v", err)
+		}
+	})
+}
