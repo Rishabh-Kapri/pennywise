@@ -21,6 +21,7 @@ go test -run TestName ./internal/service
 ## Layout
 
 - `cmd/api/main.go` — wiring: config, DB, Redis, all routes, background jobs.
+- Request timing: `otelgin` then `ServerTiming` run first, so the request span and the `Server-Timing` header (`db`, `pool`, `total`) cover every other middleware. Pass `c.Request.Context()` (not `c`) down to repositories, or a query's time and span miss the request. `/api` (health) and `/ws` are not traced.
 - `cmd/migrations/` — goose runner (`up|down|status|version|redo|create|baseline`). The SQL lives in `backend/shared/migrations/sql`, embedded via that package.
 - `internal/handler/` — Gin handlers; parse request, call service, map errors to JSON.
 - `internal/service/` — business logic, background jobs, Cipher/Gmail/Temporal clients wiring.

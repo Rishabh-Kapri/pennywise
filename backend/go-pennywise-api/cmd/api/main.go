@@ -41,6 +41,16 @@ import (
 // report its result first.
 const workerShutdownTimeout = 35 * time.Second
 
+// traceRequest leaves out the health check (polled by the platform) and the
+// websocket, whose span would last as long as the connection.
+func traceRequest(c *gin.Context) bool {
+	switch c.FullPath() {
+	case "/api", "/ws":
+		return false
+	}
+	return true
+}
+
 func healthPage(c *gin.Context) {
 	c.String(http.StatusOK, "Health OK!")
 }
@@ -87,6 +97,11 @@ func main() {
 	defer redisClient.Close()
 
 	router := gin.New()
+	// The request span comes first so its duration covers every middleware
+	// (auth, membership check, ETag hashing, gzip), and a recovered panic
+	// still shows as a 500 on it. ServerTiming adds the database time.
+	router.Use(otelgin.Middleware(otelConfig.ServiceName, otelgin.WithGinFilter(traceRequest)))
+	router.Use(sharedMiddleware.ServerTiming())
 	router.Use(gin.Recovery())
 	router.Use(gzip.Gzip(gzip.DefaultCompression))
 	router.Use(sharedMiddleware.StripInternalHeaders())
@@ -101,7 +116,6 @@ func main() {
 	router.Use(sharedMiddleware.InternalRequestAuth(config.InternalAuthToken, serviceAuth))
 	router.Use(sharedMiddleware.RequestLogger())
 	router.Use(sharedMiddleware.ETagMiddleware())
-	router.Use(otelgin.Middleware(otelConfig.ServiceName))
 
 	router.Use(cors.New(cors.Config{
 		AllowOrigins: []string{
@@ -130,7 +144,7 @@ func main() {
 			utils.HeaderInternalToken,
 			utils.HeaderInternalService,
 		},
-		ExposeHeaders:    []string{"Content-Length", "ETag"},
+		ExposeHeaders:    []string{"Content-Length", "ETag", "Server-Timing"},
 		AllowCredentials: true,
 		// Every call carries Authorization, so the browser asks permission first.
 		// Without this it remembers the answer for 5 seconds; browsers cap it
