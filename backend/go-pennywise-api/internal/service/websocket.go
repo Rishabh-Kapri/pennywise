@@ -65,8 +65,6 @@ func (s *websocketService) Connect(ctx context.Context, w http.ResponseWriter, r
 	go client.Read(s.hub)
 	go client.Write(s.hub)
 
-	// go handleConnection(ctx, conn)
-
 	return nil
 }
 

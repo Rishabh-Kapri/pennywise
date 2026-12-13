@@ -94,29 +94,6 @@ func (s *categoryService) GetAll(ctx context.Context) ([]model.Category, error) 
 
 func (s *categoryService) GetInflowBalance(ctx context.Context) (float64, error) {
 	budgetId := utils.MustBudgetID(ctx)
-	// isSystem := true
-	// filter := model.CategoryFilter{
-	// 	IsSystem: &isSystem,
-	// }
-	// categories, err := s.repo.GetByFilter(ctx, budgetId, filter)
-	// if err != nil {
-	// 	return 0.0, err
-	// }
-	//
-	// balance := 0.0
-	// for _, cat := range categories {
-	// 	txnFilter := model.TransactionFilter{
-	// 		CategoryID: &cat.ID,
-	// 	}
-	// 	txns, err := s.transactionRepo.GetAll(ctx, budgetId, &txnFilter)
-	// 	if err != nil {
-	// 		return 0.0, err
-	// 	}
-	// 	for _, txn := range txns {
-	// 		balance += txn.Amount
-	// 	}
-	// }
-	// return balance, nil
 	return s.repo.GetInflowBalance(ctx, budgetId)
 }
 
@@ -146,9 +123,8 @@ func (s *categoryService) Update(ctx context.Context, id uuid.UUID, category mod
 	return s.repo.Update(ctx, budgetId, id, category)
 }
 
-// updates the monthly budget for a category for a particular month
-// create a new record if it doesn't exist
-// gets the carryover from the previous month
+// UpdateMonthlyBudget sets a category's budgeted amount for a month, creating
+// the month's row (with no carryover) when there is none.
 func (s *categoryService) UpdateMonthlyBudget(
 	ctx context.Context,
 	categoryId uuid.UUID,
@@ -162,7 +138,6 @@ func (s *categoryService) UpdateMonthlyBudget(
 		if err != nil {
 			if errors.Is(err, repository.ErrNotFound) {
 				logger.Logger(ctx).Info("monthly budget not found, creating", "month", month, "categoryId", categoryId)
-				// no budget exists for this category
 				monthyBudget := model.MonthlyBudget{
 					BudgetID:         budgetId,
 					CategoryID:       categoryId,

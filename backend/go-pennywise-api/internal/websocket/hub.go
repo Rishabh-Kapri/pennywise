@@ -103,7 +103,6 @@ func (r *connectionHub) UnregisterClient(client *Client) {
 	close(client.Send)
 	_ = client.Conn.Close()
 
-	// if no more clients, remove budgetId too
 	if len(clients) == 0 {
 		delete(r.connections, client.BudgetID)
 	}
@@ -174,7 +173,6 @@ func (r *connectionHub) Broadcast(message sharedModel.Message, client *Client) {
 		}
 		ctx := context.Background()
 		log := logger.Logger(ctx)
-		// get the mutex read lock
 		var roomData struct {
 			Kind     string `json:"kind"`
 			StreamID string `json:"streamId"`

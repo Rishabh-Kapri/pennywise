@@ -202,7 +202,6 @@ func (s *agentService) continueRun(
 			return wrapAgentRepoError(errs.CodeAgentRunCreateFailed, "failed to create agent run", err)
 		}
 
-		// create user message
 		userMessageContent := []sharedModel.MessagePart{
 			{Type: sharedModel.MessageTypeText, Content: &req.Message},
 		}
@@ -225,7 +224,6 @@ func (s *agentService) continueRun(
 			)
 		}
 
-		// create initial assistant message
 		assistantMsgContent := []sharedModel.MessagePart{}
 		assitantMsgJSON, err := json.Marshal(assistantMsgContent)
 		if err != nil {
@@ -486,17 +484,6 @@ func (s *agentService) getRun(
 			)
 		}
 		run.Messages = messages
-		// for _, message := range messages {
-		// 	switch message.Role {
-		// 	case sharedModel.RoleUser:
-		// 		if run.UserMessage == "" {
-		// 			run.UserMessage = message.Text
-		// 		}
-		// 	case sharedModel.RoleAssistant:
-		// 		text := message.Text
-		// 		run.FinalMessage = &text
-		// 	}
-		// }
 	}
 
 	return run, nil

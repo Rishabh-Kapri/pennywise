@@ -78,7 +78,6 @@ func (s *monthlyBudgetService) getCarryoverOps(
 	// same category and month
 	case carryoverCase.sameCategory && carryoverCase.sameMonth:
 		{
-			// check if amount has changed
 			// Inflow categories are filtered out before this branch, so no carryover op is needed.
 			// since for inflow transactions, both the old and new categories are nil, the branch is taken.
 			if diff == 0 || txnDiff.newCatId == nil {

@@ -66,21 +66,17 @@ func (s *apiKeyService) Create(ctx context.Context, apiKey *model.APIKey) (strin
 		return "", errs.New(errs.CodeInvalidArgument, "name is required")
 	}
 
-	// Set default values
 	s.setAPIKeyDefaults(apiKey)
 
-	// Generate a new API key
 	fullKey, keyID, err := generateAPIKey()
 	if err != nil {
 		return "", errs.Wrap(errs.CodeInternalError, "failed to generate api key", err)
 	}
-	// Hash the key
 	apiKey.HashedKey = utils.Hash(fullKey)
 
 	apiKey.KeyID = keyID
 	apiKey.UserID = userID
 
-	// Create the API key
 	err = s.repo.Create(ctx, apiKey)
 	if err != nil {
 		return "", errs.Wrap(errs.CodeInternalError, "failed to create api key", err)

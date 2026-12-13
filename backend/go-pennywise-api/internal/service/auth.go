@@ -420,15 +420,12 @@ func (s *authService) GetCurrentUser(ctx context.Context, userID uuid.UUID) (*mo
 }
 
 func (s *authService) RefreshToken(ctx context.Context, refreshToken string) (*model.RefreshTokenResponse, error) {
-	// Validate the refresh token JWT
 	token, err := s.validateToken(ctx, refreshToken)
 	if err != nil {
 		return nil, errs.Wrap(errs.CodeAuthInvalidCredentials, "invalid refresh token", err)
 	}
-	logger.Logger(ctx).Debug("token validated", "valid", token.Valid, "claims", token.Claims, "error", err)
 
 	userId, err := token.Claims.GetSubject()
-	logger.Logger(ctx).Debug("userId", "userId", userId, "error", err)
 	if err != nil {
 		return nil, errs.Wrap(errs.CodeAuthInvalidCredentials, "invalid refresh token claims", err)
 	}
@@ -437,9 +434,7 @@ func (s *authService) RefreshToken(ctx context.Context, refreshToken string) (*m
 		return nil, errs.Wrap(errs.CodeAuthInvalidCredentials, "invalid user ID in refresh token", err)
 	}
 
-	// Fetch the user and verify the refresh token hash matches
 	user, err := s.getUserById(ctx, userUuid)
-	logger.Logger(ctx).Debug("USER INFO", "user", user, "error", err)
 	if errors.Is(err, repository.ErrUserNotFound) {
 		return nil, errs.Wrap(errs.CodeAuthInvalidCredentials, "user not found", err)
 	}

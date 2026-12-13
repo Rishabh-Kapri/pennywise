@@ -896,14 +896,12 @@ func (s *transactionService) Update(
 	txn model.Transaction,
 	ifMatch *int64,
 ) (int64, error) {
-	// Create a shorter context for each individual transaction attempt
 	txCtx, txCancel := context.WithTimeout(ctx, writeTimeout)
 	defer txCancel()
 
 	budgetId := utils.MustBudgetID(ctx)
 	logger.Logger(ctx).Info("updating transaction", "id", id)
 
-	// Create a copy of the transaction to update
 	toUpdate := txn
 
 	if err := s.validateTransactionPayload(toUpdate, budgetId); err != nil {
@@ -948,7 +946,6 @@ func (s *transactionService) Update(
 			return nil
 		}
 
-		// fetch updated txn account and payee
 		budget, account, payee, transferAccount, err := s.loadDependencies(txCtx, budgetId, toUpdate)
 		if err != nil {
 			return err
