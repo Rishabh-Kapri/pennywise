@@ -36,6 +36,7 @@ import {
 import { TransactionAttachments } from './TransactionAttachments';
 import { TransactionLocationRow, getCurrentCoords, type DraftLocation } from './TransactionLocationRow';
 import { PredictionSection } from './TransactionPrediction';
+import { TransactionDetails } from './TransactionDetails';
 
 export type TxnDraft = {
   id?: string;
@@ -52,6 +53,8 @@ export type TxnDraft = {
   location: DraftLocation;
   /** The version the draft was opened at, sent as If-Match when saving. */
   version?: number;
+  /** The transaction as loaded, for the read-only details. */
+  original?: Transaction;
 };
 
 /** A failed write in words; a version conflict says what happened and what to do. */
@@ -81,6 +84,7 @@ export function createDraft(txn?: Transaction): TxnDraft {
     tagIds: txn?.tagIds ?? [],
     status: txn?.status,
     version: txn?.version,
+    original: txn,
     location: {
       lat: txn?.locationLat ?? null,
       lng: txn?.locationLng ?? null,
@@ -579,6 +583,8 @@ export function TransactionEditor({
               </View>
             </View>
           ) : null}
+
+          {draft.id && draft.original ? <TransactionDetails txn={draft.original} /> : null}
 
           <TransactionLocationRow
             transactionId={draft.id}

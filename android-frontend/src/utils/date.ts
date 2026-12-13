@@ -114,6 +114,12 @@ export function formatDayMonth(date: string): string {
   return Number.isNaN(parsed.getTime()) ? date : formatUtc(parsed, { day: true, month: 'short' });
 }
 
+/** "14 Oct 2026", for a YYYY-MM-DD date or the date part of a timestamp. */
+export function formatDayMonthYear(date: string): string {
+  const parsed = utcDay(date.slice(0, 10));
+  return Number.isNaN(parsed.getTime()) ? date : formatUtc(parsed, { day: true, month: 'short', year: true });
+}
+
 /** "Oct ’25" for a YYYY-MM key; just "Oct" without the year. */
 export function formatMonthShort(month: string, withYear = true): string {
   const name = formatUtc(utcMonth(month), { month: 'short' }, 'en-US');

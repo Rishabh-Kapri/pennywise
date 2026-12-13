@@ -25,6 +25,8 @@ import { CategoryScreen } from './features/category/screens/CategoryScreen';
 import { TransactionsScreen } from './features/transactions/screens/TransactionsScreen';
 import { PayeesScreen } from './features/payees/screens/PayeesScreen';
 import { LoansScreen } from './features/loans/screens/LoansScreen';
+import { AccountScreen } from './features/accounts/screens/AccountScreen';
+import { AccountsScreen } from './features/accounts/screens/AccountsScreen';
 import { ReportsScreen } from './features/reports/screens/ReportsScreen';
 import { SettingsScreen } from './features/settings/screens/SettingsScreen';
 import { DocumentsScreen } from './features/documents/screens/DocumentsScreen';
@@ -118,6 +120,8 @@ function AppNavigator() {
         <RootStack.Screen name="Pipelines" getComponent={() => PipelinesScreen} />
         <RootStack.Screen name="AI" getComponent={() => AIScreen} />
         <RootStack.Screen name="Loans" getComponent={() => LoansScreen} />
+        <RootStack.Screen name="Accounts" getComponent={() => AccountsScreen} />
+        <RootStack.Screen name="Account" getComponent={() => AccountScreen} />
         <RootStack.Screen name="Payees" getComponent={() => PayeesScreen} />
         <RootStack.Screen name="Sharing" getComponent={() => SharingScreen} />
         <RootStack.Screen name="Recurring" getComponent={() => RecurringScreen} />

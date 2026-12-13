@@ -122,6 +122,10 @@ export interface StatementImport {
   pagesProcessed: number;
   droppedRows: number;
   rowCount: number;
+  /** The accounts its sections were matched to. */
+  accountIds?: string[];
+  /** The account picked at upload. */
+  defaultAccountId?: string;
   hasFile?: boolean;
   summary?: StatementSectionSummary[];
   createdAt: string;

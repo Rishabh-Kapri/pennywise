@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -9,140 +9,43 @@ import {
   View
 } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
-import { ArrowLeftRight, Check, Plus, ReceiptText, Search, Sparkles, X } from 'lucide-react-native';
+import { Plus, ReceiptText, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react-native';
 import { Hatch } from '../../../components/Hatch';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
 import { Screen } from '../../../components/Screen';
 import { AppText } from '../../../components/AppText';
 import { EmptyState } from '../../../components/EmptyState';
-import { InitialAvatar } from '../../../components/InitialAvatar';
-import { apiClient } from '../../../utils/api';
-import type { PaginationResponse } from '../../../utils/constants';
-import { formatCurrency, formatRelativeDay, formatSignedCurrency, getSelectedMonthInHumanFormat } from '../../../utils/date';
+import { formatCurrency, formatRelativeDay, formatSignedCurrency } from '../../../utils/date';
 import { colors, radii, spacing, tabBarClearance } from '../../../theme';
 import type { AppTabParamList } from '../../../navigation/types';
-import type { Tag } from '../../tags/types';
 import type { Transaction } from '../types';
 import { TransactionStatus } from '../types';
 import { TransactionEditor, createDraft, type TxnDraft } from '../components/TransactionEditor';
+import { TransactionRow } from '../components/TransactionRow';
+import { ActiveFilterChips, TransactionFilterSheet } from '../components/TransactionFilterSheet';
+import { useTransactionPages } from '../hooks/useTransactionPages';
+import {
+  EMPTY_FILTERS,
+  countActiveFilters,
+  hasActiveFilters,
+  monthRange,
+  transactionListQuery,
+  type TransactionFilters
+} from '../filters';
 import { fetchAllTransactions, updateTransactionStatus } from '../store/transactionSlice';
 
-type Filter = 'all' | 'review' | 'uncategorized';
+type Params = NonNullable<AppTabParamList['Transactions']>;
 
-const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'review', label: 'Needs review' },
-  { id: 'uncategorized', label: 'Uncategorized' }
-];
-
-function monthRange(month: string) {
-  const [year, monthNumber] = month.split('-').map(Number);
-  const lastDay = new Date(year, monthNumber, 0).getDate();
+/** The filters a drill-down (a category, payee or account opened from elsewhere) asks for. */
+function filtersFromParams(params: Params): TransactionFilters {
   return {
-    startDate: `${month}-01`,
-    endDate: `${month}-${String(lastDay).padStart(2, '0')}`
+    ...EMPTY_FILTERS,
+    accountIds: params.accountId ? [params.accountId] : [],
+    categoryIds: params.categoryId ? [params.categoryId] : [],
+    payeeIds: params.payeeId ? [params.payeeId] : [],
+    ...(params.month ? monthRange(params.month) : {})
   };
 }
-
-function TagChips({ tagIds, tags }: { tagIds: string[]; tags: Tag[] }) {
-  const matched = tagIds.map((id) => tags.find((tag) => tag.id === id)).filter((tag): tag is Tag => Boolean(tag));
-  if (!matched.length) return null;
-
-  return (
-    <View style={styles.tagRow}>
-      {matched.map((tag) => (
-        <View key={tag.id} style={styles.tagChip}>
-          <View style={[styles.tagDot, { backgroundColor: tag.color || colors.primary }]} />
-          <AppText variant="caption" muted numberOfLines={1}>
-            {tag.name}
-          </AppText>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function statusText(status?: TransactionStatus): { label: string; tone: 'success' | 'faint' | 'danger' } | null {
-  switch (status) {
-    case TransactionStatus.APPROVED:
-      return { label: 'Approved', tone: 'success' };
-    case TransactionStatus.MANUAL:
-      return { label: 'Manual entry', tone: 'faint' };
-    case TransactionStatus.REJECTED:
-      return { label: 'Rejected', tone: 'danger' };
-    default:
-      return null;
-  }
-}
-
-/**
- * One transaction as a card: payee and amount on top, category and status in a
- * footer strip. Memoized, with callbacks that take the row, so typing in the
- * search box or loading a page only draws the rows that changed.
- */
-const TransactionRow = memo(function TransactionRow({
-  txn,
-  tags,
-  onPress,
-  onApprove
-}: {
-  txn: Transaction;
-  tags: Tag[];
-  onPress: (txn: Transaction) => void;
-  onApprove: (txn: Transaction) => void;
-}) {
-  const amount = (txn.inflow ?? 0) - (txn.outflow ?? 0);
-  const transfer = Boolean(txn.transferAccountId);
-  const unapproved = txn.status === TransactionStatus.UNAPPROVED;
-  const uncategorized = !txn.categoryId && !transfer;
-  const name = txn.payeeName || 'Unknown payee';
-  const status = statusText(txn.status);
-
-  return (
-    <Pressable style={({ pressed }) => [styles.txnCard, pressed && styles.rowPressed]} onPress={() => onPress(txn)}>
-      <View style={styles.txnTop}>
-        <View style={styles.txnTile}>
-          {transfer ? <ArrowLeftRight size={18} color={colors.muted} /> : <InitialAvatar name={name} size={32} />}
-        </View>
-        <View style={styles.txnMain}>
-          <AppText weight="semibold" numberOfLines={1}>
-            {name}
-          </AppText>
-          <AppText variant="caption" muted numberOfLines={1}>
-            {txn.note ? `${txn.accountName} · ${txn.note}` : txn.accountName}
-          </AppText>
-          <TagChips tagIds={txn.tagIds ?? []} tags={tags} />
-        </View>
-        <AppText weight="bold" tone={amount > 0 && !transfer ? 'success' : 'default'} tabular>
-          {formatSignedCurrency(amount, !transfer)}
-        </AppText>
-      </View>
-      <View style={styles.txnFoot}>
-        <AppText variant="caption" muted numberOfLines={1} style={[styles.txnMain, uncategorized && styles.warnText]}>
-          {transfer ? 'Transfer' : txn.categoryName ?? 'Uncategorized'}
-        </AppText>
-        {unapproved ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Approve"
-            hitSlop={8}
-            style={({ pressed }) => [styles.approveButton, pressed && styles.pressed]}
-            onPress={() => onApprove(txn)}
-          >
-            <Check size={12} color={colors.success} />
-            <AppText variant="caption" weight="semibold" tone="success">
-              Approve
-            </AppText>
-          </Pressable>
-        ) : status ? (
-          <AppText variant="caption" weight="semibold" tone={status.tone}>
-            {status.label}
-          </AppText>
-        ) : null}
-      </View>
-    </Pressable>
-  );
-});
 
 export function TransactionsScreen() {
   const dispatch = useAppDispatch();
@@ -151,72 +54,52 @@ export function TransactionsScreen() {
   const { transactions, nextCursor, loadingMore, loading } = useAppSelector((state) => state.transactions);
   const tags = useAppSelector((state) => state.tags.tags);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
+  const [uncategorizedOnly, setUncategorizedOnly] = useState(false);
+  const [filters, setFilters] = useState<TransactionFilters>(() =>
+    route.params ? filtersFromParams(route.params) : EMPTY_FILTERS
+  );
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [draft, setDraft] = useState<TxnDraft | null>(null);
   // bumps per open so the editor always mounts fresh (no picker left open)
   const [editorKey, setEditorKey] = useState(0);
-  const [scoped, setScoped] = useState<Transaction[] | null>(null);
-  const [isScopedLoading, setIsScopedLoading] = useState(false);
 
-  const categoryId = route.params?.categoryId;
-  const payeeId = route.params?.payeeId;
-  // a category or payee drill-down replaces the paged list with one query
-  const scopeKey = categoryId ?? payeeId;
-  const scopeName = categoryId ? route.params?.categoryName ?? 'Category' : route.params?.payeeName ?? 'Payee';
-  const month = route.params?.month;
-
-  const loadScoped = useCallback(() => {
-    if (!scopeKey) {
-      setScoped(null);
-      return;
-    }
-    const params = new URLSearchParams();
-    if (categoryId) params.set('categoryId[]', categoryId);
-    if (payeeId) params.set('payeeId[]', payeeId);
-    if (month) {
-      const { startDate, endDate } = monthRange(month);
-      params.set('startDate', startDate);
-      params.set('endDate', endDate);
-    }
-    params.set('limit', categoryId ? '100' : '200');
-    setIsScopedLoading(true);
-    apiClient
-      .get<PaginationResponse<Transaction[]>>(`transactions/normalized?${params.toString()}`)
-      .then((response) => setScoped(response.data ?? []))
-      .catch(() => setScoped([]))
-      .finally(() => setIsScopedLoading(false));
-  }, [scopeKey, categoryId, payeeId, month]);
-
-  useEffect(loadScoped, [loadScoped]);
-
-  const clearScope = () => {
-    setScoped(null);
+  // A drill-down from another screen becomes filters; the params are then
+  // cleared, so taking a filter off doesn't bring it back.
+  const params = route.params;
+  useEffect(() => {
+    if (!params || !(params.accountId || params.categoryId || params.payeeId || params.month)) return;
+    setFilters(filtersFromParams(params));
+    setUncategorizedOnly(false);
     navigation.setParams({
+      accountId: undefined,
       categoryId: undefined,
       categoryName: undefined,
       payeeId: undefined,
       payeeName: undefined,
       month: undefined
     } as never);
-  };
+  }, [params, navigation]);
 
-  const source = scopeKey ? scoped ?? [] : transactions;
+  // Filters are applied by the API, like the web's; without any the store's list is shown.
+  const filtered = hasActiveFilters(filters);
+  const query = useMemo(() => (filtered ? transactionListQuery(filters, { limit: 50 }) : null), [filtered, filters]);
+  const pages = useTransactionPages(query);
+  const source = filtered ? pages.items : transactions;
 
-  const filtered = useMemo(() => {
+  const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     return source.filter((txn) => {
-      if (filter === 'review' && txn.status !== TransactionStatus.UNAPPROVED) return false;
-      if (filter === 'uncategorized' && (txn.categoryId || txn.transferAccountId)) return false;
+      if (uncategorizedOnly && (txn.categoryId || txn.transferAccountId)) return false;
       if (!q) return true;
       return [txn.payeeName, txn.accountName, txn.categoryName ?? '', txn.note ?? ''].some((value) =>
         (value ?? '').toLowerCase().includes(q)
       );
     });
-  }, [search, source, filter]);
+  }, [search, source, uncategorizedOnly]);
 
   const sections = useMemo(() => {
     const grouped: { title: string; total: number; data: Transaction[] }[] = [];
-    for (const txn of filtered) {
+    for (const txn of shown) {
       const last = grouped[grouped.length - 1];
       const net = txn.transferAccountId ? 0 : (txn.inflow ?? 0) - (txn.outflow ?? 0);
       if (last && last.title === txn.date) {
@@ -227,22 +110,24 @@ export function TransactionsScreen() {
       }
     }
     return grouped;
-  }, [filtered]);
+  }, [shown]);
 
-  const scopedNet = useMemo(
-    () => filtered.reduce((sum, txn) => (txn.transferAccountId ? sum : sum + (txn.inflow ?? 0) - (txn.outflow ?? 0)), 0),
-    [filtered]
+  const shownNet = useMemo(
+    () => shown.reduce((sum, txn) => (txn.transferAccountId ? sum : sum + (txn.inflow ?? 0) - (txn.outflow ?? 0)), 0),
+    [shown]
   );
 
   const reviewCount = useMemo(
-    () => source.filter((txn) => txn.status === TransactionStatus.UNAPPROVED).length,
-    [source]
+    () => transactions.filter((txn) => txn.status === TransactionStatus.UNAPPROVED).length,
+    [transactions]
   );
+  const filterCount = countActiveFilters(filters);
 
-  const refreshLists = () => {
+  const { reload } = pages;
+  const refreshLists = useCallback(() => {
     dispatch(fetchAllTransactions());
-    if (scopeKey) loadScoped();
-  };
+    if (filtered) void reload();
+  }, [dispatch, filtered, reload]);
 
   const openDraft = useCallback((next: TxnDraft) => {
     setEditorKey((key) => key + 1);
@@ -252,10 +137,34 @@ export function TransactionsScreen() {
   const approveTxn = useCallback(
     (txn: Transaction) => {
       if (!txn.id) return;
-      dispatch(updateTransactionStatus({ id: txn.id, status: TransactionStatus.APPROVED, version: txn.version }));
+      void dispatch(updateTransactionStatus({ id: txn.id, status: TransactionStatus.APPROVED, version: txn.version }))
+        .unwrap()
+        .then(() => {
+          // the filtered list is the screen's own copy
+          if (filtered) void reload();
+        })
+        .catch(() => undefined);
     },
-    [dispatch]
+    [dispatch, filtered, reload]
   );
+
+  const quickChips = [
+    { id: 'all', label: 'All', active: !filters.pendingOnly && !uncategorizedOnly },
+    { id: 'review', label: 'Needs review', active: filters.pendingOnly },
+    { id: 'uncategorized', label: 'Uncategorized', active: uncategorizedOnly }
+  ] as const;
+  const onQuickChip = (id: (typeof quickChips)[number]['id']) => {
+    if (id === 'all') {
+      setUncategorizedOnly(false);
+      setFilters((current) => ({ ...current, pendingOnly: false }));
+    } else if (id === 'review') {
+      setFilters((current) => ({ ...current, pendingOnly: !current.pendingOnly }));
+    } else {
+      setUncategorizedOnly((on) => !on);
+    }
+  };
+
+  const isListLoading = filtered ? pages.isLoading : loading === 'pending';
 
   return (
     <Screen scroll={false} style={styles.screen}>
@@ -263,7 +172,7 @@ export function TransactionsScreen() {
         <View style={styles.headerText}>
           <AppText variant="title">Transactions</AppText>
           <AppText variant="caption" muted>
-            {scopeKey ? `${filtered.length} shown` : `${transactions.length} loaded`}
+            {filtered ? `${shown.length}${pages.nextCursor ? '+' : ''} found` : `${transactions.length} loaded`}
           </AppText>
         </View>
         <Pressable
@@ -279,66 +188,80 @@ export function TransactionsScreen() {
         </Pressable>
       </View>
 
-      {scopeKey ? (
+      {filtered ? (
         <View style={styles.scopeCard}>
           <Hatch color={colors.onHero} gap={9} opacity={0.05} />
           <View style={styles.scopeText}>
             <AppText variant="caption" style={styles.onHeroMuted} numberOfLines={1}>
-              {month ? `${scopeName} · ${getSelectedMonthInHumanFormat(month)}` : scopeName}
+              {`Filtered · ${filterCount} ${filterCount === 1 ? 'filter' : 'filters'}`}
             </AppText>
             <AppText variant="title" tabular style={styles.onHero} numberOfLines={1} adjustsFontSizeToFit>
-              {formatCurrency(Math.abs(scopedNet))}
+              {formatCurrency(Math.abs(shownNet))}
             </AppText>
             <AppText variant="caption" style={styles.onHeroMuted}>
-              {`${scopedNet > 0 ? 'In' : 'Out'} across ${filtered.length} ${filtered.length === 1 ? 'transaction' : 'transactions'}`}
+              {`${shownNet > 0 ? 'In' : 'Out'} across ${shown.length}${pages.nextCursor ? '+' : ''} ${shown.length === 1 ? 'transaction' : 'transactions'}`}
             </AppText>
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Show all transactions"
+            accessibilityLabel="Clear filters"
             hitSlop={8}
             style={({ pressed }) => [styles.scopeClose, pressed && styles.pressed]}
-            onPress={clearScope}
+            onPress={() => setFilters(EMPTY_FILTERS)}
           >
             <X size={16} color={colors.onHero} />
           </Pressable>
         </View>
       ) : null}
 
-      <View style={styles.searchBox}>
-        <Search size={17} color={colors.faint} />
-        <TextInput
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Search payee, category, memo"
-          placeholderTextColor={colors.faint}
-          style={styles.searchInput}
-        />
-        {search ? (
-          <Pressable accessibilityLabel="Clear search" hitSlop={8} onPress={() => setSearch('')}>
-            <X size={16} color={colors.faint} />
-          </Pressable>
-        ) : null}
+      <View style={styles.searchRow}>
+        <View style={styles.searchBox}>
+          <Search size={17} color={colors.faint} />
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search payee, category, memo"
+            placeholderTextColor={colors.faint}
+            style={styles.searchInput}
+          />
+          {search ? (
+            <Pressable accessibilityLabel="Clear search" hitSlop={8} onPress={() => setSearch('')}>
+              <X size={16} color={colors.faint} />
+            </Pressable>
+          ) : null}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={filterCount ? `Filters, ${filterCount} on` : 'Filters'}
+          style={({ pressed }) => [styles.filterButton, filterCount > 0 && styles.filterButtonOn, pressed && styles.pressed]}
+          onPress={() => setFiltersOpen(true)}
+        >
+          <SlidersHorizontal size={18} color={filterCount ? colors.background : colors.text} />
+          {filterCount ? (
+            <AppText variant="caption" weight="bold" style={styles.filterActiveText}>
+              {filterCount}
+            </AppText>
+          ) : null}
+        </Pressable>
       </View>
 
       <View style={styles.filters}>
-        {FILTERS.map((option) => {
-          const active = filter === option.id;
-          return (
-            <Pressable
-              key={option.id}
-              style={[styles.filterChip, active && styles.filterChipActive]}
-              onPress={() => setFilter(option.id)}
-            >
-              {option.id === 'review' ? <Sparkles size={12} color={active ? colors.background : colors.muted} /> : null}
-              <AppText variant="caption" weight="semibold" style={active ? styles.filterActiveText : styles.filterText}>
-                {option.label}
-                {option.id === 'review' && reviewCount ? ` ${reviewCount}` : ''}
-              </AppText>
-            </Pressable>
-          );
-        })}
+        {quickChips.map((option) => (
+          <Pressable
+            key={option.id}
+            style={[styles.filterChip, option.active && styles.filterChipActive]}
+            onPress={() => onQuickChip(option.id)}
+          >
+            {option.id === 'review' ? <Sparkles size={12} color={option.active ? colors.background : colors.muted} /> : null}
+            <AppText variant="caption" weight="semibold" style={option.active ? styles.filterActiveText : styles.filterText}>
+              {option.label}
+              {option.id === 'review' && reviewCount && !option.active ? ` ${reviewCount}` : ''}
+            </AppText>
+          </Pressable>
+        ))}
       </View>
+
+      <ActiveFilterChips filters={{ ...filters, pendingOnly: false }} onChange={(next) => setFilters({ ...next, pendingOnly: filters.pendingOnly })} />
 
       <SectionList
         sections={sections}
@@ -350,13 +273,7 @@ export function TransactionsScreen() {
         initialNumToRender={10}
         windowSize={9}
         refreshControl={
-          <RefreshControl
-            // The list is served either from the store or from the scoped
-            // category fetch, so the spinner has to track whichever is live.
-            refreshing={scopeKey ? isScopedLoading : loading === 'pending'}
-            onRefresh={refreshLists}
-            tintColor={colors.primary}
-          />
+          <RefreshControl refreshing={isListLoading && shown.length > 0} onRefresh={refreshLists} tintColor={colors.primary} />
         }
         renderSectionHeader={({ section }) => (
           <View style={styles.dayHeader}>
@@ -372,36 +289,50 @@ export function TransactionsScreen() {
           </View>
         )}
         ListEmptyComponent={
-          isScopedLoading ? (
+          filtered && pages.isLoading ? (
             <View style={styles.scopedLoading}>
               <ActivityIndicator color={colors.primary} />
             </View>
           ) : (
             <EmptyState
               icon={<ReceiptText size={26} color={colors.primary} />}
-              title={filter !== 'all' || search ? 'Nothing matches' : scopeKey ? 'No transactions' : 'No transactions yet'}
+              title={filtered || uncategorizedOnly || search ? 'Nothing matches' : 'No transactions yet'}
               body={
-                filter === 'review'
-                  ? 'Every imported transaction has been reviewed.'
-                  : filter === 'uncategorized'
-                    ? 'Every loaded transaction has a category.'
-                    : scopeKey
-                      ? 'Nothing recorded here for this selection.'
-                      : 'Transactions from your accounts and Gmail imports will show up here.'
+                filtered && pages.error
+                  ? pages.error
+                  : filters.pendingOnly && filterCount === 1
+                    ? 'Every imported transaction has been reviewed.'
+                    : uncategorizedOnly && !filtered
+                      ? 'Every loaded transaction has a category.'
+                      : filtered
+                        ? 'No transactions match these filters.'
+                        : 'Transactions from your accounts and Gmail imports will show up here.'
               }
             />
           )
         }
         ListFooterComponent={
-          loadingMore === 'pending' ? <ActivityIndicator style={styles.footerSpinner} color={colors.primary} /> : null
+          (filtered ? pages.isLoadingMore : loadingMore === 'pending') ? (
+            <ActivityIndicator style={styles.footerSpinner} color={colors.primary} />
+          ) : null
         }
         onEndReached={() => {
-          if (!scopeKey && nextCursor && loadingMore !== 'pending') dispatch(fetchAllTransactions({ cursor: nextCursor }));
+          if (filtered) void pages.loadMore();
+          else if (nextCursor && loadingMore !== 'pending') dispatch(fetchAllTransactions({ cursor: nextCursor }));
         }}
-        renderItem={({ item }) => (
-          <TransactionRow txn={item} tags={tags} onPress={openTxn} onApprove={approveTxn} />
-        )}
+        renderItem={({ item }) => <TransactionRow txn={item} tags={tags} onPress={openTxn} onApprove={approveTxn} />}
       />
+
+      {filtersOpen ? (
+        <TransactionFilterSheet
+          filters={filters}
+          onClose={() => setFiltersOpen(false)}
+          onApply={(next) => {
+            setFilters(next);
+            setFiltersOpen(false);
+          }}
+        />
+      ) : null}
 
       {draft ? (
         <TransactionEditor
@@ -475,7 +406,27 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.heroControl
   },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  filterButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minWidth: 44,
+    height: 44,
+    borderRadius: 22,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.surface
+  },
+  filterButtonOn: {
+    backgroundColor: colors.text
+  },
   searchBox: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -532,76 +483,5 @@ const styles = StyleSheet.create({
   },
   footerSpinner: {
     paddingVertical: spacing.lg
-  },
-  txnCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    marginBottom: spacing.sm,
-    overflow: 'hidden'
-  },
-  rowPressed: {
-    opacity: 0.85
-  },
-  txnTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10
-  },
-  txnTile: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceStrong
-  },
-  txnMain: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1
-  },
-  txnFoot: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: 32,
-    backgroundColor: colors.surfaceStrong,
-    paddingHorizontal: 12,
-    paddingVertical: 6
-  },
-  warnText: {
-    color: colors.warning
-  },
-  approveButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    borderRadius: radii.full,
-    backgroundColor: colors.successMuted,
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: 3
-  },
-  tagRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-    marginTop: 3
-  },
-  tagChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.full,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 1
-  },
-  tagDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4
   }
 });

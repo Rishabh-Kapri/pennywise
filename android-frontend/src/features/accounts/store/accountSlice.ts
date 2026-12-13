@@ -7,8 +7,11 @@ import {
   LoanAccountType,
   TrackingAccountType,
   type Account,
-  type AccountState
+  type AccountEdits,
+  type AccountState,
+  type NewAccount
 } from '../types';
+import { fetchAllPayees } from '../../payees/store/payeeSlice';
 
 const initialState: AccountState = {
   selectedAccount: null,
@@ -46,6 +49,23 @@ function filterLoanAccounts(accounts: Account[]) {
 export const fetchAllAccounts = createAsyncThunk<Account[]>('accounts/fetchAllAccounts', async () => {
   return apiClient.get<Account[]>('accounts');
 });
+
+/** Opens an account, then reloads accounts and payees (the API adds its transfer payee). */
+export const createAccount = createAsyncThunk<Account, NewAccount>('accounts/createAccount', async (account, { dispatch }) => {
+  const created = await apiClient.post<Account>('accounts', account);
+  await Promise.all([dispatch(fetchAllAccounts()), dispatch(fetchAllPayees())]);
+  return created;
+});
+
+/** Saves name, bank, last digits and closed, then reloads accounts and payees. */
+export const updateAccount = createAsyncThunk<Account, { id: string; edits: AccountEdits }>(
+  'accounts/updateAccount',
+  async ({ id, edits }, { dispatch }) => {
+    const updated = await apiClient.patch<Account>(`accounts/${id}`, edits);
+    await Promise.all([dispatch(fetchAllAccounts()), dispatch(fetchAllPayees())]);
+    return updated;
+  }
+);
 
 const accountSlice = createSlice({
   name: 'accounts',

@@ -10,7 +10,7 @@ import {
   ToastAndroid,
   View
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as DocumentPicker from 'expo-document-picker';
 import { AlertCircle, FileText, RotateCw, Upload } from 'lucide-react-native';
@@ -27,7 +27,7 @@ import { StackHeader } from '../../../components/StackHeader';
 import type { RootStackParamList } from '../../../navigation/types';
 import { colors, radii, spacing } from '../../../theme';
 import { StatementIdentityView } from '../components/StatementIdentityView';
-import { statementProgressLabel, useStatementList, type PickedPdf } from '../statementApi';
+import { statementIsFor, statementProgressLabel, useStatementList, type PickedPdf } from '../statementApi';
 import { longDay, statementIdentity } from '../statementIdentity';
 import type { StatementImport } from '../types';
 
@@ -45,10 +45,17 @@ function percentOf(imp: StatementImport): number | null {
 export function ReconcileScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const accounts = useAppSelector((state) => state.accounts.allAccounts);
-  const { imports, isLoading, isRefreshing, error, refresh, upload, remove, retry } = useStatementList();
+  const { imports: allImports, isLoading, isRefreshing, error, refresh, upload, remove, retry } = useStatementList();
+  // Opened from a card's account page: only its statements, and uploads go to it.
+  const cardId = useRoute<RouteProp<RootStackParamList, 'Reconcile'>>().params?.accountId;
+  const card = cardId ? accounts.find((a) => a.id === cardId) : undefined;
+  const imports = useMemo(
+    () => (cardId ? allImports.filter((imp) => statementIsFor(imp, cardId)) : allImports),
+    [allImports, cardId]
+  );
 
   const [staged, setStaged] = useState<PickedPdf[]>([]);
-  const [accountId, setAccountId] = useState('');
+  const [accountId, setAccountId] = useState(cardId ?? '');
   const [password, setPassword] = useState('');
   const [pickingAccount, setPickingAccount] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -81,6 +88,7 @@ export function ReconcileScreen() {
   const closeUpload = () => {
     setStaged([]);
     setPassword('');
+    setAccountId(cardId ?? '');
   };
 
   const submit = async () => {
@@ -183,8 +191,8 @@ export function ReconcileScreen() {
   return (
     <Screen scroll={false} style={styles.screen}>
       <StackHeader
-        title="Statements"
-        subtitle="Compare bank and card statements with your transactions"
+        title={card ? `${card.name} statements` : 'Statements'}
+        subtitle={card ? 'Upload and check this account’s statements' : 'Compare bank and card statements with your transactions'}
         right={
           <Pressable
             accessibilityRole="button"

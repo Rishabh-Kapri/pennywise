@@ -151,7 +151,7 @@ export function CardWallet({ name, suffix, balance, dueDate, hidden, onToggleHid
 }
 
 /** Upcoming due date per card account, from the newest statement that names one. */
-function useCardDueDates(cardIds: string[]) {
+export function useCardDueDates(cardIds: string[]) {
   const [dueDates, setDueDates] = useState<Record<string, string>>({});
   const key = cardIds.join(',');
 
@@ -184,7 +184,7 @@ function useCardDueDates(cardIds: string[]) {
 }
 
 /** Open credit cards as swipeable card holders. Renders nothing without one. */
-export function CardWalletRow() {
+export function CardWalletRow({ onOpen, title = 'Your cards' }: { onOpen?: (accountId: string) => void; title?: string } = {}) {
   const accounts = useAppSelector((state) => state.accounts.budgetAccounts);
   const cards = useMemo(
     () => accounts.filter((account): account is Account & { id: string } => Boolean(account.id) && account.type === BudgetAccountType.CREDIT_CARD && !account.closed && !account.deleted),
@@ -219,7 +219,7 @@ export function CardWalletRow() {
     <View style={styles.row}>
       <View style={styles.head}>
         <AppText variant="heading" style={styles.grow}>
-          Your cards
+          {title}
         </AppText>
         {single ? null : (
           <AppText variant="caption" muted tabular>
@@ -228,15 +228,17 @@ export function CardWalletRow() {
         )}
       </View>
       {single ? (
-        <CardWallet
-          name={cards[0].name}
-          suffix={cards[0].suffix}
-          balance={cards[0].balance ?? 0}
-          dueDate={dueDates[cards[0].id]}
-          hidden={hidden}
-          onToggleHidden={toggleHidden}
-          width={cardWidth}
-        />
+        <Pressable disabled={!onOpen} onPress={() => onOpen?.(cards[0].id)} style={({ pressed }) => pressed && styles.pressed}>
+          <CardWallet
+            name={cards[0].name}
+            suffix={cards[0].suffix}
+            balance={cards[0].balance ?? 0}
+            dueDate={dueDates[cards[0].id]}
+            hidden={hidden}
+            onToggleHidden={toggleHidden}
+            width={cardWidth}
+          />
+        </Pressable>
       ) : (
         <>
           <ScrollView
@@ -251,16 +253,22 @@ export function CardWalletRow() {
             onMomentumScrollEnd={(event) => setPage(Math.round(event.nativeEvent.contentOffset.x / interval))}
           >
             {cards.map((card) => (
-              <CardWallet
+              <Pressable
                 key={card.id}
-                name={card.name}
-                suffix={card.suffix}
-                balance={card.balance ?? 0}
-                dueDate={dueDates[card.id]}
-                hidden={hidden}
-                onToggleHidden={toggleHidden}
-                width={cardWidth}
-              />
+                disabled={!onOpen}
+                onPress={() => onOpen?.(card.id)}
+                style={({ pressed }) => pressed && styles.pressed}
+              >
+                <CardWallet
+                  name={card.name}
+                  suffix={card.suffix}
+                  balance={card.balance ?? 0}
+                  dueDate={dueDates[card.id]}
+                  hidden={hidden}
+                  onToggleHidden={toggleHidden}
+                  width={cardWidth}
+                />
+              </Pressable>
             ))}
           </ScrollView>
           <View style={styles.dots}>
@@ -275,6 +283,9 @@ export function CardWalletRow() {
 }
 
 const styles = StyleSheet.create({
+  pressed: {
+    opacity: 0.85
+  },
   row: {
     gap: spacing.md
   },

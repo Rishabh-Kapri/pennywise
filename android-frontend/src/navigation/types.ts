@@ -24,7 +24,10 @@ export type RootStackParamList = {
   Main: NavigatorScreenParams<AppTabParamList>;
   Settings: undefined;
   Documents: undefined;
-  Reconcile: undefined;
+  /** with an accountId: that card's statements only, uploads go to it */
+  Reconcile: { accountId?: string } | undefined;
+  Accounts: undefined;
+  Account: { id: string };
   Statement: { id: string };
   Tags: undefined;
   /** opens on Review unless told otherwise */

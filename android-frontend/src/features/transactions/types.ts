@@ -39,6 +39,10 @@ export interface Transaction {
   locationLng?: number | null;
   locationName?: string | null;
   locationSource?: LocationSource | null;
+  /** What the pipeline wrote about where it came from. */
+  summary?: string | null;
+  /** When it happened, if the bank's message gave a time of day. */
+  occurredAt?: string | null;
   /**
    * Goes up by one on every write to the row. Sent back as If-Match so a save
    * from an old copy is refused (412) instead of overwriting a newer change.
@@ -91,6 +95,33 @@ export interface CipherPrediction {
 export interface TransactionPredictionDetails {
   prediction?: TransactionPrediction | null;
   cipherPrediction?: CipherPrediction | null;
+}
+
+export type TransactionSourceKind = 'EMAIL' | 'SMS' | 'STATEMENT_LINE';
+
+/**
+ * A bank message or statement line behind a transaction, from
+ * GET /transactions/:id/sources. `occurredAt` is set only when the source
+ * gave a time of day.
+ */
+export interface TransactionSource {
+  id: string;
+  kind: TransactionSourceKind;
+  origin: 'BACKFILL' | 'PIPELINE';
+  rawText: string;
+  channel?: string;
+  merchant?: string;
+  vpa?: string;
+  ref?: string;
+  accountHint?: string;
+  direction?: 'DEBIT' | 'CREDIT';
+  amount?: number;
+  currency?: string;
+  occurredOn?: string;
+  occurredAt?: string;
+  /** Points a card statement printed for this line (negative: taken back). */
+  rewardPoints?: number;
+  createdAt: string;
 }
 
 export interface TransactionDTO {

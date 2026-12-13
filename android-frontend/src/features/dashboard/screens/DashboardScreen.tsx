@@ -764,7 +764,7 @@ export function DashboardScreen() {
 
       <MessagesToReview onPress={() => navigation.navigate('Jobs', { view: 'review' })} />
       <BalanceHero balance={balance} onReady={goBudget} />
-      <CardWalletRow />
+      <CardWalletRow onOpen={(id) => navigation.navigate('Account', { id })} />
       <ThisMonthCard onReports={goReports} />
       {opened ? (
         <>

@@ -18,6 +18,13 @@ export function statementProgressLabel(imp: StatementImport): string {
   return imp.pageCount ? `${stage} ${imp.pagesProcessed}/${imp.pageCount}…` : `${stage}…`;
 }
 
+/** Whether a statement belongs to this account: matched to it, or uploaded for it. */
+export function statementIsFor(imp: StatementImport, accountId: string): boolean {
+  if (imp.accountIds?.length) return imp.accountIds.includes(accountId);
+  if (imp.summary?.some((section) => section.accountId === accountId)) return true;
+  return imp.defaultAccountId === accountId;
+}
+
 function usePollWhile(active: boolean, reload: () => unknown) {
   useEffect(() => {
     if (!active) return;

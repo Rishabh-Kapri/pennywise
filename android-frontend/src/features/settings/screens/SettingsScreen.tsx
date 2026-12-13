@@ -19,6 +19,7 @@ import {
   Tags,
   UserRound,
   Users,
+  WalletCards,
   Workflow
 } from 'lucide-react-native';
 import Constants from 'expo-constants';
@@ -145,10 +146,17 @@ export function SettingsScreen() {
         <AppText variant="label" tone="faint" style={styles.sectionLabel}>Library</AppText>
         <Card style={styles.listCard}>
           <NavRow
+            icon={<WalletCards color={colors.primary} size={18} />}
+            label="Accounts"
+            description="Cards and bank accounts: balances, statements, add or edit"
+            onPress={() => navigation.navigate('Accounts')}
+          />
+          <NavRow
             icon={<Store color={colors.primary} size={18} />}
             label="Payees"
             description="Merge payees, see spending per payee, edit rules"
             onPress={() => navigation.navigate('Payees')}
+            divider
           />
           <NavRow
             icon={<Files color={colors.primary} size={18} />}

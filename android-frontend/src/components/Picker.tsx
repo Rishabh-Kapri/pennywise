@@ -50,6 +50,8 @@ type PickerListProps = {
   title: string;
   options: PickerOption[];
   selectedId?: string | null;
+  /** Several can be on: each tap calls onSelect with that id and the sheet stays open. */
+  selectedIds?: string[];
   onSelect: (id: string | null) => void;
   onClose: () => void;
   searchPlaceholder?: string;
@@ -99,6 +101,7 @@ function buildRows(options: PickerOption[], query: string, clearLabel?: string, 
 function PickerBody({
   options,
   selectedId,
+  selectedIds,
   onSelect,
   searchPlaceholder = 'Search',
   clearLabel,
@@ -106,6 +109,7 @@ function PickerBody({
   autoFocusSearch
 }: Omit<PickerListProps, 'title' | 'onClose'>) {
   const [query, setQuery] = useState('');
+  const nothingSelected = selectedIds ? selectedIds.length === 0 : !selectedId;
   const rows = useMemo(() => buildRows(options, query, clearLabel, Boolean(onCreate)), [options, query, clearLabel, onCreate]);
 
   const offsets = useMemo(() => {
@@ -121,7 +125,8 @@ function PickerBody({
   // Open on the current choice with a couple of rows of context above it.
   // Computed once: later filtering shouldn't yank the list around.
   const [initialIndex] = useState(() => {
-    const index = rows.findIndex((row) => row.kind === 'option' && row.option.id === selectedId);
+    const first = selectedIds?.[0] ?? selectedId;
+    const index = rows.findIndex((row) => row.kind === 'option' && row.option.id === first);
     return index > 2 ? index - 2 : undefined;
   });
 
@@ -192,18 +197,18 @@ function PickerBody({
           if (row.kind === 'clear') {
             return (
               <Pressable
-                style={({ pressed }) => [styles.option, !selectedId && styles.optionSelected, pressed && styles.optionPressed]}
+                style={({ pressed }) => [styles.option, nothingSelected && styles.optionSelected, pressed && styles.optionPressed]}
                 onPress={() => onSelect(null)}
               >
                 <AppText muted style={styles.grow}>
                   {clearLabel}
                 </AppText>
-                {selectedId ? null : <Check size={16} color={colors.primary} />}
+                {nothingSelected ? <Check size={16} color={colors.primary} /> : null}
               </Pressable>
             );
           }
           const { option } = row;
-          const selected = option.id === selectedId;
+          const selected = selectedIds ? selectedIds.includes(option.id) : option.id === selectedId;
           return (
             <Pressable
               style={({ pressed }) => [styles.option, selected && styles.optionSelected, pressed && styles.optionPressed]}
