@@ -1,7 +1,15 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { apiClient } from '../../../utils/api';
 import { LoadingState } from '../../../utils/constants';
-import type { Category, CategoryGroup, CategoryState } from '../types';
+import type { Category, CategoryGoal, CategoryGroup, CategoryState } from '../types';
+
+// The API lists hidden categories under this synthetic group, whatever group they belong to.
+export const HIDDEN_GROUP_ID = '00000000-0000-0000-0000-000000000000';
+
+/** A group the user made: not a system group, not the hidden-categories group. */
+export function isUserGroup(group: CategoryGroup): boolean {
+  return !group.isSystem && group.id !== HIDDEN_GROUP_ID;
+}
 
 const initialState: CategoryState = {
   allCategories: [],
@@ -25,16 +33,13 @@ export const fetchCategoryById = createAsyncThunk<Category, string>('categories/
   return apiClient.get<Category>(`categories/${id}`);
 });
 
-export const fetchAllCategoryGroups = createAsyncThunk<CategoryGroup[], string>(
-  'categoryGroups/fetchAllCategoryGroups',
-  async (month) => {
-    const groups = await apiClient.get<CategoryGroup[]>(`category-groups?month=${month}`);
-    return groups.map((group) => ({
-      ...group,
-      collapsed: group.id === '00000000-0000-0000-0000-000000000000' ? true : group.collapsed
-    }));
-  }
-);
+export const fetchAllCategoryGroups = createAsyncThunk<CategoryGroup[], string>('categoryGroups/fetchAllCategoryGroups', async (month) => {
+  const groups = await apiClient.get<CategoryGroup[]>(`category-groups?month=${month}`);
+  return groups.map((group) => ({
+    ...group,
+    collapsed: group.id === HIDDEN_GROUP_ID ? true : group.collapsed
+  }));
+});
 
 export const updateCategoryBudget = createAsyncThunk<
   { budgeted: number; categoryId: string; month: string },
@@ -43,6 +48,53 @@ export const updateCategoryBudget = createAsyncThunk<
   await apiClient.patch(`categories/${categoryId}/${month}`, { budgeted });
   return { budgeted, categoryId, month };
 });
+
+/** The server returns the goal as stored, with fields its type doesn't use cleared. */
+export const updateCategoryGoal = createAsyncThunk<CategoryGoal, { categoryId: string; goal: CategoryGoal }>(
+  'categories/updateCategoryGoal',
+  async ({ categoryId, goal }) => apiClient.put<CategoryGoal>(`categories/${categoryId}/goal`, goal)
+);
+
+export const deleteCategoryGoal = createAsyncThunk<void, string>('categories/deleteCategoryGoal', async (categoryId) => {
+  await apiClient.delete(`categories/${categoryId}/goal`);
+});
+
+export type CategoryChanges = Partial<Pick<Category, 'name' | 'hidden' | 'categoryGroupId'>>;
+
+/**
+ * PUT /categories/:id replaces the row (name, group, note, hidden, isSystem), so
+ * the stored category goes out whole with the changes laid over it. The caller
+ * reloads the groups: a move or hide changes which group lists it.
+ */
+export const updateCategory = createAsyncThunk<void, { category: Category; changes: CategoryChanges }>(
+  'categories/updateCategory',
+  async ({ category, changes }) => {
+    const { activity: _a, balance: _b, goal: _g, budgeted: _d, ...row } = { ...category, note: category.note ?? '', ...changes };
+    await apiClient.put(`categories/${category.id}`, row);
+  }
+);
+
+export const renameCategoryGroup = createAsyncThunk<void, { group: CategoryGroup; name: string }>(
+  'categoryGroups/rename',
+  async ({ group, name }) => {
+    await apiClient.put(`category-groups/${group.id}`, {
+      id: group.id,
+      name,
+      hidden: group.hidden ?? false,
+      isSystem: group.isSystem
+    });
+  }
+);
+
+export const createCategory = createAsyncThunk<
+  { id: string; name: string; categoryGroupId: string },
+  { name: string; budgetId: string; categoryGroupId: string }
+>('categories/createCategory', async (category) => apiClient.post('categories', category));
+
+export const createCategoryGroup = createAsyncThunk<CategoryGroup, { name: string; budgetId: string }>(
+  'categoryGroups/create',
+  async (group) => apiClient.post<CategoryGroup>('category-groups', group)
+);
 
 /** The server returns the trimmed values it stored; a field left out stays. */
 export const updateCategoryDetails = createAsyncThunk<
@@ -56,6 +108,14 @@ export const updateCategoryDetails = createAsyncThunk<
 export async function suggestCategoryDescription(categoryId: string): Promise<string> {
   const res = await apiClient.post<{ description: string }>(`categories/${categoryId}/description/suggest`, {});
   return res.description;
+}
+
+/** Applies `update` to every copy of the category: the flat list and its group. */
+function forEachCategoryCopy(state: CategoryState, categoryId: string, update: (category: Category) => void) {
+  state.allCategories.filter((category) => category.id === categoryId).forEach(update);
+  for (const group of state.allCategoryGroups) {
+    group.categories.filter((category) => category.id === categoryId).forEach(update);
+  }
 }
 
 const categorySlice = createSlice({
@@ -100,6 +160,20 @@ const categorySlice = createSlice({
         state.loading = LoadingState.ERROR;
         state.error = action.error.message ?? 'Failed to load categories';
       })
+      .addCase(updateCategoryGoal.fulfilled, (state, action) => {
+        forEachCategoryCopy(state, action.meta.arg.categoryId, (category) => {
+          category.goal = action.payload;
+        });
+      })
+      .addCase(deleteCategoryGoal.fulfilled, (state, action) => {
+        forEachCategoryCopy(state, action.meta.arg, (category) => {
+          category.goal = null;
+        });
+      })
+      .addCase(renameCategoryGroup.fulfilled, (state, action) => {
+        const group = state.allCategoryGroups.find((item) => item.id === action.meta.arg.group.id);
+        if (group) group.name = action.meta.arg.name;
+      })
       .addCase(updateCategoryDetails.fulfilled, (state, action) => {
         const { categoryId } = action.meta.arg;
         const { note, description } = action.payload;
@@ -107,10 +181,7 @@ const categorySlice = createSlice({
           if (note != null) category.note = note;
           if (description != null) category.description = description;
         };
-        state.allCategories.filter((category) => category.id === categoryId).forEach(apply);
-        for (const group of state.allCategoryGroups) {
-          group.categories.filter((category) => category.id === categoryId).forEach(apply);
-        }
+        forEachCategoryCopy(state, categoryId, apply);
       })
       .addCase(updateCategoryBudget.fulfilled, (state, action) => {
         const { categoryId, month, budgeted } = action.payload;
@@ -118,8 +189,14 @@ const categorySlice = createSlice({
           for (const category of group.categories) {
             if (category.id !== categoryId) continue;
             const previous = category.budgeted?.[month] ?? 0;
-            category.budgeted = { ...(category.budgeted ?? {}), [month]: budgeted };
-            category.balance = { ...(category.balance ?? {}), [month]: (category.balance?.[month] ?? 0) - previous + budgeted };
+            category.budgeted = {
+              ...(category.budgeted ?? {}),
+              [month]: budgeted
+            };
+            category.balance = {
+              ...(category.balance ?? {}),
+              [month]: (category.balance?.[month] ?? 0) - previous + budgeted
+            };
           }
         }
       });

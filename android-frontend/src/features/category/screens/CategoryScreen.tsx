@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, View } from '
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { ArrowDown, ArrowLeftRight, ArrowUp, ChevronLeft, Pencil, Plus, Sparkles } from 'lucide-react-native';
+import { ArrowDown, ArrowLeftRight, ArrowUp, ChevronLeft, Ellipsis, Pencil, Plus, Sparkles } from 'lucide-react-native';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
 import { AmountSheet } from '../../../components/AmountKeypad';
 import { AppText } from '../../../components/AppText';
@@ -23,6 +23,8 @@ import { formatCurrency, formatMonthName, formatRelativeDay, formatSignedCurrenc
 import type { IncomeExpenseReport } from '../../reports/types';
 import { TransactionEditor, createDraft, type TxnDraft } from '../../transactions/components/TransactionEditor';
 import { TransactionStatus, type Transaction } from '../../transactions/types';
+import { CategoryActionsSheet } from '../components/CategoryActionsSheet';
+import { GoalCard } from '../components/GoalCard';
 import {
   fetchAllCategoryGroups,
   fetchInflowAmount,
@@ -38,7 +40,10 @@ const HISTORY_MONTHS = 6;
 function monthRange(month: string) {
   const [year, monthNumber] = month.split('-').map(Number);
   const lastDay = new Date(year, monthNumber, 0).getDate();
-  return { startDate: `${month}-01`, endDate: `${month}-${String(lastDay).padStart(2, '0')}` };
+  return {
+    startDate: `${month}-01`,
+    endDate: `${month}-${String(lastDay).padStart(2, '0')}`
+  };
 }
 
 /** Spending per month for one category, from the income/expense report. */
@@ -92,7 +97,8 @@ export function CategoryScreen() {
   const refreshing = useAppSelector((state) => state.categories.loading === 'pending');
   const [revision, setRevision] = useState(0);
   const [assigning, setAssigning] = useState(false);
-  const [describing, setDescribing] = useState(false);
+  const [describing, setDescribing] = useState<'description' | 'note' | null>(null);
+  const [actions, setActions] = useState<'menu' | 'money' | null>(null);
   const [draft, setDraft] = useState<TxnDraft | null>(null);
   const [editorKey, setEditorKey] = useState(0);
   const insets = useSafeAreaInsets();
@@ -101,7 +107,12 @@ export function CategoryScreen() {
     const visible = groups.filter((group) => !group.isSystem);
     for (const [index, group] of visible.entries()) {
       const category = group.categories.find((item) => item.id === id);
-      if (category) return { group, category, color: chartSeries[index % chartSeries.length] };
+      if (category)
+        return {
+          group,
+          category,
+          color: chartSeries[index % chartSeries.length]
+        };
     }
     return null;
   }, [groups, id]);
@@ -138,8 +149,11 @@ export function CategoryScreen() {
 
   return (
     <View style={styles.root}>
-      <Screen style={styles.screen} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}>
-        <Header title="Category" onBack={() => navigation.goBack()} />
+      <Screen
+        style={styles.screen}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}
+      >
+        <Header title="Category" onBack={() => navigation.goBack()} onMore={() => setActions('menu')} />
 
         <View style={styles.titleBlock}>
           <View style={styles.titleTop}>
@@ -169,7 +183,7 @@ export function CategoryScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Edit description"
-          onPress={() => setDescribing(true)}
+          onPress={() => setDescribing('description')}
           style={({ pressed }) => [styles.about, pressed && styles.pressed]}
         >
           <View style={styles.row}>
@@ -210,10 +224,40 @@ export function CategoryScreen() {
           <PillBars title="Spending analytics" points={history} />
         </Card>
 
+        <GoalCard
+          category={category}
+          month={month}
+          onAssign={(next) => dispatch(updateCategoryBudget({ categoryId: id, month, budgeted: next }))}
+        />
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Edit note"
+          onPress={() => setDescribing('note')}
+          style={({ pressed }) => [styles.about, pressed && styles.pressed]}
+        >
+          <View style={styles.row}>
+            <AppText variant="label" tone="faint" style={styles.grow}>
+              Note
+            </AppText>
+            <Pencil size={14} color={colors.faint} />
+          </View>
+          {category.note?.trim() ? (
+            <AppText>{category.note.trim()}</AppText>
+          ) : (
+            <AppText variant="caption" tone="faint">
+              A note for yourself: account numbers, due dates, reminders.
+            </AppText>
+          )}
+        </Pressable>
+
         <SectionHead
           title="Transactions"
           onViewAll={() =>
-            navigation.navigate('Main', { screen: 'Transactions', params: { categoryId: id, categoryName: category.name, month } })
+            navigation.navigate('Main', {
+              screen: 'Transactions',
+              params: { categoryId: id, categoryName: category.name, month }
+            })
           }
         />
         <Card style={styles.card}>
@@ -292,12 +336,15 @@ export function CategoryScreen() {
 
       {describing ? (
         <DescriptionSheet
+          field={describing}
           categoryId={id}
           categoryName={category.name}
-          initial={category.description ?? ''}
-          onClose={() => setDescribing(false)}
+          initial={(describing === 'note' ? category.note : category.description) ?? ''}
+          onClose={() => setDescribing(null)}
         />
       ) : null}
+
+      {actions ? <CategoryActionsSheet category={category} month={month} startWith={actions} onClose={() => setActions(null)} /> : null}
 
       {draft ? (
         <TransactionEditor
@@ -319,11 +366,14 @@ export function CategoryScreen() {
  * button only drafts one into the box; Save stores it.
  */
 function DescriptionSheet({
+  field,
   categoryId,
   categoryName,
   initial,
   onClose
 }: {
+  /** the note has no AI draft */
+  field: 'description' | 'note';
   categoryId: string;
   categoryName: string;
   initial: string;
@@ -355,10 +405,10 @@ function DescriptionSheet({
     setSaving(true);
     setError(null);
     try {
-      await dispatch(updateCategoryDetails({ categoryId, description: text.trim() })).unwrap();
+      await dispatch(updateCategoryDetails({ categoryId, [field]: text.trim() })).unwrap();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save the description");
+      setError(err instanceof Error ? err.message : `Couldn't save the ${field}`);
       setSaving(false);
     }
   };
@@ -366,19 +416,21 @@ function DescriptionSheet({
   return (
     <Sheet
       visible
-      title="Description"
+      title={field === 'note' ? 'Note' : 'Description'}
       subtitle={categoryName}
       onClose={onClose}
       footer={
         <View style={styles.sheetActions}>
-          <Button variant="secondary" style={styles.grow} disabled={suggesting || saving} onPress={() => void suggest()}>
-            <View style={styles.inline}>
-              {suggesting ? <ActivityIndicator size="small" color={colors.primary} /> : <Sparkles size={16} color={colors.primary} />}
-              <AppText weight="semibold" tone="primary">
-                {suggesting ? 'Thinking…' : text.trim() ? 'Rewrite with AI' : 'Suggest with AI'}
-              </AppText>
-            </View>
-          </Button>
+          {field === 'description' ? (
+            <Button variant="secondary" style={styles.grow} disabled={suggesting || saving} onPress={() => void suggest()}>
+              <View style={styles.inline}>
+                {suggesting ? <ActivityIndicator size="small" color={colors.primary} /> : <Sparkles size={16} color={colors.primary} />}
+                <AppText weight="semibold" tone="primary">
+                  {suggesting ? 'Thinking…' : text.trim() ? 'Rewrite with AI' : 'Suggest with AI'}
+                </AppText>
+              </View>
+            </Button>
+          ) : null}
           <Button style={styles.grow} disabled={saving || suggesting} onPress={() => void save()}>
             {saving ? 'Saving…' : 'Save'}
           </Button>
@@ -390,7 +442,11 @@ function DescriptionSheet({
         onChangeText={setText}
         multiline
         maxLength={1000}
-        placeholder="e.g. Groceries and household supplies; not restaurants or delivery"
+        placeholder={
+          field === 'note'
+            ? 'Anything to remember about this category'
+            : 'e.g. Groceries and household supplies; not restaurants or delivery'
+        }
         style={styles.descriptionInput}
         textAlignVertical="top"
       />
@@ -399,16 +455,32 @@ function DescriptionSheet({
   );
 }
 
-function Header({ title, onBack }: { title: string; onBack: () => void }) {
+function Header({ title, onBack, onMore }: { title: string; onBack: () => void; onMore?: () => void }) {
   return (
     <View style={styles.header}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Go back" style={({ pressed }) => [styles.back, pressed && styles.pressed]} onPress={onBack}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Go back"
+        style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+        onPress={onBack}
+      >
         <ChevronLeft size={20} color={colors.text} />
       </Pressable>
       <AppText weight="semibold" style={styles.headerTitle}>
         {title}
       </AppText>
-      <View style={styles.back} />
+      {onMore ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Category actions"
+          style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+          onPress={onMore}
+        >
+          <Ellipsis size={20} color={colors.text} />
+        </Pressable>
+      ) : (
+        <View style={styles.back} />
+      )}
     </View>
   );
 }

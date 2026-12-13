@@ -58,6 +58,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 - Payees: `payeeUtils.ts` and the slice mirror the web (`payees/stats`, `payees/rules`, `payees/merge`).
 - Accounts (`features/accounts`): the web's Accounts page as a list (open credit cards only in the card holder on top, the rest by kind, closed ones folded) and an Account page (balance, or the card in its holder with its latest statement; its transactions). `AccountForm` is the web's `AccountFormModal` (type is fixed after creation; `PATCH accounts/:id` sends name, bank, suffix, closed; the statement password is write-only through `statements/passwords`) and also creates loan accounts the way the web's `LoanAccountForm` does (account with a negative balance, a "<name>: Loan" category group, `loan-metadata`). `bankBrands.ts` mirrors the web's `bankLogos.ts` ids; the app draws a coloured monogram (`BankBadge`), not the SVG logos.
 - Transaction filters (`features/transactions/filters.ts`, `TransactionFilterSheet.tsx`): the web's filter panel (note, dates, accounts, payees, categories, tags, pending only), applied by the API through `transactions/normalized`. With any filter on, the Transactions tab lists its own pages (`useTransactionPages`) instead of the store's list; route params (`accountId`, `categoryId`, `payeeId`, `month`) become filters and are then cleared. The web's All/Any match toggle isn't ported: the API ignores it. The filtered-total card shows the response's `totals` (in, out, net, card points, count across every match, not just the loaded page). The search box still filters the loaded rows on the phone.
+- Categories (`features/category`): the Category page shows and edits the description (AI draft from `categories/:id/description/suggest`) and note (`PUT categories/:id/details`), the target (`GoalCard`: `goals/goalProgress.ts` is a copy of the web's, `goalText.ts` its wording, `goalDraft.ts` the web editor's form logic; `PUT/DELETE categories/:id/goal`), and a ⋯ menu (`CategoryActionsSheet`: move money, rename, move to group, hide). `PUT categories/:id` replaces the row, so `updateCategory` sends the stored category with the change laid over it, then reloads the groups. Budget rows add a target's status after "spent"; a group's ⋯ adds a category or renames it (`GroupSheet`), and "New group" sits under the list. Hidden categories are listed by the API under `HIDDEN_GROUP_ID`, which `isUserGroup` leaves out.
 - Transaction details (`TransactionDetails.tsx`, in the editor): bank time (`occurredAt`, shown in IST), card reward points, the transfer's other side, and the bank messages (`transactions/:id/sources`) and summary behind it, like the web's detail panel.
 
 ## Native modules
@@ -92,8 +93,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 
 ## Parity gaps vs react-frontend
 - Not ported: report filters (account/category/tag) and custom report ranges, the filter menus' result counts (`transactions/facets`), the card's sample statement analysis.
-- Android does not show category goals.
-- Category page shows and edits the category's description (`PUT categories/:id/details`, AI draft from `categories/:id/description/suggest`); the note isn't shown.
+
 
 ## Key files
 | Purpose | Path |

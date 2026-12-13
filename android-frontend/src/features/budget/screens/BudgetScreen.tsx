@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, TriangleAlert } from 'lucide-react-native';
+import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Ellipsis, FolderPlus, TriangleAlert } from 'lucide-react-native';
 import type { RootStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
 import { Card } from '../../../components/Card';
@@ -12,7 +12,17 @@ import { ProgressBar } from '../../../components/ProgressBar';
 import { Screen } from '../../../components/Screen';
 import { AppText } from '../../../components/AppText';
 import { AmountSheet } from '../../../components/AmountKeypad';
-import { fetchAllCategoryGroups, fetchInflowAmount, toggleGroupCollapse, updateCategoryBudget } from '../../category/store/categorySlice';
+import { GroupSheet } from '../../category/components/GroupSheet';
+import { getGoalProgress } from '../../category/goals/goalProgress';
+import { describeProgress } from '../../category/goals/goalText';
+import {
+  fetchAllCategoryGroups,
+  fetchInflowAmount,
+  isUserGroup,
+  toggleGroupCollapse,
+  updateCategoryBudget
+} from '../../category/store/categorySlice';
+import type { CategoryGroup } from '../../category/types';
 import { selectMonthInHumanFormat, selectSelectedMonth, setSelectedMonth } from '../store/budgetSlice';
 import { formatCurrency, shiftMonth } from '../../../utils/date';
 import { chartSeries, colors, radii, spacing } from '../../../theme';
@@ -75,6 +85,8 @@ export function BudgetScreen() {
   const inflowAmount = useAppSelector((state) => state.categories.inflowAmount);
   const refreshing = useAppSelector((state) => state.categories.loading === 'pending');
   const [editing, setEditing] = useState<EditingCategory | null>(null);
+  // a group's actions; 'new' adds a group
+  const [groupSheet, setGroupSheet] = useState<CategoryGroup | 'new' | null>(null);
 
   // the system (inflow) group is Ready to Assign, shown in the hero instead
   const groups = allGroups.filter((group) => !group.isSystem);
@@ -156,6 +168,11 @@ export function BudgetScreen() {
                   {`${formatCurrency(groupSpent)} of ${formatCurrency(groupBudgeted)} · ${formatCurrency(group.balance?.[month] ?? 0)} left`}
                 </AppText>
               </View>
+              {isUserGroup(group) ? (
+                <CircleButton label={`${group.name} actions`} onPress={() => setGroupSheet(group)}>
+                  <Ellipsis size={16} color={colors.text} />
+                </CircleButton>
+              ) : null}
               <CircleButton label={group.collapsed ? `Expand ${group.name}` : `Collapse ${group.name}`}>
                 {group.collapsed ? <ChevronDown size={16} color={colors.text} /> : <ChevronUp size={16} color={colors.text} />}
               </CircleButton>
@@ -167,6 +184,8 @@ export function BudgetScreen() {
                 const categorySpent = Math.max(-(category.activity?.[month] ?? 0), 0);
                 const balance = category.balance?.[month] ?? 0;
                 const percent = budgeted > 0 ? (categorySpent / budgeted) * 100 : categorySpent > 0 ? 100 : 0;
+                const goal = getGoalProgress(category, month);
+                const goalNote = goal && goal.status !== 'funded' ? ` · ${describeProgress(goal)}` : '';
                 return (
                   <View key={category.id ?? category.name} style={styles.categoryRow}>
                     <Pressable
@@ -185,8 +204,8 @@ export function BudgetScreen() {
                           <AvailablePill amount={balance} />
                         </View>
                         <ProgressBar percent={percent} height={4} color={balance < 0 ? colors.danger : color} />
-                        <AppText variant="caption" tone="faint" tabular>
-                          {`${formatCurrency(categorySpent)} spent`}
+                        <AppText variant="caption" tone="faint" tabular numberOfLines={1}>
+                          {`${formatCurrency(categorySpent)} spent${goalNote}`}
                         </AppText>
                       </View>
                     </Pressable>
@@ -202,6 +221,21 @@ export function BudgetScreen() {
           </Card>
         );
       })}
+
+      <Pressable
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.newGroup, pressed && styles.pressed]}
+        onPress={() => setGroupSheet('new')}
+      >
+        <FolderPlus size={16} color={colors.primary} />
+        <AppText weight="semibold" tone="primary">
+          New group
+        </AppText>
+      </Pressable>
+
+      {groupSheet ? (
+        <GroupSheet group={groupSheet === 'new' ? null : groupSheet} month={month} onClose={() => setGroupSheet(null)} />
+      ) : null}
 
       <AmountSheet
         visible={editing !== null}
@@ -221,6 +255,17 @@ export function BudgetScreen() {
 }
 
 const styles = StyleSheet.create({
+  newGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.border
+  },
   screen: {
     gap: spacing.md
   },
