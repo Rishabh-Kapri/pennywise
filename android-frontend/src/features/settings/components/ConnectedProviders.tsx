@@ -45,12 +45,16 @@ function ProviderRow({ provider, divider }: { provider: ConnectedProvider; divid
   );
 }
 
-export function ConnectedProviders({ providers }: { providers: ConnectedProvider[] }) {
+export function ConnectedProviders({ providers: all }: { providers: ConnectedProvider[] }) {
+  // A Google account signed in from the web and from this app is two rows, one
+  // per OAuth client; the app shows its own (the web one if it has no other).
+  const android = all.filter((provider) => provider.oauthClientType === 'android');
+  const providers = android.length ? android : all.slice(0, 1);
   return (
     <View style={styles.section}>
       <View style={styles.sectionHead}>
         <AppText variant="label" tone="faint">Connected providers</AppText>
-        <AppText variant="caption" muted>{providers.length} connected</AppText>
+        {providers.length > 1 ? <AppText variant="caption" muted>{providers.length} connected</AppText> : null}
       </View>
       <Card style={styles.card}>
         {providers.length === 0 ? (

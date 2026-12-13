@@ -54,7 +54,6 @@ export function TransactionsScreen() {
   const { transactions, nextCursor, loadingMore, loading } = useAppSelector((state) => state.transactions);
   const tags = useAppSelector((state) => state.tags.tags);
   const [search, setSearch] = useState('');
-  const [uncategorizedOnly, setUncategorizedOnly] = useState(false);
   const [filters, setFilters] = useState<TransactionFilters>(() =>
     route.params ? filtersFromParams(route.params) : EMPTY_FILTERS
   );
@@ -69,7 +68,6 @@ export function TransactionsScreen() {
   useEffect(() => {
     if (!params || !(params.accountId || params.categoryId || params.payeeId || params.month)) return;
     setFilters(filtersFromParams(params));
-    setUncategorizedOnly(false);
     navigation.setParams({
       accountId: undefined,
       categoryId: undefined,
@@ -89,13 +87,12 @@ export function TransactionsScreen() {
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     return source.filter((txn) => {
-      if (uncategorizedOnly && (txn.categoryId || txn.transferAccountId)) return false;
       if (!q) return true;
       return [txn.payeeName, txn.accountName, txn.categoryName ?? '', txn.note ?? ''].some((value) =>
         (value ?? '').toLowerCase().includes(q)
       );
     });
-  }, [search, source, uncategorizedOnly]);
+  }, [search, source]);
 
   const sections = useMemo(() => {
     const grouped: { title: string; total: number; data: Transaction[] }[] = [];
@@ -112,10 +109,9 @@ export function TransactionsScreen() {
     return grouped;
   }, [shown]);
 
-  const shownNet = useMemo(
-    () => shown.reduce((sum, txn) => (txn.transferAccountId ? sum : sum + (txn.inflow ?? 0) - (txn.outflow ?? 0)), 0),
-    [shown]
-  );
+  // every match, summed by the server; null until it answers
+  const totals = filtered ? pages.totals : null;
+  const net = totals ? totals.inflow - totals.outflow : 0;
 
   const reviewCount = useMemo(
     () => transactions.filter((txn) => txn.status === TransactionStatus.UNAPPROVED).length,
@@ -149,32 +145,18 @@ export function TransactionsScreen() {
   );
 
   const quickChips = [
-    { id: 'all', label: 'All', active: !filters.pendingOnly && !uncategorizedOnly },
-    { id: 'review', label: 'Needs review', active: filters.pendingOnly },
-    { id: 'uncategorized', label: 'Uncategorized', active: uncategorizedOnly }
+    { id: 'all', label: 'All', active: !filters.pendingOnly },
+    { id: 'review', label: 'Needs review', active: filters.pendingOnly }
   ] as const;
-  const onQuickChip = (id: (typeof quickChips)[number]['id']) => {
-    if (id === 'all') {
-      setUncategorizedOnly(false);
-      setFilters((current) => ({ ...current, pendingOnly: false }));
-    } else if (id === 'review') {
-      setFilters((current) => ({ ...current, pendingOnly: !current.pendingOnly }));
-    } else {
-      setUncategorizedOnly((on) => !on);
-    }
-  };
+  const onQuickChip = (id: (typeof quickChips)[number]['id']) =>
+    setFilters((current) => ({ ...current, pendingOnly: id === 'review' ? !current.pendingOnly : false }));
 
   const isListLoading = filtered ? pages.isLoading : loading === 'pending';
 
   return (
     <Screen scroll={false} style={styles.screen}>
       <View style={styles.header}>
-        <View style={styles.headerText}>
-          <AppText variant="title">Transactions</AppText>
-          <AppText variant="caption" muted>
-            {filtered ? `${shown.length}${pages.nextCursor ? '+' : ''} found` : `${transactions.length} loaded`}
-          </AppText>
-        </View>
+        <AppText variant="title">Transactions</AppText>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Add transaction"
@@ -193,14 +175,39 @@ export function TransactionsScreen() {
           <Hatch color={colors.onHero} gap={9} opacity={0.05} />
           <View style={styles.scopeText}>
             <AppText variant="caption" style={styles.onHeroMuted} numberOfLines={1}>
-              {`Filtered · ${filterCount} ${filterCount === 1 ? 'filter' : 'filters'}`}
+              Filtered total
             </AppText>
-            <AppText variant="title" tabular style={styles.onHero} numberOfLines={1} adjustsFontSizeToFit>
-              {formatCurrency(Math.abs(shownNet))}
+            <AppText
+              variant="title"
+              tabular
+              style={net < 0 ? styles.heroNegative : styles.onHero}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {totals ? formatCurrency(net) : '…'}
             </AppText>
-            <AppText variant="caption" style={styles.onHeroMuted}>
-              {`${shownNet > 0 ? 'In' : 'Out'} across ${shown.length}${pages.nextCursor ? '+' : ''} ${shown.length === 1 ? 'transaction' : 'transactions'}`}
-            </AppText>
+            {totals ? (
+              <>
+                <View style={styles.totalsRow}>
+                  <AppText variant="caption" tabular style={styles.heroPositive}>
+                    {`In +${formatCurrency(totals.inflow)}`}
+                  </AppText>
+                  <AppText variant="caption" tabular style={styles.heroNegative}>
+                    {`Out −${formatCurrency(totals.outflow)}`}
+                  </AppText>
+                  {totals.rewardPoints !== undefined ? (
+                    <AppText variant="caption" tabular style={styles.points}>
+                      {`${totals.rewardPoints < 0 ? '−' : '+'}${formatCurrency(Math.abs(totals.rewardPoints)).replace('₹', '')} pts`}
+                    </AppText>
+                  ) : null}
+                </View>
+                <AppText variant="caption" style={styles.onHeroMuted}>
+                  {`${totals.count} ${totals.count === 1 ? 'transaction' : 'transactions'}${
+                    totals.rewardPoints !== undefined ? ` · points from the ${totals.rewardPointsCount ?? 0} on a card statement` : ''
+                  }`}
+                </AppText>
+              </>
+            ) : null}
           </View>
           <Pressable
             accessibilityRole="button"
@@ -296,15 +303,13 @@ export function TransactionsScreen() {
           ) : (
             <EmptyState
               icon={<ReceiptText size={26} color={colors.primary} />}
-              title={filtered || uncategorizedOnly || search ? 'Nothing matches' : 'No transactions yet'}
+              title={filtered || search ? 'Nothing matches' : 'No transactions yet'}
               body={
                 filtered && pages.error
                   ? pages.error
                   : filters.pendingOnly && filterCount === 1
                     ? 'Every imported transaction has been reviewed.'
-                    : uncategorizedOnly && !filtered
-                      ? 'Every loaded transaction has a category.'
-                      : filtered
+                    : filtered
                         ? 'No transactions match these filters.'
                         : 'Transactions from your accounts and Gmail imports will show up here.'
               }
@@ -359,9 +364,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.md
   },
-  headerText: {
-    gap: 2
-  },
   addButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -378,6 +380,22 @@ const styles = StyleSheet.create({
   },
   onHeroMuted: {
     color: colors.onHeroMuted
+  },
+  heroPositive: {
+    color: colors.heroPositive
+  },
+  heroNegative: {
+    color: colors.heroNegative
+  },
+  points: {
+    color: colors.warning
+  },
+  totalsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: spacing.md,
+    rowGap: 2,
+    marginTop: 2
   },
   pressed: {
     opacity: 0.7

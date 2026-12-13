@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -6,6 +6,7 @@ import {
   BadgeCheck,
   Bot,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   FileCheck2,
@@ -36,7 +37,6 @@ import { config } from '../../../config/env';
 import { AppUpdates } from '../components/AppUpdates';
 import { ConnectedProviders } from '../components/ConnectedProviders';
 import { DeleteAccount } from '../components/DeleteAccount';
-import { SmsSettings } from '../components/SmsSettings';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { colors, spacing } from '../../../theme';
 
@@ -86,6 +86,7 @@ export function SettingsScreen() {
   const budgets = useAppSelector(selectAllBudgets);
   const selectedBudget = useAppSelector(selectSelectedBudget);
   const accountCount = useAppSelector((state) => state.accounts.allAccounts.length);
+  const [dangerOpen, setDangerOpen] = useState(false);
   const payeeCount = useAppSelector((state) => state.payees.allPayees.length);
   const tagCount = useAppSelector((state) => state.tags.tags.length);
   const transactionTotal = useAppSelector((state) => state.transactions.total);
@@ -273,13 +274,6 @@ export function SettingsScreen() {
       </View>
 
       <View style={styles.section}>
-        <AppText variant="label" tone="faint" style={styles.sectionLabel}>SMS</AppText>
-        <Card style={styles.listCard}>
-          <SmsSettings />
-        </Card>
-      </View>
-
-      <View style={styles.section}>
         <AppText variant="label" tone="faint" style={styles.sectionLabel}>App</AppText>
         <Card style={styles.listCard}>
           <View style={styles.infoRow}>
@@ -303,8 +297,17 @@ export function SettingsScreen() {
       </View>
 
       <View style={styles.section}>
-        <AppText variant="label" tone="faint" style={styles.sectionLabel}>Danger zone</AppText>
-        <DeleteAccount />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: dangerOpen }}
+          hitSlop={8}
+          style={styles.dangerToggle}
+          onPress={() => setDangerOpen((open) => !open)}
+        >
+          <AppText variant="label" tone="faint" style={styles.dangerLabel}>Danger zone</AppText>
+          {dangerOpen ? <ChevronDown size={16} color={colors.faint} /> : <ChevronRight size={16} color={colors.faint} />}
+        </Pressable>
+        {dangerOpen ? <DeleteAccount /> : null}
       </View>
 
       <Button variant="danger" onPress={() => void dispatch(logout())}>
@@ -353,6 +356,15 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     marginLeft: spacing.xs
+  },
+  dangerToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginLeft: spacing.xs
+  },
+  dangerLabel: {
+    flex: 1
   },
   statsCard: {
     flexDirection: 'row',

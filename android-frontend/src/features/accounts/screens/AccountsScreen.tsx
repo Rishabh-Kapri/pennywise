@@ -10,10 +10,10 @@ import { Screen } from '../../../components/Screen';
 import { StackHeader } from '../../../components/StackHeader';
 import type { RootStackParamList } from '../../../navigation/types';
 import { colors, radii, spacing } from '../../../theme';
-import { formatCurrency, formatDayMonth } from '../../../utils/date';
+import { formatCurrency } from '../../../utils/date';
 import { AccountForm } from '../components/AccountForm';
 import { BankBadge } from '../components/BankBadge';
-import { CardWalletRow, useCardDueDates } from '../components/CardWallet';
+import { CardWalletRow } from '../components/CardWallet';
 import { fetchAllAccounts } from '../store/accountSlice';
 import {
   BudgetAccountType,
@@ -25,12 +25,11 @@ import {
 
 type Group = { key: string; name: string; accounts: Account[] };
 
-function AccountRow({ account, due, onPress }: { account: Account; due?: string; onPress: () => void }) {
+function AccountRow({ account, onPress }: { account: Account; onPress: () => void }) {
   const balance = account.balance ?? 0;
   const detail = [
     accountTypeName(account.type),
     account.suffix ? `••${account.suffix}` : '',
-    due ? `Due ${formatDayMonth(due)}` : '',
     account.closed ? 'Closed' : ''
   ]
     .filter(Boolean)
@@ -60,7 +59,8 @@ function AccountRow({ account, due, onPress }: { account: Account; due?: string;
 }
 
 /**
- * Every account of the budget, credit cards first: the web's Accounts page.
+ * Every account of the budget: open credit cards in the card holder on top
+ * (tap one to open it), the rest listed by kind: the web's Accounts page.
  * Tapping one opens its page; New adds an account.
  */
 export function AccountsScreen() {
@@ -72,20 +72,11 @@ export function AccountsScreen() {
   const [showClosed, setShowClosed] = useState(false);
 
   const accounts = useMemo(() => all.filter((account) => account.id && !account.deleted), [all]);
-  const cardIds = useMemo(
-    () =>
-      accounts
-        .filter((account) => account.type === BudgetAccountType.CREDIT_CARD && !account.closed)
-        .map((account) => account.id as string),
-    [accounts]
-  );
-  const dueDates = useCardDueDates(cardIds);
 
   const groups: Group[] = useMemo(() => {
     const open = accounts.filter((account) => !account.closed);
     const of = (types: readonly string[]) => open.filter((account) => types.includes(account.type));
     return [
-      { key: 'cards', name: 'Credit cards', accounts: of([BudgetAccountType.CREDIT_CARD]) },
       { key: 'bank', name: 'Bank accounts', accounts: of([BudgetAccountType.CHECKING, BudgetAccountType.SAVINGS]) },
       { key: 'tracking', name: 'Tracking', accounts: of(TrackingAccountNames.map((item) => item.value)) },
       { key: 'loans', name: 'Loans', accounts: of(LoanAccountNames.map((item) => item.value)) }
@@ -169,7 +160,7 @@ export function AccountsScreen() {
                   {group.accounts.map((account, index) => (
                     <View key={account.id}>
                       {index ? <View style={styles.divider} /> : null}
-                      <AccountRow account={account} due={dueDates[account.id as string]} onPress={() => open(account)} />
+                      <AccountRow account={account} onPress={() => open(account)} />
                     </View>
                   ))}
                 </View>

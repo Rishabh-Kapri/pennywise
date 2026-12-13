@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '../../../utils/api';
-import type { PaginationResponse } from '../../../utils/constants';
+import type { AmountTotals, PaginationResponse } from '../../../utils/constants';
 import type { Transaction } from '../types';
 
 /**
@@ -14,6 +14,8 @@ export function useTransactionPages(query: string | null) {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // the server sums every match, so these hold before the last page is loaded
+  const [totals, setTotals] = useState<(AmountTotals & { count: number }) | null>(null);
   // the newest request wins; an older one finishing late is dropped
   const requestId = useRef(0);
 
@@ -21,6 +23,7 @@ export function useTransactionPages(query: string | null) {
     if (query === null) {
       setItems([]);
       setNextCursor(null);
+      setTotals(null);
       return;
     }
     const id = ++requestId.current;
@@ -31,10 +34,13 @@ export function useTransactionPages(query: string | null) {
       if (id !== requestId.current) return;
       setItems(res.data ?? []);
       setNextCursor(res.pagination?.nextCursor ?? null);
+      // an API without totals: show nothing rather than a wrong ₹0
+      setTotals(res.totals ? { ...res.totals, count: res.total } : null);
     } catch (err) {
       if (id !== requestId.current) return;
       setItems([]);
       setNextCursor(null);
+      setTotals(null);
       setError(err instanceof Error ? err.message : 'Failed to load transactions');
     } finally {
       if (id === requestId.current) setIsLoading(false);
@@ -66,5 +72,5 @@ export function useTransactionPages(query: string | null) {
     }
   }, [query, nextCursor, isLoadingMore, isLoading]);
 
-  return { items, nextCursor, isLoading, isLoadingMore, error, reload: load, loadMore };
+  return { items, totals, nextCursor, isLoading, isLoadingMore, error, reload: load, loadMore };
 }

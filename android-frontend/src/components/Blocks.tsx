@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import { colors, radii, spacing } from '../theme';
 import { formatCompactCurrency, formatCurrency, formatMonthName } from '../utils/date';
+import { initialOf, leadingEmoji } from '../utils/emoji';
 import { AppText } from './AppText';
 import { Hatch } from './Hatch';
 
@@ -42,13 +43,21 @@ export function CircleButton({ children, onPress, label, size = 34 }: { children
   );
 }
 
-/** Rounded-square outlined tile holding a letter, for a category or payee. */
+/**
+ * Rounded-square outlined tile for a category or payee: the emoji its name
+ * starts with, else its first letter.
+ */
 export function LetterTile({ name, color, size = 40 }: { name: string; color: string; size?: number }) {
+  const emoji = leadingEmoji(name);
   return (
     <View style={[styles.letterTile, { width: size, height: size, borderRadius: size * 0.3 }]}>
-      <AppText weight="bold" style={{ color, fontSize: size * 0.4, lineHeight: size * 0.5 }}>
-        {(name.trim().charAt(0) || '?').toUpperCase()}
-      </AppText>
+      {emoji ? (
+        <AppText style={{ fontSize: size * 0.46, lineHeight: size * 0.6 }}>{emoji}</AppText>
+      ) : (
+        <AppText weight="bold" style={{ color, fontSize: size * 0.4, lineHeight: size * 0.5 }}>
+          {initialOf(name)}
+        </AppText>
+      )}
     </View>
   );
 }
