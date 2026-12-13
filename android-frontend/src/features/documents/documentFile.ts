@@ -39,6 +39,9 @@ export interface DocumentFileRef {
   /** API path of the body; defaults to the document library's. A statement's
    * PDF lives at statements/:id/file. */
   contentPath?: string;
+  /** Download again even when a copy is cached: for a file the server draws
+   * on request (a statement's rebuilt PDF), which can change between views. */
+  fresh?: boolean;
 }
 
 /** Cache path a document's body is read from; shared across every screen. */
@@ -55,7 +58,7 @@ export async function ensureDocumentCached(doc: DocumentFileRef): Promise<string
   const target = documentCacheUri(doc);
 
   const info = await FileSystem.getInfoAsync(target);
-  if (info.exists && info.size > 0) {
+  if (info.exists && info.size > 0 && !doc.fresh) {
     return target;
   }
 
@@ -77,7 +80,7 @@ export type SaveResult =
  * so the caller can confirm the file name but not where it landed.
  */
 export async function saveDocumentToDevice(doc: DocumentFileRef): Promise<SaveResult> {
-  const cached = await ensureDocumentCached(doc);
+  const cached = await ensureDocumentCached({ ...doc, fresh: false });
 
   const permission = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
   if (!permission.granted) {

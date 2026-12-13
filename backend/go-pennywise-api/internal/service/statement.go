@@ -99,6 +99,9 @@ type StatementService interface {
 	// File opens the uploaded PDF. ErrStatementNoFile when the import has
 	// none (uploaded before PDFs were kept).
 	File(ctx context.Context, id uuid.UUID) (*model.StatementImport, io.ReadSeekCloser, error)
+	// RenderPDF draws the rows read from a statement as a PDF, for a CSV
+	// export (which has no pages of its own) or a tidy copy of any statement.
+	RenderPDF(ctx context.Context, id uuid.UUID) (*model.StatementImport, []byte, error)
 	// ImportFromEmail is the statement.import job: a statement PDF fetched
 	// from email becomes an import like an upload, without a typed password
 	// or account. The same file imported again returns the existing import.

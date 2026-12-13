@@ -3,15 +3,18 @@ import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, View } from '
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { ArrowDown, ArrowLeftRight, ArrowUp, ChevronLeft, Plus } from 'lucide-react-native';
+import { ArrowDown, ArrowLeftRight, ArrowUp, ChevronLeft, Pencil, Plus, Sparkles } from 'lucide-react-native';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
 import { AmountSheet } from '../../../components/AmountKeypad';
 import { AppText } from '../../../components/AppText';
 import { LetterTile, PillBars, SectionHead } from '../../../components/Blocks';
+import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
+import { ErrorNote, TextField } from '../../../components/Form';
 import { InitialAvatar } from '../../../components/InitialAvatar';
 import { ProgressBar } from '../../../components/ProgressBar';
 import { Screen } from '../../../components/Screen';
+import { Sheet } from '../../../components/Sheet';
 import type { RootStackParamList } from '../../../navigation/types';
 import { chartSeries, colors, radii, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
@@ -20,7 +23,13 @@ import { formatCurrency, formatMonthName, formatRelativeDay, formatSignedCurrenc
 import type { IncomeExpenseReport } from '../../reports/types';
 import { TransactionEditor, createDraft, type TxnDraft } from '../../transactions/components/TransactionEditor';
 import { TransactionStatus, type Transaction } from '../../transactions/types';
-import { fetchAllCategoryGroups, fetchInflowAmount, updateCategoryBudget } from '../store/categorySlice';
+import {
+  fetchAllCategoryGroups,
+  fetchInflowAmount,
+  suggestCategoryDescription,
+  updateCategoryBudget,
+  updateCategoryDetails
+} from '../store/categorySlice';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -83,6 +92,7 @@ export function CategoryScreen() {
   const refreshing = useAppSelector((state) => state.categories.loading === 'pending');
   const [revision, setRevision] = useState(0);
   const [assigning, setAssigning] = useState(false);
+  const [describing, setDescribing] = useState(false);
   const [draft, setDraft] = useState<TxnDraft | null>(null);
   const [editorKey, setEditorKey] = useState(0);
   const insets = useSafeAreaInsets();
@@ -155,6 +165,27 @@ export function CategoryScreen() {
             {`${group.name} · ${formatMonthName(month)}`}
           </AppText>
         </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Edit description"
+          onPress={() => setDescribing(true)}
+          style={({ pressed }) => [styles.about, pressed && styles.pressed]}
+        >
+          <View style={styles.row}>
+            <AppText variant="label" tone="faint" style={styles.grow}>
+              Description
+            </AppText>
+            <Pencil size={14} color={colors.faint} />
+          </View>
+          {category.description?.trim() ? (
+            <AppText>{category.description.trim()}</AppText>
+          ) : (
+            <AppText variant="caption" tone="faint">
+              Say what belongs here, so new transactions get filed under it correctly.
+            </AppText>
+          )}
+        </Pressable>
 
         <Card style={styles.card}>
           <View style={styles.row}>
@@ -259,6 +290,15 @@ export function CategoryScreen() {
         }}
       />
 
+      {describing ? (
+        <DescriptionSheet
+          categoryId={id}
+          categoryName={category.name}
+          initial={category.description ?? ''}
+          onClose={() => setDescribing(false)}
+        />
+      ) : null}
+
       {draft ? (
         <TransactionEditor
           key={editorKey}
@@ -271,6 +311,91 @@ export function CategoryScreen() {
         />
       ) : null}
     </View>
+  );
+}
+
+/**
+ * Edits what belongs in a category (the web's Description field). The AI
+ * button only drafts one into the box; Save stores it.
+ */
+function DescriptionSheet({
+  categoryId,
+  categoryName,
+  initial,
+  onClose
+}: {
+  categoryId: string;
+  categoryName: string;
+  initial: string;
+  onClose: () => void;
+}) {
+  const dispatch = useAppDispatch();
+  const [text, setText] = useState(initial);
+  const [suggesting, setSuggesting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const suggest = async () => {
+    setSuggesting(true);
+    setError(null);
+    try {
+      setText(await suggestCategoryDescription(categoryId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't get a suggestion right now");
+    } finally {
+      setSuggesting(false);
+    }
+  };
+
+  const save = async () => {
+    if (text.trim() === initial.trim()) {
+      onClose();
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await dispatch(updateCategoryDetails({ categoryId, description: text.trim() })).unwrap();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't save the description");
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Sheet
+      visible
+      title="Description"
+      subtitle={categoryName}
+      onClose={onClose}
+      footer={
+        <View style={styles.sheetActions}>
+          <Button variant="secondary" style={styles.grow} disabled={suggesting || saving} onPress={() => void suggest()}>
+            <View style={styles.inline}>
+              {suggesting ? <ActivityIndicator size="small" color={colors.primary} /> : <Sparkles size={16} color={colors.primary} />}
+              <AppText weight="semibold" tone="primary">
+                {suggesting ? 'Thinking…' : text.trim() ? 'Rewrite with AI' : 'Suggest with AI'}
+              </AppText>
+            </View>
+          </Button>
+          <Button style={styles.grow} disabled={saving || suggesting} onPress={() => void save()}>
+            {saving ? 'Saving…' : 'Save'}
+          </Button>
+        </View>
+      }
+    >
+      <TextField
+        value={text}
+        onChangeText={setText}
+        multiline
+        maxLength={1000}
+        placeholder="e.g. Groceries and household supplies; not restaurants or delivery"
+        style={styles.descriptionInput}
+        textAlignVertical="top"
+      />
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
+    </Sheet>
   );
 }
 
@@ -348,6 +473,25 @@ const styles = StyleSheet.create({
   },
   card: {
     gap: 10
+  },
+  about: {
+    gap: spacing.xs,
+    padding: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface
+  },
+  sheetActions: {
+    flexDirection: 'row',
+    gap: spacing.sm
+  },
+  inline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  descriptionInput: {
+    minHeight: 110,
+    paddingTop: spacing.sm
   },
   row: {
     flexDirection: 'row',

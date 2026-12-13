@@ -13,7 +13,9 @@ import { StackHeader } from '../../../components/StackHeader';
 import type { RootStackParamList } from '../../../navigation/types';
 import { colors, radii, screenPadding, spacing } from '../../../theme';
 import { formatCurrency, formatDayMonthYear, formatRelativeDay } from '../../../utils/date';
+import { StatementViewer } from '../../reconcile/components/StatementViewer';
 import { statementIsFor, useStatementList } from '../../reconcile/statementApi';
+import type { StatementImport, StatementSectionSummary } from '../../reconcile/types';
 import { TransactionEditor, createDraft, type TxnDraft } from '../../transactions/components/TransactionEditor';
 import { TransactionRow } from '../../transactions/components/TransactionRow';
 import { EMPTY_FILTERS, transactionListQuery } from '../../transactions/filters';
@@ -68,17 +70,19 @@ export function AccountScreen() {
 
   const statements = useMemo(() => imports.filter((imp) => statementIsFor(imp, id)), [imports, id]);
   // the newest statement read for this card, by the period it covers
-  const latest = useMemo(() => {
-    let best: { periodStart?: string; periodEnd?: string; dueDate?: string; totalDue?: number } | null = null;
+  const latestRead = useMemo(() => {
+    let best: { section: StatementSectionSummary; statement: StatementImport } | null = null;
     for (const imp of statements) {
       if (imp.status !== 'ready') continue;
       for (const section of imp.summary ?? []) {
         if (section.accountId && section.accountId !== id) continue;
-        if (!best || (section.periodEnd ?? '') > (best.periodEnd ?? '')) best = section;
+        if (!best || (section.periodEnd ?? '') > (best.section.periodEnd ?? '')) best = { section, statement: imp };
       }
     }
     return best;
   }, [statements, id]);
+  const latest = latestRead?.section ?? null;
+  const [viewing, setViewing] = useState(false);
 
   const { reload } = pages;
   const refresh = useCallback(() => {
@@ -200,9 +204,21 @@ export function AccountScreen() {
               Upload this card's statement PDF to check it against your transactions and see the amount due.
             </AppText>
           )}
-          <Button variant="secondary" size="sm" onPress={() => navigation.navigate('Reconcile', { accountId: id })}>
-            {statements.length ? `All statements · ${statements.length}` : 'Upload a statement'}
-          </Button>
+          <View style={styles.statementActions}>
+            {latestRead ? (
+              <Button size="sm" style={styles.grow} onPress={() => setViewing(true)}>
+                View statement
+              </Button>
+            ) : null}
+            <Button
+              variant="secondary"
+              size="sm"
+              style={styles.grow}
+              onPress={() => navigation.navigate('Reconcile', { accountId: id })}
+            >
+              {statements.length ? `All statements · ${statements.length}` : 'Upload a statement'}
+            </Button>
+          </View>
         </View>
       ) : null}
 
@@ -275,6 +291,18 @@ export function AccountScreen() {
 
       {editing ? <AccountForm account={account} onClose={() => setEditing(false)} /> : null}
 
+      {viewing && latestRead ? (
+        <StatementViewer
+          statement={latestRead.statement}
+          title={
+            latestRead.section.periodStart && latestRead.section.periodEnd
+              ? `${longDate(latestRead.section.periodStart)} – ${longDate(latestRead.section.periodEnd)}`
+              : 'Statement'
+          }
+          onClose={() => setViewing(false)}
+        />
+      ) : null}
+
       {draft ? (
         <TransactionEditor
           key={editorKey}
@@ -344,6 +372,10 @@ const styles = StyleSheet.create({
     gap: spacing.sm
   },
   facts: {
+    flexDirection: 'row',
+    gap: spacing.sm
+  },
+  statementActions: {
     flexDirection: 'row',
     gap: spacing.sm
   },

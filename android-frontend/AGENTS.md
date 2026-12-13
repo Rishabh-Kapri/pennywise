@@ -74,7 +74,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 ## Statements (reconcile)
 - `features/reconcile` ports the web's Settings → Reconcile: upload statement PDFs or bank CSV exports (`expo-document-picker`; the name decides, and a CSV gets no PDF view, account and password optional), list them with card, period and amount due (`statementIdentity.ts`, from the list's `summary`), and open one: card summary, balance check, Missing / Matched / Not on statement / Covered by EMI, add missing rows, link a row to a transaction by hand, unlink, and book a linked row's difference. `types.ts` mirrors the web's `reconcile.types.ts`; keep the two in step.
 - Job updates over the websocket only bump `jobs.liveVersion`, which Jobs and Home reload on (`useJobsChanged`). Statement screens don't follow it: the list and a statement being read poll every 5 s while one is processing.
-- The PDF opens in `DocumentViewer` through `contentPath: statements/:id/file` (`documentFile.ts`).
+- The compare pane (`StatementPdfPane`) loads `statements/:id/file`. `StatementViewer` shows a statement full screen (Account page's "View statement", the Statement screen's header): the original PDF, or the server's PDF of the read rows (`statements/:id/pdf`, the only view of a CSV). That one is drawn per request, so it's fetched with `fresh: true` (`documentFile.ts` skips the cache).
 
 ## Location snap and push
 - Push: `registerDevicePushToken` (`src/features/notifications/push.ts`) posts the Expo token to `devices/push-token` on boot.
@@ -93,6 +93,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 ## Parity gaps vs react-frontend
 - Not ported: report filters (account/category/tag) and custom report ranges, the filter menus' result counts (`transactions/facets`), the card's sample statement analysis.
 - Android does not show category goals.
+- Category page shows and edits the category's description (`PUT categories/:id/details`, AI draft from `categories/:id/description/suggest`); the note isn't shown.
 
 ## Key files
 | Purpose | Path |

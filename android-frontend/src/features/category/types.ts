@@ -10,6 +10,8 @@ export interface Category {
   updatedAt?: string;
   hidden?: boolean;
   note?: string | null;
+  /** what belongs in the category; the classifier reads it too. May be empty. */
+  description?: string | null;
   budgeted: Record<string, number>;
   activity?: Record<string, number>;
   balance?: Record<string, number>;

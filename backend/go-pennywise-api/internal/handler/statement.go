@@ -35,6 +35,7 @@ type StatementHandler interface {
 	Retry(c *gin.Context)
 	Delete(c *gin.Context)
 	File(c *gin.Context)
+	PDF(c *gin.Context)
 	ListPasswords(c *gin.Context)
 	SetPassword(c *gin.Context)
 }
@@ -368,6 +369,27 @@ func (h *statementHandler) File(c *gin.Context) {
 	http.ServeContent(c.Writer, c.Request, imp.FileName, imp.CreatedAt, f)
 }
 
+// PDF serves the statement's rows drawn as a PDF, inline unless ?download=true.
+func (h *statementHandler) PDF(c *gin.Context) {
+	id, ok := statementID(c)
+	if !ok {
+		return
+	}
+	imp, data, err := h.service.RenderPDF(c.Request.Context(), id)
+	if err != nil {
+		writeStatementError(c, err)
+		return
+	}
+	disposition := "inline"
+	if c.Query("download") == "true" {
+		disposition = "attachment"
+	}
+	name := strings.TrimSuffix(imp.FileName, path.Ext(imp.FileName)) + ".pdf"
+	c.Header("Content-Disposition", fmt.Sprintf("%s; filename=%q", disposition, name))
+	c.Header("Cache-Control", "private, no-store")
+	c.Data(http.StatusOK, "application/pdf", data)
+}
+
 // ListPasswords returns the accounts that have a statement password saved.
 // The passwords themselves are never sent back.
 func (h *statementHandler) ListPasswords(c *gin.Context) {
@@ -415,6 +437,8 @@ func writeStatementError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, service.ErrStatementNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+	case errors.Is(err, service.ErrStatementNotReady):
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, service.ErrStatementNoFile):
 		c.JSON(http.StatusNotFound, gin.H{"error": "this statement was uploaded before PDFs were kept; upload it again to view it"})
 	case errors.As(err, &e) && e.Code == errs.CodeInvalidArgument:

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, ToastAndroid, View } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
-import { AlertCircle, Eye, RotateCw, Trash2 } from 'lucide-react-native';
+import { AlertCircle, Eye, FileText, RotateCw, Trash2 } from 'lucide-react-native';
 import { useAppSelector } from '../../../app/hooks';
 import { AppText } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
@@ -16,6 +16,7 @@ import { colors, radii, spacing } from '../../../theme';
 import { SectionView, type CategoryTarget } from '../components/SectionView';
 import { StatementPdfPane, type PageRequest } from '../components/StatementPdfPane';
 import { StatementIdentityView } from '../components/StatementIdentityView';
+import { StatementViewer, statementHasOriginalPdf } from '../components/StatementViewer';
 import { statementProgressLabel, useStatementReconciliation } from '../statementApi';
 import { longDay, statementIdentity } from '../statementIdentity';
 
@@ -30,6 +31,8 @@ export function StatementScreen() {
 
   // the PDF pinned above the rows, to check what was read against it
   const [comparing, setComparing] = useState(false);
+  // the statement full screen: its PDF, or the rows drawn as one
+  const [viewing, setViewing] = useState(false);
   const [pageRequest, setPageRequest] = useState<PageRequest | null>(null);
   // One category picker for the whole screen; the section says what it's for.
   const [categoryTarget, setCategoryTarget] = useState<CategoryTarget | null>(null);
@@ -51,7 +54,7 @@ export function StatementScreen() {
 
   const imp = data?.import;
   // a bank's CSV export has no pages to show
-  const hasPdf = !!imp?.hasFile && !/\.csv$/i.test(imp.fileName);
+  const hasPdf = !!imp && statementHasOriginalPdf(imp);
   const sections = data?.sections ?? [];
 
   const remove = () =>
@@ -203,6 +206,16 @@ export function StatementScreen() {
                 <Eye size={18} color={comparing ? colors.primary : colors.text} />
               </Pressable>
             ) : null}
+            {imp && (hasPdf || imp.status === 'ready') ? (
+              <Pressable
+                accessibilityLabel="View the statement"
+                hitSlop={8}
+                style={styles.headerButton}
+                onPress={() => setViewing(true)}
+              >
+                <FileText size={18} color={colors.text} />
+              </Pressable>
+            ) : null}
             <Pressable accessibilityLabel="Delete statement" hitSlop={8} style={styles.headerButton} onPress={remove}>
               <Trash2 size={18} color={colors.danger} />
             </Pressable>
@@ -225,6 +238,14 @@ export function StatementScreen() {
       ) : (
         body
       )}
+
+      {viewing && imp ? (
+        <StatementViewer
+          statement={imp}
+          title={sections[0] ? statementIdentity(sections[0], accounts).name : 'Statement'}
+          onClose={() => setViewing(false)}
+        />
+      ) : null}
 
       <PickerModal
         visible={categoryTarget !== null}

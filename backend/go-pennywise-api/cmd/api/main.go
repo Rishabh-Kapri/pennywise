@@ -886,6 +886,7 @@ func main() {
 			)
 			statementGroup.GET(":id", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), statementHandler.Get)
 			statementGroup.GET(":id/file", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), statementHandler.File)
+			statementGroup.GET(":id/pdf", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), statementHandler.PDF)
 			statementGroup.PATCH(
 				":id/sections/:section",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeWrite),

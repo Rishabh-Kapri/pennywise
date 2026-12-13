@@ -44,6 +44,20 @@ export const updateCategoryBudget = createAsyncThunk<
   return { budgeted, categoryId, month };
 });
 
+/** The server returns the trimmed values it stored; a field left out stays. */
+export const updateCategoryDetails = createAsyncThunk<
+  { note?: string | null; description?: string | null },
+  { categoryId: string; note?: string; description?: string }
+>('categories/updateCategoryDetails', async ({ categoryId, ...details }) => {
+  return apiClient.put<{ note?: string | null; description?: string | null }>(`categories/${categoryId}/details`, details);
+});
+
+/** Only drafts a description with the budget's AI model; nothing is stored until updateCategoryDetails. */
+export async function suggestCategoryDescription(categoryId: string): Promise<string> {
+  const res = await apiClient.post<{ description: string }>(`categories/${categoryId}/description/suggest`, {});
+  return res.description;
+}
+
 const categorySlice = createSlice({
   name: 'categories',
   initialState,
@@ -85,6 +99,18 @@ const categorySlice = createSlice({
       .addCase(fetchAllCategoryGroups.rejected, (state, action) => {
         state.loading = LoadingState.ERROR;
         state.error = action.error.message ?? 'Failed to load categories';
+      })
+      .addCase(updateCategoryDetails.fulfilled, (state, action) => {
+        const { categoryId } = action.meta.arg;
+        const { note, description } = action.payload;
+        const apply = (category: Category) => {
+          if (note != null) category.note = note;
+          if (description != null) category.description = description;
+        };
+        state.allCategories.filter((category) => category.id === categoryId).forEach(apply);
+        for (const group of state.allCategoryGroups) {
+          group.categories.filter((category) => category.id === categoryId).forEach(apply);
+        }
       })
       .addCase(updateCategoryBudget.fulfilled, (state, action) => {
         const { categoryId, month, budgeted } = action.payload;
