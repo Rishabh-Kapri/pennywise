@@ -103,8 +103,8 @@ func (s *demoService) ensureDemoAI(ctx context.Context, userID uuid.UUID) error 
 	if s.demoAI == nil || strings.TrimSpace(s.demoAI.APIKey) == "" {
 		return nil
 	}
-	if s.demoAI.Providers == nil || s.demoAI.Models == nil || s.demoAI.Box == nil {
-		return errors.New("demo AI configuration is incomplete")
+	if s.demoAI.Box == nil {
+		return errors.New("the demo's AI key needs LLM_CREDENTIALS_KEY")
 	}
 
 	key := strings.TrimSpace(s.demoAI.APIKey)

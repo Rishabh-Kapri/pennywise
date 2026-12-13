@@ -101,11 +101,11 @@ func newParkedAtPredict(t *testing.T) *parkedAtPredict {
 	f.messageID = f.messages.rows[msg.Key(f.budget)].ID
 	f.broker = &runAgainBroker{}
 	f.haiku = model.UserLLMModel{ID: uuid.New(), Kind: model.LLMModelChat, Slug: "claude-haiku"}
-	f.svc = NewJobService(f.store, f.broker, fakeConnections{}, f.messages, WithReview(ReviewDeps{
+	f.svc = NewJobService(f.store, f.broker, fakeConnections{}, f.messages, nil, ReviewDeps{
 		Accounts:   reviewAccounts{id: f.account},
 		Categories: createCategories{id: f.category},
 		LLMModels:  reviewModels{models: []model.UserLLMModel{f.haiku}},
-	}))
+	})
 	return f
 }
 

@@ -474,10 +474,8 @@ func (s *statementService) Delete(ctx context.Context, id uuid.UUID) error {
 	}
 	s.deleteFile(ctx, imp.FilePath)
 	// A deleted statement is no longer evidence for anything.
-	if s.sources != nil {
-		if err := s.sources.ReplaceStatementLines(ctx, budgetID, id, nil); err != nil {
-			logger.Logger(ctx).Warn("statement sources not removed", "statementId", id, "error", err)
-		}
+	if err := s.sources.ReplaceStatementLines(ctx, budgetID, id, nil); err != nil {
+		logger.Logger(ctx).Warn("statement sources not removed", "statementId", id, "error", err)
 	}
 	return nil
 }
@@ -486,9 +484,6 @@ func (s *statementService) Delete(ctx context.Context, id uuid.UUID) error {
 // STATEMENT_LINE source, replacing what this statement recorded before. A
 // failure is logged, not returned: the statement itself is saved either way.
 func (s *statementService) recordSources(ctx context.Context, id uuid.UUID) {
-	if s.sources == nil {
-		return
-	}
 	rec, err := s.Reconcile(ctx, id)
 	if err != nil || rec.Import.Status != model.StatementImportReady {
 		if err != nil {
@@ -661,9 +656,6 @@ func (s *statementService) SetStatementPassword(ctx context.Context, accountID u
 	if _, err := s.accountRepo.GetById(ctx, budgetID, accountID); err != nil {
 		return errs.New(errs.CodeInvalidArgument, "account not found")
 	}
-	if s.passwords == nil {
-		return errs.New(errs.CodeAdapterNotConfigured, "statement passwords need a database")
-	}
 	if password == "" {
 		return s.passwords.Delete(ctx, budgetID, accountID)
 	}
@@ -678,9 +670,6 @@ func (s *statementService) SetStatementPassword(ctx context.Context, accountID u
 }
 
 func (s *statementService) StatementPasswordAccounts(ctx context.Context) ([]uuid.UUID, error) {
-	if s.passwords == nil {
-		return []uuid.UUID{}, nil
-	}
 	sealed, err := s.passwords.ListByBudget(ctx, utils.MustBudgetID(ctx))
 	if err != nil {
 		return nil, err
@@ -887,9 +876,6 @@ func (s *statementService) suggestFromPast(
 	rec *model.StatementReconciliation,
 	names *ledgerNameIndex,
 ) {
-	if s.sources == nil {
-		return
-	}
 	var keys []string
 	for _, section := range rec.Sections {
 		for _, r := range section.Missing {
@@ -1034,7 +1020,7 @@ func (s *statementService) ledgerWindow(
 		}
 		out = append(out, lt)
 	}
-	if s.sources != nil && len(out) > 0 {
+	if len(out) > 0 {
 		ids := make([]uuid.UUID, len(out))
 		for i, t := range out {
 			ids[i] = t.ID

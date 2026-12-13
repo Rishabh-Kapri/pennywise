@@ -167,19 +167,10 @@ type jobService struct {
 	// move it through model.InboundMessageStatus.CanMoveTo.
 	messages repository.InboundMessageRepository
 	// statements names statement jobs queued before their payload carried
-	// the file name. Optional.
+	// the file name.
 	statements repository.StatementImportRepository
-	// review checks what a person picks in Review. Optional; without it
-	// CreateFromReview refuses.
+	// review checks what a person picks in Review.
 	review ReviewDeps
-}
-
-type JobServiceOption func(*jobService)
-
-// WithStatementImports lets the job list name older statement jobs by their
-// import's file name.
-func WithStatementImports(repo repository.StatementImportRepository) JobServiceOption {
-	return func(s *jobService) { s.statements = repo }
 }
 
 // hiddenRootJobTypes are jobs that only add noise as their own entry in the
@@ -191,13 +182,17 @@ func NewJobService(
 	broker job.Broker,
 	connections repository.MailConnectionRepository,
 	messages repository.InboundMessageRepository,
-	opts ...JobServiceOption,
+	statements repository.StatementImportRepository,
+	review ReviewDeps,
 ) JobService {
-	s := &jobService{store: store, broker: broker, connections: connections, messages: messages}
-	for _, opt := range opts {
-		opt(s)
+	return &jobService{
+		store:       store,
+		broker:      broker,
+		connections: connections,
+		messages:    messages,
+		statements:  statements,
+		review:      review,
 	}
-	return s
 }
 
 // statementNamesLimit is how many recent imports are read to name older
@@ -208,9 +203,6 @@ const statementNamesLimit = 200
 // (queued before the payload carried the file name) from their import. Best
 // effort: a job whose import is gone or too old keeps an empty label.
 func (s *jobService) nameStatements(ctx context.Context, trees []JobTreeView) {
-	if s.statements == nil {
-		return
-	}
 	missing := false
 	for _, tree := range trees {
 		for _, j := range tree.Jobs {
@@ -535,9 +527,6 @@ func (s *jobService) inboundMessage(
 	key model.InboundMessageKey,
 	chain []job.Job,
 ) (*model.InboundMessage, error) {
-	if s.messages == nil {
-		return nil, errs.New(errs.CodeInternalError, "message store is not configured")
-	}
 	row, err := s.messages.Get(ctx, key)
 	if err == nil {
 		return row, nil

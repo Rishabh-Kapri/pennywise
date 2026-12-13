@@ -97,7 +97,7 @@ func mailboxJob(account string) *job.Job {
 }
 
 func TestJobListWithoutStore(t *testing.T) {
-	list, err := NewJobService(nil, nil, nil, nil).List(context.Background(), JobListInput{})
+	list, err := NewJobService(nil, nil, nil, nil, nil, ReviewDeps{}).List(context.Background(), JobListInput{})
 	if err != nil || list.Enabled || list.Trees == nil || list.Failures == nil {
 		t.Fatalf("%+v, %v", list, err)
 	}
@@ -111,7 +111,7 @@ func TestJobListScopeAndFilters(t *testing.T) {
 	store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{
 		id: {ID: id, Type: model.JobTypeMessageReceived, BudgetID: &budget, Payload: message},
 	}}
-	svc := NewJobService(store, nil, fakeConnections{accounts: []string{"Me@Gmail.com"}}, nil)
+	svc := NewJobService(store, nil, fakeConnections{accounts: []string{"Me@Gmail.com"}}, nil, nil, ReviewDeps{})
 
 	list, err := svc.List(ctx, JobListInput{Status: "retrying", Limit: 1000})
 	if err != nil {
@@ -141,7 +141,7 @@ func TestJobListScopeAndFilters(t *testing.T) {
 func TestJobListHidesLearnJobsUnlessLookingForOne(t *testing.T) {
 	ctx := utils.WithBudgetID(context.Background(), uuid.New())
 	store := &fakeJobStore{}
-	svc := NewJobService(store, nil, fakeConnections{}, newFakeMessages())
+	svc := NewJobService(store, nil, fakeConnections{}, newFakeMessages(), nil, ReviewDeps{})
 
 	if _, err := svc.List(ctx, JobListInput{}); err != nil {
 		t.Fatal(err)
@@ -204,7 +204,7 @@ func TestJobVisibility(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{tt.target.ID: tt.target}, family: tt.family}
-			svc := NewJobService(store, nil, fakeConnections{accounts: []string{"me@gmail.com"}}, nil)
+			svc := NewJobService(store, nil, fakeConnections{accounts: []string{"me@gmail.com"}}, nil, nil, ReviewDeps{})
 
 			_, getErr := svc.Get(ctx, tt.target.ID)
 			retryErr := svc.Retry(ctx, tt.target.ID)
@@ -240,7 +240,7 @@ func TestJobDetail(t *testing.T) {
 		Metadata: job.Metadata{CorrelationID: "corr-1", OriginService: "ingest"},
 	}
 	store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{j.ID: j}}
-	svc := NewJobService(store, nil, fakeConnections{}, newFakeMessages())
+	svc := NewJobService(store, nil, fakeConnections{}, newFakeMessages(), nil, ReviewDeps{})
 
 	detail, err := svc.Get(utils.WithBudgetID(context.Background(), budget), j.ID)
 	if err != nil {
@@ -296,7 +296,7 @@ func TestJobServiceRunAgain(t *testing.T) {
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		broker := &runAgainBroker{}
 		messages := newFakeMessages()
-		svc := NewJobService(store, broker, fakeConnections{}, messages)
+		svc := NewJobService(store, broker, fakeConnections{}, messages, nil, ReviewDeps{})
 
 		if err := svc.RunAgain(ctx, msg.ID); err != nil {
 			t.Fatal(err)
@@ -324,7 +324,7 @@ func TestJobServiceRunAgain(t *testing.T) {
 		_, msg, family := messageFamily(budget, model.MessageOutcomeTransactionCreated)
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		broker := &runAgainBroker{}
-		err := NewJobService(store, broker, fakeConnections{}, newFakeMessages()).RunAgain(ctx, msg.ID)
+		err := NewJobService(store, broker, fakeConnections{}, newFakeMessages(), nil, ReviewDeps{}).RunAgain(ctx, msg.ID)
 		if !errs.HasCode(err, errs.CodeJobInvalidState) || broker.jobType != "" {
 			t.Fatalf("err = %v, queued %q", err, broker.jobType)
 		}
@@ -339,7 +339,7 @@ func TestJobServiceDismiss(t *testing.T) {
 		_, msg, family := messageFamily(budget, model.MessageOutcomeUnverified)
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		messages := newFakeMessages()
-		if err := NewJobService(store, nil, fakeConnections{}, messages).Dismiss(ctx, msg.ID); err != nil {
+		if err := NewJobService(store, nil, fakeConnections{}, messages, nil, ReviewDeps{}).Dismiss(ctx, msg.ID); err != nil {
 			t.Fatal(err)
 		}
 		if len(store.dismissed) != 2 {
@@ -353,12 +353,12 @@ func TestJobServiceDismiss(t *testing.T) {
 	t.Run("refuses a job that fanned out, or one still running", func(t *testing.T) {
 		root, msg, family := messageFamily(budget, model.MessageOutcomeUnverified)
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{root.ID: &root}, family: family}
-		if err := NewJobService(store, nil, fakeConnections{}, newFakeMessages()).Dismiss(ctx, root.ID); !errs.HasCode(err, errs.CodeJobInvalidState) {
+		if err := NewJobService(store, nil, fakeConnections{}, newFakeMessages(), nil, ReviewDeps{}).Dismiss(ctx, root.ID); !errs.HasCode(err, errs.CodeJobInvalidState) {
 			t.Fatalf("fan out: %v", err)
 		}
 		family[2].Status = job.RunningJobStatus
 		store = &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
-		if err := NewJobService(store, nil, fakeConnections{}, newFakeMessages()).Dismiss(ctx, msg.ID); !errs.HasCode(err, errs.CodeJobInvalidState) {
+		if err := NewJobService(store, nil, fakeConnections{}, newFakeMessages(), nil, ReviewDeps{}).Dismiss(ctx, msg.ID); !errs.HasCode(err, errs.CodeJobInvalidState) {
 			t.Fatalf("running: %v", err)
 		}
 		if len(store.dismissed) != 0 {
@@ -370,7 +370,7 @@ func TestJobServiceDismiss(t *testing.T) {
 func TestJobServiceRetryFailed(t *testing.T) {
 	ctx := utils.WithBudgetID(context.Background(), uuid.New())
 	store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{}}
-	got, err := NewJobService(store, nil, fakeConnections{}, newFakeMessages()).RetryFailed(ctx, "MESSAGE_EXTRACT_FAILED")
+	got, err := NewJobService(store, nil, fakeConnections{}, newFakeMessages(), nil, ReviewDeps{}).RetryFailed(ctx, "MESSAGE_EXTRACT_FAILED")
 	if err != nil || got != 3 || store.retriedCode != "MESSAGE_EXTRACT_FAILED" || store.retriedLimit != maxRetryFailed {
 		t.Fatalf("got %d, %v, store %+v", got, err, store)
 	}
@@ -403,7 +403,7 @@ func TestJobServiceContinue(t *testing.T) {
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		broker := &runAgainBroker{}
 		messages := newFakeMessages()
-		if err := NewJobService(store, broker, fakeConnections{}, messages).Continue(ctx, msg.ID); err != nil {
+		if err := NewJobService(store, broker, fakeConnections{}, messages, nil, ReviewDeps{}).Continue(ctx, msg.ID); err != nil {
 			t.Fatal(err)
 		}
 		if got := messages.status(budget); got != model.InboundMessageProcessing {
@@ -426,7 +426,7 @@ func TestJobServiceContinue(t *testing.T) {
 		t.Helper()
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		broker := &runAgainBroker{}
-		if err := NewJobService(store, broker, fakeConnections{}, newFakeMessages()).Continue(ctx, msg.ID); !errs.HasCode(err, errs.CodeJobInvalidState) {
+		if err := NewJobService(store, broker, fakeConnections{}, newFakeMessages(), nil, ReviewDeps{}).Continue(ctx, msg.ID); !errs.HasCode(err, errs.CodeJobInvalidState) {
 			t.Fatalf("err = %v", err)
 		}
 		if broker.jobType != "" || len(store.dismissed) != 0 {
@@ -451,7 +451,7 @@ func TestJobServiceContinue(t *testing.T) {
 		msg, _, family := parkedFamily(budget, resume)
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		broker := &countingBroker{}
-		svc := NewJobService(store, broker, fakeConnections{}, newFakeMessages())
+		svc := NewJobService(store, broker, fakeConnections{}, newFakeMessages(), nil, ReviewDeps{})
 		if err := svc.Continue(ctx, msg.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -466,7 +466,7 @@ func TestJobServiceContinue(t *testing.T) {
 		msg, _, family := parkedFamily(budget, resume)
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		messages := newFakeMessages()
-		err := NewJobService(store, failingBroker{}, fakeConnections{}, messages).Continue(ctx, msg.ID)
+		err := NewJobService(store, failingBroker{}, fakeConnections{}, messages, nil, ReviewDeps{}).Continue(ctx, msg.ID)
 		if err == nil {
 			t.Fatal("want the queue error")
 		}
@@ -481,7 +481,7 @@ func TestJobServiceContinue(t *testing.T) {
 		msg, _, family := parkedFamily(budget, resume)
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		messages := newFakeMessages()
-		svc := NewJobService(store, &countingBroker{}, fakeConnections{}, messages)
+		svc := NewJobService(store, &countingBroker{}, fakeConnections{}, messages, nil, ReviewDeps{})
 		if err := svc.Dismiss(ctx, msg.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -492,7 +492,7 @@ func TestJobServiceContinue(t *testing.T) {
 	t.Run("refuses another budget's message", func(t *testing.T) {
 		msg, _, family := parkedFamily(uuid.New(), resume)
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
-		if err := NewJobService(store, &runAgainBroker{}, fakeConnections{}, newFakeMessages()).Continue(ctx, msg.ID); !errs.HasCode(err, errs.CodeJobNotFound) {
+		if err := NewJobService(store, &runAgainBroker{}, fakeConnections{}, newFakeMessages(), nil, ReviewDeps{}).Continue(ctx, msg.ID); !errs.HasCode(err, errs.CodeJobNotFound) {
 			t.Fatalf("err = %v", err)
 		}
 	})

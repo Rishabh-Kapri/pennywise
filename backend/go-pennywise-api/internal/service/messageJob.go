@@ -687,9 +687,6 @@ func (s *messageJobService) RecordReport(
 	reportedAt time.Time,
 	p model.PipelineReportPayload,
 ) error {
-	if s.deps.InboundMessages == nil {
-		return nil
-	}
 	key := p.Message.Key(utils.MustBudgetID(ctx))
 	wrote, err := s.deps.InboundMessages.RecordReport(ctx, model.InboundMessageReport{
 		Key:            key,

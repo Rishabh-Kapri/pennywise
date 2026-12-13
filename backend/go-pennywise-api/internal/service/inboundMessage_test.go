@@ -52,13 +52,6 @@ func TestRecordReportWritesTheMessagesStatus(t *testing.T) {
 	}
 }
 
-func TestRecordReportWithoutAStoreDoesNothing(t *testing.T) {
-	ctx := utils.WithBudgetID(context.Background(), uuid.New())
-	if err := NewMessageJobService(MessageJobDeps{}).RecordReport(ctx, uuid.New(), time.Now(), model.PipelineReportPayload{}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestInboundMessageServiceList(t *testing.T) {
 	budget := uuid.New()
 	ctx := utils.WithBudgetID(context.Background(), budget)

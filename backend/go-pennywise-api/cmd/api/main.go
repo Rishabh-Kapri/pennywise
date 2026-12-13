@@ -275,12 +275,12 @@ func main() {
 		InboundMessage: handler.NewInboundMessageHandler(service.NewInboundMessageService(database.InboundMessage)),
 		Job: handler.NewJobHandler(service.NewJobService(
 			jobStore, broker, database.MailConnection, database.InboundMessage,
-			service.WithStatementImports(database.StatementImport),
-			service.WithReview(service.ReviewDeps{
+			database.StatementImport,
+			service.ReviewDeps{
 				Accounts:   database.Account,
 				Categories: database.Category,
 				LLMModels:  database.UserLLMModel,
-			}),
+			},
 		)),
 		JobSchedule:    handler.NewJobScheduleHandler(service.NewJobScheduleService(scheduleStore, database.MailConnection)),
 		LoanMetadata:   handler.NewLoanMetadataHandler(service.NewLoanMetadataService(database.LoanMetadata)),

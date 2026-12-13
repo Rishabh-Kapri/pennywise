@@ -58,11 +58,6 @@ type ReviewDeps struct {
 	LLMModels  repository.UserLLMModelRepository
 }
 
-// WithReview lets the job service finish and rerun messages from Review.
-func WithReview(deps ReviewDeps) JobServiceOption {
-	return func(s *jobService) { s.review = deps }
-}
-
 // maxRerun bounds one rerun request.
 const maxRerun = 100
 
@@ -71,7 +66,7 @@ var rerunSteps = []pipeline.StepID{pipeline.StepCheck, pipeline.StepExtract, pip
 
 // CreateFromReview implements [JobService].
 func (s *jobService) CreateFromReview(ctx context.Context, messageID uuid.UUID, choice ReviewChoice) error {
-	if s.store == nil || s.broker == nil || s.review.Accounts == nil {
+	if s.store == nil || s.broker == nil {
 		return errs.New(errs.CodeJobInvalidState, "review isn't available")
 	}
 	day, err := checkChoice(&choice)
@@ -281,9 +276,6 @@ func (s *jobService) rerunChoice(ctx context.Context, budgetID uuid.UUID, in Rer
 		if !adapter.UsesModel {
 			return nil, errs.New(errs.CodeInvalidArgument, "%s uses no model", adapter.Label)
 		}
-		if s.review.LLMModels == nil {
-			return nil, errs.New(errs.CodeJobInvalidState, "review isn't available")
-		}
 		models, err := s.review.LLMModels.ListUsableForBudget(ctx, budgetID, adapter.ModelKind)
 		if err != nil {
 			return nil, err
@@ -444,9 +436,6 @@ func (s *jobService) reviewedMessage(
 }
 
 func (s *jobService) messageByID(ctx context.Context, budgetID, messageID uuid.UUID) (*model.InboundMessage, error) {
-	if s.messages == nil {
-		return nil, errs.New(errs.CodeInternalError, "message store is not configured")
-	}
 	row, err := s.messages.GetByID(ctx, budgetID, messageID)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, errs.New(errs.CodeJobNotFound, "message not found")
