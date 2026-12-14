@@ -8,6 +8,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -126,6 +127,10 @@ func (h *categoryHandler) Update(c *gin.Context) {
 		return
 	}
 	err = h.service.Update(ctx, parsedId, body)
+	if errors.Is(err, repository.ErrNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -158,6 +163,16 @@ func (h *categoryHandler) UpdateBudget(c *gin.Context) {
 	}
 
 	err = h.service.UpdateMonthlyBudget(ctx, categoryId, body.Budgeted, month)
+	switch {
+	case err == nil:
+		c.Status(http.StatusOK)
+	case errors.Is(err, service.ErrInvalidMonth), errors.Is(err, service.ErrCategoryNotBudgetable):
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	case errors.Is(err, repository.ErrNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "category not found"})
+	default:
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	}
 }
 
 func (h *categoryHandler) DeleteById(c *gin.Context) {
@@ -170,9 +185,18 @@ func (h *categoryHandler) DeleteById(c *gin.Context) {
 	}
 	parsedId, err := uuid.Parse(id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Error while parsing id"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Error while parsing id"})
+		return
 	}
 	err = h.service.DeleteById(ctx, parsedId)
+	if errors.Is(err, repository.ErrInUse) {
+		c.JSON(http.StatusConflict, gin.H{"error": "Ready to Assign can't be deleted"})
+		return
+	}
+	if errors.Is(err, repository.ErrNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

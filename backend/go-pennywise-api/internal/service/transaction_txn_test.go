@@ -78,43 +78,6 @@ var (
 	outsideTx = mock.MatchedBy(func(ctx context.Context) bool { return !inTx(ctx) })
 )
 
-type upsertCarryoverCall struct {
-	categoryID uuid.UUID
-	monthKey   string
-	delta      float64
-	inTx       bool
-}
-
-// fakeMBService records carryover changes instead of computing them.
-type fakeMBService struct {
-	mu            sync.Mutex
-	err           error
-	upserts       []upsertCarryoverCall
-	updateCalls   int
-	updateInTx    bool
-	lastUpdateOld *model.Transaction
-}
-
-func (f *fakeMBService) UpsertCarryover(ctx context.Context, _ uuid.UUID, categoryID uuid.UUID, monthKey string, delta float64) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.upserts = append(f.upserts, upsertCarryoverCall{categoryID, monthKey, delta, inTx(ctx)})
-	return f.err
-}
-
-func (f *fakeMBService) ApplyCarryoverOps(context.Context, uuid.UUID, *txnDiff, carryoverCase) error {
-	return f.err
-}
-
-func (f *fakeMBService) UpdateCarryovers(ctx context.Context, _ uuid.UUID, oldTxn, _ *model.Transaction, _ uuid.UUID) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.updateCalls++
-	f.updateInTx = inTx(ctx)
-	f.lastUpdateOld = oldTxn
-	return f.err
-}
-
 // fakeGeocoder answers Reverse with a fixed name or error.
 type fakeGeocoder struct {
 	name  string
@@ -141,7 +104,7 @@ type txnSvcDeps struct {
 	payeeRule *mockPayeeRuleRepo
 	embedding *mockTransactionEmbeddingRepo
 	client    *mockCipherClient
-	mb        *fakeMBService
+	category  *mockCategoryRepo
 	geo       *fakeGeocoder
 }
 
@@ -156,7 +119,7 @@ func newTxnSvc() (*transactionService, *txnSvcDeps) {
 		payeeRule: &mockPayeeRuleRepo{},
 		embedding: &mockTransactionEmbeddingRepo{},
 		client:    &mockCipherClient{},
-		mb:        &fakeMBService{},
+		category:  &mockCategoryRepo{},
 		geo:       &fakeGeocoder{name: "Blue Tokai, Indiranagar"},
 	}
 	svc := &transactionService{
@@ -168,10 +131,13 @@ func newTxnSvc() (*transactionService, *txnSvcDeps) {
 		payeeRuleRepo:        d.payeeRule,
 		txnEmbeddingRepo:     d.embedding,
 		cipherClient:         d.client,
-		mbService:            d.mb,
+		categoryRepo:         d.category,
 		geocodeService:       d.geo,
 		dbTxn:                d.dbTxn,
 	}
+	// Every category the tests use is a live category of the budget.
+	d.category.On("GetByIdSimplified", mock.Anything, mock.Anything, mock.Anything).
+		Return(&model.Category{}, nil).Maybe()
 	return svc, d
 }
 
@@ -262,8 +228,6 @@ func TestTxnCreate_RunsEveryWriteInOneCommittedTransaction(t *testing.T) {
 	assert.Equal(t, f.txnID, res[0].ID)
 	begun, committed, rolledBack := d.dbTxn.counts()
 	assert.Equal(t, [3]int{1, 1, 0}, [3]int{begun, committed, rolledBack})
-	require.Len(t, d.mb.upserts, 1)
-	assert.Equal(t, upsertCarryoverCall{f.categoryID, "2026-10", -250, true}, d.mb.upserts[0])
 	d.assertExpectations(t)
 }
 
@@ -279,26 +243,7 @@ func TestTxnCreate_RepoFailureRollsBackAndSkipsSideEffects(t *testing.T) {
 	assert.Equal(t, errs.CodeTransactionCreateFailed, appCode(t, err))
 	begun, committed, rolledBack := d.dbTxn.counts()
 	assert.Equal(t, [3]int{1, 0, 1}, [3]int{begun, committed, rolledBack})
-	assert.Empty(t, d.mb.upserts, "no carryover may be applied for a transaction that was never written")
 	d.assertExpectations(t)
-}
-
-func TestTxnCreate_CarryoverFailureRollsBackTheInsert(t *testing.T) {
-	svc, d := newTxnSvc()
-	f := newTxnFixture()
-	f.expectDependencies(d)
-	created := f.txn()
-	created.ID = f.txnID
-	d.repo.On("Create", txCtx, mock.Anything).Return([]model.Transaction{created}, nil).Once()
-	d.mb.err = errors.New("carryover write failed")
-
-	_, err := svc.Create(f.ctx, f.txn())
-
-	require.ErrorIs(t, err, d.mb.err)
-	_, committed, rolledBack := d.dbTxn.counts()
-	assert.Equal(t, 0, committed)
-	assert.Equal(t, 1, rolledBack)
-	d.repo.AssertNotCalled(t, "GetById", mock.Anything, mock.Anything, mock.Anything)
 }
 
 func TestTxnCreate_BeginFailureTouchesNoRepository(t *testing.T) {
@@ -355,7 +300,7 @@ func TestTxnCreate_StampsTheContextBudget(t *testing.T) {
 	d.assertExpectations(t)
 }
 
-func TestTxnCreate_InflowCategorySkipsCarryover(t *testing.T) {
+func TestTxnCreate_InflowCategory(t *testing.T) {
 	svc, d := newTxnSvc()
 	f := newTxnFixture()
 	f.expectDependencies(d)
@@ -370,7 +315,6 @@ func TestTxnCreate_InflowCategorySkipsCarryover(t *testing.T) {
 	_, err := svc.Create(f.ctx, txn)
 
 	require.NoError(t, err)
-	assert.Empty(t, d.mb.upserts)
 	d.assertExpectations(t)
 }
 
@@ -495,7 +439,6 @@ func TestTxnCreateDeduped_NewRowAppliesSideEffectsAndReloads(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, created)
 	assert.Equal(t, f.txnID, got.ID)
-	assert.Len(t, d.mb.upserts, 1)
 	begun, committed, _ := d.dbTxn.counts()
 	assert.Equal(t, [2]int{1, 1}, [2]int{begun, committed})
 	d.assertExpectations(t)
@@ -514,7 +457,6 @@ func TestTxnCreateDeduped_DuplicateReturnsExistingWithoutSideEffects(t *testing.
 	require.NoError(t, err)
 	assert.False(t, created)
 	assert.Equal(t, f.txnID, got.ID)
-	assert.Empty(t, d.mb.upserts, "a duplicate push must not apply the carryover a second time")
 	d.repo.AssertNotCalled(t, "GetById", mock.Anything, mock.Anything, mock.Anything)
 	d.assertExpectations(t)
 }
@@ -594,7 +536,7 @@ func TestTxnCreateDeduped_Failures(t *testing.T) {
 
 // ─── Update ──────────────────────────────────────────────────────────────────
 
-func TestTxnUpdate_WriteFailureRollsBackCarryoverChanges(t *testing.T) {
+func TestTxnUpdate_WriteFailureRollsBack(t *testing.T) {
 	svc, d := newTxnSvc()
 	f := newTxnFixture()
 	found := f.txn()
@@ -610,8 +552,6 @@ func TestTxnUpdate_WriteFailureRollsBackCarryoverChanges(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Equal(t, errs.CodeTransactionUpdateFailed, appCode(t, err))
-	assert.Equal(t, 1, d.mb.updateCalls)
-	assert.True(t, d.mb.updateInTx, "carryover changes must be part of the same transaction")
 	_, committed, rolledBack := d.dbTxn.counts()
 	assert.Equal(t, [2]int{0, 1}, [2]int{committed, rolledBack})
 	d.assertExpectations(t)
@@ -628,7 +568,6 @@ func TestTxnUpdate_UnchangedTransactionCommitsWithoutWrites(t *testing.T) {
 	_, err := svc.Update(f.ctx, f.txnID, f.txn(), nil)
 
 	require.NoError(t, err)
-	assert.Zero(t, d.mb.updateCalls)
 	d.repo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	_, committed, _ := d.dbTxn.counts()
 	assert.Equal(t, 1, committed)
@@ -762,7 +701,7 @@ func TestTxnVersion_IfMatchOnAMissingTransaction(t *testing.T) {
 
 // ─── DeleteById ──────────────────────────────────────────────────────────────
 
-func TestTxnDelete_TransferRemovesBothLegsAndReversesCarryover(t *testing.T) {
+func TestTxnDelete_TransferRemovesBothLegs(t *testing.T) {
 	svc, d := newTxnSvc()
 	f := newTxnFixture()
 	counterpartID := uuid.New()
@@ -777,11 +716,68 @@ func TestTxnDelete_TransferRemovesBothLegsAndReversesCarryover(t *testing.T) {
 	err := svc.DeleteById(f.ctx, f.txnID, nil)
 
 	require.NoError(t, err)
-	require.Len(t, d.mb.upserts, 1)
-	assert.Equal(t, upsertCarryoverCall{f.categoryID, "2026-10", 250, true}, d.mb.upserts[0])
 	begun, committed, _ := d.dbTxn.counts()
 	assert.Equal(t, [2]int{1, 1}, [2]int{begun, committed})
 	d.assertExpectations(t)
+}
+
+// C9: selecting both halves of a transfer deletes the pair once; the second
+// half, already gone, is skipped instead of failing the batch.
+func TestTxnBulkDelete_BothHalvesOfATransfer(t *testing.T) {
+	svc, d := newTxnSvc()
+	f := newTxnFixture()
+	otherID := uuid.New()
+	found := f.txn()
+	found.ID = f.txnID
+	found.TransferTransactionID = &otherID
+	d.budget.On("GetById", txCtx, f.budgetID).Return(f.budget, nil).Once()
+	d.repo.On("GetById", txCtx, f.budgetID, f.txnID).Return(&found, nil).Once()
+	d.repo.On("DeleteById", txCtx, f.budgetID, otherID).Return(nil).Once()
+	d.repo.On("DeleteById", txCtx, f.budgetID, f.txnID).Return(nil).Once()
+	d.repo.On("LockVersion", txCtx, f.budgetID, f.txnID).Return(int64(1), nil).Once()
+	d.repo.On("LockVersion", txCtx, f.budgetID, otherID).Return(int64(0), repository.ErrNotFound).Once()
+
+	deleted, err := svc.BulkDelete(f.ctx, []uuid.UUID{f.txnID, otherID})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, deleted)
+	assert.ElementsMatch(t, []uuid.UUID{otherID, f.txnID}, d.cipher.deletedFor)
+	d.assertExpectations(t)
+}
+
+// The pipeline's category is a guess: one the budget can't take is dropped
+// so the message still lands for review.
+func TestTxnCreateDeduped_DropsACategoryOnATrackingAccount(t *testing.T) {
+	svc, d := newTxnSvc()
+	f := newTxnFixture()
+	f.account.Type = "loan"
+	f.expectDependencies(d)
+	stored := f.txn()
+	stored.ID = f.txnID
+	d.repo.On("CreateDeduped", txCtx, mock.MatchedBy(func(t model.Transaction) bool {
+		return t.CategoryID == nil
+	})).Return(&stored, true, nil).Once()
+	d.repo.On("GetById", txCtx, f.budgetID, f.txnID).Return(&stored, nil).Once()
+
+	_, created, err := svc.CreateDeduped(f.ctx, f.txn())
+
+	require.NoError(t, err)
+	assert.True(t, created)
+	d.assertExpectations(t)
+}
+
+func TestTxnCreate_RefusesACategoryOfAnotherBudget(t *testing.T) {
+	svc, d := newTxnSvc()
+	f := newTxnFixture()
+	f.expectDependencies(d)
+	d.category.ExpectedCalls = nil
+	d.category.On("GetByIdSimplified", txCtx, f.budgetID, f.categoryID).Return(nil, repository.ErrNotFound).Once()
+
+	_, err := svc.Create(f.ctx, f.txn())
+
+	require.Error(t, err)
+	assert.Equal(t, errs.CodeInvalidArgument, appCode(t, err))
+	d.repo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
 }
 
 func TestTxnDelete_FailureRollsBack(t *testing.T) {
@@ -799,8 +795,6 @@ func TestTxnDelete_FailureRollsBack(t *testing.T) {
 	assert.Equal(t, errs.CodeTransactionDeleteFailed, appCode(t, err))
 	_, committed, rolledBack := d.dbTxn.counts()
 	assert.Equal(t, [2]int{0, 1}, [2]int{committed, rolledBack})
-	assert.Len(t, d.mb.upserts, 1, "the reversed carryover was applied inside the rolled-back transaction")
-	assert.True(t, d.mb.upserts[0].inTx)
 }
 
 func TestTxnDelete_MissingTransaction(t *testing.T) {

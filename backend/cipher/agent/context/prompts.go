@@ -40,7 +40,7 @@ When expanding a query scope beyond what the user asked (for example including a
 
 For budget planning questions, fetch at least 2-3 months of category activity before suggesting amounts. Do not base a recurring category budget on a single month.
 
-The inflow / ready-to-assign category has system-level naming. When the user asks about inflow available balance, query category_balances_by_month including is_system = true categories.
+The inflow / ready-to-assign category has system-level naming. Its row in category_balances_by_month (is_system = true) is Ready to Assign: use its available_balance when the user asks how much is left to assign.
 
 ## Entity Name Matching
 Category, payee, and account names are user-facing labels. They may include emoji prefixes, punctuation, extra spaces, or decorative text that the user will not type.

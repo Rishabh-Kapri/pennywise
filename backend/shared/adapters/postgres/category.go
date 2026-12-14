@@ -42,20 +42,17 @@ var categorySelect = `
 		) AS budgeted,
 		COALESCE(
 			(
-				SELECT json_object_agg(tx.month, tx.sum)
-				FROM (
-					SELECT
-						TO_CHAR(date_trunc('month', transactions.date::date), 'YYYY-MM') AS month,
-						SUM(transactions.amount) AS sum
-					FROM transactions
-					WHERE transactions.category_id = categories.id AND transactions.deleted = FALSE
-					GROUP BY month
-				) AS tx
+				SELECT json_object_agg(v.month, v.monthly_activity)
+				FROM category_balances_by_month v
+				WHERE v.budget_id = categories.budget_id AND v.category_id = categories.id
 			), '{}'
 		) AS activity,
 		COALESCE(
-			json_object_agg(monthly_budgets.month, monthly_budgets.carryover_balance)
-			FILTER (WHERE monthly_budgets.month IS NOT NULL), '{}'
+			(
+				SELECT json_object_agg(v.month, v.available_balance)
+				FROM category_balances_by_month v
+				WHERE v.budget_id = categories.budget_id AND v.category_id = categories.id
+			), '{}'
 		) AS balance
 	FROM categories
 	LEFT JOIN monthly_budgets ON categories.id = monthly_budgets.category_id
@@ -139,32 +136,21 @@ func (r *categoryRepo) GetAllSimplified(ctx context.Context, budgetId uuid.UUID)
 	return categories, nil
 }
 
+// GetInflowBalance returns Ready to Assign: the inflow category's flows over
+// every month (see category_flows in migration 00040). The inflow category is
+// the one the budget's metadata names, not whichever is flagged is_system.
 func (r *categoryRepo) GetInflowBalance(ctx context.Context, budgetId uuid.UUID) (float64, error) {
 	var balance float64
-
 	err := r.Executor(ctx).QueryRow(ctx, `
-			WITH inflow_cat AS (
-				SELECT id FROM categories
-				WHERE budget_id = $1 AND is_system = TRUE AND deleted = FALSE
-				LIMIT 1
-			),
-			total_txn AS (
-				SELECT COALESCE(SUM(amount), 0) AS transaction_amount
-				FROM transactions
-				WHERE category_id = (SELECT id FROM inflow_cat) AND budget_id = $1 AND deleted = FALSE
-			),
-			total_budgeted AS (
-				SELECT COALESCE(SUM(budgeted), 0) AS total_budgeted
-				FROM monthly_budgets
-		    WHERE budget_id = $1
-			)
-			SELECT (total_txn.transaction_amount - total_budgeted.total_budgeted)
-			FROM total_txn, total_budgeted
-		`, budgetId).Scan(&balance)
+		SELECT COALESCE(SUM(f.budgeted + f.activity), 0)::float8
+		FROM category_flows f
+		JOIN budgets b ON b.id = f.budget_id
+		WHERE f.budget_id = $1 AND f.category_id = (b.metadata ->> 'inflowCategoryId')::uuid`,
+		budgetId).Scan(&balance)
 	if err != nil {
 		return 0, err
 	}
-	return balance, err
+	return balance, nil
 }
 
 // FindClosestSimplified ranks the budget's assignable categories by trigram
@@ -231,7 +217,7 @@ func (r *categoryRepo) GetByIdSimplified(ctx context.Context, budgetId uuid.UUID
 		ctx, `
 		  SELECT id, name, budget_id, category_group_id, hidden, note, is_system, created_at, updated_at
 		  FROM categories
-		  WHERE id = $1 AND budget_id = $2
+		  WHERE id = $1 AND budget_id = $2 AND deleted = FALSE
 		`, id, budgetId,
 	).Scan(&c.ID, &c.Name, &c.BudgetID, &c.CategoryGroupID, &c.Hidden, &c.Note, &c.IsSystem, &c.CreatedAt, &c.UpdatedAt)
 	if err != nil {
@@ -267,19 +253,28 @@ func (r *categoryRepo) Create(ctx context.Context, category model.Category) (*mo
 	return &createdCat, nil
 }
 
+// DeleteById soft-deletes a category. The inflow category (Ready to Assign)
+// can't be deleted: it returns [repository.ErrInUse].
 func (r *categoryRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {
 	cmdTag, err := r.Executor(ctx).Exec(
 		ctx,
-		`UPDATE categories SET 
+		`UPDATE categories SET
 		  deleted = TRUE,
 		  updated_at = NOW()
-		WHERE id = $1 AND budget_id = $2`,
+		WHERE id = $1 AND budget_id = $2 AND deleted = FALSE AND is_system = FALSE`,
 		id, budgetId,
 	)
 	if err != nil {
 		return err
 	}
 	if cmdTag.RowsAffected() == 0 {
+		var system bool
+		err := r.Executor(ctx).QueryRow(ctx,
+			`SELECT is_system FROM categories WHERE id = $1 AND budget_id = $2 AND deleted = FALSE`,
+			id, budgetId).Scan(&system)
+		if err == nil && system {
+			return repository.ErrInUse
+		}
 		return notFoundError("Category")
 	}
 	return nil
@@ -293,14 +288,12 @@ func (r *categoryRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.U
 				category_group_id = $2,
 			  note = $3,
 			  hidden = $4,
-				is_system = $5,
 				updated_at = NOW()
-		WHERE budget_id = $6 AND id = $7 AND `+groupInBudget("$6", "$2"),
+		WHERE budget_id = $5 AND id = $6 AND deleted = FALSE AND `+groupInBudget("$5", "$2"),
 		category.Name,
 		category.CategoryGroupID,
 		category.Note,
 		category.Hidden,
-		category.IsSystem,
 		budgetId,
 		id,
 	)

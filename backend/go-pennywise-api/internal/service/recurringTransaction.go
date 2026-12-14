@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
@@ -33,14 +34,23 @@ type RecurringTransactionService interface {
 type recurringTransactionService struct {
 	repo               repository.RecurringTransactionRepository
 	transactionService TransactionService
+	dbTxn              repository.DBTxn
 }
 
 func NewRecurringTransactionService(
 	repo repository.RecurringTransactionRepository,
 	transactionService TransactionService,
+	dbTxn repository.DBTxn,
 ) RecurringTransactionService {
-	return &recurringTransactionService{repo: repo, transactionService: transactionService}
+	return &recurringTransactionService{repo: repo, transactionService: transactionService, dbTxn: dbTxn}
 }
+
+// errRuleAlreadyRun rolls back an occurrence another run already created.
+var errRuleAlreadyRun = errors.New("recurring rule already moved on")
+
+// ErrRecurringRefs: the rule's account, payee or category isn't usable.
+var ErrRecurringRefs = errs.New(errs.CodeInvalidArgument,
+	"the account, payee or category isn't in this budget (or a category is set on a tracking account)")
 
 func (s *recurringTransactionService) GetAll(ctx context.Context) ([]model.RecurringTransaction, error) {
 	budgetId := utils.MustBudgetID(ctx)
@@ -59,7 +69,11 @@ func (s *recurringTransactionService) Create(
 	if err := rule.Validate(); err != nil {
 		return nil, err
 	}
-	return s.repo.Create(ctx, budgetId, rule)
+	created, err := s.repo.Create(ctx, budgetId, rule)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, ErrRecurringRefs
+	}
+	return created, err
 }
 
 func (s *recurringTransactionService) Update(
@@ -76,6 +90,12 @@ func (s *recurringTransactionService) Update(
 		return nil, err
 	}
 	if err := s.repo.Update(ctx, budgetId, id, rule); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			// the rule itself may be the missing one
+			if _, getErr := s.repo.GetById(ctx, budgetId, id); getErr == nil {
+				return nil, ErrRecurringRefs
+			}
+		}
 		return nil, err
 	}
 	return s.repo.GetById(ctx, budgetId, id)
@@ -123,9 +143,11 @@ func (s *recurringTransactionService) runDue(
 	return result, nil
 }
 
-// materializeRule creates every occurrence that is due on or before today,
-// advancing the rule after each one so a failure part-way through does not
-// duplicate the transactions already written.
+// materializeRule creates every occurrence that is due on or before today.
+// Each occurrence is one database transaction: the transaction is created and
+// the rule moved on together, and only if the rule is still at that
+// occurrence. A failure, or another run (a second replica) getting there
+// first, leaves nothing behind, so an occurrence is never created twice.
 func (s *recurringTransactionService) materializeRule(
 	ctx context.Context,
 	rule model.RecurringTransaction,
@@ -144,6 +166,10 @@ func (s *recurringTransactionService) materializeRule(
 			break
 		}
 
+		next, err := rule.Frequency.Next(occurrence, rule.IntervalCount, rule.AnchorDay)
+		if err != nil {
+			return created, err
+		}
 		txn := model.Transaction{
 			BudgetID:   rule.BudgetID,
 			Date:       occurrence,
@@ -154,16 +180,24 @@ func (s *recurringTransactionService) materializeRule(
 			Note:       rule.Note,
 			Status:     model.TransactionStatusManual,
 		}
-		if _, err := s.transactionService.Create(ruleCtx, txn); err != nil {
-			return created, errs.Wrap(errs.CodeTransactionCreateFailed, "failed to create recurring transaction", err)
+		err = s.dbTxn.Do(ruleCtx, func(ctx context.Context) error {
+			if _, err := s.transactionService.Create(ctx, txn); err != nil {
+				return errs.Wrap(errs.CodeTransactionCreateFailed, "failed to create recurring transaction", err)
+			}
+			moved, err := s.repo.MarkRun(ctx, rule.ID, occurrence, next)
+			if err != nil {
+				return errs.Wrap(errs.CodeInternalError, "failed to advance recurring transaction", err)
+			}
+			if !moved {
+				return errRuleAlreadyRun
+			}
+			return nil
+		})
+		if errors.Is(err, errRuleAlreadyRun) {
+			return created, nil
 		}
-
-		next, err := rule.Frequency.Next(occurrence, rule.IntervalCount)
 		if err != nil {
 			return created, err
-		}
-		if err := s.repo.MarkRun(ruleCtx, rule.ID, next, occurrence); err != nil {
-			return created, errs.Wrap(errs.CodeInternalError, "failed to advance recurring transaction", err)
 		}
 
 		created++

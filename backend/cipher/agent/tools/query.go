@@ -36,6 +36,7 @@ func (s transactionScope) apply(query sq.SelectBuilder) sq.SelectBuilder {
 	query = query.
 		Where(sq.Eq{"t.budget_id": s.budgetID}).
 		Where(sq.Eq{"t.deleted": false}).
+		Where(sq.NotEq{"t.status": "REJECTED"}). // rejected isn't real money
 		Where(sq.GtOrEq{"t.date": s.start}).
 		Where(sq.LtOrEq{"t.date": s.end}).
 		Where(sq.Eq{"t.transfer_account_id": nil})

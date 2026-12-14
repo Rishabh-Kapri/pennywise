@@ -34,6 +34,14 @@ type svcAccountRepo struct {
 	mock.Mock
 }
 
+func (m *svcAccountRepo) Create(ctx context.Context, account model.Account) (*model.Account, error) {
+	args := m.Called(ctx, account)
+	if v := args.Get(0); v != nil {
+		return v.(*model.Account), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
 func (m *svcAccountRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.Account, error) {
 	args := m.Called(ctx, budgetId)
 	if v := args.Get(0); v != nil {
@@ -59,13 +67,6 @@ func (m *svcAccountRepo) Search(ctx context.Context, budgetId uuid.UUID, query s
 	args := m.Called(ctx, budgetId, query)
 	if v := args.Get(0); v != nil {
 		return v.([]model.Account), args.Error(1)
-	}
-	return nil, args.Error(1)
-}
-func (m *svcAccountRepo) Create(ctx context.Context, account model.Account) (*model.Account, error) {
-	args := m.Called(ctx, account)
-	if v := args.Get(0); v != nil {
-		return v.(*model.Account), args.Error(1)
 	}
 	return nil, args.Error(1)
 }
@@ -1710,70 +1711,8 @@ type svcMonthlyBudgetRepo struct {
 	mock.Mock
 }
 
-func (m *svcMonthlyBudgetRepo) GetByCatIdAndMonth(ctx context.Context, budgetId uuid.UUID, categoryId uuid.UUID, month string) (*model.MonthlyBudget, error) {
-	args := m.Called(ctx, budgetId, categoryId, month)
-	if v := args.Get(0); v != nil {
-		return v.(*model.MonthlyBudget), args.Error(1)
-	}
-	return nil, args.Error(1)
-}
-func (m *svcMonthlyBudgetRepo) Create(ctx context.Context, budgetId uuid.UUID, monthlyBudget model.MonthlyBudget) error {
-	return m.Called(ctx, budgetId, monthlyBudget).Error(0)
-}
-func (m *svcMonthlyBudgetRepo) UpdateBudgetedByCatIdAndMonth(ctx context.Context, budgetId uuid.UUID, categoryId uuid.UUID, month string, newBudgeted float64) error {
-	return m.Called(ctx, budgetId, categoryId, month, newBudgeted).Error(0)
-}
-func (m *svcMonthlyBudgetRepo) UpdateCarryoverByCatIdAndMonth(ctx context.Context, budgetId uuid.UUID, categoryId uuid.UUID, month string, amount float64) error {
-	return m.Called(ctx, budgetId, categoryId, month, amount).Error(0)
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// MonthlyBudgetService.UpsertCarryover tests
-// ─────────────────────────────────────────────────────────────────────────────
-
-func TestMonthlyBudgetService_UpsertCarryover_CreatesWhenNotFound(t *testing.T) {
-	budgetID := uuid.New()
-	catID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-
-	// Simulate: GetByCatIdAndMonth returns repository.ErrNotFound → repo.Create is called
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01").Return(nil, repository.ErrNotFound)
-	repo.On("Create", mock.Anything, budgetID, mock.MatchedBy(func(mb model.MonthlyBudget) bool {
-		return mb.CategoryID == catID && mb.CarryoverBalance == 50.0
-	})).Return(nil)
-
-	err := svc.UpsertCarryover(context.Background(), budgetID, catID, "2025-01", 50.0)
-	assert.NoError(t, err)
-	repo.AssertExpectations(t)
-}
-
-func TestMonthlyBudgetService_UpsertCarryover_UpdatesWhenExists(t *testing.T) {
-	budgetID := uuid.New()
-	catID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-	existing := &model.MonthlyBudget{CategoryID: catID}
-
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01").Return(existing, nil)
-	repo.On("UpdateCarryoverByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01", -20.0).Return(nil)
-
-	err := svc.UpsertCarryover(context.Background(), budgetID, catID, "2025-01", -20.0)
-	assert.NoError(t, err)
-	repo.AssertExpectations(t)
-}
-
-func TestMonthlyBudgetService_UpsertCarryover_LookupErrorPropagates(t *testing.T) {
-	budgetID := uuid.New()
-	catID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01").Return(nil, assert.AnError)
-
-	err := svc.UpsertCarryover(context.Background(), budgetID, catID, "2025-01", 10.0)
-	assert.Error(t, err)
-	repo.AssertExpectations(t)
+func (m *svcMonthlyBudgetRepo) SetBudgeted(ctx context.Context, budgetId, categoryId uuid.UUID, month string, budgeted float64) error {
+	return m.Called(ctx, budgetId, categoryId, month, budgeted).Error(0)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1825,10 +1764,35 @@ func TestCategoryService_GetById(t *testing.T) {
 	})
 }
 
-func TestCategoryService_UpdateMonthlyBudget_note(t *testing.T) {
-	// UpdateMonthlyBudget uses utils.WithTx which requires a real pgxpool.
-	// The core sub-operation (UpsertCarryover) is already covered by its own tests.
-	// Full integration test would require a live DB.
+func TestCategoryService_UpdateMonthlyBudget(t *testing.T) {
+	budgetID, categoryID := uuid.New(), uuid.New()
+	ctx := budgetCtxWith(budgetID)
+
+	t.Run("sets the amount for a live category", func(t *testing.T) {
+		cats, mb := &svcCategoryRepo{}, &svcMonthlyBudgetRepo{}
+		cats.On("GetByIdSimplified", mock.Anything, budgetID, categoryID).Return(&model.Category{ID: categoryID}, nil).Once()
+		mb.On("SetBudgeted", mock.Anything, budgetID, categoryID, "2026-10", 250.0).Return(nil).Once()
+		require.NoError(t, NewCategoryService(cats, mb, nil, nil, fakeDBTxn{}).UpdateMonthlyBudget(ctx, categoryID, 250, "2026-10"))
+		mb.AssertExpectations(t)
+	})
+	t.Run("refuses a malformed month", func(t *testing.T) {
+		cats, mb := &svcCategoryRepo{}, &svcMonthlyBudgetRepo{}
+		for _, month := range []string{"2026-13", "2026-1", "2026-10-01", ""} {
+			assert.ErrorIs(t, NewCategoryService(cats, mb, nil, nil, fakeDBTxn{}).UpdateMonthlyBudget(ctx, categoryID, 1, month), ErrInvalidMonth)
+		}
+		mb.AssertNotCalled(t, "SetBudgeted", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	})
+	t.Run("refuses a category of another budget or a deleted one", func(t *testing.T) {
+		cats, mb := &svcCategoryRepo{}, &svcMonthlyBudgetRepo{}
+		cats.On("GetByIdSimplified", mock.Anything, budgetID, categoryID).Return(nil, repository.ErrNotFound).Once()
+		assert.ErrorIs(t, NewCategoryService(cats, mb, nil, nil, fakeDBTxn{}).UpdateMonthlyBudget(ctx, categoryID, 1, "2026-10"), repository.ErrNotFound)
+		mb.AssertNotCalled(t, "SetBudgeted", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	})
+	t.Run("refuses Ready to Assign itself", func(t *testing.T) {
+		cats, mb := &svcCategoryRepo{}, &svcMonthlyBudgetRepo{}
+		cats.On("GetByIdSimplified", mock.Anything, budgetID, categoryID).Return(&model.Category{ID: categoryID, IsSystem: true}, nil).Once()
+		assert.ErrorIs(t, NewCategoryService(cats, mb, nil, nil, fakeDBTxn{}).UpdateMonthlyBudget(ctx, categoryID, 1, "2026-10"), ErrCategoryNotBudgetable)
+	})
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2128,26 +2092,6 @@ func TestAuthService_GetCurrentUser(t *testing.T) {
 // MonthlyBudgetService.ApplyCarryoverOps tests
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestMonthlyBudgetService_ApplyCarryoverOps_SameCategoryAndMonth_NoDiff(t *testing.T) {
-	budgetID := uuid.New()
-	catID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-
-	diff := &txnDiff{
-		oldCatId:    &catID,
-		newCatId:    &catID,
-		oldMonthKey: "2025-01",
-		newMonthKey: "2025-01",
-		oldAmount:   100.0,
-		newAmount:   100.0, // diff == 0, no ops expected
-	}
-	cc := carryoverCase{sameCategory: true, sameMonth: true}
-	err := svc.ApplyCarryoverOps(context.Background(), budgetID, diff, cc)
-	assert.NoError(t, err)
-	repo.AssertExpectations(t)
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // GetCurrentUser — additional branches
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2333,81 +2277,6 @@ func TestTransactionMappingChanged(t *testing.T) {
 // ApplyCarryoverOps — sameCategory && sameMonth but newCatId == nil
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestMonthlyBudgetService_ApplyCarryoverOps_SameCategoryAndMonth_NilNewCatId(t *testing.T) {
-	budgetID := uuid.New()
-	oldCatID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-
-	diff := &txnDiff{
-		oldCatId:    &oldCatID,
-		newCatId:    nil, // triggers early return in getCarryoverOps
-		oldMonthKey: "2025-01",
-		newMonthKey: "2025-01",
-		oldAmount:   100.0,
-		newAmount:   200.0,
-	}
-	cc := carryoverCase{sameCategory: true, sameMonth: true}
-	err := svc.ApplyCarryoverOps(context.Background(), budgetID, diff, cc)
-	assert.NoError(t, err)
-	repo.AssertExpectations(t) // no calls expected
-}
-
-func TestMonthlyBudgetService_ApplyCarryoverOps_SameCategoryAndMonth_AmountChanged(t *testing.T) {
-	budgetID := uuid.New()
-	catID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-
-	diff := &txnDiff{
-		oldCatId:    &catID,
-		newCatId:    &catID,
-		oldMonthKey: "2025-01",
-		newMonthKey: "2025-01",
-		oldAmount:   100.0,
-		newAmount:   150.0, // diff == 50
-	}
-	cc := carryoverCase{sameCategory: true, sameMonth: true}
-	existing := &model.MonthlyBudget{CategoryID: catID}
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01").Return(existing, nil)
-	repo.On("UpdateCarryoverByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01", 50.0).Return(nil)
-
-	err := svc.ApplyCarryoverOps(context.Background(), budgetID, diff, cc)
-	assert.NoError(t, err)
-	repo.AssertExpectations(t)
-}
-
-func TestMonthlyBudgetService_ApplyCarryoverOps_DifferentCategory(t *testing.T) {
-	budgetID := uuid.New()
-	oldCatID := uuid.New()
-	newCatID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-
-	diff := &txnDiff{
-		oldCatId:    &oldCatID,
-		newCatId:    &newCatID,
-		oldMonthKey: "2025-01",
-		newMonthKey: "2025-01",
-		oldAmount:   100.0,
-		newAmount:   200.0,
-	}
-	cc := carryoverCase{sameCategory: false, sameMonth: true}
-
-	existingOld := &model.MonthlyBudget{CategoryID: oldCatID}
-	existingNew := &model.MonthlyBudget{CategoryID: newCatID}
-	// op1: subtract oldAmount from old category
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, oldCatID, "2025-01").Return(existingOld, nil)
-	repo.On("UpdateCarryoverByCatIdAndMonth", mock.Anything, budgetID, oldCatID, "2025-01", -100.0).Return(nil)
-	// op2: add newAmount to new category
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, newCatID, "2025-01").Return(existingNew, nil)
-	repo.On("UpdateCarryoverByCatIdAndMonth", mock.Anything, budgetID, newCatID, "2025-01", 200.0).Return(nil)
-
-	err := svc.ApplyCarryoverOps(context.Background(), budgetID, diff, cc)
-	assert.NoError(t, err)
-	repo.AssertExpectations(t)
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // APIKeyService — ValidateFormat missing branches
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2464,42 +2333,9 @@ func TestAPIKeyService_Create_RepoError(t *testing.T) {
 // MonthlyBudgetService — UpsertCarryover: UpdateCarryover returns error
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestMonthlyBudgetService_UpsertCarryover_UpdateError(t *testing.T) {
-	budgetID := uuid.New()
-	catID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-	existing := &model.MonthlyBudget{CategoryID: catID}
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01").Return(existing, nil)
-	repo.On("UpdateCarryoverByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01", 50.0).Return(assert.AnError)
-	err := svc.UpsertCarryover(context.Background(), budgetID, catID, "2025-01", 50.0)
-	assert.Error(t, err)
-	repo.AssertExpectations(t)
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // MonthlyBudgetService — ApplyCarryoverOps: UpsertCarryover propagates error
 // ─────────────────────────────────────────────────────────────────────────────
-
-func TestMonthlyBudgetService_ApplyCarryoverOps_UpsertError(t *testing.T) {
-	budgetID := uuid.New()
-	catID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-	diff := &txnDiff{
-		oldCatId:    &catID,
-		newCatId:    &catID,
-		oldMonthKey: "2025-01",
-		newMonthKey: "2025-01",
-		oldAmount:   100.0,
-		newAmount:   150.0,
-	}
-	cc := carryoverCase{sameCategory: true, sameMonth: true}
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01").Return((*model.MonthlyBudget)(nil), assert.AnError)
-	err := svc.ApplyCarryoverOps(context.Background(), budgetID, diff, cc)
-	assert.Error(t, err)
-	repo.AssertExpectations(t)
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AuthService — RefreshToken: nil user branch

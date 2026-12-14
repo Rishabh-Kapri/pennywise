@@ -46,6 +46,8 @@ top to bottom with no ALTER history to replay.
 | `00037_refresh_sessions` | one row per signed-in device holding a SHA-256 of its refresh token, rotated on every refresh; clears the raw tokens `auth_users.refresh_token_hash` held |
 | `00038_statement_import_version` | `statement_imports.version`: bumped on every sections write; an edit writes only if the version it loaded is still current |
 | `00039_unique_names_and_transfer_payees` | tag names unique per budget ignoring case and spaces (look-alikes merged into the oldest); one live transfer payee per account. Fails if an account already has two live transfer payees |
+| `00040_derived_category_balances` | drops `monthly_budgets.carryover_balance`: `category_flows` and `category_balances_by_month` work balances out from budgeted amounts and transactions (one rule for what counts; Ready to Assign is the inflow row). Merges duplicate month rows, then one row per category and month; month format checked on new rows; a transaction or budgeted amount must use a category of its own budget; one system (inflow) category per budget |
+| `00041_recurring_anchor_day` | `recurring_transactions.anchor_day`: monthly and yearly dates are clamped from this day, so a rule on the 31st comes back after February |
 
 ## Commands (from `backend/go-pennywise-api`)
 

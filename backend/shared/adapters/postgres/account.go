@@ -37,7 +37,7 @@ func (r *accountRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.A
 		  COALESCE((
 				SELECT SUM(transactions.amount)
 				FROM transactions
-				WHERE transactions.account_id = accounts.id AND transactions.deleted = FALSE
+				WHERE transactions.account_id = accounts.id AND transactions.deleted = FALSE AND transactions.status <> 'REJECTED'
 		  ), 0) as balance
 		FROM accounts
 		WHERE budget_id = $1 AND deleted = FALSE
@@ -160,7 +160,7 @@ func (r *accountRepo) Search(ctx context.Context, budgetId uuid.UUID, query stri
 				COALESCE((
 					SELECT SUM(transactions.amount)
 					FROM transactions
-					WHERE transactions.account_id = accounts.id AND transactions.deleted = FALSE
+					WHERE transactions.account_id = accounts.id AND transactions.deleted = FALSE AND transactions.status <> 'REJECTED'
 				), 0) as balance
 			FROM accounts
 		  WHERE budget_id = $1 AND deleted = FALSE AND name LIKE $2

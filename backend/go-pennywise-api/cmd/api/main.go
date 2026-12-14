@@ -176,7 +176,6 @@ func main() {
 	categoryGroupService := service.NewCategoryGroupService(database.CategoryGroup)
 	categoryGroupHandler := handler.NewCategoryGroupHandler(categoryGroupService)
 
-	monthlyBudgetService := service.NewMonthlyBudgetService(database.MonthlyBudget)
 
 	predictionService := service.NewPredictionService(database.Prediction, database.CipherPrediction)
 	predictionHandler := handler.NewPredictionHandler(predictionService)
@@ -226,7 +225,6 @@ func main() {
 		database.Account,
 		database.Payee,
 		database.Category,
-		monthlyBudgetService,
 		geocodeService,
 		database.DBTxn,
 		broker,
@@ -405,6 +403,7 @@ func main() {
 	recurringTransactionService := service.NewRecurringTransactionService(
 		database.RecurringTransaction,
 		transactionService,
+		database.DBTxn,
 	)
 	recurringTransactionHandler := handler.NewRecurringTransactionHandler(recurringTransactionService)
 

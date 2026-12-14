@@ -190,7 +190,7 @@ func (r *payeeRepo) GetStats(ctx context.Context, budgetId uuid.UUID) ([]model.P
 		         MAX(date) AS last_used,
 		         mode() WITHIN GROUP (ORDER BY category_id) AS top_category_id
 		  FROM transactions
-		  WHERE budget_id = $1 AND deleted = FALSE AND payee_id IS NOT NULL
+		  WHERE budget_id = $1 AND deleted = FALSE AND status <> 'REJECTED' AND payee_id IS NOT NULL
 		  GROUP BY payee_id
 		) t ON t.payee_id = p.id
 		LEFT JOIN (

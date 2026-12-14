@@ -26,8 +26,8 @@ func TestCategoryReads(t *testing.T) {
 		{`INSERT INTO category_groups (id, name, budget_id) VALUES ($1, 'Credit Cards', $2)`, []any{ccGroupID, s.budgetID}},
 		{`INSERT INTO categories (id, name, budget_id, category_group_id) VALUES ($1, 'HDFC Card', $2, $3)`, []any{ccCatID, s.budgetID, ccGroupID}},
 		{`UPDATE budgets SET metadata = jsonb_build_object('inflowCategoryId', $1::text, 'ccGroupId', $2::text) WHERE id = $3`, []any{inflowID, ccGroupID, s.budgetID}},
-		{`INSERT INTO monthly_budgets (budget_id, category_id, month, budgeted, carryover_balance) VALUES ($1, $2, '2026-10', 1000, 1000)`, []any{s.budgetID, s.categoryID}},
-		{`INSERT INTO monthly_budgets (budget_id, category_id, month, budgeted, carryover_balance) VALUES ($1, $2, '2026-11', 500, 1100)`, []any{s.budgetID, s.categoryID}},
+		{`INSERT INTO monthly_budgets (budget_id, category_id, month, budgeted) VALUES ($1, $2, '2026-10', 1000)`, []any{s.budgetID, s.categoryID}},
+		{`INSERT INTO monthly_budgets (budget_id, category_id, month, budgeted) VALUES ($1, $2, '2026-11', 500)`, []any{s.budgetID, s.categoryID}},
 	} {
 		_, err := pool.Exec(ctx, q.sql, q.args...)
 		require.NoError(t, err)
@@ -44,8 +44,13 @@ func TestCategoryReads(t *testing.T) {
 			}
 			require.Equal(t, "Eating Out", c.Name)
 			require.Equal(t, map[string]float64{"2026-10": 1000, "2026-11": 500}, c.Budgeted)
-			require.Equal(t, map[string]float64{"2026-10": -400}, c.Activity)
-			require.Equal(t, map[string]float64{"2026-10": 1000, "2026-11": 1100}, c.Balance)
+			// Balances are worked out: every month from the first one on,
+			// up to at least the current month.
+			require.Equal(t, -400.0, c.Activity["2026-10"])
+			require.Equal(t, 0.0, c.Activity["2026-11"])
+			require.Equal(t, 600.0, c.Balance["2026-10"])
+			require.Equal(t, 1100.0, c.Balance["2026-11"])
+			require.NotContains(t, c.Balance, "2026-09")
 			return
 		}
 		t.Fatal("seeded category missing")
@@ -54,7 +59,7 @@ func TestCategoryReads(t *testing.T) {
 	t.Run("GetById matches GetAll", func(t *testing.T) {
 		one, err := repo.GetById(ctx, s.budgetID, s.categoryID)
 		require.NoError(t, err)
-		require.Equal(t, map[string]float64{"2026-10": -400}, one.Activity)
+		require.Equal(t, -400.0, one.Activity["2026-10"])
 		require.Equal(t, map[string]float64{"2026-10": 1000, "2026-11": 500}, one.Budgeted)
 	})
 

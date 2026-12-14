@@ -31,7 +31,7 @@ func TestRecurringFrequencyNext(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := tt.frequency.Next(tt.date, tt.interval)
+			got, err := tt.frequency.Next(tt.date, tt.interval, 0)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -42,11 +42,47 @@ func TestRecurringFrequencyNext(t *testing.T) {
 	}
 }
 
+// C11: a rule on the 31st comes back to the 31st after a short month,
+// instead of staying on the 28th.
+func TestRecurringFrequencyNextKeepsTheAnchorDay(t *testing.T) {
+	steps := func(f RecurringFrequency, start Date, interval, anchor, n int) []Date {
+		out := []Date{start}
+		d := start
+		for i := 0; i < n; i++ {
+			next, err := f.Next(d, interval, anchor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, next)
+			d = next
+		}
+		return out
+	}
+	got := steps(RecurringFrequencyMonthly, "2027-01-31", 1, 31, 4)
+	want := []Date{"2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("monthly from the 31st: got %v, want %v", got, want)
+		}
+	}
+	got = steps(RecurringFrequencyYearly, "2028-02-29", 1, 29, 4)
+	want = []Date{"2028-02-29", "2029-02-28", "2030-02-28", "2031-02-28", "2032-02-29"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("yearly from a leap day: got %v, want %v", got, want)
+		}
+	}
+	// Daily and weekly rules don't use it.
+	if d, _ := RecurringFrequencyWeekly.Next("2027-01-31", 1, 31); d != "2027-02-07" {
+		t.Fatalf("weekly: got %s", d)
+	}
+}
+
 func TestRecurringFrequencyNextInvalid(t *testing.T) {
-	if _, err := RecurringFrequencyDaily.Next("not-a-date", 1); err == nil {
+	if _, err := RecurringFrequencyDaily.Next("not-a-date", 1, 0); err == nil {
 		t.Error("expected error for malformed date")
 	}
-	if _, err := RecurringFrequency("HOURLY").Next("2026-07-13", 1); err == nil {
+	if _, err := RecurringFrequency("HOURLY").Next("2026-07-13", 1, 0); err == nil {
 		t.Error("expected error for unsupported frequency")
 	}
 }

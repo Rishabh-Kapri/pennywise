@@ -31,12 +31,15 @@ func NewReportRepository(pool *pgxpool.Pool) repository.ReportRepository {
 
 // spendingBaseWhere excludes system/hidden categories, the budget's inflow
 // category and credit-card payments group, matching GetAllSimplified and the
-// legacy reports behavior. Dates are TEXT 'YYYY-MM-DD'; zero-padded ISO
+// legacy reports behavior. It counts what the budget screen counts as
+// activity (category_flows, migration 00040): live, non-rejected transactions
+// on budget accounts, categorized transfers included. Dates are TEXT 'YYYY-MM-DD'; zero-padded ISO
 // strings compare correctly lexicographically so the (budget_id, date) index
 // stays usable.
 const spendingBaseWhere = `
-	t.budget_id = $1 AND t.deleted = FALSE
+	t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED'
 	AND t.date >= $2 AND t.date < $3
+	AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = t.account_id AND a.type IN ` + budgetAccountTypes + `)
 	AND c.is_system = FALSE AND c.hidden = FALSE
 	AND c.id != (b.metadata ->> 'inflowCategoryId')::uuid
 	AND c.category_group_id != (b.metadata ->> 'ccGroupId')::uuid
@@ -93,7 +96,7 @@ func (r *reportRepo) GetIncomeRows(
 		FROM transactions t
 		JOIN budgets b ON b.id = t.budget_id
 		LEFT JOIN payees p ON p.id = t.payee_id
-		WHERE t.budget_id = $1 AND t.deleted = FALSE
+		WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED'
 			AND t.date >= $2 AND t.date < $3
 			AND t.category_id = (b.metadata ->> 'inflowCategoryId')::uuid`
 	args := []any{budgetId, startDate, endDateExcl}
@@ -195,7 +198,7 @@ func (r *reportRepo) GetNetWorthByMonth(
 				SUM(CASE WHEN a.type IN ` + netWorthDebtTypes + ` THEN t.amount ELSE 0 END) AS liability_delta
 			FROM transactions t
 			JOIN accounts a ON a.id = t.account_id AND a.deleted = FALSE
-			WHERE t.budget_id = $1 AND t.deleted = FALSE
+			WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED'
 				AND t.date >= $4 AND t.date < $5` + accountClause + `
 			GROUP BY 1
 		),
@@ -206,7 +209,7 @@ func (r *reportRepo) GetNetWorthByMonth(
 				COALESCE(SUM(CASE WHEN a.type IN ` + netWorthDebtTypes + ` THEN t.amount END), 0) AS liabilities
 			FROM transactions t
 			JOIN accounts a ON a.id = t.account_id AND a.deleted = FALSE
-			WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.date < $4` + accountClause + `
+			WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED' AND t.date < $4` + accountClause + `
 		)
 		SELECT
 			TO_CHAR(m.month, 'YYYY-MM') AS month,
@@ -255,7 +258,7 @@ func (r *reportRepo) GetCashFlowIncomeRows(
 		JOIN budgets b ON b.id = t.budget_id
 		JOIN accounts a ON a.id = t.account_id
 		LEFT JOIN payees p ON p.id = t.payee_id
-		WHERE t.budget_id = $1 AND t.deleted = FALSE
+		WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED'
 			AND t.date >= $2 AND t.date < $3
 			AND a.type IN ` + budgetAccountTypes + `
 			AND t.transfer_account_id IS NULL
@@ -307,7 +310,7 @@ func (r *reportRepo) GetCashFlowSpendingRows(
 		JOIN accounts a ON a.id = t.account_id
 		LEFT JOIN categories c ON c.id = t.category_id
 		LEFT JOIN category_groups cg ON cg.id = c.category_group_id
-		WHERE t.budget_id = $1 AND t.deleted = FALSE
+		WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED'
 			AND t.date >= $2 AND t.date < $3
 			AND a.type IN ` + budgetAccountTypes + `
 			AND t.transfer_account_id IS NULL
@@ -366,7 +369,7 @@ func (r *reportRepo) GetTransferFlowRows(
 		JOIN budgets b ON b.id = t.budget_id
 		JOIN accounts a ON a.id = t.account_id
 		JOIN accounts ta ON ta.id = t.transfer_account_id
-		WHERE t.budget_id = $1 AND t.deleted = FALSE
+		WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED'
 			AND t.date >= $2 AND t.date < $3
 			AND a.type IN ` + budgetAccountTypes + `
 			AND ta.type NOT IN ` + budgetAccountTypes
@@ -413,7 +416,7 @@ func (r *reportRepo) GetLoanBalanceInputs(
 		LEFT JOIN LATERAL (
 			SELECT TO_CHAR(date_trunc('month', t.date::date), 'YYYY-MM') AS month, SUM(t.amount)::float8 AS amount
 			FROM transactions t
-			WHERE t.account_id = a.id AND t.deleted = FALSE AND t.date < $2
+			WHERE t.account_id = a.id AND t.deleted = FALSE AND t.status <> 'REJECTED' AND t.date < $2
 			GROUP BY 1
 		) p ON TRUE
 		WHERE a.budget_id = $1 AND a.deleted = FALSE`

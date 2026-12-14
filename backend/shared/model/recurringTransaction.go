@@ -27,15 +27,21 @@ func (f RecurringFrequency) Valid() error {
 }
 
 // Next returns the date that follows d by intervalCount periods of this
-// frequency. Monthly and yearly steps clamp to the last day of the target
-// month, so a rule anchored on the 31st still fires in February.
-func (f RecurringFrequency) Next(d Date, intervalCount int) (Date, error) {
+// frequency. Monthly and yearly steps land on anchorDay (the day the rule is
+// meant for), clamped to the target month's length, so a rule on the 31st
+// fires on the 28th in February and on the 31st again in March. An anchorDay
+// outside 1..31 means d's own day.
+func (f RecurringFrequency) Next(d Date, intervalCount int, anchorDay int) (Date, error) {
 	parsed, err := time.Parse("2006-01-02", string(d))
 	if err != nil {
 		return "", errs.Wrap(errs.CodeInvalidArgument, "invalid date format", err)
 	}
 	if intervalCount < 1 {
 		intervalCount = 1
+	}
+	day := parsed.Day()
+	if anchorDay >= 1 && anchorDay <= 31 {
+		day = anchorDay
 	}
 
 	switch f {
@@ -44,19 +50,19 @@ func (f RecurringFrequency) Next(d Date, intervalCount int) (Date, error) {
 	case RecurringFrequencyWeekly:
 		return Date(parsed.AddDate(0, 0, 7*intervalCount).Format("2006-01-02")), nil
 	case RecurringFrequencyMonthly:
-		return Date(addMonthsClamped(parsed, intervalCount).Format("2006-01-02")), nil
+		return Date(monthDayClamped(parsed, intervalCount, day).Format("2006-01-02")), nil
 	case RecurringFrequencyYearly:
-		return Date(addMonthsClamped(parsed, 12*intervalCount).Format("2006-01-02")), nil
+		return Date(monthDayClamped(parsed, 12*intervalCount, day).Format("2006-01-02")), nil
 	default:
 		return "", errs.New(errs.CodeInvalidArgument, "unsupported frequency")
 	}
 }
 
-// addMonthsClamped shifts t by n months without Go's day overflow
-// (time.AddDate turns Jan 31 + 1 month into Mar 3; this yields Feb 28/29).
-func addMonthsClamped(t time.Time, n int) time.Time {
-	year, month, day := t.Date()
-	target := time.Date(year, month, 1, 0, 0, 0, 0, t.Location()).AddDate(0, n, 0)
+// monthDayClamped is day `day` of the month n months after t's, or that
+// month's last day if it is shorter. (time.AddDate would turn Jan 31 + 1
+// month into Mar 3.)
+func monthDayClamped(t time.Time, n, day int) time.Time {
+	target := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, t.Location()).AddDate(0, n, 0)
 	lastDay := time.Date(target.Year(), target.Month()+1, 0, 0, 0, 0, 0, t.Location()).Day()
 	if day > lastDay {
 		day = lastDay
@@ -78,10 +84,13 @@ type RecurringTransaction struct {
 	NextDate      Date               `json:"nextDate"`
 	EndDate       *Date              `json:"endDate,omitempty"`
 	LastRunDate   *Date              `json:"lastRunDate,omitempty"`
-	Paused        bool               `json:"paused"`
-	Deleted       bool               `json:"deleted"`
-	CreatedAt     time.Time          `json:"createdAt"`
-	UpdatedAt     time.Time          `json:"updatedAt"`
+	// AnchorDay is the day of the month monthly and yearly dates aim for: the
+	// day of NextDate when it was last set by a person.
+	AnchorDay int       `json:"-"`
+	Paused    bool      `json:"paused"`
+	Deleted   bool      `json:"deleted"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 
 	// resolved for display; not persisted on this table
 	AccountName  *string `json:"accountName,omitempty"`

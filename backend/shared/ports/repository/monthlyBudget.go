@@ -3,15 +3,13 @@ package repository
 import (
 	"context"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/google/uuid"
 )
 
+// MonthlyBudgetRepository stores what is assigned to each category per month.
+// Balances aren't stored: category_balances_by_month works them out.
 type MonthlyBudgetRepository interface {
-	GetByCatIdAndMonth(ctx context.Context, budgetId uuid.UUID, categoryId uuid.UUID, month string) (*model.MonthlyBudget, error)
-	Create(ctx context.Context, budgetId uuid.UUID, monthlyBudget model.MonthlyBudget) error
-	UpdateBudgetedByCatIdAndMonth(ctx context.Context, budgetId uuid.UUID, categoryId uuid.UUID, month string, newBudgeted float64) error
-	// updates the carryover for current and further months
-	// amount should be the value the carryvover needs to be updated with
-	UpdateCarryoverByCatIdAndMonth(ctx context.Context, budgetId uuid.UUID, categoryId uuid.UUID, month string, amount float64) error
+	// SetBudgeted sets what is assigned to the category for month (YYYY-MM),
+	// creating the row the first time. One row per category and month.
+	SetBudgeted(ctx context.Context, budgetId, categoryId uuid.UUID, month string, budgeted float64) error
 }

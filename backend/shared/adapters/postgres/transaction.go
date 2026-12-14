@@ -221,7 +221,8 @@ func (r *transactionRepo) GetAllNormalized(
 	// The running balance orders by the same (date, updated_at, id) key as the
 	// list, so tied rows each get their own balance.
 	if filter != nil && len(filter.AccountIDs) > 0 {
-		balanceExpr = `SUM(transactions.amount) OVER (
+		// A rejected transaction isn't real money (it stays listed, at 0).
+		balanceExpr = `SUM(CASE WHEN transactions.status <> 'REJECTED' THEN transactions.amount ELSE 0 END) OVER (
 			ORDER BY transactions.date ASC, transactions.updated_at ASC, transactions.id ASC
 			ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
 		) AS balance`
@@ -327,8 +328,8 @@ func (r *transactionRepo) GetAllNormalized(
 	countQuery := sq.StatementBuilder.PlaceholderFormat(sq.Dollar).
 		Select(
 			"COUNT(*)",
-			"COALESCE(SUM(transactions.amount) FILTER (WHERE transactions.amount >= 0), 0)::float8",
-			"COALESCE(-SUM(transactions.amount) FILTER (WHERE transactions.amount < 0), 0)::float8",
+			"COALESCE(SUM(transactions.amount) FILTER (WHERE transactions.amount >= 0 AND transactions.status <> 'REJECTED'), 0)::float8",
+			"COALESCE(-SUM(transactions.amount) FILTER (WHERE transactions.amount < 0 AND transactions.status <> 'REJECTED'), 0)::float8",
 			"SUM(statement_line.rewards_points)::int",
 			"COUNT(statement_line.rewards_points)",
 		).
@@ -745,13 +746,38 @@ func (r *transactionRepo) LockForDedupe(
 
 // LockVersion implements [repository.TransactionRepository].
 func (r *transactionRepo) LockVersion(ctx context.Context, budgetId, id uuid.UUID) (int64, error) {
+	// ORDER BY runs before the lock, so rows are locked in id order.
+	rows, err := r.Executor(ctx).Query(ctx, `
+		SELECT t.id, t.version FROM transactions t
+		WHERE t.budget_id = $1 AND t.deleted = FALSE
+		  AND (t.id = $2 OR t.id = (
+		    SELECT transfer_transaction_id FROM transactions
+		    WHERE budget_id = $1 AND id = $2 AND deleted = FALSE))
+		ORDER BY t.id
+		FOR UPDATE OF t`, budgetId, id)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
 	var version int64
-	err := r.Executor(ctx).QueryRow(ctx, `
-		SELECT version FROM transactions
-		WHERE budget_id = $1 AND id = $2 AND deleted = FALSE
-		FOR UPDATE`, budgetId, id,
-	).Scan(&version)
-	return version, err
+	found := false
+	for rows.Next() {
+		var rowID uuid.UUID
+		var v int64
+		if err := rows.Scan(&rowID, &v); err != nil {
+			return 0, err
+		}
+		if rowID == id {
+			version, found = v, true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	if !found {
+		return 0, repository.ErrNotFound
+	}
+	return version, nil
 }
 
 // FindByDedupeHash implements [repository.TransactionRepository].
@@ -808,7 +834,7 @@ func (r *transactionRepo) Update(
 				location_source = $14,
 				updated_at = NOW(),
 				version = version + 1
-		  WHERE budget_id = $15 AND id = $16
+		  WHERE budget_id = $15 AND id = $16 AND deleted = FALSE
 		`, txn.Date,
 		txn.PayeeID,
 		txn.CategoryID,
@@ -889,8 +915,9 @@ func (r *transactionRepo) TransitionStatus(
 func (r *transactionRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {
 	cmdTag, err := r.Executor(ctx).Exec(
 		ctx, `
-			UPDATE transactions 
-			SET deleted = TRUE, version = version + 1 WHERE budget_id = $1 AND id = $2 
+			UPDATE transactions
+			SET deleted = TRUE, version = version + 1, updated_at = NOW()
+			WHERE budget_id = $1 AND id = $2 AND deleted = FALSE
 			`, budgetId, id,
 	)
 	if err != nil {

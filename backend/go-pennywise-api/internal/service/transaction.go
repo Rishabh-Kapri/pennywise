@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -74,7 +75,6 @@ type transactionService struct {
 	accountRepo          repository.AccountRepository
 	payeeRepo            repository.PayeesRepository
 	categoryRepo         repository.CategoryRepository
-	mbService            MonthlyBudgetService
 	geocodeService       GeocodeService
 	dbTxn                repository.DBTxn
 
@@ -93,7 +93,6 @@ func NewTransactionService(
 	accountRepo repository.AccountRepository,
 	payeeRepo repository.PayeesRepository,
 	catRepo repository.CategoryRepository,
-	mbService MonthlyBudgetService,
 	geocodeService GeocodeService,
 	dbTxn repository.DBTxn,
 	jobBroker job.Broker,
@@ -110,7 +109,6 @@ func NewTransactionService(
 		accountRepo:          accountRepo,
 		payeeRepo:            payeeRepo,
 		categoryRepo:         catRepo,
-		mbService:            mbService,
 		geocodeService:       geocodeService,
 
 		jobBroker: jobBroker,
@@ -238,6 +236,12 @@ func (s *transactionService) loadDependencies(
 	return budget, account, payee, transferAccount, nil
 }
 
+// isBudgetAccount reports whether money in an account of this type is
+// budgeted. Everything else (assets, liabilities, loans) is a tracking account.
+func isBudgetAccount(accountType string) bool {
+	return accountType == "savings" || accountType == "checking" || accountType == "creditCard"
+}
+
 // validate the category of the transaction
 // for budget transfers, the category should be nil
 func (s *transactionService) validateCategory(
@@ -248,20 +252,54 @@ func (s *transactionService) validateCategory(
 	transferAccount *model.Account,
 	amount float64,
 ) error {
+	if categoryID == nil {
+		return nil
+	}
+	// Money on a tracking account isn't budgeted, so a category there would
+	// move a category balance with no budget account behind it.
+	if !isBudgetAccount(account.Type) {
+		return errs.New(errs.CodeInvalidArgument, "category is not allowed on tracking accounts")
+	}
 	// budget -> budget transfers don't have a category
-	isBudgetAcount := account.Type == "savings" || account.Type == "checking" || account.Type == "creditCard"
-	isTransferBudget := false
-	if transferAccount != nil && isBudgetAcount {
-		isTransferBudget = transferAccount.Type == "savings" || transferAccount.Type == "checking" ||
-			transferAccount.Type == "creditCard"
+	if transferAccount != nil && isBudgetAccount(transferAccount.Type) {
+		return errs.New(errs.CodeInvalidArgument, "category is not allowed for budget transfers")
 	}
-	if isBudgetAcount && isTransferBudget {
-		if categoryID != nil {
-			return errs.New(errs.CodeInvalidArgument, "category is not allowed for budget transfers")
-		}
-	}
-	if categoryID != nil && *categoryID == inflowCategoryID && amount < 0 {
+	if *categoryID == inflowCategoryID && amount < 0 {
 		return errs.New(errs.CodeInvalidArgument, "negative inflow category amounts are not allowed")
+	}
+	return nil
+}
+
+// checkCategory refuses a category that isn't a live category of this budget.
+// The foreign key alone accepts any budget's category.
+func (s *transactionService) checkCategory(ctx context.Context, budgetId uuid.UUID, categoryID *uuid.UUID) error {
+	if categoryID == nil {
+		return nil
+	}
+	_, err := s.categoryRepo.GetByIdSimplified(ctx, budgetId, *categoryID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return errs.New(errs.CodeInvalidArgument, "category %v is not in this budget", *categoryID)
+	}
+	if err != nil {
+		return errs.Wrap(errs.CodeCategoryLookupFailed, "error getting category", err)
+	}
+	return nil
+}
+
+// deleteOtherHalf deletes the other half of a transfer, and its prediction.
+// A half that is already gone is left alone.
+func (s *transactionService) deleteOtherHalf(ctx context.Context, budgetId, id uuid.UUID) error {
+	err := s.repo.DeleteById(ctx, budgetId, id)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return errs.Wrap(errs.CodeTransactionDeleteFailed, "error deleting transfer transaction", err)
+	}
+	if s.cipherPredictionRepo != nil {
+		if err := s.cipherPredictionRepo.DeleteByTransactionID(ctx, budgetId, id); err != nil {
+			return errs.Wrap(errs.CodeTransactionDeleteFailed, "error deleting cipher prediction", err)
+		}
 	}
 	return nil
 }
@@ -593,47 +631,6 @@ func (s *transactionService) applySideEffects(ctx context.Context, input sideEff
 	isUpdate := input.oldTxn != nil && input.newTxn != nil
 	isDelete := input.oldTxn != nil && input.newTxn == nil
 
-	// --- Carryovers ---
-	switch {
-	case isCreate:
-		if input.newTxn.CategoryID != nil && *input.newTxn.CategoryID != input.budget.Metadata.InflowCategoryID {
-			monthKey := utils.GetMonthKey(input.newTxn.Date.String())
-			if err := s.mbService.UpsertCarryover(
-				ctx,
-				input.budgetId,
-				*input.newTxn.CategoryID,
-				monthKey,
-				input.newTxn.Amount,
-			); err != nil {
-				return err
-			}
-		}
-	case isUpdate:
-		if err := s.mbService.UpdateCarryovers(
-			ctx,
-			input.budgetId,
-			input.oldTxn,
-			input.newTxn,
-			input.budget.Metadata.InflowCategoryID,
-		); err != nil {
-			return err
-		}
-	case isDelete:
-		if input.oldTxn.CategoryID != nil &&
-			(input.budget == nil || *input.oldTxn.CategoryID != input.budget.Metadata.InflowCategoryID) {
-			monthKey := utils.GetMonthKey(input.oldTxn.Date.String())
-			if err := s.mbService.UpsertCarryover(
-				ctx,
-				input.budgetId,
-				*input.oldTxn.CategoryID,
-				monthKey,
-				-input.oldTxn.Amount,
-			); err != nil {
-				return err
-			}
-		}
-	}
-
 	// --- Transfers ---
 	switch {
 	case isCreate:
@@ -668,8 +665,8 @@ func (s *transactionService) applySideEffects(ctx context.Context, input sideEff
 		}
 	case isDelete:
 		if input.oldTxn.TransferTransactionID != nil {
-			if err := s.repo.DeleteById(ctx, input.budgetId, *input.oldTxn.TransferTransactionID); err != nil {
-				return errs.Wrap(errs.CodeTransactionDeleteFailed, "error deleting transfer transaction", err)
+			if err := s.deleteOtherHalf(ctx, input.budgetId, *input.oldTxn.TransferTransactionID); err != nil {
+				return err
 			}
 		}
 	}
@@ -768,8 +765,8 @@ func (s *transactionService) reconcileTransfer(
 		// transfer → regular: delete counterpart, clear fields
 		logger.Logger(ctx).
 			Info("converting transfer to regular, deleting counterpart", "transferTxnId", *foundTxn.TransferTransactionID)
-		if err := s.repo.DeleteById(ctx, budgetId, *foundTxn.TransferTransactionID); err != nil {
-			return errs.Wrap(errs.CodeTransactionDeleteFailed, "error deleting transfer transaction", err)
+		if err := s.deleteOtherHalf(ctx, budgetId, *foundTxn.TransferTransactionID); err != nil {
+			return err
 		}
 		newTxn.TransferAccountID = nil
 		newTxn.TransferTransactionID = nil
@@ -787,8 +784,8 @@ func (s *transactionService) reconcileTransfer(
 	case wasTransfer && isTransfer && !samePayee:
 		// transfer → different transfer: delete old counterpart, create new
 		logger.Logger(ctx).Info("changing transfer destination, recreating counterpart")
-		if err := s.repo.DeleteById(ctx, budgetId, *foundTxn.TransferTransactionID); err != nil {
-			return errs.Wrap(errs.CodeTransactionDeleteFailed, "error deleting old transfer transaction", err)
+		if err := s.deleteOtherHalf(ctx, budgetId, *foundTxn.TransferTransactionID); err != nil {
+			return err
 		}
 		createdId, err := s.createCounterpartTxn(ctx, budgetId, foundTxn.ID, *newTxn, account, payee)
 		if err != nil {
@@ -798,25 +795,39 @@ func (s *transactionService) reconcileTransfer(
 		newTxn.TransferTransactionID = &createdId
 
 	case wasTransfer && isTransfer && samePayee:
-		// same transfer: update counterpart with new amount/date/note
+		// Same transfer: the other half takes the new amount, date, note and
+		// status, and keeps its own category, tags and location. (Rewriting it
+		// from scratch dropped the budget side's category when the tracking
+		// side was edited.)
 		logger.Logger(ctx).
 			Info("updating existing transfer counterpart", "transferTxnId", *foundTxn.TransferTransactionID)
-		counterpart := model.Transaction{
-			BudgetID:              budgetId,
-			AccountID:             payee.TransferAccountID,
-			PayeeID:               account.TransferPayeeID,
-			CategoryID:            nil,
-			Amount:                -newTxn.Amount,
-			Date:                  newTxn.Date,
-			Note:                  newTxn.Note,
-			Status:                newTxn.Status,
-			TransferAccountID:     newTxn.AccountID,
-			TransferTransactionID: &foundTxn.ID,
+		counterpart, err := s.repo.GetById(ctx, budgetId, *foundTxn.TransferTransactionID)
+		if err != nil {
+			return errs.Wrap(errs.CodeTransactionLookupFailed, "error getting transfer counterpart", err)
 		}
+		if counterpart.CategoryID != nil && isBudgetAccount(account.Type) {
+			// Moved onto a budget account: a transfer between two budget
+			// accounts carries no category.
+			other, err := s.accountRepo.GetById(ctx, budgetId, *payee.TransferAccountID)
+			if err != nil {
+				return errs.Wrap(errs.CodeAccountLookupFailed, "error getting transfer account", err)
+			}
+			if isBudgetAccount(other.Type) {
+				counterpart.CategoryID = nil
+			}
+		}
+		counterpart.AccountID = payee.TransferAccountID
+		counterpart.PayeeID = account.TransferPayeeID
+		counterpart.Amount = -newTxn.Amount
+		counterpart.Date = newTxn.Date
+		counterpart.Note = newTxn.Note
+		counterpart.Status = newTxn.Status
+		counterpart.TransferAccountID = newTxn.AccountID
+		counterpart.TransferTransactionID = &foundTxn.ID
 		if counterpart.Status == "" {
 			counterpart.Status = model.TransactionStatusManual
 		}
-		if err := s.repo.Update(ctx, budgetId, *foundTxn.TransferTransactionID, counterpart); err != nil {
+		if err := s.repo.Update(ctx, budgetId, *foundTxn.TransferTransactionID, *counterpart); err != nil {
 			return errs.Wrap(errs.CodeTransactionUpdateFailed, "error updating transfer counterpart", err)
 		}
 		newTxn.TransferAccountID = foundTxn.TransferAccountID
@@ -890,6 +901,9 @@ func (s *transactionService) createInTx(
 	var createdTxn []model.Transaction
 	budget, account, payee, transferAccount, err := s.loadDependencies(ctx, budgetID, txn)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.checkCategory(ctx, budgetID, txn.CategoryID); err != nil {
 		return nil, err
 	}
 
@@ -979,15 +993,22 @@ func (s *transactionService) createDeduped(
 		return nil, false, err
 	}
 
-	if err = s.validateCategory(
-		txn.CategoryID,
-		budget.Metadata.InflowCategoryID,
-		*account,
-		*payee,
-		transferAccount,
-		txn.Amount,
-	); err != nil {
-		return nil, false, err
+	// The pipeline's category is a guess. One the budget can't take (on a
+	// tracking account, from another budget, deleted since) is dropped so the
+	// transaction still lands and waits for review, instead of failing the job.
+	if txn.CategoryID != nil {
+		problem := s.checkCategory(ctx, budgetID, txn.CategoryID)
+		if problem == nil {
+			problem = s.validateCategory(txn.CategoryID, budget.Metadata.InflowCategoryID,
+				*account, *payee, transferAccount, txn.Amount)
+		}
+		if problem != nil {
+			if !errs.HasCode(problem, errs.CodeInvalidArgument) {
+				return nil, false, problem
+			}
+			logger.Logger(ctx).Info("dropping a category the budget can't take", "reason", problem.Error())
+			txn.CategoryID = nil
+		}
 	}
 
 	// clear transfer fields in case they are set
@@ -1049,7 +1070,8 @@ func (s *transactionService) Update(
 	var learningTxn *model.Transaction
 	var version int64
 	err := s.dbTxn.Do(txCtx, func(txCtx context.Context) (err error) {
-		if err := s.checkVersion(txCtx, budgetId, id, ifMatch); err != nil {
+		foundTxn, err := s.lockTransaction(txCtx, budgetId, id, ifMatch)
+		if err != nil {
 			return err
 		}
 		// Read the version the write left while the row is still locked, so a
@@ -1059,17 +1081,6 @@ func (s *transactionService) Update(
 				version, err = s.currentVersion(txCtx, budgetId, id)
 			}
 		}()
-
-		foundTxn, err := s.repo.GetById(txCtx, budgetId, id)
-		if err != nil {
-			return errs.Wrap(errs.CodeTransactionLookupFailed, "error getting transaction", err)
-		}
-		if foundTxn == nil {
-			return errs.New(errs.CodeTransactionLookupFailed, "transaction not found for id %v", id)
-		}
-		if foundTxn.ID != id {
-			return errs.New(errs.CodeTransactionLookupFailed, "transaction id mismatch")
-		}
 
 		toUpdate.ID = id
 		toUpdate.Status = foundTxn.Status
@@ -1085,6 +1096,9 @@ func (s *transactionService) Update(
 		// fetch updated txn account and payee
 		budget, account, payee, transferAccount, err := s.loadDependencies(txCtx, budgetId, toUpdate)
 		if err != nil {
+			return err
+		}
+		if err := s.checkCategory(txCtx, budgetId, toUpdate.CategoryID); err != nil {
 			return err
 		}
 
@@ -1130,24 +1144,54 @@ func (s *transactionService) Update(
 	return version, nil
 }
 
-// checkVersion refuses a write made from a stale copy: it locks the row until
-// the database transaction ends, so nothing can change it between the check
-// and the write, and compares its version with ifMatch. nil ifMatch (a client
-// that sends no If-Match) skips the check. Call it first inside dbTxn.Do.
-func (s *transactionService) checkVersion(ctx context.Context, budgetId, id uuid.UUID, ifMatch *int64) error {
-	if ifMatch == nil {
-		return nil
+// lockTransaction locks a live transaction until the database transaction
+// ends, together with the other half if it is a transfer (see
+// [repository.TransactionRepository.LockVersion]), and returns the row as read
+// under the lock. A non-nil ifMatch must equal the version (else a version
+// conflict). Call it first inside dbTxn.Do.
+//
+// Locking even without If-Match is what stops two deletes or two edits of
+// the same row from both acting on the copy they read.
+func (s *transactionService) lockTransaction(
+	ctx context.Context, budgetId, id uuid.UUID, ifMatch *int64,
+) (*model.Transaction, error) {
+	if err := s.lockRow(ctx, budgetId, id, ifMatch); err != nil {
+		return nil, err
 	}
-	current, err := s.currentVersion(ctx, budgetId, id)
+	locked, err := s.repo.GetById(ctx, budgetId, id)
+	if errors.Is(err, repository.ErrNotFound) || (err == nil && locked == nil) {
+		return nil, txnNotFound(id)
+	}
 	if err != nil {
-		return err
+		return nil, errs.Wrap(errs.CodeTransactionLookupFailed, "error getting transaction", err)
 	}
-	if current != *ifMatch {
+	if locked.ID != id {
+		return nil, errs.New(errs.CodeTransactionLookupFailed, "transaction id mismatch")
+	}
+	return locked, nil
+}
+
+// lockRow is lockTransaction without reading the row back.
+func (s *transactionService) lockRow(ctx context.Context, budgetId, id uuid.UUID, ifMatch *int64) error {
+	version, err := s.repo.LockVersion(ctx, budgetId, id)
+	if errors.Is(err, repository.ErrNotFound) {
+		return txnNotFound(id)
+	}
+	if err != nil {
+		return errs.Wrap(errs.CodeTransactionLookupFailed, "error locking transaction", err)
+	}
+	if ifMatch != nil && version != *ifMatch {
 		return errs.New(errs.CodeTransactionVersionConflict,
 			"the transaction changed after you loaded it (now version %d, you had %d); reload and try again",
-			current, *ifMatch)
+			version, *ifMatch)
 	}
 	return nil
+}
+
+// txnNotFound is the lookup error for a missing transaction; it wraps
+// [repository.ErrNotFound].
+func txnNotFound(id uuid.UUID) error {
+	return errs.Wrap(errs.CodeTransactionLookupFailed, fmt.Sprintf("transaction %v", id), repository.ErrNotFound)
 }
 
 // currentVersion locks the live transaction and returns its version.
@@ -1234,7 +1278,7 @@ func (s *transactionService) UpdateLocation(
 
 	var updated *model.Transaction
 	err := s.dbTxn.Do(txCtx, func(txCtx context.Context) error {
-		if err := s.checkVersion(txCtx, budgetId, id, ifMatch); err != nil {
+		if err := s.lockRow(txCtx, budgetId, id, ifMatch); err != nil {
 			return err
 		}
 		if err := s.repo.UpdateLocation(txCtx, budgetId, id, lat, lng, name, source); err != nil {
@@ -1276,7 +1320,8 @@ func (s *transactionService) UpdateStatus(
 	var version int64
 	learn := false
 	err := s.dbTxn.Do(txCtx, func(txCtx context.Context) (err error) {
-		if err := s.checkVersion(txCtx, budgetId, id, ifMatch); err != nil {
+		current, err := s.lockTransaction(txCtx, budgetId, id, ifMatch)
+		if err != nil {
 			return err
 		}
 		defer func() {
@@ -1284,11 +1329,6 @@ func (s *transactionService) UpdateStatus(
 				version, err = s.currentVersion(txCtx, budgetId, id)
 			}
 		}()
-
-		current, err := s.getForStatusChange(txCtx, budgetId, id)
-		if err != nil {
-			return err
-		}
 		found = current
 		if current.Status == status {
 			return nil
@@ -1392,15 +1432,9 @@ func (s *transactionService) DeleteById(ctx context.Context, id uuid.UUID, ifMat
 	logger.Logger(ctx).Info("deleting transaction", "id", id)
 
 	return s.dbTxn.Do(txCtx, func(txCtx context.Context) error {
-		if err := s.checkVersion(txCtx, budgetId, id, ifMatch); err != nil {
-			return err
-		}
-		foundTxn, err := s.repo.GetById(txCtx, budgetId, id)
+		foundTxn, err := s.lockTransaction(txCtx, budgetId, id, ifMatch)
 		if err != nil {
-			return errs.Wrap(errs.CodeTransactionLookupFailed, "error getting transaction", err)
-		}
-		if foundTxn == nil {
-			return errs.New(errs.CodeTransactionLookupFailed, "transaction not found for id %v", id)
+			return err
 		}
 		logger.Logger(txCtx).Debug("found transaction for delete", "txn", foundTxn.String())
 
@@ -1455,12 +1489,14 @@ func (s *transactionService) BulkDelete(ctx context.Context, ids []uuid.UUID) (i
 			return errs.Wrap(errs.CodeBudgetLookupFailed, "error fetching budget", err)
 		}
 		for _, id := range ids {
-			found, err := s.repo.GetById(txCtx, budgetId, id)
-			if err != nil {
-				return errs.Wrap(errs.CodeTransactionLookupFailed, "error getting transaction", err)
-			}
-			if found == nil {
+			found, err := s.lockTransaction(txCtx, budgetId, id, nil)
+			if errors.Is(err, repository.ErrNotFound) {
+				// Already gone, e.g. the other half of a transfer deleted
+				// earlier in this loop.
 				continue
+			}
+			if err != nil {
+				return err
 			}
 			if err := s.deleteFound(txCtx, budgetId, budget, found); err != nil {
 				return err

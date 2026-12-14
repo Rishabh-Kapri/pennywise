@@ -143,12 +143,20 @@ func TestValidateCategory(t *testing.T) {
 			wantErr:    true,
 		},
 		{
-			name:       "transfer_with_category_other_account_type",
+			name:       "category_on_tracking_account",
 			categoryID: &categoryID,
 			account:    model.Account{Type: "loan"},
 			payee:      model.Payee{TransferAccountID: &transferAccountID},
 			amount:     -100,
-			wantErr:    false, // Only savings, checking, creditCard are restricted
+			wantErr:    true, // money on a tracking account isn't budgeted
+		},
+		{
+			name:       "no_category_on_tracking_account",
+			categoryID: nil,
+			account:    model.Account{Type: "loan"},
+			payee:      model.Payee{},
+			amount:     -100,
+			wantErr:    false,
 		},
 		{
 			name:       "negative_inflow_amount",

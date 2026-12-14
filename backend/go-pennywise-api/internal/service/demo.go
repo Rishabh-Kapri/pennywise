@@ -215,7 +215,7 @@ func (s *demoService) seedDemoUser(ctx context.Context) (*model.UserWithCredenti
 		}
 
 		now := time.Now()
-		txnRows, carryover, err := buildDemoSeedRows(now, payeeIDs, accountIDs, categoryIDs)
+		txnRows, err := buildDemoSeedRows(now, payeeIDs, accountIDs, categoryIDs)
 		if err != nil {
 			return err
 		}
@@ -256,16 +256,16 @@ func (s *demoService) seedDemoUser(ctx context.Context) (*model.UserWithCredenti
 			return fmt.Errorf("error bulk inserting demo transaction sources: %w", err)
 		}
 
-		monthlyRows, err := buildDemoMonthlyRows(now, categoryIDs, carryover)
+		monthlyRows, err := buildDemoMonthlyRows(now, categoryIDs)
 		if err != nil {
 			return err
 		}
 		monthlyCopy := make([][]any, len(monthlyRows))
 		for i, r := range monthlyRows {
-			monthlyCopy[i] = []any{r.month, budget.ID, r.categoryID, r.budgeted, r.carryover}
+			monthlyCopy[i] = []any{r.month, budget.ID, r.categoryID, r.budgeted}
 		}
 		_, err = s.bulk.BulkInsert(ctx, "monthly_budgets",
-			[]string{"month", "budget_id", "category_id", "budgeted", "carryover_balance"},
+			[]string{"month", "budget_id", "category_id", "budgeted"},
 			monthlyCopy,
 		)
 		if err != nil {
