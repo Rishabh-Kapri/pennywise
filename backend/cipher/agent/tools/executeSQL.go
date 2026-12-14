@@ -22,6 +22,8 @@ const (
 	// enough: 500 wide rows can be hundreds of KB of JSON, which crowds the
 	// context window and makes every later turn more expensive.
 	executeSQLByteCap = 128 * 1024
+	// executeSQLRowByteCap bounds one row's JSON, cut by Postgres.
+	executeSQLRowByteCap = 16 * 1024
 )
 
 type ExecuteSQLTool struct {
@@ -75,33 +77,34 @@ func (t ExecuteSQLTool) Execute(ctx context.Context, call sharedModel.ToolCall) 
 
 	// Postgres, not the validator above, is what actually enforces read-only
 	// access and budget isolation here — see withBudgetScopedTx.
+	// Each row is cut to executeSQLRowByteCap on the server, before it crosses
+	// the wire: a cap checked between rows can't stop one huge value
+	// (SELECT repeat('x', 900000000)) from being read into memory whole.
+	wrapped := fmt.Sprintf(
+		"SELECT left(row_to_json(q)::text, %d) FROM (%s\n) q LIMIT %d",
+		executeSQLRowByteCap, query, executeSQLRowCap+1,
+	)
 	err = withBudgetScopedTx(ctx, t.pool, budgetID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, query)
+		rows, err := tx.Query(ctx, wrapped)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
-
-		fields := rows.FieldDescriptions()
-		values := make([]any, len(fields))
-		valuePtrs := make([]any, len(fields))
-		for i := range values {
-			valuePtrs[i] = &values[i]
-		}
 
 		approxBytes := 0
 		for rows.Next() {
 			if len(results) >= executeSQLRowCap || approxBytes >= executeSQLByteCap {
 				break
 			}
-			if err := rows.Scan(valuePtrs...); err != nil {
+			var text string
+			if err := rows.Scan(&text); err != nil {
 				return err
 			}
+			approxBytes += len(text)
 			row := map[string]any{}
-			for i, field := range fields {
-				value := normalizeSQLValue(values[i])
-				row[string(field.Name)] = value
-				approxBytes += len(field.Name) + approxValueSize(value)
+			if err := json.Unmarshal([]byte(text), &row); err != nil {
+				// Cut mid-value: hand the model the text rather than nothing.
+				row = map[string]any{"_truncated_row": text}
 			}
 			results = append(results, row)
 		}

@@ -40,6 +40,9 @@ type Resolver struct {
 type cachedRegistry struct {
 	fingerprint string
 	registry    llm.LLMResolver
+	// saved maps "provider|slug" to the owner's saved chat model, so a caller
+	// can only name a model the owner saved (and priced), never any slug.
+	saved map[string]model.UserLLMModel
 }
 
 // New builds a Resolver. clients builds each model's client from its key.
@@ -60,9 +63,20 @@ func New(
 // hasn't configured (including "") falls back to their default chat model, so
 // hardcoded choices such as the memory observer's still work.
 func (r *Resolver) Resolve(ctx context.Context, provider, model string) (*llm.ObservedLLM, string, error) {
-	registry, err := r.registryFor(ctx)
+	cached, err := r.cachedFor(ctx)
 	if err != nil {
 		return nil, "", err
+	}
+	registry := cached.registry
+	if provider != "" && model != "" {
+		// A named model must be one the owner saved. Its own client records
+		// usage against that exact model, so its price applies.
+		if row, ok := cached.saved[provider+"|"+model]; ok {
+			if client, err := r.clients.ResolveLLM(row); err == nil {
+				return client, row.Slug, nil
+			}
+		}
+		model = "" // not saved: the provider's first saved model instead
 	}
 	if provider != "" {
 		if client, resolved, err := registry.Resolve(ctx, provider, model); err == nil {
@@ -83,16 +97,24 @@ func (r *Resolver) Targets(ctx context.Context) ([]llm.Target, error) {
 // registryFor builds the owner's chat clients: one per key, using that key's
 // first chat model, with the default chat model's key first.
 func (r *Resolver) registryFor(ctx context.Context) (llm.LLMResolver, error) {
+	cached, err := r.cachedFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return cached.registry, nil
+}
+
+func (r *Resolver) cachedFor(ctx context.Context) (cachedRegistry, error) {
 	budgetID, err := utils.BudgetIDFromContext(ctx)
 	if err != nil {
-		return nil, errs.Wrap(errs.CodeInternalError, "resolving AI provider without a budget", err)
+		return cachedRegistry{}, errs.Wrap(errs.CodeInternalError, "resolving AI provider without a budget", err)
 	}
 	rows, err := r.models.ListUsableForBudget(ctx, budgetID, model.LLMModelChat)
 	if err != nil {
-		return nil, errs.Wrap(errs.CodeInternalError, "loading AI models", err)
+		return cachedRegistry{}, errs.Wrap(errs.CodeInternalError, "loading AI models", err)
 	}
 	if len(rows) == 0 {
-		return nil, ErrNotConfigured
+		return cachedRegistry{}, ErrNotConfigured
 	}
 
 	fingerprint := fingerprintOf(rows)
@@ -100,9 +122,13 @@ func (r *Resolver) registryFor(ctx context.Context) (llm.LLMResolver, error) {
 	cached, ok := r.cache[budgetID]
 	r.mu.Unlock()
 	if ok && cached.fingerprint == fingerprint {
-		return cached.registry, nil
+		return cached, nil
 	}
 
+	saved := make(map[string]model.UserLLMModel, len(rows))
+	for _, row := range rows {
+		saved[string(row.Provider)+"|"+row.Slug] = row
+	}
 	entries := map[string]llm.RegistryEntry{}
 	order := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -121,14 +147,15 @@ func (r *Resolver) registryFor(ctx context.Context) (llm.LLMResolver, error) {
 		order = append(order, name)
 	}
 	if len(order) == 0 {
-		return nil, ErrNotConfigured
+		return cachedRegistry{}, ErrNotConfigured
 	}
 	registry := llm.NewLLMRegistry(entries, order)
 
+	built := cachedRegistry{fingerprint: fingerprint, registry: registry, saved: saved}
 	r.mu.Lock()
-	r.cache[budgetID] = cachedRegistry{fingerprint: fingerprint, registry: registry}
+	r.cache[budgetID] = built
 	r.mu.Unlock()
-	return registry, nil
+	return built, nil
 }
 
 // fingerprintOf changes whenever a model or its key is added, removed, edited

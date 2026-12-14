@@ -154,6 +154,10 @@ func ProcessStream(
 				} else {
 					stepResult.StopReason = sharedModel.StopReasonEndTurn
 				}
+				// Wait for the stream to close before returning: its usage row
+				// is written when it closes, and the run's totals are rolled up
+				// right after this returns.
+				drainStream(ctx, events)
 				return stepResult
 
 			case sharedModel.ChunkEventError:
@@ -168,6 +172,20 @@ func ProcessStream(
 			stepResult.Err = ctx.Err()
 			stepResult.StopReason = sharedModel.StopReasonError
 			return stepResult
+		}
+	}
+}
+
+// drainStream reads events until the producer closes the channel or ctx ends.
+func drainStream(ctx context.Context, events <-chan sharedModel.StreamChunk) {
+	for {
+		select {
+		case _, ok := <-events:
+			if !ok {
+				return
+			}
+		case <-ctx.Done():
+			return
 		}
 	}
 }

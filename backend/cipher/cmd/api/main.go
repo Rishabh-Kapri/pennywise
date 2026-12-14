@@ -94,11 +94,14 @@ func main() {
 
 	// Service
 
-	// Read-only pool for the agent's query tools. When AGENT_DB_URL names a
-	// least-privilege role, row-level security confines every agent read to the
-	// caller's budget; without it we fall back to the app connection, where those
-	// policies do not apply.
+	// Read-only pool for the agent's query tools. The built-in query tools bind
+	// the budget as a parameter, so they are safe on any pool. execute_sql runs
+	// SQL the model wrote, so it is registered only on a pool whose role
+	// row-level security actually confines (tools.CheckAgentRole): without
+	// AGENT_DB_URL, or with a role that fails the check, the agent has no
+	// free-form SQL at all rather than SQL that can read every budget.
 	agentReadDB := database.Pool
+	agentSQLAllowed := false
 	if cfg.AgentReadOnlyDatabaseURL != "" {
 		agentReadDB, err = sharedFactory.OpenSQLPool(
 			ctx,
@@ -108,10 +111,18 @@ func main() {
 			logger.Fatal("error connecting to agent read-only database", "error", err)
 		}
 		defer agentReadDB.Close()
+		var appRole string
+		if err := database.Pool.QueryRow(ctx, "SELECT current_user").Scan(&appRole); err != nil {
+			logger.Fatal("error reading the application role", "error", err)
+		}
+		if err := tools.CheckAgentRole(ctx, agentReadDB, appRole); err != nil {
+			logger.Logger(ctx).Error("AGENT_DB_URL role can't confine agent SQL: execute_sql is disabled", "error", err)
+		} else {
+			agentSQLAllowed = true
+		}
 	} else {
 		logger.Logger(ctx).Warn(
-			"AGENT_DB_URL is not set: agent SQL tools run on the application role, " +
-				"so budget isolation depends on query correctness rather than row-level security",
+			"AGENT_DB_URL is not set: execute_sql is disabled; the agent keeps its budget-scoped query tools",
 		)
 	}
 
@@ -133,7 +144,9 @@ func main() {
 	toolRegistry.RegisterTool(tools.NewGetSpendingSummaryTool(agentReadDB))
 	toolRegistry.RegisterTool(tools.NewGetTopTransactionsTool(agentReadDB))
 	toolRegistry.RegisterTool(tools.NewGetSchemaTool())
-	toolRegistry.RegisterTool(tools.NewExecuteSQLTool(agentReadDB))
+	if agentSQLAllowed {
+		toolRegistry.RegisterTool(tools.NewExecuteSQLTool(agentReadDB))
+	}
 	toolRegistry.RegisterTool(tools.NewUpdateWorkingMemoryTool(database.AgentMemory))
 
 	// Every chat model call (pipeline, statements, agent) runs on the budget

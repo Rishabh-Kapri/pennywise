@@ -7,7 +7,9 @@ import (
 	// "encoding/json"
 	stderrors "errors"
 	"fmt"
+	"net/http"
 	"strings"
+	"time"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
@@ -97,9 +99,16 @@ func (s *agentService) GetConversationMessages(
 	ctx context.Context,
 	id uuid.UUID,
 ) ([]sharedModel.ConversationMessage, error) {
-	_ = utils.MustBudgetID(ctx)
-	_ = utils.MustUserID(ctx)
-
+	userID, budgetID, err := agentContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// The conversation must be this user's, in this budget: the messages
+	// query itself filters only by conversation id.
+	if _, err := s.repo.GetConversation(ctx, id, userID, budgetID); err != nil {
+		return nil, wrapAgentRepoError(
+			errs.CodeAgentConversationLookupFailed, "failed to get conversation", err)
+	}
 	return s.repo.ListConversationMessages(ctx, id, nil)
 }
 
@@ -131,6 +140,13 @@ func (s *agentService) continueRun(
 	agentKey string,
 ) {
 	log := logger.Logger(ctx)
+	// This runs on its own goroutine, where gin's recovery can't reach: a
+	// panic here would take the whole process down.
+	defer func() {
+		if r := recover(); r != nil {
+			log.Error("agent run panicked", "panic", r)
+		}
+	}()
 
 	var run *sharedModel.AgentRun
 	var userMessage *sharedModel.ConversationMessage
@@ -181,7 +197,7 @@ func (s *agentService) continueRun(
 			}
 			runMetadata = map[string]any{}
 			runMetadata["traceId"] = uuid.NewString()
-			runMetadata["model"] = *req.ModelProvider + "/" + *req.ModelName
+			runMetadata["model"] = modelLabel(req)
 			runMetadata["maxTokens"] = maxTokens
 			runMetadata["temperature"] = temperature
 		}
@@ -357,7 +373,7 @@ func (s *agentService) CreateRun(
 
 		if conversationMetadata == nil {
 			conversationMetadata = map[string]any{}
-			conversationMetadata["defaultModel"] = *req.ModelProvider + "/" + *req.ModelName
+			conversationMetadata["defaultModel"] = modelLabel(req)
 		}
 		if req.Title == nil {
 			conversationMetadata["titleSource"] = "auto"
@@ -383,8 +399,13 @@ func (s *agentService) CreateRun(
 	}
 
 	// pass a detached context to not close the conntext after the request is done
-	backgroundCtx := utils.DetachedRequestContext(ctx)
-	go s.continueRun(backgroundCtx, req, userID, budgetID, conversation, agentKey)
+	// Bounded: cipher gives a run 10 minutes, so a dead connection can't hold
+	// this goroutine (and the run's RUNNING status) forever.
+	backgroundCtx, cancel := context.WithTimeout(utils.DetachedRequestContext(ctx), agentRunDeadline)
+	go func() {
+		defer cancel()
+		s.continueRun(backgroundCtx, req, userID, budgetID, conversation, agentKey)
+	}()
 
 	agentRun := sharedModel.AgentRun{
 		UserID:         &userID,
@@ -439,6 +460,9 @@ func (s *agentService) UpdateConversation(
 	conversationID uuid.UUID,
 	data sharedModel.AgentConversation,
 ) error {
+	if err := requireInternalCaller(ctx); err != nil {
+		return err
+	}
 	return s.repo.UpdateConversation(ctx, conversationID, data)
 }
 
@@ -462,6 +486,9 @@ func (s *agentService) UpdateConversationMessageContent(
 	messageID uuid.UUID,
 	content []sharedModel.MessagePart,
 ) error {
+	if err := requireInternalCaller(ctx); err != nil {
+		return err
+	}
 	return s.repo.UpdateConversationMessageContent(ctx, messageID, content)
 }
 
@@ -471,6 +498,9 @@ func (s *agentService) UpdateEntityMetadata(
 	id uuid.UUID,
 	data map[string]any,
 ) error {
+	if err := requireInternalCaller(ctx); err != nil {
+		return err
+	}
 	return s.repo.UpdateEntityMetadata(ctx, entity, id, data)
 }
 
@@ -539,6 +569,16 @@ func (s *agentService) setRunStatus(
 	return s.getRun(ctx, *run.UserID, budgetID, id)
 }
 
+// requireInternalCaller limits cipher's write-back routes (title, message
+// parts, run metadata) to verified service calls. They address rows by id
+// alone, so a user reaching them could write into anyone's conversation.
+func requireInternalCaller(ctx context.Context) error {
+	if !utils.VerifiedInternalFromContext(ctx) {
+		return errs.NewWith(errs.CodeBudgetForbidden, "only internal callers may update agent records", errs.WithStatus(http.StatusForbidden))
+	}
+	return nil
+}
+
 func agentContext(ctx context.Context) (uuid.UUID, uuid.UUID, error) {
 	userID, err := utils.UserIDFromContext(ctx)
 	if err != nil {
@@ -577,7 +617,28 @@ func normalizeAgentModel(req *sharedModel.AgentRunCreateRequest) error {
 	if req.MaxTokens != nil && *req.MaxTokens <= 0 {
 		return errs.New(errs.CodeInvalidArgument, "maxTokens must be greater than zero")
 	}
+	if req.MaxTokens != nil && *req.MaxTokens > maxAgentMaxTokens {
+		return errs.New(errs.CodeInvalidArgument, "maxTokens must be at most %d", maxAgentMaxTokens)
+	}
+	if req.Temperature != nil && *req.Temperature > 2 {
+		return errs.New(errs.CodeInvalidArgument, "temperature must be at most 2")
+	}
 	return nil
+}
+
+// agentRunDeadline is cipher's run timeout plus time to save the outcome.
+const agentRunDeadline = 11 * time.Minute
+
+// maxAgentMaxTokens caps what one chat turn may spend on the owner's key.
+const maxAgentMaxTokens = 16384
+
+// modelLabel names the run's model for metadata. Both fields are optional:
+// without them cipher uses the owner's default chat model.
+func modelLabel(req sharedModel.AgentRunCreateRequest) string {
+	if req.ModelProvider == nil || req.ModelName == nil {
+		return "default"
+	}
+	return *req.ModelProvider + "/" + *req.ModelName
 }
 
 func trimOptionalString(value *string) *string {

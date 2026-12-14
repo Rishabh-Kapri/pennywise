@@ -177,6 +177,10 @@ func (m *mockAPIKeyService) GetAll(ctx context.Context) ([]model.APIKey, error) 
 	}
 	return nil, args.Error(1)
 }
+func (m *mockAPIKeyService) Revoke(ctx context.Context, keyID string) error {
+	return m.Called(ctx, keyID).Error(0)
+}
+
 func (m *mockAPIKeyService) GetByKeyID(ctx context.Context, keyID string) (*model.APIKey, error) {
 	args := m.Called(ctx, keyID)
 	if v := args.Get(0); v != nil {

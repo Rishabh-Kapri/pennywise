@@ -395,8 +395,11 @@ func (m *svcAPIKeyRepo) GetAll(ctx context.Context, userID uuid.UUID) ([]model.A
 	}
 	return nil, args.Error(1)
 }
-func (m *svcAPIKeyRepo) GetByKeyID(ctx context.Context, keyID string) (*model.APIKey, error) {
-	args := m.Called(ctx, keyID)
+func (m *svcAPIKeyRepo) Revoke(ctx context.Context, userID uuid.UUID, keyID string) error {
+	return m.Called(ctx, userID, keyID).Error(0)
+}
+func (m *svcAPIKeyRepo) GetByKeyID(ctx context.Context, userID uuid.UUID, keyID string) (*model.APIKey, error) {
+	args := m.Called(ctx, userID, keyID)
 	if v := args.Get(0); v != nil {
 		return v.(*model.APIKey), args.Error(1)
 	}
@@ -1116,8 +1119,9 @@ func TestAPIKeyService_GetByKeyID(t *testing.T) {
 	repo := &svcAPIKeyRepo{}
 	svc := NewApiKeyService(repo)
 	expected := &model.APIKey{Name: "key"}
-	repo.On("GetByKeyID", mock.Anything, "kid123").Return(expected, nil)
-	result, err := svc.GetByKeyID(context.Background(), "kid123")
+	userID := uuid.New()
+	repo.On("GetByKeyID", mock.Anything, userID, "kid123").Return(expected, nil)
+	result, err := svc.GetByKeyID(utils.WithUserID(context.Background(), userID), "kid123")
 	assert.NoError(t, err)
 	assert.Equal(t, expected, result)
 	repo.AssertExpectations(t)

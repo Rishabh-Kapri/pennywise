@@ -573,6 +573,7 @@ func main() {
 			apiKeyGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), apiKeyHandler.GetAll)
 			apiKeyGroup.GET("/:keyID", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), apiKeyHandler.GetByKeyID)
 			apiKeyGroup.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeAdmin), apiKeyHandler.Create)
+			apiKeyGroup.DELETE("/:keyID", middleware.RouteAuthMiddleware(sharedModel.ScopeAdmin), apiKeyHandler.Revoke)
 		}
 		{
 			budgetGroup := router.Group("/api/budgets")

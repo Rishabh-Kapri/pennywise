@@ -78,8 +78,9 @@ func (t UpdateWorkingMemoryTool) Execute(ctx context.Context, call sharedModel.T
 
 	// The budget comes from the request context, never from tool arguments: a
 	// model-supplied budget id here would let a hallucination or a prompt
-	// injection write into another tenant's memory.
-	err := t.memory.PatchWorkingMemory(ctx, utils.MustBudgetID(ctx), repository.WorkingMemoryOp(args.Operation), path, valueJSON)
+	// injection write into another tenant's memory. The user comes from the
+	// context too: each member keeps their own document.
+	err := t.memory.PatchWorkingMemory(ctx, utils.MustBudgetID(ctx), utils.MustUserID(ctx), repository.WorkingMemoryOp(args.Operation), path, valueJSON)
 	if errors.Is(err, repository.ErrUnknownWorkingMemoryOp) {
 		return nil, errs.New(errs.CodeInternalError, "wrong operation")
 	}

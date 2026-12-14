@@ -41,6 +41,8 @@ top to bottom with no ALTER history to replay.
 | `00032_pipeline_agent_runs` | adds `pipeline` to `agent_key`; `jobs.agent_run_id`: the agent run a model-calling pipeline job recorded (one per job, retries included) |
 | `00033_transaction_version` | `transactions.version`: bumped on every write, the ETag that update and delete check against |
 | `00034_llm_model_pricing` | prices a user enters per model (`user_llm_models.price_*_micros`: per call, per million input/output tokens); `llm_usage.model_id` (backfilled by slug, else the key's only model) and `cost_estimated` (the cost came from that price); `llm_call_cost_micros()` turns a price into a cost on insert and on repricing |
+| `00035_agent_function_privileges` | takes `set_config` and session advisory locks away from every role but the application's, so agent SQL can't move `app.budget_id` (cipher sets it with `SET LOCAL`); warns instead of failing without a superuser |
+| `00036_working_memory_per_user` | `working_memory.user_id`: one document per member, not per budget (existing ones go to the owner) |
 
 ## Commands (from `backend/go-pennywise-api`)
 

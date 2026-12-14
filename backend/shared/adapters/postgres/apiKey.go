@@ -101,9 +101,22 @@ func scanAPIKey(row pgx.Row) (*model.APIKey, error) {
 	return &key, nil
 }
 
-func (r *apiKeyRepo) GetByKeyID(ctx context.Context, keyID string) (*model.APIKey, error) {
+func (r *apiKeyRepo) GetByKeyID(ctx context.Context, userID uuid.UUID, keyID string) (*model.APIKey, error) {
 	return scanAPIKey(r.Executor(ctx).QueryRow(ctx,
-		`SELECT `+apiKeyColumns+` FROM api_keys WHERE key_id = $1`, keyID))
+		`SELECT `+apiKeyColumns+` FROM api_keys WHERE key_id = $1 AND user_id = $2`, keyID, userID))
+}
+
+func (r *apiKeyRepo) Revoke(ctx context.Context, userID uuid.UUID, keyID string) error {
+	tag, err := r.Executor(ctx).Exec(ctx, `
+		UPDATE api_keys SET revoked_at = COALESCE(revoked_at, NOW()), is_active = FALSE
+		WHERE key_id = $1 AND user_id = $2`, keyID, userID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return notFoundError("API key")
+	}
+	return nil
 }
 
 func (r *apiKeyRepo) GetByHash(ctx context.Context, keyHash string) (*model.APIKey, error) {

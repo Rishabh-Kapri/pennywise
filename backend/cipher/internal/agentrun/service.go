@@ -253,6 +253,10 @@ func messageText(blocks []sharedModel.ContentBlock) string {
 // suitable for the agent runtime. The user message becomes the last user turn.
 // Provider, model, temperature, max tokens, and stream flag are carried over
 // directly; nil pointer fields fall back to agent-level defaults.
+// AgentRunTimeout bounds one chat run end to end. The API waits a little
+// longer than this for cipher's answer.
+const AgentRunTimeout = 10 * time.Minute
+
 func agentRunToChatRequest(req sharedModel.AgentRunCreateRequest) sharedModel.ChatRequest {
 	var provider, modelName string
 	if req.ModelProvider != nil {
@@ -449,6 +453,11 @@ func (s *agentService) CreateRun(
 	budgetID := utils.MustBudgetID(ctx)
 	userID, _ := utils.UserIDFromContext(ctx)
 
+	// A hung provider stream must not leave the run RUNNING forever: the
+	// whole run, every turn and tool call included, gets one deadline.
+	ctx, cancel := context.WithTimeout(ctx, AgentRunTimeout)
+	defer cancel()
+
 	chatReq := agentRunToChatRequest(req)
 	// Every model call made for this run (turns, embeddings, the title) is
 	// linked to it in llm_usage.
@@ -473,7 +482,7 @@ func (s *agentService) CreateRun(
 		Dynamic: agentPrompts.SystemPromptDynamic,
 		Args: []any{
 			time.Now().Format(time.DateOnly),
-			s.memoryService.GetWorkingMemory(ctx, budgetID),
+			s.memoryService.GetWorkingMemory(ctx, budgetID, userID),
 			budgetID.String(),
 		}, // current date, working memory, budgetID
 	}

@@ -60,7 +60,7 @@ type AgentRunData struct {
 }
 
 type Memory interface {
-	GetWorkingMemory(ctx context.Context, budgetID uuid.UUID) string
+	GetWorkingMemory(ctx context.Context, budgetID, userID uuid.UUID) string
 	PrepareContext(ctx context.Context, req MemoryContextRequest) (*MemoryContext, error)
 	OnRunPersisted(ctx context.Context, data AgentRunData) error
 }
@@ -321,8 +321,8 @@ func observationsToMessages(b *strings.Builder, observations []sharedModel.Agent
 	}
 }
 
-func (m *memory) GetWorkingMemory(ctx context.Context, budgetID uuid.UUID) string {
-	workingMemory, err := m.agentMemoryRepo.GetWorkingMemory(ctx, budgetID)
+func (m *memory) GetWorkingMemory(ctx context.Context, budgetID, userID uuid.UUID) string {
+	workingMemory, err := m.agentMemoryRepo.GetWorkingMemory(ctx, budgetID, userID)
 	if err != nil {
 		return ""
 	}
