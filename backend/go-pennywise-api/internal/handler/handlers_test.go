@@ -1656,9 +1656,15 @@ func (m *mockAuthService) GenerateAccessToken(ctx context.Context, userID uuid.U
 	args := m.Called(ctx, userID, version)
 	return args.String(0), args.Error(1)
 }
-func (m *mockAuthService) GenerateRefreshToken(ctx context.Context, userID uuid.UUID) (string, error) {
-	args := m.Called(ctx, userID)
-	return args.String(0), args.Error(1)
+func (m *mockAuthService) IssueTokens(ctx context.Context, user *model.AuthUser) (string, string, error) {
+	args := m.Called(ctx, user)
+	return args.String(0), args.String(1), args.Error(2)
+}
+func (m *mockAuthService) Logout(ctx context.Context, refreshToken string) error {
+	return m.Called(ctx, refreshToken).Error(0)
+}
+func (m *mockAuthService) LogoutAll(ctx context.Context, userID uuid.UUID) error {
+	return m.Called(ctx, userID).Error(0)
 }
 func (m *mockAuthService) ValidateToken(ctx context.Context, tokenString string) (*jwt.Token, error) {
 	panic("not used in handler tests")
@@ -1742,32 +1748,6 @@ func TestAuthHandler_GetCurrentUser(t *testing.T) {
 		withUser(c, userID)
 		NewAuthHandler(svc).GetCurrentUser(c)
 		assert.Equal(t, http.StatusOK, w.Code)
-	})
-}
-
-func TestAuthHandler_GetProviderUser(t *testing.T) {
-	t.Run("google_missing_email_returns_400", func(t *testing.T) {
-		svc := &mockAuthService{}
-		w, c := makeReq("GET", "/auth/google/users", nil)
-		c.Params = gin.Params{{Key: "provider", Value: "google"}}
-		NewAuthHandler(svc).GetProviderUser(c)
-		assert.Equal(t, http.StatusBadRequest, w.Code)
-	})
-	t.Run("unknown_provider_returns_400", func(t *testing.T) {
-		svc := &mockAuthService{}
-		w, c := makeReq("GET", "/auth/facebook/users", nil)
-		c.Params = gin.Params{{Key: "provider", Value: "facebook"}}
-		NewAuthHandler(svc).GetProviderUser(c)
-		assert.Equal(t, http.StatusBadRequest, w.Code)
-	})
-	t.Run("google_service_error_returns_404", func(t *testing.T) {
-		svc := &mockAuthService{}
-		svc.On("GetGoogleUserByEmail", mock.Anything, "a@b.com").Return(nil, assert.AnError)
-		w, c := makeReq("GET", "/auth/google/users?email=a@b.com", nil)
-		c.Params = gin.Params{{Key: "provider", Value: "google"}}
-		c.Request.URL.RawQuery = "email=a@b.com"
-		NewAuthHandler(svc).GetProviderUser(c)
-		assert.Equal(t, http.StatusNotFound, w.Code)
 	})
 }
 
@@ -2029,20 +2009,6 @@ func TestTransactionHandler_UpdateStatus_Extra(t *testing.T) {
 // Additional coverage: Auth handler missing branches
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestAuthHandler_GetProviderUser_Success(t *testing.T) {
-	t.Run("google_success_returns_200", func(t *testing.T) {
-		svc := &mockAuthService{}
-		user := &model.GoogleUserInfo{Email: "a@b.com"}
-		svc.On("GetGoogleUserByEmail", mock.Anything, "a@b.com").Return(user, nil)
-		w, c := makeReq("GET", "/auth/google/users?email=a@b.com", nil)
-		c.Params = gin.Params{{Key: "provider", Value: "google"}}
-		c.Request.URL.RawQuery = "email=a@b.com"
-		NewAuthHandler(svc).GetProviderUser(c)
-		assert.Equal(t, http.StatusOK, w.Code)
-		svc.AssertExpectations(t)
-	})
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // CategoryHandler.Search / Update / UpdateBudget
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2282,9 +2248,17 @@ func TestWebsocketHandler_GetSessions(t *testing.T) {
 }
 
 func TestWebsocketHandler_SendTestEvent(t *testing.T) {
+	t.Run("user_request_is_forbidden", func(t *testing.T) {
+		svc := &mockWebsocketService{}
+		w, c := makeReq("POST", "/ws/test", map[string]any{"eventName": "pennywise::jobs::update"})
+		NewWebsocketHandler(svc).SendTestEvent(c)
+		assert.Equal(t, http.StatusForbidden, w.Code)
+		svc.AssertNotCalled(t, "SendTestEvent", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	})
 	t.Run("bind_error_returns_400", func(t *testing.T) {
 		svc := &mockWebsocketService{}
 		w, c := makeReq("POST", "/ws/test", "not-json")
+		asInternal(c)
 		NewWebsocketHandler(svc).SendTestEvent(c)
 		assert.Equal(t, http.StatusBadRequest, w.Code)
 	})
@@ -2293,6 +2267,7 @@ func TestWebsocketHandler_SendTestEvent(t *testing.T) {
 		svc.On("SendTestEvent", mock.Anything, "test-event", mock.Anything, (*string)(nil)).Return(assert.AnError)
 		body := map[string]any{"eventName": "test-event", "data": nil}
 		w, c := makeReq("POST", "/ws/test", body)
+		asInternal(c)
 		NewWebsocketHandler(svc).SendTestEvent(c)
 		assert.Equal(t, http.StatusInternalServerError, w.Code)
 	})
@@ -2301,6 +2276,7 @@ func TestWebsocketHandler_SendTestEvent(t *testing.T) {
 		svc.On("SendTestEvent", mock.Anything, "ping", mock.Anything, (*string)(nil)).Return(nil)
 		body := map[string]any{"eventName": "ping", "data": "hello"}
 		w, c := makeReq("POST", "/ws/test", body)
+		asInternal(c)
 		NewWebsocketHandler(svc).SendTestEvent(c)
 		assert.Equal(t, http.StatusAccepted, w.Code)
 	})
@@ -2321,6 +2297,7 @@ func TestWebsocketHandler_SendTestEvent(t *testing.T) {
 			"roomId":    "chat/conversation-id",
 		}
 		w, c := makeReq("POST", "/ws/test", body)
+		asInternal(c)
 		NewWebsocketHandler(svc).SendTestEvent(c)
 		assert.Equal(t, http.StatusAccepted, w.Code)
 	})
@@ -2528,21 +2505,7 @@ func TestTransactionHandler_ListNormalized_LimitParseError(t *testing.T) {
 // AuthHandler — missing branches
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestAuthHandler_GetProviderUser_UnsupportedProvider(t *testing.T) {
-	svc := &mockAuthService{}
-	w, c := makeReq("GET", "/auth/facebook/users?email=a@b.com", nil)
-	c.Params = gin.Params{{Key: "provider", Value: "facebook"}}
-	c.Request.URL.RawQuery = "email=a@b.com"
-	NewAuthHandler(svc).GetProviderUser(c)
-	assert.Equal(t, http.StatusBadRequest, w.Code)
-}
-
-func TestAuthHandler_GetProviderUser_ServiceError(t *testing.T) {
-	svc := &mockAuthService{}
-	svc.On("GetGoogleUserByEmail", mock.Anything, "a@b.com").Return(nil, assert.AnError)
-	w, c := makeReq("GET", "/auth/google/users?email=a@b.com", nil)
-	c.Params = gin.Params{{Key: "provider", Value: "google"}}
-	c.Request.URL.RawQuery = "email=a@b.com"
-	NewAuthHandler(svc).GetProviderUser(c)
-	assert.Equal(t, http.StatusNotFound, w.Code)
+// asInternal marks the request as coming from a verified internal service.
+func asInternal(c *gin.Context) {
+	c.Request = c.Request.WithContext(utils.WithVerifiedInternal(c.Request.Context(), true))
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1356,6 +1358,10 @@ func TestPredictionService_CreateCipherPrediction(t *testing.T) {
 type svcAuthRepo struct {
 	mockBaseRepo
 	mock.Mock
+	// refresh sessions are kept in memory rather than mocked, so tests run
+	// the real rotation sequence
+	sessionsMu sync.Mutex
+	sessions   map[uuid.UUID]model.RefreshSession
 }
 
 func (m *svcAuthRepo) CreateUser(ctx context.Context) (*model.AuthUser, error) {
@@ -1386,15 +1392,69 @@ func (m *svcAuthRepo) GetTokenVersion(ctx context.Context, id uuid.UUID) (int, e
 	args := m.Called(ctx, id)
 	return args.Int(0), args.Error(1)
 }
-func (m *svcAuthRepo) SaveRefreshTokenHash(ctx context.Context, userID uuid.UUID, tokenHash string) error {
-	return m.Called(ctx, userID, tokenHash).Error(0)
+func (m *svcAuthRepo) CreateRefreshSession(ctx context.Context, session *model.RefreshSession) error {
+	m.sessionsMu.Lock()
+	defer m.sessionsMu.Unlock()
+	if m.sessions == nil {
+		m.sessions = map[uuid.UUID]model.RefreshSession{}
+	}
+	session.CreatedAt = time.Now()
+	m.sessions[session.ID] = *session
+	return nil
 }
-func (m *svcAuthRepo) GetRefreshTokenHash(ctx context.Context, userID uuid.UUID) (string, error) {
-	args := m.Called(ctx, userID)
-	return args.String(0), args.Error(1)
+func (m *svcAuthRepo) GetRefreshSession(ctx context.Context, id uuid.UUID) (*model.RefreshSession, error) {
+	m.sessionsMu.Lock()
+	defer m.sessionsMu.Unlock()
+	s, ok := m.sessions[id]
+	if !ok {
+		return nil, repository.ErrNotFound
+	}
+	return &s, nil
 }
-func (m *svcAuthRepo) ClearRefreshTokenHash(ctx context.Context, userID uuid.UUID) error {
-	return m.Called(ctx, userID).Error(0)
+func (m *svcAuthRepo) RotateRefreshSession(ctx context.Context, id uuid.UUID, oldHash, newHash string, expiresAt time.Time) (bool, error) {
+	m.sessionsMu.Lock()
+	defer m.sessionsMu.Unlock()
+	s, ok := m.sessions[id]
+	if !ok || s.RevokedAt != nil || s.TokenHash != oldHash {
+		return false, nil
+	}
+	now := time.Now()
+	prev := s.TokenHash
+	s.PreviousHash, s.TokenHash, s.RotatedAt, s.ExpiresAt = &prev, newHash, &now, expiresAt
+	m.sessions[id] = s
+	return true, nil
+}
+func (m *svcAuthRepo) RevokeRefreshSession(ctx context.Context, id uuid.UUID) error {
+	m.sessionsMu.Lock()
+	defer m.sessionsMu.Unlock()
+	if s, ok := m.sessions[id]; ok && s.RevokedAt == nil {
+		now := time.Now()
+		s.RevokedAt = &now
+		m.sessions[id] = s
+	}
+	return nil
+}
+func (m *svcAuthRepo) RevokeUserRefreshSessions(ctx context.Context, userID uuid.UUID) error {
+	m.sessionsMu.Lock()
+	defer m.sessionsMu.Unlock()
+	now := time.Now()
+	for id, s := range m.sessions {
+		if s.UserID == userID && s.RevokedAt == nil {
+			s.RevokedAt = &now
+			m.sessions[id] = s
+		}
+	}
+	return nil
+}
+
+// ageRotation pretends the session's last rotation happened d ago.
+func (m *svcAuthRepo) ageRotation(id uuid.UUID, d time.Duration) {
+	m.sessionsMu.Lock()
+	defer m.sessionsMu.Unlock()
+	s := m.sessions[id]
+	at := s.RotatedAt.Add(-d)
+	s.RotatedAt = &at
+	m.sessions[id] = s
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1435,20 +1495,35 @@ func TestAuthService_GenerateAccessToken(t *testing.T) {
 	})
 }
 
-func TestAuthService_GenerateRefreshToken(t *testing.T) {
+func TestAuthService_IssueTokens(t *testing.T) {
 	userID := uuid.New()
-	svc := newAuthSvcForTest(&svcAuthRepo{})
+	repo := &svcAuthRepo{}
+	svc := newAuthSvcForTest(repo)
 
-	tok, err := svc.GenerateRefreshToken(context.Background(), userID)
-	assert.NoError(t, err)
-	assert.NotEmpty(t, tok)
+	access, refresh, err := svc.IssueTokens(context.Background(), &model.AuthUser{ID: userID, TokenVersion: 3})
+	require.NoError(t, err)
 
+	claims := parseTestClaims(t, access)
+	assert.Equal(t, "access", claims["typ"])
+	assert.EqualValues(t, 3, claims["version"])
+
+	claims = parseTestClaims(t, refresh)
+	assert.Equal(t, "refresh", claims["typ"])
+	sessionID := uuid.MustParse(claims["jti"].(string))
+	session, err := repo.GetRefreshSession(context.Background(), sessionID)
+	require.NoError(t, err)
+	assert.Equal(t, userID, session.UserID)
+	assert.Equal(t, hashRefreshToken(refresh), session.TokenHash, "only a hash is stored")
+	assert.NotEqual(t, refresh, session.TokenHash)
+}
+
+func parseTestClaims(t *testing.T, tok string) jwt.MapClaims {
+	t.Helper()
 	parsed, err := jwt.Parse(tok, func(t *jwt.Token) (any, error) {
 		return []byte("test-jwt-secret"), nil
 	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
-	assert.NoError(t, err)
-	sub, _ := parsed.Claims.GetSubject()
-	assert.Equal(t, userID.String(), sub)
+	require.NoError(t, err)
+	return parsed.Claims.(jwt.MapClaims)
 }
 
 func TestAuthService_ValidateToken(t *testing.T) {
@@ -1507,37 +1582,104 @@ func TestAuthService_GetUserById(t *testing.T) {
 }
 
 func TestAuthService_RefreshToken(t *testing.T) {
+	ctx := context.Background()
 	userID := uuid.New()
-
-	t.Run("success_returns_new_access_token", func(t *testing.T) {
+	user := &model.AuthUser{ID: userID, TokenVersion: 1}
+	setup := func(t *testing.T) (*authService, *svcAuthRepo, string) {
 		repo := &svcAuthRepo{}
+		repo.On("FindByID", mock.Anything, userID).Return(user, nil).Maybe()
 		svc := newAuthSvcForTest(repo)
-		refreshTok, _ := svc.GenerateRefreshToken(context.Background(), userID)
-		user := &model.AuthUser{ID: userID, TokenVersion: 1}
-		repo.On("FindByID", mock.Anything, userID).Return(user, nil)
-		repo.On("GetRefreshTokenHash", mock.Anything, userID).Return(refreshTok, nil)
-		result, err := svc.RefreshToken(context.Background(), refreshTok)
-		assert.NoError(t, err)
-		assert.NotEmpty(t, result.AccessToken)
-		assert.Equal(t, 900, result.ExpiresIn)
-		repo.AssertExpectations(t)
+		_, refresh, err := svc.IssueTokens(ctx, user)
+		require.NoError(t, err)
+		return svc, repo, refresh
+	}
+	sessionOf := func(t *testing.T, tok string) uuid.UUID {
+		return uuid.MustParse(parseTestClaims(t, tok)["jti"].(string))
+	}
+
+	t.Run("rotates_the_refresh_token", func(t *testing.T) {
+		svc, _, refresh := setup(t)
+		res, err := svc.RefreshToken(ctx, refresh)
+		require.NoError(t, err)
+		assert.NotEmpty(t, res.AccessToken)
+		assert.Equal(t, 900, res.ExpiresIn)
+		require.NotEmpty(t, res.RefreshToken)
+		assert.NotEqual(t, refresh, res.RefreshToken)
+
+		// the new one works in turn
+		res2, err := svc.RefreshToken(ctx, res.RefreshToken)
+		require.NoError(t, err)
+		assert.NotEmpty(t, res2.RefreshToken)
+	})
+	t.Run("replaced_token_works_briefly_without_rotating", func(t *testing.T) {
+		svc, _, refresh := setup(t)
+		first, err := svc.RefreshToken(ctx, refresh)
+		require.NoError(t, err)
+		again, err := svc.RefreshToken(ctx, refresh)
+		require.NoError(t, err, "a second tab refreshing at the same moment")
+		assert.NotEmpty(t, again.AccessToken)
+		assert.Empty(t, again.RefreshToken)
+		_, err = svc.RefreshToken(ctx, first.RefreshToken)
+		assert.NoError(t, err, "the session is still alive")
+	})
+	t.Run("replaced_token_after_grace_ends_the_session", func(t *testing.T) {
+		svc, repo, refresh := setup(t)
+		first, err := svc.RefreshToken(ctx, refresh)
+		require.NoError(t, err)
+		repo.ageRotation(sessionOf(t, refresh), time.Minute)
+
+		_, err = svc.RefreshToken(ctx, refresh)
+		assert.True(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials))
+		_, err = svc.RefreshToken(ctx, first.RefreshToken)
+		assert.True(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials), "the current token dies with the session")
+	})
+	t.Run("access_token_is_not_a_refresh_token", func(t *testing.T) {
+		svc, _, _ := setup(t)
+		access, err := svc.GenerateAccessToken(ctx, userID, 1)
+		require.NoError(t, err)
+		_, err = svc.RefreshToken(ctx, access)
+		assert.True(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials))
 	})
 	t.Run("invalid_token_returns_error", func(t *testing.T) {
-		repo := &svcAuthRepo{}
-		svc := newAuthSvcForTest(repo)
-		result, err := svc.RefreshToken(context.Background(), "bad.token.here")
-		assert.Error(t, err)
+		svc, _, _ := setup(t)
+		result, err := svc.RefreshToken(ctx, "bad.token.here")
+		assert.True(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials))
 		assert.Nil(t, result)
 	})
-	t.Run("user_not_found_returns_error", func(t *testing.T) {
+	t.Run("logout_ends_only_that_session", func(t *testing.T) {
+		svc, _, refresh := setup(t)
+		_, other, err := svc.IssueTokens(ctx, user)
+		require.NoError(t, err)
+
+		require.NoError(t, svc.Logout(ctx, refresh))
+		_, err = svc.RefreshToken(ctx, refresh)
+		assert.True(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials))
+		_, err = svc.RefreshToken(ctx, other)
+		assert.NoError(t, err)
+	})
+	t.Run("logout_ignores_a_bad_token", func(t *testing.T) {
+		svc, _, _ := setup(t)
+		assert.NoError(t, svc.Logout(ctx, "bad.token.here"))
+	})
+	t.Run("logout_all_ends_every_session_and_bumps_version", func(t *testing.T) {
+		svc, repo, refresh := setup(t)
+		svc.dbTxn = fakeDBTxn{}
+		repo.On("UpdateTokenVersion", mock.Anything, userID).Return(nil).Once()
+		require.NoError(t, svc.LogoutAll(ctx, userID))
+		_, err := svc.RefreshToken(ctx, refresh)
+		assert.True(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials))
+		repo.AssertExpectations(t)
+	})
+	t.Run("user_lookup_failure_is_not_a_logout", func(t *testing.T) {
 		repo := &svcAuthRepo{}
 		svc := newAuthSvcForTest(repo)
-		refreshTok, _ := svc.GenerateRefreshToken(context.Background(), userID)
+		_, refresh, err := svc.IssueTokens(ctx, user)
+		require.NoError(t, err)
 		repo.On("FindByID", mock.Anything, userID).Return(nil, assert.AnError)
-		result, err := svc.RefreshToken(context.Background(), refreshTok)
+		result, err := svc.RefreshToken(ctx, refresh)
 		assert.Error(t, err)
+		assert.False(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials))
 		assert.Nil(t, result)
-		repo.AssertExpectations(t)
 	})
 }
 
@@ -2100,25 +2242,6 @@ func TestAuthService_GetCurrentUser_UnknownProviderType(t *testing.T) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// RefreshToken — GetRefreshTokenHash error and nil user branches
-// ─────────────────────────────────────────────────────────────────────────────
-
-func TestAuthService_RefreshToken_GetRefreshTokenHashError(t *testing.T) {
-	userID := uuid.New()
-	repo := &svcAuthRepo{}
-	svc := newAuthSvcForTest(repo)
-	refreshTok, _ := svc.GenerateRefreshToken(context.Background(), userID)
-	user := &model.AuthUser{ID: userID, TokenVersion: 1}
-	repo.On("FindByID", mock.Anything, userID).Return(user, nil)
-	repo.On("GetRefreshTokenHash", mock.Anything, userID).Return("", assert.AnError)
-
-	result, err := svc.RefreshToken(context.Background(), refreshTok)
-	assert.Error(t, err)
-	assert.Nil(t, result)
-	repo.AssertExpectations(t)
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // CategoryGroupService.GetAll — month != "" branch
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -2367,7 +2490,7 @@ func TestAuthService_RefreshToken_NilUser(t *testing.T) {
 	repo := &svcAuthRepo{}
 	svc := newAuthSvcForTest(repo)
 	userID := uuid.New()
-	refreshTok, err := svc.GenerateRefreshToken(context.Background(), userID)
+	_, refreshTok, err := svc.IssueTokens(context.Background(), &model.AuthUser{ID: userID})
 	assert.NoError(t, err)
 
 	repo.On("FindByID", mock.Anything, userID).Return((*model.AuthUser)(nil), nil)

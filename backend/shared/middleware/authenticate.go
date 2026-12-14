@@ -20,8 +20,11 @@ import (
 //
 // Credentials are read from:
 //   - X-API-Key
-//   - Authorization: Bearer <token>, else the access_token cookie, else the
+//   - Authorization: Bearer <token>, else, on a websocket upgrade only, the
 //     ?token= query parameter (browsers can't set headers on websockets)
+//
+// Cookies are never read: a cookie rides along on another site's form post,
+// a header doesn't.
 //
 // Verified internal requests (InternalRequestAuth) pass through untouched.
 //
@@ -86,11 +89,9 @@ func credentialsFromRequest(c *gin.Context) (auth.Credentials, bool) {
 		creds.BearerToken = parts[1]
 		return creds, true
 	}
-	if token, _ := c.Cookie("access_token"); token != "" {
-		creds.BearerToken = token
-		return creds, true
+	if c.IsWebsocket() {
+		creds.BearerToken = c.Query("token")
 	}
-	creds.BearerToken = c.Query("token")
 	return creds, true
 }
 

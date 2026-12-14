@@ -56,10 +56,14 @@ func (c *Client) Read(hub ConnectionHub) {
 				Debug("error while reading message", "budgetId", c.BudgetID, "userId", c.UserID, "error", err)
 			return
 		}
+		// A client may only subscribe to its own chat stream. Everything else
+		// is the server's to send: rebroadcasting a client's frame would let
+		// any member fake events to the whole budget.
+		if msg.EventName != sharedModel.EventAgentChatSubscribe {
+			continue
+		}
 		msg.BudgetID = c.BudgetID
 		msg.UserID = &c.UserID
-
-		// send to the broadcast channel
 		hub.Broadcast(msg, c)
 	}
 }

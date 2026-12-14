@@ -43,6 +43,7 @@ top to bottom with no ALTER history to replay.
 | `00034_llm_model_pricing` | prices a user enters per model (`user_llm_models.price_*_micros`: per call, per million input/output tokens); `llm_usage.model_id` (backfilled by slug, else the key's only model) and `cost_estimated` (the cost came from that price); `llm_call_cost_micros()` turns a price into a cost on insert and on repricing |
 | `00035_agent_function_privileges` | takes `set_config` and session advisory locks away from every role but the application's, so agent SQL can't move `app.budget_id` (cipher sets it with `SET LOCAL`); warns instead of failing without a superuser |
 | `00036_working_memory_per_user` | `working_memory.user_id`: one document per member, not per budget (existing ones go to the owner) |
+| `00037_refresh_sessions` | one row per signed-in device holding a SHA-256 of its refresh token, rotated on every refresh; clears the raw tokens `auth_users.refresh_token_hash` held |
 
 ## Commands (from `backend/go-pennywise-api`)
 

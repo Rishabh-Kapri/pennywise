@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
@@ -98,16 +97,9 @@ func (s *demoService) LoginAsDemo(ctx context.Context) (*model.AuthUserResponse,
 	}
 
 	authUser := userWithCreds.AuthUser
-	accessToken, err := s.authService.GenerateAccessToken(ctx, authUser.ID, authUser.TokenVersion)
+	accessToken, refreshToken, err := s.authService.IssueTokens(ctx, authUser)
 	if err != nil {
-		return nil, "", "", errs.Wrap(errs.CodeAuthCreateFailed, "failed to generate access token", err)
-	}
-	refreshToken, err := s.authService.GenerateRefreshToken(ctx, authUser.ID)
-	if err != nil {
-		return nil, "", "", errs.Wrap(errs.CodeAuthCreateFailed, "failed to generate refresh token", err)
-	}
-	if err := s.authRepo.SaveRefreshTokenHash(ctx, authUser.ID, refreshToken); err != nil {
-		return nil, "", "", errs.Wrap(errs.CodeAuthCreateFailed, "failed to save refresh token", err)
+		return nil, "", "", err
 	}
 
 	resUser := model.AuthUserResponse{

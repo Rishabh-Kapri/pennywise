@@ -156,35 +156,61 @@ func (r *authRepo) GetTokenVersion(ctx context.Context, id uuid.UUID) (int, erro
 	return tokenVersion, nil
 }
 
-func (r *authRepo) SaveRefreshTokenHash(ctx context.Context, userID uuid.UUID, tokenHash string) error {
+func (r *authRepo) CreateRefreshSession(ctx context.Context, session *model.RefreshSession) error {
+	return r.Executor(ctx).QueryRow(
+		ctx,
+		`INSERT INTO refresh_sessions (id, user_id, token_hash, expires_at)
+		 VALUES ($1, $2, $3, $4) RETURNING created_at`,
+		session.ID, session.UserID, session.TokenHash, session.ExpiresAt,
+	).Scan(&session.CreatedAt)
+}
+
+func (r *authRepo) GetRefreshSession(ctx context.Context, id uuid.UUID) (*model.RefreshSession, error) {
+	var s model.RefreshSession
+	err := r.Executor(ctx).QueryRow(
+		ctx,
+		`SELECT id, user_id, token_hash, previous_hash, rotated_at, expires_at, revoked_at, created_at
+		 FROM refresh_sessions WHERE id = $1`,
+		id,
+	).Scan(&s.ID, &s.UserID, &s.TokenHash, &s.PreviousHash, &s.RotatedAt, &s.ExpiresAt, &s.RevokedAt, &s.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, repository.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
+func (r *authRepo) RotateRefreshSession(
+	ctx context.Context, id uuid.UUID, oldHash, newHash string, expiresAt time.Time,
+) (bool, error) {
+	tag, err := r.Executor(ctx).Exec(
+		ctx,
+		`UPDATE refresh_sessions
+		 SET previous_hash = token_hash, token_hash = $3, rotated_at = NOW(), expires_at = $4
+		 WHERE id = $1 AND token_hash = $2 AND revoked_at IS NULL`,
+		id, oldHash, newHash, expiresAt,
+	)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+func (r *authRepo) RevokeRefreshSession(ctx context.Context, id uuid.UUID) error {
 	_, err := r.Executor(ctx).Exec(
 		ctx,
-		`UPDATE auth_users SET refresh_token_hash = $1, updated_at = NOW() WHERE id = $2 AND deleted = false`,
-		tokenHash, userID,
+		`UPDATE refresh_sessions SET revoked_at = NOW() WHERE id = $1 AND revoked_at IS NULL`,
+		id,
 	)
 	return err
 }
 
-func (r *authRepo) GetRefreshTokenHash(ctx context.Context, userID uuid.UUID) (string, error) {
-	var hash sql.NullString
-	err := r.Executor(ctx).QueryRow(
-		ctx,
-		`SELECT refresh_token_hash FROM auth_users WHERE id = $1 AND deleted = false`,
-		userID,
-	).Scan(&hash)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return "", repository.ErrUserNotFound
-		}
-		return "", err
-	}
-	return hash.String, nil
-}
-
-func (r *authRepo) ClearRefreshTokenHash(ctx context.Context, userID uuid.UUID) error {
+func (r *authRepo) RevokeUserRefreshSessions(ctx context.Context, userID uuid.UUID) error {
 	_, err := r.Executor(ctx).Exec(
 		ctx,
-		`UPDATE auth_users SET refresh_token_hash = NULL, updated_at = NOW() WHERE id = $1 AND deleted = false`,
+		`UPDATE refresh_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`,
 		userID,
 	)
 	return err

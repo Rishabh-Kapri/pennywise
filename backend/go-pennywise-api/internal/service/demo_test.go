@@ -335,7 +335,6 @@ func TestDemoService_LoginAsDemo_ExistingUser(t *testing.T) {
 	googleRepo.On("GetUserByGoogleIDAndClientType", mock.Anything, demoGoogleID, model.GoogleOAuthClientTypeWeb).
 		Return(creds, nil)
 	authRepo := &svcAuthRepo{}
-	authRepo.On("SaveRefreshTokenHash", mock.Anything, authUser.ID, mock.Anything).Return(nil)
 
 	// seeding dependencies are nil: an existing user must never touch them
 	svc := NewDemoService(

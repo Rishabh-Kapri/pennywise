@@ -30,6 +30,8 @@ export interface RequestOptions {
 
 export interface RefreshedToken {
   accessToken: string;
+  /** The refresh token to use from now on; the one sent stops working. */
+  refreshToken: string;
   expiresIn: number;
 }
 
@@ -50,7 +52,7 @@ export interface ApiSession {
 
 type Body = { json: unknown } | { form: FormData } | undefined;
 
-const PUBLIC_AUTH_ENDPOINTS = new Set(['auth/google', 'auth/refresh', 'auth/demo']);
+const PUBLIC_AUTH_ENDPOINTS = new Set(['auth/google', 'auth/refresh', 'auth/demo', 'auth/logout']);
 
 class ApiClient {
   private readonly baseUrl = config.apiBaseUrl;
@@ -143,9 +145,15 @@ class ApiClient {
           this.session?.expired();
           throw new ApiError('Session expired', 401);
         }
-        const token = await this.json<RefreshedToken>(res);
-        this.session?.tokenRefreshed(token);
-        return token.accessToken;
+        const token = await this.json<Partial<RefreshedToken>>(res);
+        // Empty means another tab rotated it a moment ago: keep the one sent.
+        const refreshed: RefreshedToken = {
+          accessToken: token.accessToken ?? '',
+          expiresIn: token.expiresIn ?? 0,
+          refreshToken: token.refreshToken || refreshToken || '',
+        };
+        this.session?.tokenRefreshed(refreshed);
+        return refreshed.accessToken;
       } finally {
         this.refreshPromise = null;
       }

@@ -34,6 +34,20 @@ type AuthUser struct {
 	Deleted          bool      `json:"deleted"`
 }
 
+// RefreshSession is one signed-in device. TokenHash is a SHA-256 (hex) of
+// the device's current refresh token; PreviousHash is the one it replaced,
+// accepted for a few seconds after RotatedAt.
+type RefreshSession struct {
+	ID           uuid.UUID
+	UserID       uuid.UUID
+	TokenHash    string
+	PreviousHash *string
+	RotatedAt    *time.Time
+	ExpiresAt    time.Time
+	RevokedAt    *time.Time
+	CreatedAt    time.Time
+}
+
 type GoogleProviderUser struct {
 	ID              string                `json:"id"` // the Google user ID
 	OAuthClientType GoogleOAuthClientType `json:"oauthClientType"`
@@ -104,7 +118,11 @@ type RefreshTokenRequest struct {
 // RefreshTokenResponse is returned after successful token refresh
 type RefreshTokenResponse struct {
 	AccessToken string `json:"accessToken"`
-	ExpiresIn   int    `json:"expiresIn"`
+	// RefreshToken replaces the one sent, which no longer works. Empty when
+	// another request rotated the session a moment ago: keep the newest
+	// token you hold.
+	RefreshToken string `json:"refreshToken,omitempty"`
+	ExpiresIn    int    `json:"expiresIn"`
 }
 
 // GoogleUserInfo is returned for internal service lookups by email.

@@ -65,16 +65,18 @@ export const refreshAccessToken = createAsyncThunk<
       const refreshToken = getState().auth.tokens?.refreshToken;
       if (!refreshToken) return rejectWithValue({ message: 'No refresh token available', sessionExpired: true });
       const response = await apiClient.post<RefreshTokenResponse>('auth/refresh', { refreshToken });
+      // The server rotates the refresh token; an empty one means another
+      // request already did, so keep the one we sent.
+      const rotated = { ...response, refreshToken: response.refreshToken || refreshToken };
       const user = getState().auth.user;
-      const currentRefreshToken = getState().auth.tokens?.refreshToken;
-      if (user && currentRefreshToken) {
+      if (user) {
         await saveAuthToStorage(user, {
-          accessToken: response.accessToken,
-          refreshToken: currentRefreshToken,
-          expiresAt: Date.now() + response.expiresIn * 1000
+          accessToken: rotated.accessToken,
+          refreshToken: rotated.refreshToken,
+          expiresAt: Date.now() + rotated.expiresIn * 1000
         });
       }
-      return response;
+      return rotated;
     } catch (error) {
       return rejectWithValue({
         message: error instanceof Error ? error.message : 'Token refresh failed',
@@ -146,6 +148,7 @@ const authSlice = createSlice({
       .addCase(refreshAccessToken.fulfilled, (state, action) => {
         if (!state.tokens) return;
         state.tokens.accessToken = action.payload.accessToken;
+        if (action.payload.refreshToken) state.tokens.refreshToken = action.payload.refreshToken;
         state.tokens.expiresAt = Date.now() + action.payload.expiresIn * 1000;
       })
       .addCase(refreshAccessToken.rejected, (state, action) => {

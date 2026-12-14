@@ -29,6 +29,8 @@ export interface GoogleLoginRequest {
 
 export interface RefreshTokenResponse {
   accessToken: string;
+  /** The refresh token to use from now on; the one sent stops working. */
+  refreshToken?: string;
   expiresIn: number;
 }
 

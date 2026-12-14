@@ -28,8 +28,8 @@ func NewJWTAdapter(secret string, users repository.AuthRepository) authPort.Auth
 //
 // Besides the signature and expiry, the token's "version" claim must match
 // the user's token_version: bumping it (logout from all devices) revokes
-// every access token issued before. Refresh tokens carry no version, so they
-// can't be used as access tokens.
+// every access token issued before. The "typ" claim must be "access", so a
+// refresh token is never taken as an access token.
 func (a *jwtAuth) Authenticate(ctx context.Context, creds authPort.Credentials) (*authPort.Principal, error) {
 	if creds.BearerToken == "" {
 		return nil, nil
@@ -45,6 +45,9 @@ func (a *jwtAuth) Authenticate(ctx context.Context, creds authPort.Credentials) 
 	claims, ok := token.Claims.(jwt.MapClaims)
 	if !ok {
 		return nil, errs.New(errs.CodeAuthInvalidCredentials, "invalid token claims")
+	}
+	if claims["typ"] != "access" {
+		return nil, errs.New(errs.CodeAuthInvalidCredentials, "not an access token")
 	}
 	sub, err := claims.GetSubject()
 	if err != nil {

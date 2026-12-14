@@ -117,20 +117,21 @@ func main() {
 	router.Use(sharedMiddleware.RequestLogger())
 	router.Use(sharedMiddleware.ETagMiddleware())
 
+	allowedOrigins := []string{
+		"http://localhost:5000",
+		"http://localhost:5173",
+		"http://localhost:5100",
+		"https://pennywise-fe-production.up.railway.app",
+		"https://react-fe-production-8fe5.up.railway.app",
+		"https://dev.pennywise.cloud",
+		"https://pennywise.cloud",
+		"https://www.pennywise.cloud",
+		"https://pennywise.nastydomain.space",
+		"https://react-fe-dev.up.railway.app",
+		"https://pennywise-web-staging.fly.dev",
+	}
 	router.Use(cors.New(cors.Config{
-		AllowOrigins: []string{
-			"http://localhost:5000",
-			"http://localhost:5173",
-			"http://localhost:5100",
-			"https://pennywise-fe-production.up.railway.app",
-			"https://react-fe-production-8fe5.up.railway.app",
-			"https://dev.pennywise.cloud",
-			"https://pennywise.cloud",
-			"https://www.pennywise.cloud",
-			"https://pennywise.nastydomain.space",
-			"https://react-fe-dev.up.railway.app",
-			"https://pennywise-web-staging.fly.dev",
-		},
+		AllowOrigins: allowedOrigins,
 		AllowMethods: []string{"GET", "POST", "PATCH", "PUT", "DELETE"},
 		AllowHeaders: []string{
 			"Origin",
@@ -307,11 +308,13 @@ func main() {
 		llmCredentialsBox = nil
 	}
 	isDemoUser := service.NewDemoUserCheck(database.GoogleProvider, config.DemoMode)
+	websocketHub := websocket.NewConnectionHub()
 	budgetSharingHandler := handler.NewBudgetSharingHandler(service.NewBudgetSharingService(
 		database.BudgetMember,
 		database.BudgetInvite,
 		database.DBTxn,
 		isDemoUser,
+		websocketHub.DisconnectUser,
 	))
 	aiProviderHandler := handler.NewAIProviderHandler(service.NewAIProviderService(
 		database.UserLLMProvider,
@@ -434,8 +437,7 @@ func main() {
 	statementService.FailInterrupted(appCtx)
 	statementHandler := handler.NewStatementHandler(statementService)
 
-	websocketHub := websocket.NewConnectionHub()
-	websocketService := service.NewWebsocketService(websocketHub)
+	websocketService := service.NewWebsocketService(websocketHub, allowedOrigins)
 	websocketHandler := handler.NewWebsocketHandler(websocketService)
 	// go websocketHub.HandleBroadcastMessages() // run once
 	go websocket.NewRedisStreamListener(redisClient, websocketHub).Listen(appCtx)
@@ -479,16 +481,14 @@ func main() {
 			if config.DemoMode {
 				authGroup.POST("/demo", demoHandler.LoginAsDemo)
 			}
-			// authGroup.POST("/logout", authHandler.Logout)
+			// the refresh token in the body is the credential
+			authGroup.POST("/logout", authHandler.Logout)
 		}
-
-		// Protected auth routes
-		// {
-		// 	authProtected := router.Group("/api/auth")
-		// 	authProtected.Use(authMiddleware)
-		// 	authProtected.GET("/me", authHandler.GetCurrentUser)
-		// 	authProtected.POST("/logout-all", authHandler.LogoutAll)
-		// }
+		{
+			logoutAllGroup := router.Group("/api/auth/logout-all")
+			logoutAllGroup.Use(authMiddleware, rateLimitMiddleware)
+			logoutAllGroup.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeAdmin), authHandler.LogoutAll)
+		}
 
 		// Protected routes - all require authentication
 		{
@@ -634,16 +634,6 @@ func main() {
 				"/:id/decline",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeWrite),
 				budgetSharingHandler.DeclineInvite,
-			)
-		}
-		// Auth-only provider user routes (no budget middleware) — used by internal services
-		{
-			providerUserGroup := router.Group("/api/auth/:provider/users")
-			providerUserGroup.Use(authMiddleware, rateLimitMiddleware)
-			providerUserGroup.GET(
-				"",
-				middleware.RouteAuthMiddleware(sharedModel.ScopeRead),
-				authHandler.GetProviderUser,
 			)
 		}
 		{
