@@ -33,7 +33,7 @@ func TestJobBrokerLifecycle(t *testing.T) {
 	}
 
 	// Another queue never sees it.
-	if _, err := broker.ClaimJob(ctx, []string{queue + "-other"}, "worker-x"); !errs.HasCode(err, errs.CodeJobsUnavailable) {
+	if _, err := broker.ClaimJob(ctx, []string{queue + "-other"}, nil, "worker-x"); !errs.HasCode(err, errs.CodeJobsUnavailable) {
 		t.Fatalf("other queue: err = %v", err)
 	}
 	// Without a queue, Enqueue is refused.
@@ -46,7 +46,7 @@ func TestJobBrokerLifecycle(t *testing.T) {
 		t.Fatalf("fan-out copy: %+v, %v", copy, err)
 	}
 
-	claimed, err := broker.ClaimJob(ctx, []string{queue + "-unused", queue}, "worker-1")
+	claimed, err := broker.ClaimJob(ctx, []string{queue + "-unused", queue}, nil, "worker-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,12 +164,12 @@ func TestJobTreesAreScopedToTheBudget(t *testing.T) {
 
 	// Fail the message for good: the filter returns the tree around it, and the
 	// failure is grouped by its code.
-	claimed, err := broker.ClaimJob(ctx, []string{queue}, "worker-1")
+	claimed, err := broker.ClaimJob(ctx, []string{queue}, nil, "worker-1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for claimed.ID != ownMessage {
-		if claimed, err = broker.ClaimJob(ctx, []string{queue}, "worker-1"); err != nil {
+		if claimed, err = broker.ClaimJob(ctx, []string{queue}, nil, "worker-1"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -228,7 +228,7 @@ func TestJobEventsReadBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	claimed, err := broker.ClaimJob(ctx, []string{queue}, "worker-1")
+	claimed, err := broker.ClaimJob(ctx, []string{queue}, nil, "worker-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,5 +355,158 @@ func TestJobStore_ListTreesHiddenRootTypes(t *testing.T) {
 	}
 	if pipeline == nil || len(pipeline.Jobs) != 2 || pipeline.Jobs[1].ID != child {
 		t.Fatalf("the learn job inside a pipeline should stay: %+v", pipeline)
+	}
+}
+
+// A claim only takes the types asked for, starts with no progress from an
+// earlier attempt, and a release gives the attempt back.
+func TestJobBroker_ClaimFiltersTypesAndReleaseKeepsTheAttempt(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	broker := NewPgJobBrokerAdapter(pool)
+	queue := "test-claim-" + time.Now().Format("150405.000000")
+
+	res, err := broker.Enqueue(ctx, "test.wanted", []byte(`{}`), job.WithQueue(queue))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := broker.ClaimJob(ctx, []string{queue}, []string{"test.other"}, "w"); !errs.HasCode(err, errs.CodeJobsUnavailable) {
+		t.Fatalf("a worker without the handler claimed it: %v", err)
+	}
+
+	claimed, err := broker.ClaimJob(ctx, []string{queue}, []string{"test.wanted"}, "w")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim := job.Claim{JobID: res.JobID, WorkerID: "w", Attempt: claimed.Attempt}
+	if err := broker.UpdateProgress(ctx, claim, []byte(`{"step":"half"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := broker.ReleaseClaim(ctx, claim, "shutdown"); err != nil {
+		t.Fatal(err)
+	}
+	if err := broker.Heartbeat(ctx, claim); !errs.HasCode(err, errs.CodeJobClaimLost) {
+		t.Fatalf("the released claim still heartbeats: %v", err)
+	}
+
+	again, err := broker.ClaimJob(ctx, []string{queue}, nil, "w2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.ID != res.JobID || again.Attempt != 1 {
+		t.Fatalf("reclaimed %s attempt %d, want %s attempt 1", again.ID, again.Attempt, res.JobID)
+	}
+	if again.Progress != nil {
+		t.Fatalf("progress from the stopped attempt survived: %s", again.Progress)
+	}
+}
+
+// A row that can't be decoded is retired at claim time, not left running
+// with no worker on it.
+func TestJobBroker_ClaimRetiresAnUnreadableRow(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	broker := NewPgJobBrokerAdapter(pool)
+	queue := "test-bad-" + time.Now().Format("150405.000000")
+
+	res, err := broker.Enqueue(ctx, "test.bad", []byte(`{}`), job.WithQueue(queue))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE jobs SET metadata = '[1, 2]' WHERE id = $1`, res.JobID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := broker.ClaimJob(ctx, []string{queue}, nil, "w"); !errs.HasCode(err, errs.CodeJobsUnavailable) {
+		t.Fatalf("claim: %v", err)
+	}
+	var status string
+	if err := pool.QueryRow(ctx, `SELECT status FROM jobs WHERE id = $1`, res.JobID).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status != "dead" {
+		t.Fatalf("status = %s, want dead", status)
+	}
+}
+
+// The reaper reports each job it moves, and the history records it.
+func TestJobBroker_ReaperReportsWhatItMoved(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	broker := job.NewObservedBroker(NewPgJobBrokerAdapter(pool), NewPgJobLogAdapter(pool))
+	store := NewPgJobStoreAdapter(pool)
+	queue := "test-reap-" + time.Now().Format("150405.000000")
+
+	retry, err := broker.Enqueue(ctx, "test.reap", []byte(`{}`), job.WithQueue(queue),
+		func(o *job.EnqueueOptions) { o.MaxAttempts = 2 })
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, err := broker.Enqueue(ctx, "test.reap", []byte(`{}`), job.WithQueue(queue),
+		func(o *job.EnqueueOptions) { o.MaxAttempts = 1 })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := broker.ClaimJob(ctx, []string{queue}, nil, "gone-worker"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `UPDATE jobs SET heartbeat_at = now() - interval '1 hour'
+		WHERE id = ANY($1)`, []uuid.UUID{retry.JobID, last.JobID}); err != nil {
+		t.Fatal(err)
+	}
+
+	reaped, err := broker.RequeueStaleRunning(ctx, 30*time.Minute, "reaper")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[uuid.UUID]job.ReapedJob{}
+	for _, r := range reaped {
+		got[r.JobID] = r
+	}
+	if r := got[retry.JobID]; r.Status != job.QueuedJobStatus || r.LockedBy != "gone-worker" || r.Attempt != 1 {
+		t.Fatalf("retry job = %+v", r)
+	}
+	if r := got[last.JobID]; r.Status != job.DeadJobStatus {
+		t.Fatalf("last-attempt job = %+v", r)
+	}
+
+	for id, want := range map[uuid.UUID]job.JobEventType{retry.JobID: job.EventReaped, last.JobID: job.EventDead} {
+		events, err := store.ListEvents(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := len(events); n == 0 || events[n-1].Type != want || events[n-1].Actor != "reaper" {
+			t.Fatalf("events for %s = %+v, want last %s", id, events, want)
+		}
+	}
+}
+
+func TestJobStore_ListChildren(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	broker := NewPgJobBrokerAdapter(pool)
+	store := NewPgJobStoreAdapter(pool)
+	queue := "test-children-" + time.Now().Format("150405.000000")
+
+	parent, err := broker.Enqueue(ctx, "test.parent", []byte(`{}`), job.WithQueue(queue))
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := broker.Enqueue(ctx, "test.child", []byte(`{}`), job.WithQueue(queue),
+		job.WithRootJobID(&parent.JobID), job.WithParentID(&parent.JobID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := broker.Enqueue(ctx, "test.grandchild", []byte(`{}`), job.WithQueue(queue),
+		job.WithRootJobID(&parent.JobID), job.WithParentID(&child.JobID)); err != nil {
+		t.Fatal(err)
+	}
+	children, err := store.ListChildren(ctx, parent.JobID, parent.JobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(children) != 1 || children[0].ID != child.JobID {
+		t.Fatalf("children = %+v", children)
 	}
 }

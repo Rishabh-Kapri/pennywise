@@ -287,9 +287,13 @@ func main() {
 	if err != nil {
 		logger.Fatal("connect job queue", "err", err)
 	}
+	var childJobs worker.ChildJobs // nil: a retried step decides again
 	if jobs != nil {
 		defer jobs.Close()
 		broker = jobs.Broker
+		if jobs.Store != nil {
+			childJobs = jobs.Store
+		}
 	}
 
 	statementImport, err := factory.NewStatementPipelineFactory(factory.StatementImportDeps{
@@ -329,6 +333,7 @@ func main() {
 			StatementPasswords: database.StatementPassword,
 			SecretBox:          llmCredentialsBox,
 			AgentRuns:          database.Agent,
+			Jobs:               childJobs,
 		})
 		if err != nil {
 			workerErr <- err

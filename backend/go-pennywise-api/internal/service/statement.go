@@ -275,8 +275,9 @@ func (s *statementService) createLocked(
 		return existing, true, nil
 	}
 
-	// The job is queued first so the row can name it. Its key is the new
-	// import, not the file: a failed import's file may be uploaded again.
+	// The import row exists before its statement.extract is queued, so the
+	// job always has a row to report to. The job's key is the new import,
+	// not the file: a failed import's file may be uploaded again.
 	importID := uuid.New()
 	input := model.StatementInput{ImportID: importID, FileName: fileName, Data: pdf}
 	if password != "" {
@@ -294,17 +295,6 @@ func (s *statementService) createLocked(
 	if err != nil {
 		return nil, false, errs.Wrap(errs.CodeInternalError, "error encoding statement", err)
 	}
-	queued, err := s.broker.Enqueue(
-		ctx,
-		model.JobTypeStatementExtract,
-		payload,
-		job.WithQueue(model.QueueCipher),
-		job.WithBudgetID(&budgetID),
-		job.WithIdempotencyKey("statement:"+importID.String()),
-	)
-	if err != nil {
-		return nil, false, errs.Wrap(errs.CodeJobEnqueueFailed, "error queueing "+model.JobTypeStatementExtract, err)
-	}
 
 	// The PDF is kept so the user can open it later. Its key is the import,
 	// not the file name, which the user chose and may repeat.
@@ -317,15 +307,12 @@ func (s *statementService) createLocked(
 		return nil, false, errs.Wrap(errs.CodeInternalError, "error storing statement", err)
 	}
 
-	// If this fails the job still runs, and statement.save finds no import to
-	// save onto, so it does nothing.
 	imp, err := s.repo.Create(ctx, model.StatementImport{
 		ID:               importID,
 		BudgetID:         budgetID,
 		FileName:         fileName,
 		FileHash:         hash,
 		Status:           model.StatementImportProcessing,
-		JobID:            &queued.JobID,
 		DefaultAccountID: defaultAccountID,
 		FilePath:         filePath,
 	})
@@ -333,6 +320,25 @@ func (s *statementService) createLocked(
 		s.deleteFile(ctx, filePath)
 		return nil, false, errs.Wrap(errs.CodeInternalError, "error saving statement", err)
 	}
+
+	queued, err := s.broker.Enqueue(
+		ctx,
+		model.JobTypeStatementExtract,
+		payload,
+		job.WithQueue(model.QueueCipher),
+		job.WithBudgetID(&budgetID),
+		job.WithIdempotencyKey("statement:"+importID.String()),
+	)
+	if err != nil {
+		// The caller's transaction rolls the row back.
+		s.deleteFile(ctx, filePath)
+		return nil, false, errs.Wrap(errs.CodeJobEnqueueFailed, "error queueing "+model.JobTypeStatementExtract, err)
+	}
+	if err := s.repo.SetJobID(ctx, importID, queued.JobID); err != nil {
+		s.deleteFile(ctx, filePath)
+		return nil, false, errs.Wrap(errs.CodeInternalError, "error saving statement", err)
+	}
+	imp.JobID = &queued.JobID
 	return imp, false, nil
 }
 

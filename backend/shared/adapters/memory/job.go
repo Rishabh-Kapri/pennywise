@@ -141,7 +141,7 @@ func (b *jobBroker) Enqueue(
 //	    FOR UPDATE SKIP LOCKED
 //	)
 //	RETURNING *
-func (b *jobBroker) ClaimJob(ctx context.Context, queues []string, workerID string) (*job.Job, error) {
+func (b *jobBroker) ClaimJob(ctx context.Context, queues []string, types []string, workerID string) (*job.Job, error) {
 	// The lock is what stops two slots from claiming the same job: while one
 	// slot is inside here, every other slot waits at this line. In Postgres,
 	// FOR UPDATE SKIP LOCKED does the same job without making them wait.
@@ -154,6 +154,9 @@ func (b *jobBroker) ClaimJob(ctx context.Context, queues []string, workerID stri
 	var best *job.Job
 	for _, j := range b.jobs {
 		if !slices.Contains(queues, j.Queue) { // another worker's queue
+			continue
+		}
+		if len(types) > 0 && !slices.Contains(types, j.Type) { // no handler here
 			continue
 		}
 		if j.Status != job.QueuedJobStatus { // already running, done or dead
@@ -179,6 +182,7 @@ func (b *jobBroker) ClaimJob(ctx context.Context, queues []string, workerID stri
 	if best.StartedAt == nil {
 		best.StartedAt = &now
 	}
+	best.Progress = nil
 	best.UpdatedAt = now
 	b.heartbeats[best.ID] = now
 
@@ -289,6 +293,24 @@ func (b *jobBroker) MarkPending(ctx context.Context, _ *job.Job, claim job.Claim
 	return nil
 }
 
+// ReleaseClaim implements [job.Broker]: back to queued, due now, with the
+// attempt given back.
+func (b *jobBroker) ReleaseClaim(ctx context.Context, claim job.Claim, _ string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	j, err := b.claimedJob(claim, "release claim")
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	j.Status = job.QueuedJobStatus
+	j.Attempt = max(j.Attempt-1, 0)
+	j.RunAt = now
+	j.UpdatedAt = now
+	return nil
+}
+
 // MarkDead implements [job.Broker]. The reason goes to the job history
 // (ObservedBroker); the job keeps lastError.
 func (b *jobBroker) MarkDead(ctx context.Context, claim job.Claim, lastError string, _ string) error {
@@ -314,12 +336,12 @@ func (b *jobBroker) RequeueStaleRunning(
 	ctx context.Context,
 	staleThreshold time.Duration,
 	reaperID string,
-) (int64, error) {
+) ([]job.ReapedJob, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
 	now := time.Now()
-	var requeued int64
+	var reaped []job.ReapedJob
 	for _, j := range b.jobs {
 		if j.Status != job.RunningJobStatus {
 			continue
@@ -344,7 +366,10 @@ func (b *jobBroker) RequeueStaleRunning(
 		} else {
 			j.Status = job.QueuedJobStatus
 		}
-		requeued++
+		reaped = append(reaped, job.ReapedJob{
+			JobID: j.ID, BudgetID: j.BudgetID, Type: j.Type, Attempt: j.Attempt,
+			Status: j.Status, LockedBy: owner,
+		})
 	}
-	return requeued, nil
+	return reaped, nil
 }

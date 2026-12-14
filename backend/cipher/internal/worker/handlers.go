@@ -58,6 +58,13 @@ func messageReceived(deps WorkerDeps) jobrunner.HandlerFunc {
 			return nil, errs.New(errs.CodeJobInvalidOption, "invalid message source: %s", msg.Source)
 		}
 
+		if routedStatement(ctx) {
+			// An earlier attempt read this as a statement and queued its fetch.
+			return routeStatement(ctx, deps, j, budgetID, msg, ports.TxnVerdict{
+				MessageType: ports.StatementMessageType,
+			})
+		}
+
 		jobrunner.ReportProgress(ctx, job.Progress{Message: "Checking the message"})
 		failed := func(err error) (json.RawMessage, error) {
 			return stepFailed(ctx, deps, j, budgetID, msg, pipeline.StepCheck, err, msg, withReceived, nil, nil)

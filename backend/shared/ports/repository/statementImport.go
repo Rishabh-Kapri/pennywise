@@ -23,6 +23,7 @@ type StatementImportRepository interface {
 	Complete(ctx context.Context, id uuid.UUID, sections []model.StatementSection, droppedRows int) error
 	Fail(ctx context.Context, id uuid.UUID, message string) error
 	Restart(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error
+	SetJobID(ctx context.Context, id uuid.UUID, jobID uuid.UUID) error
 	// UpdateSections writes sections only while the import is still at
 	// version (StatementImport.Version as loaded); otherwise ErrStale.
 	UpdateSections(ctx context.Context, budgetId uuid.UUID, id uuid.UUID, version int64, sections []model.StatementSection) error

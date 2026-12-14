@@ -223,6 +223,19 @@ func (r *statementImportRepo) Fail(ctx context.Context, id uuid.UUID, message st
 	return err
 }
 
+// SetJobID names the statement.extract job that reads the import.
+func (r *statementImportRepo) SetJobID(ctx context.Context, id uuid.UUID, jobID uuid.UUID) error {
+	tag, err := r.Executor(ctx).Exec(ctx,
+		`UPDATE statement_imports SET job_id = $2, updated_at = NOW() WHERE id = $1`, id, jobID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errNoRows
+	}
+	return nil
+}
+
 func (r *statementImportRepo) Restart(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {
 	tag, err := r.Executor(ctx).Exec(ctx, `
 		UPDATE statement_imports

@@ -27,6 +27,7 @@ func newTestWorker(t *testing.T, broker job.Broker) *Worker {
 	w.config.maxBackoff = 5 * time.Millisecond
 	w.config.heartbeatInterval = 10 * time.Millisecond
 	w.config.reaperInterval = time.Hour
+	w.config.shutdownTimeout = 50 * time.Millisecond
 	return w
 }
 
@@ -60,7 +61,7 @@ func eventually(t *testing.T, cond func() bool, msg string) {
 }
 
 func claimable(b job.Broker) bool {
-	_, err := b.ClaimJob(context.Background(), []string{testQueue}, "probe")
+	_, err := b.ClaimJob(context.Background(), []string{testQueue}, nil, "probe")
 	return err == nil
 }
 
@@ -100,14 +101,25 @@ func TestWorkerRetriesAFailingJobUntilItsAttemptsRunOut(t *testing.T) {
 	require.False(t, claimable(broker), "the job is dead, not queued")
 }
 
-func TestWorkerFailsAJobWithNoHandler(t *testing.T) {
+// A job of a type this worker has no handler for is left for a worker that
+// has one, not killed.
+func TestWorkerLeavesTypesItCannotRunQueued(t *testing.T) {
 	broker := memory.NewMemoryJobBrokerAdapter()
 	w := newTestWorker(t, broker)
+	w.RegisterJobHandler("other", func(context.Context, *job.Job) (json.RawMessage, error) { return nil, nil })
 	enqueue(t, broker, 3)
 	stop := run(t, w)
 	time.Sleep(50 * time.Millisecond)
 	stop()
-	require.False(t, claimable(broker), "an unhandled job is dead, not retried forever")
+	j, err := broker.ClaimJob(context.Background(), []string{testQueue}, []string{"t"}, "probe")
+	require.NoError(t, err, "the job is still queued")
+	require.Equal(t, 1, j.Attempt, "and no attempt was used")
+}
+
+func TestWorkerWithNoHandlersRefusesToRun(t *testing.T) {
+	w := newTestWorker(t, memory.NewMemoryJobBrokerAdapter())
+	err := w.Run(context.Background())
+	require.True(t, errs.HasCode(err, errs.CodeJobInvalidOption))
 }
 
 func TestWorkerTurnsAPanicIntoAFailedAttempt(t *testing.T) {
@@ -137,6 +149,13 @@ func (b ctxStrictBroker) MarkPending(ctx context.Context, j *job.Job, c job.Clai
 	return b.Broker.MarkPending(ctx, j, c, lastError, runAt)
 }
 
+func (b ctxStrictBroker) ReleaseClaim(ctx context.Context, c job.Claim, reason string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return b.Broker.ReleaseClaim(ctx, c, reason)
+}
+
 func (b ctxStrictBroker) MarkDead(ctx context.Context, c job.Claim, lastError, reason string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -144,8 +163,8 @@ func (b ctxStrictBroker) MarkDead(ctx context.Context, c job.Claim, lastError, r
 	return b.Broker.MarkDead(ctx, c, lastError, reason)
 }
 
-// Shutting down while a handler is mid-flight must not leave its job marked
-// running: the outcome is written even though the worker's ctx is cancelled.
+// A handler still running when the shutdown grace period ends is cancelled,
+// and its job goes back to the queue without using up the attempt.
 func TestShutdownReleasesTheRunningJob(t *testing.T) {
 	broker := ctxStrictBroker{memory.NewMemoryJobBrokerAdapter()}
 	w := newTestWorker(t, broker)
@@ -155,12 +174,74 @@ func TestShutdownReleasesTheRunningJob(t *testing.T) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	})
+	enqueue(t, broker, 1)
+	stop := run(t, w)
+	<-started
+	stop()
+
+	j, err := broker.ClaimJob(context.Background(), []string{testQueue}, nil, "probe")
+	require.NoError(t, err, "the job is queued again, not stuck running or dead")
+	require.Equal(t, 1, j.Attempt, "the stopped attempt was given back")
+}
+
+// Shutdown doesn't cancel a handler that finishes inside the grace period.
+func TestShutdownLetsARunningJobFinish(t *testing.T) {
+	broker := memory.NewMemoryJobBrokerAdapter()
+	w := newTestWorker(t, broker)
+	w.config.shutdownTimeout = 2 * time.Second
+	started := make(chan struct{})
+	var finished atomic.Bool
+	w.RegisterJobHandler("t", func(ctx context.Context, _ *job.Job) (json.RawMessage, error) {
+		close(started)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+		finished.Store(true)
+		return nil, nil
+	})
 	enqueue(t, broker, 3)
 	stop := run(t, w)
 	<-started
 	stop()
 
-	eventually(t, func() bool { return claimable(broker) }, "the job is queued again, not stuck running")
+	require.True(t, finished.Load(), "the handler ran to the end")
+	require.False(t, claimable(broker), "the job is done")
+}
+
+// failingHeartbeats is a broker whose heartbeats never get through.
+type failingHeartbeats struct{ job.Broker }
+
+func (failingHeartbeats) Heartbeat(context.Context, job.Claim) error {
+	return errs.New(errs.CodeJobUpdateFailed, "database unreachable")
+}
+
+// A worker that can't heartbeat stops its handler before the reaper could
+// give the job to someone else.
+func TestHandlerStopsWhenHeartbeatsKeepFailing(t *testing.T) {
+	broker := failingHeartbeats{memory.NewMemoryJobBrokerAdapter()}
+	w := newTestWorker(t, broker)
+	w.config.staleThreshold = 60 * time.Millisecond
+	cancelled := make(chan struct{})
+	var runs atomic.Int32
+	w.RegisterJobHandler("t", func(ctx context.Context, _ *job.Job) (json.RawMessage, error) {
+		if runs.Add(1) > 1 {
+			return nil, nil
+		}
+		<-ctx.Done()
+		close(cancelled)
+		return nil, ctx.Err()
+	})
+	enqueue(t, broker, 3)
+	stop := run(t, w)
+	defer stop()
+
+	select {
+	case <-cancelled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the handler kept running with no heartbeat getting through")
+	}
 }
 
 // A lost claim means another worker may own the job: the handler is told to stop.
@@ -185,9 +266,9 @@ func TestHandlerIsCancelledWhenItsClaimIsLost(t *testing.T) {
 	<-started
 
 	// The reaper's view: no sign of life for longer than the threshold.
-	n, err := broker.RequeueStaleRunning(context.Background(), 0, "reaper")
+	reaped, err := broker.RequeueStaleRunning(context.Background(), 0, "reaper")
 	require.NoError(t, err)
-	require.EqualValues(t, 1, n)
+	require.Len(t, reaped, 1)
 
 	select {
 	case <-cancelled:

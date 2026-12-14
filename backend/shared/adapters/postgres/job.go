@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 )
@@ -151,36 +152,71 @@ func (b *jobBroker) existingJobID(ctx context.Context, o job.EnqueueOptions) (uu
 // ClaimJob implements [job.Broker]. It looks once and never waits: with
 // nothing ready it returns an error with code CodeJobsUnavailable. Waiting and
 // polling are the runner's job.
-func (b *jobBroker) ClaimJob(ctx context.Context, queues []string, workerID string) (*job.Job, error) {
-	// SKIP LOCKED: a row another worker is claiming right now is skipped, not
-	// waited on, so two workers never get the same job.
-	j, err := scanJob(b.Executor(ctx).QueryRow(
-		ctx, `
-		UPDATE jobs SET
-			status = 'running',
-			attempt = attempt + 1,
-			locked_by = $1,
-			locked_at = now(),
-			heartbeat_at = now(),
-			started_at = COALESCE(started_at, now()),
-			updated_at = now()
-		WHERE id = (
+//
+// The claim and the decoding of the row happen in one transaction. A row that
+// can't be decoded is marked dead in that transaction instead of being left
+// running with no worker on it.
+func (b *jobBroker) ClaimJob(ctx context.Context, queues []string, types []string, workerID string) (*job.Job, error) {
+	if types == nil {
+		types = []string{} // cardinality 0: any type
+	}
+	var claimed *job.Job
+	err := b.InTx(ctx, func(ctx context.Context) error {
+		// SKIP LOCKED: a row another worker is claiming right now is skipped,
+		// not waited on, so two workers never get the same job.
+		var id uuid.UUID
+		err := b.Executor(ctx).QueryRow(ctx, `
 			SELECT id FROM jobs
-			WHERE queue = ANY($2) AND status = 'queued' AND deleted_at IS NULL AND run_at <= now()
+			WHERE queue = ANY($1) AND status = 'queued' AND deleted_at IS NULL AND run_at <= now()
+				AND (cardinality($2::text[]) = 0 OR type = ANY($2))
 			ORDER BY priority DESC, run_at
 			LIMIT 1
-			FOR UPDATE SKIP LOCKED
-		)
-		RETURNING `+jobColumns,
-		workerID, queues,
-	))
-	if stderrors.Is(err, pgx.ErrNoRows) {
+			FOR UPDATE SKIP LOCKED`,
+			queues, types,
+		).Scan(&id)
+		if stderrors.Is(err, pgx.ErrNoRows) {
+			return errs.New(errs.CodeJobsUnavailable, "no job ready to run")
+		}
+		if err != nil {
+			return errs.Wrap(errs.CodeJobClaimFailed, "claim job", err, errs.WithDetail("worker_id", workerID))
+		}
+		j, err := scanJob(b.Executor(ctx).QueryRow(
+			ctx, `
+			UPDATE jobs SET
+				status = 'running',
+				attempt = attempt + 1,
+				locked_by = $1,
+				locked_at = now(),
+				heartbeat_at = now(),
+				started_at = COALESCE(started_at, now()),
+				progress = NULL,
+				updated_at = now()
+			WHERE id = $2
+			RETURNING `+jobColumns,
+			workerID, id,
+		))
+		if err == nil {
+			claimed = j
+			return nil
+		}
+		// The row came back but doesn't decode: retire it so it doesn't
+		// block the queue, and commit that.
+		if _, deadErr := b.Executor(ctx).Exec(ctx, `
+			UPDATE jobs SET status = 'dead', last_error = $2, completed_at = now(), updated_at = now()
+			WHERE id = $1`, id, "job row could not be read: "+err.Error()); deadErr != nil {
+			return errs.Wrap(errs.CodeJobClaimFailed, "retire unreadable job", deadErr,
+				errs.WithDetail("job_id", id))
+		}
+		logger.Logger(ctx).Error("job row could not be read, marked dead", "job_id", id, "err", err)
+		return nil
+	})
+	if err != nil {
+		return nil, wrapUncoded(err, errs.CodeJobClaimFailed, "claim job")
+	}
+	if claimed == nil {
 		return nil, errs.New(errs.CodeJobsUnavailable, "no job ready to run")
 	}
-	if err != nil {
-		return nil, errs.Wrap(errs.CodeJobClaimFailed, "claim job", err, errs.WithDetail("worker_id", workerID))
-	}
-	return j, nil
+	return claimed, nil
 }
 
 // Heartbeat implements [job.Broker].
@@ -214,6 +250,13 @@ func (b *jobBroker) MarkPending(
 ) error {
 	return b.updateClaimed(ctx, claim, "mark pending",
 		`status = 'queued', last_error = $4, run_at = $5`, lastError, runAt)
+}
+
+// ReleaseClaim implements [job.Broker]: the job goes back to queued, due now,
+// and the attempt it was on is given back.
+func (b *jobBroker) ReleaseClaim(ctx context.Context, claim job.Claim, _ string) error {
+	return b.updateClaimed(ctx, claim, "release claim",
+		`status = 'queued', attempt = GREATEST(attempt - 1, 0), run_at = now()`)
 }
 
 // MarkDead implements [job.Broker].
@@ -258,29 +301,44 @@ func (b *jobBroker) RequeueStaleRunning(
 	ctx context.Context,
 	staleThreshold time.Duration,
 	reaperID string,
-) (int64, error) {
-	tag, err := b.Executor(ctx).Exec(
+) ([]job.ReapedJob, error) {
+	rows, err := b.Executor(ctx).Query(
 		ctx, `
+		WITH stale AS (
+			SELECT id, locked_by FROM jobs
+			WHERE status = 'running'
+				AND COALESCE(heartbeat_at, locked_at) < now() - make_interval(secs => $1)
+			FOR UPDATE SKIP LOCKED
+		)
 		UPDATE jobs SET
 			status = CASE WHEN attempt >= max_attempts
 				THEN 'dead'::job_status ELSE 'queued'::job_status END,
 			completed_at = CASE WHEN attempt >= max_attempts THEN now() END,
-			last_error = 'no heartbeat from ' || COALESCE(locked_by, 'unknown worker'),
+			last_error = 'no heartbeat from ' || COALESCE(stale.locked_by, 'unknown worker'),
 			run_at = now(),
 			updated_at = now()
-		WHERE id IN (
-			SELECT id FROM jobs
-			WHERE status = 'running'
-				AND COALESCE(heartbeat_at, locked_at) < now() - make_interval(secs => $1)
-			FOR UPDATE SKIP LOCKED
-		)`,
+		FROM stale
+		WHERE jobs.id = stale.id
+		RETURNING jobs.id, jobs.budget_id, jobs.type, jobs.attempt, jobs.status::text,
+			COALESCE(stale.locked_by, 'unknown worker')`,
 		staleThreshold.Seconds(),
 	)
 	if err != nil {
-		return 0, errs.Wrap(errs.CodeJobUpdateFailed, "requeue stale jobs", err,
+		return nil, errs.Wrap(errs.CodeJobUpdateFailed, "requeue stale jobs", err,
 			errs.WithDetail("reaper_id", reaperID))
 	}
-	return tag.RowsAffected(), nil
+	reaped, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (job.ReapedJob, error) {
+		var r job.ReapedJob
+		var status string
+		err := row.Scan(&r.JobID, &r.BudgetID, &r.Type, &r.Attempt, &status, &r.LockedBy)
+		r.Status = job.JobStatus(status)
+		return r, err
+	})
+	if err != nil {
+		return nil, errs.Wrap(errs.CodeJobUpdateFailed, "read requeued jobs", err,
+			errs.WithDetail("reaper_id", reaperID))
+	}
+	return reaped, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -384,6 +442,30 @@ func (s *jobStore) ListByRoot(ctx context.Context, rootID uuid.UUID) ([]job.Job,
 	}
 	if err := s.attachUsage(ctx, ptrs); err != nil {
 		return nil, err
+	}
+	return jobs, nil
+}
+
+// ListChildren implements [job.JobStore]. Usage isn't attached.
+func (s *jobStore) ListChildren(ctx context.Context, rootID, parentID uuid.UUID) ([]job.Job, error) {
+	rows, err := s.Executor(ctx).Query(ctx, `
+		SELECT `+jobColumns+` FROM jobs
+		WHERE root_job_id = $1 AND parent_id = $2 AND deleted_at IS NULL
+		ORDER BY created_at`, rootID, parentID)
+	if err != nil {
+		return nil, errs.Wrap(errs.CodeJobLookupFailed, "list child jobs", err,
+			errs.WithDetail("parent_id", parentID))
+	}
+	jobs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (job.Job, error) {
+		j, err := scanJob(row)
+		if err != nil {
+			return job.Job{}, err
+		}
+		return *j, nil
+	})
+	if err != nil {
+		return nil, errs.Wrap(errs.CodeJobLookupFailed, "scan child job", err,
+			errs.WithDetail("parent_id", parentID))
 	}
 	return jobs, nil
 }

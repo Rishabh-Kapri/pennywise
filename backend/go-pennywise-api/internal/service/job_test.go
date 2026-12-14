@@ -36,6 +36,10 @@ func (f *fakeJobStore) GetJobByID(_ context.Context, id uuid.UUID) (*job.Job, er
 	return nil, errs.New(errs.CodeJobNotFound, "job not found")
 }
 
+func (f *fakeJobStore) ListChildren(context.Context, uuid.UUID, uuid.UUID) ([]job.Job, error) {
+	return nil, nil
+}
+
 func (f *fakeJobStore) ListByRoot(context.Context, uuid.UUID) ([]job.Job, error) {
 	return f.family, nil
 }
