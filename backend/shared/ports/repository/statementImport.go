@@ -15,12 +15,17 @@ type StatementImportRepository interface {
 	FindByHash(ctx context.Context, budgetId uuid.UUID, hash string) (*model.StatementImport, error)
 	// List omits sections and source text; RowCount is filled from the JSON.
 	List(ctx context.Context, budgetId uuid.UUID, limit int) ([]model.StatementImport, error)
+	// LockFileHash holds a lock on the budget's file hash until the caller's
+	// transaction ends, so two uploads of one file can't both create an import.
+	LockFileHash(ctx context.Context, budgetId uuid.UUID, hash string) error
 	UpdateProgress(ctx context.Context, id uuid.UUID, pagesProcessed int) error
 	// Complete and Fail change only an import that is still processing.
 	Complete(ctx context.Context, id uuid.UUID, sections []model.StatementSection, droppedRows int) error
 	Fail(ctx context.Context, id uuid.UUID, message string) error
 	Restart(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error
-	UpdateSections(ctx context.Context, budgetId uuid.UUID, id uuid.UUID, sections []model.StatementSection) error
+	// UpdateSections writes sections only while the import is still at
+	// version (StatementImport.Version as loaded); otherwise ErrStale.
+	UpdateSections(ctx context.Context, budgetId uuid.UUID, id uuid.UUID, version int64, sections []model.StatementSection) error
 	Delete(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error
 	// FailInterrupted marks every processing import without a job failed.
 	// Those were read in the API's process, so at startup they were cut off by

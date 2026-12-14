@@ -401,9 +401,6 @@ func main() {
 		)
 	}
 	mailConnectionHandler := handler.NewMailConnectionHandler(service.NewMailConnectionService(ingestClient))
-	smsHandler := handler.NewSmsHandler(
-		service.NewSmsService(service.NewDecisionsClient(cipherTransportClient), config.SmsDecisionsLog),
-	)
 
 	recurringTransactionService := service.NewRecurringTransactionService(
 		database.RecurringTransaction,
@@ -1190,15 +1187,6 @@ func main() {
 			messageGroup.POST("/:id/create", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.CreateFromReview)
 			messageGroup.POST("/:id/continue", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.ContinueMessage)
 			messageGroup.POST("/:id/dismiss", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.DismissMessage)
-		}
-		{
-			smsGroup := router.Group("/api/sms")
-			smsGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
-			smsGroup.POST(
-				"/ingest",
-				middleware.RouteAuthMiddleware(sharedModel.ScopeWrite),
-				smsHandler.Ingest,
-			)
 		}
 	}
 	quit := make(chan os.Signal, 1)

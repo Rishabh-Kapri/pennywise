@@ -44,9 +44,6 @@ type Config struct {
 	// LLMCredentialsKey seals user AI provider keys (base64, 32 bytes). Cipher
 	// needs the same value to open them.
 	LLMCredentialsKey string
-	// SmsDecisionsLog is the JSON Lines file the SMS ingest stub appends
-	// decisions verdicts and costs to.
-	SmsDecisionsLog string
 }
 
 func Load() Config {
@@ -95,8 +92,6 @@ func Load() Config {
 		DocumentStorage: os.Getenv("DOCUMENT_STORAGE"),
 
 		UploadsDir: uploadsDir(),
-
-		SmsDecisionsLog: envOr("SMS_DECISIONS_LOG", "./data/sms-decisions.jsonl"),
 
 		// Expo push endpoint (empty = the public https://exp.host one)
 		ExpoPushURL: os.Getenv("EXPO_PUSH_URL"),

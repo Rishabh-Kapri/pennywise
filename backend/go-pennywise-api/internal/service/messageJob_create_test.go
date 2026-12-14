@@ -31,7 +31,11 @@ type createAccounts struct {
 	account *model.Account
 }
 
+// GetBySuffix is like the repo: no account is ErrNotFound, not nil.
 func (f createAccounts) GetBySuffix(context.Context, uuid.UUID, string) (*model.Account, error) {
+	if f.account == nil {
+		return nil, repository.ErrNotFound
+	}
 	return f.account, nil
 }
 

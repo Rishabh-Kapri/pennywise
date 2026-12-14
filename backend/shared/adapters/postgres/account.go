@@ -103,32 +103,44 @@ func (r *accountRepo) GetById(ctx context.Context, budgetId uuid.UUID, accountId
 	return &a, nil
 }
 
+// GetBySuffix returns the one open account with this suffix. None, or more
+// than one, is ErrNotFound: guessing between two cards would file a payment
+// on the wrong one.
 func (r *accountRepo) GetBySuffix(ctx context.Context, budgetId uuid.UUID, suffix string) (*model.Account, error) {
-	logger.Logger(ctx).Info("getting account by suffix", "budgetId", budgetId, "suffix", suffix)
-	var a model.Account
-	err := r.Executor(ctx).QueryRow(
+	rows, err := r.Executor(ctx).Query(
 		ctx, `
-		  SELECT id, name, budget_id, transfer_payee_id, type, COALESCE(bank, ''), COALESCE(suffix, ''), closed, created_at, updated_at 
-		  FROM accounts 
-		  WHERE budget_id = $1 AND deleted = FALSE AND suffix = $2
+		  SELECT id, name, budget_id, transfer_payee_id, type, COALESCE(bank, ''), COALESCE(suffix, ''), closed, created_at, updated_at
+		  FROM accounts
+		  WHERE budget_id = $1 AND deleted = FALSE AND closed = FALSE AND suffix = $2
+		  LIMIT 2
 		`,
 		budgetId, suffix,
-	).Scan(
-		&a.ID,
-		&a.Name,
-		&a.BudgetID,
-		&a.TransferPayeeID,
-		&a.Type,
-		&a.Bank,
-		&a.Suffix,
-		&a.Closed,
-		&a.CreatedAt,
-		&a.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
 	}
-	return &a, nil
+	defer rows.Close()
+	var found []model.Account
+	for rows.Next() {
+		var a model.Account
+		if err := rows.Scan(
+			&a.ID, &a.Name, &a.BudgetID, &a.TransferPayeeID, &a.Type, &a.Bank, &a.Suffix,
+			&a.Closed, &a.CreatedAt, &a.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		found = append(found, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(found) != 1 {
+		if len(found) > 1 {
+			logger.Logger(ctx).Warn("account suffix is ambiguous", "budgetId", budgetId, "suffix", suffix)
+		}
+		return nil, errNoRows
+	}
+	return &found[0], nil
 }
 
 func (r *accountRepo) Search(ctx context.Context, budgetId uuid.UUID, query string) ([]model.Account, error) {

@@ -15,8 +15,13 @@ import (
 
 // inbound_messages: where each bank message stands (migration 00022).
 
+// transaction_ids is read without the transactions deleted since the report,
+// so a message never offers a link to one that's gone.
 const inboundMessageColumns = `id, budget_id, source, provider, external_id, status, outcome,
-	COALESCE(reason, ''), review, transaction_ids, report_job_id, reported_at, created_at, updated_at`
+	COALESCE(reason, ''), review,
+	ARRAY(SELECT t.id FROM unnest(inbound_messages.transaction_ids) WITH ORDINALITY AS u(id, n)
+		JOIN transactions t ON t.id = u.id AND t.deleted = FALSE ORDER BY u.n),
+	report_job_id, reported_at, created_at, updated_at`
 
 const inboundMessageKeyWhere = `budget_id = $1 AND source = $2 AND provider = $3 AND external_id = $4`
 

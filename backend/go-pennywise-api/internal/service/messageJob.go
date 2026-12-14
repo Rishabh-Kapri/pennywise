@@ -508,6 +508,9 @@ func (s *messageJobService) account(
 	}
 	suffix := utils.CleanAccountString(p.Entities.Account)
 	account, err := s.deps.Accounts.GetBySuffix(ctx, budgetID, suffix)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, nil // an unknown account: parked for review, not retried
+	}
 	if err != nil {
 		return nil, errs.Wrap(errs.CodeAccountLookupFailed, "find account", err)
 	}

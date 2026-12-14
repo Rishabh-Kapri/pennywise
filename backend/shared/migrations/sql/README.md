@@ -44,6 +44,7 @@ top to bottom with no ALTER history to replay.
 | `00035_agent_function_privileges` | takes `set_config` and session advisory locks away from every role but the application's, so agent SQL can't move `app.budget_id` (cipher sets it with `SET LOCAL`); warns instead of failing without a superuser |
 | `00036_working_memory_per_user` | `working_memory.user_id`: one document per member, not per budget (existing ones go to the owner) |
 | `00037_refresh_sessions` | one row per signed-in device holding a SHA-256 of its refresh token, rotated on every refresh; clears the raw tokens `auth_users.refresh_token_hash` held |
+| `00038_statement_import_version` | `statement_imports.version`: bumped on every sections write; an edit writes only if the version it loaded is still current |
 
 ## Commands (from `backend/go-pennywise-api`)
 

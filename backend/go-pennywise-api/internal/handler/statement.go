@@ -437,6 +437,8 @@ func writeStatementError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, service.ErrStatementNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+	case errors.Is(err, service.ErrStatementChanged):
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, service.ErrStatementNotReady):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, service.ErrStatementNoFile):
