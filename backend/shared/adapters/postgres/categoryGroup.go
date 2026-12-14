@@ -40,7 +40,7 @@ func (r *categoryGroupRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]m
 							SELECT mb.month, SUM(mb.budgeted) AS sum_budgeted
 							FROM monthly_budgets mb
 							JOIN categories c ON c.id = mb.category_id
-							WHERE c.category_group_id = cg.id AND c.deleted = FALSE AND c.hidden = FALSE AND c.is_system = FALSE
+							WHERE c.category_group_id = cg.id AND c.budget_id = cg.budget_id AND c.deleted = FALSE AND c.hidden = FALSE AND c.is_system = FALSE
 							GROUP BY mb.month
 						) t
 					),
@@ -57,7 +57,8 @@ func (r *categoryGroupRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]m
 								SUM(t.amount) AS sum_activity
 							FROM transactions t
 							JOIN categories c ON c.id = t.category_id
-							WHERE c.category_group_id = cg.id AND c.deleted = FALSE AND c.hidden = FALSE AND c.is_system = FALSE
+							WHERE t.deleted = FALSE AND t.budget_id = cg.budget_id
+							  AND c.category_group_id = cg.id AND c.budget_id = cg.budget_id AND c.deleted = FALSE AND c.hidden = FALSE AND c.is_system = FALSE
 							GROUP BY month
 						) a
 					),
@@ -72,7 +73,7 @@ func (r *categoryGroupRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]m
 							SELECT mb2.month, SUM(mb2.carryover_balance) AS sum_balance
 							FROM monthly_budgets mb2
 							JOIN categories c ON c.id = mb2.category_id
-							WHERE c.category_group_id = cg.id AND c.deleted = FALSE AND c.hidden = FALSE AND c.is_system = FALSE
+							WHERE c.category_group_id = cg.id AND c.budget_id = cg.budget_id AND c.deleted = FALSE AND c.hidden = FALSE AND c.is_system = FALSE
 							GROUP BY mb2.month
 						) b
 					),
@@ -125,7 +126,7 @@ func (r *categoryGroupRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]m
 						)::jsonb AS category_json,
 						c.id
 				FROM categories c
-				WHERE c.category_group_id = cg.id AND c.deleted = FALSE AND c.hidden = FALSE AND c.is_system = FALSE
+				WHERE c.category_group_id = cg.id AND c.budget_id = cg.budget_id AND c.deleted = FALSE AND c.hidden = FALSE AND c.is_system = FALSE
 			) category_json ON TRUE
 			WHERE cg.budget_id = $1 AND cg.deleted = FALSE
 			GROUP BY cg.id
@@ -166,7 +167,8 @@ func (r *categoryGroupRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]m
 								SUM(t.amount) AS sum_activity
 							FROM transactions t
 							JOIN categories c ON c.id = t.category_id
-							WHERE c.budget_id = $1 AND c.hidden = TRUE AND c.deleted = FALSE
+							WHERE t.deleted = FALSE AND t.budget_id = $1
+							  AND c.budget_id = $1 AND c.hidden = TRUE AND c.deleted = FALSE
 							GROUP BY month
 						) a
 					),
@@ -318,7 +320,9 @@ func (r *categoryGroupRepo) Update(ctx context.Context, budgetId uuid.UUID, id u
 func (r *categoryGroupRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {
 	cmdTag, err := r.Executor(ctx).Exec(
 		ctx,
-		`UPDATE category_groups SET deleted = TRUE WHERE id = $1 AND budget_id = $2`,
+		`UPDATE category_groups SET deleted = TRUE, updated_at = NOW()
+		WHERE id = $1 AND budget_id = $2 AND deleted = FALSE AND is_system = FALSE
+		  AND NOT EXISTS (SELECT 1 FROM categories c WHERE c.category_group_id = $1 AND c.deleted = FALSE)`,
 		id,
 		budgetId,
 	)
@@ -326,6 +330,18 @@ func (r *categoryGroupRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, 
 		return err
 	}
 	if cmdTag.RowsAffected() == 0 {
+		// A system group, or one whose categories (and their money) would be
+		// left with no group to show them under.
+		var exists bool
+		if err := r.Executor(ctx).QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM category_groups WHERE id = $1 AND budget_id = $2 AND deleted = FALSE)`,
+			id, budgetId,
+		).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			return repository.ErrInUse
+		}
 		return notFoundError("Category group")
 	}
 	return nil

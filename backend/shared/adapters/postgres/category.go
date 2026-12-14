@@ -241,9 +241,13 @@ func (r *categoryRepo) GetByIdSimplified(ctx context.Context, budgetId uuid.UUID
 }
 
 func (r *categoryRepo) Create(ctx context.Context, category model.Category) (*model.Category, error) {
+	// The group must be a live group of the same budget, or the category
+	// would show (with its money) in another budget's group.
 	sql := `INSERT INTO categories (
 			budget_id, name, category_group_id, note, is_system, hidden, deleted, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, FALSE, FALSE, NOW(), NOW())
+		)
+		SELECT $1, $2, $3, $4, $5, FALSE, FALSE, NOW(), NOW()
+		WHERE ` + groupInBudget("$1", "$3") + `
 	  RETURNING id, name, category_group_id, is_system`
 
 	var createdCat model.Category
@@ -282,7 +286,7 @@ func (r *categoryRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, id uu
 }
 
 func (r *categoryRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UUID, category model.Category) error {
-	_, err := r.Executor(ctx).Exec(
+	tag, err := r.Executor(ctx).Exec(
 		ctx,
 		`UPDATE categories SET 
 		    name = $1,
@@ -291,7 +295,7 @@ func (r *categoryRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.U
 			  hidden = $4,
 				is_system = $5,
 				updated_at = NOW()
-		WHERE budget_id = $6 AND id = $7`,
+		WHERE budget_id = $6 AND id = $7 AND `+groupInBudget("$6", "$2"),
 		category.Name,
 		category.CategoryGroupID,
 		category.Note,
@@ -300,8 +304,20 @@ func (r *categoryRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.U
 		budgetId,
 		id,
 	)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return notFoundError("Category or its group")
+	}
+	return nil
+}
 
-	return err
+// groupInBudget is a condition that holds when the category group (the
+// group parameter) is NULL or a live group of the budget (budget parameter).
+func groupInBudget(budget, group string) string {
+	return `(` + group + `::uuid IS NULL OR EXISTS (
+	SELECT 1 FROM category_groups g WHERE g.id = ` + group + `::uuid AND g.budget_id = ` + budget + ` AND g.deleted = FALSE))`
 }
 
 func (r *categoryRepo) UpdateDetails(

@@ -9,3 +9,7 @@ var ErrNotFound = errors.New("not found")
 // ErrStale is returned by a conditional write when the row changed after the
 // caller read it.
 var ErrStale = errors.New("changed since it was read")
+
+// ErrInUse is returned when a row can't be removed because something still
+// depends on it.
+var ErrInUse = errors.New("still in use")

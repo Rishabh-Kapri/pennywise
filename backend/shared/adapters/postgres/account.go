@@ -219,16 +219,36 @@ func (r *accountRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UU
 	var a model.Account
 	err := r.Executor(ctx).QueryRow(
 		ctx,
-		`UPDATE accounts SET
+		`UPDATE accounts a SET
 		   name = $1,
 		   bank = NULLIF($2, ''),
 		   suffix = NULLIF($3, ''),
 		   closed = $4,
 		   updated_at = NOW()
 		 WHERE id = $5 AND budget_id = $6 AND deleted = FALSE
+		   -- An account closes only once it's empty and nothing recurring
+		   -- still posts to it, or its money would drop out of view.
+		   AND (NOT $4 OR a.closed OR (
+		     COALESCE((SELECT SUM(t.amount) FROM transactions t
+		               WHERE t.account_id = a.id AND t.deleted = FALSE AND t.status <> 'REJECTED'), 0) = 0
+		     AND NOT EXISTS (SELECT 1 FROM recurring_transactions r
+		                     WHERE r.budget_id = a.budget_id AND r.deleted = FALSE AND r.paused = FALSE
+		                       AND (r.account_id = a.id OR r.payee_id = a.transfer_payee_id))))
 		 RETURNING id, name, budget_id, transfer_payee_id, type, COALESCE(bank, ''), COALESCE(suffix, ''), closed, created_at, updated_at`,
 		account.Name, account.Bank, account.Suffix, account.Closed, id, budgetId,
 	).Scan(&a.ID, &a.Name, &a.BudgetID, &a.TransferPayeeID, &a.Type, &a.Bank, &a.Suffix, &a.Closed, &a.CreatedAt, &a.UpdatedAt)
+	if errors.Is(err, repository.ErrNotFound) && account.Closed {
+		var exists bool
+		if qerr := r.Executor(ctx).QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND budget_id = $2 AND deleted = FALSE)`,
+			id, budgetId,
+		).Scan(&exists); qerr != nil {
+			return nil, qerr
+		}
+		if exists {
+			return nil, repository.ErrInUse
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

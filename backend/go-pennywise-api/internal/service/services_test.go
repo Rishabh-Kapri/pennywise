@@ -525,8 +525,15 @@ func TestTagService_Update(t *testing.T) {
 	t.Run("repo_error_propagates", func(t *testing.T) {
 		repo := &svcTagRepo{}
 		repo.On("Update", mock.Anything, budgetID, tagID, mock.Anything).Return(assert.AnError)
-		assert.Error(t, NewTagService(repo).Update(ctx, tagID, model.Tag{}))
+		assert.Error(t, NewTagService(repo).Update(ctx, tagID, model.Tag{Name: "x"}))
 		repo.AssertExpectations(t)
+	})
+	t.Run("blank_name_rejected", func(t *testing.T) {
+		repo := &svcTagRepo{}
+		assert.ErrorIs(t, NewTagService(repo).Update(ctx, tagID, model.Tag{Name: "  "}), ErrTagNameRequired)
+		_, err := NewTagService(repo).Create(ctx, model.Tag{Name: ""})
+		assert.ErrorIs(t, err, ErrTagNameRequired)
+		repo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})
 }
 
@@ -986,9 +993,19 @@ func TestPayeeService_Update(t *testing.T) {
 	ctx := budgetCtxWith(budgetID)
 	repo := &svcPayeeRepo{}
 	ruleRepo := &svcPayeeRuleRepo{}
-	repo.On("Update", mock.Anything, budgetID, payeeID, mock.Anything).Return(nil)
-	assert.NoError(t, NewPayeeService(repo, ruleRepo, fakeDBTxn{}).Update(ctx, payeeID, model.Payee{Name: "Updated"}))
+	repo.On("GetById", mock.Anything, budgetID, payeeID).Return(&model.Payee{ID: payeeID}, nil)
+	repo.On("Update", mock.Anything, budgetID, payeeID, model.Payee{Name: "Updated"}).Return(nil)
+	assert.NoError(t, NewPayeeService(repo, ruleRepo, fakeDBTxn{}).Update(ctx, payeeID, model.Payee{Name: "  Updated "}))
 	repo.AssertExpectations(t)
+}
+
+func TestPayeeService_UpdateRefusesTransferPayee(t *testing.T) {
+	budgetID, payeeID, accountID := uuid.New(), uuid.New(), uuid.New()
+	repo := &svcPayeeRepo{}
+	repo.On("GetById", mock.Anything, budgetID, payeeID).Return(&model.Payee{ID: payeeID, TransferAccountID: &accountID}, nil)
+	err := NewPayeeService(repo, &svcPayeeRuleRepo{}, fakeDBTxn{}).Update(budgetCtxWith(budgetID), payeeID, model.Payee{Name: "x"})
+	assert.ErrorIs(t, err, ErrTransferPayee)
+	repo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
 func TestPayeeService_GetRules(t *testing.T) {
@@ -1009,6 +1026,7 @@ func TestPayeeService_CreateRule(t *testing.T) {
 	payeeID := uuid.New()
 	ctx := budgetCtxWith(budgetID)
 	repo := &svcPayeeRepo{}
+	repo.On("GetById", mock.Anything, budgetID, payeeID).Return(&model.Payee{ID: payeeID}, nil)
 	ruleRepo := &svcPayeeRuleRepo{}
 	ruleRepo.On("CreatePayeeRule", mock.Anything, mock.MatchedBy(func(r model.PayeeRule) bool {
 		return r.MatchType == "EXACT" && r.PayeeID == payeeID && r.BudgetID == budgetID
@@ -1838,6 +1856,7 @@ func TestPayeeService_UpdateRule(t *testing.T) {
 	ruleID := uuid.New()
 	ctx := budgetCtxWith(budgetID)
 	repo := &svcPayeeRepo{}
+	repo.On("GetById", mock.Anything, budgetID, payeeID).Return(&model.Payee{ID: payeeID}, nil)
 	ruleRepo := &svcPayeeRuleRepo{}
 
 	t.Run("updates_rule", func(t *testing.T) {

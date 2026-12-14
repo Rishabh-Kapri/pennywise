@@ -1,10 +1,12 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	utils "github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 
 	"github.com/gin-gonic/gin"
@@ -68,6 +70,10 @@ func (h *loanMetadataHandler) Create(c *gin.Context) {
 	}
 
 	created, err := h.service.Create(ctx, body)
+	if errors.Is(err, repository.ErrNotFound) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "the account must be a loan account in this budget, and the category in this budget"})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -100,6 +106,10 @@ func (h *loanMetadataHandler) Update(c *gin.Context) {
 	}
 
 	updated, err := h.service.Update(ctx, accountId, body)
+	if errors.Is(err, repository.ErrNotFound) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "the category must be in this budget"})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -117,7 +127,12 @@ func (h *loanMetadataHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	if err := h.service.Delete(ctx, accountId); err != nil {
+	err = h.service.Delete(ctx, accountId)
+	if errors.Is(err, repository.ErrNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "loan metadata not found"})
+		return
+	}
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}

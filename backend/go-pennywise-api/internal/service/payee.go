@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
@@ -30,8 +31,11 @@ type PayeeService interface {
 
 var (
 	ErrPayeeNotFound     = errors.New("payee not found")
-	ErrTransferPayee     = errors.New("transfer payees belong to an account and can't be merged or deleted")
+	ErrTransferPayee     = errors.New("transfer payees belong to an account and can't be merged, renamed, deleted or given rules")
 	ErrInvalidPayeeMerge = errors.New("pick a target and at least one other payee to merge")
+	// ErrPayeeInUse: transactions or recurring rules still use the payee.
+	ErrPayeeInUse        = errors.New("this payee is still used by transactions or recurring rules; merge it into another payee instead")
+	ErrPayeeNameRequired = errors.New("payee name is required")
 )
 
 type payeeService struct {
@@ -71,7 +75,27 @@ func (s *payeeService) CreateRule(ctx context.Context, id uuid.UUID, payeeRule m
 	if payeeRule.MatchType == "" {
 		payeeRule.MatchType = "EXACT"
 	}
+	if err := s.checkRulePayee(ctx, budgetId, id); err != nil {
+		return err
+	}
 	return s.payeeRuleRepo.CreatePayeeRule(ctx, payeeRule)
+}
+
+// checkRulePayee: a rule's payee is a live, ordinary payee of the budget. A
+// rule naming a deleted or transfer payee would make every matching email
+// fail or file it as a transfer.
+func (s *payeeService) checkRulePayee(ctx context.Context, budgetId, payeeId uuid.UUID) error {
+	payee, err := s.repo.GetById(ctx, budgetId, payeeId)
+	if errors.Is(err, repository.ErrNotFound) {
+		return ErrPayeeNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if payee.TransferAccountID != nil {
+		return ErrTransferPayee
+	}
+	return nil
 }
 
 func (s *payeeService) UpdateRule(ctx context.Context, id uuid.UUID, ruleId uuid.UUID, payeeRule model.PayeeRule) error {
@@ -80,6 +104,9 @@ func (s *payeeService) UpdateRule(ctx context.Context, id uuid.UUID, ruleId uuid
 	payeeRule.PayeeID = id
 	if payeeRule.MatchType == "" {
 		payeeRule.MatchType = "EXACT"
+	}
+	if err := s.checkRulePayee(ctx, budgetId, id); err != nil {
+		return err
 	}
 	return s.payeeRuleRepo.Update(ctx, budgetId, ruleId, payeeRule)
 }
@@ -90,9 +117,15 @@ func (s *payeeService) DeleteRule(ctx context.Context, ruleId uuid.UUID) error {
 }
 
 // Create joins the caller's transaction when ctx carries one (repository.DBTxn).
+// It makes ordinary payees only: transfer payees are made with their account.
 func (s *payeeService) Create(ctx context.Context, payee model.Payee) (*model.Payee, error) {
 	budgetId := utils.MustBudgetID(ctx)
 	payee.BudgetID = budgetId
+	payee.TransferAccountID = nil
+	payee.Name = strings.TrimSpace(payee.Name)
+	if payee.Name == "" {
+		return nil, ErrPayeeNameRequired
+	}
 	return s.repo.Create(ctx, payee)
 }
 
@@ -108,11 +141,31 @@ func (s *payeeService) DeleteById(ctx context.Context, id uuid.UUID) error {
 	if payee.TransferAccountID != nil {
 		return ErrTransferPayee
 	}
-	return s.repo.DeleteById(ctx, budgetId, id)
+	err = s.repo.DeleteById(ctx, budgetId, id)
+	if errors.Is(err, repository.ErrInUse) {
+		return ErrPayeeInUse
+	}
+	return err
 }
 
+// Update renames a payee. A transfer payee's name follows its account, so
+// it can't be renamed here.
 func (s *payeeService) Update(ctx context.Context, id uuid.UUID, payee model.Payee) error {
 	budgetId := utils.MustBudgetID(ctx)
+	payee.Name = strings.TrimSpace(payee.Name)
+	if payee.Name == "" {
+		return ErrPayeeNameRequired
+	}
+	current, err := s.repo.GetById(ctx, budgetId, id)
+	if errors.Is(err, repository.ErrNotFound) {
+		return ErrPayeeNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if current.TransferAccountID != nil {
+		return ErrTransferPayee
+	}
 	return s.repo.Update(ctx, budgetId, id, payee)
 }
 

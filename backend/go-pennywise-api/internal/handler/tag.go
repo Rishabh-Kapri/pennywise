@@ -1,11 +1,13 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -56,6 +58,10 @@ func (h *tagHandler) Create(c *gin.Context) {
 		return
 	}
 	createdTag, err := h.service.Create(ctx, body)
+	if errors.Is(err, service.ErrTagNameTaken) {
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -82,7 +88,16 @@ func (h *tagHandler) Update(c *gin.Context) {
 	}
 	err = h.service.Update(ctx, parsedId, body)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, service.ErrTagNameRequired):
+			status = http.StatusBadRequest
+		case errors.Is(err, service.ErrTagNameTaken):
+			status = http.StatusConflict
+		case errors.Is(err, repository.ErrNotFound):
+			status = http.StatusNotFound
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "Tag updated"})

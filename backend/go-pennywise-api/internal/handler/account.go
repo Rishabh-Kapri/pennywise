@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -78,6 +79,10 @@ func (h *accountHandler) Update(c *gin.Context) {
 		return
 	}
 	updated, err := h.service.Update(ctx, id, body)
+	if errors.Is(err, service.ErrAccountNotEmpty) {
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

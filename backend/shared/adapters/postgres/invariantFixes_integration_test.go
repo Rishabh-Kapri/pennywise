@@ -104,11 +104,47 @@ func TestInboundMessage_DeletedTransactionsAreLeftOut(t *testing.T) {
 	}
 	var id uuid.UUID
 	require.NoError(t, pool.QueryRow(ctx, `
-		INSERT INTO inbound_messages (budget_id, source, provider, external_id, status, transaction_ids)
-		VALUES ($1, 'email', 'gmail', 'x1', 'done', $2) RETURNING id`,
+		INSERT INTO inbound_messages (budget_id, source, provider, external_id, status, outcome, transaction_ids, report_job_id, reported_at)
+		VALUES ($1, 'email', 'gmail', 'x1', 'done', 'transaction_created', $2, gen_random_uuid(), now()) RETURNING id`,
 		budgetID, []uuid.UUID{gone, live}).Scan(&id))
 
 	m, err := repo.GetByID(ctx, budgetID, id)
 	require.NoError(t, err)
 	assert.Equal(t, []uuid.UUID{live}, m.TransactionIDs)
+}
+
+func TestLoanMetadata_StaysInItsBudget(t *testing.T) {
+	ctx := context.Background()
+	pool := testPool(t)
+	repo := NewLoanMetadataRepository(pool)
+
+	userID := newAuthUser(t, ctx)
+	mine, theirs, loanAcc, checking := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO budgets (id, user_id, name) VALUES ($1, $2, 'Mine'), ($3, $2, 'Theirs')`, []any{mine, userID, theirs}},
+		{`INSERT INTO accounts (id, budget_id, name, type) VALUES ($1, $2, 'Home loan', 'mortgage')`, []any{loanAcc, theirs}},
+		{`INSERT INTO accounts (id, budget_id, name, type) VALUES ($1, $2, 'Bank', 'checking')`, []any{checking, mine}},
+	} {
+		_, err := pool.Exec(ctx, q.sql, q.args...)
+		require.NoError(t, err)
+	}
+	loan := model.LoanMetadata{AccountID: loanAcc, InterestRate: 8.5, OriginalBalance: 100000}
+
+	_, err := repo.Create(ctx, mine, loan)
+	assert.ErrorIs(t, err, repository.ErrNotFound, "another budget's account")
+	_, err = repo.Create(ctx, mine, model.LoanMetadata{AccountID: checking})
+	assert.ErrorIs(t, err, repository.ErrNotFound, "not a loan account")
+
+	_, err = repo.Create(ctx, theirs, loan)
+	require.NoError(t, err)
+	_, err = repo.GetByAccountId(ctx, mine, loanAcc)
+	assert.ErrorIs(t, err, repository.ErrNotFound)
+	_, err = repo.Update(ctx, mine, loanAcc, loan)
+	assert.ErrorIs(t, err, repository.ErrNotFound)
+	assert.ErrorIs(t, repo.Delete(ctx, mine, loanAcc), repository.ErrNotFound)
+	_, err = repo.GetByAccountId(ctx, theirs, loanAcc)
+	assert.NoError(t, err, "still there for its own budget")
 }

@@ -14,6 +14,10 @@ import (
 	"github.com/google/uuid"
 )
 
+// ErrAccountNotEmpty: an account can't close while it holds money or a
+// recurring rule still posts to it.
+var ErrAccountNotEmpty = errors.New("move the money out and pause or delete its recurring transactions before closing this account")
+
 type AccountService interface {
 	GetAll(ctx context.Context) ([]model.Account, error)
 	Search(ctx context.Context, query string) ([]model.Account, error)
@@ -147,17 +151,23 @@ func (s *accountService) Update(ctx context.Context, id uuid.UUID, account model
 		}
 		renamedFrom = current.Name
 		updated, err = s.repo.Update(ctx, budgetId, id, account)
-		return err
+		if errors.Is(err, repository.ErrInUse) {
+			return ErrAccountNotEmpty
+		}
+		if err != nil {
+			return err
+		}
+		// Same transaction: the payee's name never disagrees with the account's.
+		if updated.TransferPayeeID != nil && renamedFrom != updated.Name {
+			err := s.payeeRepo.Update(ctx, budgetId, *updated.TransferPayeeID, model.Payee{Name: "Transfer : " + updated.Name})
+			if err != nil {
+				return errs.Wrap(errs.CodeAccountCreateFailed, "the account's transfer payee could not be renamed", err)
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
-	}
-
-	if updated.TransferPayeeID != nil && renamedFrom != updated.Name {
-		err := s.payeeRepo.Update(ctx, budgetId, *updated.TransferPayeeID, model.Payee{Name: "Transfer : " + updated.Name})
-		if err != nil {
-			return nil, errs.Wrap(errs.CodeAccountCreateFailed, "account updated but its transfer payee could not be renamed", err)
-		}
 	}
 	return updated, nil
 }

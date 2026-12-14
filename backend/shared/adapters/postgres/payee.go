@@ -115,20 +115,40 @@ func (r *payeeRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, id uuid.
 	// with deleted = FALSE, so a surviving rule would fail the email pipeline.
 	cmdTag, err := r.Executor(ctx).Exec(
 		ctx,
-		`WITH retired_rules AS (
+		`WITH target AS (
+		   SELECT id FROM payees p
+		   WHERE p.id = $1 AND p.budget_id = $2 AND p.deleted = FALSE
+		     AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.payee_id = p.id AND t.deleted = FALSE)
+		     AND NOT EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.payee_id = p.id AND r.deleted = FALSE)
+		 ), retired_rules AS (
 		   UPDATE payee_rules SET deleted = TRUE, updated_at = NOW()
-		   WHERE payee_id = $1 AND budget_id = $2 AND deleted = FALSE
+		   WHERE payee_id IN (SELECT id FROM target) AND budget_id = $2 AND deleted = FALSE
+		 ), retired_embeddings AS (
+		   DELETE FROM entity_embeddings
+		   WHERE entity_type = 'payee' AND entity_id IN (SELECT id FROM target) AND budget_id = $2
 		 )
 		 UPDATE payees SET
 		   deleted = TRUE,
 		   updated_at = NOW()
-		WHERE id = $1 AND budget_id = $2`,
+		WHERE id IN (SELECT id FROM target)`,
 		id, budgetId,
 	)
 	if err != nil {
 		return err
 	}
 	if cmdTag.RowsAffected() == 0 {
+		// Still used: deleting it would leave transactions and recurring
+		// rules pointing at a payee that can't be saved again. Merge instead.
+		var exists bool
+		if err := r.Executor(ctx).QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM payees WHERE id = $1 AND budget_id = $2 AND deleted = FALSE)`,
+			id, budgetId,
+		).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			return repository.ErrInUse
+		}
 		return notFoundError("Payee")
 	}
 	return nil
@@ -140,7 +160,7 @@ func (r *payeeRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UUID
 		`UPDATE payees SET
 		   name = $1,
 			 updated_at = NOW()
-		WHERE id = $2 AND budget_id = $3`,
+		WHERE id = $2 AND budget_id = $3 AND deleted = FALSE`,
 		payee.Name, id, budgetId,
 	)
 
@@ -265,6 +285,12 @@ func (r *payeeRepo) merge(
 		  actual_payee_id = CASE WHEN actual_payee_id = ANY($2) THEN $1 ELSE actual_payee_id END,
 		  updated_at = NOW()
 		WHERE (predicted_payee_id = ANY($2) OR actual_payee_id = ANY($2)) AND budget_id = $3`); err != nil {
+		return nil, err
+	}
+
+	if _, err = repoint(`
+		UPDATE counterparty_aliases SET payee_id = $1, updated_at = NOW()
+		WHERE payee_id = ANY($2) AND budget_id = $3`); err != nil {
 		return nil, err
 	}
 

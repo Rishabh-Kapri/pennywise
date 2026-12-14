@@ -45,6 +45,7 @@ top to bottom with no ALTER history to replay.
 | `00036_working_memory_per_user` | `working_memory.user_id`: one document per member, not per budget (existing ones go to the owner) |
 | `00037_refresh_sessions` | one row per signed-in device holding a SHA-256 of its refresh token, rotated on every refresh; clears the raw tokens `auth_users.refresh_token_hash` held |
 | `00038_statement_import_version` | `statement_imports.version`: bumped on every sections write; an edit writes only if the version it loaded is still current |
+| `00039_unique_names_and_transfer_payees` | tag names unique per budget ignoring case and spaces (look-alikes merged into the oldest); one live transfer payee per account. Fails if an account already has two live transfer payees |
 
 ## Commands (from `backend/go-pennywise-api`)
 
