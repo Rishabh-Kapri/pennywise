@@ -1600,6 +1600,21 @@ func TestAuthService_GetUserById(t *testing.T) {
 	})
 }
 
+func TestRefreshLosesRaceToLogout(t *testing.T) {
+	ctx := context.Background()
+	repo := &svcAuthRepo{}
+	svc := newAuthSvcForTest(repo)
+	user := &model.AuthUser{ID: uuid.New(), TokenVersion: 1}
+	_, refresh, err := svc.IssueTokens(ctx, user)
+	require.NoError(t, err)
+	id := uuid.MustParse(parseTestClaims(t, refresh)["jti"].(string))
+	repo.On("FindByID", mock.Anything, user.ID).Run(func(mock.Arguments) { require.NoError(t, repo.RevokeRefreshSession(ctx, id)) }).Return(user, nil).Once()
+	res, err := svc.RefreshToken(ctx, refresh)
+	require.Error(t, err)
+	require.Nil(t, res)
+	repo.AssertExpectations(t)
+}
+
 func TestAuthService_RefreshToken(t *testing.T) {
 	ctx := context.Background()
 	userID := uuid.New()

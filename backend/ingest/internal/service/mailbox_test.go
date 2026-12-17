@@ -98,7 +98,7 @@ func (c *connectConns) Upsert(
 	return &model.MailConnection{Cursor: c.cursor, ID: uuid.New(), Provider: provider, Account: account, BudgetIDs: []uuid.UUID{budget}}, nil
 }
 
-func (c *connectConns) SaveWatch(_ context.Context, _ uuid.UUID, cursor string, _ time.Time) error {
+func (c *connectConns) SaveWatch(_ context.Context, _ uuid.UUID, cursor string, _ time.Time, _ *time.Time) error {
 	c.cursor = cursor
 	return nil
 }
@@ -329,7 +329,7 @@ func (c *pauseConns) failStatusOr(status model.MailConnectionStatus) model.MailC
 	return status
 }
 
-func (c *pauseConns) SaveWatch(_ context.Context, _ uuid.UUID, cursor string, _ time.Time) error {
+func (c *pauseConns) SaveWatch(_ context.Context, _ uuid.UUID, cursor string, _ time.Time, _ *time.Time) error {
 	c.cursor = cursor
 	return nil
 }
@@ -538,7 +538,7 @@ func (c *renewConns) GetByID(context.Context, uuid.UUID) (*model.MailConnection,
 	return c.conn, c.err
 }
 
-func (c *renewConns) SaveWatch(_ context.Context, _ uuid.UUID, cursor string, until time.Time) error {
+func (c *renewConns) SaveWatch(_ context.Context, _ uuid.UUID, cursor string, until time.Time, _ *time.Time) error {
 	c.savedCur, c.savedUntil = cursor, until
 	return nil
 }

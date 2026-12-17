@@ -19,6 +19,8 @@ func (f fakeChildJobs) ListChildren(context.Context, uuid.UUID, uuid.UUID) ([]jo
 
 func statementMessage() model.ReceivedMessage {
 	msg := testMessage
+	verified := true
+	msg.SenderVerified = &verified
 	msg.MailAccount = "someone@example.com"
 	msg.Attachments = []model.MessageAttachment{{ID: "b", FileName: "statement.pdf", MimeType: "application/pdf"}}
 	return msg

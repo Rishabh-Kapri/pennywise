@@ -281,3 +281,21 @@ func TestWorkerNeedsAQueue(t *testing.T) {
 	_, err := NewWorker(memory.NewMemoryJobBrokerAdapter())
 	require.True(t, errs.HasCode(err, errs.CodeJobInvalidOption))
 }
+
+func TestEachDeliveryHasDistinctOwnership(t *testing.T) {
+	b := memory.NewMemoryJobBrokerAdapter()
+	w := newTestWorker(t, b)
+	owners := make(chan string, 2)
+	w.RegisterJobHandler("t", func(_ context.Context, j *job.Job) (json.RawMessage, error) {
+		owners <- *j.LockedBy
+		if j.Attempt == 1 {
+			return nil, errors.New("retry")
+		}
+		return nil, nil
+	})
+	enqueue(t, b, 2)
+	stop := run(t, w)
+	defer stop()
+	eventually(t, func() bool { return len(owners) == 2 }, "both attempts run")
+	require.NotEqual(t, <-owners, <-owners)
+}

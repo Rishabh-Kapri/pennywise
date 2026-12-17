@@ -462,10 +462,16 @@ func TestMoney_RecurringRules(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 31, created.AnchorDay)
 
-	moved, err := repo.MarkRun(ctx, created.ID, "2027-01-31", "2027-02-28")
+	stale := *created
+	created.Amount = -1111
+	require.NoError(t, repo.Update(ctx, m.budgetID, created.ID, *created))
+	moved, err := repo.MarkRun(ctx, stale, "2027-02-28")
+	require.NoError(t, err)
+	require.False(t, moved, "a same-date edit invalidates the old booking")
+	moved, err = repo.MarkRun(ctx, *created, "2027-02-28")
 	require.NoError(t, err)
 	require.True(t, moved)
-	moved, err = repo.MarkRun(ctx, created.ID, "2027-01-31", "2027-02-28")
+	moved, err = repo.MarkRun(ctx, *created, "2027-02-28")
 	require.NoError(t, err)
 	require.False(t, moved, "a second run at the same occurrence does nothing")
 
@@ -474,9 +480,52 @@ func TestMoney_RecurringRules(t *testing.T) {
 	require.Equal(t, model.Date("2027-02-28"), got.NextDate)
 	require.Equal(t, 31, got.AnchorDay, "moving on keeps the anchor")
 
+	require.ErrorIs(t, repo.Update(ctx, m.budgetID, created.ID, *created), repository.ErrNotFound, "stale edit cannot reopen a booked date")
 	got.NextDate = "2027-03-15"
 	require.NoError(t, repo.Update(ctx, m.budgetID, created.ID, *got))
 	got, err = repo.GetById(ctx, m.budgetID, created.ID)
 	require.NoError(t, err)
 	require.Equal(t, 15, got.AnchorDay, "a date set by a person re-anchors the rule")
+}
+
+func TestSpendingWithoutCardGroup(t *testing.T) {
+	m := newMoneyBudget(t)
+	for _, acc := range []uuid.UUID{m.checking, m.loan} {
+		mustCreate(t, m.txns, m.txn(acc, &m.categories[0], "2026-04-15", -25))
+	}
+	rows, err := NewReportRepository(m.pool).GetSpendingRows(context.Background(), m.budgetID, "2026-04-01", "2026-05-01", nil, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, -25.0, rows[0].Net)
+}
+
+func TestReportScopesAgreeOnBudgetAndTrackingAccounts(t *testing.T) {
+	m := newMoneyBudget(t)
+	ctx := context.Background()
+	r := NewReportRepository(m.pool)
+	const start = "2026-04-01"
+	const end = "2026-05-01"
+	for _, acc := range []uuid.UUID{m.checking, m.loan} {
+		mustCreate(t, m.txns, m.txn(acc, &m.inflowID, start, 100))
+		mustCreate(t, m.txns, m.txn(acc, &m.categories[0], start, -25))
+	}
+	income, err := r.GetIncomeRows(ctx, m.budgetID, start, end, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, income, 1)
+	require.Equal(t, 100.0, income[0].Amount)
+	expenses, err := r.GetExpenseRows(ctx, m.budgetID, start, end, nil, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, expenses, 1)
+	cash, err := r.GetCashFlowIncomeRows(ctx, m.budgetID, start, end, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, cash, 1)
+	spending, err := r.GetCashFlowSpendingRows(ctx, m.budgetID, start, end, nil, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, spending, 1)
+	_, err = r.GetTransferFlowRows(ctx, m.budgetID, start, end, nil, nil)
+	require.NoError(t, err)
+	_, err = r.GetNetWorthByMonth(ctx, m.budgetID, start, start, start, end, nil)
+	require.NoError(t, err)
+	_, err = r.GetLoanBalanceInputs(ctx, m.budgetID, end, nil)
+	require.NoError(t, err)
 }

@@ -226,7 +226,7 @@ go w.Run(ctx)   // returns after ctx is cancelled and in-flight jobs finish
 ```
 
 - **Slots:** `concurrency` goroutines, each looping claim → execute. Worker
-  IDs are `<prefix>-<n>` and become `locked_by`.
+  IDs include the host, process and slot. Each claim appends a fresh UUID to `locked_by` so an old delivery cannot write after an attempt number is reused.
 - **Handlers:** `func(ctx, *Job) (json.RawMessage, error)`. A panic is
   recovered and treated as a failure.
 - **Outcome:** success → `MarkCompleted` with the handler's result and the
@@ -411,13 +411,13 @@ API call ───────────────────────�
   only**: `MailConnectionRepository.GetByAccount` →
   `MailProvider.FetchSince`, with the list as the job's result; nothing is
   queued and the cursor isn't saved.
-- **`MailboxService.Sync`** (`internal/service/mailbox.go`): the full flow,
-  written and unit tested, not yet wired: find the connection, skip if
-  disabled or out of budgets, keep only budgets that still exist,
-  `FetchSince`, `Accept` each message, **then** save the cursor. Problems a
-  retry can't fix (no connection, token refused, cursor expired) complete as
-  `skipped` and are recorded on the connection, because the runner retries
-  every error.
+- **`MailboxService.Sync`** runs for each mailbox notification. It queues
+  messages for the live budgets before advancing the cursor. The write
+  checks that the mailbox still has the cursor it read. A stale writer retries.
+  Renewal leaves the cursor alone. When history expires, the worker starts
+  a fresh watch, lists received messages including archived mail since the previous fetch started and
+  delivers them in batches before committing the new cursor and expiry.
+  The overlap is intentional. Message keys deduplicate repeated deliveries.
 
 ### Mail connections
 
@@ -440,7 +440,7 @@ adapter in shared, available as `database.MailConnection` from
 ### The Gmail adapter
 
 `MailProvider` (`internal/ports`) has `Watch`, `StopWatch`, `FetchSince`
-and `Search`. The Gmail adapter (`internal/adapters/gmail`) is go-gmail's
+plus `RecoveryIDs`, `Search`, `Fetch` and `Attachment`. The Gmail adapter (`internal/adapters/gmail`) is go-gmail's
 code moved behind that port, with fixes:
 
 - reads every page of history (go-gmail read only the first);

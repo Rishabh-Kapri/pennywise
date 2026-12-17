@@ -713,6 +713,8 @@ func TestModelNamesReachThePrediction(t *testing.T) {
 
 func TestStatementEmailGoesToFetch(t *testing.T) {
 	msg := testMessage
+	verified := true
+	msg.SenderVerified = &verified
 	msg.Source = "email"
 	msg.Provider = "gmail"
 	msg.MailAccount = "someone@example.com"
@@ -925,5 +927,41 @@ func TestUnknownDirectionParks(t *testing.T) {
 	}
 	if len(b.got) != 1 || b.got[0].jobType != model.JobTypePipelineReport {
 		t.Fatalf("queued %+v", b.got)
+	}
+}
+
+func TestUnverifiedStatementNeverFetchesAttachments(t *testing.T) {
+	no := false
+	for _, verified := range []*bool{nil, &no} {
+		msg := testMessage
+		msg.SenderVerified = verified
+		msg.MailAccount = "me@example.com"
+		msg.Attachments = []model.MessageAttachment{{FileName: "statement.pdf", MimeType: "application/pdf"}}
+		broker := &fakeBroker{}
+		deps := WorkerDeps{Broker: broker, Pipeline: fakePipeline{checker: &fakeChecker{verdict: ports.TxnVerdict{MessageType: ports.StatementMessageType}}}}
+		j, _ := newJob(t, msg)
+		if _, err := messageReceived(deps)(context.Background(), j); err != nil {
+			t.Fatal(err)
+		}
+		if len(broker.got) != 1 || broker.got[0].jobType != model.JobTypePipelineReport {
+			t.Fatal("expected review only")
+		}
+		report := decodeReport(t, broker.got[0].payload)
+		if report.Review == nil || report.Review.Reason != model.ReviewReasonUnverifiedSender || report.Review.Resume != nil {
+			t.Fatal("unexpected review")
+		}
+	}
+}
+
+func TestAmbiguousEmailBypassesClassifier(t *testing.T) {
+	msg := testMessage
+	msg.UncertainVisibility = true
+	j, _ := newJob(t, msg)
+	broker := &fakeBroker{}
+	if _, err := messageReceived(WorkerDeps{Broker: broker})(context.Background(), j); err != nil {
+		t.Fatal(err)
+	}
+	if len(broker.got) != 1 || broker.got[0].jobType != model.JobTypePipelineReport || decodeReport(t, broker.got[0].payload).Outcome != model.MessageOutcomeNeedsReview {
+		t.Fatal("expected manual review")
 	}
 }

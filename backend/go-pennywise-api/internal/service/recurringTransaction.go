@@ -92,7 +92,10 @@ func (s *recurringTransactionService) Update(
 	if err := s.repo.Update(ctx, budgetId, id, rule); err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			// the rule itself may be the missing one
-			if _, getErr := s.repo.GetById(ctx, budgetId, id); getErr == nil {
+			if current, getErr := s.repo.GetById(ctx, budgetId, id); getErr == nil {
+				if current.LastRunDate != nil && rule.NextDate <= *current.LastRunDate {
+					return nil, errs.New(errs.CodeInvalidArgument, "next date must be after the last booked occurrence")
+				}
 				return nil, ErrRecurringRefs
 			}
 		}
@@ -181,15 +184,17 @@ func (s *recurringTransactionService) materializeRule(
 			Status:     model.TransactionStatusManual,
 		}
 		err = s.dbTxn.Do(ruleCtx, func(ctx context.Context) error {
-			if _, err := s.transactionService.Create(ctx, txn); err != nil {
-				return errs.Wrap(errs.CodeTransactionCreateFailed, "failed to create recurring transaction", err)
-			}
-			moved, err := s.repo.MarkRun(ctx, rule.ID, occurrence, next)
+			// Reserve under the rule lock before Create can emit side effects.
+			rule.NextDate = occurrence
+			moved, err := s.repo.MarkRun(ctx, rule, next)
 			if err != nil {
 				return errs.Wrap(errs.CodeInternalError, "failed to advance recurring transaction", err)
 			}
 			if !moved {
 				return errRuleAlreadyRun
+			}
+			if _, err := s.transactionService.Create(ctx, txn); err != nil {
+				return errs.Wrap(errs.CodeTransactionCreateFailed, "failed to create recurring transaction", err)
 			}
 			return nil
 		})

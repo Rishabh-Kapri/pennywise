@@ -72,7 +72,7 @@ type MailProvider interface {
 	// StopWatch ends push notifications, e.g. when the last budget is detached.
 	StopWatch(ctx context.Context, conn model.MailConnection) error
 	FetchSince(ctx context.Context, conn model.MailConnection) (messages []InboundMessage, cursor string, err error)
-	// RecoveryIDs lists all inbox messages since the last successful sync.
+	// RecoveryIDs lists received messages, including archived ones, since the last successful sync.
 	RecoveryIDs(context.Context, model.MailConnection, time.Time) ([]string, error)
 
 	// Search lists recent mail without bodies, for the user to choose from.
@@ -81,5 +81,5 @@ type MailProvider interface {
 	Fetch(ctx context.Context, conn model.MailConnection, ids []string) ([]InboundMessage, error)
 	// Attachment downloads one file of a message. Look the message up again
 	// first: a provider's attachment handle can change between fetches.
-	Attachment(ctx context.Context, conn model.MailConnection, messageID, fileName string) ([]byte, error)
+	Attachment(ctx context.Context, conn model.MailConnection, messageID, fileName string, occurrence int) ([]byte, error)
 }

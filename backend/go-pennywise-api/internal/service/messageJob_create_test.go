@@ -836,6 +836,11 @@ func TestCategoryNamedRefusesASharedName(t *testing.T) {
 func TestCreateTransactionParksAForeignCurrency(t *testing.T) {
 	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
 	p := createPayload()
+	p.Entities.Currency = "dollars"
+	if result, err := f.svc.CreateTransaction(createContext(), p); err != nil || result.ForeignCurrency == nil || f.transactions.got.AccountID != nil {
+		t.Fatalf("lost currency: %+v %v", result, err)
+	}
+	p.Entities.Currency = ""
 	p.Source.Currency = "USD"
 	res, err := f.svc.CreateTransaction(createContext(), p)
 	if err != nil {

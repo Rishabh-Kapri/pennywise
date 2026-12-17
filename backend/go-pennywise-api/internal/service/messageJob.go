@@ -94,7 +94,7 @@ func (s *messageJobService) CreateTransaction(
 		return result, nil
 	}
 	byPerson := p.Prediction.Source == model.MessagePredictionPerson
-	if unverifiedSender(p.Message) && !byPerson && !p.AllowUnverifiedSender {
+	if p.Message.UnverifiedEmail() && !byPerson && !p.AllowUnverifiedSender {
 		from := p.Message.Sender
 		result.UnverifiedSender = &from
 		return result, nil
@@ -254,7 +254,7 @@ func (s *messageJobService) CreateTransaction(
 	// that one didn't.
 	// An unverified sender a person let through is still not learned from:
 	// they said the payment is real, not what it should teach.
-	if p.Source != nil && txn.PayeeID != nil && !matched && !unverifiedSender(p.Message) &&
+	if p.Source != nil && txn.PayeeID != nil && !matched && !p.Message.UnverifiedEmail() &&
 		(byPerson || learnable(p.Prediction)) {
 		result.Learn = &model.TransactionLearnPayload{
 			TransactionID: txn.ID,
@@ -548,23 +548,25 @@ func (s *messageJobService) account(
 	return account, nil
 }
 
-// unverifiedSender reports whether msg is an email whose sender the mail
-// provider couldn't authenticate.
-func unverifiedSender(msg model.ReceivedMessage) bool {
-	return msg.SenderVerified != nil && !*msg.SenderVerified
-}
-
 // foreignCurrency is the currency the message gave its amount in, when that
 // isn't the budget's. Blank when it's the budget's or the message didn't say.
 func foreignCurrency(p model.TransactionCreatePayload) string {
-	if p.Source == nil {
-		return ""
+	// The normalized source only preserves ISO codes. An explicit
+	// symbol or an unrecognized currency in the original extraction
+	// must not silently become an INR amount.
+	values := []string{p.Entities.Currency}
+	if p.Source != nil {
+		values = append(values, p.Source.Currency)
 	}
-	cur := strings.ToUpper(strings.TrimSpace(p.Source.Currency))
-	if cur == "" || cur == model.BudgetCurrency {
-		return ""
+	for _, value := range values {
+		cur := strings.ToUpper(strings.TrimSpace(value))
+		switch cur {
+		case "", model.BudgetCurrency, "RS", "RS.", "₹", "RUPEE", "RUPEES":
+			continue
+		}
+		return cur
 	}
-	return cur
+	return ""
 }
 
 // chosenCategory is the category a person chose, else the one the prediction

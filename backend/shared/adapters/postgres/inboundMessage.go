@@ -20,7 +20,7 @@ import (
 const inboundMessageColumns = `id, budget_id, source, provider, external_id, status, outcome,
 	COALESCE(reason, ''), review,
 	ARRAY(SELECT u.id FROM unnest(inbound_messages.transaction_ids) WITH ORDINALITY AS u(id, n)
-		WHERE NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = u.id AND t.deleted)
+		WHERE EXISTS (SELECT 1 FROM transactions t WHERE t.id = u.id AND t.budget_id = inbound_messages.budget_id AND NOT t.deleted)
 		ORDER BY u.n),
 	report_job_id, reported_at, created_at, updated_at`
 

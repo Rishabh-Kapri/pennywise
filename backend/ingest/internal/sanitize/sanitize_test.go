@@ -46,3 +46,14 @@ func TestHiddenEmailText(t *testing.T) {
 		}
 	}
 }
+
+func TestAmbiguousFormattingNeedsReview(t *testing.T) {
+	for _, raw := range []string{`<style>#x {display:none}</style><p id="x">payment</p>`, `<span style="clip-path:inset(100%)">payment</span>`, `<div style="opacity:var(--hide)">payment</div>`, `<span style="transform:scale(0)">payment</span>`} {
+		if _, review := Inspect(raw); !review {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+	if got, review := Inspect(`<p style="color:#111;font-size:14px">paid</p><noscript>ignore</noscript>`); review || got != "paid" {
+		t.Fatalf("%q %v", got, review)
+	}
+}

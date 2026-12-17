@@ -39,10 +39,10 @@ func NewReportRepository(pool *pgxpool.Pool) repository.ReportRepository {
 const spendingBaseWhere = `
 	t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED'
 	AND t.date >= $2 AND t.date < $3
-	AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = t.account_id AND a.type IN ` + budgetAccountTypes + `)
+	AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = t.account_id AND a.budget_id = t.budget_id AND NOT a.deleted AND a.type IN ` + budgetAccountTypes + `)
 	AND c.is_system = FALSE AND c.hidden = FALSE
-	AND c.id != (b.metadata ->> 'inflowCategoryId')::uuid
-	AND c.category_group_id != (b.metadata ->> 'ccGroupId')::uuid
+	AND c.id IS DISTINCT FROM (b.metadata ->> 'inflowCategoryId')::uuid
+	AND ((b.metadata ->> 'ccGroupId') IS NULL OR c.category_group_id IS DISTINCT FROM (b.metadata ->> 'ccGroupId')::uuid)
 `
 
 func (r *reportRepo) GetSpendingRows(
@@ -54,8 +54,8 @@ func (r *reportRepo) GetSpendingRows(
 	query := `
 		SELECT c.category_group_id, cg.name, c.id, c.name, SUM(t.amount) AS net
 		FROM transactions t
-		JOIN categories c ON c.id = t.category_id AND c.deleted = FALSE
-		JOIN category_groups cg ON cg.id = c.category_group_id AND cg.deleted = FALSE
+		JOIN categories c ON c.id = t.category_id AND c.budget_id = t.budget_id AND c.deleted = FALSE
+		JOIN category_groups cg ON cg.id = c.category_group_id AND cg.budget_id = t.budget_id AND cg.deleted = FALSE
 		JOIN budgets b ON b.id = t.budget_id
 		WHERE ` + spendingBaseWhere
 	args := []any{budgetId, startDate, endDateExcl}
@@ -95,7 +95,8 @@ func (r *reportRepo) GetIncomeRows(
 			SUM(t.amount)
 		FROM transactions t
 		JOIN budgets b ON b.id = t.budget_id
-		LEFT JOIN payees p ON p.id = t.payee_id
+		JOIN accounts a ON a.id = t.account_id AND a.budget_id = t.budget_id AND NOT a.deleted AND a.type IN ` + budgetAccountTypes + `
+		LEFT JOIN payees p ON p.id = t.payee_id AND p.budget_id = t.budget_id
 		WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED'
 			AND t.date >= $2 AND t.date < $3
 			AND t.category_id = (b.metadata ->> 'inflowCategoryId')::uuid`
@@ -134,8 +135,8 @@ func (r *reportRepo) GetExpenseRows(
 			TO_CHAR(date_trunc('month', t.date::date), 'YYYY-MM') AS month,
 			c.category_group_id, cg.name, c.id, c.name, SUM(t.amount) AS net
 		FROM transactions t
-		JOIN categories c ON c.id = t.category_id AND c.deleted = FALSE
-		JOIN category_groups cg ON cg.id = c.category_group_id AND cg.deleted = FALSE
+		JOIN categories c ON c.id = t.category_id AND c.budget_id = t.budget_id AND c.deleted = FALSE
+		JOIN category_groups cg ON cg.id = c.category_group_id AND cg.budget_id = t.budget_id AND cg.deleted = FALSE
 		JOIN budgets b ON b.id = t.budget_id
 		WHERE ` + spendingBaseWhere
 	args := []any{budgetId, startDate, endDateExcl}
@@ -197,7 +198,7 @@ func (r *reportRepo) GetNetWorthByMonth(
 				SUM(CASE WHEN a.type = 'asset' THEN t.amount ELSE 0 END) AS investment_delta,
 				SUM(CASE WHEN a.type IN ` + netWorthDebtTypes + ` THEN t.amount ELSE 0 END) AS liability_delta
 			FROM transactions t
-			JOIN accounts a ON a.id = t.account_id AND a.deleted = FALSE
+			JOIN accounts a ON a.id = t.account_id AND a.budget_id = t.budget_id AND a.deleted = FALSE
 			WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED'
 				AND t.date >= $4 AND t.date < $5` + accountClause + `
 			GROUP BY 1
@@ -208,7 +209,7 @@ func (r *reportRepo) GetNetWorthByMonth(
 				COALESCE(SUM(CASE WHEN a.type = 'asset' THEN t.amount END), 0) AS investments,
 				COALESCE(SUM(CASE WHEN a.type IN ` + netWorthDebtTypes + ` THEN t.amount END), 0) AS liabilities
 			FROM transactions t
-			JOIN accounts a ON a.id = t.account_id AND a.deleted = FALSE
+			JOIN accounts a ON a.id = t.account_id AND a.budget_id = t.budget_id AND a.deleted = FALSE
 			WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED' AND t.date < $4` + accountClause + `
 		)
 		SELECT
@@ -256,8 +257,8 @@ func (r *reportRepo) GetCashFlowIncomeRows(
 			SUM(t.amount)
 		FROM transactions t
 		JOIN budgets b ON b.id = t.budget_id
-		JOIN accounts a ON a.id = t.account_id
-		LEFT JOIN payees p ON p.id = t.payee_id
+		JOIN accounts a ON a.id = t.account_id AND a.budget_id = t.budget_id AND a.deleted = FALSE
+		LEFT JOIN payees p ON p.id = t.payee_id AND p.budget_id = t.budget_id
 		WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED'
 			AND t.date >= $2 AND t.date < $3
 			AND a.type IN ` + budgetAccountTypes + `
@@ -307,17 +308,17 @@ func (r *reportRepo) GetCashFlowSpendingRows(
 			SUM(t.amount) AS net
 		FROM transactions t
 		JOIN budgets b ON b.id = t.budget_id
-		JOIN accounts a ON a.id = t.account_id
-		LEFT JOIN categories c ON c.id = t.category_id
-		LEFT JOIN category_groups cg ON cg.id = c.category_group_id
+		JOIN accounts a ON a.id = t.account_id AND a.budget_id = t.budget_id AND a.deleted = FALSE
+		LEFT JOIN categories c ON c.id = t.category_id AND c.budget_id = t.budget_id
+		LEFT JOIN category_groups cg ON cg.id = c.category_group_id AND cg.budget_id = t.budget_id
 		WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED'
 			AND t.date >= $2 AND t.date < $3
 			AND a.type IN ` + budgetAccountTypes + `
 			AND t.transfer_account_id IS NULL
 			AND (c.id IS NULL OR (
 				c.is_system = FALSE
-				AND c.id != (b.metadata ->> 'inflowCategoryId')::uuid
-				AND c.category_group_id != (b.metadata ->> 'ccGroupId')::uuid
+				AND c.id IS DISTINCT FROM (b.metadata ->> 'inflowCategoryId')::uuid
+				AND ((b.metadata ->> 'ccGroupId') IS NULL OR c.category_group_id IS DISTINCT FROM (b.metadata ->> 'ccGroupId')::uuid)
 			))`
 	args := []any{budgetId, startDate, endDateExcl}
 	query, args = appendUUIDFilter(query, args, "t.account_id", accountIds)
@@ -362,13 +363,13 @@ func (r *reportRepo) GetTransferFlowRows(
 			COALESCE(SUM(t.amount) FILTER (WHERE t.amount > 0), 0) AS amount_in,
 			COALESCE(-SUM(t.amount) FILTER (WHERE t.amount < 0), 0) AS amount_out,
 			COUNT(*) FILTER (WHERE t.amount > 0 AND t.category_id IS NOT NULL
-				AND t.category_id != (b.metadata ->> 'inflowCategoryId')::uuid) AS recat_count,
+				AND t.category_id IS DISTINCT FROM (b.metadata ->> 'inflowCategoryId')::uuid) AS recat_count,
 			COALESCE(SUM(t.amount) FILTER (WHERE t.amount > 0 AND t.category_id IS NOT NULL
-				AND t.category_id != (b.metadata ->> 'inflowCategoryId')::uuid), 0) AS recat_amount
+				AND t.category_id IS DISTINCT FROM (b.metadata ->> 'inflowCategoryId')::uuid), 0) AS recat_amount
 		FROM transactions t
 		JOIN budgets b ON b.id = t.budget_id
-		JOIN accounts a ON a.id = t.account_id
-		JOIN accounts ta ON ta.id = t.transfer_account_id
+		JOIN accounts a ON a.id = t.account_id AND a.budget_id = t.budget_id AND a.deleted = FALSE
+		JOIN accounts ta ON ta.id = t.transfer_account_id AND ta.budget_id = t.budget_id AND ta.deleted = FALSE
 		WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED'
 			AND t.date >= $2 AND t.date < $3
 			AND a.type IN ` + budgetAccountTypes + `
@@ -416,7 +417,7 @@ func (r *reportRepo) GetLoanBalanceInputs(
 		LEFT JOIN LATERAL (
 			SELECT TO_CHAR(date_trunc('month', t.date::date), 'YYYY-MM') AS month, SUM(t.amount)::float8 AS amount
 			FROM transactions t
-			WHERE t.account_id = a.id AND t.deleted = FALSE AND t.status <> 'REJECTED' AND t.date < $2
+			WHERE t.account_id = a.id AND t.budget_id = a.budget_id AND t.deleted = FALSE AND t.status <> 'REJECTED' AND t.date < $2
 			GROUP BY 1
 		) p ON TRUE
 		WHERE a.budget_id = $1 AND a.deleted = FALSE`

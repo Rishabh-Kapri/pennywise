@@ -68,8 +68,12 @@ func TestInboundMessageRepo_ReportsMoveOnlyAProcessingRow(t *testing.T) {
 	_, err := repo.RecordReport(ctx, parkedReport(key))
 	require.NoError(t, err)
 
+	pool := testPool(t)
+	txns := NewTransactionRepository(pool)
+	own := mustCreate(t, txns, newTxn(s, "2026-01-01", 10))
+	other := mustCreate(t, txns, newTxn(newSeed(t, pool), "2026-01-01", 10))
 	created := model.InboundMessageReport{
-		Key: key, Outcome: model.MessageOutcomeTransactionCreated, TransactionIDs: []uuid.UUID{uuid.New()},
+		Key: key, Outcome: model.MessageOutcomeTransactionCreated, TransactionIDs: []uuid.UUID{uuid.New(), other.ID, own.ID},
 		ReportJobID: uuid.New(), ReportedAt: time.Now(),
 	}
 	// Still waiting for a person: a stray report can't decide for them.
@@ -91,7 +95,7 @@ func TestInboundMessageRepo_ReportsMoveOnlyAProcessingRow(t *testing.T) {
 	got, err = repo.Get(ctx, key)
 	require.NoError(t, err)
 	assert.Equal(t, model.InboundMessageDone, got.Status)
-	assert.Equal(t, created.TransactionIDs, got.TransactionIDs)
+	assert.Equal(t, []uuid.UUID{own.ID}, got.TransactionIDs)
 	assert.Nil(t, got.Review, "the report's (empty) review replaces the old one")
 }
 

@@ -1397,3 +1397,19 @@ func TestTxnLearnFromTransaction_DoesNotEmbed(t *testing.T) {
 
 	d.client.AssertNotCalled(t, "GenerateTransactionEmbedding", mock.Anything, mock.Anything)
 }
+
+func TestTxnUpdateStatus_TransferRejectsPartialTransition(t *testing.T) {
+	svc, d := newTxnSvc()
+	f := newTxnFixture()
+	counterpartID := uuid.New()
+	found := f.pendingTxn()
+	found.TransferTransactionID = &counterpartID
+	d.repo.On("GetById", txCtx, f.budgetID, f.txnID).Return(&found, nil).Once()
+	d.repo.On("TransitionStatus", txCtx, f.budgetID, f.txnID,
+		model.TransactionStatusUnapproved, model.TransactionStatusRejected).Return(true, nil).Once()
+	d.repo.On("TransitionStatus", txCtx, f.budgetID, counterpartID,
+		model.TransactionStatusUnapproved, model.TransactionStatusRejected).Return(false, nil).Once()
+
+	require.Error(t, errOf(svc.UpdateStatus(f.ctx, f.txnID, model.TransactionStatusRejected, nil)))
+	d.assertExpectations(t)
+}

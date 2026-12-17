@@ -139,7 +139,6 @@ func (s *PennywiseClient) CreateTransaction(
 		Account:  predictedFields.Account.Label,
 		Category: predictedFields.Category.Label,
 	}
-	log.Info("creating transaction", "txnData", txnData)
 
 	// search for account
 	accPath := buildPath("/api/accounts/search", map[string]string{"name": txnData.Account})

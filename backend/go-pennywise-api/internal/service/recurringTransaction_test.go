@@ -20,7 +20,8 @@ type fakeRecurringRepo struct {
 	marks    []model.Date
 }
 
-func (f *fakeRecurringRepo) MarkRun(_ context.Context, _ uuid.UUID, occurrence, next model.Date) (bool, error) {
+func (f *fakeRecurringRepo) MarkRun(_ context.Context, rule model.RecurringTransaction, next model.Date) (bool, error) {
+	occurrence := rule.NextDate
 	if occurrence == f.stolenAt || f.rule.NextDate != occurrence {
 		return false, nil
 	}
@@ -83,6 +84,7 @@ func TestRecurringMaterialize_StopsWhenAnotherRunGotThereFirst(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, created)
 	assert.Equal(t, []model.Date{"2027-01-15"}, repo.marks)
+	assert.Equal(t, repo.marks, txns.dates, "lost reservation must not invoke Create")
 	_, committed, rolledBack := db.counts()
 	assert.Equal(t, [2]int{1, 1}, [2]int{committed, rolledBack}, "the second occurrence's transaction was rolled back")
 }

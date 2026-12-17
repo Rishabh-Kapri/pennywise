@@ -19,7 +19,7 @@ type RecurringTransactionRepository interface {
 	Update(ctx context.Context, budgetId uuid.UUID, id uuid.UUID, rule model.RecurringTransaction) error
 	// MarkRun moves a rule on from occurrence to nextDate. It reports false,
 	// changing nothing, when the rule isn't at occurrence any more (another
-	// run got there first) or was paused or deleted meanwhile.
-	MarkRun(ctx context.Context, id uuid.UUID, occurrence model.Date, nextDate model.Date) (bool, error)
+	// run got there first) or its booking details changed meanwhile.
+	MarkRun(ctx context.Context, rule model.RecurringTransaction, nextDate model.Date) (bool, error)
 	DeleteById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error
 }

@@ -16,6 +16,15 @@ const gmailAuthServer = "mx.google.com"
 // domain: DMARC passed, or DKIM or SPF passed for that domain or one under
 // it. A forged "From: alerts@bank" fails all three.
 func senderVerified(headers []*gmailv1.MessagePartHeader) bool {
+	fromCount := 0
+	for _, h := range headers {
+		if h != nil && strings.EqualFold(h.Name, "From") {
+			fromCount++
+		}
+	}
+	if fromCount != 1 {
+		return false
+	}
 	from := fromDomain(headerValue(headers, "From"))
 	if from == "" {
 		return false

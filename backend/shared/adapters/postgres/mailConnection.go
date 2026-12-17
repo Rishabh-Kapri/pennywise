@@ -139,14 +139,32 @@ func (r *mailConnectionRepo) SetPaused(ctx context.Context, id uuid.UUID, paused
 }
 
 // SaveWatch implements [repository.MailConnectionRepository].
-func (r *mailConnectionRepo) SaveWatch(ctx context.Context, id uuid.UUID, cursor string, expiresAt time.Time) error {
-	return r.update(ctx, "save watch", id, `sync_cursor = $2, watch_expires_at = $3`, cursor, expiresAt)
+func (r *mailConnectionRepo) SaveWatch(ctx context.Context, id uuid.UUID, cursor string, expiresAt time.Time, resumedAt *time.Time) error {
+	return r.update(ctx, "save watch", id, `
+        sync_cursor = CASE WHEN sync_cursor = '' OR (paused_at IS NOT NULL AND $4::timestamptz IS NOT NULL)
+                           THEN $2 ELSE sync_cursor END,
+        last_sync_at = CASE WHEN paused_at IS NOT NULL THEN COALESCE($4,last_sync_at) ELSE last_sync_at END,
+        watch_expires_at = GREATEST(watch_expires_at,$3)`, cursor, expiresAt, resumedAt)
 }
 
 // SaveSync implements [repository.MailConnectionRepository].
-func (r *mailConnectionRepo) SaveSync(ctx context.Context, id uuid.UUID, cursor string) error {
-	return r.update(ctx, "save sync", id,
-		`sync_cursor = $2, last_sync_at = now(), status = 'active', last_error = NULL`, cursor)
+func (r *mailConnectionRepo) SaveSync(ctx context.Context, id uuid.UUID, cp repository.MailCheckpoint) error {
+	tag, err := r.Executor(ctx).Exec(ctx, `
+        UPDATE mail_connections SET
+            sync_cursor = $3, last_sync_at = $4, watch_expires_at = GREATEST(watch_expires_at, $5),
+            status = 'active', last_error = NULL, updated_at = now()
+        WHERE id = $1 AND deleted_at IS NULL AND paused_at IS NULL AND sync_cursor = $2`,
+		id, cp.Previous, cp.Cursor, cp.StartedAt, cp.WatchExpiry)
+	if err != nil {
+		return errs.Wrap(errs.CodeConnectionUpdateFailed, "save sync", err)
+	}
+	if tag.RowsAffected() == 0 {
+		if _, err := r.GetByID(ctx, id); err != nil {
+			return err
+		}
+		return errs.New(errs.CodeConnectionUpdateFailed, "mailbox moved during sync; retry from current cursor")
+	}
+	return nil
 }
 
 // SaveFailure implements [repository.MailConnectionRepository].

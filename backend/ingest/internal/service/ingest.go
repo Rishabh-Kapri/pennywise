@@ -80,8 +80,9 @@ func (s *ingestService) Accept(
 	if msg.ExternalID == "" && !msg.ReceivedAt.IsZero() {
 		msg.ExternalID = contentID(msg)
 	}
+	var uncertain bool
 	if msg.Source == model.MessageSourceEmail {
-		msg.Body = sanitize.Text(msg.Body)
+		msg.Body, uncertain = sanitize.Inspect(msg.Body)
 	}
 	if err := validate(budgets, msg); err != nil {
 		return Accepted{}, err
@@ -97,7 +98,7 @@ func (s *ingestService) Accept(
 		ReceivedAt:     msg.ReceivedAt,
 		MailAccount:    msg.MailAccount,
 		Attachments:    msg.Attachments,
-		SenderVerified: msg.SenderVerified,
+		SenderVerified: msg.SenderVerified, UncertainVisibility: uncertain,
 	})
 	if err != nil {
 		return Accepted{}, errs.Wrap(errs.CodeInternalError, "encode message", err)

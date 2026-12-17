@@ -68,9 +68,12 @@ type ReceivedMessage struct {
 	// sending the message through again from Review. It applies to that run
 	// only; the budget's settings stay as they are.
 	Choice *MessageStepChoice `json:"choice,omitempty"`
+	// UncertainVisibility prevents automatic classification when the email
+	// relies on styling the ingest sanitizer cannot interpret.
+	UncertainVisibility bool `json:"uncertainVisibility,omitempty"`
 	// SenderVerified is whether the mail provider authenticated the From
 	// address's domain (DMARC, or DKIM/SPF for that domain). Nil for SMS, API
-	// messages and emails queued before it was checked. A false one isn't
+	// messages and emails queued before it was checked. A missing or false email verdict isn't
 	// booked or learned from until a person looks at it: anyone can send an
 	// email that reads like a bank alert.
 	SenderVerified *bool `json:"senderVerified,omitempty"`
@@ -95,4 +98,9 @@ type MessageAttachment struct {
 // IsPDF reports whether the attachment is a PDF, by type or file name.
 func (a MessageAttachment) IsPDF() bool {
 	return strings.EqualFold(a.MimeType, "application/pdf") || strings.HasSuffix(strings.ToLower(a.FileName), ".pdf")
+}
+
+// UnverifiedEmail also covers messages queued before authentication was recorded.
+func (m ReceivedMessage) UnverifiedEmail() bool {
+	return m.Source == MessageSourceEmail && (m.SenderVerified == nil || !*m.SenderVerified)
 }

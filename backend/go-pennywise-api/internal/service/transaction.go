@@ -1363,12 +1363,14 @@ func (s *transactionService) UpdateStatus(
 		}
 
 		// Both halves of a transfer are one payment, so they share a status.
-		// A half that has drifted to another status is left alone.
+		// If the other half drifted, roll back instead of changing only one balance.
 		if current.TransferTransactionID != nil {
-			if _, err := s.repo.TransitionStatus(
-				txCtx, budgetId, *current.TransferTransactionID, current.Status, status,
-			); err != nil {
+			changed, err := s.repo.TransitionStatus(txCtx, budgetId, *current.TransferTransactionID, current.Status, status)
+			if err != nil {
 				return errs.Wrap(errs.CodeTransactionUpdateFailed, "error updating transfer counterpart status", err)
+			}
+			if !changed {
+				return errs.New(errs.CodeTransactionInvalidStatus, "transfer counterpart is missing or has a different status")
 			}
 		}
 		return nil

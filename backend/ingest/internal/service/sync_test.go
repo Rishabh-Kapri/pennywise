@@ -19,6 +19,7 @@ type fakeConns struct {
 	repository.MailConnectionRepository
 	conn       *model.MailConnection
 	savedSync  string
+	checkpoint repository.MailCheckpoint
 	failStatus model.MailConnectionStatus
 }
 
@@ -28,8 +29,9 @@ func (f *fakeConns) GetByAccount(context.Context, string, string) (*model.MailCo
 	}
 	return f.conn, nil
 }
-func (f *fakeConns) SaveSync(_ context.Context, _ uuid.UUID, cursor string) error {
-	f.savedSync = cursor
+func (f *fakeConns) SaveSync(_ context.Context, _ uuid.UUID, cp repository.MailCheckpoint) error {
+	f.checkpoint = cp
+	f.savedSync = cp.Cursor
 	return nil
 }
 func (f *fakeConns) SaveFailure(_ context.Context, _ uuid.UUID, s model.MailConnectionStatus, _ string) error {
@@ -230,7 +232,7 @@ func TestExpiredCursorRecoversOnlyAfterDelivery(t *testing.T) {
 			if !errors.Is(err, ing.err) || c.cursor != "" || c.savedSync != "" || c.failStatus != model.MailConnectionError {
 				t.Fatalf("failed recovery: %+v %v", c, err)
 			}
-		} else if err != nil || res.Fetched != 1 || len(ing.got) != 1 || c.cursor != "99" || c.savedSync != "99" {
+		} else if err != nil || res.Fetched != 1 || len(ing.got) != 1 || c.checkpoint.WatchExpiry == nil || c.checkpoint.Previous != "12" || c.savedSync != "99" {
 			t.Fatalf("recovery: %+v %v", res, err)
 		}
 	}

@@ -520,8 +520,17 @@ func (s *authService) RefreshToken(ctx context.Context, refreshToken string) (*m
 			return nil, errs.Wrap(errs.CodeAuthLookupFailed, "failed to rotate refresh session", err)
 		}
 		if !rotated {
-			// Another request rotated it between our read and write; that one
-			// holds the new token, and this one is now the previous token.
+			// Logout and expiration also lose the conditional write. Only
+			// a confirmed, recent rotation qualifies for the multi-tab grace.
+			latest, lookupErr := s.repo.GetRefreshSession(ctx, sessionID)
+			if lookupErr != nil && !errors.Is(lookupErr, repository.ErrNotFound) {
+				return nil, errs.Wrap(errs.CodeAuthLookupFailed, "recheck refresh session", lookupErr)
+			}
+			checked := time.Now()
+			if lookupErr != nil || latest == nil || latest.UserID != userID || latest.RevokedAt != nil || !checked.Before(latest.ExpiresAt) ||
+				latest.PreviousHash == nil || !sameHash(hash, *latest.PreviousHash) || latest.RotatedAt == nil || checked.Sub(*latest.RotatedAt) >= refreshGrace {
+				return nil, errs.New(errs.CodeAuthInvalidCredentials, "session has ended, please login again")
+			}
 			newRefresh = ""
 		}
 		access, err := s.GenerateAccessToken(ctx, user.ID, user.TokenVersion)

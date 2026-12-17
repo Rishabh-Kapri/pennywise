@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	jobPort "github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
@@ -334,10 +336,13 @@ func (w *Worker) poolStart(ctx, jobsCtx context.Context) {
 				if ctx.Err() != nil { // shutting down: claim nothing new
 					return
 				}
-				job, err := w.broker.ClaimJob(ctx, w.config.queues, types, workerID)
+				// Release and manual retry can reuse an attempt number on this
+				// same worker. Fence late writes from its previous delivery.
+				owner := workerID + "-" + uuid.NewString()
+				job, err := w.broker.ClaimJob(ctx, w.config.queues, types, owner)
 				if err == nil {
 					log.Info("got a job", "job_id", job.ID, "type", job.Type, "attempt", job.Attempt, "worker", workerID)
-					if jobErr := w.execute(jobsCtx, workerID, job); jobErr != nil {
+					if jobErr := w.execute(jobsCtx, owner, job); jobErr != nil {
 						log.Error("execute job failed", "err", jobErr)
 					}
 					continue

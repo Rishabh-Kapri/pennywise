@@ -39,7 +39,8 @@ func TestSenderVerified(t *testing.T) {
 			"From", "alerts@bank.example",
 			"Authentication-Results", "mx.google.com; dkim=pass header.i=@notbank.example",
 		), false},
-		"no results": {headers("From", "alerts@bank.example"), false},
+		"ambiguous sender": {headers("From", "alerts@bank.example", "From", "other@example.net", "Authentication-Results", "mx.google.com; dmarc=pass header.from=bank.example"), false},
+		"no results":       {headers("From", "alerts@bank.example"), false},
 	} {
 		if got := senderVerified(tc.h); got != tc.want {
 			t.Errorf("%s: got %v, want %v", name, got, tc.want)

@@ -19,10 +19,11 @@ var (
 	lineBreaks  = regexp.MustCompile(` ?\n[ \n]*`)
 	cssComments = regexp.MustCompile(`(?s)/\*.*?\*/`)
 	size        = regexp.MustCompile(`^([0-9]*\.?[0-9]+)(px|pt|em|rem|%)?$`)
+	simpleClass = regexp.MustCompile(`^\.[a-zA-Z0-9_-]+$`)
 	className   = regexp.MustCompile(`\.([a-zA-Z0-9_-]+)`)
 )
 
-var skipTags = map[string]bool{"script": true, "style": true, "head": true, "template": true}
+var skipTags = map[string]bool{"script": true, "style": true, "head": true, "template": true, "noscript": true, "iframe": true, "object": true, "svg": true, "canvas": true, "textarea": true, "select": true}
 
 var newlineTags = map[string]bool{
 	"p": true, "div": true, "tr": true, "br": true, "li": true, "table": true,
@@ -31,22 +32,44 @@ var newlineTags = map[string]bool{
 
 // Text returns the visible text of raw. It returns "" if raw can't be parsed.
 func Text(raw string) string {
+	text, _ := Inspect(raw)
+	return text
+}
+
+// Inspect also flags styling that requires a renderer. Preserve the text
+// for a person, but never feed an ambiguous rendering to a classifier.
+func Inspect(raw string) (string, bool) {
 	doc, err := html.Parse(strings.NewReader(raw))
 	if err != nil {
-		return ""
+		return "", true
 	}
+	uncertain := false
 	var b strings.Builder
 	// Class selectors in a hiding rule may depend on layout or ancestors.
 	// Conservatively omit every class referenced by such a rule.
 	hiddenClasses := map[string]bool{}
 	for n := range doc.Descendants() {
-		if n.Type != html.ElementNode || n.Data != "style" {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		for _, a := range n.Attr {
+			if (a.Key == "style" && uncertainStyle(a.Val)) || (n.Data == "link" && a.Key == "rel" && strings.Contains(strings.ToLower(a.Val), "stylesheet")) {
+				uncertain = true
+			}
+		}
+		if n.Data != "style" {
 			continue
 		}
 		for child := n.FirstChild; child != nil; child = child.NextSibling {
 			for rule := range strings.SplitSeq(cssComments.ReplaceAllString(child.Data, ""), "}") {
 				selector, body, ok := strings.Cut(rule, "{")
+				if strings.Contains(rule, "@import") || ok && uncertainStyle(body) {
+					uncertain = true
+				}
 				if ok && hidesText(body, "") {
+					if !simpleClass.MatchString(strings.TrimSpace(selector)) {
+						uncertain = true
+					}
 					for _, match := range className.FindAllStringSubmatch(selector, -1) {
 						hiddenClasses[match[1]] = true
 					}
@@ -54,7 +77,7 @@ func Text(raw string) string {
 			}
 		}
 	}
-	walk(doc, &b, hiddenClasses, "")
+	walk(doc, &b, hiddenClasses, "#ffffff")
 
 	text := urls.ReplaceAllString(b.String(), "")
 	text = spaces.ReplaceAllString(text, " ")
@@ -64,7 +87,7 @@ func Text(raw string) string {
 	if chars := []rune(text); len(chars) > maxChars {
 		text = string(chars[:maxChars])
 	}
-	return text
+	return text, uncertain
 }
 
 // walk writes n's text to b, skipping hidden elements. Comments are never
@@ -153,6 +176,36 @@ func declarations(style string) func(func(string, string) bool) {
 	}
 }
 
+// Only simple visibility values are interpreted locally. Layout, dynamic
+// styles and CSS escapes cannot be resolved by the HTML tokenizer.
+func uncertainStyle(style string) bool {
+	if strings.ContainsAny(style, "\\{}") {
+		return true
+	}
+	for key, v := range declarations(style) {
+		if strings.Contains(v, "var(") || strings.Contains(v, "calc(") {
+			return true
+		}
+		switch key {
+		case "opacity", "font-size", "max-height", "max-width":
+			if !size.MatchString(v) && v != "none" && v != "inherit" {
+				return true
+			}
+		case "position":
+			if v == "absolute" || v == "fixed" {
+				return true
+			}
+		case "clip", "clip-path", "filter", "transform", "mask", "mask-image", "animation", "content-visibility", "text-indent", "-webkit-text-fill-color":
+			return true
+		case "color", "background", "background-color":
+			if strings.Contains(v, "rgba(") || strings.Contains(v, "hsla(") || strings.HasPrefix(v, "#") && (len(v) == 5 || len(v) == 9) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func hidesText(style, background string) bool {
 	if bg := backgroundColor(style); bg != "" {
 		background = bg
@@ -177,7 +230,7 @@ func hidesText(style, background string) bool {
 				continue
 			}
 			x, _ := strconv.ParseFloat(m[1], 64)
-			if x == 0 {
+			if x == 0 || key == "opacity" && (x < 0.05 || m[2] == "%" && x < 5) {
 				return true
 			}
 			if key == "font-size" {

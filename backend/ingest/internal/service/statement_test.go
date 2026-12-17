@@ -14,7 +14,7 @@ type attachmentProvider struct {
 	fetched []string
 }
 
-func (p *attachmentProvider) Attachment(_ context.Context, _ model.MailConnection, _, fileName string) ([]byte, error) {
+func (p *attachmentProvider) Attachment(_ context.Context, _ model.MailConnection, _, fileName string, _ int) ([]byte, error) {
 	p.fetched = append(p.fetched, fileName)
 	return []byte("%PDF-1.7"), nil
 }

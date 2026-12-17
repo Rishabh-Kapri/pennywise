@@ -35,6 +35,11 @@ func TestRefreshSessions_RotateOnlyFromTheCurrentHash(t *testing.T) {
 	require.NotNil(t, got.PreviousHash)
 	assert.Equal(t, "h1", *got.PreviousHash)
 
+	expired := &model.RefreshSession{ID: uuid.New(), UserID: userID, TokenHash: "old", ExpiresAt: time.Now().Add(-time.Hour)}
+	require.NoError(t, repo.CreateRefreshSession(ctx, expired))
+	ok, err = repo.RotateRefreshSession(ctx, expired.ID, "old", "new", time.Now().Add(time.Hour))
+	require.NoError(t, err)
+	require.False(t, ok, "an expired session cannot be revived")
 	other := &model.RefreshSession{ID: uuid.New(), UserID: userID, TokenHash: "o1", ExpiresAt: time.Now().Add(time.Hour)}
 	require.NoError(t, repo.CreateRefreshSession(ctx, other))
 	require.NoError(t, repo.RevokeRefreshSession(ctx, s.ID))

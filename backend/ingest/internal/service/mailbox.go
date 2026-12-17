@@ -193,7 +193,10 @@ func (s *mailboxService) FetchStatement(
 	}
 
 	queued := 0
+	occurrences := map[string]int{}
 	for i, att := range p.Attachments {
+		occurrence := occurrences[att.FileName]
+		occurrences[att.FileName]++
 		if !att.IsPDF() || att.Size > maxStatementBytes {
 			continue
 		}
@@ -201,9 +204,12 @@ func (s *mailboxService) FetchStatement(
 			ctx,
 			job.Progress{Message: "Downloading the statement", Current: i + 1, Total: len(p.Attachments)},
 		)
-		data, err := provider.Attachment(ctx, *conn, p.MessageID, att.FileName)
+		data, err := provider.Attachment(ctx, *conn, p.MessageID, att.FileName, occurrence)
 		if err != nil {
 			return queued, err
+		}
+		if len(data) > maxStatementBytes {
+			return queued, errs.New(errs.CodeIngestInvalidMessage, "statement exceeds size limit")
 		}
 		key := fmt.Sprintf("statement:%s:%s:%s:%d", budgetID, conn.Provider, p.MessageID, i)
 		payload, err := json.Marshal(model.StatementImportPayload{Key: key, FileName: att.FileName, Data: data})
@@ -276,7 +282,7 @@ func (s *mailboxService) Connect(
 	if conn.Cursor != "" {
 		cursor = conn.Cursor
 	}
-	if err := s.deps.Connections.SaveWatch(ctx, conn.ID, cursor, expiresAt); err != nil {
+	if err := s.deps.Connections.SaveWatch(ctx, conn.ID, cursor, expiresAt, nil); err != nil {
 		return nil, err
 	}
 	conn.Cursor, conn.WatchExpiry = cursor, &expiresAt
@@ -358,7 +364,7 @@ func (s *mailboxService) RenewWatch(ctx context.Context, connectionID uuid.UUID)
 	if conn.Cursor != "" {
 		cursor = conn.Cursor
 	}
-	if err := s.deps.Connections.SaveWatch(ctx, conn.ID, cursor, expiresAt); err != nil {
+	if err := s.deps.Connections.SaveWatch(ctx, conn.ID, cursor, expiresAt, nil); err != nil {
 		return WatchRenewal{}, err
 	}
 	return WatchRenewal{Renewed: true}, nil
@@ -410,6 +416,7 @@ func (s *mailboxService) SetPaused(
 	if err != nil {
 		return nil, err
 	}
+	resumedAt := time.Now().UTC()
 	cursor, expiresAt, err := provider.Watch(ctx, *conn)
 	if err != nil {
 		// Only a failure retrying can't fix resumes the mailbox, in that state.
@@ -420,7 +427,7 @@ func (s *mailboxService) SetPaused(
 		if err := s.deps.Connections.SaveFailure(ctx, conn.ID, status, err.Error()); err != nil {
 			return nil, err
 		}
-	} else if err := s.deps.Connections.SaveWatch(ctx, conn.ID, cursor, expiresAt); err != nil {
+	} else if err := s.deps.Connections.SaveWatch(ctx, conn.ID, cursor, expiresAt, &resumedAt); err != nil {
 		return nil, err
 	}
 	// Before unpausing: once unpaused, a retry returns early and would never
@@ -638,6 +645,7 @@ func (s *mailboxService) Sync(
 		return SyncResult{}, err // config problem: retried, then dead
 	}
 
+	startedAt := time.Now().UTC()
 	messages, cursor, err := provider.FetchSince(ctx, *conn)
 	if errs.HasCode(err, errs.CodeMailCursorExpired) {
 		result, recoveryErr := s.recoverHistory(ctx, provider, conn, budgets, opts)
@@ -659,7 +667,7 @@ func (s *mailboxService) Sync(
 		return SyncResult{}, err // cursor not saved: the retry refetches
 	}
 	// Only now, with every message queued, move the cursor forward.
-	if err := s.deps.Connections.SaveSync(ctx, conn.ID, cursor); err != nil {
+	if err := s.deps.Connections.SaveSync(ctx, conn.ID, repository.MailCheckpoint{Previous: conn.Cursor, Cursor: cursor, StartedAt: startedAt}); err != nil {
 		return SyncResult{}, err
 	}
 	res := SyncResult{Fetched: len(messages), Counts: counts, Cursor: cursor}
@@ -673,6 +681,7 @@ func (s *mailboxService) Sync(
 // Watch first so arrivals during the search remain replayable. A retry can
 // overlap the previous batch because Accept deduplicates by message and budget.
 func (s *mailboxService) recoverHistory(ctx context.Context, p ports.MailProvider, c *model.MailConnection, budgets []uuid.UUID, opts []job.EnqueueOption) (SyncResult, error) {
+	startedAt := time.Now().UTC()
 	cursor, expiry, err := p.Watch(ctx, *c)
 	if err != nil {
 		return SyncResult{}, err
@@ -700,10 +709,9 @@ func (s *mailboxService) recoverHistory(ctx context.Context, p ports.MailProvide
 		result.Duplicates += counts.Duplicates
 		result.Dropped += counts.Dropped
 	}
-	if err := s.deps.Connections.SaveWatch(ctx, c.ID, cursor, expiry); err != nil {
-		return SyncResult{}, err
-	}
-	return result, s.deps.Connections.SaveSync(ctx, c.ID, cursor)
+	return result, s.deps.Connections.SaveSync(ctx, c.ID, repository.MailCheckpoint{
+		Previous: c.Cursor, Cursor: cursor, StartedAt: startedAt, WatchExpiry: &expiry,
+	})
 }
 
 func unusable(conn *model.MailConnection) string {

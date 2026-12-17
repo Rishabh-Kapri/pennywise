@@ -73,7 +73,7 @@ func body(payload *gmailv1.MessagePart) string {
 
 // collect joins the decoded bodies of every part of mimeType, depth first.
 func collect(part *gmailv1.MessagePart, mimeType string) string {
-	if part == nil {
+	if part == nil || part.Filename != "" || strings.HasPrefix(strings.ToLower(part.MimeType), "message/") || strings.HasPrefix(strings.ToLower(headerValue(part.Headers, "Content-Disposition")), "attachment") {
 		return ""
 	}
 	var b strings.Builder

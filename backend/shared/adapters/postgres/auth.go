@@ -189,7 +189,7 @@ func (r *authRepo) RotateRefreshSession(
 		ctx,
 		`UPDATE refresh_sessions
 		 SET previous_hash = token_hash, token_hash = $3, rotated_at = NOW(), expires_at = $4
-		 WHERE id = $1 AND token_hash = $2 AND revoked_at IS NULL`,
+		 WHERE id = $1 AND token_hash = $2 AND revoked_at IS NULL AND expires_at > clock_timestamp()`,
 		id, oldHash, newHash, expiresAt,
 	)
 	if err != nil {

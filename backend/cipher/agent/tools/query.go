@@ -36,6 +36,9 @@ func (s transactionScope) apply(query sq.SelectBuilder) sq.SelectBuilder {
 	query = query.
 		Where(sq.Eq{"t.budget_id": s.budgetID}).
 		Where(sq.Eq{"t.deleted": false}).
+		Where(sq.Expr(`EXISTS (SELECT 1 FROM accounts budget_account
+ WHERE budget_account.id=t.account_id AND budget_account.budget_id=t.budget_id
+ AND NOT budget_account.deleted AND budget_account.type IN ('checking','savings','creditCard'))`)).
 		Where(sq.NotEq{"t.status": "REJECTED"}). // rejected isn't real money
 		Where(sq.GtOrEq{"t.date": s.start}).
 		Where(sq.LtOrEq{"t.date": s.end}).
@@ -184,7 +187,7 @@ func withBudgetScopedTx(
 // member of the application's role (which policies exempt), and can't call
 // set_config (which would let it move app.budget_id).
 func CheckAgentRole(ctx context.Context, pool *pgxpool.Pool, appRole string) error {
-	var super, bypass, agentMember, isApp, appMember, canSetConfig bool
+	var super, bypass, agentMember, isApp, appMember, canSetConfig, canLock bool
 	err := pool.QueryRow(ctx, `
 		SELECT r.rolsuper, r.rolbypassrls,
 		       EXISTS (SELECT 1 FROM pg_roles g WHERE g.rolname = 'pennywise_agent_ro'
@@ -192,9 +195,13 @@ func CheckAgentRole(ctx context.Context, pool *pgxpool.Pool, appRole string) err
 		       current_user = $1,
 		       EXISTS (SELECT 1 FROM pg_roles a WHERE a.rolname = $1 AND a.rolname <> current_user
 		               AND pg_has_role(current_user, a.oid, 'MEMBER')),
-		       has_function_privilege(current_user, 'pg_catalog.set_config(text,text,boolean)', 'EXECUTE')
+		       has_function_privilege(current_user, 'pg_catalog.set_config(text,text,boolean)', 'EXECUTE'),
+		       EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'pg_catalog'::regnamespace
+		               AND p.proname IN ('pg_advisory_lock', 'pg_try_advisory_lock',
+		                                 'pg_advisory_lock_shared', 'pg_try_advisory_lock_shared')
+		               AND has_function_privilege(current_user, p.oid, 'EXECUTE'))
 		FROM pg_roles r WHERE r.rolname = current_user`, appRole).
-		Scan(&super, &bypass, &agentMember, &isApp, &appMember, &canSetConfig)
+		Scan(&super, &bypass, &agentMember, &isApp, &appMember, &canSetConfig, &canLock)
 	if err != nil {
 		return fmt.Errorf("check agent role: %w", err)
 	}
@@ -209,6 +216,8 @@ func CheckAgentRole(ctx context.Context, pool *pgxpool.Pool, appRole string) err
 		return fmt.Errorf("agent role is not a member of pennywise_agent_ro")
 	case appMember:
 		return fmt.Errorf("agent role is a member of the application role %q", appRole)
+	case canLock:
+		return fmt.Errorf("agent role can acquire session advisory locks")
 	case canSetConfig:
 		return fmt.Errorf("agent role can call set_config; run migration 00035 as a superuser")
 	}

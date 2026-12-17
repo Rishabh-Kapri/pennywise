@@ -243,7 +243,7 @@ func TestGetMessageHistory(t *testing.T) {
 		}
 	})
 
-	t.Run("GetMessage error returns nil,nil", func(t *testing.T) {
+	t.Run("GetMessage failure must retry", func(t *testing.T) {
 		svc := newTestService(&mockGmailAPI{
 			listHistoryRes: &gmailv1.ListHistoryResponse{
 				History: []*gmailv1.History{
@@ -255,8 +255,8 @@ func TestGetMessageHistory(t *testing.T) {
 			getMessageErr: errors.New("get error"),
 		}, nil)
 		data, err := svc.GetMessageHistory(ctx, "a@b.com", 1, token, oauthCfg)
-		if err != nil {
-			t.Errorf("expected nil error, got %v", err)
+		if err == nil {
+			t.Fatal("message failure was reported as empty history")
 		}
 		if data != nil {
 			t.Errorf("expected nil data on message fetch error, got %v", data)

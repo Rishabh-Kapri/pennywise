@@ -59,6 +59,9 @@ func messageReceived(deps WorkerDeps) jobrunner.HandlerFunc {
 			return nil, errs.New(errs.CodeJobInvalidOption, "invalid message source: %s", msg.Source)
 		}
 
+		if msg.UncertainVisibility {
+			return park(ctx, deps, j, budgetID, msg, "Email formatting makes the visible text uncertain. Check the original message before entering it manually.", model.MessageReview{Step: string(pipeline.StepCheck), Reason: model.ReviewReasonUnverified}, nil)
+		}
 		if routedStatement(ctx) {
 			// An earlier attempt read this as a statement and queued its fetch.
 			return routeStatement(ctx, deps, j, budgetID, msg, ports.TxnVerdict{
@@ -141,6 +144,10 @@ func routeStatement(
 				"a statement: reading statements from email is turned off, so its PDF wasn't fetched",
 				toModelVerdict(verdict))
 		}
+	}
+	if msg.UnverifiedEmail() {
+		return park(ctx, deps, j, budgetID, msg, "The sender could not be verified. Upload the statement manually after checking its origin.",
+			model.MessageReview{Step: string(pipeline.StepCheck), Reason: model.ReviewReasonUnverifiedSender}, toModelVerdict(verdict))
 	}
 	if _, err := jobrunner.EnqueueNext(ctx, deps.Broker, j,
 		model.JobTypeStatementFetch, model.QueueIngest, msg.IdempotencyKey(budgetID),

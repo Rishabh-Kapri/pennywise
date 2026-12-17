@@ -17,7 +17,7 @@ Gmail Pub/Sub listener and Gmail activity worker. Starts `EmailToTransactionWork
 - Dead code, do not build on it: `pkg/runner/` (not imported), `pkg/prediction/` (legacy python-mlp), `pkg/database/` (stub), `pkg/storage/`, `authInit/` (separate module)
 
 ## Invariants
-- Workflow ID is `email-to-txn-<email>-<historyId>` (set in `pkg/pubsub`), with `ALLOW_DUPLICATE_FAILED_ONLY` reuse and `USE_EXISTING` conflict policies. Redelivered pushes dedupe at Temporal; the in-memory maps are only a fast path. Keep these policies: a completed run must not rerun.
+- Workflow ID is `email-to-txn-<email>-<historyId>` (set in `pkg/pubsub`), with `ALLOW_DUPLICATE_FAILED_ONLY` reuse and `USE_EXISTING` conflict policies. Redelivered pushes dedupe at Temporal; acknowledge a valid push only after Temporal accepts it or confirms it already ran. Keep these policies: a completed run must not rerun.
 - The `/api/temporal` HTTP handler starts the workflow WITHOUT an ID, so it has no dedupe. Use it for manual testing only.
 - `/api/backfill` (onboarding, called by the API) lists recent bank alerts with a Gmail search (`backfillQuery`, capped by days and count) and starts `ParsedEmailToTransactionWorkflow` directly with `backfill-<budget>-<unix>` as the ID. It has no history id and no parent, so the child records its own pipeline run (trigger `manual`). Transactions dedupe on `(budget_id, dedupe_hash)`, so overlapping a push is safe.
 - `FetchEmailData` is the only Gmail read in the pipeline. It returns raw bodies plus `From`/`Subject`/`Snippet` headers. Parsing happens in cipher (`ParseEmail`, one email per activity).

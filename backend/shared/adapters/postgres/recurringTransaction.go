@@ -205,6 +205,7 @@ func (r *recurringTransactionRepo) Update(
 			anchor_day = CASE WHEN next_date = $9::text THEN anchor_day ELSE EXTRACT(DAY FROM $9::text::date) END,
 			updated_at = NOW()
 		WHERE budget_id = $12 AND id = $13 AND deleted = FALSE
+          AND (last_run_date IS NULL OR $9::text > last_run_date)
 		  AND `+recurringRefsInBudget("$12", "$2", "$3", "$4"),
 		rule.Name,
 		rule.AccountID,
@@ -232,18 +233,20 @@ func (r *recurringTransactionRepo) Update(
 // MarkRun implements [repository.RecurringTransactionRepository].
 func (r *recurringTransactionRepo) MarkRun(
 	ctx context.Context,
-	id uuid.UUID,
-	occurrence model.Date,
+	rule model.RecurringTransaction,
 	nextDate model.Date,
 ) (bool, error) {
 	cmdTag, err := r.Executor(ctx).Exec(
 		ctx,
 		`UPDATE recurring_transactions
 		 SET next_date = $1, last_run_date = $2, updated_at = NOW()
-		 WHERE id = $3 AND next_date = $2 AND deleted = FALSE AND paused = FALSE`,
-		nextDate,
-		occurrence,
-		id,
+		 WHERE id = $3 AND budget_id = $4 AND next_date = $2 AND deleted = FALSE AND paused = FALSE
+         AND (end_date IS NULL OR next_date <= end_date)
+         AND (last_run_date IS NULL OR last_run_date < next_date)
+         AND account_id=$5 AND payee_id IS NOT DISTINCT FROM $6 AND category_id IS NOT DISTINCT FROM $7
+         AND amount=$8 AND COALESCE(note,'')=$9 AND frequency=$10 AND interval_count=$11 AND anchor_day=$12`,
+		nextDate, rule.NextDate, rule.ID, rule.BudgetID, rule.AccountID, rule.PayeeID, rule.CategoryID,
+		rule.Amount, rule.Note, rule.Frequency, rule.IntervalCount, rule.AnchorDay,
 	)
 	if err != nil {
 		return false, err
