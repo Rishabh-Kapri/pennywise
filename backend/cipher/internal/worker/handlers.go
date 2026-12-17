@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"math"
 	"sort"
 	"strings"
 
@@ -401,7 +402,12 @@ func statementExtract(deps WorkerDeps) jobrunner.HandlerFunc {
 		}
 		save := model.StatementSavePayload{ImportID: p.ImportID, Sections: res.Sections}
 		if i := res.PasswordIndex - typed; res.PasswordIndex >= 0 && i >= 0 && i < len(saved) {
-			save.OpenedWith = &saved[i].accountID
+			// A password two accounts share says nothing about which one this is.
+			if onlyOwner(saved, i) {
+				save.OpenedWith = &saved[i].accountID
+			} else {
+				logger.Logger(ctx).Info("statement opened with a password several accounts share; account left to the rows")
+			}
 		}
 
 		// The API saves the rows onto the import; the key is the import, so a
@@ -536,8 +542,33 @@ func createTransaction(
 	source model.MessagePredictionSource,
 	output any,
 ) (json.RawMessage, error) {
+	if why := missingDetails(p.Verdict, p.Entities); why != "" {
+		// Verify catches these when it runs; with it off they'd be booked.
+		entities := p.Entities
+		return park(ctx, deps, j, budgetID, p.Message, why, model.MessageReview{
+			Step: string(pipeline.StepVerify), Reason: model.ReviewReasonUnverified,
+			Entities: &entities, Unsure: verifiedFields,
+			Draft: draftOf(p, toModelPrediction(res, source)),
+		}, output)
+	}
 	return enqueue(ctx, deps, j, budgetID, p.Message, model.JobTypeTransactionCreate, model.QueuePennywise,
 		createPayload(p, toModelPrediction(res, source)), "", output)
+}
+
+// missingDetails says what a transaction can't be made without, blank when
+// the amount, date and direction were read. Without a direction the API would
+// take the extracted amount's sign, and a debit read as positive would be
+// booked as money in.
+func missingDetails(v model.MessageVerdict, e model.MessageEntities) string {
+	switch {
+	case v.Type != string(ports.DebitTransactionType) && v.Type != string(ports.CreditTransactionType):
+		return "Couldn't tell whether money went out or came in, so check the amount."
+	case e.Amount == 0 || math.IsNaN(e.Amount) || math.IsInf(e.Amount, 0):
+		return "No amount could be read from this message, so enter it."
+	case e.Date.IsZero():
+		return "No date could be read from this message, so enter it."
+	}
+	return ""
 }
 
 // finish ends the message early by queueing its pipeline report.
@@ -670,6 +701,16 @@ func enqueue(
 type savedStatementPassword struct {
 	accountID uuid.UUID
 	password  string
+}
+
+// onlyOwner reports whether saved[i]'s password belongs to no other account.
+func onlyOwner(saved []savedStatementPassword, i int) bool {
+	for k, c := range saved {
+		if k != i && c.password == saved[i].password {
+			return false
+		}
+	}
+	return true
 }
 
 // openTypedPassword returns the password typed at upload. The API seals it;

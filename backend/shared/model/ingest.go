@@ -68,6 +68,12 @@ type ReceivedMessage struct {
 	// sending the message through again from Review. It applies to that run
 	// only; the budget's settings stay as they are.
 	Choice *MessageStepChoice `json:"choice,omitempty"`
+	// SenderVerified is whether the mail provider authenticated the From
+	// address's domain (DMARC, or DKIM/SPF for that domain). Nil for SMS, API
+	// messages and emails queued before it was checked. A false one isn't
+	// booked or learned from until a person looks at it: anyone can send an
+	// email that reads like a bank alert.
+	SenderVerified *bool `json:"senderVerified,omitempty"`
 }
 
 // MessageStepChoice picks what one step of the message pipeline runs.

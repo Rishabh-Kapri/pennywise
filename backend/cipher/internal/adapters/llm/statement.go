@@ -227,18 +227,19 @@ type rawStatementExtraction struct {
 func (r rawStatementExtraction) toSections(page int) []sharedModel.StatementSection {
 	out := make([]sharedModel.StatementSection, 0, len(r.Sections))
 	for _, rs := range r.Sections {
+		kind := statementKind(rs.Kind)
 		section := sharedModel.StatementSection{
 			AccountLabel:   strings.TrimSpace(rs.AccountLabel),
 			AccountNumber:  strings.TrimSpace(rs.AccountNumber),
-			Kind:           statementKind(rs.Kind),
+			Kind:           kind,
 			Currency:       strings.ToUpper(strings.TrimSpace(rs.Currency)),
 			PeriodStart:    nonBlank(rs.PeriodStart),
 			PeriodEnd:      nonBlank(rs.PeriodEnd),
 			StatementDate:  nonBlank(rs.StatementDate),
-			OpeningBalance: rs.OpeningBalance.ptr(),
-			ClosingBalance: rs.ClosingBalance.ptr(),
+			OpeningBalance: rs.OpeningBalance.balance(kind),
+			ClosingBalance: rs.ClosingBalance.balance(kind),
 			DueDate:        nonBlank(rs.DueDate),
-			TotalDue:       rs.TotalDue.ptr(),
+			TotalDue:       rs.TotalDue.balance(kind),
 			MinimumDue:     rs.MinimumDue.ptr(),
 			CreditLimit:    rs.CreditLimit.ptr(),
 			Rows:           make([]sharedModel.StatementRow, 0, len(rs.Rows)),
@@ -261,9 +262,9 @@ func (r rawStatementExtraction) toSections(page int) []sharedModel.StatementSect
 				Time:         rowTime(string(row.Time), row.Date),
 				Description:  strings.Join(strings.Fields(row.Description), " "),
 				Payee:        strings.TrimSpace(row.Payee),
-				Amount:       float64(row.Amount),
+				Amount:       row.Amount.abs(),
 				Direction:    sharedModel.StatementDirection(strings.ToLower(strings.TrimSpace(row.Direction))),
-				Balance:      row.Balance.ptr(),
+				Balance:      row.Balance.balance(kind),
 				Reference:    strings.TrimSpace(string(row.Reference)),
 				Page:         page,
 				RewardPoints: row.RewardPoints.ptr(),
@@ -292,8 +293,14 @@ func nonBlank(s *string) *string {
 }
 
 // statementNum decodes a JSON number or a numeric string. Anything unparseable
-// decodes as 0, which the API then rejects as an invalid row and counts.
-type statementNum float64
+// or not finite ("NaN", "Inf") decodes as 0, which the API then rejects as an
+// invalid row and counts. The sign and a trailing Dr/Cr are kept, so a
+// balance can tell an overdraft or a card in credit (balance) from a normal
+// one; amounts and limits take the size alone (abs).
+type statementNum struct {
+	v      float64
+	suffix string // "dr", "cr" or ""
+}
 
 func (f *statementNum) UnmarshalJSON(data []byte) error {
 	text := strings.TrimSpace(string(data))
@@ -302,21 +309,46 @@ func (f *statementNum) UnmarshalJSON(data []byte) error {
 	}
 	text = strings.Trim(text, `"`)
 	text = strings.NewReplacer(",", "", " ", "", "₹", "", "$", "").Replace(text)
-	text = strings.TrimSuffix(strings.TrimSuffix(text, "Dr"), "Cr")
-	v, err := strconv.ParseFloat(text, 64)
-	if err != nil {
-		*f = 0
+	lower := strings.ToLower(text)
+	switch {
+	case strings.HasSuffix(lower, "dr"):
+		f.suffix, text = "dr", text[:len(text)-2]
+	case strings.HasSuffix(lower, "cr"):
+		f.suffix, text = "cr", text[:len(text)-2]
+	}
+	v, err := strconv.ParseFloat(strings.TrimSuffix(text, "."), 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		f.v = 0
 		return nil
 	}
-	*f = statementNum(math.Abs(v))
+	f.v = v
 	return nil
 }
 
+func (f statementNum) abs() float64 { return math.Abs(f.v) }
+
+// ptr is the size of an amount, limit or due.
 func (f *statementNum) ptr() *float64 {
 	if f == nil {
 		return nil
 	}
-	v := float64(*f)
+	v := f.abs()
+	return &v
+}
+
+// balance is a printed balance, signed the way StatementSection keeps it:
+// what's in a bank account, what's owed on a card. "Dr" on a bank balance is
+// an overdraft and "Cr" on a card's is a credit balance, both below zero. An
+// explicit minus sign stands as is.
+func (f *statementNum) balance(kind string) *float64 {
+	if f == nil {
+		return nil
+	}
+	v := f.v
+	if (f.suffix == "dr" && kind == sharedModel.StatementKindBank) ||
+		(f.suffix == "cr" && kind == sharedModel.StatementKindCard) {
+		v = -math.Abs(v)
+	}
 	return &v
 }
 
@@ -332,7 +364,7 @@ func (p *statementPoints) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	f, err := strconv.ParseFloat(text, 64)
-	if err != nil {
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 		return nil
 	}
 	v := int(math.Round(f))

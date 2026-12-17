@@ -86,6 +86,7 @@ func (f *createTransactions) CreateDeduped(_ context.Context, txn model.Transact
 type createTransactionRepo struct {
 	repository.TransactionRepository
 	existing *model.Transaction
+	onlyHash func(hash string) bool // nil: existing is found by every hash
 	hashes   []string
 	locks    int
 }
@@ -114,6 +115,9 @@ func (f *createPredictionRepo) MarkLearned(_ context.Context, _ uuid.UUID, txnID
 
 func (f *createTransactionRepo) FindByDedupeHash(_ context.Context, _ uuid.UUID, hash string) (*model.Transaction, error) {
 	f.hashes = append(f.hashes, hash)
+	if f.onlyHash != nil && !f.onlyHash(hash) {
+		return nil, nil
+	}
 	return f.existing, nil
 }
 
@@ -322,8 +326,9 @@ func TestCreateTransactionRefusesAChoiceFromAnotherBudget(t *testing.T) {
 	p := createPayload()
 	other := uuid.New()
 	p.CategoryID = &other
-	if _, err := f.svc.CreateTransaction(createContext(), p); !errs.HasCode(err, errs.CodeCategoryLookupFailed) {
-		t.Fatalf("category: err = %v", err)
+	res, err := f.svc.CreateTransaction(createContext(), p)
+	if err != nil || res.UnknownCategory == nil || f.transactions.got.AccountID != nil {
+		t.Fatalf("category: res = %+v, err = %v, created %+v", res, err, f.transactions.got)
 	}
 
 	p = createPayload()
@@ -418,6 +423,35 @@ func TestCreateTransactionDedupesOnRefAcrossSources(t *testing.T) {
 	}
 	if a, b := create("email text", 450, ""), create("sms text", 450, ""); a == b {
 		t.Fatal("without a ref, different text must stay different")
+	}
+	// K4: a ref that repeats (a helpline number read as the ref) on a
+	// different amount is a different payment.
+	if other := create("Rs.120 debited, call 18002586161", 120, "18002586161"); other ==
+		create("Rs.450 debited, call 18002586161", 450, "18002586161") {
+		t.Fatal("two amounts with one ref share a hash")
+	}
+}
+
+// K4: a row saved under the ref-only hash is the same payment only for the
+// same amount.
+func TestCreateTransactionMatchesTheOldRefHashOnlyForTheSameAmount(t *testing.T) {
+	for _, tc := range []struct {
+		existing float64
+		same     bool
+	}{{-450, true}, {-120, false}} {
+		f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
+		payee := uuid.New()
+		f.repo.existing = &model.Transaction{ID: uuid.New(), PayeeID: &payee, Amount: tc.existing}
+		f.repo.onlyHash = func(h string) bool { return len(f.repo.hashes) == 2 } // the legacy lookup
+		p := createPayload()
+		p.Entities.Ref = "900000000001"
+		res, err := f.svc.CreateTransaction(createContext(), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if matched := !res.Created && len(res.TransactionIDs) == 1 && res.TransactionIDs[0] == f.repo.existing.ID; matched != tc.same {
+			t.Fatalf("existing %v: matched = %v, want %v (res %+v)", tc.existing, matched, tc.same, res)
+		}
 	}
 }
 
@@ -748,5 +782,109 @@ func TestCreateTransactionWithoutADateSkipsTheHandCheck(t *testing.T) {
 	}
 	if res.PossibleDuplicateOf != nil || len(f.sources.handQueries) != 0 {
 		t.Fatalf("result %+v", res)
+	}
+}
+
+// K1: an alias to Ready to Assign or a hidden category names a category the
+// budget's assignable list doesn't have. The message goes to Review instead
+// of failing every attempt.
+func TestCreateTransactionParksACategoryThatCantBeUsed(t *testing.T) {
+	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
+	p := createPayload()
+	hidden := uuid.New()
+	p.Prediction.CategoryID = &hidden
+	p.Prediction.CategoryName = "Inflow: Ready to Assign"
+	res, err := f.svc.CreateTransaction(createContext(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.UnknownCategory == nil || *res.UnknownCategory != "Inflow: Ready to Assign" || len(res.TransactionIDs) != 0 {
+		t.Fatalf("res = %+v", res)
+	}
+}
+
+// K8: the prediction's category id wins over its name.
+func TestCreateTransactionUsesThePredictionsCategoryID(t *testing.T) {
+	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
+	p := createPayload()
+	p.Prediction.CategoryID = &f.categoryID
+	p.Prediction.CategoryName = "a renamed category"
+	if _, err := f.svc.CreateTransaction(createContext(), p); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.transactions.got.CategoryID; got == nil || *got != f.categoryID {
+		t.Fatalf("category = %v, want %s", got, f.categoryID)
+	}
+}
+
+// K8: a name two categories share is no answer.
+func TestCategoryNamedRefusesASharedName(t *testing.T) {
+	a, b := uuid.New(), uuid.New()
+	categories := []model.CategorySimplified{{ID: a, Name: "Misc"}, {ID: b, Name: "misc"}}
+	if id, ok, _ := categoryNamed(categories, "Misc"); !ok || id != a {
+		t.Fatalf("exact spelling: %s %v", id, ok)
+	}
+	if _, ok, _ := categoryNamed(categories, "MISC"); ok {
+		t.Fatal("two categories match ignoring case; neither should be picked")
+	}
+	if _, ok, _ := categoryNamed(append(categories, model.CategorySimplified{ID: uuid.New(), Name: "Misc"}), "Misc"); ok {
+		t.Fatal("two categories share the exact name; neither should be picked")
+	}
+}
+
+// K3: an amount in another currency isn't booked as rupees.
+func TestCreateTransactionParksAForeignCurrency(t *testing.T) {
+	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
+	p := createPayload()
+	p.Source.Currency = "USD"
+	res, err := f.svc.CreateTransaction(createContext(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ForeignCurrency == nil || *res.ForeignCurrency != "USD" || f.transactions.got.AccountID != nil {
+		t.Fatalf("res = %+v, created %+v", res, f.transactions.got)
+	}
+
+	p.AllowForeignCurrency = true // a person said to add it as it is
+	if res, err := f.svc.CreateTransaction(createContext(), p); err != nil || res.ForeignCurrency != nil {
+		t.Fatalf("allowed: res = %+v, err = %v", res, err)
+	}
+
+	p = createPayload()
+	p.Source.Currency = "INR"
+	if res, err := f.svc.CreateTransaction(createContext(), p); err != nil || res.ForeignCurrency != nil {
+		t.Fatalf("INR: res = %+v, err = %v", res, err)
+	}
+}
+
+// K6: an email whose sender couldn't be authenticated isn't booked, and once
+// a person lets it through it still teaches no alias.
+func TestCreateTransactionParksAnUnverifiedSender(t *testing.T) {
+	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
+	p := createPayload()
+	no := false
+	p.Message.Source, p.Message.Sender, p.Message.SenderVerified = "email", "alerts@bank.example", &no
+	res, err := f.svc.CreateTransaction(createContext(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.UnverifiedSender == nil || f.transactions.got.AccountID != nil {
+		t.Fatalf("res = %+v, created %+v", res, f.transactions.got)
+	}
+
+	p.AllowUnverifiedSender = true
+	res, err = f.svc.CreateTransaction(createContext(), p)
+	if err != nil || res.UnverifiedSender != nil || len(res.TransactionIDs) != 1 {
+		t.Fatalf("allowed: res = %+v, err = %v", res, err)
+	}
+	if res.Learn != nil {
+		t.Fatalf("learned from an unverified sender: %+v", res.Learn)
+	}
+
+	yes := true
+	p = createPayload()
+	p.Message.SenderVerified = &yes
+	if res, err := f.svc.CreateTransaction(createContext(), p); err != nil || res.UnverifiedSender != nil || res.Learn == nil {
+		t.Fatalf("verified: res = %+v, err = %v", res, err)
 	}
 }

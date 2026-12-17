@@ -82,3 +82,18 @@ func TestRetryAfterTheNextJobWasQueuedDoesNothing(t *testing.T) {
 		t.Fatalf("result = %+v", res)
 	}
 }
+
+// K5: a password two accounts share doesn't name the account.
+func TestOnlyOwner(t *testing.T) {
+	saved := []savedStatementPassword{
+		{accountID: uuid.New(), password: "shared"},
+		{accountID: uuid.New(), password: "own"},
+		{accountID: uuid.New(), password: "shared"},
+	}
+	if onlyOwner(saved, 0) || onlyOwner(saved, 2) {
+		t.Fatal("a shared password named an account")
+	}
+	if !onlyOwner(saved, 1) {
+		t.Fatal("an account's own password didn't name it")
+	}
+}

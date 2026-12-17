@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/google/uuid"
 )
 
 // Message is the text a pipeline step reads.
@@ -96,9 +97,12 @@ type Verifier interface {
 }
 
 type PredictionResult struct {
-	PayeeName    string  `json:"payeeName"`
-	CategoryName string  `json:"categoryName"`
-	Confidence   float64 `json:"confidence"` // in the category
+	PayeeName string `json:"payeeName"`
+	// CategoryID is the budget category CategoryName was matched to. Nil
+	// when there is none.
+	CategoryID   *uuid.UUID `json:"categoryId,omitempty"`
+	CategoryName string     `json:"categoryName"`
+	Confidence   float64    `json:"confidence"` // in the category
 	// PayeeConfidence is set when the model scored the payee on its own.
 	PayeeConfidence *float64 `json:"payeeConfidence,omitempty"`
 	Reasoning       string   `json:"reasoning,omitempty"`

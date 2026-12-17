@@ -8,7 +8,8 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
 )
 
-// transactionPatterns are the known transaction alert formats.
+// transactionPatterns are the known transaction alert formats. Every one is
+// money going out.
 var transactionPatterns = []*regexp.Regexp{
 	// HDFC credit card email: "Rs. 2440.95 has been debited from your HDFC Bank Credit Card ending 2222"
 	regexp.MustCompile(`(?i)Rs\.?\s*[\d,]+(?:\.\d{1,2})? has been debited from your HDFC Bank Credit Card ending \d{4}`),
@@ -28,7 +29,7 @@ func NewCheckTransaction() ports.CheckTransaction {
 func (c *checkTransaction) Check(ctx context.Context, msg ports.Message) (ports.TxnVerdict, error) {
 	for _, pattern := range transactionPatterns {
 		if pattern.MatchString(msg.Body) {
-			return ports.TxnVerdict{IsTransaction: true, Confidence: new(1.0)}, nil
+			return ports.TxnVerdict{IsTransaction: true, Type: ports.DebitTransactionType, Confidence: new(1.0)}, nil
 		}
 	}
 	return ports.TxnVerdict{IsTransaction: false}, nil

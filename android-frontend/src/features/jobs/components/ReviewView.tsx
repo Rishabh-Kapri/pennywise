@@ -23,7 +23,12 @@ const BULK_BAR_SPACE = 130;
 /** Why it stopped when the group's name doesn't say enough, else where and when it came from. */
 function detail(message: InboundMessage): string {
   const reason = reasonOf(message);
-  if ((reason === 'step_failed' || reason === 'possible_duplicate' || reason === 'other') && message.reason) return message.reason;
+  if (
+    (reason === 'step_failed' || reason === 'possible_duplicate' || reason === 'foreign_currency' ||
+      reason === 'unverified_sender' || reason === 'other') &&
+    message.reason
+  )
+    return message.reason;
   return [message.review?.entities?.account, formatAgo(message.reportedAt)].filter(Boolean).join(' · ');
 }
 

@@ -89,6 +89,15 @@ func transactionCreate(deps Deps) jobrunner.HandlerFunc {
 		if created.PossibleDuplicateOf != nil {
 			return parkPossibleDuplicate(ctx, deps, j, budgetID, p, created)
 		}
+		if created.UnverifiedSender != nil {
+			return parkUnverifiedSender(ctx, deps, j, budgetID, p, created)
+		}
+		if created.ForeignCurrency != nil {
+			return parkForeignCurrency(ctx, deps, j, budgetID, p, created)
+		}
+		if created.UnknownCategory != nil {
+			return parkUnknownCategory(ctx, deps, j, budgetID, p, created)
+		}
 
 		outcome, learn := model.MessageOutcomeTransactionCreated, created.Learn
 		if created.Duplicate || (!created.Created && created.ExistingSince.Before(j.CreatedAt)) {
@@ -150,6 +159,64 @@ func parkUnknownAccount(
 	}
 	return parkCreate(ctx, deps, j, budgetID, p, p, reason, model.MessageReview{
 		Reason: model.ReviewReasonUnknownAccount,
+	}, created)
+}
+
+// parkUnverifiedSender sends an email whose sender couldn't be authenticated
+// to a person: anyone can send mail that reads like a bank alert. Continuing
+// adds it.
+func parkUnverifiedSender(
+	ctx context.Context,
+	deps Deps,
+	j *job.Job,
+	budgetID uuid.UUID,
+	p model.TransactionCreatePayload,
+	created model.TransactionCreateResult,
+) (json.RawMessage, error) {
+	again := p
+	again.AllowUnverifiedSender = true
+	reason := fmt.Sprintf("The sender %q couldn't be confirmed, so check this came from your bank.", *created.UnverifiedSender)
+	return parkCreate(ctx, deps, j, budgetID, p, again, reason, model.MessageReview{
+		Reason: model.ReviewReasonUnverifiedSender,
+	}, created)
+}
+
+// parkForeignCurrency sends a message whose amount is in another currency
+// to a person, who enters what it cost in the budget's. Continuing adds the
+// amount as it is.
+func parkForeignCurrency(
+	ctx context.Context,
+	deps Deps,
+	j *job.Job,
+	budgetID uuid.UUID,
+	p model.TransactionCreatePayload,
+	created model.TransactionCreateResult,
+) (json.RawMessage, error) {
+	again := p
+	again.AllowForeignCurrency = true
+	reason := fmt.Sprintf("The amount is in %s, not %s, so enter what it cost.", *created.ForeignCurrency, model.BudgetCurrency)
+	return parkCreate(ctx, deps, j, budgetID, p, again, reason, model.MessageReview{
+		Reason: model.ReviewReasonForeignCurrency,
+	}, created)
+}
+
+// parkUnknownCategory sends a message whose category can't be used (hidden,
+// Ready to Assign, deleted, or a name two categories share) to a person, who
+// picks one in Review. Continuing tries the same category again.
+func parkUnknownCategory(
+	ctx context.Context,
+	deps Deps,
+	j *job.Job,
+	budgetID uuid.UUID,
+	p model.TransactionCreatePayload,
+	created model.TransactionCreateResult,
+) (json.RawMessage, error) {
+	reason := "The category it was given can't be used for a transaction, so choose one."
+	if named := strings.TrimSpace(*created.UnknownCategory); named != "" {
+		reason = fmt.Sprintf("%q can't be used for a transaction here (hidden, Ready to Assign, or two categories share the name), so choose one.", named)
+	}
+	return parkCreate(ctx, deps, j, budgetID, p, p, reason, model.MessageReview{
+		Reason: model.ReviewReasonNoCategory,
 	}, created)
 }
 

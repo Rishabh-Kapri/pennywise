@@ -29,6 +29,9 @@ type InboundMessage struct {
 	// from and its files (names only), so a statement's PDF can be fetched.
 	MailAccount string
 	Attachments []model.MessageAttachment
+	// SenderVerified is set for email: whether the mail provider
+	// authenticated the From address's domain. Nil when the source can't say.
+	SenderVerified *bool
 }
 
 // Query narrows a mailbox search.

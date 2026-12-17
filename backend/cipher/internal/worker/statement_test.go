@@ -47,7 +47,7 @@ func amount(v float64) *float64 { return &v }
 
 // adds up: 1000 - 200 = 800.
 var checksOut = model.StatementExtractResponse{Sections: []model.StatementSection{{
-	AccountNumber: "XX1", OpeningBalance: amount(1000), ClosingBalance: amount(800),
+	AccountNumber: "XX1", Kind: model.StatementKindBank, OpeningBalance: amount(1000), ClosingBalance: amount(800),
 	Rows: []model.StatementRow{{Amount: 200, Direction: model.StatementDebit}},
 }}}
 

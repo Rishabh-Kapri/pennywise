@@ -88,15 +88,16 @@ func (s *ingestService) Accept(
 	}
 
 	payload, err := json.Marshal(model.ReceivedMessage{
-		Source:      msg.Source,
-		Provider:    msg.Provider,
-		ExternalID:  msg.ExternalID,
-		Sender:      msg.Sender,
-		Subject:     msg.Subject,
-		Body:        msg.Body,
-		ReceivedAt:  msg.ReceivedAt,
-		MailAccount: msg.MailAccount,
-		Attachments: msg.Attachments,
+		Source:         msg.Source,
+		Provider:       msg.Provider,
+		ExternalID:     msg.ExternalID,
+		Sender:         msg.Sender,
+		Subject:        msg.Subject,
+		Body:           msg.Body,
+		ReceivedAt:     msg.ReceivedAt,
+		MailAccount:    msg.MailAccount,
+		Attachments:    msg.Attachments,
+		SenderVerified: msg.SenderVerified,
 	})
 	if err != nil {
 		return Accepted{}, errs.Wrap(errs.CodeInternalError, "encode message", err)

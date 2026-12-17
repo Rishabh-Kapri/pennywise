@@ -105,7 +105,7 @@ func (f fakeVerifier) Verify(context.Context, ports.Message, ports.ExtractedEnti
 type fakeExtractor struct{ err error }
 
 func (f fakeExtractor) Extract(context.Context, ports.Message) (ports.ExtractedEntities, error) {
-	return ports.ExtractedEntities{Merchant: "Cafe", Amount: 120}, f.err
+	return ports.ExtractedEntities{Merchant: "Cafe", Amount: 120, Timestamp: time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)}, f.err
 }
 
 type fakeMemory struct {
@@ -126,6 +126,11 @@ func (f fakePredictor) Predict(context.Context, ports.Message, ports.ExtractedEn
 	return ports.PredictionResult{PayeeName: "Cafe", CategoryName: f.category}, f.err
 }
 
+// readEntities are details a transaction can be made from.
+var readEntities = model.MessageEntities{Merchant: "Cafe", Amount: 120, Date: time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)}
+
+var debitVerdict = model.MessageVerdict{IsTransaction: true, Type: "debit"}
+
 var testMessage = model.ReceivedMessage{Source: "email", Provider: "gmail", ExternalID: "m1", Body: "spent 120"}
 
 func newJob(t *testing.T, payload any) (*job.Job, uuid.UUID) {
@@ -140,7 +145,7 @@ func newJob(t *testing.T, payload any) (*job.Job, uuid.UUID) {
 }
 
 func TestRouting(t *testing.T) {
-	entities := model.MessageEntitiesPayload{Message: testMessage}
+	entities := model.MessageEntitiesPayload{Message: testMessage, Verdict: debitVerdict, Entities: readEntities}
 	extract := model.MessageExtractPayload{Message: testMessage}
 
 	tests := []struct {
@@ -326,7 +331,7 @@ func TestPredictionSource(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			b := &fakeBroker{}
 			tc.deps.Broker = b
-			j, _ := newJob(t, model.MessageEntitiesPayload{Message: testMessage})
+			j, _ := newJob(t, model.MessageEntitiesPayload{Message: testMessage, Verdict: debitVerdict, Entities: readEntities})
 			if _, err := tc.handler(tc.deps)(context.Background(), j); err != nil {
 				t.Fatal(err)
 			}
@@ -522,7 +527,7 @@ func TestVerifyAddsWhatItRead(t *testing.T) {
 	deps := WorkerDeps{Broker: b, Pipeline: fakePipeline{verifier: resultVerifier{ports.VerifyResult{
 		Valid: true, Confidence: 0.99, Channel: "UPI", VPA: "shop@oksbi", Ref: "900000000001", Account: "1111",
 	}}}}
-	j, _ := newJob(t, model.MessageEntitiesPayload{Message: testMessage, Entities: model.MessageEntities{Amount: 10}})
+	j, _ := newJob(t, model.MessageEntitiesPayload{Message: testMessage, Entities: model.MessageEntities{Amount: 10, Date: time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)}})
 
 	if _, err := messageVerify(deps)(context.Background(), j); err != nil {
 		t.Fatal(err)
@@ -667,7 +672,7 @@ func TestCurrency(t *testing.T) {
 func TestVerifyPassesItsScoreOn(t *testing.T) {
 	b := &fakeBroker{}
 	deps := WorkerDeps{Broker: b, Pipeline: fakePipeline{verifier: resultVerifier{ports.VerifyResult{Valid: true, Confidence: 0.98, Model: "jev"}}}}
-	j, _ := newJob(t, model.MessageEntitiesPayload{Message: testMessage, Entities: model.MessageEntities{Amount: 10}})
+	j, _ := newJob(t, model.MessageEntitiesPayload{Message: testMessage, Entities: model.MessageEntities{Amount: 10, Date: time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)}})
 	if _, err := messageVerify(deps)(context.Background(), j); err != nil {
 		t.Fatal(err)
 	}
@@ -684,7 +689,7 @@ func TestCreatePayloadCarriesTheReadableText(t *testing.T) {
 	b := &fakeBroker{}
 	deps := WorkerDeps{Broker: b, Pipeline: fakePipeline{memory: fakeMemory{found: true}}}
 	msg := model.ReceivedMessage{Source: "email", Body: "<p>Rs.10 debited.</p><p>Call us.</p>"}
-	j, _ := newJob(t, model.MessageEntitiesPayload{Message: msg})
+	j, _ := newJob(t, model.MessageEntitiesPayload{Message: msg, Verdict: debitVerdict, Entities: readEntities})
 	if _, err := messageLookup(deps)(context.Background(), j); err != nil {
 		t.Fatal(err)
 	}
@@ -789,7 +794,7 @@ func TestStatementNoticeWithoutPDF(t *testing.T) {
 // resume that runs the same step again, instead of leaving a dead job.
 func TestPortFailureOnTheLastAttemptParks(t *testing.T) {
 	boom := errors.New("boom")
-	read := model.MessageEntities{Account: "HDFC 1234", Merchant: "Cafe", Amount: -120}
+	read := model.MessageEntities{Account: "HDFC 1234", Merchant: "Cafe", Amount: -120, Date: time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)}
 	entities := model.MessageEntitiesPayload{Message: testMessage, Entities: read}
 
 	tests := []struct {
@@ -865,7 +870,7 @@ func TestCancelledLastAttemptIsNotParked(t *testing.T) {
 
 func TestNoCategoryParksWithTheModelsPayee(t *testing.T) {
 	b := &fakeBroker{}
-	read := model.MessageEntities{Account: "HDFC 1234", Merchant: "CAFE COFFEE", Amount: -120}
+	read := model.MessageEntities{Account: "HDFC 1234", Merchant: "CAFE COFFEE", Amount: -120, Date: time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)}
 	j, _ := newJob(t, model.MessageEntitiesPayload{Message: testMessage, Entities: read})
 
 	if _, err := messagePredict(WorkerDeps{Broker: b, Pipeline: fakePipeline{predictor: fakePredictor{}}})(context.Background(), j); err != nil {
@@ -885,5 +890,40 @@ func TestNoCategoryParksWithTheModelsPayee(t *testing.T) {
 	if review.Draft == nil || review.Draft.Prediction.PayeeName != "Cafe" || review.Draft.Entities.Amount != -120 ||
 		review.Draft.Source == nil || review.Text == "" {
 		t.Fatalf("draft %+v", review.Draft)
+	}
+}
+
+// K9: with verify off, a read without an amount or date is parked, not booked
+// as 0 or on 0001-01-01.
+func TestMissingAmountOrDateParks(t *testing.T) {
+	for name, e := range map[string]model.MessageEntities{
+		"no amount": {Merchant: "Cafe", Date: readEntities.Date},
+		"no date":   {Merchant: "Cafe", Amount: 120},
+	} {
+		e := e
+		b := &fakeBroker{}
+		deps := WorkerDeps{Broker: b, Pipeline: fakePipeline{memory: fakeMemory{found: true}}}
+		j, _ := newJob(t, model.MessageEntitiesPayload{Message: testMessage, Verdict: debitVerdict, Entities: e})
+		if _, err := messageLookup(deps)(context.Background(), j); err != nil {
+			t.Fatal(err)
+		}
+		if len(b.got) != 1 || b.got[0].jobType != model.JobTypePipelineReport ||
+			decodeReport(t, b.got[0].payload).Outcome != model.MessageOutcomeNeedsReview {
+			t.Fatalf("%s: queued %+v", name, b.got)
+		}
+	}
+}
+
+// K10: with no direction, the amount's sign would decide, and a debit read as
+// positive would be booked as money in.
+func TestUnknownDirectionParks(t *testing.T) {
+	b := &fakeBroker{}
+	deps := WorkerDeps{Broker: b, Pipeline: fakePipeline{memory: fakeMemory{found: true}}}
+	j, _ := newJob(t, model.MessageEntitiesPayload{Message: testMessage, Entities: readEntities})
+	if _, err := messageLookup(deps)(context.Background(), j); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.got) != 1 || b.got[0].jobType != model.JobTypePipelineReport {
+		t.Fatalf("queued %+v", b.got)
 	}
 }

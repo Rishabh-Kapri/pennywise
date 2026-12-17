@@ -93,11 +93,25 @@ func (s *messageJobService) CreateTransaction(
 		result.UnknownAccount = &named
 		return result, nil
 	}
-	categoryID, err := s.chosenCategory(ctx, budgetID, p)
+	byPerson := p.Prediction.Source == model.MessagePredictionPerson
+	if unverifiedSender(p.Message) && !byPerson && !p.AllowUnverifiedSender {
+		from := p.Message.Sender
+		result.UnverifiedSender = &from
+		return result, nil
+	}
+	if cur := foreignCurrency(p); cur != "" && !byPerson && !p.AllowForeignCurrency {
+		result.ForeignCurrency = &cur
+		return result, nil
+	}
+	categoryID, ok, err := s.chosenCategory(ctx, budgetID, p)
 	if err != nil {
 		return result, err
 	}
-	byPerson := p.Prediction.Source == model.MessagePredictionPerson
+	if !ok {
+		named := p.Prediction.CategoryName
+		result.UnknownCategory = &named
+		return result, nil
+	}
 
 	text := p.Message.Body
 	if p.Source != nil {
@@ -110,8 +124,14 @@ func (s *messageJobService) CreateTransaction(
 	// differ. A bank reference is the same in both.
 	textHash := utils.Hash(account.ID.String() + date + fmt.Sprintf("%.2f", amount) + text)
 	hash := textHash
+	// The signed amount is in the ref hash: a ref read wrongly (a helpline
+	// number, a short auth code) can repeat across payments, and two payments
+	// with one ref but different amounts aren't one payment. Rows saved
+	// before held the ref alone; one of those counts only for the same amount.
+	var legacyRefHash string
 	if ref := strings.ToUpper(strings.TrimSpace(p.Entities.Ref)); ref != "" {
-		hash = utils.Hash(account.ID.String() + "|ref|" + ref)
+		hash = utils.Hash(account.ID.String() + "|ref|" + ref + "|" + fmt.Sprintf("%.2f", amount))
+		legacyRefHash = utils.Hash(account.ID.String() + "|ref|" + ref)
 	}
 
 	var (
@@ -138,6 +158,14 @@ func (s *messageJobService) CreateTransaction(
 				return err
 			}
 			if existing != nil {
+				txn = existing
+				return s.recordSource(ctx, budgetID, txn.ID, p)
+			}
+			existing, err = s.deps.TransactionRepo.FindByDedupeHash(ctx, budgetID, legacyRefHash)
+			if err != nil {
+				return err
+			}
+			if existing != nil && math.Abs(existing.Amount-amount) < 0.005 {
 				txn = existing
 				return s.recordSource(ctx, budgetID, txn.ID, p)
 			}
@@ -224,7 +252,10 @@ func (s *messageJobService) CreateTransaction(
 	// was saved still has to queue this. LearnTransaction makes repeating it
 	// safe. A message matched to another channel's transaction teaches nothing
 	// that one didn't.
-	if p.Source != nil && txn.PayeeID != nil && !matched && (byPerson || learnable(p.Prediction)) {
+	// An unverified sender a person let through is still not learned from:
+	// they said the payment is real, not what it should teach.
+	if p.Source != nil && txn.PayeeID != nil && !matched && !unverifiedSender(p.Message) &&
+		(byPerson || learnable(p.Prediction)) {
 		result.Learn = &model.TransactionLearnPayload{
 			TransactionID: txn.ID,
 			PayeeID:       *txn.PayeeID,
@@ -517,39 +548,73 @@ func (s *messageJobService) account(
 	return account, nil
 }
 
+// unverifiedSender reports whether msg is an email whose sender the mail
+// provider couldn't authenticate.
+func unverifiedSender(msg model.ReceivedMessage) bool {
+	return msg.SenderVerified != nil && !*msg.SenderVerified
+}
+
+// foreignCurrency is the currency the message gave its amount in, when that
+// isn't the budget's. Blank when it's the budget's or the message didn't say.
+func foreignCurrency(p model.TransactionCreatePayload) string {
+	if p.Source == nil {
+		return ""
+	}
+	cur := strings.ToUpper(strings.TrimSpace(p.Source.Currency))
+	if cur == "" || cur == model.BudgetCurrency {
+		return ""
+	}
+	return cur
+}
+
 // chosenCategory is the category a person chose, else the one the prediction
-// names.
+// matched, else the one it names. ok is false when that isn't a category a
+// transaction can be filed under: hidden, deleted, Ready to Assign, or a name
+// that more than one category has. The message then goes to Review.
 func (s *messageJobService) chosenCategory(
 	ctx context.Context,
 	budgetID uuid.UUID,
 	p model.TransactionCreatePayload,
-) (uuid.UUID, error) {
-	if p.CategoryID == nil {
-		return s.categoryID(ctx, budgetID, p.Prediction.CategoryName)
-	}
+) (id uuid.UUID, ok bool, err error) {
 	categories, err := s.deps.Categories.GetAllSimplified(ctx, budgetID)
 	if err != nil {
-		return uuid.Nil, errs.Wrap(errs.CodeCategoryLookupFailed, "list categories", err)
+		return uuid.Nil, false, errs.Wrap(errs.CodeCategoryLookupFailed, "list categories", err)
 	}
-	for _, category := range categories {
-		if category.ID == *p.CategoryID {
-			return category.ID, nil
+	want := p.CategoryID
+	if want == nil {
+		want = p.Prediction.CategoryID
+	}
+	if want != nil {
+		for _, category := range categories {
+			if category.ID == *want {
+				return category.ID, true, nil
+			}
 		}
+		return uuid.Nil, false, nil
 	}
-	return uuid.Nil, errs.New(errs.CodeCategoryLookupFailed, "the chosen category isn't one of this budget's")
+	return categoryNamed(categories, p.Prediction.CategoryName)
 }
 
-func (s *messageJobService) categoryID(ctx context.Context, budgetID uuid.UUID, name string) (uuid.UUID, error) {
-	categories, err := s.deps.Categories.GetAllSimplified(ctx, budgetID)
-	if err != nil {
-		return uuid.Nil, errs.Wrap(errs.CodeCategoryLookupFailed, "list categories", err)
-	}
-	for _, category := range categories {
-		if strings.EqualFold(category.Name, name) {
-			return category.ID, nil
+// categoryNamed finds the one category with name: the exact spelling first,
+// then ignoring case. Two with the name is no answer, not the first one.
+func categoryNamed(categories []model.CategorySimplified, name string) (uuid.UUID, bool, error) {
+	name = strings.TrimSpace(name)
+	for _, sameCase := range []bool{true, false} {
+		var found []uuid.UUID
+		for _, category := range categories {
+			n := strings.TrimSpace(category.Name)
+			if (sameCase && n == name) || (!sameCase && strings.EqualFold(n, name)) {
+				found = append(found, category.ID)
+			}
+		}
+		if len(found) == 1 {
+			return found[0], true, nil
+		}
+		if len(found) > 1 {
+			return uuid.Nil, false, nil
 		}
 	}
-	return uuid.Nil, errs.New(errs.CodeCategoryLookupFailed, "no category named %q", name)
+	return uuid.Nil, false, nil
 }
 
 // payeeID finds the payee by name, or creates it.
