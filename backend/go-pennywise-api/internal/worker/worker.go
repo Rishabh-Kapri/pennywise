@@ -287,10 +287,11 @@ func pipelineReport(deps Deps) jobrunner.HandlerFunc {
 		if err != nil {
 			return nil, err
 		}
-		if err := deps.Messages.RecordReport(ctx, j.ID, j.CreatedAt, p); err != nil {
+		current, err := deps.Messages.RecordReport(ctx, j.ID, j.CreatedAt, p)
+		if err != nil {
 			return nil, err
 		}
-		if p.Learn != nil {
+		if current && p.Learn != nil && !p.Message.UnverifiedEmail() {
 			_, err = jobrunner.EnqueueNext(ctx, deps.Broker, j, model.JobTypeTransactionLearn, model.QueuePennywise,
 				p.Message.IdempotencyKey(budgetID), *p.Learn)
 		}

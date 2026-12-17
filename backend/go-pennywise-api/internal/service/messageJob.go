@@ -38,9 +38,8 @@ type MessageJobService interface {
 
 	// RecordReport saves how a message's run ended, from its pipeline.report
 	// job: the message's first report creates its inbound_messages row, a later
-	// one moves it out of processing. Safe to repeat. Returns
-	// CodePipelineReportFailed.
-	RecordReport(ctx context.Context, reportJobID uuid.UUID, reportedAt time.Time, p model.PipelineReportPayload) error
+	// one moves it out of processing. Only the current report may queue learning.
+	RecordReport(ctx context.Context, reportJobID uuid.UUID, reportedAt time.Time, p model.PipelineReportPayload) (bool, error)
 }
 
 // MessageJobDeps are what the methods need. CreateTransactionActivity and
@@ -762,9 +761,9 @@ func (s *messageJobService) RecordReport(
 	reportJobID uuid.UUID,
 	reportedAt time.Time,
 	p model.PipelineReportPayload,
-) error {
+) (bool, error) {
 	if s.deps.InboundMessages == nil {
-		return nil
+		return true, nil
 	}
 	key := p.Message.Key(utils.MustBudgetID(ctx))
 	wrote, err := s.deps.InboundMessages.RecordReport(ctx, model.InboundMessageReport{
@@ -777,18 +776,19 @@ func (s *messageJobService) RecordReport(
 		ReportedAt:     reportedAt,
 	})
 	if err != nil {
-		return errs.Wrap(errs.CodePipelineReportFailed, "record message outcome", err)
+		return false, errs.Wrap(errs.CodePipelineReportFailed, "record message outcome", err)
 	}
 	if wrote {
-		return nil
+		return true, nil
 	}
 	row, err := s.deps.InboundMessages.Get(ctx, key)
 	if err != nil {
-		return errs.Wrap(errs.CodePipelineReportFailed, "read message outcome", err)
+		return false, errs.Wrap(errs.CodePipelineReportFailed, "read message outcome", err)
 	}
 	if row.ReportJobID != reportJobID {
 		logger.Logger(ctx).Warn("a run reported for a message that wasn't waiting on one",
 			"status", row.Status, "outcome", p.Outcome, "reportJobId", reportJobID)
+		return false, nil
 	}
-	return nil
+	return row.Status == model.InboundMessageDone, nil
 }

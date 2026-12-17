@@ -22,7 +22,7 @@ func newFakeMessages() *fakeMessages {
 
 func (f *fakeMessages) RecordReport(_ context.Context, r model.InboundMessageReport) (bool, error) {
 	row, ok := f.rows[r.Key]
-	if ok && (row.Status != model.InboundMessageProcessing || row.ReportJobID == r.ReportJobID) {
+	if ok && (row.Status != model.InboundMessageProcessing || row.ReportJobID == r.ReportJobID || r.ReportedAt.Before(row.ReportedAt)) {
 		return false, nil
 	}
 	f.rows[r.Key] = &model.InboundMessage{
@@ -52,9 +52,9 @@ func (f *fakeMessages) GetByID(_ context.Context, budgetID, id uuid.UUID) (*mode
 	return nil, repository.ErrNotFound
 }
 
-func (f *fakeMessages) Transition(_ context.Context, key model.InboundMessageKey, from, to model.InboundMessageStatus) (bool, error) {
+func (f *fakeMessages) Transition(_ context.Context, key model.InboundMessageKey, reportID uuid.UUID, from, to model.InboundMessageStatus) (bool, error) {
 	row, ok := f.rows[key]
-	if !ok || row.Status != from {
+	if !ok || row.ReportJobID != reportID || row.Status != from {
 		return false, nil
 	}
 	row.Status = to

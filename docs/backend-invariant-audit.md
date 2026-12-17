@@ -6,6 +6,9 @@ Reviewed the active API, Cipher, ingest and shared Go module, plus the retired G
 
 | Area | Counterexample | Change and evidence |
 |---|---|---|
+| Mailbox job controls | Editors could restart mailbox work through individual or bulk job actions. History could remain visible after disconnection. | Require ownership for mailbox operations and check current account membership for system jobs. Test both the service and SQL filters in `TestEditorCannotManageMailboxViaJobs` and `TestBulkRetryMailboxScope`. |
+| Review actions | A delayed Continue could match the parked status of a later review. | Match the report ID and status in the same update, including rollback after enqueue failure. See `TestInboundMessageRejectsStaleActionsAfterAnotherReview`. |
+| Pipeline learning | An old report could queue learning even when the database rejected its result. | Reject older report timestamps during reprocessing and suppress learning for superseded reports. See `TestStaleReportDoesNotQueueLearning`. |
 | Mailbox cursor | A renewal reads 1000. Sync saves 1050. Renewal writes 1000 again. | Renewal preserves the database cursor. A sync must match its starting cursor and a live, unpaused mailbox. `TestMailConnectionRepository` interleaves stale and current writes. |
 | Recovery | A message arrives between the provider snapshot and the database commit. Searching from commit time after expiration misses it. | Save the fetch start time and the cursor together. Watch replacement also saves expiry in that write. `TestExpiredCursorRecoversOnlyAfterDelivery` covers a failed enqueue. |
 | Attachments | Two PDFs share a filename. Each download chooses the first. An attached email can also supply the outer message body. | Select the matching filename occurrence, check downloaded size and skip attached message bodies. See `TestAttachmentsListedAndDownloaded` and `TestBodyIgnoresAttachedEmail`. |

@@ -510,3 +510,33 @@ func TestJobStore_ListChildren(t *testing.T) {
 		t.Fatalf("children = %+v", children)
 	}
 }
+
+func TestBulkRetryMailboxScope(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	budget := newSeed(t, pool).budgetID
+	broker := NewPgJobBrokerAdapter(pool)
+	store := NewPgJobStoreAdapter(pool)
+	code := uuid.NewString()
+	for _, kind := range []string{model.JobTypeMailboxChanged, model.JobTypeMailboxBackfill, model.JobTypeMessageExtract} {
+		opts := []job.EnqueueOption{job.WithQueue(code)}
+		if kind != model.JobTypeMailboxChanged {
+			opts = append(opts, job.WithBudgetID(&budget))
+		}
+		result, err := broker.Enqueue(ctx, kind, []byte(`{"account":"a@example.org"}`), opts...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = pool.Exec(ctx, "UPDATE jobs SET status='dead', last_error=$2 WHERE id=$1", result.JobID, code+": failed"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	editor := job.JobScope{BudgetID: budget, ExcludeMailboxBackfill: true}
+	if n, err := store.RetryDeadByCode(ctx, editor, code, "editor", 10); err != nil || n != 1 {
+		t.Fatalf("editor retried %d: %v", n, err)
+	}
+	owner := job.JobScope{BudgetID: budget, Accounts: []string{"a@example.org"}}
+	if n, err := store.RetryDeadByCode(ctx, owner, code, "owner", 10); err != nil || n != 2 {
+		t.Fatalf("owner retried %d: %v", n, err)
+	}
+}

@@ -22,19 +22,19 @@ func TestRecordReportWritesTheMessagesStatus(t *testing.T) {
 	}
 
 	first := uuid.New()
-	if err := svc.RecordReport(ctx, first, time.Now(), parked); err != nil {
+	if _, err := svc.RecordReport(ctx, first, time.Now(), parked); err != nil {
 		t.Fatal(err)
 	}
 	if got := messages.status(budget); got != model.InboundMessageNeedsReview {
 		t.Fatalf("status %s", got)
 	}
 	// A retried report job saves nothing new.
-	if err := svc.RecordReport(ctx, first, time.Now(), parked); err != nil {
+	if _, err := svc.RecordReport(ctx, first, time.Now(), parked); err != nil {
 		t.Fatal(err)
 	}
 	// A stray report while the message waits for a person is refused, not retried.
 	created := model.PipelineReportPayload{Message: msg, Outcome: model.MessageOutcomeTransactionCreated}
-	if err := svc.RecordReport(ctx, uuid.New(), time.Now(), created); err != nil {
+	if _, err := svc.RecordReport(ctx, uuid.New(), time.Now(), created); err != nil {
 		t.Fatal(err)
 	}
 	if got := messages.status(budget); got != model.InboundMessageNeedsReview {
@@ -44,7 +44,7 @@ func TestRecordReportWritesTheMessagesStatus(t *testing.T) {
 	// Once continued, the run's report lands.
 	row := messages.rows[msg.Key(budget)]
 	row.Status = model.InboundMessageProcessing
-	if err := svc.RecordReport(ctx, uuid.New(), time.Now(), created); err != nil {
+	if _, err := svc.RecordReport(ctx, uuid.New(), time.Now(), created); err != nil {
 		t.Fatal(err)
 	}
 	if got := messages.status(budget); got != model.InboundMessageDone {
@@ -54,7 +54,7 @@ func TestRecordReportWritesTheMessagesStatus(t *testing.T) {
 
 func TestRecordReportWithoutAStoreDoesNothing(t *testing.T) {
 	ctx := utils.WithBudgetID(context.Background(), uuid.New())
-	if err := NewMessageJobService(MessageJobDeps{}).RecordReport(ctx, uuid.New(), time.Now(), model.PipelineReportPayload{}); err != nil {
+	if _, err := NewMessageJobService(MessageJobDeps{}).RecordReport(ctx, uuid.New(), time.Now(), model.PipelineReportPayload{}); err != nil {
 		t.Fatal(err)
 	}
 }

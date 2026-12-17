@@ -236,8 +236,9 @@ func ResolveEnqueueOptions(jobType string, payload []byte, opts ...EnqueueOption
 // JobScope is what one budget may see: its own jobs, the system jobs of the
 // mailboxes feeding it, and system jobs that led to its jobs.
 type JobScope struct {
-	BudgetID uuid.UUID
-	Accounts []string // lowercase addresses of the budget's mail connections
+	BudgetID               uuid.UUID
+	Accounts               []string // lowercase addresses of the budget's mail connections
+	ExcludeMailboxBackfill bool     // RetryDeadByCode must skip owner-only backfills for editors.
 }
 
 // JobTreeFilter picks job trees. A tree matches when any job in it matches, so

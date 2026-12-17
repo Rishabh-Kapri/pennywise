@@ -811,7 +811,7 @@ func (s *jobStore) RetryDeadByCode(
 				WHERE j.deleted_at IS NULL
 					AND j.status = 'dead'
 					AND split_part(j.last_error, ': ', 1) = $1
-					AND (j.budget_id = $2 OR (j.budget_id IS NULL AND j.type = $3 AND lower(j.payload->>'account') = ANY($4)))
+					AND ((j.budget_id = $2 AND (NOT $6::boolean OR j.type <> $7)) OR (j.budget_id IS NULL AND j.type = $3 AND lower(j.payload->>'account') = ANY($4)))
 				ORDER BY j.updated_at
 				LIMIT $5
 				FOR UPDATE SKIP LOCKED
@@ -819,7 +819,7 @@ func (s *jobStore) RetryDeadByCode(
 			UPDATE jobs SET status = 'queued', attempt = 0, run_at = now(), completed_at = NULL, updated_at = now()
 			FROM target WHERE jobs.id = target.id
 			RETURNING jobs.id`,
-			code, scope.BudgetID, model.JobTypeMailboxChanged, scope.Accounts, limit,
+			code, scope.BudgetID, model.JobTypeMailboxChanged, scope.Accounts, limit, scope.ExcludeMailboxBackfill, model.JobTypeMailboxBackfill,
 		)
 		if err != nil {
 			return errs.Wrap(errs.CodeJobUpdateFailed, "retry dead jobs", err)
