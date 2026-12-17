@@ -45,6 +45,9 @@ func TestFetchStatementQueuesEachPDFOnTheServiceQueue(t *testing.T) {
 		t.Fatalf("enqueued %d jobs", len(queue.calls))
 	}
 	call := queue.calls[0]
+	if call.IdempotencyKey != "statement:"+budget.String()+":gmail:m1:0" {
+		t.Fatal(call.IdempotencyKey)
+	}
 	if call.Type != model.JobTypeStatementImport || call.Queue != model.QueuePennywise ||
 		call.BudgetID == nil || *call.BudgetID != budget {
 		t.Fatalf("enqueued %+v", call)

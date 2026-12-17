@@ -72,6 +72,9 @@ type MailProvider interface {
 	// StopWatch ends push notifications, e.g. when the last budget is detached.
 	StopWatch(ctx context.Context, conn model.MailConnection) error
 	FetchSince(ctx context.Context, conn model.MailConnection) (messages []InboundMessage, cursor string, err error)
+	// RecoveryIDs lists all inbox messages since the last successful sync.
+	RecoveryIDs(context.Context, model.MailConnection, time.Time) ([]string, error)
+
 	// Search lists recent mail without bodies, for the user to choose from.
 	Search(ctx context.Context, conn model.MailConnection, q Query) ([]InboundMessage, error)
 	// Fetch loads messages in full. A message that's gone is left out.

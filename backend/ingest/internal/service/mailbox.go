@@ -89,7 +89,7 @@ type MailboxService interface {
 
 	// Connect attaches the mailbox behind a consent grant to budgetID and starts
 	// watching it from now. Connecting it again replaces its credentials and
-	// restarts the watch, so mail from before this call isn't fetched.
+	// restarts the watch without skipping pending deliveries.
 	Connect(
 		ctx context.Context, budgetID uuid.UUID, provider string, grant ports.ConsentGrant,
 	) (*model.MailConnection, error)
@@ -142,7 +142,7 @@ type MailboxService interface {
 	// then saves the new cursor.
 	//
 	// Problems a retry can't fix (no connection, disabled, credentials
-	// refused, cursor expired) are recorded on the connection and returned as
+	// refused) are recorded on the connection and returned as
 	// a Skipped result with a nil error, so the job completes instead of
 	// retrying. A returned error means "try again": the cursor isn't moved,
 	// so the retry fetches the same messages and the idempotency keys drop
@@ -205,7 +205,7 @@ func (s *mailboxService) FetchStatement(
 		if err != nil {
 			return queued, err
 		}
-		key := fmt.Sprintf("statement:%s:%s:%d", conn.Provider, p.MessageID, i)
+		key := fmt.Sprintf("statement:%s:%s:%s:%d", budgetID, conn.Provider, p.MessageID, i)
 		payload, err := json.Marshal(model.StatementImportPayload{Key: key, FileName: att.FileName, Data: data})
 		if err != nil {
 			return queued, errs.Wrap(errs.CodeInternalError, "encode statement", err)
@@ -272,6 +272,9 @@ func (s *mailboxService) Connect(
 	if err != nil {
 		s.recordFailure(ctx, conn.ID, err)
 		return nil, err
+	}
+	if conn.Cursor != "" {
+		cursor = conn.Cursor
 	}
 	if err := s.deps.Connections.SaveWatch(ctx, conn.ID, cursor, expiresAt); err != nil {
 		return nil, err
@@ -494,7 +497,11 @@ func (s *mailboxService) BackfillCandidates(
 	if err != nil {
 		return nil, err
 	}
-	return provider.Search(ctx, *conn, ports.Query{Days: backfillDays, MaxResults: backfillMaxEmails})
+	return provider.Search(ctx, *conn, candidateQuery())
+}
+
+func candidateQuery() ports.Query {
+	return ports.Query{Days: backfillDays, MaxResults: backfillMaxEmails}
 }
 
 func (s *mailboxService) QueueBackfill(
@@ -502,7 +509,7 @@ func (s *mailboxService) QueueBackfill(
 	budgetID, connectionID uuid.UUID,
 	externalIDs []string,
 ) (job.EnqueueResult, error) {
-	if len(externalIDs) > backfillMaxEmails {
+	if len(externalIDs) == 0 || len(externalIDs) > backfillMaxEmails {
 		return job.EnqueueResult{}, errs.New(errs.CodeIngestInvalidMessage,
 			"choose at most %d emails", backfillMaxEmails)
 	}
@@ -512,6 +519,23 @@ func (s *mailboxService) QueueBackfill(
 	}
 
 	ids := slices.Compact(slices.Sorted(slices.Values(externalIDs))) // the same choice, however it's listed
+	provider, err := s.deps.Providers.For(conn.Provider)
+	if err != nil {
+		return job.EnqueueResult{}, err
+	}
+	candidates, err := provider.Search(ctx, *conn, candidateQuery())
+	if err != nil {
+		return job.EnqueueResult{}, err
+	}
+	allowed := make(map[string]bool, len(candidates))
+	for _, m := range candidates {
+		allowed[m.ExternalID] = true
+	}
+	for _, id := range ids {
+		if id == "" || !allowed[id] {
+			return job.EnqueueResult{}, errs.New(errs.CodeIngestInvalidMessage, "choose only recent emails from the backfill list")
+		}
+	}
 	payload, err := json.Marshal(model.MailboxBackfill{
 		ConnectionID: conn.ID,
 		Account:      conn.Account,
@@ -615,6 +639,13 @@ func (s *mailboxService) Sync(
 	}
 
 	messages, cursor, err := provider.FetchSince(ctx, *conn)
+	if errs.HasCode(err, errs.CodeMailCursorExpired) {
+		result, recoveryErr := s.recoverHistory(ctx, provider, conn, budgets, opts)
+		if recoveryErr == nil {
+			return result, nil
+		}
+		err = recoveryErr
+	}
 	if err != nil {
 		if skip := s.recordFailure(ctx, conn.ID, err); skip != "" {
 			log.Warn("mailbox sync skipped", "connection_id", conn.ID, "reason", skip, "err", err)
@@ -639,6 +670,42 @@ func (s *mailboxService) Sync(
 
 // unusable says why a connection can't be synced or watched right now; ""
 // when it can.
+// Watch first so arrivals during the search remain replayable. A retry can
+// overlap the previous batch because Accept deduplicates by message and budget.
+func (s *mailboxService) recoverHistory(ctx context.Context, p ports.MailProvider, c *model.MailConnection, budgets []uuid.UUID, opts []job.EnqueueOption) (SyncResult, error) {
+	cursor, expiry, err := p.Watch(ctx, *c)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	since := c.CreatedAt
+	if c.LastSyncAt != nil {
+		since = *c.LastSyncAt
+	}
+	ids, err := p.RecoveryIDs(ctx, *c, since)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	result := SyncResult{Cursor: cursor}
+	for batch := range slices.Chunk(ids, 100) {
+		messages, err := p.Fetch(ctx, *c, batch)
+		if err != nil {
+			return SyncResult{}, err
+		}
+		counts, err := s.queueAll(ctx, budgets, messages, opts)
+		if err != nil {
+			return SyncResult{}, err
+		}
+		result.Fetched += len(messages)
+		result.Queued += counts.Queued
+		result.Duplicates += counts.Duplicates
+		result.Dropped += counts.Dropped
+	}
+	if err := s.deps.Connections.SaveWatch(ctx, c.ID, cursor, expiry); err != nil {
+		return SyncResult{}, err
+	}
+	return result, s.deps.Connections.SaveSync(ctx, c.ID, cursor)
+}
+
 func unusable(conn *model.MailConnection) string {
 	switch {
 	case len(conn.BudgetIDs) == 0:

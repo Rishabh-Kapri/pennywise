@@ -31,6 +31,7 @@ func serve(h *APIHandler, principal *auth.Principal, method, path, body string) 
 	r := gin.New()
 	h.Register(r.Group("", func(c *gin.Context) {
 		ctx := utils.WithBudgetID(c.Request.Context(), testBudget)
+		ctx = utils.WithBudgetRole(ctx, model.BudgetRoleOwner)
 		if principal != nil {
 			ctx = auth.WithPrincipal(ctx, principal)
 		}
@@ -344,5 +345,24 @@ func TestDisconnect(t *testing.T) {
 	w := mailboxRequest(m, http.MethodDelete, "/connections/"+id.String(), "")
 	if w.Code != http.StatusNoContent || !m.disconnected || m.budget != testBudget || m.connection != id {
 		t.Fatalf("status = %d, mailbox = %+v", w.Code, m)
+	}
+}
+
+func TestMailboxRoutesRequireOwner(t *testing.T) {
+	for _, role := range []model.BudgetRole{model.BudgetRoleViewer, model.BudgetRoleEditor} {
+		r := gin.New()
+		NewAPIHandler(nil, nil).Register(r.Group("", func(c *gin.Context) {
+			c.Request = c.Request.WithContext(utils.WithBudgetRole(c.Request.Context(), role))
+		}))
+		for _, route := range r.Routes() {
+			if route.Path == "/sms" || route.Path == "/messages" {
+				continue
+			}
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(route.Method, strings.ReplaceAll(route.Path, ":id", uuid.NewString()), nil))
+			if w.Code != http.StatusForbidden {
+				t.Errorf("%s %s %s: %d", role, route.Method, route.Path, w.Code)
+			}
+		}
 	}
 }

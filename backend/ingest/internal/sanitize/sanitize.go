@@ -5,6 +5,7 @@ package sanitize
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -16,9 +17,9 @@ var (
 	urls        = regexp.MustCompile(`https?://\S+`)
 	spaces      = regexp.MustCompile(`[ \t\r\f\v\x{00A0}]+`)
 	lineBreaks  = regexp.MustCompile(` ?\n[ \n]*`)
-	hiddenStyle = regexp.MustCompile(
-		`(?i)display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(px|pt|em|rem|%)?\s*(;|!|$)`,
-	)
+	cssComments = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	size        = regexp.MustCompile(`^([0-9]*\.?[0-9]+)(px|pt|em|rem|%)?$`)
+	className   = regexp.MustCompile(`\.([a-zA-Z0-9_-]+)`)
 )
 
 var skipTags = map[string]bool{"script": true, "style": true, "head": true, "template": true}
@@ -35,7 +36,25 @@ func Text(raw string) string {
 		return ""
 	}
 	var b strings.Builder
-	walk(doc, &b)
+	// Class selectors in a hiding rule may depend on layout or ancestors.
+	// Conservatively omit every class referenced by such a rule.
+	hiddenClasses := map[string]bool{}
+	for n := range doc.Descendants() {
+		if n.Type != html.ElementNode || n.Data != "style" {
+			continue
+		}
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			for rule := range strings.SplitSeq(cssComments.ReplaceAllString(child.Data, ""), "}") {
+				selector, body, ok := strings.Cut(rule, "{")
+				if ok && hidesText(body, "") {
+					for _, match := range className.FindAllStringSubmatch(selector, -1) {
+						hiddenClasses[match[1]] = true
+					}
+				}
+			}
+		}
+	}
+	walk(doc, &b, hiddenClasses, "")
 
 	text := urls.ReplaceAllString(b.String(), "")
 	text = spaces.ReplaceAllString(text, " ")
@@ -50,16 +69,47 @@ func Text(raw string) string {
 
 // walk writes n's text to b, skipping hidden elements. Comments are never
 // written, because only text nodes are.
-func walk(n *html.Node, b *strings.Builder) {
+func walk(n *html.Node, b *strings.Builder, hiddenClasses map[string]bool, background string) {
 	if n.Type == html.TextNode {
 		b.WriteString(n.Data)
 		return
 	}
-	if n.Type == html.ElementNode && isHidden(n) {
-		return
+	if n.Type == html.ElementNode {
+		if skipTags[n.Data] {
+			return
+		}
+		var style string
+		for _, a := range n.Attr {
+			switch a.Key {
+			case "hidden":
+				return
+			case "aria-hidden":
+				if !strings.EqualFold(strings.TrimSpace(a.Val), "false") {
+					return
+				}
+			case "class":
+				for _, name := range strings.Fields(a.Val) {
+					if hiddenClasses[name] {
+						return
+					}
+				}
+			case "style":
+				style = a.Val
+			case "bgcolor":
+				background = color(a.Val)
+			}
+		}
+		if style != "" {
+			if hidesText(style, background) {
+				return
+			}
+			if bg := backgroundColor(style); bg != "" {
+				background = bg
+			}
+		}
 	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		walk(c, b)
+		walk(c, b, hiddenClasses, background)
 	}
 	if n.Type == html.ElementNode {
 		switch {
@@ -71,13 +121,81 @@ func walk(n *html.Node, b *strings.Builder) {
 	}
 }
 
-func isHidden(n *html.Node) bool {
-	if skipTags[n.Data] {
-		return true
+func color(v string) string {
+	v = strings.ToLower(strings.Join(strings.Fields(v), ""))
+	switch v {
+	case "white", "#fff", "rgb(255,255,255)":
+		return "#ffffff"
+	case "black", "#000", "rgb(0,0,0)":
+		return "#000000"
 	}
-	for _, a := range n.Attr {
-		if a.Key == "hidden" || (a.Key == "style" && hiddenStyle.MatchString(a.Val)) {
-			return true
+	return v
+}
+
+func backgroundColor(style string) string {
+	for prop, value := range declarations(style) {
+		if prop == "background" || prop == "background-color" {
+			return color(value)
+		}
+	}
+	return ""
+}
+
+func declarations(style string) func(func(string, string) bool) {
+	return func(yield func(string, string) bool) {
+		for decl := range strings.SplitSeq(strings.ToLower(cssComments.ReplaceAllString(style, "")), ";") {
+			key, value, ok := strings.Cut(decl, ":")
+			value, _, _ = strings.Cut(value, "!")
+			if ok && !yield(strings.TrimSpace(key), strings.TrimSpace(value)) {
+				return
+			}
+		}
+	}
+}
+
+func hidesText(style, background string) bool {
+	if bg := backgroundColor(style); bg != "" {
+		background = bg
+	}
+	for key, v := range declarations(style) {
+		switch key {
+		case "display":
+			if v == "none" {
+				return true
+			}
+		case "visibility":
+			if v == "hidden" || v == "collapse" {
+				return true
+			}
+		case "color":
+			if v == "transparent" || color(v) == background {
+				return true
+			}
+		case "opacity", "font-size", "max-height", "max-width":
+			m := size.FindStringSubmatch(v)
+			if m == nil {
+				continue
+			}
+			x, _ := strconv.ParseFloat(m[1], 64)
+			if x == 0 {
+				return true
+			}
+			if key == "font-size" {
+				switch m[2] {
+				case "px", "pt":
+					if x <= 1 {
+						return true
+					}
+				case "em", "rem":
+					if x <= 0.1 {
+						return true
+					}
+				case "%":
+					if x <= 10 {
+						return true
+					}
+				}
+			}
 		}
 	}
 	return false

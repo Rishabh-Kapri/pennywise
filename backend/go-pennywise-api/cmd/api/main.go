@@ -1131,7 +1131,7 @@ func main() {
 		}
 		{
 			mailConnectionGroup := router.Group("/api/mail-connections")
-			mailConnectionGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			mailConnectionGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware, sharedMiddleware.RequireBudgetRole(sharedModel.BudgetRoleOwner))
 			mailConnectionGroup.GET(
 				"",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeRead),

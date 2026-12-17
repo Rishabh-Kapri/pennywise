@@ -37,3 +37,12 @@ func TestTextCapsLengthOnACharacter(t *testing.T) {
 		t.Fatalf("got %d characters", len([]rune(got)))
 	}
 }
+
+func TestHiddenEmailText(t *testing.T) {
+	for _, attr := range []string{`style="opacity:0"`, `style="color:white;background-color:#fff"`, `style="font-size:1px"`, `style="font-size: 0.0px"`, `style="max-height:0; overflow:hidden"`, `class="normal preview"`, `aria-hidden="true"`, `style="color:rgb(255, 255, 255)"`} {
+		raw := `<style>.preview {display:none!important}</style><div style="background:white">paid<span ` + attr + `>secret</span><span aria-hidden="false"> 500</span></div>`
+		if got := Text(raw); got != "paid 500" {
+			t.Errorf("%s: %q", attr, got)
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"golang.org/x/oauth2"
@@ -390,5 +391,14 @@ func TestAttachmentsListedAndDownloaded(t *testing.T) {
 	}
 	if _, err := a.Attachment(context.Background(), conn, "m1", "other.pdf"); err == nil {
 		t.Error("a file the message doesn't have was found")
+	}
+}
+
+func TestRecoveryIDsIncludesBoundaryWithoutInteractiveLimit(t *testing.T) {
+	mb := &fakeMailbox{found: []*gmailv1.Message{{Id: "gap"}}}
+	a, conn := newAdapter(t, mb)
+	ids, err := a.RecoveryIDs(context.Background(), conn, time.Unix(12345, 0))
+	if err != nil || len(ids) != 1 || ids[0] != "gap" || mb.query != "in:inbox after:12344" || mb.maxResults <= 2000 || mb.headerCalls.Load() != 0 {
+		t.Fatalf("ids %v query %q limit %d err %v", ids, mb.query, mb.maxResults, err)
 	}
 }

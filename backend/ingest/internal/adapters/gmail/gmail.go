@@ -264,6 +264,23 @@ func (a *adapter) Search(ctx context.Context, conn model.MailConnection, q ports
 	return a.fetchMessages(ctx, conn, ids, mb.headers)
 }
 
+// RecoveryIDs has no interactive backfill limit. Include the boundary second.
+func (a *adapter) RecoveryIDs(ctx context.Context, conn model.MailConnection, since time.Time) ([]string, error) {
+	mb, err := a.mailboxFor(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	found, err := mb.search(ctx, fmt.Sprintf("in:inbox after:%d", since.Unix()-1), 1<<63-1)
+	if err != nil {
+		return nil, googleError("recover mailbox", conn, err)
+	}
+	ids := make([]string, 0, len(found))
+	for _, m := range found {
+		ids = append(ids, m.Id)
+	}
+	return ids, nil
+}
+
 // Fetch implements [ports.MailProvider].
 func (a *adapter) Fetch(ctx context.Context, conn model.MailConnection, ids []string) ([]ports.InboundMessage, error) {
 	mb, err := a.mailboxFor(ctx, conn)
