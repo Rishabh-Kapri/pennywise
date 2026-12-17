@@ -26,37 +26,6 @@ services:
       retries: 20
     restart: unless-stopped
 
-  temporal:
-    image: temporalio/auto-setup:${TEMPORAL_VERSION:-1.29.6.1}
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      DB: postgres12
-      DB_PORT: 5432
-      DBNAME: ${TEMPORAL_DB:-temporal}
-      VISIBILITY_DBNAME: ${TEMPORAL_VISIBILITY_DB:-temporal_visibility}
-      POSTGRES_SEEDS: postgres
-      POSTGRES_USER: ${POSTGRES_USER:-pennywise}
-      POSTGRES_PWD: ${POSTGRES_PASSWORD:-pennywise}
-      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/development-sql.yaml
-      TEMPORAL_ADDRESS: temporal:7233
-      TEMPORAL_CLI_ADDRESS: temporal:7233
-    volumes:
-      - ./docker/temporal/dynamicconfig:/etc/temporal/config/dynamicconfig:ro
-    restart: unless-stopped
-
-  temporal-ui:
-    image: temporalio/ui:${TEMPORAL_UI_VERSION:-2.40.1}
-    depends_on:
-      - temporal
-    environment:
-      TEMPORAL_ADDRESS: temporal:7233
-      TEMPORAL_CORS_ORIGINS: http://localhost:${TEMPORAL_UI_PORT:-8233}
-    ports:
-      - "${TEMPORAL_UI_PORT:-8233}:8080"
-    restart: unless-stopped
-
   pennywise-migrate:
     build:
       context: ./backend
@@ -79,11 +48,8 @@ services:
       GOOGLE_ANDROID_CLIENT_ID: ${GOOGLE_ANDROID_CLIENT_ID:-}
       CALLBACK_URL: ${CALLBACK_URL:-http://localhost:5151/api/auth/google/callback}
       REDIS_URL: redis://redis:6379/0
-      GMAIL_SERVICE_URL: http://gmail-watch:5170
       CIPHER_SERVICE_URL: http://cipher:5160
       INTERNAL_AUTH_TOKEN: ${INTERNAL_AUTH_TOKEN:-dev-internal-token-change-me}
-      TEMPORAL_SERVER_HOST: temporal
-      TEMPORAL_SERVER_PORT: 7233
     depends_on:
       postgres:
         condition: service_healthy
@@ -112,14 +78,12 @@ services:
       GOOGLE_ANDROID_CLIENT_ID: ${GOOGLE_ANDROID_CLIENT_ID:-}
       CALLBACK_URL: ${CALLBACK_URL:-http://localhost:5151/api/auth/google/callback}
       REDIS_URL: redis://redis:6379/0
-      GMAIL_SERVICE_URL: http://gmail-watch:5170
       INGEST_SERVICE_URL: http://ingest:5180
       CIPHER_SERVICE_URL: http://cipher:5160
       INTERNAL_AUTH_TOKEN: ${INTERNAL_AUTH_TOKEN:-dev-internal-token-change-me}
-      # Job worker. Off unless JOB_DRIVER is set.
-      JOB_DRIVER: ${JOB_DRIVER:-}
-      JOB_BROKER_URL: ${JOB_BROKER_URL:-}
-      JOB_STORE_URL: ${JOB_STORE_URL:-}
+      JOB_DRIVER: ${JOB_DRIVER:-postgres}
+      JOB_BROKER_URL: ${JOB_BROKER_URL:-postgres://${POSTGRES_USER:-pennywise}:${POSTGRES_PASSWORD:-pennywise}@postgres:5432/${POSTGRES_DB:-pennywise}?sslmode=disable}
+      JOB_STORE_URL: ${JOB_STORE_URL:-postgres://${POSTGRES_USER:-pennywise}:${POSTGRES_PASSWORD:-pennywise}@postgres:5432/${POSTGRES_DB:-pennywise}?sslmode=disable}
       JOB_QUEUES: pennywise
       UPLOADS_DIR: /data/uploads
       NOMINATIM_URL: ${NOMINATIM_URL:-}
@@ -184,10 +148,9 @@ services:
       # cipher logs a warning at startup when that happens.
       AGENT_DB_URL: ${AGENT_DB_URL:-}
       INTERNAL_AUTH_TOKEN: ${INTERNAL_AUTH_TOKEN:-dev-internal-token-change-me}
-      # Job worker. Off unless JOB_DRIVER is set.
-      JOB_DRIVER: ${JOB_DRIVER:-}
-      JOB_BROKER_URL: ${JOB_BROKER_URL:-}
-      JOB_STORE_URL: ${JOB_STORE_URL:-}
+      JOB_DRIVER: ${JOB_DRIVER:-postgres}
+      JOB_BROKER_URL: ${JOB_BROKER_URL:-postgres://${POSTGRES_USER:-pennywise}:${POSTGRES_PASSWORD:-pennywise}@postgres:5432/${POSTGRES_DB:-pennywise}?sslmode=disable}
+      JOB_STORE_URL: ${JOB_STORE_URL:-postgres://${POSTGRES_USER:-pennywise}:${POSTGRES_PASSWORD:-pennywise}@postgres:5432/${POSTGRES_DB:-pennywise}?sslmode=disable}
       JOB_QUEUES: cipher
       MESSAGE_REVIEW_PARK: ${MESSAGE_REVIEW_PARK:-false}
       OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
@@ -211,47 +174,6 @@ services:
       retries: 20
     restart: unless-stopped
 
-  gmail-watch:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile.compose
-      args:
-        MODULE: go-gmail
-        TARGET: ./cmd
-        BINARY: app
-    environment:
-      RAILWAY_ENVIRONMENT_NAME: ${RAILWAY_ENVIRONMENT_NAME:-local}
-      PORT: 5170
-      DATABASE_URL: postgres://${POSTGRES_USER:-pennywise}:${POSTGRES_PASSWORD:-pennywise}@postgres:5432/${POSTGRES_DB:-pennywise}?sslmode=disable
-      MLP_SERVICE_URL: ${MLP_SERVICE_URL:-}
-      PENNYWISE_SERVICE_URL: http://pennywise-api:5151
-      CIPHER_SERVICE_URL: http://cipher:5160
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      GOOGLE_ANDROID_CLIENT_ID: ${GOOGLE_ANDROID_CLIENT_ID:-}
-      GOOGLE_APPLICATION_CREDENTIALS_JSON: ${GOOGLE_APPLICATION_CREDENTIALS_JSON:-}
-      CALLBACK_URL: ${CALLBACK_URL:-http://localhost:5151/api/auth/google/callback}
-      PROJECT_ID: ${PROJECT_ID:-}
-      PUBSUB_TOPIC: ${PUBSUB_TOPIC:-}
-      SUB_NAME: ${SUB_NAME:-}
-      INTERNAL_AUTH_TOKEN: ${INTERNAL_AUTH_TOKEN:-dev-internal-token-change-me}
-      NTFY_TOPIC: ${NTFY_TOPIC:-}
-      TEMPORAL_SERVER_HOST: temporal
-      TEMPORAL_SERVER_PORT: 7233
-    ports:
-      - "${GMAIL_PORT:-5170}:5170"
-    depends_on:
-      pennywise-api:
-        condition: service_healthy
-      cipher:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5170/api >/dev/null 2>&1"]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-    restart: unless-stopped
-
   ingest:
     build:
       context: ./backend
@@ -267,7 +189,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-change-me}
       INTERNAL_AUTH_TOKEN: ${INTERNAL_AUTH_TOKEN:-dev-internal-token-change-me}
       SERVICE_TOKENS: ${SERVICE_TOKENS:-}
-      JOB_DRIVER: ${JOB_DRIVER:-memory}
+      JOB_DRIVER: ${JOB_DRIVER:-postgres}
+      JOB_BROKER_URL: ${JOB_BROKER_URL:-postgres://${POSTGRES_USER:-pennywise}:${POSTGRES_PASSWORD:-pennywise}@postgres:5432/${POSTGRES_DB:-pennywise}?sslmode=disable}
+      JOB_STORE_URL: ${JOB_STORE_URL:-postgres://${POSTGRES_USER:-pennywise}:${POSTGRES_PASSWORD:-pennywise}@postgres:5432/${POSTGRES_DB:-pennywise}?sslmode=disable}
       REDIS_URL: redis://redis:6379/0
       # Mail adapters (gmail). Unset = none; when set, the Google settings
       # below and CREDENTIALS_KEY are required or ingest won't start.
@@ -278,8 +202,6 @@ services:
       GOOGLE_ANDROID_CLIENT_ID: ${GOOGLE_ANDROID_CLIENT_ID:-}
       PROJECT_ID: ${PROJECT_ID:-}
       PUBSUB_TOPIC: ${PUBSUB_TOPIC:-}
-      # Gmail push receiver. Leave unset while gmail-watch pulls the same
-      # subscription, or the two split the pushes between them.
       SUB_NAME: ${INGEST_SUB_NAME:-}
       GOOGLE_APPLICATION_CREDENTIALS_JSON: ${GOOGLE_APPLICATION_CREDENTIALS_JSON:-}
     ports:
@@ -292,27 +214,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 20
-    restart: unless-stopped
-
-  workflows:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile.compose
-      args:
-        MODULE: workflows
-        TARGET: ./cmd/worker
-        BINARY: worker
-    entrypoint:
-      [
-        "sh",
-        "-c",
-        "until nc -z temporal 7233; do echo 'waiting for temporal'; sleep 2; done; ./worker",
-      ]
-    environment:
-      TEMPORAL_SERVER_HOST: temporal
-      TEMPORAL_SERVER_PORT: 7233
-    depends_on:
-      - temporal
     restart: unless-stopped
 
 volumes:
