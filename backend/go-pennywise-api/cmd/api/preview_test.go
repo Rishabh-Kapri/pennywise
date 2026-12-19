@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -15,8 +16,14 @@ func TestPrivatePreview(t *testing.T) {
 	require.Error(t, configurePreview(&cfg))
 	cfg.PrivatePreview = true
 	require.Error(t, configurePreview(&cfg))
-	cfg.PreviewPassword = "test-password-at-least-24"
+	for _, invalid := range []string{"!", "ICA=", "YQpi"} {
+		cfg.PreviewPasswordB64 = invalid
+		require.Error(t, configurePreview(&cfg))
+	}
+	const password = `demo $#!:"'\=+@`
+	cfg.PreviewPasswordB64 = base64.StdEncoding.EncodeToString([]byte(password))
 	require.NoError(t, configurePreview(&cfg))
+	require.Equal(t, password, cfg.PreviewPassword)
 	require.Empty(t, cfg.JobDriver)
 
 	r := gin.New()

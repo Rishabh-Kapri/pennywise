@@ -1,4 +1,13 @@
 # Sourced by deploy.sh. Never put personal data in the public staging template.
+# Stream the archive through the host so the container needs no file mounts.
+pg_copy_tool() {
+  if [[ -n "${PG_COPY_IMAGE:-}" ]]; then
+    docker run --rm -i --network host -e PGPASSWORD "$PG_COPY_IMAGE" "$@"
+  else
+    "$@"
+  fi
+}
+
 private_clone() (
   set -euo pipefail
   local load="${DB_NAME}_load" dump table
@@ -13,11 +22,11 @@ private_clone() (
     excludes+=("--exclude-table-data=public.$table")
   done
   log "copying dev into an unpublished database"
-  pg_dump --dbname "$DEV_DATABASE_URL" --format=custom --no-owner --no-acl "${excludes[@]}" --file "$dump"
+  pg_copy_tool pg_dump --dbname "$DEV_DATABASE_URL" --format=custom --no-owner --no-acl "${excludes[@]}" > "$dump"
   drop_db "$load"
   psql_staging postgres -c "CREATE DATABASE \"$load\""
-  PGPASSWORD="$(pg_password)" pg_restore --exit-on-error --no-owner --no-acl \
-    -h localhost -p "$PG_LOCAL_PORT" -U postgres -d "$load" "$dump"
+  PGPASSWORD="$(pg_password)" pg_copy_tool pg_restore --exit-on-error --no-owner --no-acl \
+    -h localhost -p "$PG_LOCAL_PORT" -U postgres -d "$load" < "$dump"
   PREVIEW_SOURCE_EMAIL="$PREVIEW_SOURCE_EMAIL" psql_staging "$load" -f "$REPO_ROOT/scripts/staging/private-demo.sql"
   migrate_db "$load"
   # Rename both databases in one transaction. A failed restore or migration

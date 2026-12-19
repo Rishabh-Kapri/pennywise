@@ -36,6 +36,7 @@ type Config struct {
 	ServiceTokens        string
 	PrivatePreview       bool
 	PreviewPassword      string
+	PreviewPasswordB64   string
 	DemoMode             bool
 	DemoOpenRouterAPIKey string
 	NominatimURL         string
@@ -86,6 +87,7 @@ func Load() Config {
 
 		PrivatePreview:       os.Getenv("PRIVATE_PREVIEW") == "1",
 		PreviewPassword:      os.Getenv("PREVIEW_PASSWORD"),
+		PreviewPasswordB64:   os.Getenv("PREVIEW_PASSWORD_B64"),
 		DemoMode:             os.Getenv("DEMO_MODE") == "true",
 		DemoOpenRouterAPIKey: os.Getenv("DEMO_OPENROUTER_API_KEY"),
 
