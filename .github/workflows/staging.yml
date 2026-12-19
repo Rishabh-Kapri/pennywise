@@ -59,8 +59,11 @@ jobs:
       || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # Match the PR author, even when another maintainer pushes an update.
+    env:
+      PRIVATE_PREVIEW: ${{ (inputs.private_preview || (github.event_name == 'pull_request' && github.event.pull_request.user.login == github.repository_owner)) && '1' || '0' }}
     environment:
-      name: ${{ inputs.private_preview && 'private-preview' || github.event_name == 'pull_request' && 'preview' || 'staging' }}
+      name: ${{ (inputs.private_preview || (github.event_name == 'pull_request' && github.event.pull_request.user.login == github.repository_owner)) && 'private-preview' || github.event_name == 'pull_request' && 'preview' || 'staging' }}
       url: ${{ steps.deploy.outputs.url }}
     steps:
       - name: Check for the Fly token
@@ -75,8 +78,8 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.token.outputs.ok == 'true'
         with:
-          # The branch itself, not GitHub's merge commit with the base.
-          ref: ${{ github.event.pull_request.head.sha || inputs.branch || github.ref }}
+          # Test the merge with the base, including its preview safeguards.
+          ref: ${{ inputs.branch || github.sha }}
       - uses: actions/setup-go@v5
         if: steps.token.outputs.ok == 'true'
         with:
@@ -85,7 +88,7 @@ jobs:
       - uses: superfly/flyctl-actions/setup-flyctl@1.6
         if: steps.token.outputs.ok == 'true'
       - name: Select PostgreSQL 17 clients for the private copy
-        if: steps.token.outputs.ok == 'true' && inputs.private_preview
+        if: steps.token.outputs.ok == 'true' && env.PRIVATE_PREVIEW == '1'
         run: |
           test -f scripts/staging/private.sh
           test -f backend/go-pennywise-api/cmd/api/preview.go
@@ -100,10 +103,9 @@ jobs:
         if: steps.token.outputs.ok == 'true'
         env:
           STAGING_PG_PASSWORD: ${{ secrets.STAGING_PG_PASSWORD }}
-          PRIVATE_PREVIEW: ${{ inputs.private_preview && '1' || '0' }}
-          DEV_DATABASE_URL: ${{ inputs.private_preview && secrets.DEV_DATABASE_URL || '' }}
-          PREVIEW_SOURCE_EMAIL: ${{ inputs.private_preview && secrets.PREVIEW_SOURCE_EMAIL || '' }}
-          PREVIEW_PASSWORD: ${{ inputs.private_preview && secrets.PREVIEW_PASSWORD || '' }}
+          DEV_DATABASE_URL: ${{ env.PRIVATE_PREVIEW == '1' && secrets.DEV_DATABASE_URL || '' }}
+          PREVIEW_SOURCE_EMAIL: ${{ env.PRIVATE_PREVIEW == '1' && secrets.PREVIEW_SOURCE_EMAIL || '' }}
+          PREVIEW_PASSWORD: ${{ env.PRIVATE_PREVIEW == '1' && secrets.PREVIEW_PASSWORD || '' }}
           RESET_DB: ${{ inputs.reset_db && '1' || '' }}
           DEMO_OPENROUTER_API_KEY: ${{ secrets.DEMO_OPENROUTER_API_KEY }}
         run: |
