@@ -1,0 +1,339 @@
+# Pennywise product decisions
+
+This log records product direction. It does not imply a feature has shipped. See the [product roadmap](roadmap.md) for delivery order. When a decision changes, date the revision and preserve the reason.
+
+## 2026-12-18 — Shared finances
+
+Build the financial features people need before adding agent automation. Start with two partners managing their financial lives in one shared budget.
+
+### Agreed
+
+| Area | Decision |
+| --- | --- |
+| Budget | Keep the existing budget as the boundary for accounts, transactions and access. Both partners can see the whole budget. Existing roles still govern editing. |
+| Ownership | Accounts, assets and liabilities can have one or more owners. Record who owns them without assigning percentages. Ownership grants no additional permissions. |
+| Reporting | Show individual and joint holdings separately. Count each joint holding once in household totals. |
+| Spending | Record who paid separately from the funding account and whoever entered or edited the transaction. |
+| Categories | Share categories and allocations across the budget. No per-person category targets, splitting expenses between people or automatic debts between partners. |
+| History | Members should be able to see who changed a transaction or a monthly category allocation, when it changed, and the old and new values. |
+
+**Grocery example.** Both partners share a ₹1,000 grocery allocation. In one month they pay ₹600 and ₹400. The next month they pay ₹100 and ₹900. Both months show ₹1,000 spent and ₹0 remaining. Only the payer breakdown changes. If one partner edits the other's purchase, the history identifies the editor and the payer stays the same.
+
+### Proposed implementation, awaiting agreement
+
+- Represent people separately from budget membership, with an optional login link. Preserve attribution when someone leaves.
+- Default the payer from a sole owner and allow corrections. For joint accounts, allow a named payer or a joint payment.
+- Keep an append-only, budget-scoped audit log. Capture changes in the same database transaction using PostgreSQL triggers and actor information supplied by the application.
+- Distinguish human, system and agent changes. Record the source, initiating user when applicable, and an operation ID for related changes. Explicitly allowlist fields to exclude secrets and raw bank messages.
+- Offer history on each entity and a budget-wide activity feed. See the December 19 decision on operation-level undo.
+
+### Open questions
+
+- How should members assign owners to existing accounts and handle imports where the payer is unknown?
+- Which changes beyond transactions and allocations should appear in the first audit release? Who can view history after access or ownership changes?
+
+### Deferred
+
+Separate personal budgets, private accounts within a shared budget, cross-budget transfers and a household layer can wait. If partners separate finances later, retain historical ownership and payer information. The migration approach remains open.
+
+## 2026-12-18 — Accounts
+
+### Agreed — Account tracking
+
+- Use transaction balances for bank accounts, cash and credit cards.
+- Use dated valuations for assets such as investments, property, gold and vehicles. Record contributions and withdrawals separately so reports can distinguish money moved from changes in value.
+- Preserve valuation history for net worth reports. A change in value alone affects neither cash income nor spending nor the amount available to assign.
+- Start with manual valuations. Broker integrations can supply values later.
+
+### Open question — Adding a loan already in progress
+
+The current report assumes a scheduled payment in each month after the start month and before the first recorded payment. With no payments recorded, it continues making this assumption through the report period.
+
+Should setup capture the first EMI due date and let the user confirm earlier payments or supply the lender's outstanding principal as of a specific date? Keep estimated payments distinct from confirmed ones.
+
+### Reported gaps — Loan payments and rate changes
+
+- The bank deducts one combined EMI for two loans. The email import captures that debit, but the full amount currently goes against one loan balance.
+- A lender can change the rate during a loan. Pennywise stores one rate per loan and uses it for the entire calculation, so overwriting it can change historical balances.
+
+### Agreed — Linked loans with one recurring payment
+
+- Link the loans paid through a single debit. The user sets a recurring rupee amount for each loan once. Reuse those amounts when the combined payment matches their sum.
+- Keep one bank transaction and count it once against the shared payment category. Track each loan's balance separately, applying its portion to interest and principal under its own terms.
+
+### Agreed — Loan changes, reconciliation and closure
+
+- If the debit differs from the configured total, ask the user to review the allocation. Let them correct one payment or change future amounts without duplicating the bank debit.
+- Record the effective date of each rate or EMI change. Show the rate in effect today and preserve earlier terms for historical calculations.
+- Check each corrected balance against the lender's outstanding principal on the same date.
+- Support prepayments and record whether they reduce the remaining term or the EMI.
+- Record final settlement details when closing a loan.
+
+## 2026-12-18 — Transactions
+
+### Agreed — Receipt-based category splits
+
+Keep one category by default. When the user provides a receipt, the agent reads the items, groups them by budget category and suggests the amounts. Let the user accept the suggestion or keep the original category. Skip a standalone manual split form.
+
+Only apply a split after approval and when the amounts add up to the bank transaction. Keep one payer, one account entry and one statement match. Count only the allocated amounts in category totals.
+
+**Example.** A ₹2,000 supermarket debit covers ₹1,500 of groceries and ₹500 of household supplies. The household spent ₹2,000 in total.
+
+### Agreed — Expected refunds
+
+Let users mark a purchase as awaiting a refund. Track the expected amount and monitor incoming credits until receipt is confirmed.
+
+### Proposed — Matching refunds and reversals
+
+Suggest a link between a posted credit and the original purchase. Keep both entries on their actual dates, support partial refunds and show the amount refunded and the net cost. Suggest the original category when the match is clear.
+
+### Agreed — Reimbursements
+
+Reuse expected payment tracking when a user pays an expense on behalf of someone else. Record who owes the reimbursement, how much to expect and an optional due date. Keep this optional and never infer a debt from a shared household expense.
+
+Show outstanding reimbursements, refunds and money lent together in a “Money owed to me” view. Suggest matches for incoming credits and remind the user when a repayment is overdue.
+
+### Recurring and scheduled transactions
+
+**Current workflow.** The user relies entirely on bank email ingestion for transaction entry.
+
+**Agreed.** Ask for approval before tracking each newly detected recurring pattern, even when confidence is high. Once approved, monitor subsequent occurrences without asking each time.
+
+**Proposal.** Show upcoming amounts and dates in forecasts without changing account balances. Match each occurrence to its imported transaction, including transactions that arrive early. Flag significant differences or missing matches for review. A missing email alone cannot establish that a payment was missed.
+
+Keep automatic transaction creation available separately for users who explicitly choose it.
+
+### Agreed — Learning from transaction corrections
+
+Learn preferences silently from corrections and use them to inform future predictions. Suggest explicit rules for recurring patterns and require approval before activating a rule. A single correction can be an exception.
+
+## 2026-12-18 — Budgeting
+
+### Agreed — Learn from mid-month budget changes
+
+The user auto-assigns targets, distributes the remaining income manually based on expected expenses, then moves money between categories as needs change. The agent should learn from those adjustments as well as actual spending.
+
+### Agreed — Record and explain category moves
+
+- Preserve the initial allocation and subsequent changes. Distinguish automatic funding, manual assignments, moves between categories and covering overspending.
+- Save both sides of a move together so either both succeed or neither does. Record the source, destination, amount, budget month, time and actor in the audit history. Include moves involving Ready to Assign.
+- Look for repeated shortfalls and categories that regularly supply funds. Compare moves with actual spending and upcoming commitments before suggesting changes. An isolated expense does not establish a new monthly target.
+- When salary arrives, suggest a monthly allocation based on targets, spending, previous adjustments and upcoming commitments. Let the user edit and approve the draft before applying it. Keep target changes separate from one-month adjustments.
+
+### Skipped — Reusable monthly plans
+
+Skip manually maintained monthly allocation templates. Use existing targets and the editable monthly draft.
+
+### Proposed — Covering overspending
+
+When a category goes negative, suggest where to cover the shortfall based on past moves, remaining funds and upcoming commitments. Show how much would remain in the source category. Let the user approve, change or dismiss the suggestion.
+
+### Agreed — Month-end overspending review
+
+Prompt the user to review overspent categories at month-end. If they skip the review or cover only part of a shortfall, carry the remaining negative balance into the same category next month. Do not also deduct it from Ready to Assign.
+
+### Proposed — Funding targets when money is limited
+
+When the total needed for targets exceeds the amount ready to assign, preview a plan that stays within available funds. Show which categories would receive money and which would remain short. Let the user adjust and approve the plan before applying it.
+
+### Agreed — Future-month planning
+
+Let users preview several months ahead using income history, recurring commitments, targets, spending patterns and planned one-off expenses. Distinguish money already assigned from amounts that still depend on expected income. A preview leaves Ready to Assign unchanged. When income arrives, refresh the draft using actual funds, existing assignments and any unresolved overspending before asking for approval.
+
+### Agreed — Account balance forecasts and idle cash
+
+Project the balance of each payment account by date. Warn when upcoming payments could leave an account short before the next deposit, even if the household has enough money overall. Show the date, amount and transactions behind the warning. Replace expected payments with matched imports to avoid counting them twice.
+
+Offer 30-, 60- and 90-day views, configurable minimum balances and suggested transfers. Identify cash that appears idle after accounting for upcoming commitments, reserved funds and minimum balances. Explain the estimate and leave any action to the user.
+
+## 2026-12-18 — Bills and subscriptions
+
+**Current workflow.** Most bills arrive by email.
+
+### Proposed — Variable bills
+
+Start with email. Route bill notices and reminders to bill tracking without posting a transaction. Repeated reminders should update the same bill for that billing period.
+
+Reuse approved recurring patterns. Forecast an estimated amount until a bill arrives. Use the billed amount and due date to update that occurrence, then match the actual payment. Keep the estimate, bill and payment linked so the same expense is counted once. Flag an unmatched bill for review rather than assuming it went unpaid.
+
+### Agreed — Subscriptions
+
+Show subscriptions through a filter on recurring expenses. Skip a separate subscription manager.
+
+### Agreed — Notification channels
+
+Use Android push notifications and an in-app notification centre for payment alerts. Skip email and daily briefings for now.
+
+### Proposed — Payment reminders and monitoring
+
+Remind the user before a manual payment is due. For automatic payments, alert them if the payment account might run short or the expected debit remains unconfirmed after the due date. Stop reminders when the payment matches or the user confirms it. A missing email alone does not prove payment failed.
+
+## 2026-12-18 — Debt management
+
+**Current workflow.** The user pays the full credit card statement balance each month.
+
+### Proposed — Credit card statement payments
+
+Track the original statement total, due date, confirmed payments and remaining statement amount separately from new purchases. Match payments to the statement without counting both sides of a transfer. Update reminders after partial payments and stop them once the statement is settled.
+
+## 2026-12-18 — Investments
+
+**2026-12-19 — Deferred until MCP connector implementation.** Revisit portfolio features, watchlists, research and news monitoring when implementing the Zerodha and INDmoney connectors. Keep the agreed full-history import requirement for that work.
+
+### Proposed — Consolidated holdings
+
+Show individual holdings across investment accounts in one portfolio. Retain the account, owner and last update for each position. Combine the same security across accounts for the household view and allow drilling down to each account. Count each investment once in net worth, even when both an account valuation and its holdings are available.
+
+### 2026-12-19 — Portfolio coverage
+
+**Current workflow.** Zerodha for Indian stocks and mutual funds, INDmoney for US stocks.
+
+**Proposal.** Show the household portfolio total in INR. Keep US holdings in USD alongside their INR equivalent, with the exchange rate and valuation date visible. Distinguish changes in the USD price from changes in the exchange rate.
+
+**Agreed — Investment history.** Import the full transaction history available from each platform, including earlier investments that have since been sold.
+
+### Proposed — Asset allocation
+
+Show where the portfolio is invested across asset classes, markets and individual companies. Where dated fund holdings are available, combine direct and indirect exposure without counting the fund twice. Show any unclassified portion separately.
+
+**Current workflow.** Investment decisions are based on opportunities and conviction. No fixed allocation target is assumed.
+
+**Deferred.** Revisit agent-generated investment suggestions later, including recommendations about rebalancing or where to invest new funds.
+
+### Deferred — Watchlists and research
+
+Keep a single watchlist across Indian and US markets. Let the user record why a company is interesting and what to check next. Surface dated, source-linked updates relevant to those questions.
+
+## 2026-12-19 — Financial goals
+
+### Agreed — Derive category targets from financial goals
+
+Start with a measurable outcome, such as covering six months of expenses or paying off a loan by the end of its tenth year. Use that outcome to derive one or more category targets. Track progress in terms of the original goal, such as months covered or projected payoff date.
+
+### Proposed — Calculating targets
+
+- Emergency fund. Multiply the monthly expense baseline by the desired months of coverage. Subtract existing reserves. A separate funding deadline lets Pennywise suggest a monthly contribution.
+- Loan payoff. Compare the projected payoff date with the deadline. If needed, suggest an extra payment target after accounting for the scheduled EMI. Recalculate when loan terms change.
+- Show suggested changes for approval. Reuse existing category targets where possible to avoid budgeting for the same goal twice.
+
+### Agreed — Clarify preferences during goal setup
+
+When a choice materially affects the target, the agent asks during setup and saves the answer with that goal. For an emergency fund, it can show the estimated amounts for usual spending and essentials, then let the user choose which expenses to cover. Skip the question if the user has already specified the scope.
+
+### Proposed — Progress across categories
+
+Use existing category targets for objectives that fit a single category. For a goal spanning several categories, show combined progress without reserving the same money twice. For example, a trip could include flights, accommodation and daily expenses. Distinguish money already spent on the goal from money still available for it.
+
+## 2026-12-19 — Reconciliation and financial invariants
+
+### Agreed — Verify account balances at statement close
+
+Build checkpoints into the existing Reconcile view and statement import workflow.
+
+Show transaction matching and closing balance verification separately. Compare the statement's closing balance with the account's posted balance at the same cutoff. Explain timing differences and show any remaining discrepancy. If the closing balance is unavailable, leave it unverified.
+
+Save the last verified date and balance for each account. Recheck affected periods when earlier transactions change. Suggest causes for review before making any correction.
+
+### Agreed — Transfer integrity
+
+For a transfer between two accounts in the same currency, check that both entries exist, link back to each other and have equal and opposite amounts. Track whether each side has independent confirmation from a bank alert or statement. A generated counterpart alone does not confirm that the receiving bank posted the credit. Flag likely duplicate imports for review.
+
+### Agreed — Derive category balances
+
+Remove the need to update stored carryovers on every write. Derive available balances from assignments and eligible transaction activity through the selected month, including refunds and negative carryovers. Use audit history to explain changes. Current balances must remain computable for periods before audit logging began.
+
+**Existing work as of 2026-12-19.** Commit `2fd1d758` on `origin/fix/invariants` drops `monthly_budgets.carryover_balance` and derives running totals in SQL. This work is still separate from `dev`.
+
+### Agreed — Speed up reads with budget checkpoints
+
+Measure the derived queries first. If needed, save rebuildable month-end snapshots of each category and Ready to Assign. Start at the latest valid snapshot and sum subsequent activity. A bank statement checkpoint verifies an account total but cannot reconstruct the category breakdown.
+
+Invalidate affected snapshots from the earliest changed month when historical records change. For example, moving an October purchase from Dining to Groceries changes both categories from October onward even though the bank balance stays the same. Fall back to an earlier valid snapshot or the full calculation.
+
+### Proposed — Budget and accounting invariants
+
+For each month, check that category balances including Ready to Assign sum to the net balance of on-budget accounts at the same cutoff. Check that category-to-category moves preserve the total assigned and leave Ready to Assign unchanged. Exclude projected income from available funds.
+
+Check affected records on writes and run a periodic read-only audit for older discrepancies. Distinguish valid overspending from a calculation error. Show the evidence before any repair.
+
+## 2026-12-19 — Audit and history
+
+### Agreed — Undo from activity history
+
+Show each user action as one entry, including both sides of a category move or every transaction in a bulk edit. Let members inspect the individual changes.
+
+Preview the effect of undoing an action. Check current permissions and flag conflicts with later edits before applying a reversal. Reverse a category move as a unit. Record the reversal as a new event linked to the original so both remain visible.
+
+Defer restoring an entire budget to a previous point in time.
+
+## 2026-12-19 — Reports and analytics
+
+### Agreed — Original plan versus actual spending
+
+Preserve the initial monthly plan so later reallocations do not hide which categories consistently needed more or less money. Show opening carryover, initial assignments, subsequent changes, final assignments and actual spending. Let users inspect the moves and transactions behind a difference.
+
+Automatically save the month's original plan the first time funding allocations bring Ready to Assign to zero. An empty month starting at zero does not trigger a snapshot. Later moves leave the original intact. Allow the user to set or replace the snapshot manually.
+
+### Agreed — Financial health indicators
+
+Show savings rate, emergency fund coverage in months, debt payments as a share of income, fixed commitments as a share of income, available liquid cash, annual net worth growth and the number of financial goals on track. Use the expenses selected for the emergency fund goal. Show trends and let users inspect the calculation and inputs behind each figure. Skip a composite score.
+
+### Agreed — Household and individual reports
+
+Default to the whole household. Filter existing reports by who paid an expense, who earned or received income, and who owns an asset or liability. Keep joint holdings separate from individual holdings. Skip a separate partner comparison report.
+
+Default to a sole account owner where appropriate and allow manual overrides. A salary deposited into a joint account can still belong to one earner. Include unattributed transactions in household totals and label them clearly.
+
+### Agreed — Agent-generated financial reviews
+
+Generate monthly and annual reviews only. At month-end, highlight material differences from the original plan, progress toward goals and decisions for next month. Annually, summarize longer-term trends and revisit goals. Link each finding to the underlying records. Let users approve or dismiss proposed changes before they affect the next budget.
+
+## 2026-12-19 — Automation
+
+### Agreed — Rules in plain language
+
+Keep the manual rules interface simple. Let the agent turn complex instructions into structured rules. Show the exact conditions and actions, preview matches against past transactions and require approval before enabling the rule for future imports. Run approved rules deterministically. Keep them visible and editable alongside manual rules.
+
+### Agreed — Event-driven actions and limited execution
+
+An event can trigger a notification, prepare a draft for review or run a previously approved rule. Budget reallocations require review by default. Users may explicitly authorize a specific action within defined limits. Ask for approval outside those limits. Record each automated change in the audit history.
+
+### Agreed — Automation management
+
+Show active and paused rules in one place. For each rule, show what triggers it, who approved it, its limits and recent outcomes. Let users pause, edit or delete a rule, revoke permission or pause all automatic changes while keeping monitoring and suggestions active. Link automated changes to the triggering event, rule and authorization.
+
+## 2026-12-19 — Privacy and security
+
+### Agreed — Data sent to external models
+
+Make privacy levels configurable by model and task. The cloud default permits exact amounts when needed, with identifying information removed or replaced by aliases. Offer stricter options for aggregates only or no financial amounts.
+
+Apply the privacy filter before data leaves Pennywise. For spending questions, calculate totals internally and send only the fields needed for the answer. Exclude raw notes by default. Never send account numbers, credentials or tokens in model context. Apply the same rules to conversation history, memory, tool results and external traces.
+
+### Agreed — Agent permissions in a shared budget
+
+Owners and editors can authorize standing rules for actions they can already perform manually. The owner can review all authorizations. Limit interactive actions to the requesting member's current budget permissions. For background actions, verify the authorizing member's current access and the rule's limits at execution time. Pause the rule if authorization is lost.
+
+### Agreed — Retention of source material
+
+Retain imported bank emails and original statement files indefinitely. Do not automatically expire them after processing or reconciliation.
+
+### Proposed — External integrations and consent
+
+Each member authorizes their own connection and selects the destination budget. Before connecting, show what data will be imported, who can see it and how long it will be retained. Stop future imports into that budget when permission is revoked or the member loses access. Keep existing financial records intact.
+
+### Agreed — Sharing original documents
+
+Financial records imported into a shared budget are visible to its members. The member who connects the account decides whether to share the original bank emails and statements.
+
+## 2026-12-19 — Integrations
+
+### Agreed — Connection health
+
+Show connection and authorization status, failed imports, and the last successful sync separately from the last imported transaction. Alert the connecting member when a connection needs attention. Support manual resync and historical backfill. After recovery, check the missed period for missing records and avoid duplicate imports. Flag reports and forecasts affected by incomplete data.
+
+## 2026-12-19 — Financial planning
+
+### Agreed — What-if scenarios
+
+Let the user describe a possible financial decision and compare it with their current plan. Show editable assumptions and the effect on cash flow, emergency coverage and goal dates. Allow saving a scenario and revisiting it as circumstances change. Keep the scenario separate from live transactions, allocations and goals. Ask before applying any proposed budget changes. Defer more extensive retirement and financial independence projections.
