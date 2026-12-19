@@ -409,28 +409,26 @@ type seedMonthlyRow struct {
 	month      string
 	categoryID uuid.UUID
 	budgeted   float64
-	carryover  float64
 }
 
 // buildDemoSeedRows resolves the generated specs into insertable rows,
 // expanding the credit card payments into linked transfer pairs (what
-// transactionService.applySideEffects would do) and accumulating the
-// per-category carryover deltas that UpsertCarryover would apply.
+// transactionService.applySideEffects would do). Category balances aren't
+// stored, so nothing else needs working out.
 func buildDemoSeedRows(
 	now time.Time,
 	payeeIDs, accountIDs, categoryIDs map[string]uuid.UUID,
-) ([]seedTxnRow, map[string]map[string]float64, error) {
+) ([]seedTxnRow, error) {
 	var rows []seedTxnRow
-	carryover := map[string]map[string]float64{}
 
 	for _, spec := range generateDemoTransactions(now) {
 		payeeID, ok := payeeIDs[spec.payee]
 		if !ok {
-			return nil, nil, fmt.Errorf("demo seed; payee %q not found", spec.payee)
+			return nil, fmt.Errorf("demo seed; payee %q not found", spec.payee)
 		}
 		accountID, ok := accountIDs[spec.account]
 		if !ok {
-			return nil, nil, fmt.Errorf("demo seed; account %q not found", spec.account)
+			return nil, fmt.Errorf("demo seed; account %q not found", spec.account)
 		}
 		row := seedTxnRow{
 			id:        uuid.New(),
@@ -442,27 +440,20 @@ func buildDemoSeedRows(
 		if spec.category != "" {
 			categoryID, ok := categoryIDs[spec.category]
 			if !ok {
-				return nil, nil, fmt.Errorf("demo seed; category %q not found", spec.category)
+				return nil, fmt.Errorf("demo seed; category %q not found", spec.category)
 			}
 			row.categoryID = &categoryID
-			if spec.category != demoInflowCategory {
-				monthKey := spec.date.String()[:7] // YYYY-MM
-				if carryover[monthKey] == nil {
-					carryover[monthKey] = map[string]float64{}
-				}
-				carryover[monthKey][spec.category] += spec.amount
-			}
 		}
 
 		if spec.payee == demoCCTransferPayee {
 			// budget transfer: counterpart inflow on the card, both sides linked
 			ccAccountID, ok := accountIDs[demoCreditCardAccount]
 			if !ok {
-				return nil, nil, fmt.Errorf("demo seed; account %q not found", demoCreditCardAccount)
+				return nil, fmt.Errorf("demo seed; account %q not found", demoCreditCardAccount)
 			}
 			sourcePayeeID, ok := payeeIDs["Transfer : "+spec.account]
 			if !ok {
-				return nil, nil, fmt.Errorf("demo seed; payee %q not found", "Transfer : "+spec.account)
+				return nil, fmt.Errorf("demo seed; payee %q not found", "Transfer : "+spec.account)
 			}
 			counterpart := seedTxnRow{
 				id:                    uuid.New(),
@@ -480,45 +471,26 @@ func buildDemoSeedRows(
 		}
 		rows = append(rows, row)
 	}
-	return rows, carryover, nil
+	return rows, nil
 }
 
 // buildDemoMonthlyRows produces the monthly_budgets rows: the fixed budgeted
-// amounts plus the carryover balances accumulated from the transactions.
+// amounts for every seeded month.
 func buildDemoMonthlyRows(
 	now time.Time,
 	categoryIDs map[string]uuid.UUID,
-	carryover map[string]map[string]float64,
 ) ([]seedMonthlyRow, error) {
 	var rows []seedMonthlyRow
 	for offset := demoSeedMonths; offset >= 0; offset-- {
 		monthKey := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC).
 			AddDate(0, -offset, 0).
 			Format("2006-01")
-		seen := map[string]bool{}
 		for name, budgeted := range demoMonthlyBudgeted() {
 			categoryID, ok := categoryIDs[name]
 			if !ok {
 				return nil, fmt.Errorf("demo seed; budgeted category %q not found", name)
 			}
-			rows = append(rows, seedMonthlyRow{
-				month:      monthKey,
-				categoryID: categoryID,
-				budgeted:   budgeted,
-				carryover:  carryover[monthKey][name],
-			})
-			seen[name] = true
-		}
-		// categories with activity but no budgeted amount still need a row
-		for name, delta := range carryover[monthKey] {
-			if seen[name] {
-				continue
-			}
-			categoryID, ok := categoryIDs[name]
-			if !ok {
-				return nil, fmt.Errorf("demo seed; carryover category %q not found", name)
-			}
-			rows = append(rows, seedMonthlyRow{month: monthKey, categoryID: categoryID, carryover: delta})
+			rows = append(rows, seedMonthlyRow{month: monthKey, categoryID: categoryID, budgeted: budgeted})
 		}
 	}
 	return rows, nil

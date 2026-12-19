@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
+	utils "github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/gin-gonic/gin"
 )
 
@@ -40,8 +41,14 @@ func (h *websocketHandler) GetSessions(c *gin.Context) {
 	c.JSON(http.StatusOK, h.service.GetSessions(ctx))
 }
 
+// SendTestEvent handles POST /ws/test-event, for verified internal callers
+// only: any event it sends reaches every socket on the budget.
 func (h *websocketHandler) SendTestEvent(c *gin.Context) {
 	ctx := c.Request.Context()
+	if !utils.VerifiedInternalFromContext(ctx) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "internal callers only"})
+		return
+	}
 	var req websocketTestEventRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

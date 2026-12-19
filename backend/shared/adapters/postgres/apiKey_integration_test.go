@@ -44,7 +44,7 @@ func TestAPIKeyRepo_KeyIDsAreUniqueAndLookupable(t *testing.T) {
 	second := apiKeyRow(user, "k_"+uuid.NewString()[:12])
 	require.NoError(t, repo.Create(ctx, second), "a second key for the same user is allowed")
 
-	got, err := repo.GetByKeyID(ctx, second.KeyID)
+	got, err := repo.GetByKeyID(ctx, user, second.KeyID)
 	require.NoError(t, err)
 	assert.Equal(t, second.HashedKey, got.HashedKey)
 	assert.Equal(t, second.KeyID, got.KeyID)
@@ -56,8 +56,10 @@ func TestAPIKeyRepo_KeyIDsAreUniqueAndLookupable(t *testing.T) {
 	assert.Equal(t, second.KeyID, byHash.KeyID)
 	assert.Equal(t, []model.Scope{model.ScopeRead}, byHash.Scopes)
 
-	_, err = repo.GetByKeyID(ctx, "k_000000000000")
+	_, err = repo.GetByKeyID(ctx, user, "k_000000000000")
 	assert.ErrorIs(t, err, repository.ErrNotFound)
+	_, err = repo.GetByKeyID(ctx, newAuthUser(t, ctx), second.KeyID)
+	assert.ErrorIs(t, err, repository.ErrNotFound, "another user's key reads as not found")
 
 	require.NoError(t, repo.UpdateLastUsed(ctx, got.ID))
 	all, err := repo.GetAll(ctx, user)

@@ -9,7 +9,6 @@ Live Demo: [dev.pennywise.cloud](https://dev.pennywise.cloud)
 ![Go](https://img.shields.io/badge/Go-backend-00ADD8?logo=go&logoColor=white)
 ![React](https://img.shields.io/badge/React_19-frontend-61DAFB?logo=react&logoColor=black)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?logo=postgresql&logoColor=white)
-![Temporal](https://img.shields.io/badge/Temporal-workflows-000000?logo=temporal&logoColor=white)
 ![Ollama](https://img.shields.io/badge/Ollama-local_AI-white?logo=ollama&logoColor=black)
 ![Docker](https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white)
 
@@ -17,7 +16,7 @@ Indian banking produces chaotic transaction data: the same merchant shows up as 
 
 ## Highlights
 
-- **Zero-touch capture** — a Gmail watcher picks up bank alert emails via Pub/Sub push and feeds them through a durable Temporal workflow. No polling, no missed transactions; failed runs can be retried or nudged with a signal.
+- **Automatic capture** — Gmail pushes trigger mailbox sync. Ingest queues messages for classification, and failed jobs can be retried.
 - **Local-first AI extraction** — a small language model (Gemma via Ollama, JSON mode, temperature 0) reads the raw email and pulls out merchant, amount, and account. It survives template changes, forex traps, and grammatical debris that killed the old regex parser.
 - **Four-phase classification cascade** — rules first, semantic memory second, LLM reasoning last. Most transactions never need the expensive path.
 - **It learns from you** — every correction you make becomes a payee rule or a vector embedding, so the same transaction is classified instantly next time.
@@ -29,9 +28,9 @@ Indian banking produces chaotic transaction data: the same merchant shows up as 
 
 ```mermaid
 flowchart LR
-    A["📧 Bank email"] -->|Gmail push / Pub-Sub| B[go-gmail]
-    B -->|starts workflow| C[Temporal]
-    C -->|raw email body| D["cipher<br/>local-LLM extraction"]
+    A["📧 Bank email"] -->|Gmail push / Pub-Sub| B[ingest]
+    B -->|queues message| C[Postgres job queue]
+    C -->|sanitized email| D["cipher<br/>extraction"]
     D --> E{{classification cascade}}
     E -->|rule · vector · LLM| F[go-pennywise-api]
     F --> G[("PostgreSQL<br/>+ pgvector")]
@@ -84,14 +83,13 @@ The agent's LLM provider is configurable per user in Settings → AI Configurati
 |---------|------|--------|------|
 | Go API | [`backend/go-pennywise-api`](backend/go-pennywise-api/README.md) | Active | REST API: auth, budgets, transactions, reports, websocket fanout |
 | Cipher | [`backend/cipher`](backend/cipher/README.md) | Active | AI extraction + classification pipeline, budget agent runtime |
-| Gmail watcher | [`backend/go-gmail`](backend/go-gmail/README.md) | Active | Gmail Pub/Sub ingestion, starts Temporal workflows |
-| Temporal workflows | [`backend/workflows`](backend/workflows/README.md) | Active | Durable email → transaction workflow definitions + worker |
+| Ingest | [`backend/ingest`](backend/ingest/AGENTS.md) | Active | Gmail, SMS and API messages |
 | Shared Go module | [`backend/shared`](backend/shared/README.md) | Active | Repositories, models, transport, internal auth, observability |
 | React frontend | [`react-frontend`](react-frontend/README.md) | Active development | Main web app |
 | Android app | [`android-frontend`](android-frontend/README.md) | Active development | Expo React Native client |
 | File parser | [`backend/file-parser`](backend/file-parser/README.md) | Experimental | Clojure scaffold for bulk uploads |
 
-Architectural notes worth knowing: `cipher` and the API share a Go repository package instead of chattering over HTTP, so classification reads are sub-millisecond; service-to-service calls carry correlation/caller/origin headers plus a shared internal token, propagated through Temporal workflow hops. See [AGENTS.md](AGENTS.md) for the full map.
+Cipher and the API share the Go repository layer. Jobs carry correlation and origin metadata. Service calls authenticate separately. See [AGENTS.md](AGENTS.md) for the service map.
 
 ## Quick start
 
@@ -103,7 +101,7 @@ git config core.hooksPath .githooks   # auto-vendors Go modules on commit
 docker compose up --build
 ```
 
-The compose stack brings up PostgreSQL (with pgvector), Redis, Temporal + its UI, migrations, the Go API, Gmail watcher, Cipher, and the workflows worker. Ollama is intentionally not in the stack — run `ollama serve` on the host and keep `OLLAMA_URL=http://host.docker.internal:11434` (or point it anywhere reachable).
+Compose starts PostgreSQL with pgvector, Redis, migrations, the API, ingest and cipher. All three services use the same Postgres job queue by default. To enable Gmail, set `MAIL_PROVIDERS=gmail`, configure the Google settings and `MAIL_CREDENTIALS_KEY`, and set `INGEST_SUB_NAME` to the push subscription. Migrate existing mailboxes before switching subscriptions. Ollama runs separately.
 
 Copy `.env.example` to `.env` only when you need to override defaults or add real Google/OAuth/LLM credentials.
 
@@ -120,9 +118,8 @@ cd react-frontend && npm install && npm run dev   # web app on :5173
 | Component | Build | Test |
 |-----------|-------|------|
 | Go API | `go build ./cmd/api` | `go test ./...` |
-| Go Gmail | `go build ./cmd` | `go test ./...` |
+| Ingest | `go build ./cmd/api` | `go test ./...` |
 | Cipher | `go build ./cmd/api` | `go test ./...` |
-| Workflows | `go build ./cmd/worker` | `go test ./...` |
 | Shared | — | `go test ./...` |
 | React frontend | `npm run build` | `npm run lint` (no test suite) |
 
@@ -144,8 +141,7 @@ Migrations live in `backend/shared/migrations/sql` (see its `README.md`). A **fr
 |---------|------|
 | Go API | `5151` |
 | Cipher | `5160` |
-| Go Gmail | `5170` |
-| Temporal UI | `8233` |
+| Ingest | `5180` |
 | React dev | `5173` |
 
 ## Documentation

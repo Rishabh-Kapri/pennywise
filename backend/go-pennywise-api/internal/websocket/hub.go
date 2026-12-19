@@ -17,6 +17,9 @@ type ConnectionHub interface {
 	Register(budgetId uuid.UUID, userId uuid.UUID, conn *websocket.Conn) *Client
 	UnregisterClient(client *Client)
 	UnregisterBudget(budgetId uuid.UUID)
+	// DisconnectUser closes every socket userId holds on budgetId: they've
+	// left the budget, so they must stop receiving its events.
+	DisconnectUser(budgetId uuid.UUID, userId uuid.UUID)
 	GetSocketSessions(budgetId uuid.UUID) map[*Client]bool
 	// broadcast a budget event to all users
 	Broadcast(mesage sharedModel.Message, client *Client)
@@ -151,6 +154,24 @@ func (r *connectionHub) UnregisterBudget(budgetId uuid.UUID) {
 	}
 }
 
+func (r *connectionHub) DisconnectUser(budgetId uuid.UUID, userId uuid.UUID) {
+	r.mu.RLock()
+	var mine []*Client
+	for c := range r.connections[budgetId] {
+		if c.UserID == userId {
+			mine = append(mine, c)
+		}
+	}
+	r.mu.RUnlock()
+	for _, c := range mine {
+		r.UnregisterClient(c)
+	}
+	if len(mine) > 0 {
+		logger.Logger(context.Background()).Info("disconnected removed member",
+			"budgetId", budgetId, "userId", userId, "sockets", len(mine))
+	}
+}
+
 func (r *connectionHub) broadcastToRoom(roomID string, message sharedModel.Message) {
 	r.mu.RLock()
 	clients := snapshotClients(r.rooms[roomID])
@@ -206,7 +227,7 @@ func (r *connectionHub) broadcastToBudget(budgetID string, message sharedModel.M
 // broadcast a message to the users based on the message eventName
 func (r *connectionHub) Broadcast(message sharedModel.Message, client *Client) {
 	switch message.EventName {
-	case "pennywise::agent::chat::subscribe":
+	case sharedModel.EventAgentChatSubscribe:
 		// this is a chat subscription event, client is needed
 		if client == nil {
 			return

@@ -38,6 +38,9 @@ func (r *transactionEmbeddingRepository) SearchSimilar(ctx context.Context, budg
 				updated_at
 			FROM transaction_embeddings
 			WHERE budget_id = $2
+			  -- a deleted payee's examples would win matches that then fail
+			  AND (payee_id IS NULL OR EXISTS (
+			    SELECT 1 FROM payees p WHERE p.id = transaction_embeddings.payee_id AND p.deleted = FALSE))
 			ORDER BY 
         (embedding <=> $1) +
         (COALESCE(ABS(ABS(amount) - ABS($4)) / NULLIF(GREATEST(ABS(amount), ABS($4)), 0), 0) * 0.15) ASC

@@ -23,7 +23,7 @@ const recurringSelect = `
 	SELECT
 		r.id, r.budget_id, r.name, r.account_id, r.payee_id, r.category_id,
 		r.amount, COALESCE(r.note, ''), r.frequency, r.interval_count,
-		r.next_date, r.end_date, r.last_run_date,
+		r.next_date, r.end_date, r.last_run_date, r.anchor_day,
 		r.paused, r.deleted, r.created_at, r.updated_at,
 		a.name, p.name, c.name
 	FROM recurring_transactions r
@@ -48,6 +48,7 @@ func scanRecurring(rows pgx.Rows) (model.RecurringTransaction, error) {
 		&r.NextDate,
 		&r.EndDate,
 		&r.LastRunDate,
+		&r.AnchorDay,
 		&r.Paused,
 		&r.Deleted,
 		&r.CreatedAt,
@@ -156,8 +157,10 @@ func (r *recurringTransactionRepo) Create(
 		ctx,
 		`INSERT INTO recurring_transactions (
 			budget_id, name, account_id, payee_id, category_id, amount, note,
-			frequency, interval_count, next_date, end_date, paused
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			frequency, interval_count, next_date, end_date, paused, anchor_day
+		)
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text, $11, $12, EXTRACT(DAY FROM $10::text::date)
+		WHERE `+recurringRefsInBudget("$1", "$3", "$4", "$5")+`
 		RETURNING id`,
 		budgetId,
 		rule.Name,
@@ -195,11 +198,15 @@ func (r *recurringTransactionRepo) Update(
 			note = $6,
 			frequency = $7,
 			interval_count = $8,
-			next_date = $9,
+			next_date = $9::text,
 			end_date = $10,
 			paused = $11,
+			-- a new date from a person sets the day the rule aims for
+			anchor_day = CASE WHEN next_date = $9::text THEN anchor_day ELSE EXTRACT(DAY FROM $9::text::date) END,
 			updated_at = NOW()
-		WHERE budget_id = $12 AND id = $13 AND deleted = FALSE`,
+		WHERE budget_id = $12 AND id = $13 AND deleted = FALSE
+          AND (last_run_date IS NULL OR $9::text > last_run_date)
+		  AND `+recurringRefsInBudget("$12", "$2", "$3", "$4"),
 		rule.Name,
 		rule.AccountID,
 		rule.PayeeID,
@@ -223,22 +230,41 @@ func (r *recurringTransactionRepo) Update(
 	return nil
 }
 
+// MarkRun implements [repository.RecurringTransactionRepository].
 func (r *recurringTransactionRepo) MarkRun(
 	ctx context.Context,
-	id uuid.UUID,
+	rule model.RecurringTransaction,
 	nextDate model.Date,
-	lastRunDate model.Date,
-) error {
-	_, err := r.Executor(ctx).Exec(
+) (bool, error) {
+	cmdTag, err := r.Executor(ctx).Exec(
 		ctx,
 		`UPDATE recurring_transactions
 		 SET next_date = $1, last_run_date = $2, updated_at = NOW()
-		 WHERE id = $3`,
-		nextDate,
-		lastRunDate,
-		id,
+		 WHERE id = $3 AND budget_id = $4 AND next_date = $2 AND deleted = FALSE AND paused = FALSE
+         AND (end_date IS NULL OR next_date <= end_date)
+         AND (last_run_date IS NULL OR last_run_date < next_date)
+         AND account_id=$5 AND payee_id IS NOT DISTINCT FROM $6 AND category_id IS NOT DISTINCT FROM $7
+         AND amount=$8 AND COALESCE(note,'')=$9 AND frequency=$10 AND interval_count=$11 AND anchor_day=$12`,
+		nextDate, rule.NextDate, rule.ID, rule.BudgetID, rule.AccountID, rule.PayeeID, rule.CategoryID,
+		rule.Amount, rule.Note, rule.Frequency, rule.IntervalCount, rule.AnchorDay,
 	)
-	return err
+	if err != nil {
+		return false, err
+	}
+	return cmdTag.RowsAffected() == 1, nil
+}
+
+// recurringRefsInBudget holds when the rule's account and payee are live rows
+// of the budget, and its category is NULL or a live category of the budget on
+// a budget account (a tracking account takes no category).
+func recurringRefsInBudget(budget, account, payee, category string) string {
+	return `EXISTS (SELECT 1 FROM accounts a WHERE a.id = ` + account + `::uuid AND a.budget_id = ` + budget + `
+		  AND a.deleted = FALSE AND a.closed = FALSE)
+		AND (` + payee + `::uuid IS NULL OR EXISTS (SELECT 1 FROM payees p WHERE p.id = ` + payee + `::uuid
+		  AND p.budget_id = ` + budget + ` AND p.deleted = FALSE))
+		AND (` + category + `::uuid IS NULL OR EXISTS (SELECT 1 FROM categories c
+		  JOIN accounts a ON a.id = ` + account + `::uuid AND a.type IN ('checking', 'savings', 'creditCard')
+		  WHERE c.id = ` + category + `::uuid AND c.budget_id = ` + budget + ` AND c.deleted = FALSE))`
 }
 
 func (r *recurringTransactionRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {

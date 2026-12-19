@@ -16,7 +16,7 @@ import (
 
 const budgetIDHeader = utils.HeaderBudgetID
 
-// BudgetIdMiddleware reads the budget from X-Budget-ID (or ?budgetId), checks
+// BudgetIdMiddleware reads the budget from X-Budget-ID (or ?budgetId on a websocket upgrade), checks
 // that the user is one of its members, and puts the budget and the user's
 // role on the context. A viewer may only read: any other method is refused.
 // Verified internal requests skip the membership check.
@@ -27,7 +27,7 @@ func BudgetIdMiddleware(members repository.BudgetMemberRepository) gin.HandlerFu
 		log := logger.Logger(ctx)
 
 		budgetId := c.GetHeader(utils.HeaderBudgetID)
-		if budgetId == "" {
+		if budgetId == "" && c.IsWebsocket() {
 			budgetId = c.Query("budgetId")
 		}
 		log.Debug("checking budget membership", budgetIDHeader, budgetId)

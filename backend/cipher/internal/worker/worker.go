@@ -14,6 +14,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
+	"github.com/google/uuid"
 )
 
 // WorkerDeps are the ports the handlers call.
@@ -38,6 +39,15 @@ type WorkerDeps struct {
 	// AgentRuns records an agent run for each job of a step that calls
 	// models (withAgentRun). Nil: no runs are recorded.
 	AgentRuns AgentRuns
+
+	// Jobs finds the next jobs an earlier attempt of a step already queued
+	// (withEarlierChoice). Nil: a retried step decides again.
+	Jobs ChildJobs
+}
+
+// ChildJobs is the part of the job store the worker reads.
+type ChildJobs interface {
+	ListChildren(ctx context.Context, rootID, parentID uuid.UUID) ([]job.Job, error)
 }
 
 // Setup builds cipher's worker on the broker main already opened, registers
@@ -59,11 +69,17 @@ func Setup(ctx context.Context, deps WorkerDeps) error {
 		return errs.Wrap(errs.CodeWorkerCreateError, "create job worker failed", err)
 	}
 
-	w.RegisterJobHandler(sharedModel.JobTypeMessageReceived, withAgentRun(deps, messageReceived(deps)))
-	w.RegisterJobHandler(sharedModel.JobTypeMessageExtract, withAgentRun(deps, messageExtract(deps)))
-	w.RegisterJobHandler(sharedModel.JobTypeMessageVerify, withAgentRun(deps, messageVerify(deps)))
-	w.RegisterJobHandler(sharedModel.JobTypeMessageLookup, messageLookup(deps))
-	w.RegisterJobHandler(sharedModel.JobTypeMessagePredict, withAgentRun(deps, messagePredict(deps)))
+	// Message steps keep the path an earlier attempt chose: asking the model
+	// again could pick a different one and run both.
+	w.RegisterJobHandler(sharedModel.JobTypeMessageReceived,
+		withEarlierChoice(deps, withAgentRun(deps, messageReceived(deps))))
+	w.RegisterJobHandler(sharedModel.JobTypeMessageExtract,
+		withEarlierChoice(deps, withAgentRun(deps, messageExtract(deps))))
+	w.RegisterJobHandler(sharedModel.JobTypeMessageVerify,
+		withEarlierChoice(deps, withAgentRun(deps, messageVerify(deps))))
+	w.RegisterJobHandler(sharedModel.JobTypeMessageLookup, withEarlierChoice(deps, messageLookup(deps)))
+	w.RegisterJobHandler(sharedModel.JobTypeMessagePredict,
+		withEarlierChoice(deps, withAgentRun(deps, messagePredict(deps))))
 	w.RegisterJobHandler(sharedModel.JobTypeStatementExtract, withAgentRun(deps, statementExtract(deps)))
 
 	if err := w.Run(ctx); err != nil {

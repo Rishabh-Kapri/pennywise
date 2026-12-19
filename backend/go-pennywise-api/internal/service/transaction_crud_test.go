@@ -387,6 +387,8 @@ func TestUpdate(t *testing.T) {
 		updatedTxn.Status = ""
 
 		mockRepo.On("GetById", mock.Anything, budgetId, txnId).Return(&existingTxn, nil).Once()
+		mockRepo.On("GetById", mock.Anything, budgetId, counterpartId).
+			Return(&model.Transaction{ID: counterpartId, BudgetID: budgetId}, nil).Once()
 		mockBudget.On("GetById", mock.Anything, budgetId).Return(&model.Budget{}, nil).Once()
 		mockAccount.On("GetById", mock.Anything, budgetId, accountId).
 			Return(&model.Account{ID: accountId, Type: "checking", TransferPayeeID: &transferPayeeId}, nil).

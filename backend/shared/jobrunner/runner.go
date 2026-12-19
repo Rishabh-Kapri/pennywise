@@ -5,12 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"math/rand"
 	"os"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
@@ -108,21 +112,38 @@ func (w *Worker) RegisterJobHandler(jobType string, h HandlerFunc) {
 	w.registry.handlers[jobType] = h
 }
 
-// Starts the loop
+// Run claims and runs jobs until ctx is cancelled.
+//
+// On shutdown the worker stops claiming at once, and running jobs get
+// shutdownTimeout to finish. Jobs still running then are cancelled and handed
+// back to the queue without using up their attempt (ReleaseClaim).
 func (w *Worker) Run(ctx context.Context) error {
-	runCtx, runCtxCancel := context.WithCancel(ctx)
-	// start the worker pool
-	w.poolStart(runCtx)
+	if len(w.registry.handlers) == 0 {
+		return errs.New(errs.CodeJobInvalidOption, "worker has no job handlers")
+	}
+	// Handlers run on their own context, not ctx: shutdown must not cancel
+	// a job that can still finish in the grace period.
+	jobsCtx, stopJobs := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopJobs()
+	w.poolStart(ctx, jobsCtx)
 
 	<-ctx.Done()
-	runCtxCancel()
 
-	// separate context for shutdown
 	waitCtx, cancel := context.WithTimeout(context.Background(), w.config.shutdownTimeout)
 	defer cancel()
+	if err := w.poolWait(waitCtx); err == nil {
+		return nil
+	}
+	logger.Logger(ctx).Warn("shutdown timeout reached, stopping running jobs")
+	stopJobs()
+	releaseCtx, cancelRelease := context.WithTimeout(context.Background(), persistTimeout)
+	defer cancelRelease()
+	return w.poolWait(releaseCtx)
+}
 
-	err := w.poolWait(waitCtx)
-	return err
+// handlerTypes lists the job types this worker can run, for ClaimJob.
+func (w *Worker) handlerTypes() []string {
+	return slices.Sorted(maps.Keys(w.registry.handlers))
 }
 
 func instanceID() string {
@@ -169,29 +190,47 @@ func (w *Worker) handleFailure(ctx context.Context, job *jobPort.Job, claim jobP
 }
 
 // startHeartbeat keeps the claim alive until the returned stop func is called.
-// When the broker says the claim is lost, it calls onLost.
+// It calls onLost when the broker says the claim is lost, and also when no
+// heartbeat has got through for half the reaper's threshold: by then the
+// reaper may be about to hand the job to another worker, and two copies of
+// one job must not run at once.
 func (w *Worker) startHeartbeat(heartbeatCtx context.Context, claim jobPort.Claim, onLost func()) func() {
 	heartbeatCtx, cancel := context.WithCancel(heartbeatCtx)
+	maxSilence := w.config.staleThreshold / 2
 
 	go func() {
 		ticker := time.NewTicker(w.config.heartbeatInterval)
 		defer ticker.Stop()
+		lastOK := time.Now()
 
 		for {
 			select {
 			case <-heartbeatCtx.Done():
 				return
 			case <-ticker.C:
-				err := w.broker.Heartbeat(heartbeatCtx, claim)
+				// A hung call must not outlast the next tick.
+				beatCtx, beatCancel := context.WithTimeout(heartbeatCtx, w.config.heartbeatInterval)
+				err := w.broker.Heartbeat(beatCtx, claim)
+				beatCancel()
 				if err == nil {
+					lastOK = time.Now()
 					continue
+				}
+				if heartbeatCtx.Err() != nil {
+					return
 				}
 				if errs.HasCode(err, errs.CodeJobClaimLost) {
 					logger.Logger(heartbeatCtx).Warn("lost claim of job before heartbeat")
 					onLost()
 					return
 				}
-				logger.Logger(heartbeatCtx).Warn("heartbeat failed, retyring on next tick", "err", err)
+				if time.Since(lastOK) >= maxSilence {
+					logger.Logger(heartbeatCtx).Error("no heartbeat got through, stopping the job",
+						"since_last_ok_s", time.Since(lastOK).Seconds(), "err", err)
+					onLost()
+					return
+				}
+				logger.Logger(heartbeatCtx).Warn("heartbeat failed, retrying on next tick", "err", err)
 			}
 		}
 	}()
@@ -232,6 +271,11 @@ func (w *Worker) execute(ctx context.Context, workerID string, job *jobPort.Job)
 
 	jobStartTime := time.Now()
 	result, err := w.runJobHandler(withProgress(handlerCtx, w.broker, claim), job, handler)
+	if err != nil && ctx.Err() != nil {
+		// Shutdown stopped the job; it didn't fail. Hand it back with its
+		// attempt so a deploy doesn't use up retries.
+		return w.releaseClaim(ctx, claim)
+	}
 	if err != nil {
 		return w.handleFailure(ctx, job, claim, err)
 	}
@@ -251,6 +295,17 @@ func (w *Worker) execute(ctx context.Context, workerID string, job *jobPort.Job)
 	return nil
 }
 
+func (w *Worker) releaseClaim(ctx context.Context, claim jobPort.Claim) error {
+	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), persistTimeout)
+	defer cancel()
+	err := w.broker.ReleaseClaim(persistCtx, claim, "stopped by worker shutdown")
+	if err == nil || errs.HasCode(err, errs.CodeJobClaimLost) {
+		logger.Logger(ctx).Info("job handed back on shutdown", "job_id", claim.JobID)
+		return nil
+	}
+	return err
+}
+
 func sleep(ctx context.Context, d time.Duration) {
 	select {
 	case <-ctx.Done():
@@ -258,7 +313,10 @@ func sleep(ctx context.Context, d time.Duration) {
 	}
 }
 
-func (w *Worker) poolStart(ctx context.Context) {
+// poolStart starts the claim loops and the reaper on ctx, and runs each
+// claimed job on jobsCtx.
+func (w *Worker) poolStart(ctx, jobsCtx context.Context) {
+	types := w.handlerTypes()
 	log := logger.Logger(ctx)
 	log.Info(
 		"starting worker pool",
@@ -275,10 +333,16 @@ func (w *Worker) poolStart(ctx context.Context) {
 		log.Info("worker", "id", workerID)
 		w.wg.Go(func() {
 			for {
-				job, err := w.broker.ClaimJob(ctx, w.config.queues, workerID)
+				if ctx.Err() != nil { // shutting down: claim nothing new
+					return
+				}
+				// Release and manual retry can reuse an attempt number on this
+				// same worker. Fence late writes from its previous delivery.
+				owner := workerID + "-" + uuid.NewString()
+				job, err := w.broker.ClaimJob(ctx, w.config.queues, types, owner)
 				if err == nil {
 					log.Info("got a job", "job_id", job.ID, "type", job.Type, "attempt", job.Attempt, "worker", workerID)
-					if jobErr := w.execute(ctx, workerID, job); jobErr != nil {
+					if jobErr := w.execute(jobsCtx, owner, job); jobErr != nil {
 						log.Error("execute job failed", "err", jobErr)
 					}
 					continue

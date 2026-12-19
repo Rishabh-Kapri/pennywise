@@ -52,7 +52,8 @@ func Check(res sharedModel.StatementExtractResponse) Result {
 		name := fmt.Sprintf("section %d", i+1)
 
 		totals, totalsOK := checkTotals(s)
-		breaks, balances := checkRunningBalance(s)
+		breaks, covered := checkRunningBalance(s)
+		balances := covered == len(s.Rows)
 		r.BalanceBreaks += breaks
 		if breaks > 0 {
 			r.Reasons = append(r.Reasons, fmt.Sprintf("%s: %d rows break the running balance", name, breaks))
@@ -62,7 +63,11 @@ func Check(res sharedModel.StatementExtractResponse) Result {
 			r.Mismatched++
 			r.Reasons = append(r.Reasons, name+": rows don't add up to the opening and closing balance")
 		case !totals && !balances:
-			r.Reasons = append(r.Reasons, name+": nothing printed to check the rows against")
+			r.Reasons = append(r.Reasons, name+": nothing printed to check every row against")
+		case s.Kind != sharedModel.StatementKindBank && s.Kind != sharedModel.StatementKindCard:
+			// Balances fit a read with every direction flipped just as well,
+			// as a card instead of a bank: without the kind they prove nothing.
+			r.Reasons = append(r.Reasons, name+": not known to be a bank or card statement")
 		case breaks == 0:
 			r.Verified++
 			r.GoodRows += len(s.Rows)
@@ -98,8 +103,8 @@ func Better(a, b Result) bool {
 // when the section printed neither pair.
 //
 // A bank balance grows with credits; a card's (what's owed) grows with
-// debits. When the reader didn't say which kind it is, either one matching is
-// enough.
+// debits. When the reader didn't say which kind it is, either one matching
+// counts here, and Check doesn't verify the section.
 func checkTotals(s sharedModel.StatementSection) (checked, ok bool) {
 	closing := s.ClosingBalance
 	if closing == nil && s.Kind != sharedModel.StatementKindBank {
@@ -125,9 +130,9 @@ func checkTotals(s sharedModel.StatementSection) (checked, ok bool) {
 }
 
 // checkRunningBalance follows the balance printed on each row from the one
-// before it (or from the opening balance). checked is false when fewer than
-// two balances were printed.
-func checkRunningBalance(s sharedModel.StatementSection) (breaks int, checked bool) {
+// before it (or from the opening balance). covered counts the rows it could
+// check that way, and rows of no amount, which can't be wrong.
+func checkRunningBalance(s sharedModel.StatementSection) (breaks, covered int) {
 	sign := 0.0 // +1 bank, -1 card, 0 not known yet
 	switch s.Kind {
 	case sharedModel.StatementKindBank:
@@ -137,14 +142,18 @@ func checkRunningBalance(s sharedModel.StatementSection) (breaks int, checked bo
 	}
 
 	prev := s.OpeningBalance
-	pairs := 0
 	for _, row := range s.Rows {
+		if row.Amount == 0 {
+			covered++
+		}
 		if row.Balance == nil {
 			prev = nil // can't follow across a row with no balance
 			continue
 		}
 		if prev != nil {
-			pairs++
+			if row.Amount != 0 {
+				covered++
+			}
 			bank := near(*prev+row.SignedAmount(), *row.Balance)
 			card := near(*prev-row.SignedAmount(), *row.Balance)
 			if sign == 0 && bank != card {
@@ -161,7 +170,7 @@ func checkRunningBalance(s sharedModel.StatementSection) (breaks int, checked bo
 		}
 		prev = row.Balance
 	}
-	return breaks, pairs > 0
+	return breaks, covered
 }
 
 func near(a, b float64) bool {

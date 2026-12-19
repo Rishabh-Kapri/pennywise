@@ -29,6 +29,9 @@ type InboundMessage struct {
 	// from and its files (names only), so a statement's PDF can be fetched.
 	MailAccount string
 	Attachments []model.MessageAttachment
+	// SenderVerified is set for email: whether the mail provider
+	// authenticated the From address's domain. Nil when the source can't say.
+	SenderVerified *bool
 }
 
 // Query narrows a mailbox search.
@@ -69,11 +72,14 @@ type MailProvider interface {
 	// StopWatch ends push notifications, e.g. when the last budget is detached.
 	StopWatch(ctx context.Context, conn model.MailConnection) error
 	FetchSince(ctx context.Context, conn model.MailConnection) (messages []InboundMessage, cursor string, err error)
+	// RecoveryIDs lists received messages, including archived ones, since the last successful sync.
+	RecoveryIDs(context.Context, model.MailConnection, time.Time) ([]string, error)
+
 	// Search lists recent mail without bodies, for the user to choose from.
 	Search(ctx context.Context, conn model.MailConnection, q Query) ([]InboundMessage, error)
 	// Fetch loads messages in full. A message that's gone is left out.
 	Fetch(ctx context.Context, conn model.MailConnection, ids []string) ([]InboundMessage, error)
 	// Attachment downloads one file of a message. Look the message up again
 	// first: a provider's attachment handle can change between fetches.
-	Attachment(ctx context.Context, conn model.MailConnection, messageID, fileName string) ([]byte, error)
+	Attachment(ctx context.Context, conn model.MailConnection, messageID, fileName string, occurrence int) ([]byte, error)
 }

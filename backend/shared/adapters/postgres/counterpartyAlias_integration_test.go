@@ -57,6 +57,23 @@ func TestCounterpartyAliasesAndSources(t *testing.T) {
 		t.Fatalf("hits = %d, %v", hits, err)
 	}
 
+	if m.CategoryID != categoryID {
+		t.Fatalf("match category id = %s, want %s", m.CategoryID, categoryID)
+	}
+
+	// A hidden category, or Ready to Assign, can't take a transaction: a miss.
+	exec(`UPDATE categories SET hidden = TRUE WHERE id = $1`, categoryID)
+	if m, err := aliases.FindMatch(ctx, budgetID, "UPI", "SWIGGY"); err != nil || m != nil {
+		t.Fatalf("hidden category: %+v, %v", m, err)
+	}
+	exec(`UPDATE categories SET hidden = FALSE WHERE id = $1`, categoryID)
+	exec(`UPDATE budgets SET metadata = jsonb_build_object('inflowCategoryId', $2::text) WHERE id = $1`,
+		budgetID, categoryID.String())
+	if m, err := aliases.FindMatch(ctx, budgetID, "UPI", "SWIGGY"); err != nil || m != nil {
+		t.Fatalf("Ready to Assign: %+v, %v", m, err)
+	}
+	exec(`UPDATE budgets SET metadata = '{}' WHERE id = $1`, budgetID)
+
 	// A deleted category makes it a miss.
 	exec(`UPDATE categories SET deleted = TRUE WHERE id = $1`, categoryID)
 	if m, err := aliases.FindMatch(ctx, budgetID, "UPI", "SWIGGY"); err != nil || m != nil {

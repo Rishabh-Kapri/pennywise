@@ -149,6 +149,7 @@ func toPortEntities(e model.MessageEntities) ports.ExtractedEntities {
 func toModelPrediction(r ports.PredictionResult, source model.MessagePredictionSource) model.MessagePrediction {
 	return model.MessagePrediction{
 		PayeeName:       r.PayeeName,
+		CategoryID:      r.CategoryID,
 		CategoryName:    r.CategoryName,
 		Confidence:      r.Confidence,
 		Source:          source,

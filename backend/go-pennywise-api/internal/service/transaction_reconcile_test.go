@@ -109,6 +109,8 @@ func TestReconcileTransfer(t *testing.T) {
 			isTransfer:  true,
 			samePayee:   true,
 			setupMocks: func(repo *mockTransactionRepo) {
+				repo.On("GetById", ctx, budgetId, oldTransferTxnId).
+					Return(&model.Transaction{ID: oldTransferTxnId}, nil).Once()
 				repo.On("Update", ctx, budgetId, oldTransferTxnId, mock.Anything).Return(nil).Once()
 			},
 			expectedError: false,
@@ -119,6 +121,8 @@ func TestReconcileTransfer(t *testing.T) {
 			isTransfer:  true,
 			samePayee:   true,
 			setupMocks: func(repo *mockTransactionRepo) {
+				repo.On("GetById", ctx, budgetId, oldTransferTxnId).
+					Return(&model.Transaction{ID: oldTransferTxnId}, nil).Once()
 				repo.On("Update", ctx, budgetId, oldTransferTxnId, mock.Anything).Return(assert.AnError).Once()
 			},
 			expectedError: true,

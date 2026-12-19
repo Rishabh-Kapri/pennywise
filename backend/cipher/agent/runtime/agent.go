@@ -674,7 +674,7 @@ func (a *Agent) Run(
 	span.SetAttributes(attribute.String("langfuse.observation.type", "agent"))
 	log := logger.Logger(ctx)
 
-	log.Info("LLM run started", "req", req)
+	log.Info("LLM run started", "model", req.Model, "messages", len(req.Messages))
 
 	messageID := req.Metadata["messageId"]
 	runID := req.Metadata["runId"]

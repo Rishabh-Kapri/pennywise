@@ -32,11 +32,11 @@ func (s *loanMetadataService) GetAll(ctx context.Context) ([]model.LoanMetadata,
 }
 
 func (s *loanMetadataService) GetByAccountId(ctx context.Context, accountId uuid.UUID) (*model.LoanMetadata, error) {
-	return s.repo.GetByAccountId(ctx, accountId)
+	return s.repo.GetByAccountId(ctx, utils.MustBudgetID(ctx), accountId)
 }
 
 func (s *loanMetadataService) Create(ctx context.Context, loan model.LoanMetadata) (*model.LoanMetadata, error) {
-	return s.repo.Create(ctx, loan)
+	return s.repo.Create(ctx, utils.MustBudgetID(ctx), loan)
 }
 
 func (s *loanMetadataService) Update(
@@ -44,9 +44,9 @@ func (s *loanMetadataService) Update(
 	accountId uuid.UUID,
 	loan model.LoanMetadata,
 ) (*model.LoanMetadata, error) {
-	return s.repo.Update(ctx, accountId, loan)
+	return s.repo.Update(ctx, utils.MustBudgetID(ctx), accountId, loan)
 }
 
 func (s *loanMetadataService) Delete(ctx context.Context, accountId uuid.UUID) error {
-	return s.repo.Delete(ctx, accountId)
+	return s.repo.Delete(ctx, utils.MustBudgetID(ctx), accountId)
 }

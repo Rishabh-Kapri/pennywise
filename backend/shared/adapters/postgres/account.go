@@ -37,7 +37,7 @@ func (r *accountRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.A
 		  COALESCE((
 				SELECT SUM(transactions.amount)
 				FROM transactions
-				WHERE transactions.account_id = accounts.id AND transactions.deleted = FALSE
+				WHERE transactions.account_id = accounts.id AND transactions.deleted = FALSE AND transactions.status <> 'REJECTED'
 		  ), 0) as balance
 		FROM accounts
 		WHERE budget_id = $1 AND deleted = FALSE
@@ -103,32 +103,44 @@ func (r *accountRepo) GetById(ctx context.Context, budgetId uuid.UUID, accountId
 	return &a, nil
 }
 
+// GetBySuffix returns the one open account with this suffix. None, or more
+// than one, is ErrNotFound: guessing between two cards would file a payment
+// on the wrong one.
 func (r *accountRepo) GetBySuffix(ctx context.Context, budgetId uuid.UUID, suffix string) (*model.Account, error) {
-	logger.Logger(ctx).Info("getting account by suffix", "budgetId", budgetId, "suffix", suffix)
-	var a model.Account
-	err := r.Executor(ctx).QueryRow(
+	rows, err := r.Executor(ctx).Query(
 		ctx, `
-		  SELECT id, name, budget_id, transfer_payee_id, type, COALESCE(bank, ''), COALESCE(suffix, ''), closed, created_at, updated_at 
-		  FROM accounts 
-		  WHERE budget_id = $1 AND deleted = FALSE AND suffix = $2
+		  SELECT id, name, budget_id, transfer_payee_id, type, COALESCE(bank, ''), COALESCE(suffix, ''), closed, created_at, updated_at
+		  FROM accounts
+		  WHERE budget_id = $1 AND deleted = FALSE AND closed = FALSE AND suffix = $2
+		  LIMIT 2
 		`,
 		budgetId, suffix,
-	).Scan(
-		&a.ID,
-		&a.Name,
-		&a.BudgetID,
-		&a.TransferPayeeID,
-		&a.Type,
-		&a.Bank,
-		&a.Suffix,
-		&a.Closed,
-		&a.CreatedAt,
-		&a.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
 	}
-	return &a, nil
+	defer rows.Close()
+	var found []model.Account
+	for rows.Next() {
+		var a model.Account
+		if err := rows.Scan(
+			&a.ID, &a.Name, &a.BudgetID, &a.TransferPayeeID, &a.Type, &a.Bank, &a.Suffix,
+			&a.Closed, &a.CreatedAt, &a.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		found = append(found, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(found) != 1 {
+		if len(found) > 1 {
+			logger.Logger(ctx).Warn("account suffix is ambiguous", "budgetId", budgetId, "suffix", suffix)
+		}
+		return nil, errNoRows
+	}
+	return &found[0], nil
 }
 
 func (r *accountRepo) Search(ctx context.Context, budgetId uuid.UUID, query string) ([]model.Account, error) {
@@ -148,7 +160,7 @@ func (r *accountRepo) Search(ctx context.Context, budgetId uuid.UUID, query stri
 				COALESCE((
 					SELECT SUM(transactions.amount)
 					FROM transactions
-					WHERE transactions.account_id = accounts.id AND transactions.deleted = FALSE
+					WHERE transactions.account_id = accounts.id AND transactions.deleted = FALSE AND transactions.status <> 'REJECTED'
 				), 0) as balance
 			FROM accounts
 		  WHERE budget_id = $1 AND deleted = FALSE AND name LIKE $2
@@ -207,16 +219,36 @@ func (r *accountRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UU
 	var a model.Account
 	err := r.Executor(ctx).QueryRow(
 		ctx,
-		`UPDATE accounts SET
+		`UPDATE accounts a SET
 		   name = $1,
 		   bank = NULLIF($2, ''),
 		   suffix = NULLIF($3, ''),
 		   closed = $4,
 		   updated_at = NOW()
 		 WHERE id = $5 AND budget_id = $6 AND deleted = FALSE
+		   -- An account closes only once it's empty and nothing recurring
+		   -- still posts to it, or its money would drop out of view.
+		   AND (NOT $4 OR a.closed OR (
+		     COALESCE((SELECT SUM(t.amount) FROM transactions t
+		               WHERE t.account_id = a.id AND t.deleted = FALSE AND t.status <> 'REJECTED'), 0) = 0
+		     AND NOT EXISTS (SELECT 1 FROM recurring_transactions r
+		                     WHERE r.budget_id = a.budget_id AND r.deleted = FALSE AND r.paused = FALSE
+		                       AND (r.account_id = a.id OR r.payee_id = a.transfer_payee_id))))
 		 RETURNING id, name, budget_id, transfer_payee_id, type, COALESCE(bank, ''), COALESCE(suffix, ''), closed, created_at, updated_at`,
 		account.Name, account.Bank, account.Suffix, account.Closed, id, budgetId,
 	).Scan(&a.ID, &a.Name, &a.BudgetID, &a.TransferPayeeID, &a.Type, &a.Bank, &a.Suffix, &a.Closed, &a.CreatedAt, &a.UpdatedAt)
+	if errors.Is(err, repository.ErrNotFound) && account.Closed {
+		var exists bool
+		if qerr := r.Executor(ctx).QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND budget_id = $2 AND deleted = FALSE)`,
+			id, budgetId,
+		).Scan(&exists); qerr != nil {
+			return nil, qerr
+		}
+		if exists {
+			return nil, repository.ErrInUse
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

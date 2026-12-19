@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"strings"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
@@ -42,10 +44,26 @@ func (s *tagService) GetById(ctx context.Context, id uuid.UUID) (*model.Tag, err
 	return s.repo.GetById(ctx, budgetId, id)
 }
 
+var (
+	// ErrTagNameRequired: a tag needs a name.
+	ErrTagNameRequired = errors.New("tag name is required")
+	// ErrTagNameTaken: another live tag already has this name, ignoring case.
+	ErrTagNameTaken = errors.New("a tag with this name already exists")
+)
+
+// Tag names are trimmed; the database keeps them unique ignoring case.
 func (s *tagService) Create(ctx context.Context, tag model.Tag) (*model.Tag, error) {
 	budgetId := utils.MustBudgetID(ctx)
 	tag.BudgetID = budgetId
-	return s.repo.Create(ctx, tag)
+	tag.Name = strings.TrimSpace(tag.Name)
+	if tag.Name == "" {
+		return nil, ErrTagNameRequired
+	}
+	created, err := s.repo.Create(ctx, tag)
+	if isUniqueViolation(err) {
+		return nil, ErrTagNameTaken
+	}
+	return created, err
 }
 
 func (s *tagService) DeleteById(ctx context.Context, id uuid.UUID) error {
@@ -55,5 +73,13 @@ func (s *tagService) DeleteById(ctx context.Context, id uuid.UUID) error {
 
 func (s *tagService) Update(ctx context.Context, id uuid.UUID, tag model.Tag) error {
 	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.Update(ctx, budgetId, id, tag)
+	tag.Name = strings.TrimSpace(tag.Name)
+	if tag.Name == "" {
+		return ErrTagNameRequired
+	}
+	err := s.repo.Update(ctx, budgetId, id, tag)
+	if isUniqueViolation(err) {
+		return ErrTagNameTaken
+	}
+	return err
 }

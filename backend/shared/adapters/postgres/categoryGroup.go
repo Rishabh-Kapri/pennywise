@@ -20,225 +20,67 @@ func NewCategoryGroupRepository(pool *pgxpool.Pool) repository.CategoryGroupRepo
 	return &categoryGroupRepo{BaseRepository: NewBaseRepository(pool)}
 }
 
+// categoryGroupsQuery lists the budget's groups, plus a virtual "Hidden" group
+// holding its hidden categories. Activity and balance come from
+// category_balances_by_month, so they follow the one rule for what counts
+// (migration 00040). That view has a row for every month of a category's life,
+// so summing a month across a group's categories is a group total.
+var categoryGroupsQuery = categoryAmounts + `,
+cats AS MATERIALIZED (
+	SELECT
+		c.id, c.category_group_id, c.hidden, c.is_system,
+		json_build_object(
+			-- camelCase keys to match the Category struct
+			'id', c.id,
+			'name', c.name,
+			'budgetId', c.budget_id,
+			'categoryGroupId', c.category_group_id,
+			'note', c.note,
+			'description', c.description,
+			'goal', ` + categoryGoalJSON("c.id") + `,
+			'hidden', c.hidden,
+			'isSystem', c.is_system,
+			'createdAt', c.created_at,
+			'updatedAt', c.updated_at,
+			'budgeted', COALESCE(assignments.budgeted, '{}'),
+			'activity', COALESCE(amounts.activity, '{}'),
+			'balance', COALESCE(amounts.balance, '{}')
+		)::jsonb AS category_json
+	FROM categories c
+	LEFT JOIN amounts ON amounts.category_id = c.id
+	LEFT JOIN assignments ON assignments.category_id = c.id
+	WHERE c.budget_id = $1 AND c.deleted = FALSE
+),
+grouped AS (
+	-- which listed group each category shows under
+	SELECT id, category_json,
+		CASE WHEN hidden THEN '00000000-0000-0000-0000-000000000000'::uuid ELSE category_group_id END AS group_id
+	FROM cats
+	WHERE hidden OR NOT is_system
+),
+totals AS (
+	SELECT g.group_id, v.month,
+		SUM(v.budgeted) AS budgeted, SUM(v.monthly_activity) AS activity, SUM(v.available_balance) AS balance
+	FROM grouped g JOIN bal v ON v.category_id = g.id
+	GROUP BY g.group_id, v.month
+),
+listed AS (
+	SELECT cg.id, cg.name, cg.budget_id, cg.hidden, cg.is_system, cg.created_at, cg.updated_at
+	FROM category_groups cg
+	WHERE cg.budget_id = $1 AND cg.deleted = FALSE
+	UNION ALL
+	SELECT '00000000-0000-0000-0000-000000000000'::uuid, 'Hidden', $1, TRUE, FALSE, now(), now()
+)
+SELECT
+	l.id, l.name, l.budget_id, l.hidden, l.is_system, l.created_at, l.updated_at,
+	COALESCE((SELECT json_object_agg(t.month, t.budgeted) FROM totals t WHERE t.group_id = l.id), '{}') AS budgeted,
+	COALESCE((SELECT json_object_agg(t.month, t.activity) FROM totals t WHERE t.group_id = l.id), '{}') AS activity,
+	COALESCE((SELECT json_object_agg(t.month, t.balance) FROM totals t WHERE t.group_id = l.id), '{}') AS balance,
+	COALESCE((SELECT json_agg(g.category_json) FROM grouped g WHERE g.group_id = l.id), '[]') AS categories
+FROM listed l`
+
 func (r *categoryGroupRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.CategoryGroup, error) {
-	rows, err := r.Executor(ctx).Query(
-		ctx, `
-			SELECT
-				cg.id,
-				cg.name,
-				cg.budget_id,
-				cg.hidden,
-				cg.is_system,
-				cg.created_at,
-				cg.updated_at,
-
-				-- Group-level budgeted (sum per month for all categories in group)
-				COALESCE(
-					(
-						SELECT json_object_agg(month, sum_budgeted)
-						FROM (
-							SELECT mb.month, SUM(mb.budgeted) AS sum_budgeted
-							FROM monthly_budgets mb
-							JOIN categories c ON c.id = mb.category_id
-							WHERE c.category_group_id = cg.id AND c.deleted = FALSE AND c.hidden = FALSE AND c.is_system = FALSE
-							GROUP BY mb.month
-						) t
-					),
-					'{}'
-				) AS budgeted,
-
-				-- Group-level activity (sum per month)
-				COALESCE(
-					(
-						SELECT json_object_agg(month, sum_activity)
-						FROM (
-							SELECT
-								TO_CHAR(date_trunc('month', t.date::date), 'YYYY-MM') AS month,
-								SUM(t.amount) AS sum_activity
-							FROM transactions t
-							JOIN categories c ON c.id = t.category_id
-							WHERE c.category_group_id = cg.id AND c.deleted = FALSE AND c.hidden = FALSE AND c.is_system = FALSE
-							GROUP BY month
-						) a
-					),
-					'{}'
-				) AS activity,
-
-				-- Group-level balance (sum per month)
-				COALESCE(
-					(
-						SELECT json_object_agg(month, sum_balance)
-						FROM (
-							SELECT mb2.month, SUM(mb2.carryover_balance) AS sum_balance
-							FROM monthly_budgets mb2
-							JOIN categories c ON c.id = mb2.category_id
-							WHERE c.category_group_id = cg.id AND c.deleted = FALSE AND c.hidden = FALSE AND c.is_system = FALSE
-							GROUP BY mb2.month
-						) b
-					),
-					'{}'
-				) AS balance,
-
-				COALESCE(
-					json_agg(category_json) FILTER (WHERE category_json.id IS NOT NULL), '[]'
-				) AS categories
-			FROM category_groups cg
-			LEFT JOIN LATERAL (
-				SELECT
-						-- camelCase keys to match the Categories struct
-						json_build_object(
-							'id', c.id,
-							'name', c.name,
-							'budgetId', c.budget_id,
-							'categoryGroupId', c.category_group_id,
-							'note', c.note,
-							'description', c.description,
-							'goal', `+categoryGoalJSON("c.id")+`,
-							'hidden', c.hidden,
-							'isSystem', c.is_system,
-							'createdAt', c.created_at,
-							'updatedAt', c.updated_at,
-							'budgeted', COALESCE(
-							(SELECT json_object_agg(mb.month, mb.budgeted)
-								FROM monthly_budgets mb
-								WHERE mb.category_id = c.id
-							), '{}'
-					),
-					'activity', COALESCE(
-						(SELECT json_object_agg(tx.month, tx.sum)
-							FROM (
-								SELECT
-									TO_CHAR(date_trunc('month', t.date::date), 'YYYY-MM') AS month,
-									SUM(t.amount) AS sum
-								FROM transactions t
-								WHERE t.category_id = c.id AND t.deleted = FALSE
-								GROUP BY month
-							) tx
-						), '{}'
-					),
-					'balance', COALESCE(
-						(SELECT json_object_agg(mb2.month, mb2.carryover_balance)
-							FROM monthly_budgets mb2
-							WHERE mb2.category_id = c.id
-						), '{}'
-					)
-						)::jsonb AS category_json,
-						c.id
-				FROM categories c
-				WHERE c.category_group_id = cg.id AND c.deleted = FALSE AND c.hidden = FALSE AND c.is_system = FALSE
-			) category_json ON TRUE
-			WHERE cg.budget_id = $1 AND cg.deleted = FALSE
-			GROUP BY cg.id
-
-			UNION ALL
-
-			SELECT
-				'00000000-0000-0000-0000-000000000000'::uuid AS id,
-				'Hidden' AS name,
-				$1 AS budget_id,
-				TRUE AS hidden,
-				FALSE AS is_system,
-				now() AS created_at, -- or NULL/DEFAULT as appropriate
-				now() AS updated_at,
-
-					-- Group-level budgeted (sum per month for all categories in group)
-					COALESCE(
-						(
-							SELECT json_object_agg(month, sum_budgeted)
-							FROM (
-								SELECT mb.month, SUM(mb.budgeted) AS sum_budgeted
-						FROM monthly_budgets mb
-						JOIN categories c ON c.id = mb.category_id
-						WHERE c.budget_id = $1 AND c.hidden = TRUE AND c.deleted = FALSE
-						GROUP BY mb.month
-							) t
-						),
-						'{}'
-					) AS budgeted,
-
-					-- Group-level activity (sum per month)
-					COALESCE(
-					(
-						SELECT json_object_agg(month, sum_activity)
-						FROM (
-							SELECT
-								TO_CHAR(date_trunc('month', t.date::date), 'YYYY-MM') AS month,
-								SUM(t.amount) AS sum_activity
-							FROM transactions t
-							JOIN categories c ON c.id = t.category_id
-							WHERE c.budget_id = $1 AND c.hidden = TRUE AND c.deleted = FALSE
-							GROUP BY month
-						) a
-					),
-					'{}'
-				) AS activity,
-
-					-- Group-level balance (sum per month)
-				COALESCE(
-					(
-						SELECT json_object_agg(month, sum_balance)
-						FROM (
-							SELECT mb2.month, SUM(mb2.carryover_balance) AS sum_balance
-							FROM monthly_budgets mb2
-							JOIN categories c ON c.id = mb2.category_id
-							WHERE c.budget_id = $1 AND c.hidden = TRUE AND c.deleted = FALSE
-							GROUP BY mb2.month
-						) b
-					),
-					'{}'
-				) AS balance,
-				
-				COALESCE(
-					(
-						SELECT json_agg(category_json) 
-						FROM (
-							SELECT
-								-- camelCase keys to match the Categories struct
-								json_build_object(
-								'id', c.id,
-								'name', c.name,
-								'budgetId', c.budget_id,
-								'categoryGroupId', c.category_group_id,
-								'note', c.note,
-							'description', c.description,
-								'goal', `+categoryGoalJSON("c.id")+`,
-								'hidden', c.hidden,
-								'isSystem', c.is_system,
-								'createdAt', c.created_at,
-								'updatedAt', c.updated_at,
-								'budgeted', COALESCE(
-									(SELECT json_object_agg(mb.month, mb.budgeted)
-										FROM monthly_budgets mb
-										WHERE mb.category_id = c.id
-									), '{}'
-								),
-								'activity', COALESCE(
-									(SELECT json_object_agg(tx.month, tx.sum)
-										FROM (
-											SELECT
-												TO_CHAR(date_trunc('month', t.date::date), 'YYYY-MM') AS month,
-												SUM(t.amount) AS sum
-											FROM transactions t
-											WHERE t.budget_id = $1 AND t.category_id = c.id AND t.deleted = FALSE
-											GROUP BY month
-										) tx
-									), '{}'
-								),
-								'balance', COALESCE(
-									(SELECT json_object_agg(mb2.month, mb2.carryover_balance)
-										FROM monthly_budgets mb2
-										WHERE mb2.budget_id = $1 AND mb2.category_id = c.id
-									), '{}'
-								)
-								)::jsonb AS category_json
-							FROM categories c
-							WHERE c.budget_id = $1 AND c.hidden = TRUE AND c.deleted = FALSE
-						) hidden_categories
-					), 
-					'[]'
-				) AS categories;
-		`, budgetId,
-	)
+	rows, err := r.Executor(ctx).Query(ctx, categoryGroupsQuery, budgetId)
 	if err != nil {
 		return nil, err
 	}
@@ -302,23 +144,31 @@ func (r *categoryGroupRepo) Create(ctx context.Context, categoryGroup model.Cate
 }
 
 func (r *categoryGroupRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UUID, categoryGroup model.CategoryGroup) error {
-	_, err := r.Executor(ctx).Exec(
+	// is_system is set once, when the budget is created; clients can't change it.
+	tag, err := r.Executor(ctx).Exec(
 		ctx,
-		`UPDATE category_groups SET name = $1, hidden = $2, is_system = $3, updated_at = $4 WHERE id = $5 AND budget_id = $6`,
+		`UPDATE category_groups SET name = $1, hidden = $2, updated_at = $3 WHERE id = $4 AND budget_id = $5 AND deleted = FALSE`,
 		categoryGroup.Name,
 		categoryGroup.Hidden,
-		categoryGroup.IsSystem,
 		time.Now(),
 		id,
 		budgetId,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return notFoundError("Category group")
+	}
+	return nil
 }
 
 func (r *categoryGroupRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {
 	cmdTag, err := r.Executor(ctx).Exec(
 		ctx,
-		`UPDATE category_groups SET deleted = TRUE WHERE id = $1 AND budget_id = $2`,
+		`UPDATE category_groups SET deleted = TRUE, updated_at = NOW()
+		WHERE id = $1 AND budget_id = $2 AND deleted = FALSE AND is_system = FALSE
+		  AND NOT EXISTS (SELECT 1 FROM categories c WHERE c.category_group_id = $1 AND c.deleted = FALSE)`,
 		id,
 		budgetId,
 	)
@@ -326,6 +176,18 @@ func (r *categoryGroupRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, 
 		return err
 	}
 	if cmdTag.RowsAffected() == 0 {
+		// A system group, or one whose categories (and their money) would be
+		// left with no group to show them under.
+		var exists bool
+		if err := r.Executor(ctx).QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM category_groups WHERE id = $1 AND budget_id = $2 AND deleted = FALSE)`,
+			id, budgetId,
+		).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			return repository.ErrInUse
+		}
 		return notFoundError("Category group")
 	}
 	return nil

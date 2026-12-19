@@ -134,8 +134,14 @@ func TestResolver(t *testing.T) {
 			t.Fatalf("Targets = %+v, %v", targets, err)
 		}
 
-		if _, m, err := r.Resolve(ctx, "anthropic", "claude-sonnet-4-6"); err != nil || m != "claude-sonnet-4-6" {
-			t.Fatalf("configured provider: model %q, err %v", m, err)
+		// A saved model is used as named.
+		if _, m, err := r.Resolve(ctx, "anthropic", "claude-sonnet"); err != nil || m != "claude-sonnet" {
+			t.Fatalf("saved model: model %q, err %v", m, err)
+		}
+		// A model the owner never saved runs as the key's first saved model,
+		// so a member can't spend the owner's key on an unpriced model.
+		if _, m, err := r.Resolve(ctx, "anthropic", "claude-opus-4-1"); err != nil || m != "claude-haiku-4-5" {
+			t.Fatalf("unsaved model: model %q, err %v", m, err)
 		}
 		// lumo isn't one of the user's: use their primary with its own model,
 		// not the model asked for.

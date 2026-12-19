@@ -69,7 +69,7 @@ func signToken(t *testing.T, claims jwt.MapClaims, secret string) string {
 
 func accessToken(t *testing.T, userID uuid.UUID, version int) string {
 	return signToken(t, jwt.MapClaims{
-		"sub": userID.String(), "iss": "pennywise", "version": version,
+		"sub": userID.String(), "iss": "pennywise", "typ": "access", "version": version,
 		"iat": time.Now().Unix(), "exp": time.Now().Add(15 * time.Minute).Unix(),
 	}, testSecret)
 }
@@ -135,12 +135,24 @@ func TestAuthenticateJWT(t *testing.T) {
 	}{
 		{name: "valid header", version: 1, known: true, want: http.StatusOK,
 			req: func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+accessToken(t, userID, 1)) }},
-		{name: "cookie fallback", version: 1, known: true, want: http.StatusOK,
+		{name: "cookie is ignored", version: 1, known: true, want: http.StatusUnauthorized,
 			req: func(r *http.Request) {
 				r.AddCookie(&http.Cookie{Name: "access_token", Value: accessToken(t, userID, 1)})
 			}},
-		{name: "query param fallback", version: 1, known: true, want: http.StatusOK,
+		{name: "query param ignored outside websocket", version: 1, known: true, want: http.StatusUnauthorized,
 			req: func(r *http.Request) { r.URL.RawQuery = "token=" + accessToken(t, userID, 1) }},
+		{name: "query param on websocket upgrade", version: 1, known: true, want: http.StatusOK,
+			req: func(r *http.Request) {
+				r.URL.RawQuery = "token=" + accessToken(t, userID, 1)
+				r.Header.Set("Connection", "Upgrade")
+				r.Header.Set("Upgrade", "websocket")
+			}},
+		{name: "refresh token is not an access token", version: 1, known: true, want: http.StatusUnauthorized,
+			req: func(r *http.Request) {
+				r.Header.Set("Authorization", "Bearer "+signToken(t, jwt.MapClaims{
+					"sub": userID.String(), "typ": "refresh", "version": 1, "exp": time.Now().Add(time.Hour).Unix(),
+				}, testSecret))
+			}},
 		{name: "no credentials", want: http.StatusUnauthorized},
 		{name: "not a bearer header", want: http.StatusUnauthorized,
 			req: func(r *http.Request) { r.Header.Set("Authorization", "Token abc123") }},

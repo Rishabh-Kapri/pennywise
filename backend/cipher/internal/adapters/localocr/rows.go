@@ -151,7 +151,10 @@ func money(s string) (float64, bool) {
 		return 0, false
 	}
 	v, err := strconv.ParseFloat(strings.ReplaceAll(m, ",", ""), 64)
-	return math.Round(v*100) / 100, err == nil
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, false
+	}
+	return math.Round(v*100) / 100, true
 }
 
 func looksLikeMoney(s string) bool { return moneyRe.MatchString(s) }

@@ -100,13 +100,14 @@ here.
 | Method | What it does |
 |---|---|
 | `Enqueue(ctx, type, payload, opts...)` | Create a job. With an idempotency key that already exists for that type, returns the existing job with `Duplicate: true`. |
-| `ClaimJob(ctx, queue, workerID)` | Take the next due job from one queue, highest priority then oldest. Never waits: with nothing ready it returns `JOBS_UNAVAILABLE`. |
+| `ClaimJob(ctx, queues, types, workerID)` | Take the next due job from the queues, highest priority then oldest. With `types` set, only those types: a job this worker has no handler for stays queued for one that has it. Never waits: with nothing ready it returns `JOBS_UNAVAILABLE`. |
 | `Heartbeat(ctx, claim)` | "Still working on it", so the reaper doesn't take it back. |
 | `UpdateProgress(ctx, claim, progress)` | Store partial progress (JSON) and heartbeat. |
 | `MarkCompleted(ctx, claim, result, duration)` | Success; store the result. |
 | `MarkPending(ctx, job, claim, lastError, runAt)` | Failed attempt; run again at `runAt`. |
 | `MarkDead(ctx, claim, lastError, reason)` | Give up. |
-| `RequeueStaleRunning(ctx, threshold, reaperID)` | The reaper: running jobs whose heartbeat is older than `threshold` go back to queued, or to dead when out of attempts. Returns a count. |
+| `ReleaseClaim(ctx, claim, reason)` | Hand the job back, due now, with its attempt given back. The runner uses it for a job that shutdown stopped. |
+| `RequeueStaleRunning(ctx, threshold, reaperID)` | The reaper: running jobs whose heartbeat is older than `threshold` go back to queued, or to dead when out of attempts. Returns the jobs it moved. |
 
 **`Claim`** (`JobID`, `WorkerID`, `Attempt`) is proof of ownership. Every
 write after the claim includes it, and the adapter only updates the row while
@@ -134,26 +135,28 @@ queue (see [Queues and routing](#queues-and-routing)).
   conflict target, `DO NOTHING` covers both unique indexes (idempotency key and
   schedule tick). No row back means a duplicate; the existing ID is then looked
   up.
-- `ClaimJob`: one statement, so the claim is atomic:
+- `ClaimJob`: one transaction that picks and takes the row:
   ```sql
-  UPDATE jobs SET status = 'running', attempt = attempt + 1,
-         locked_by = $1, locked_at = now(), heartbeat_at = now(), …
-  WHERE id = (
-      SELECT id FROM jobs
-      WHERE queue = $2 AND status = 'queued' AND deleted_at IS NULL AND run_at <= now()
-      ORDER BY priority DESC, run_at
-      LIMIT 1
-      FOR UPDATE SKIP LOCKED)
-  RETURNING …
+  SELECT id FROM jobs
+  WHERE queue = ANY($1) AND status = 'queued' AND deleted_at IS NULL AND run_at <= now()
+    AND (cardinality($2) = 0 OR type = ANY($2))
+  ORDER BY priority DESC, run_at
+  LIMIT 1
+  FOR UPDATE SKIP LOCKED;
+  UPDATE jobs SET status = 'running', attempt = attempt + 1, progress = NULL,
+         locked_by = …, locked_at = now(), heartbeat_at = now(), …
+  WHERE id = … RETURNING …;
   ```
   `SKIP LOCKED` makes a second worker skip a row the first is claiming instead
-  of waiting on it, so two workers never get the same job.
+  of waiting on it, so two workers never get the same job. The row is decoded
+  before the commit; one that can't be decoded is marked dead in the same
+  transaction instead of being left running with nobody on it.
 - `Mark*`, `Heartbeat`, `UpdateProgress`: one `UPDATE … WHERE id AND
   locked_by AND attempt AND status = 'running'`; zero rows means
   `JOB_CLAIM_LOST`.
-- `RequeueStaleRunning`: one `UPDATE` with a `CASE` (out of attempts → dead,
-  else queued), using the database clock so app servers with skewed clocks
-  agree.
+- `RequeueStaleRunning`: one `UPDATE … RETURNING` with a `CASE` (out of
+  attempts → dead, else queued), using the database clock so app servers with
+  skewed clocks agree.
 - `locked_by`, `locked_at`, `heartbeat_at` are never cleared: they describe
   the last attempt, and ownership checks also require `status = 'running'`.
 - The Postgres `JobLog` (`NewPgJobLogAdapter`) inserts into `job_events`.
@@ -162,9 +165,7 @@ queue (see [Queues and routing](#queues-and-routing)).
 
 **Memory** (`backend/shared/adapters/memory/`): a Go map guarded by a mutex,
 for tests and for learning how the port behaves. The memory `JobLog` prints
-events to the console. `MarkCompleted`, `MarkPending`, `Heartbeat`,
-`UpdateProgress` and `RequeueStaleRunning` are still unimplemented, and there
-is no memory `JobStore`. A memory queue lives inside one process, so it can
+events to the console. There is no memory `JobStore`. A memory queue lives inside one process, so it can
 never connect two services (see [Learnings](#learnings)).
 
 ### ObservedBroker: job history
@@ -180,6 +181,8 @@ state it appends a `JobEvent` through a `JobLog`:
 | `MarkCompleted` | `completed` |
 | `MarkPending` | `retry_scheduled` (with error and next run time) |
 | `MarkDead` | `dead` (with reason) |
+| `ReleaseClaim` | `retry_scheduled` (due now) |
+| `RequeueStaleRunning` | `reaped` for each job requeued, `dead` for each out of attempts |
 
 `Heartbeat`, `UpdateProgress`, duplicates and failed calls record nothing,
 because nothing changed.
@@ -223,21 +226,25 @@ go w.Run(ctx)   // returns after ctx is cancelled and in-flight jobs finish
 ```
 
 - **Slots:** `concurrency` goroutines, each looping claim → execute. Worker
-  IDs are `<prefix>-<n>` and become `locked_by`.
+  IDs include the host, process and slot. Each claim appends a fresh UUID to `locked_by` so an old delivery cannot write after an attempt number is reused.
 - **Handlers:** `func(ctx, *Job) (json.RawMessage, error)`. A panic is
   recovered and treated as a failure.
 - **Outcome:** success → `MarkCompleted` with the handler's result and the
   attempt's duration. Error → retry with backoff, or dead once
-  `attempt >= MaxAttempts`. No handler for the type → dead. A lost claim while
-  persisting is logged and ignored.
+  `attempt >= MaxAttempts`. A worker only claims the types it has handlers
+  for, and refuses to run with none. A lost claim while persisting is logged
+  and ignored.
 - **Backoff:** exponential with full jitter:
   `wait = random(0, min(maxBackoff, baseBackoff × 2^(attempt−1)))`, defaults
   1 s and 5 min. Jitter spreads retries of jobs that failed together.
-- **Shutdown:** `Run` waits for `ctx`, then gives in-flight jobs up to 30 s.
-  An interrupted job's outcome is still written (with its own context), so it
-  is retried instead of waiting for the reaper.
+- **Shutdown:** when `ctx` is cancelled the slots stop claiming, and handlers
+  keep running on their own context for up to 30 s. A job still running then
+  is cancelled and handed back with `ReleaseClaim`, so a deploy doesn't use up
+  its attempts.
 - **Lost claim:** if a heartbeat finds the claim gone, the handler's context is
-  cancelled.
+  cancelled. Each heartbeat has its own timeout, and when none has got through
+  for half the reaper's threshold the handler is cancelled too: the reaper may
+  be about to give the job to another worker.
 
 Services wrap it in a `worker.Setup`: cipher in
 `backend/cipher/internal/worker`, ingest in `backend/ingest/internal/worker`.
@@ -404,13 +411,13 @@ API call ───────────────────────�
   only**: `MailConnectionRepository.GetByAccount` →
   `MailProvider.FetchSince`, with the list as the job's result; nothing is
   queued and the cursor isn't saved.
-- **`MailboxService.Sync`** (`internal/service/mailbox.go`): the full flow,
-  written and unit tested, not yet wired: find the connection, skip if
-  disabled or out of budgets, keep only budgets that still exist,
-  `FetchSince`, `Accept` each message, **then** save the cursor. Problems a
-  retry can't fix (no connection, token refused, cursor expired) complete as
-  `skipped` and are recorded on the connection, because the runner retries
-  every error.
+- **`MailboxService.Sync`** runs for each mailbox notification. It queues
+  messages for the live budgets before advancing the cursor. The write
+  checks that the mailbox still has the cursor it read. A stale writer retries.
+  Renewal leaves the cursor alone. When history expires, the worker starts
+  a fresh watch, lists received messages including archived mail since the previous fetch started and
+  delivers them in batches before committing the new cursor and expiry.
+  The overlap is intentional. Message keys deduplicate repeated deliveries.
 
 ### Mail connections
 
@@ -433,7 +440,7 @@ adapter in shared, available as `database.MailConnection` from
 ### The Gmail adapter
 
 `MailProvider` (`internal/ports`) has `Watch`, `StopWatch`, `FetchSince`
-and `Search`. The Gmail adapter (`internal/adapters/gmail`) is go-gmail's
+plus `RecoveryIDs`, `Search`, `Fetch` and `Attachment`. The Gmail adapter (`internal/adapters/gmail`) is go-gmail's
 code moved behind that port, with fixes:
 
 - reads every page of history (go-gmail read only the first);

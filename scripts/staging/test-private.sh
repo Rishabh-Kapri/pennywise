@@ -29,10 +29,12 @@ DEV_DATABASE_URL="$(local_db_url postgres)"
 PREVIEW_SOURCE_EMAIL=source@example.test
 migrate_db() (
   cd "$REPO_ROOT/backend/go-pennywise-api"
-  DATABASE_URL="$(local_db_url "$1")" GOWORK=off go run ./cmd/migrations "${2:-up}" "${@:3}"
+  DATABASE_URL="$(local_db_url "$1")" GOWORK=off go run -mod=readonly ./cmd/migrations "${2:-up}" "${@:3}"
 )
-migrate_db postgres up-to 39
+migrate_db postgres up-to 34
 psql_staging postgres <<'SQL'
+DROP INDEX uniq_tags_budget_name_active;
+DROP INDEX idx_monthly_budgets_lookup;
 INSERT INTO auth_users (refresh_token_hash) VALUES ('legacy');
 INSERT INTO auth_providers (auth_user_id,provider_id,provider_type) SELECT id,'sample','google' FROM auth_users;
 INSERT INTO google_provider_users (id,email,name) VALUES ('sample','source@example.test','Sample');
@@ -48,6 +50,7 @@ INSERT INTO document_blobs (key,body) VALUES ('unrelated','sample');
 SQL
 PG_LOCAL_PORT=$target_port
 private_clone
+[[ "$(psql_staging "$DB_NAME" -c "SELECT max(version_id) FROM goose_db_version WHERE is_applied")" -ge 42 ]]
 [[ "$(psql_staging "$DB_NAME" -c "SELECT name FROM budgets")" == Household ]]
 [[ "$(psql_staging "$DB_NAME" -c "SELECT email FROM google_provider_users")" == demo@pennywise.local ]]
 if [[ "$(psql_staging "$DB_NAME" -c "SELECT to_regclass('refresh_sessions')")" ]]; then

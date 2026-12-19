@@ -32,6 +32,19 @@ function loadSession(): Pick<AuthState, 'user' | 'tokens'> {
   return { user: null, tokens: null };
 }
 
+/**
+ * The newest refresh token any tab has saved. Each refresh replaces the token,
+ * so a tab must send the one another tab got, not the one it loaded with.
+ */
+export function storedRefreshToken(): string | undefined {
+  try {
+    const stored = localStorage.getItem(AUTH_STORAGE_KEY);
+    return stored ? JSON.parse(stored).tokens?.refreshToken : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Keeps localStorage in step with the session; the store calls it on every change. */
 export function saveSession({ user, tokens }: AuthState) {
   try {
@@ -92,7 +105,7 @@ export const logout = createAsyncThunk<void, void, { state: RootState }>(
       const { tokens } = getState().auth;
       if (tokens?.refreshToken) {
         await apiClient.post('auth/logout', {
-          refreshToken: tokens.refreshToken,
+          refreshToken: storedRefreshToken() ?? tokens.refreshToken,
         });
       }
     } catch (error) {
@@ -110,6 +123,7 @@ const authSlice = createSlice({
     tokenRefreshed: (state, action: PayloadAction<RefreshedToken>) => {
       if (!state.tokens) return;
       state.tokens.accessToken = action.payload.accessToken;
+      if (action.payload.refreshToken) state.tokens.refreshToken = action.payload.refreshToken;
       state.tokens.expiresAt = Date.now() + action.payload.expiresIn * 1000;
     },
     /** Signed out, here or because the session ended on the server. */

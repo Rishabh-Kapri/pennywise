@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -619,6 +620,9 @@ func (s *predictionService) Predict(ctx context.Context, req PredictRequest) (*P
 
 	accountStr := utils.CleanAccountString(extractedEmail.AccountCard)
 	account, err := s.accountRepo.GetBySuffix(ctx, budgetId, accountStr)
+	if errors.Is(err, repository.ErrNotFound) {
+		account, err = nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}

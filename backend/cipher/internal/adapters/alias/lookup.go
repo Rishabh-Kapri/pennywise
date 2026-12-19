@@ -61,6 +61,7 @@ func (l *lookup) Lookup(
 		log.Info("alias matched", "key", key, "payee", match.PayeeName, "category", match.CategoryName, "source", match.Source)
 		return ports.PredictionResult{
 			PayeeName:    match.PayeeName,
+			CategoryID:   &match.CategoryID,
 			CategoryName: match.CategoryName,
 			Confidence:   aliasConfidence(match.Source),
 		}, true, nil
