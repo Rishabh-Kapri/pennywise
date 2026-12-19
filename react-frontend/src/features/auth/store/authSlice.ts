@@ -105,7 +105,7 @@ export const logout = createAsyncThunk<void, void, { state: RootState }>(
       const { tokens } = getState().auth;
       if (tokens?.refreshToken) {
         await apiClient.post('auth/logout', {
-          refreshToken: tokens.refreshToken,
+          refreshToken: storedRefreshToken() ?? tokens.refreshToken,
         });
       }
     } catch (error) {
@@ -123,7 +123,7 @@ const authSlice = createSlice({
     tokenRefreshed: (state, action: PayloadAction<RefreshedToken>) => {
       if (!state.tokens) return;
       state.tokens.accessToken = action.payload.accessToken;
-      state.tokens.refreshToken = action.payload.refreshToken;
+      if (action.payload.refreshToken) state.tokens.refreshToken = action.payload.refreshToken;
       state.tokens.expiresAt = Date.now() + action.payload.expiresIn * 1000;
     },
     /** Signed out, here or because the session ended on the server. */

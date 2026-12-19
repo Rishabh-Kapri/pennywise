@@ -34,6 +34,13 @@ func TestCategoryReads(t *testing.T) {
 	}
 	mustCreate(t, txns, newTxn(s, "2026-10-12", -400))
 
+	t.Run("simplified lookup accepts a category without a note", func(t *testing.T) {
+		c, err := repo.GetByIdSimplified(ctx, s.budgetID, s.categoryID)
+		require.NoError(t, err)
+		require.Equal(t, s.categoryID, c.ID)
+		require.Empty(t, c.Note)
+	})
+
 	t.Run("GetAll carries each category's budgeted, activity and balance by month", func(t *testing.T) {
 		all, err := repo.GetAll(ctx, s.budgetID)
 		require.NoError(t, err)

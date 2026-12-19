@@ -63,7 +63,11 @@ apiClient.connect({
 let saved = store.getState();
 store.subscribe(() => {
   const state = store.getState();
-  if (state.auth.user !== saved.auth.user || state.auth.tokens !== saved.auth.tokens) saveSession(state.auth);
+  // A grace response renews only this tab's access token. Saving its stale
+  // refresh token would overwrite the one another tab just rotated.
+  if (state.auth.user !== saved.auth.user || state.auth.tokens?.refreshToken !== saved.auth.tokens?.refreshToken) {
+    saveSession(state.auth);
+  }
   if (
     state.budgets.allBudgets !== saved.budgets.allBudgets ||
     state.budgets.selectedBudget !== saved.budgets.selectedBudget ||

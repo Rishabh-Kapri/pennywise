@@ -25,15 +25,7 @@ func NewCategoryGroupRepository(pool *pgxpool.Pool) repository.CategoryGroupRepo
 // category_balances_by_month, so they follow the one rule for what counts
 // (migration 00040). That view has a row for every month of a category's life,
 // so summing a month across a group's categories is a group total.
-var categoryGroupsQuery = `
-WITH bal AS MATERIALIZED (
-	SELECT category_id, month, budgeted, monthly_activity, available_balance
-	FROM category_balances_by_month
-	WHERE budget_id = $1
-),
-budgeted AS MATERIALIZED (
-	SELECT category_id, month, budgeted FROM monthly_budgets WHERE budget_id = $1
-),
+var categoryGroupsQuery = categoryAmounts + `,
 cats AS MATERIALIZED (
 	SELECT
 		c.id, c.category_group_id, c.hidden, c.is_system,
@@ -50,11 +42,13 @@ cats AS MATERIALIZED (
 			'isSystem', c.is_system,
 			'createdAt', c.created_at,
 			'updatedAt', c.updated_at,
-			'budgeted', COALESCE((SELECT json_object_agg(b.month, b.budgeted) FROM budgeted b WHERE b.category_id = c.id), '{}'),
-			'activity', COALESCE((SELECT json_object_agg(v.month, v.monthly_activity) FROM bal v WHERE v.category_id = c.id), '{}'),
-			'balance', COALESCE((SELECT json_object_agg(v.month, v.available_balance) FROM bal v WHERE v.category_id = c.id), '{}')
+			'budgeted', COALESCE(assignments.budgeted, '{}'),
+			'activity', COALESCE(amounts.activity, '{}'),
+			'balance', COALESCE(amounts.balance, '{}')
 		)::jsonb AS category_json
 	FROM categories c
+	LEFT JOIN amounts ON amounts.category_id = c.id
+	LEFT JOIN assignments ON assignments.category_id = c.id
 	WHERE c.budget_id = $1 AND c.deleted = FALSE
 ),
 grouped AS (

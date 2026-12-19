@@ -20,10 +20,27 @@ func NewCategoryRepository(pool *pgxpool.Pool) repository.CategoryRepository {
 	return &categoryRepo{BaseRepository: NewBaseRepository(pool)}
 }
 
-// categorySelect reads a category with its per-month amounts. Append a WHERE
-// clause and categoryGroupBy.
+// Build both monthly maps together for all categories in the budget. Keep
+// explicit assignments separate so a missing assignment differs from zero.
+const categoryAmounts = `
+WITH bal AS (
+	SELECT category_id, month, budgeted, monthly_activity, available_balance
+	FROM category_balances_by_month
+	WHERE budget_id = $1
+),
+amounts AS (
+	SELECT category_id, json_object_agg(month, monthly_activity) AS activity,
+		json_object_agg(month, available_balance) AS balance
+	FROM bal GROUP BY category_id
+),
+assignments AS (
+	SELECT category_id, json_object_agg(month, budgeted) AS budgeted
+	FROM monthly_budgets WHERE budget_id = $1 GROUP BY category_id
+)`
+
+// categorySelect reads a category with its per-month amounts. Append a WHERE clause.
 // note is COALESCEd because the column is nullable and Category.Note is not.
-var categorySelect = `
+var categorySelect = categoryAmounts + `
 	SELECT
 		categories.id,
 		categories.name,
@@ -36,29 +53,13 @@ var categorySelect = `
 		categories.is_system,
 		categories.created_at,
 		categories.updated_at,
-		COALESCE(
-			json_object_agg(monthly_budgets.month, monthly_budgets.budgeted)
-			FILTER (WHERE monthly_budgets.month IS NOT NULL), '{}'
-		) AS budgeted,
-		COALESCE(
-			(
-				SELECT json_object_agg(v.month, v.monthly_activity)
-				FROM category_balances_by_month v
-				WHERE v.budget_id = categories.budget_id AND v.category_id = categories.id
-			), '{}'
-		) AS activity,
-		COALESCE(
-			(
-				SELECT json_object_agg(v.month, v.available_balance)
-				FROM category_balances_by_month v
-				WHERE v.budget_id = categories.budget_id AND v.category_id = categories.id
-			), '{}'
-		) AS balance
+		COALESCE(assignments.budgeted, '{}') AS budgeted,
+		COALESCE(amounts.activity, '{}') AS activity,
+		COALESCE(amounts.balance, '{}') AS balance
 	FROM categories
-	LEFT JOIN monthly_budgets ON categories.id = monthly_budgets.category_id
+	LEFT JOIN amounts ON amounts.category_id = categories.id
+	LEFT JOIN assignments ON assignments.category_id = categories.id
 `
-
-const categoryGroupBy = ` GROUP BY categories.id`
 
 func scanCategory(row pgx.Row) (model.Category, error) {
 	var c model.Category
@@ -71,7 +72,7 @@ func scanCategory(row pgx.Row) (model.Category, error) {
 
 // queryCategories runs categorySelect with where (which starts with WHERE).
 func (r *categoryRepo) queryCategories(ctx context.Context, where string, args ...any) ([]model.Category, error) {
-	rows, err := r.Executor(ctx).Query(ctx, categorySelect+where+categoryGroupBy, args...)
+	rows, err := r.Executor(ctx).Query(ctx, categorySelect+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +204,7 @@ func (r *categoryRepo) Search(ctx context.Context, budgetId uuid.UUID, query str
 
 func (r *categoryRepo) GetById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) (*model.Category, error) {
 	c, err := scanCategory(r.Executor(ctx).QueryRow(ctx,
-		categorySelect+`WHERE categories.budget_id = $1 AND categories.deleted = FALSE AND categories.id = $2`+categoryGroupBy,
+		categorySelect+`WHERE categories.budget_id = $1 AND categories.deleted = FALSE AND categories.id = $2`,
 		budgetId, id))
 	if err != nil {
 		return nil, err
@@ -215,7 +216,7 @@ func (r *categoryRepo) GetByIdSimplified(ctx context.Context, budgetId uuid.UUID
 	var c model.Category
 	err := r.Executor(ctx).QueryRow(
 		ctx, `
-		  SELECT id, name, budget_id, category_group_id, hidden, note, is_system, created_at, updated_at
+		  SELECT id, name, budget_id, category_group_id, hidden, COALESCE(note, ''), is_system, created_at, updated_at
 		  FROM categories
 		  WHERE id = $1 AND budget_id = $2 AND deleted = FALSE
 		`, id, budgetId,

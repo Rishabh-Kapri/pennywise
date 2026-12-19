@@ -30,7 +30,7 @@ export interface RequestOptions {
 
 export interface RefreshedToken {
   accessToken: string;
-  /** The refresh token to use from now on; the one sent stops working. */
+  /** Empty on a concurrent refresh. Only the tab that rotated the token may persist it. */
   refreshToken: string;
   expiresIn: number;
 }
@@ -146,11 +146,10 @@ class ApiClient {
           throw new ApiError('Session expired', 401);
         }
         const token = await this.json<Partial<RefreshedToken>>(res);
-        // Empty means another tab rotated it a moment ago: keep the one sent.
         const refreshed: RefreshedToken = {
           accessToken: token.accessToken ?? '',
           expiresIn: token.expiresIn ?? 0,
-          refreshToken: token.refreshToken || refreshToken || '',
+          refreshToken: token.refreshToken ?? '',
         };
         this.session?.tokenRefreshed(refreshed);
         return refreshed.accessToken;
