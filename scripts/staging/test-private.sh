@@ -11,6 +11,19 @@ for i in {1..30}; do
   if psql_staging postgres -c 'SELECT 1' >/dev/null 2>&1; then break; fi
   sleep 1
 done
+# CI copies Railway 18 into Fly 17. The destination already has the agent role.
+psql_staging postgres -c 'CREATE ROLE pennywise_agent_ro NOLOGIN'
+target_port=$PG_LOCAL_PORT
+PG_COPY_IMAGE=pgvector/pgvector:pg18
+src=$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust "$PG_COPY_IMAGE")
+trap 'docker stop "$src" "$id" >/dev/null' EXIT
+source_port=$(docker port "$src" 5432/tcp | cut -d: -f2)
+[[ "$source_port" =~ ^[0-9]+$ ]] || die "missing source port"
+PG_LOCAL_PORT=$source_port
+for i in {1..30}; do
+  if psql_staging postgres -c 'SELECT 1' >/dev/null 2>&1; then break; fi
+  sleep 1
+done
 private_names_for feature/test
 DEV_DATABASE_URL="$(local_db_url postgres)"
 PREVIEW_SOURCE_EMAIL=source@example.test
@@ -33,7 +46,7 @@ INSERT INTO refresh_sessions (user_id,token_hash,expires_at) SELECT id,'sample',
 INSERT INTO device_push_tokens (auth_user_id,expo_push_token) SELECT id,'sample' FROM auth_users;
 INSERT INTO document_blobs (key,body) VALUES ('unrelated','sample');
 SQL
-# private_clone calls migrate_db with only the database name.
+PG_LOCAL_PORT=$target_port
 private_clone
 [[ "$(psql_staging "$DB_NAME" -c "SELECT name FROM budgets")" == Household ]]
 [[ "$(psql_staging "$DB_NAME" -c "SELECT email FROM google_provider_users")" == demo@pennywise.local ]]
@@ -52,5 +65,5 @@ set -e
 [[ $status != 0 && "$(psql_staging "$DB_NAME" -c "SELECT name FROM budgets")" == Edited ]]
 private_clone
 [[ "$(psql_staging "$DB_NAME" -c "SELECT name FROM budgets")" == Household ]]
-[[ "$(psql_staging postgres -c "SELECT count(*) FROM budgets")" == 2 ]]
+[[ "$(PG_LOCAL_PORT=$source_port psql_staging postgres -c "SELECT count(*) FROM budgets")" == 2 ]]
 echo 'Private clone and reset checks passed.'

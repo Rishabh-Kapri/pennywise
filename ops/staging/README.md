@@ -28,7 +28,7 @@ The private apps use the `pwpriv-` prefix and run only web and API. No Google si
 
 **Trust boundary.** The temporary dump and unpublished restore contain other users' data before filtering. This uses the existing Fly staging Postgres cluster and its administrative login. Only use it where all staging operators and deployed code are trusted. A filtered copy still contains sensitive financial records, documents and transaction text.
 
-For local deployment export those three variables, authenticate Fly and use PostgreSQL 17 clients. Run `PRIVATE_PREVIEW=1 scripts/staging/deploy.sh feature/roadmap`. Add `RESET_DB=1` only to discard private preview edits. A failed restore, filter or migration leaves the previous database in place. The swap happens before app deployment.
+For local deployment export those three variables, authenticate Fly and use PostgreSQL 18 clients. Run `PRIVATE_PREVIEW=1 scripts/staging/deploy.sh feature/roadmap`. Add `RESET_DB=1` only to discard private preview edits. A failed restore, filter or migration leaves the previous database in place. The swap happens before app deployment.
 
 Closing the last PR removes both previews once this cleanup code is on its base branch. For a standalone manual preview, run `PRIVATE_ONLY=1 scripts/staging/destroy.sh feature/roadmap` when finished. Weekly pruning covers ordinary previews only.
 
