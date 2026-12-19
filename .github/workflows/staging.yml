@@ -92,11 +92,13 @@ jobs:
         run: |
           test -f scripts/staging/private.sh
           test -f backend/go-pennywise-api/cmd/api/preview.go
-          if [ ! -x /usr/lib/postgresql/17/bin/pg_dump ]; then
+          if ! command -v psql >/dev/null; then
             sudo apt-get update
-            sudo apt-get install -y postgresql-client-17
+            sudo apt-get install -y postgresql-client
           fi
-          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+          # Match the staging server even when Ubuntu ships a different major.
+          docker pull pgvector/pgvector:pg17
+          echo "PG_COPY_IMAGE=pgvector/pgvector:pg17" >> "$GITHUB_ENV"
       - name: Deploy
         id: deploy
         shell: bash
