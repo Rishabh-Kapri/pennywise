@@ -46,6 +46,8 @@ concurrency:
 
 env:
   FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+  STAGING_PG_APP: ${{ vars.STAGING_PG_APP }}
+  FLY_ORG: ${{ vars.FLY_ORG }}
   # Previews are per branch; the PR's base doesn't matter.
   BRANCH: ${{ github.head_ref || inputs.branch || github.ref_name }}
 
@@ -87,6 +89,17 @@ jobs:
           cache-dependency-path: backend/*/go.sum
       - uses: superfly/flyctl-actions/setup-flyctl@1.6
         if: steps.token.outputs.ok == 'true'
+      - name: Verify Fly staging access
+        if: steps.token.outputs.ok == 'true'
+        shell: bash
+        run: |
+          source scripts/staging/lib.sh
+          if ! flyctl status --app "$PG_APP" >/dev/null; then
+            echo "::error::Cannot access $PG_APP. Check STAGING_PG_APP and the organization scope of FLY_API_TOKEN."
+            echo "Visible staging or Postgres app names (no automatic selection):"
+            flyctl apps list --json | jq -r '.[] | (.Name // .name // empty) | select(test("stag|postgres|pg-|db-"; "i"))'
+            exit 1
+          fi
       - name: Select PostgreSQL 17 clients for the private copy
         if: steps.token.outputs.ok == 'true' && env.PRIVATE_PREVIEW == '1'
         run: |
