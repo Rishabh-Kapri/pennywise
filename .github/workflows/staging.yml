@@ -96,8 +96,10 @@ jobs:
           echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       - name: Deploy
         id: deploy
+        shell: bash
         if: steps.token.outputs.ok == 'true'
         env:
+          STAGING_PG_PASSWORD: ${{ secrets.STAGING_PG_PASSWORD }}
           PRIVATE_PREVIEW: ${{ inputs.private_preview && '1' || '0' }}
           DEV_DATABASE_URL: ${{ inputs.private_preview && secrets.DEV_DATABASE_URL || '' }}
           PREVIEW_SOURCE_EMAIL: ${{ inputs.private_preview && secrets.PREVIEW_SOURCE_EMAIL || '' }}
@@ -105,9 +107,14 @@ jobs:
           RESET_DB: ${{ inputs.reset_db && '1' || '' }}
           DEMO_OPENROUTER_API_KEY: ${{ secrets.DEMO_OPENROUTER_API_KEY }}
         run: |
+          set -eo pipefail
           case "$BRANCH" in master|main) echo "master is never deployed here"; exit 0 ;; esac
           scripts/staging/deploy.sh "$BRANCH" | tee "$RUNNER_TEMP/deploy.log"
           url=$(sed -n 's/^  web: *\([^ ]*\).*/\1/p' "$RUNNER_TEMP/deploy.log" | head -1)
+          [[ "$url" == https://*-web.fly.dev || "$url" == https://pennywise-web-staging.fly.dev ]] || {
+            echo "::error::Deployment did not return a Fly web URL"
+            exit 1
+          }
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
   destroy:

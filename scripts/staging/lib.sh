@@ -57,10 +57,19 @@ ensure_app() {
 # load_pg_password sets it once in this shell; call it before any $(pg_password),
 # which runs in a subshell and so cannot cache.
 load_pg_password() {
-  if [[ -z "${_PG_PASSWORD:-}" ]]; then
-    _PG_PASSWORD="$(flyctl ssh console --app "$PG_APP" --quiet -C 'printenv POSTGRES_PASSWORD' 2>/dev/null | tr -d '\r\n')"
-    [[ -n "$_PG_PASSWORD" ]] || die "could not read POSTGRES_PASSWORD from $PG_APP"
-  fi
+  [[ -z "${_PG_PASSWORD:-}" ]] || return 0
+  _PG_PASSWORD="${STAGING_PG_PASSWORD:-}"
+  [[ -z "$_PG_PASSWORD" ]] || return 0
+  local attempt
+  for attempt in 1 2 3; do
+    log "reading Postgres credentials from $PG_APP (attempt $attempt/3)"
+    if _PG_PASSWORD="$(flyctl ssh console --app "$PG_APP" -C 'printenv POSTGRES_PASSWORD' | tr -d '\r\n')" && [[ -n "$_PG_PASSWORD" ]]; then
+      return 0
+    fi
+    _PG_PASSWORD=
+    if [[ "$attempt" != 3 ]]; then sleep 3; fi
+  done
+  die "could not read POSTGRES_PASSWORD from $PG_APP. Check Fly SSH access or set STAGING_PG_PASSWORD."
 }
 pg_password() { load_pg_password; printf '%s' "$_PG_PASSWORD"; }
 
@@ -74,7 +83,7 @@ start_pg_proxy() {
   if [[ -n "${_PG_PROXY_PID:-}" ]]; then return; fi
   load_pg_password
   log "opening tunnel to $PG_APP on localhost:$PG_LOCAL_PORT"
-  flyctl proxy "$PG_LOCAL_PORT:5432" --app "$PG_APP" >/dev/null 2>&1 &
+  flyctl proxy "$PG_LOCAL_PORT:5432" --app "$PG_APP" >/dev/null &
   _PG_PROXY_PID=$!
   trap 'kill "$_PG_PROXY_PID" 2>/dev/null || true' EXIT
   local i
