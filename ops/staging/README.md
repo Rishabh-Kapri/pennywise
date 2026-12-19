@@ -5,13 +5,16 @@ Throwaway environment. Anything can break here; new features land here first.
 | Branch | Web | Database |
 |---|---|---|
 | `dev` | https://pennywise-web-staging.fly.dev | `pennywise_staging` |
-| a branch with an open PR into `dev` or `master` | `https://pwp-<slug>-<hash>-web.fly.dev` | `pwp_<slug>_<hash>` |
+| Owner-authored feature PR | `https://pwpriv-<slug>-<hash>-web.fly.dev` | `pwpriv_<slug>_<hash>` |
+| Other same-repository feature PR | `https://pwp-<slug>-<hash>-web.fly.dev` | `pwp_<slug>_<hash>` |
 
 Each standard env is three Fly apps (`-web`, `-api`, `-cipher`) in `sin`. Log in with **Try demo**; Google login is off here.
 
 ## Private personal demo
 
-Use **Fly staging previews → Run workflow** on a trusted feature branch containing this workflow. Select **private_preview**. Leave **reset_db** off to keep edits between deployments. The first run takes a fresh Railway dev snapshot. Select **reset_db** to replace that private copy with a fresh one. Ordinary PR deployments and the shared staging template are independent.
+Owner-authored, same-repository feature PRs into `dev` or `master` automatically request the private preview on open, reopen and update. The workflow checks out the merge commit with the base. Forks are skipped. Other authors get the standard demo.
+
+For a manual run, use **Fly staging previews → Run workflow** on a trusted feature branch containing this workflow. Select **private_preview**. Leave **reset_db** off to keep edits between deployments. The first run takes a fresh Railway dev snapshot. Select **reset_db** to replace that private copy with a fresh one. Ordinary PR deployments and the shared staging template are independent.
 
 Before the first run, configure a protected GitHub environment named `private-preview` with required reviewers and these environment secrets. Keep the source URL out of repository-wide secrets. Review the **checked-out branch** before approving because the workflow runs its scripts.
 
@@ -48,6 +51,8 @@ Closing the last PR removes both previews once this cleanup code is on its base 
 - manual run → any branch, optionally re-cloning its database
 
 The PR's branch must contain this workflow (branch off a `dev` that has it). Railway deploys (`workflow.yml`) are separate and unchanged.
+
+If Fly SSH cannot read the staging database password, set the optional Actions secret `STAGING_PG_PASSWORD` to the PostgreSQL password from `pennywise-staging-postgres`. Deployments use it before trying SSH. The Fly token is still required for the tunnel and deployment.
 
 ## Scripts (`scripts/staging/`)
 
