@@ -20,7 +20,15 @@ private=${PRIVATE_PREVIEW:-0}
 if [[ "$private" == 1 ]]; then
   private_names_for "$branch"
   source "$REPO_ROOT/scripts/staging/private.sh"
-  [[ "${PREVIEW_PASSWORD:-}" =~ ^[a-zA-Z0-9_-]{24,128}$ ]] || die "use a random 24-128 character preview password (letters, digits, - or _)"
+  # Strip pasted line endings without touching punctuation or spaces.
+  for key in PREVIEW_PASSWORD DEV_DATABASE_URL PREVIEW_SOURCE_EMAIL STAGING_PG_PASSWORD; do
+    value=${!key-}
+    while [[ "$value" == *$'\r' || "$value" == *$'\n' ]]; do value=${value%?}; done
+    [[ "$value" != *$'\r'* && "$value" != *$'\n'* ]] || die "$key must be a single line"
+    printf -v "$key" '%s' "$value"
+  done
+  unset value
+  [[ "$PREVIEW_PASSWORD" =~ [^[:space:]] ]] || die "PREVIEW_PASSWORD is missing or blank"
   ONLY=api,web
   # Prevent source credentials from reaching builds or the migration process.
   export -n DEV_DATABASE_URL PREVIEW_PASSWORD PREVIEW_SOURCE_EMAIL
@@ -76,9 +84,8 @@ if [[ "$private" == 1 ]]; then
   # Rotate on deploy so a replaced database or password invalidates old sessions.
   printf '%s\n' "DATABASE_URL=$db_url" "REDIS_URL=$redis_url" \
     "JWT_SECRET=$(openssl rand -hex 32)" "INTERNAL_AUTH_TOKEN=$(openssl rand -hex 32)" \
-    "LLM_CREDENTIALS_KEY=$(openssl rand -base64 32)" "PREVIEW_PASSWORD=$PREVIEW_PASSWORD" \
+    "LLM_CREDENTIALS_KEY=$(openssl rand -base64 32)" "PREVIEW_PASSWORD_B64=$(printf %s "$PREVIEW_PASSWORD" | openssl base64 -A)" \
     | flyctl secrets import --app "$APP_API" --stage >/dev/null
-  unset PREVIEW_PASSWORD
   cipher_url=http://127.0.0.1:1
 else
   shared=(
@@ -166,6 +173,11 @@ fi
 if [[ "$private" == 1 ]]; then
   status=$(curl -sS --max-time 60 -o /dev/null -w '%{http_code}' -X POST "$api_url/api/auth/demo")
   [[ "$status" == 401 ]] || die "expected private demo challenge, got $status"
+  # Send credentials via stdin. Never print the login response or its tokens.
+  status=$(printf 'Authorization: Basic %s\n' "$(printf 'preview:%s' "$PREVIEW_PASSWORD" | openssl base64 -A)" |
+    curl -sS --max-time 60 -H @- -o /dev/null -w '%{http_code}' -X POST "$api_url/api/auth/demo")
+  unset PREVIEW_PASSWORD
+  [[ "$status" == 200 ]] || die "private demo login failed (HTTP $status)"
   log "Use Try Demo with username preview and the private preview password"
 elif want api; then
   log "seeding the demo user"

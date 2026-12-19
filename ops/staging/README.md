@@ -20,7 +20,7 @@ Before the first run, configure a protected GitHub environment named `private-pr
 
 - `DEV_DATABASE_URL` — public PostgreSQL URL for Railway dev, preferably read-only with access to the full dump.
 - `PREVIEW_SOURCE_EMAIL` — exact Google email of the dev account to use. The clone must match one active user with at least one active budget.
-- `PREVIEW_PASSWORD` — a random password of 24–128 letters, digits, underscores or hyphens. Generate one with `openssl rand -hex 24`.
+- `PREVIEW_PASSWORD` — a strong, unique single-line password. Spaces and punctuation are supported. Use at least 24 random characters. Generate one with `openssl rand -hex 24`.
 
 The existing Fly token must be available to this job. Open the **Web** URL in the run summary, choose **Try Demo** and enter username `preview` and the preview password in the browser prompt. The landing page is public. The API challenges the demo login directly and issues regular Pennywise tokens after authentication. Each deployment rotates the signing key. Close the browser session to clear cached HTTP credentials on shared devices.
 
