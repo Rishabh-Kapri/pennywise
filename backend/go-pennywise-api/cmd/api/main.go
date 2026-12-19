@@ -177,7 +177,9 @@ func main() {
 	userService := service.NewUserService(database.User)
 	userHandler := handler.NewUserHandler(userService)
 
-	payeeService := service.NewPayeeService(database.Payee, database.PayeeRule, database.DBTxn)
+	auditService := service.NewAuditService(database.DBTxn, database.AuditedTxn, database.Audit, database.Assignments)
+	auditHandler := handler.NewAuditHandler(auditService)
+	payeeService := service.NewPayeeService(database.Payee, database.PayeeRule, auditService)
 	payeeHandler := handler.NewPayeeHandler(payeeService)
 
 	categoryGroupService := service.NewCategoryGroupService(database.CategoryGroup)
@@ -232,7 +234,7 @@ func main() {
 		database.Payee,
 		database.Category,
 		geocodeService,
-		database.DBTxn,
+		auditService,
 		broker,
 	)
 	transactionHandler := handler.NewTransactionHandler(transactionService)
@@ -283,7 +285,7 @@ func main() {
 		database.MonthlyBudget,
 		database.Transaction,
 		cipherClient,
-		database.DBTxn,
+		auditService,
 	)
 	categoryHandler := handler.NewCategoryHandler(categoryService)
 	categoryGoalHandler := handler.NewCategoryGoalHandler(
@@ -743,6 +745,11 @@ func main() {
 		{
 			categoryGroup := router.Group("/api/categories")
 			categoryGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			categoryGroup.POST("/move", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), auditHandler.Move)
+			auditGroup := router.Group("/api/audit", authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			auditGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), auditHandler.History)
+			auditGroup.GET("/:id/preview", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), auditHandler.Preview)
+			auditGroup.POST("/:id/undo", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), auditHandler.Undo)
 			categoryGroup.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), categoryHandler.Create)
 			categoryGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), categoryHandler.List)
 			categoryGroup.GET(

@@ -10,7 +10,7 @@ import { SheetOverlay } from '../../../components/Sheet';
 import { colors, radii, spacing } from '../../../theme';
 import { formatCurrency } from '../../../utils/date';
 import { evaluateAmount } from '../../../utils/expression';
-import { fetchAllCategoryGroups, fetchInflowAmount, isUserGroup, updateCategory, updateCategoryBudget } from '../store/categorySlice';
+import { fetchAllCategoryGroups, fetchInflowAmount, isUserGroup, updateCategory, moveMoney } from '../store/categorySlice';
 import type { Category } from '../types';
 
 type Mode = 'menu' | 'rename' | 'move' | 'money';
@@ -240,19 +240,10 @@ function MoveMoney({
   onPick: () => void;
 }) {
   const dispatch = useAppDispatch();
-  const groups = useAppSelector((state) => state.categories.allCategoryGroups);
   const available = category.balance?.[month] ?? 0;
   const covering = available < 0;
   const [amount, setAmount] = useState(available ? String(Math.abs(available)) : '');
   const [error, setError] = useState<string | null>(null);
-
-  const assignedOf = (id: string) => {
-    for (const group of groups) {
-      const found = group.categories.find((item) => item.id === id);
-      if (found) return found.budgeted?.[month] ?? 0;
-    }
-    return 0;
-  };
 
   const move = () => {
     const value = evaluateAmount(amount);
@@ -269,24 +260,7 @@ function MoveMoney({
     const other = otherId === READY_TO_ASSIGN ? null : otherId;
     const from = covering ? other : (category.id ?? null);
     const to = covering ? (category.id ?? null) : other;
-    void run(async () => {
-      if (from)
-        await dispatch(
-          updateCategoryBudget({
-            categoryId: from,
-            month,
-            budgeted: assignedOf(from) - rounded
-          })
-        ).unwrap();
-      if (to)
-        await dispatch(
-          updateCategoryBudget({
-            categoryId: to,
-            month,
-            budgeted: assignedOf(to) + rounded
-          })
-        ).unwrap();
-    });
+    void run(() => dispatch(moveMoney({ from, to, month, amountMinor: Math.round(rounded * 100) })).unwrap());
   };
 
   return (

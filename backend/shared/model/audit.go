@@ -1,0 +1,46 @@
+package model
+
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type AuditOperation struct {
+	ID, BudgetID uuid.UUID
+	UserID       *uuid.UUID
+	Kind         string
+	Reverses     *uuid.UUID
+	Increment    bool
+}
+
+type AuditEntry struct {
+	ID        uuid.UUID     `json:"id"`
+	Kind      string        `json:"kind"`
+	Actor     string        `json:"actor"`
+	UserID    *uuid.UUID    `json:"userId"`
+	CreatedAt time.Time     `json:"createdAt"`
+	Reversed  bool          `json:"reversed"`
+	Reverses  *uuid.UUID    `json:"reverses,omitempty"`
+	CanUndo   bool          `json:"canUndo"`
+	Changes   []AuditChange `json:"changes"`
+}
+
+type AuditChange struct {
+	Entity  string                     `json:"entity"`
+	ID      uuid.UUID                  `json:"id"`
+	Version int64                      `json:"version"`
+	Action  string                     `json:"action"`
+	Label   string                     `json:"label"`
+	Fields  map[string]json.RawMessage `json:"fields"`
+}
+
+type AssignmentDelta struct {
+	CategoryID   uuid.UUID `json:"categoryId"`
+	Category     string    `json:"category"`
+	Month        string    `json:"month"`
+	Version      int64     `json:"version"`
+	CurrentMinor int64     `json:"currentMinor"`
+	DeltaMinor   int64     `json:"deltaMinor"`
+}

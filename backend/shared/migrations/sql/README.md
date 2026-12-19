@@ -49,6 +49,7 @@ top to bottom with no ALTER history to replay.
 | `00040_derived_category_balances` | drops `monthly_budgets.carryover_balance`: `category_flows` and `category_balances_by_month` work balances out from budgeted amounts and transactions (one rule for what counts; Ready to Assign is the inflow row). Merges duplicate month rows, then one row per category and month; month format checked on new rows; a transaction or budgeted amount must use a category of its own budget; one system (inflow) category per budget |
 | `00041_recurring_anchor_day` | `recurring_transactions.anchor_day`: monthly and yearly dates are clamped from this day, so a rule on the 31st comes back after February |
 | `00042_category_balance_range` | Compute the last month once per budget for the running balances |
+| `00043_audit` | Append-only operation history for monthly assignments and transactions |
 
 ## Commands (from `backend/go-pennywise-api`)
 

@@ -29,3 +29,24 @@ func (r *monthlyBudgetRepo) SetBudgeted(ctx context.Context, budgetId, categoryI
 		budgetId, categoryId, month, budgeted)
 	return err
 }
+
+func NewAssignmentWriter(pool *pgxpool.Pool) repository.AssignmentWriter {
+	return &monthlyBudgetRepo{BaseRepository: NewBaseRepository(pool)}
+}
+
+// Adjust applies a signed amount in minor units, including a first assignment.
+func (r *monthlyBudgetRepo) Adjust(ctx context.Context, budget, category uuid.UUID, month string, deltaMinor int64) error {
+	tag, err := r.Executor(ctx).Exec(ctx, `
+ INSERT INTO monthly_budgets (budget_id,category_id,month,budgeted)
+ SELECT budget_id,id,$3,$4::bigint/100.0 FROM categories
+ WHERE budget_id=$1 AND id=$2 AND NOT deleted AND NOT is_system FOR UPDATE
+ ON CONFLICT (budget_id,category_id,month) DO UPDATE
+ SET budgeted=monthly_budgets.budgeted+excluded.budgeted,updated_at=now()`, budget, category, month, deltaMinor)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return repository.ErrNotFound
+	}
+	return nil
+}

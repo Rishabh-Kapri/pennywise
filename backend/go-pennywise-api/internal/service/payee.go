@@ -199,7 +199,7 @@ func (s *payeeService) Merge(ctx context.Context, req model.PayeeMergeRequest) (
 	}
 
 	var result *model.PayeeMergeResult
-	err := s.dbTxn.Do(ctx, func(ctx context.Context) error {
+	err := write(ctx, s.dbTxn, "MERGE_PAYEES", func(ctx context.Context) error {
 		for _, id := range append([]uuid.UUID{req.TargetID}, sourceIds...) {
 			payee, err := s.repo.GetById(ctx, budgetId, id)
 			if err != nil {

@@ -84,6 +84,9 @@ func OpenSQLPool(ctx context.Context, cfg Config) (*pgxpool.Pool, error) {
 
 // Repositories holds every repository port plus the transaction runner.
 type Repositories struct {
+	AuditedTxn           repository.AuditedTxn
+	Audit                repository.AuditRepository
+	Assignments          repository.AssignmentWriter
 	Account              repository.AccountRepository
 	Agent                repository.AgentRepository
 	AgentMemory          repository.AgentMemoryRepository
@@ -130,6 +133,7 @@ type Repositories struct {
 // newPostgresRepositories builds every repository on one pool.
 func newPostgresRepositories(pool *pgxpool.Pool) *Repositories {
 	return &Repositories{
+		AuditedTxn: postgres.NewAudit(pool), Audit: postgres.NewAudit(pool), Assignments: postgres.NewAssignmentWriter(pool),
 		Account:              postgres.NewAccountRepository(pool),
 		Agent:                postgres.NewAgentRepository(pool),
 		AgentMemory:          postgres.NewAgentMemoryRepository(pool),

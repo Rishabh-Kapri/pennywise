@@ -1,0 +1,25 @@
+package repository
+
+import (
+	"context"
+	"errors"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/google/uuid"
+)
+
+var ErrAuditConflict = errors.New("operation unavailable or changed")
+
+type AuditedTxn interface {
+	Do(context.Context, model.AuditOperation, func(context.Context) error) error
+}
+
+type AuditRepository interface {
+	History(ctx context.Context, budget uuid.UUID, before *uuid.UUID) ([]model.AuditEntry, error)
+	// LockMove returns the original deltas alongside the current assignments.
+	LockMove(ctx context.Context, budget, operation uuid.UUID) ([]model.AssignmentDelta, error)
+}
+
+type AssignmentWriter interface {
+	Adjust(ctx context.Context, budget, category uuid.UUID, month string, deltaMinor int64) error
+}

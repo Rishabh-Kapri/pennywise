@@ -264,6 +264,36 @@ Check affected records on writes and run a periodic read-only audit for older di
 
 ## 2026-12-19 — Audit and history
 
+### Agreed — One shared history table
+
+Use one `audit_operations` row per logical action and one shared `audit_history` table for all entity types. Link each change to its operation within the same budget. This lets the app retrieve everything affected by a move or bulk edit in one query. Commit the live changes, operation and history together.
+
+Undo creates a new operation whose `reverses_operation_id` points to the original. Apply the inverse changes to the live records and append their history under the new operation. Keep the original rows intact.
+
+### Agreed — Field-level changes
+
+Keep business intent on `audit_operations`. Each `audit_history` row identifies the entity, its version and the action (`CREATE`, `UPDATE` or `DELETE`). Its `changes` JSONB object contains only changed, allowlisted fields. This keeps the same format across entities and lets undo distinguish an unrelated edit from a conflicting one.
+
+Use `set` with `from` and `to` for replacements, `increment` with `delta` and `result` for relative changes, and `add` or `remove` for collection items. The operation determines the meaning of a write. Moving money changes an assignment by a delta. Entering a new total sets it to an absolute value.
+
+For a ₹1,500 move from Dining to Groceries, record −₹1,500 and +₹1,500 against the two monthly assignments. Include the resulting assigned amount on each row so the UI can show the previous amount by subtracting the signed change. Undo applies the opposite amounts to the current assignments, preserving compatible later edits. Recheck both sides together and prevent a second undo of the same operation.
+
+For a transaction recategorization, record the previous and selected category IDs. If someone has since changed the category again, flag the conflict before writing anything.
+
+### Agreed — Hexagonal architecture
+
+Keep audit and undo behind the existing service and repository boundaries. Go owns permissions, attribution, operation intent, conflict detection and reversal rules. Services use driver-independent ports. The storage adapter must commit the financial writes and their audit history together.
+
+### Agreed — Capture and reversal
+
+Define an `AuditedTxn` port in `shared/ports/repository` and a separate port for reading history. Wire them through `shared/factory`. The PostgreSQL adapter can reuse `DBTxn.Do`, record the operation and bind its ID to the transaction. Nested repository calls join the same operation. Keep pgx, transaction-local settings, JSONB and trigger functions inside the adapter and its migrations.
+
+Go supplies the change semantics for each operation, including reversals. Triggers capture the actual field values, including indirect changes such as a payee merge updating many transactions. Cover every writer before enforcing a matching operation on audited writes, including imports, scheduled jobs and maintenance. Test the port contract against PostgreSQL with a bulk update, a wrong-budget operation and a failure halfway through a move. During rollout, writes without an operation still proceed without history.
+
+Start with one move endpoint for web and Android. The service validates access and uses the audited transaction to lock affected assignments in a consistent order and apply both changes. PostgreSQL triggers compare allowlisted fields on the rows actually written and append history under the matching budget and operation. Treat a first assignment during a move as a change from zero. Skip unchanged values. Roll back the whole operation if either write or its history fails.
+
+Undo loads the operation by budget and ID, locks the affected records and checks later revisions against the preview. Apply validated inverses through the relevant service methods, including lifecycle rules for creation and deletion. Use a unique, budget-scoped reversal link to prevent concurrent duplicate undos. The same triggers capture the reversal.
+
 ### Agreed — Undo from activity history
 
 Show each user action as one entry, including both sides of a category move or every transaction in a bulk edit. Let members inspect the individual changes.

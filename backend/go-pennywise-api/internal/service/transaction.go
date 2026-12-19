@@ -876,7 +876,7 @@ func (s *transactionService) CreateInTx(
 	txn model.Transaction,
 ) ([]model.Transaction, error) {
 	var createdTxn []model.Transaction
-	err := s.dbTxn.Do(ctx, func(ctx context.Context) error {
+	err := write(ctx, s.dbTxn, "CREATE_TRANSACTION", func(ctx context.Context) error {
 		var err error
 		createdTxn, err = s.createInTx(ctx, txn)
 		return err
@@ -966,7 +966,7 @@ func (s *transactionService) CreateDeduped(
 		final   *model.Transaction
 		created bool
 	)
-	err := s.dbTxn.Do(ctx, func(ctx context.Context) error {
+	err := write(ctx, s.dbTxn, "IMPORT_TRANSACTION", func(ctx context.Context) error {
 		var err error
 		final, created, err = s.createDeduped(ctx, txn)
 		return err
@@ -1069,7 +1069,7 @@ func (s *transactionService) Update(
 
 	var learningTxn *model.Transaction
 	var version int64
-	err := s.dbTxn.Do(txCtx, func(txCtx context.Context) (err error) {
+	err := write(txCtx, s.dbTxn, "UPDATE_TRANSACTION", func(txCtx context.Context) (err error) {
 		foundTxn, err := s.lockTransaction(txCtx, budgetId, id, ifMatch)
 		if err != nil {
 			return err
@@ -1319,7 +1319,7 @@ func (s *transactionService) UpdateStatus(
 	var found *model.Transaction
 	var version int64
 	learn := false
-	err := s.dbTxn.Do(txCtx, func(txCtx context.Context) (err error) {
+	err := write(txCtx, s.dbTxn, "UPDATE_STATUS", func(txCtx context.Context) (err error) {
 		current, err := s.lockTransaction(txCtx, budgetId, id, ifMatch)
 		if err != nil {
 			return err
@@ -1433,7 +1433,7 @@ func (s *transactionService) DeleteById(ctx context.Context, id uuid.UUID, ifMat
 	budgetId := utils.MustBudgetID(ctx)
 	logger.Logger(ctx).Info("deleting transaction", "id", id)
 
-	return s.dbTxn.Do(txCtx, func(txCtx context.Context) error {
+	return write(txCtx, s.dbTxn, "DELETE_TRANSACTION", func(txCtx context.Context) error {
 		foundTxn, err := s.lockTransaction(txCtx, budgetId, id, ifMatch)
 		if err != nil {
 			return err
@@ -1484,7 +1484,7 @@ func (s *transactionService) BulkDelete(ctx context.Context, ids []uuid.UUID) (i
 	logger.Logger(ctx).Info("bulk deleting transactions", "count", len(ids))
 
 	deleted := 0
-	err := s.dbTxn.Do(txCtx, func(txCtx context.Context) error {
+	err := write(txCtx, s.dbTxn, "BULK_DELETE", func(txCtx context.Context) error {
 		deleted = 0 // the transaction may run again
 		budget, err := s.budgetRepo.GetById(txCtx, budgetId)
 		if err != nil {
