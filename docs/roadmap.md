@@ -59,11 +59,12 @@ Use email as the primary input. Start with a refund that someone marks as expect
 
 - Show sync status, last successful check, last import and failures separately. Support reconnect, retry and historical backfill without duplicate entries. Flag incomplete data in forecasts and reports.
 - Add a **Money owed to me** view. Track expected amounts, optional due dates, matching credits and overdue items. Never infer debts between partners.
+- **Credit card EMI conversions.** Link the purchase, conversion credit and installments. Preserve statement entries and any money budgeted upfront. Flag missing credits for review.
 - Ask once before monitoring a newly detected recurring pattern. Filter subscriptions within recurring expenses. Deliver alerts through Android push and the in-app notification centre.
 
 **Open** — Confirm how bill emails replace estimates, how partial credits and card repayments match, and when to remind users about manual payments versus autopay. The proposed default keeps forecasts separate from posted transactions and distinguishes the statement amount due from new purchases.
 
-**Release check** — An expected payment, reminder, bank email and replay of the same import produce one actual payment. A missing email during a sync outage leaves the payment unconfirmed.
+**Release check** — An expected payment, reminder, bank email and replay of the same import produce one actual payment. A missing email during a sync outage leaves the payment unconfirmed. A purchase and matching EMI conversion credit cancel out. Importing the statement twice counts each posted installment only once.
 
 [Transactions](product-decisions.md#2026-12-18--transactions) · [Bills and subscriptions](product-decisions.md#2026-12-18--bills-and-subscriptions) · [Card debt](product-decisions.md#2026-12-18--debt-management) · [Integrations](product-decisions.md#2026-12-19--integrations)
 

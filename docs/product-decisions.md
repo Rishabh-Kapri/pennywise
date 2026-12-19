@@ -176,6 +176,12 @@ Remind the user before a manual payment is due. For automatic payments, alert th
 
 Track the original statement total, due date, confirmed payments and remaining statement amount separately from new purchases. Match payments to the statement without counting both sides of a transfer. Update reminders after partial payments and stop them once the statement is settled.
 
+### Agreed — Credit card EMI conversion tracking
+
+Link the original card purchase, its conversion credit and subsequent installments so spending is counted once. Keep the posted entries available for statement reconciliation. A confirmed conversion credit offsets the purchase, even when the merchant names differ.
+
+**Proposed matching behavior.** Ask for review if a credit is missing or could be a refund. Never invent a credit or restore a deleted transaction automatically. Match imported installments against manual entries. Preserve funds assigned upfront and show the remaining commitment separately from posted spending.
+
 ## 2026-12-18 — Investments
 
 **2026-12-19 — Deferred until MCP connector implementation.** Revisit portfolio features, watchlists, research and news monitoring when implementing the Zerodha and INDmoney connectors. Keep the agreed full-history import requirement for that work.
