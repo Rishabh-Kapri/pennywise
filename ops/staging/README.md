@@ -32,9 +32,16 @@ For local deployment export those three variables, authenticate Fly and use Post
 
 Closing the last PR removes both previews once this cleanup code is on its base branch. For a standalone manual preview, run `PRIVATE_ONLY=1 scripts/staging/destroy.sh feature/roadmap` when finished. Weekly pruning covers ordinary previews only.
 
+## Recovery after deleting the Fly database app
+
+1. Check the Fly organization, surviving volumes and snapshots before provisioning. Verify Redis separately with `flyctl redis list --org personal`.
+2. For a fresh database use the app name, Singapore region and pgvector image from `postgres.fly.toml`, a new random `POSTGRES_PASSWORD` Fly secret and an encrypted 3 GB `pg_data` volume. Keep Postgres private. Update or remove any stale `STAGING_PG_PASSWORD` override.
+3. Create an empty `pennywise_template` database. Run the API migrations on `pennywise_staging` first so the cluster has the `pennywise_agent_ro` role referenced by private restores.
+4. Redeploy dev and reopen or update each PR. Standard demos seed synthetic data. Private previews rebuild from dev. Preview-only edits require an existing backup.
+
 ## How it fits
 
-- **Postgres:** one app, `pennywise-staging-postgres` (pgvector 17, `postgres.fly.toml`). `pennywise_template` holds a copy of the Railway dev DB. Every env's database is a clone of it, so a branch's migrations only touch its own copy. Nothing may connect to the template, or cloning fails.
+- **Postgres:** one app, `pennywise-staging-postgres` (pgvector 17, `postgres.fly.toml`). `pennywise_template` starts empty after recovery. Standard previews clone it, migrate and seed synthetic demo data. Private previews restore separately from Railway dev. Nothing may connect to the template, or cloning fails.
 - **Redis:** the shared Upstash `pennywise-api-cache`.
 - **Web:** built with `VITE_API_URL=/api`. Its nginx (`nginx.conf` here, swapped in at deploy) proxies `/api` and `/ws` to the env's API, so the browser stays on one origin and the API's CORS list needs no preview URLs.
 - **Secrets:** generated per env on first deploy (`JWT_SECRET`, shared `INTERNAL_AUTH_TOKEN`, `LLM_CREDENTIALS_KEY`). Dev's AI keys don't open here: they were sealed with dev's `LLM_CREDENTIALS_KEY`.

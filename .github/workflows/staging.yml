@@ -1,7 +1,7 @@
 name: Fly staging previews
 
-# A PR into dev or master gets a preview on Fly (web + API + cipher, on its own
-# copy of the staging database), redeployed on every push to the PR's branch and
+# Owner PRs get isolated personal restores. Standard previews use the demo
+# template and include Cipher. Both redeploy on pushes to the PR branch and are
 # torn down when the PR is merged or closed. dev and master never get previews:
 # a push to dev deploys the fixed staging apps instead.
 # Needs the FLY_API_TOKEN repository secret; without it every job is skipped.
