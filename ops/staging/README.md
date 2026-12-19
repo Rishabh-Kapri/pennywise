@@ -52,6 +52,8 @@ Closing the last PR removes both previews once this cleanup code is on its base 
 
 The PR's branch must contain this workflow (branch off a `dev` that has it). Railway deploys (`workflow.yml`) are separate and unchanged.
 
+For an app lookup failure, check the repository Actions variables `STAGING_PG_APP` (default `pennywise-staging-postgres`) and `FLY_ORG` (default `personal`). The token must see the database app and be able to create previews in its organization. The workflow lists visible staging candidates on failure. It never guesses a destination for personal data.
+
 If Fly SSH cannot read the staging database password, set the optional Actions secret `STAGING_PG_PASSWORD` to the PostgreSQL password from `pennywise-staging-postgres`. Deployments use it before trying SSH. The Fly token is still required for the tunnel and deployment.
 
 ## Scripts (`scripts/staging/`)
