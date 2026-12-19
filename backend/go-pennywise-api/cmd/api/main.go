@@ -58,6 +58,9 @@ func healthPage(c *gin.Context) {
 func main() {
 	config := config.Load()
 	logger.Setup(config.ServiceName)
+	if err := configurePreview(&config); err != nil {
+		logger.Fatal("preview configuration", "error", err)
+	}
 	ctx := utils.WithInternalAuthToken(
 		utils.WithLocalService(context.Background(), config.ServiceName),
 		config.InternalAuthToken,
@@ -117,20 +120,25 @@ func main() {
 	router.Use(sharedMiddleware.RequestLogger())
 	router.Use(sharedMiddleware.ETagMiddleware())
 
+	allowedOrigins := []string{
+		"http://localhost:5000",
+		"http://localhost:5173",
+		"http://localhost:5100",
+		"https://pennywise-fe-production.up.railway.app",
+		"https://react-fe-production-8fe5.up.railway.app",
+		"https://dev.pennywise.cloud",
+		"https://pennywise.cloud",
+		"https://www.pennywise.cloud",
+		"https://pennywise.nastydomain.space",
+		"https://react-fe-dev.up.railway.app",
+		"https://pennywise-web-staging.fly.dev",
+	}
+	if config.PrivatePreview {
+		allowedOrigins = []string{"https://" + config.Domain}
+		router.Use(privatePreviewGate(config.PreviewPassword))
+	}
 	router.Use(cors.New(cors.Config{
-		AllowOrigins: []string{
-			"http://localhost:5000",
-			"http://localhost:5173",
-			"http://localhost:5100",
-			"https://pennywise-fe-production.up.railway.app",
-			"https://react-fe-production-8fe5.up.railway.app",
-			"https://dev.pennywise.cloud",
-			"https://pennywise.cloud",
-			"https://www.pennywise.cloud",
-			"https://pennywise.nastydomain.space",
-			"https://react-fe-dev.up.railway.app",
-			"https://pennywise-web-staging.fly.dev",
-		},
+		AllowOrigins: allowedOrigins,
 		AllowMethods: []string{"GET", "POST", "PATCH", "PUT", "DELETE"},
 		AllowHeaders: []string{
 			"Origin",
@@ -438,7 +446,9 @@ func main() {
 	websocketService := service.NewWebsocketService(websocketHub)
 	websocketHandler := handler.NewWebsocketHandler(websocketService)
 	// go websocketHub.HandleBroadcastMessages() // run once
-	go websocket.NewRedisStreamListener(redisClient, websocketHub).Listen(appCtx)
+	if !config.PrivatePreview {
+		go websocket.NewRedisStreamListener(redisClient, websocketHub).Listen(appCtx)
+	}
 	if jobs != nil && jobs.Updates != nil {
 		forwarder := &service.JobUpdateForwarder{
 			Source:      jobs.Updates,
@@ -1216,6 +1226,9 @@ func main() {
 	// Recurring transactions scheduler. Materialization is driven by each rule's next_date, so a missed
 	// tick (or a restart) is caught up on the following pass.
 	go func() {
+		if config.PrivatePreview {
+			return
+		}
 		schedulerCtx := utils.WithInternalAuthToken(
 			utils.WithLocalService(appCtx, config.ServiceName),
 			config.InternalAuthToken,
