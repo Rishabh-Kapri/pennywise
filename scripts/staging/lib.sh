@@ -115,3 +115,13 @@ drop_db() {
   [[ "$db" != "$TEMPLATE_DB" && "$db" != postgres && "$db" != template* ]] || die "refusing to drop $db"
   psql_staging postgres -c "drop database if exists \"$db\" with (force)"
 }
+
+# A manual personal preview never shares apps, credentials or data with the
+# automatic PR preview, even on the same branch.
+private_names_for() {
+  [[ "$1" != dev ]] || die "use a feature branch for a private preview"
+  names_for "$1"
+  APP_API="pwpriv-${APP_API#pwp-}"
+  APP_WEB="pwpriv-${APP_WEB#pwp-}"
+  DB_NAME="pwpriv_${DB_NAME#pwp_}"
+}

@@ -1,0 +1,38 @@
+# Sourced by deploy.sh. Never put personal data in the public staging template.
+private_clone() (
+  set -euo pipefail
+  local load="${DB_NAME}_load" dump table
+  [[ "$DB_NAME" == pwpriv_* ]] || die "invalid private database"
+  : "${DEV_DATABASE_URL:?missing dev source}" "${PREVIEW_SOURCE_EMAIL:?missing source email}"
+  dump=$(mktemp)
+  trap 'rm -f "$dump"; drop_db "$load"' EXIT
+  local excludes=()
+  for table in api_keys refresh_sessions device_push_tokens mail_connections account_statement_passwords \
+      jobs job_events job_schedules user_llm_providers user_llm_models budget_pipeline_steps llm_usage budget_invites; do
+    excludes+=("--exclude-table-data=public.$table")
+  done
+  log "copying dev into an unpublished database"
+  pg_dump --dbname "$DEV_DATABASE_URL" --format=custom --no-owner --no-acl "${excludes[@]}" --file "$dump"
+  drop_db "$load"
+  psql_staging postgres -c "CREATE DATABASE \"$load\""
+  PGPASSWORD="$(pg_password)" pg_restore --exit-on-error --no-owner --no-acl \
+    -h localhost -p "$PG_LOCAL_PORT" -U postgres -d "$load" "$dump"
+  PREVIEW_SOURCE_EMAIL="$PREVIEW_SOURCE_EMAIL" psql_staging "$load" -f "$REPO_ROOT/scripts/staging/private-demo.sql"
+  migrate_db "$load"
+  # Rename both databases in one transaction. A failed restore or migration
+  # leaves the current preview untouched.
+  local old="${DB_NAME}_old"
+  drop_db "$old"
+  if db_exists "$DB_NAME"; then
+    psql_staging postgres <<SQL
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='$DB_NAME';
+BEGIN;
+ALTER DATABASE "$DB_NAME" RENAME TO "$old";
+ALTER DATABASE "$load" RENAME TO "$DB_NAME";
+COMMIT;
+SQL
+    drop_db "$old"
+  else
+    psql_staging postgres -c "ALTER DATABASE \"$load\" RENAME TO \"$DB_NAME\""
+  fi
+)

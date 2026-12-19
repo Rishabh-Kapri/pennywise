@@ -25,8 +25,12 @@ on:
       branch:
         description: Branch to deploy (defaults to the one this runs on)
         required: false
+      private_preview:
+        description: Use a separate password-protected personal demo (trusted feature branches only)
+        type: boolean
+        default: false
       reset_db:
-        description: Re-clone the branch database from the staging template
+        description: Replace preview data from the template, or from dev for a private preview
         type: boolean
         default: false
 
@@ -56,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment:
-      name: ${{ github.event_name == 'pull_request' && 'preview' || 'staging' }}
+      name: ${{ inputs.private_preview && 'private-preview' || github.event_name == 'pull_request' && 'preview' || 'staging' }}
       url: ${{ steps.deploy.outputs.url }}
     steps:
       - name: Check for the Fly token
@@ -80,10 +84,24 @@ jobs:
           cache-dependency-path: backend/*/go.sum
       - uses: superfly/flyctl-actions/setup-flyctl@1.6
         if: steps.token.outputs.ok == 'true'
+      - name: Select PostgreSQL 17 clients for the private copy
+        if: steps.token.outputs.ok == 'true' && inputs.private_preview
+        run: |
+          test -f scripts/staging/private.sh
+          test -f backend/go-pennywise-api/cmd/api/preview.go
+          if [ ! -x /usr/lib/postgresql/17/bin/pg_dump ]; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client-17
+          fi
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       - name: Deploy
         id: deploy
         if: steps.token.outputs.ok == 'true'
         env:
+          PRIVATE_PREVIEW: ${{ inputs.private_preview && '1' || '0' }}
+          DEV_DATABASE_URL: ${{ inputs.private_preview && secrets.DEV_DATABASE_URL || '' }}
+          PREVIEW_SOURCE_EMAIL: ${{ inputs.private_preview && secrets.PREVIEW_SOURCE_EMAIL || '' }}
+          PREVIEW_PASSWORD: ${{ inputs.private_preview && secrets.PREVIEW_PASSWORD || '' }}
           RESET_DB: ${{ inputs.reset_db && '1' || '' }}
           DEMO_OPENROUTER_API_KEY: ${{ secrets.DEMO_OPENROUTER_API_KEY }}
         run: |

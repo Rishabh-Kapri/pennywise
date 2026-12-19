@@ -58,6 +58,9 @@ func healthPage(c *gin.Context) {
 func main() {
 	config := config.Load()
 	logger.Setup(config.ServiceName)
+	if err := configurePreview(&config); err != nil {
+		logger.Fatal("preview configuration", "error", err)
+	}
 	ctx := utils.WithInternalAuthToken(
 		utils.WithLocalService(context.Background(), config.ServiceName),
 		config.InternalAuthToken,
@@ -130,6 +133,10 @@ func main() {
 		"https://react-fe-dev.up.railway.app",
 		"https://pennywise-web-staging.fly.dev",
 	}
+	if config.PrivatePreview {
+		allowedOrigins = []string{"https://" + config.Domain}
+		router.Use(privatePreviewGate(config.PreviewPassword))
+	}
 	router.Use(cors.New(cors.Config{
 		AllowOrigins: allowedOrigins,
 		AllowMethods: []string{"GET", "POST", "PATCH", "PUT", "DELETE"},
@@ -175,7 +182,6 @@ func main() {
 
 	categoryGroupService := service.NewCategoryGroupService(database.CategoryGroup)
 	categoryGroupHandler := handler.NewCategoryGroupHandler(categoryGroupService)
-
 
 	predictionService := service.NewPredictionService(database.Prediction, database.CipherPrediction)
 	predictionHandler := handler.NewPredictionHandler(predictionService)
@@ -436,7 +442,9 @@ func main() {
 	websocketService := service.NewWebsocketService(websocketHub, allowedOrigins)
 	websocketHandler := handler.NewWebsocketHandler(websocketService)
 	// go websocketHub.HandleBroadcastMessages() // run once
-	go websocket.NewRedisStreamListener(redisClient, websocketHub).Listen(appCtx)
+	if !config.PrivatePreview {
+		go websocket.NewRedisStreamListener(redisClient, websocketHub).Listen(appCtx)
+	}
 	if jobs != nil && jobs.Updates != nil {
 		forwarder := &service.JobUpdateForwarder{
 			Source:      jobs.Updates,
@@ -1194,6 +1202,9 @@ func main() {
 	// Recurring transactions scheduler. Materialization is driven by each rule's next_date, so a missed
 	// tick (or a restart) is caught up on the following pass.
 	go func() {
+		if config.PrivatePreview {
+			return
+		}
 		schedulerCtx := utils.WithInternalAuthToken(
 			utils.WithLocalService(appCtx, config.ServiceName),
 			config.InternalAuthToken,

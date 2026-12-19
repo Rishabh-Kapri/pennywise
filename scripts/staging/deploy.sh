@@ -5,7 +5,8 @@
 #   scripts/staging/deploy.sh [BRANCH]      # default: the checked-out branch
 #
 # Env:
-#   RESET_DB=1          drop the branch database and clone it from the template again
+#   PRIVATE_PREVIEW=1   password-protected personal demo (ops/staging/README.md)
+#   RESET_DB=1          replace this database from its source
 #   NEW_SECRETS=1       regenerate the branch's JWT / internal / LLM keys
 #   DEMO_OPENROUTER_API_KEY   optional, gives the demo user a working AI model
 #   ONLY=api,cipher,web       deploy a subset (database and migrations always run)
@@ -15,7 +16,17 @@
 source "$(dirname "$0")/lib.sh"
 
 branch="${1:-$(git -C "$REPO_ROOT" rev-parse --abbrev-ref HEAD)}"
-names_for "$branch"
+private=${PRIVATE_PREVIEW:-0}
+if [[ "$private" == 1 ]]; then
+  private_names_for "$branch"
+  source "$REPO_ROOT/scripts/staging/private.sh"
+  [[ "${PREVIEW_PASSWORD:-}" =~ ^[a-zA-Z0-9_-]{24,128}$ ]] || die "use a random 24-128 character preview password (letters, digits, - or _)"
+  ONLY=api,web
+  # Prevent source credentials from reaching builds or the migration process.
+  export -n DEV_DATABASE_URL PREVIEW_PASSWORD PREVIEW_SOURCE_EMAIL
+else
+  names_for "$branch"
+fi
 only="${ONLY:-api,cipher,web}"
 want() { [[ ",$only," == *",$1,"* ]]; }
 
@@ -24,25 +35,34 @@ cipher_url="https://$APP_CIPHER.fly.dev"
 web_url="https://$APP_WEB.fly.dev"
 sha="$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
 
-log "branch $branch ($sha) -> $APP_WEB / $APP_API / $APP_CIPHER, database $DB_NAME"
+log "branch $branch ($sha) -> $APP_WEB / $APP_API, database $DB_NAME"
 
 # ── Database ──────────────────────────────────────────────────────────────────
 start_pg_proxy
-if [[ "${RESET_DB:-}" == 1 ]] && db_exists "$DB_NAME"; then
-  log "RESET_DB=1: dropping $DB_NAME"
-  drop_db "$DB_NAME"
-fi
-db_exists "$DB_NAME" || clone_template "$DB_NAME"
-
-log "running migrations on $DB_NAME"
-(
+migrate_db() (
   cd "$REPO_ROOT/backend/go-pennywise-api"
-  DATABASE_URL="$(local_db_url "$DB_NAME")" GOWORK=off go run ./cmd/migrations up
+  DATABASE_URL="$(local_db_url "$1")" GOWORK=off go run ./cmd/migrations up
 )
+if [[ "$private" == 1 ]]; then
+  if [[ "${RESET_DB:-}" == 1 ]] || ! db_exists "$DB_NAME"; then
+    private_clone
+  else
+    migrate_db "$DB_NAME"
+  fi
+  unset DEV_DATABASE_URL PREVIEW_SOURCE_EMAIL
+else
+  if [[ "${RESET_DB:-}" == 1 ]] && db_exists "$DB_NAME"; then
+    drop_db "$DB_NAME"
+  fi
+  db_exists "$DB_NAME" || clone_template "$DB_NAME"
+  migrate_db "$DB_NAME"
+fi
 
 # ── Apps and secrets ──────────────────────────────────────────────────────────
 new=0
-for app in "$APP_API" "$APP_CIPHER" "$APP_WEB"; do
+apps=("$APP_API" "$APP_WEB")
+if [[ "$private" != 1 ]]; then apps+=("$APP_CIPHER"); fi
+for app in "${apps[@]}"; do
   if ensure_app "$app"; then new=1; fi
 done
 
@@ -52,34 +72,44 @@ redis_url="${STAGING_REDIS_URL:-$(flyctl redis status pennywise-api-cache 2>/dev
 
 has_secret() { flyctl secrets list --app "$1" --json 2>/dev/null | grep -q "\"$2\""; }
 
-shared=(
-  "DATABASE_URL=$db_url"
-  "JOB_BROKER_URL=$db_url"
-  "JOB_STORE_URL=$db_url"
-  "REDIS_URL=$redis_url"
-)
-if [[ "$new" == 1 || "${NEW_SECRETS:-}" == 1 ]] || ! has_secret "$APP_API" JWT_SECRET || ! has_secret "$APP_CIPHER" LLM_CREDENTIALS_KEY; then
-  log "generating branch secrets"
-  internal_token="$(openssl rand -hex 32)"
-  llm_key="$(openssl rand -base64 32)"
-  shared+=("INTERNAL_AUTH_TOKEN=$internal_token" "LLM_CREDENTIALS_KEY=$llm_key")
-  printf '%s\n' "JWT_SECRET=$(openssl rand -hex 32)" "${shared[@]}" \
+if [[ "$private" == 1 ]]; then
+  # Rotate on deploy so a replaced database or password invalidates old sessions.
+  printf '%s\n' "DATABASE_URL=$db_url" "REDIS_URL=$redis_url" \
+    "JWT_SECRET=$(openssl rand -hex 32)" "INTERNAL_AUTH_TOKEN=$(openssl rand -hex 32)" \
+    "LLM_CREDENTIALS_KEY=$(openssl rand -base64 32)" "PREVIEW_PASSWORD=$PREVIEW_PASSWORD" \
     | flyctl secrets import --app "$APP_API" --stage >/dev/null
-  printf '%s\n' "${shared[@]}" | flyctl secrets import --app "$APP_CIPHER" --stage >/dev/null
+  unset PREVIEW_PASSWORD
+  cipher_url=http://127.0.0.1:1
 else
-  printf '%s\n' "${shared[@]}" | flyctl secrets import --app "$APP_API" --stage >/dev/null
-  printf '%s\n' "${shared[@]}" | flyctl secrets import --app "$APP_CIPHER" --stage >/dev/null
-fi
-if [[ -n "${DEMO_OPENROUTER_API_KEY:-}" ]]; then
-  printf 'DEMO_OPENROUTER_API_KEY=%s\n' "$DEMO_OPENROUTER_API_KEY" | flyctl secrets import --app "$APP_API" --stage >/dev/null
-fi
-# Every service accepts its own INTERNAL_AUTH_TOKEN when SERVICE_TOKENS is unset,
-# and both apps share one, so drop leftovers from older setups.
-for app in "$APP_API" "$APP_CIPHER"; do
-  for stale in SERVICE_TOKENS AGENT_DB_URL; do
-    if has_secret "$app" "$stale"; then flyctl secrets unset "$stale" --app "$app" --stage >/dev/null; fi
+  shared=(
+    "DATABASE_URL=$db_url"
+    "JOB_BROKER_URL=$db_url"
+    "JOB_STORE_URL=$db_url"
+    "REDIS_URL=$redis_url"
+  )
+  if [[ "$new" == 1 || "${NEW_SECRETS:-}" == 1 ]] || ! has_secret "$APP_API" JWT_SECRET || ! has_secret "$APP_CIPHER" LLM_CREDENTIALS_KEY; then
+    log "generating branch secrets"
+    internal_token="$(openssl rand -hex 32)"
+    llm_key="$(openssl rand -base64 32)"
+    shared+=("INTERNAL_AUTH_TOKEN=$internal_token" "LLM_CREDENTIALS_KEY=$llm_key")
+    printf '%s\n' "JWT_SECRET=$(openssl rand -hex 32)" "${shared[@]}" \
+      | flyctl secrets import --app "$APP_API" --stage >/dev/null
+    printf '%s\n' "${shared[@]}" | flyctl secrets import --app "$APP_CIPHER" --stage >/dev/null
+  else
+    printf '%s\n' "${shared[@]}" | flyctl secrets import --app "$APP_API" --stage >/dev/null
+    printf '%s\n' "${shared[@]}" | flyctl secrets import --app "$APP_CIPHER" --stage >/dev/null
+  fi
+  if [[ -n "${DEMO_OPENROUTER_API_KEY:-}" ]]; then
+    printf 'DEMO_OPENROUTER_API_KEY=%s\n' "$DEMO_OPENROUTER_API_KEY" | flyctl secrets import --app "$APP_API" --stage >/dev/null
+  fi
+  # Every service accepts its own INTERNAL_AUTH_TOKEN when SERVICE_TOKENS is unset,
+  # and both apps share one, so drop leftovers from older setups.
+  for app in "$APP_API" "$APP_CIPHER"; do
+    for stale in SERVICE_TOKENS AGENT_DB_URL; do
+      if has_secret "$app" "$stale"; then flyctl secrets unset "$stale" --app "$app" --stage >/dev/null; fi
+    done
   done
-done
+fi
 
 # ── Build contexts ────────────────────────────────────────────────────────────
 # Copied out of the checkout so .env files never reach the builder, and so
@@ -108,7 +138,7 @@ deploy_go() { # module config app env...
 
 if want api; then
   deploy_go go-pennywise-api api.fly.toml "$APP_API" \
-    "CIPHER_SERVICE_URL=$cipher_url" "DOMAIN=$APP_WEB.fly.dev" "SERVICE_VERSION=$sha"
+    "PRIVATE_PREVIEW=$private" "CIPHER_SERVICE_URL=$cipher_url" "DOMAIN=$APP_WEB.fly.dev" "SERVICE_VERSION=$sha"
 fi
 if want cipher; then
   deploy_go cipher cipher.fly.toml "$APP_CIPHER" \
@@ -133,7 +163,11 @@ fi
 
 # ── Demo user ─────────────────────────────────────────────────────────────────
 # The API seeds the demo user and its budget on first demo login.
-if want api; then
+if [[ "$private" == 1 ]]; then
+  status=$(curl -sS --max-time 60 -o /dev/null -w '%{http_code}' -X POST "$api_url/api/auth/demo")
+  [[ "$status" == 401 ]] || die "expected private demo challenge, got $status"
+  log "Use Try Demo with username preview and the private preview password"
+elif want api; then
   log "seeding the demo user"
   ok=0
   for _ in 1 2 3 4 5 6; do
@@ -147,12 +181,13 @@ echo
 echo "Preview for $branch ($sha)"
 echo "  web:    $web_url   (log in with \"Try demo\")"
 echo "  api:    $api_url/api"
-echo "  cipher: $cipher_url/api"
+if [[ "$private" != 1 ]]; then echo "  cipher: $cipher_url/api"; fi
 echo "  db:     $DB_NAME on $PG_APP"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   {
     echo "### Preview for \`$branch\` ($sha)"
     echo "- Web: $web_url"
+    if [[ "$private" == 1 ]]; then echo 'Choose Try Demo and enter username preview plus the private password.'; fi
     echo "- API: $api_url/api"
     echo "- Database: \`$DB_NAME\`"
   } >> "$GITHUB_STEP_SUMMARY"

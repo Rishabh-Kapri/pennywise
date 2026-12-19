@@ -12,7 +12,18 @@ if [[ "$branch" == dev && "${FORCE:-}" != 1 ]]; then
   die "refusing to destroy the dev staging env without FORCE=1"
 fi
 
-for app in "$APP_WEB" "$APP_CIPHER" "$APP_API"; do
+apps=("$APP_WEB" "$APP_CIPHER" "$APP_API")
+dbs=("$DB_NAME")
+if [[ "${PRIVATE_ONLY:-}" == 1 ]]; then
+  apps=()
+  dbs=()
+fi
+if [[ "$branch" != dev ]]; then
+  private_names_for "$branch"
+  apps+=("$APP_WEB" "$APP_API")
+  dbs+=("$DB_NAME" "${DB_NAME}_load" "${DB_NAME}_old")
+fi
+for app in "${apps[@]}"; do
   if app_exists "$app"; then
     log "destroying $app"
     flyctl apps destroy "$app" --yes >/dev/null
@@ -20,6 +31,5 @@ for app in "$APP_WEB" "$APP_CIPHER" "$APP_API"; do
 done
 
 start_pg_proxy
-log "dropping database $DB_NAME"
-drop_db "$DB_NAME"
+for db in "${dbs[@]}"; do drop_db "$db"; done
 echo "Preview for $branch removed."

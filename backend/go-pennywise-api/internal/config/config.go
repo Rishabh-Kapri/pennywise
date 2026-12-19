@@ -34,6 +34,8 @@ type Config struct {
 	JobQueues    []string // JOB_QUEUES, e.g. "pennywise"
 	// ServiceTokens is SERVICE_TOKENS: "name:token,..." for each service that may call in.
 	ServiceTokens        string
+	PrivatePreview       bool
+	PreviewPassword      string
 	DemoMode             bool
 	DemoOpenRouterAPIKey string
 	NominatimURL         string
@@ -82,6 +84,8 @@ func Load() Config {
 
 		ServiceTokens: os.Getenv("SERVICE_TOKENS"),
 
+		PrivatePreview:       os.Getenv("PRIVATE_PREVIEW") == "1",
+		PreviewPassword:      os.Getenv("PREVIEW_PASSWORD"),
 		DemoMode:             os.Getenv("DEMO_MODE") == "true",
 		DemoOpenRouterAPIKey: os.Getenv("DEMO_OPENROUTER_API_KEY"),
 
