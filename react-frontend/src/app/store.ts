@@ -4,7 +4,7 @@ import budgets, { saveBudgets } from '../features/budget/store/budgetSlice';
 import categorySlice from '@/features/category/store/categorySlice';
 import payees from '@/features/payees/store/payeeSlice';
 import transactions from '@/features/transactions/store/transactionSlice';
-import authSlice, { saveSession, sessionEnded, tokenRefreshed } from '@/features/auth/store/authSlice';
+import authSlice, { saveSession, sessionEnded, storedRefreshToken, tokenRefreshed } from '@/features/auth/store/authSlice';
 import dashboardSlice from '@/features/dashboard/store/dashboardSlice';
 import loans from '@/features/loans/store/loanSlice';
 import tags from '@/features/tags/store/tagSlice';
@@ -50,7 +50,7 @@ export const store = configureStore({
 apiClient.connect({
   accessToken: () => store.getState().auth.tokens?.accessToken,
   accessTokenExpiresAt: () => store.getState().auth.tokens?.expiresAt,
-  refreshToken: () => store.getState().auth.tokens?.refreshToken,
+  refreshToken: () => storedRefreshToken() ?? store.getState().auth.tokens?.refreshToken,
   budgetId: () => store.getState().budgets.selectedBudget?.id,
   tokenRefreshed: (token) => store.dispatch(tokenRefreshed(token)),
   expired: () => {
@@ -63,7 +63,11 @@ apiClient.connect({
 let saved = store.getState();
 store.subscribe(() => {
   const state = store.getState();
-  if (state.auth.user !== saved.auth.user || state.auth.tokens !== saved.auth.tokens) saveSession(state.auth);
+  // A grace response renews only this tab's access token. Saving its stale
+  // refresh token would overwrite the one another tab just rotated.
+  if (state.auth.user !== saved.auth.user || state.auth.tokens?.refreshToken !== saved.auth.tokens?.refreshToken) {
+    saveSession(state.auth);
+  }
   if (
     state.budgets.allBudgets !== saved.budgets.allBudgets ||
     state.budgets.selectedBudget !== saved.budgets.selectedBudget ||

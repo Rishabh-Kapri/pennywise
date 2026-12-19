@@ -119,13 +119,14 @@ func (h *APIHandler) Register(r gin.IRoutes) {
 	write := sharedMiddleware.RequireScopes(model.ScopeWrite)
 	r.POST("/messages", write, h.Ingest)
 	r.POST("/sms", write, h.Sms)
-	r.GET("/connections", read, h.ListConnections)
-	r.POST("/connections", write, h.Connect)
-	r.PATCH("/connections/:id", write, h.UpdateConnection)
-	r.DELETE("/connections/:id", write, h.Disconnect)
-	r.GET("/connections/:id/backfill", read, h.BackfillCandidates)
-	r.POST("/connections/:id/backfill", write, h.Backfill)
-	r.POST("/test", write, h.Test)
+	owner := sharedMiddleware.RequireBudgetRole(model.BudgetRoleOwner)
+	r.GET("/connections", read, owner, h.ListConnections)
+	r.POST("/connections", write, owner, h.Connect)
+	r.PATCH("/connections/:id", write, owner, h.UpdateConnection)
+	r.DELETE("/connections/:id", write, owner, h.Disconnect)
+	r.GET("/connections/:id/backfill", read, owner, h.BackfillCandidates)
+	r.POST("/connections/:id/backfill", write, owner, h.Backfill)
+	r.POST("/test", write, owner, h.Test)
 }
 
 // Ingest queues a message posted by a client. Replies 202 with the queued jobs.

@@ -22,7 +22,7 @@ func NewStatementImportRepository(pool *pgxpool.Pool) repository.StatementImport
 
 const statementImportColumns = `
 	id, budget_id, file_name, file_hash, status, error, job_id, page_count, pages_processed,
-	default_account_id, sections, dropped_rows, source_text, file_path, created_at, updated_at`
+	default_account_id, sections, dropped_rows, source_text, file_path, created_at, updated_at, version`
 
 func scanStatementImport(row pgx.Row) (*model.StatementImport, error) {
 	var imp model.StatementImport
@@ -44,6 +44,7 @@ func scanStatementImport(row pgx.Row) (*model.StatementImport, error) {
 		&imp.FilePath,
 		&imp.CreatedAt,
 		&imp.UpdatedAt,
+		&imp.Version,
 	)
 	if err != nil {
 		return nil, err
@@ -112,6 +113,13 @@ func (r *statementImportRepo) FindByHash(ctx context.Context, budgetId uuid.UUID
 		return nil, nil
 	}
 	return imp, err
+}
+
+// LockFileHash implements [repository.StatementImportRepository].
+func (r *statementImportRepo) LockFileHash(ctx context.Context, budgetId uuid.UUID, hash string) error {
+	_, err := r.Executor(ctx).Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+		"statement|"+budgetId.String()+"|"+hash)
+	return err
 }
 
 func (r *statementImportRepo) List(ctx context.Context, budgetId uuid.UUID, limit int) ([]model.StatementImport, error) {
@@ -199,7 +207,7 @@ func (r *statementImportRepo) Complete(
 	_, err = r.Executor(ctx).Exec(ctx, `
 		UPDATE statement_imports
 		SET status = 'ready', error = NULL, sections = $2, dropped_rows = $3,
-			pages_processed = page_count, updated_at = NOW()
+			pages_processed = page_count, updated_at = NOW(), version = version + 1
 		WHERE id = $1 AND status = 'processing' AND deleted = FALSE`,
 		id, body, droppedRows,
 	)
@@ -213,6 +221,19 @@ func (r *statementImportRepo) Fail(ctx context.Context, id uuid.UUID, message st
 		id, message,
 	)
 	return err
+}
+
+// SetJobID names the statement.extract job that reads the import.
+func (r *statementImportRepo) SetJobID(ctx context.Context, id uuid.UUID, jobID uuid.UUID) error {
+	tag, err := r.Executor(ctx).Exec(ctx,
+		`UPDATE statement_imports SET job_id = $2, updated_at = NOW() WHERE id = $1`, id, jobID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errNoRows
+	}
+	return nil
 }
 
 func (r *statementImportRepo) Restart(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {
@@ -235,6 +256,7 @@ func (r *statementImportRepo) UpdateSections(
 	ctx context.Context,
 	budgetId uuid.UUID,
 	id uuid.UUID,
+	version int64,
 	sections []model.StatementSection,
 ) error {
 	body, err := json.Marshal(nonNilSections(sections))
@@ -242,14 +264,24 @@ func (r *statementImportRepo) UpdateSections(
 		return err
 	}
 	tag, err := r.Executor(ctx).Exec(ctx, `
-		UPDATE statement_imports SET sections = $3, updated_at = NOW()
-		WHERE budget_id = $1 AND id = $2 AND deleted = FALSE`,
-		budgetId, id, body,
+		UPDATE statement_imports SET sections = $3, updated_at = NOW(), version = version + 1
+		WHERE budget_id = $1 AND id = $2 AND deleted = FALSE AND version = $4`,
+		budgetId, id, body, version,
 	)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
+		var exists bool
+		if err := r.Executor(ctx).QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM statement_imports WHERE budget_id = $1 AND id = $2 AND deleted = FALSE)`,
+			budgetId, id,
+		).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			return repository.ErrStale
+		}
 		return errNoRows
 	}
 	return nil

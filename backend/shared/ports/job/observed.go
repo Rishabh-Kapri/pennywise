@@ -66,8 +66,8 @@ func (o *ObservedBroker) Enqueue(
 	return res, err
 }
 
-func (o *ObservedBroker) ClaimJob(ctx context.Context, queues []string, workerID string) (*Job, error) {
-	j, err := o.broker.ClaimJob(ctx, queues, workerID)
+func (o *ObservedBroker) ClaimJob(ctx context.Context, queues []string, types []string, workerID string) (*Job, error) {
+	j, err := o.broker.ClaimJob(ctx, queues, types, workerID)
 	if err == nil && j != nil {
 		o.record(ctx, JobEvent{
 			JobID:   j.ID,
@@ -158,14 +158,41 @@ func (o *ObservedBroker) MarkDead(ctx context.Context, claim Claim, lastError st
 	return err
 }
 
-// RequeueStaleRunning records nothing: the port returns only a count, not
-// which jobs were reaped, so there is no job to attach an event to.
+// ReleaseClaim records the hand-back as a retry that runs now. The attempt
+// shown is the one that was stopped; the next claim reuses its number.
+func (o *ObservedBroker) ReleaseClaim(ctx context.Context, claim Claim, reason string) error {
+	err := o.broker.ReleaseClaim(ctx, claim, reason)
+	if err == nil {
+		now := time.Now()
+		e := claimEvent(claim, EventRetryScheduled, QueuedJobStatus, reason, nil)
+		e.NextRunAt = &now
+		o.record(ctx, e)
+		o.announceClaim(ctx, claim, QueuedJobStatus)
+	}
+	return err
+}
+
+// RequeueStaleRunning records a reaped event for each job sent back to the
+// queue, and a dead event for each that had no attempts left.
 func (o *ObservedBroker) RequeueStaleRunning(
 	ctx context.Context,
 	staleThreshold time.Duration,
 	reaperID string,
-) (int64, error) {
-	return o.broker.RequeueStaleRunning(ctx, staleThreshold, reaperID)
+) ([]ReapedJob, error) {
+	reaped, err := o.broker.RequeueStaleRunning(ctx, staleThreshold, reaperID)
+	for _, r := range reaped {
+		eventType := EventReaped
+		if r.Status == DeadJobStatus {
+			eventType = EventDead
+		}
+		reason := fmt.Sprintf("no heartbeat from %s for %s", r.LockedBy, staleThreshold)
+		o.record(ctx, JobEvent{
+			JobID: r.JobID, Type: eventType, Status: r.Status, Attempt: r.Attempt,
+			Actor: reaperID, Reason: reason, Error: "no heartbeat from " + r.LockedBy,
+		})
+		o.announce(ctx, Update{JobID: r.JobID, BudgetID: r.BudgetID, Type: r.Type, Status: r.Status})
+	}
+	return reaped, err
 }
 
 // record appends e, logging (not returning) a failure. It keeps ctx's values

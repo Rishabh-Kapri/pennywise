@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
-	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-gmail/pkg/auth"
 	c "github.com/Rishabh-Kapri/pennywise/backend/go-gmail/pkg/client"
@@ -36,27 +34,9 @@ type GmailPushPayload struct {
 	HistoryID    uint64 `json:"historyId"`
 }
 
-type historyIDMap map[uint64]bool
-
 type EventProcessor struct {
-	mu              sync.Mutex
-	processingQueue map[uint64]bool
-	pendingEvents   chan *pubsub.Message
-	processed       map[string]historyIDMap
-	lastProcessed   map[string]uint64
-	temporalClient  tc.Client
-	internalToken   string
-}
-
-func NewEventProcessor(tc *tc.Client, internalToken string) *EventProcessor {
-	return &EventProcessor{
-		processingQueue: make(map[uint64]bool),
-		pendingEvents:   make(chan *pubsub.Message, 1), // buffered channel for pending historyIds
-		processed:       make(map[string]historyIDMap),
-		lastProcessed:   make(map[string]uint64),
-		temporalClient:  *tc,
-		internalToken:   internalToken,
-	}
+	temporalClient tc.Client
+	internalToken  string
 }
 
 type EventData struct {
@@ -64,79 +44,24 @@ type EventData struct {
 	HistoryId uint64 `json:"historyId"`
 }
 
-func (p *EventProcessor) startProcessing(ctx context.Context) {
-	for {
-		select {
-		// when receiving event from queue, process it
-		case event := <-p.pendingEvents:
-			p.processMessage(event)
-		case <-ctx.Done():
-			logger.Logger(ctx).Info("channel done")
-			return
-		}
-	}
-}
-
-func (p *EventProcessor) processMessage(event *pubsub.Message) {
-	// lock the mutex
-	p.mu.Lock()
-	// Create a context with a correlation ID for this message
-	ctx := utils.WithInternalAuthToken(utils.WithLocalService(context.Background(), "gmail-pubsub"), p.internalToken)
+// handle returns true only for terminal inputs or a durable workflow start.
+// Temporal owns deduplication, including concurrent and out-of-order pushes.
+func (p *EventProcessor) handle(ctx context.Context, data []byte) bool {
+	ctx = utils.WithInternalAuthToken(utils.WithLocalService(ctx, "gmail-pubsub"), p.internalToken)
 	ctx = utils.WithOriginService(ctx, "gmail-pubsub")
 	ctx = utils.WithCorrelationID(ctx, utils.NewCorrelationID())
 	log := logger.Logger(ctx)
-
 	var m EventData
-	err := json.Unmarshal(event.Data, &m)
-	if err != nil {
-		log.Error("failed to unmarshal pubsub msg data", "error", err)
-		p.mu.Unlock()
-		event.Nack()
-		return
+	if err := json.Unmarshal(data, &m); err != nil || m.Email == "" || m.HistoryId == 0 {
+		log.Warn("discarding malformed Gmail push")
+		return true
 	}
-
-	email := m.Email
-	historyID := m.HistoryId
-	historyIDMap := p.processed[email]
-	if historyIDMap == nil {
-		historyIDMap = make(map[uint64]bool)
-		p.processed[email] = historyIDMap
-	}
-	if historyIDMap[historyID] {
-		p.mu.Unlock()
-		log.Info("duplicate historyId detected, skipping", "historyId", m.HistoryId)
-		event.Ack()
-		return
-	}
-	if m.HistoryId < p.lastProcessed[email] {
-		p.mu.Unlock()
-		log.Info("outdated historyId detected, skipping", "historyId", m.HistoryId)
-		event.Ack()
-		return
-	}
-	p.processingQueue[m.HistoryId] = true
-	historyIDMap[historyID] = true
-	p.mu.Unlock()
-
-	defer func() {
-		p.mu.Lock()
-		logger.Logger(ctx).Debug("defer func", "lastProcessed", p.lastProcessed)
-		delete(p.processingQueue, m.HistoryId)
-		if m.HistoryId > p.lastProcessed[email] {
-			p.lastProcessed[email] = m.HistoryId
-		}
-		logger.Logger(ctx).Debug("defer func after", "lastProcessed", p.lastProcessed)
-		p.mu.Unlock()
-
-		event.Ack()
-	}()
-
+	email, historyID := m.Email, m.HistoryId
 	we, err := p.temporalClient.ExecuteWorkflow(
 		ctx,
 		tc.StartWorkflowOptions{
 			// Deterministic ID: duplicate pub/sub deliveries of the same historyId
-			// dedupe at Temporal, surviving process restarts (the in-memory maps
-			// above are only a fast-path).
+			// dedupe at Temporal, surviving process restarts.
 			ID:        fmt.Sprintf("email-to-txn-%s-%d", email, historyID),
 			TaskQueue: sharedModel.PennywiseTaskQueue,
 			// A redelivery may retry a FAILED run but must not rerun a completed one.
@@ -153,64 +78,13 @@ func (p *EventProcessor) processMessage(event *pubsub.Message) {
 	if err != nil {
 		var alreadyStarted *serviceerror.WorkflowExecutionAlreadyStarted
 		if errors.As(err, &alreadyStarted) {
-			log.Info("workflow already completed for this historyId, skipping", "historyId", historyID)
-			return
+			return true
 		}
 		log.Error("error starting workflow", "error", err)
-		event.Nack()
-		return
+		return false
 	}
 	log.Info("workflow started", "workflowId", we.GetID(), "runId", we.GetRunID())
-	// FakeProcessHistoryId(m)
-}
-
-// adds the event to the pendingEvents channel
-func (p *EventProcessor) addEventDataToQueue(event *pubsub.Message) {
-	p.pendingEvents <- event
-}
-
-func FakeProcessHistoryId(event EventData) {
-	logger.Logger(context.Background()).Info("fake processing history ID", "event", event)
-	time.Sleep(3 * time.Second)
-}
-
-func TestMessages() {
-	// ctx := context.Background()
-	ctx, cancel := context.WithCancel(context.Background())
-
-	processor := NewEventProcessor(nil, "")
-	go processor.startProcessing(ctx)
-
-	eventData1 := EventData{
-		HistoryId: 1,
-		Email:     "you@example.com",
-	}
-	data, _ := json.Marshal(eventData1)
-	msg := pubsub.Message{
-		Data: []byte(data),
-	}
-	eventData2 := EventData{
-		HistoryId: 2,
-		Email:     "you@example.com",
-	}
-	data2, _ := json.Marshal(eventData2)
-	msg2 := pubsub.Message{
-		Data: []byte(data2),
-	}
-	eventData3 := EventData{
-		HistoryId: 3,
-		Email:     "you@example.com",
-	}
-	data3, _ := json.Marshal(eventData3)
-	msg3 := pubsub.Message{
-		Data: []byte(data3),
-	}
-	processor.addEventDataToQueue(&msg)
-	processor.addEventDataToQueue(&msg2)
-	processor.addEventDataToQueue(&msg2)
-	processor.addEventDataToQueue(&msg3)
-
-	cancel()
+	return true
 }
 
 func connectToTemporal(ctx context.Context, cfg config.Config) (tc.Client, error) {
@@ -280,12 +154,15 @@ func PullMessages(ctx context.Context) {
 		}
 	}()
 
-	processor := NewEventProcessor(&tc, config.InternalAuthToken)
-	// start a goroutine to process events
-	go processor.startProcessing(ctx)
-
+	processor := EventProcessor{temporalClient: tc, internalToken: config.InternalAuthToken}
 	err = sub.Receive(ctx, func(ctx context.Context, msg *pubsub.Message) {
-		logger.Logger(ctx).Info("received event data", "msg", msg)
-		processor.addEventDataToQueue(msg)
+		if processor.handle(ctx, msg.Data) {
+			msg.Ack()
+		} else {
+			msg.Nack()
+		}
 	})
+	if err != nil && ctx.Err() == nil {
+		logger.Logger(ctx).Error("Gmail subscription stopped", "error", err)
+	}
 }

@@ -38,8 +38,6 @@ func (h *demoHandler) LoginAsDemo(c *gin.Context) {
 		return
 	}
 
-	c.SetCookie("access_token", accessToken, 3600, "/", h.config.Domain, false, true)
-	c.SetCookie("refresh_token", refreshToken, 3600*24*7, "/", h.config.Domain, false, true)
 	c.JSON(http.StatusOK, model.LoginResponse{
 		User:         *user,
 		AccessToken:  accessToken,

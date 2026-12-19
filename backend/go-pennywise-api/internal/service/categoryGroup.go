@@ -50,6 +50,8 @@ func (s *categoryGroupService) Create(
 ) (*model.CategoryGroup, error) {
 	budgetId := utils.MustBudgetID(ctx)
 	categoryGroup.BudgetID = budgetId
+	// Only budget creation makes system groups.
+	categoryGroup.IsSystem = false
 	return s.repo.Create(ctx, categoryGroup)
 }
 

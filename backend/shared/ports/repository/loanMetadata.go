@@ -9,8 +9,11 @@ import (
 
 type LoanMetadataRepository interface {
 	GetAllByBudgetId(ctx context.Context, budgetId uuid.UUID) ([]model.LoanMetadata, error)
-	GetByAccountId(ctx context.Context, accountId uuid.UUID) (*model.LoanMetadata, error)
-	Create(ctx context.Context, loan model.LoanMetadata) (*model.LoanMetadata, error)
-	Update(ctx context.Context, accountId uuid.UUID, loan model.LoanMetadata) (*model.LoanMetadata, error)
-	Delete(ctx context.Context, accountId uuid.UUID) error
+	// Each method acts only on a live account of budgetId; another budget's
+	// account is ErrNotFound. Create and Update also need the account to be
+	// a loan type and the category, if any, to be in the budget.
+	GetByAccountId(ctx context.Context, budgetId, accountId uuid.UUID) (*model.LoanMetadata, error)
+	Create(ctx context.Context, budgetId uuid.UUID, loan model.LoanMetadata) (*model.LoanMetadata, error)
+	Update(ctx context.Context, budgetId, accountId uuid.UUID, loan model.LoanMetadata) (*model.LoanMetadata, error)
+	Delete(ctx context.Context, budgetId, accountId uuid.UUID) error
 }

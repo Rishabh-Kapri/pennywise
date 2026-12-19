@@ -2,8 +2,11 @@ package middleware
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"log/slog"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
@@ -16,19 +19,35 @@ const (
 	maxLoggedBodyBytes = 4 * 1024
 )
 
+// bodyLoggingEnv turns on body logging. It's off unless set, and even then
+// only at debug level: bodies carry passwords, AI keys and tokens, so they're
+// redacted, capped, and logged only as JSON.
+const bodyLoggingEnv = "LOG_HTTP_BODIES"
+
 type responseBodyWriter struct {
 	gin.ResponseWriter
 	body *bytes.Buffer
 }
 
+// Write keeps at most maxLoggedBodyBytes+1 bytes for the log (the +1 marks
+// it truncated) and passes everything on.
 func (w *responseBodyWriter) Write(data []byte) (int, error) {
-	_, _ = w.body.Write(data)
+	w.keep(data)
 	return w.ResponseWriter.Write(data)
 }
 
 func (w *responseBodyWriter) WriteString(s string) (int, error) {
-	_, _ = w.body.WriteString(s)
+	w.keep([]byte(s))
 	return w.ResponseWriter.WriteString(s)
+}
+
+func (w *responseBodyWriter) keep(data []byte) {
+	if room := maxLoggedBodyBytes + 1 - w.body.Len(); room > 0 {
+		if len(data) > room {
+			data = data[:room]
+		}
+		_, _ = w.body.Write(data)
+	}
 }
 
 // RequestLogger is a Gin middleware that logs request and response details.
@@ -50,7 +69,8 @@ func RequestLogger() gin.HandlerFunc {
 		}
 
 		logger := logger.Logger(ctx)
-		debugLogging := logger.Enabled(c.Request.Context(), slog.LevelDebug)
+		debugLogging := os.Getenv(bodyLoggingEnv) == "true" &&
+			logger.Enabled(c.Request.Context(), slog.LevelDebug)
 
 		var requestBody string
 		var responseWriter *responseBodyWriter
@@ -89,7 +109,7 @@ func RequestLogger() gin.HandlerFunc {
 				attrs = append(attrs, slog.String("request_body", requestBody))
 			}
 			if responseWriter != nil && responseWriter.body.Len() > 0 {
-				attrs = append(attrs, slog.String("response_body", truncateBody(responseWriter.body.Bytes())))
+				attrs = append(attrs, slog.String("response_body", loggableBody(responseWriter.body.Bytes())))
 			}
 		}
 
@@ -104,24 +124,74 @@ func RequestLogger() gin.HandlerFunc {
 	}
 }
 
+// captureRequestBody reads at most maxLoggedBodyBytes+1 bytes for the log
+// and puts them back in front of the rest, so the handler (and its own size
+// limit) still sees the whole body.
 func captureRequestBody(c *gin.Context) string {
 	if c.Request == nil || c.Request.Body == nil {
 		return ""
 	}
-
-	body, err := io.ReadAll(c.Request.Body)
+	head, err := io.ReadAll(io.LimitReader(c.Request.Body, maxLoggedBodyBytes+1))
+	c.Request.Body = readCloser{io.MultiReader(bytes.NewReader(head), c.Request.Body), c.Request.Body}
 	if err != nil {
-		return "<error reading body: " + err.Error() + ">"
+		return "<error reading body>"
 	}
-
-	c.Request.Body = io.NopCloser(bytes.NewBuffer(body))
-	return truncateBody(body)
+	return loggableBody(head)
 }
 
-func truncateBody(body []byte) string {
-	if len(body) <= maxLoggedBodyBytes {
-		return string(body)
-	}
+type readCloser struct {
+	io.Reader
+	io.Closer
+}
 
-	return string(body[:maxLoggedBodyBytes]) + "...(truncated)"
+// loggableBody is the body with secrets redacted, or a placeholder when it
+// isn't complete JSON (a cut-off or non-JSON body can't be redacted).
+func loggableBody(body []byte) string {
+	if len(body) == 0 {
+		return ""
+	}
+	if len(body) > maxLoggedBodyBytes {
+		return "<not logged: over 4KB>"
+	}
+	var v any
+	if err := json.Unmarshal(body, &v); err != nil {
+		return "<not logged: not JSON>"
+	}
+	out, err := json.Marshal(redact(v))
+	if err != nil {
+		return "<not logged>"
+	}
+	return string(out)
+}
+
+// secretKeyParts mark a JSON key whose value is never logged.
+var secretKeyParts = []string{"password", "secret", "token", "apikey", "api_key", "key", "credential", "authorization", "code", "cookie"}
+
+func redact(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, val := range t {
+			lower := strings.ToLower(k)
+			secret := false
+			for _, part := range secretKeyParts {
+				if strings.Contains(lower, part) {
+					secret = true
+					break
+				}
+			}
+			if secret {
+				t[k] = "[redacted]"
+			} else {
+				t[k] = redact(val)
+			}
+		}
+		return t
+	case []any:
+		for i := range t {
+			t[i] = redact(t[i])
+		}
+		return t
+	default:
+		return v
+	}
 }

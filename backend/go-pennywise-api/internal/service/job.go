@@ -362,8 +362,33 @@ func (s *jobService) Get(ctx context.Context, id uuid.UUID) (JobDetail, error) {
 	return detail, nil
 }
 
+// A detached mailbox can still have visible history. History alone never
+// authorizes a new sync or cancellation for its remaining budgets.
+func (s *jobService) mutableJob(ctx context.Context, id uuid.UUID) (*job.Job, error) {
+	j, err := s.visibleJob(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if j.BudgetID != nil && j.Type != model.JobTypeMailboxBackfill {
+		return j, nil
+	}
+	if err := requireOwner(ctx); err != nil {
+		return nil, err
+	}
+	if j.BudgetID == nil {
+		scope, err := s.scope(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if account := mailboxAccount(j); account == "" || !slices.Contains(scope.Accounts, account) {
+			return nil, errs.New(errs.CodeJobNotFound, "job not found")
+		}
+	}
+	return j, nil
+}
+
 func (s *jobService) Retry(ctx context.Context, id uuid.UUID) error {
-	if _, err := s.visibleJob(ctx, id); err != nil {
+	if _, err := s.mutableJob(ctx, id); err != nil {
 		return err
 	}
 	_, err := s.store.RetryDead(ctx, id, jobActor(ctx))
@@ -371,7 +396,7 @@ func (s *jobService) Retry(ctx context.Context, id uuid.UUID) error {
 }
 
 func (s *jobService) Cancel(ctx context.Context, id uuid.UUID) error {
-	if _, err := s.visibleJob(ctx, id); err != nil {
+	if _, err := s.mutableJob(ctx, id); err != nil {
 		return err
 	}
 	_, err := s.store.CancelJob(ctx, id, jobActor(ctx))
@@ -388,6 +413,10 @@ func (s *jobService) RetryFailed(ctx context.Context, errorCode string) (int, er
 	scope, err := s.scope(ctx)
 	if err != nil {
 		return 0, err
+	}
+	if requireOwner(ctx) != nil {
+		scope.Accounts = nil
+		scope.ExcludeMailboxBackfill = true
 	}
 	return s.store.RetryDeadByCode(ctx, scope, errorCode, jobActor(ctx), maxRetryFailed)
 }
@@ -418,6 +447,9 @@ func (s *jobService) RunAgain(ctx context.Context, id uuid.UUID) error {
 	}
 	// done -> processing; a message with no row gets one when this run reports.
 	if row != nil {
+		if row.Status != model.InboundMessageDone || jobByID(chain, row.ReportJobID) == nil {
+			return errs.New(errs.CodeJobInvalidState, "the message has a newer run")
+		}
 		if err := s.moveMessage(ctx, row, model.InboundMessageProcessing); err != nil {
 			return err
 		}
@@ -493,7 +525,7 @@ func (s *jobService) Continue(ctx context.Context, id uuid.UUID) error {
 }
 
 func (s *jobService) Dismiss(ctx context.Context, id uuid.UUID) error {
-	j, err := s.visibleJob(ctx, id)
+	j, err := s.mutableJob(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -519,6 +551,9 @@ func (s *jobService) Dismiss(ctx context.Context, id uuid.UUID) error {
 			return err
 		}
 		if row != nil && row.Status != model.InboundMessageDismissed {
+			if row.Status == model.InboundMessageProcessing || jobByID(chain, row.ReportJobID) == nil {
+				return errs.New(errs.CodeJobInvalidState, "the message has a newer run")
+			}
 			if err := s.moveMessage(ctx, row, model.InboundMessageDismissed); err != nil {
 				return err
 			}
@@ -574,7 +609,7 @@ func (s *jobService) moveMessage(ctx context.Context, row *model.InboundMessage,
 	if !row.Status.CanMoveTo(to) {
 		return errs.New(errs.CodeJobInvalidState, "a message that is %s can't become %s", row.Status, to)
 	}
-	moved, err := s.messages.Transition(ctx, row.Key(), row.Status, to)
+	moved, err := s.messages.Transition(ctx, row.Key(), row.ReportJobID, row.Status, to)
 	if err != nil {
 		return errs.Wrap(errs.CodeJobUpdateFailed, "update message", err)
 	}
@@ -590,7 +625,9 @@ func (s *jobService) undoMove(ctx context.Context, row *model.InboundMessage, fr
 	if row == nil {
 		return
 	}
-	if _, err := s.messages.Transition(ctx, row.Key(), from, row.Status); err != nil {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if _, err := s.messages.Transition(ctx, row.Key(), row.ReportJobID, from, row.Status); err != nil {
 		logger.Logger(ctx).Warn("couldn't put the message back", "status", row.Status, "error", err)
 	}
 }

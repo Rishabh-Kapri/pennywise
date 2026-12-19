@@ -19,11 +19,12 @@ func res(sections ...sharedModel.StatementSection) sharedModel.StatementExtractR
 const (
 	debit  = sharedModel.StatementDebit
 	credit = sharedModel.StatementCredit
+	bank   = sharedModel.StatementKindBank
 )
 
 func TestBankRowsThatAddUp(t *testing.T) {
 	r := Check(res(sharedModel.StatementSection{
-		OpeningBalance: f(1000), ClosingBalance: f(1300),
+		Kind: bank, OpeningBalance: f(1000), ClosingBalance: f(1300),
 		Rows: []sharedModel.StatementRow{row(200, debit, f(800)), row(500, credit, f(1300))},
 	}))
 	if !r.OK() || r.GoodRows != 2 {
@@ -54,6 +55,7 @@ func TestRowsThatDontAddUp(t *testing.T) {
 
 func TestRunningBalanceAloneVerifies(t *testing.T) {
 	r := Check(res(sharedModel.StatementSection{
+		Kind: bank,
 		Rows: []sharedModel.StatementRow{row(0, credit, f(500)), row(100, debit, f(400)), row(50, debit, f(350))},
 	}))
 	if !r.OK() {
@@ -91,5 +93,37 @@ func TestBetter(t *testing.T) {
 	}
 	if !Better(mismatch, empty) || Better(empty, mismatch) {
 		t.Fatal("rows must beat no rows")
+	}
+}
+
+// K7: with the kind unknown, a read with every direction flipped fits the
+// balances as a card. It mustn't pass.
+func TestUnknownKindIsNotVerified(t *testing.T) {
+	flipped := sharedModel.StatementSection{
+		OpeningBalance: f(1000), ClosingBalance: f(1300),
+		Rows: []sharedModel.StatementRow{row(200, credit, f(800)), row(500, debit, f(1300))},
+	}
+	if r := Check(res(flipped)); r.OK() || r.Verified != 0 {
+		t.Fatalf("a flipped read of unknown kind passed: %+v", r)
+	}
+	flipped.Kind = bank
+	if r := Check(res(flipped)); r.OK() {
+		t.Fatalf("a flipped read of a bank statement passed: %+v", r)
+	}
+}
+
+// K7: a row with no balance between two that have one is never checked by
+// the running balance, so balances alone don't verify the section.
+func TestRunningBalanceMustCoverEveryRow(t *testing.T) {
+	r := Check(res(sharedModel.StatementSection{
+		Kind: bank,
+		Rows: []sharedModel.StatementRow{
+			row(0, credit, f(500)), row(100, debit, f(400)),
+			row(9999, credit, nil), // unchecked, and wrong
+			row(50, debit, f(350)),
+		},
+	}))
+	if r.OK() || r.Verified != 0 {
+		t.Fatalf("a section with an unchecked row passed: %+v", r)
 	}
 }

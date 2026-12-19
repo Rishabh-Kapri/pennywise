@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"golang.org/x/oauth2"
@@ -384,11 +385,40 @@ func TestAttachmentsListedAndDownloaded(t *testing.T) {
 		t.Errorf("mail account = %q, want %q", in.MailAccount, conn.Account)
 	}
 
-	data, err := a.Attachment(context.Background(), conn, "m1", "statement.pdf")
+	if _, err := a.Attachment(context.Background(), conn, "m1", "statement.pdf", 0); !errs.HasCode(err, errs.CodeIngestInvalidMessage) {
+		t.Fatalf("missing sender verdict: %v", err)
+	}
+	msg.Payload.Headers = headers("From", "alerts@bank.example", "Authentication-Results", "mx.google.com; dmarc=pass header.from=bank.example")
+	data, err := a.Attachment(context.Background(), conn, "m1", "statement.pdf", 0)
 	if err != nil || string(data) != "%PDF-1.4\n" {
 		t.Fatalf("attachment = %q, %v", data, err)
 	}
-	if _, err := a.Attachment(context.Background(), conn, "m1", "other.pdf"); err == nil {
+	msg.Payload.Parts = append(msg.Payload.Parts, &gmailv1.MessagePart{MimeType: "application/pdf", Filename: "statement.pdf", Body: &gmailv1.MessagePartBody{AttachmentId: "att-2"}})
+	mb.attachments["att-2"] = base64.URLEncoding.EncodeToString([]byte("second"))
+	data, err = a.Attachment(context.Background(), conn, "m1", "statement.pdf", 1)
+	if err != nil || string(data) != "second" {
+		t.Fatalf("second attachment: %q %v", data, err)
+	}
+	if _, err := a.Attachment(context.Background(), conn, "m1", "other.pdf", 0); err == nil {
 		t.Error("a file the message doesn't have was found")
+	}
+}
+
+func TestRecoveryIDsIncludesBoundaryWithoutInteractiveLimit(t *testing.T) {
+	mb := &fakeMailbox{found: []*gmailv1.Message{{Id: "gap"}}}
+	a, conn := newAdapter(t, mb)
+	ids, err := a.RecoveryIDs(context.Background(), conn, time.Unix(12345, 0))
+	if err != nil || len(ids) != 1 || ids[0] != "gap" || mb.query != "-in:sent -in:drafts after:12344" || mb.maxResults <= 2000 || mb.headerCalls.Load() != 0 {
+		t.Fatalf("ids %v query %q limit %d err %v", ids, mb.query, mb.maxResults, err)
+	}
+}
+
+func TestBodyIgnoresAttachedEmail(t *testing.T) {
+	part := htmlMessage("m", "s", "attached").Payload
+	part.MimeType = "message/rfc822"
+	msg := htmlMessage("m2", "s", "visible")
+	msg.Payload.Parts = append(msg.Payload.Parts, part)
+	if got := body(msg.Payload); got != "visible" {
+		t.Fatalf("body: %q", got)
 	}
 }

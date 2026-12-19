@@ -50,18 +50,6 @@ func (m *mockTransactionRepo) LockVersion(ctx context.Context, budgetId, id uuid
 	return 1, nil
 }
 
-// Create implements repository.TransactionRepository.
-func (m *mockTransactionRepo) Create(
-	ctx context.Context,
-	txn model.Transaction,
-) ([]model.Transaction, error) {
-	args := m.Called(ctx, txn)
-	if obj := args.Get(0); obj != nil {
-		return obj.([]model.Transaction), args.Error(1)
-	}
-	return nil, args.Error(1)
-}
-
 // FindByDedupeHash implements repository.TransactionRepository.
 func (m *mockTransactionRepo) FindByDedupeHash(
 	ctx context.Context,
@@ -657,56 +645,36 @@ func (m *mockCategoryRepo) Update(
 	panic("unimplemented")
 }
 
+func (m *mockTransactionRepo) Create(
+	ctx context.Context,
+	txn model.Transaction,
+) ([]model.Transaction, error) {
+	args := m.Called(ctx, txn)
+	if obj := args.Get(0); obj != nil {
+		return obj.([]model.Transaction), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
 type mockMonthlyBudgetRepo struct {
 	mockBaseRepo
 	mock.Mock
 }
 
-// Create implements repository.MonthlyBudgetRepository.
-func (m *mockMonthlyBudgetRepo) Create(
+func (m *mockMonthlyBudgetRepo) SetBudgeted(
 	ctx context.Context,
-	budgetId uuid.UUID,
-	monthlyBudget model.MonthlyBudget,
+	budgetId, categoryId uuid.UUID,
+	month string,
+	budgeted float64,
 ) error {
-	args := m.Called(ctx, budgetId, monthlyBudget)
-	return args.Error(0)
+	return m.Called(ctx, budgetId, categoryId, month, budgeted).Error(0)
 }
 
-// GetByCatIdAndMonth implements repository.MonthlyBudgetRepository.
-func (m *mockMonthlyBudgetRepo) GetByCatIdAndMonth(
-	ctx context.Context,
-	budgetId uuid.UUID,
-	categoryId uuid.UUID,
-	month string,
-) (*model.MonthlyBudget, error) {
-	args := m.Called(ctx, budgetId, categoryId, month)
-	if obj := args.Get(0); obj != nil {
-		return obj.(*model.MonthlyBudget), args.Error(1)
-	}
-	return nil, args.Error(1)
-}
-
-// UpdateBudgetedByCatIdAndMonth implements repository.MonthlyBudgetRepository.
-func (m *mockMonthlyBudgetRepo) UpdateBudgetedByCatIdAndMonth(
-	ctx context.Context,
-	budgetId uuid.UUID,
-	categoryId uuid.UUID,
-	month string,
-	newBudgeted float64,
-) error {
-	panic("unimplemented")
-}
-
-// UpdateCarryoverByCatIdAndMonth implements repository.MonthlyBudgetRepository.
-func (m *mockMonthlyBudgetRepo) UpdateCarryoverByCatIdAndMonth(
-	ctx context.Context,
-	budgetId uuid.UUID,
-	categoryId uuid.UUID,
-	month string,
-	amount float64,
-) error {
-	args := m.Called(ctx, budgetId, categoryId, month, amount)
-	return args.Error(0)
+// anyCategory is a category repo that finds every category it is asked for.
+func anyCategory() *mockCategoryRepo {
+	m := &mockCategoryRepo{}
+	m.On("GetByIdSimplified", mock.Anything, mock.Anything, mock.Anything).Return(&model.Category{}, nil).Maybe()
+	return m
 }
 
 // Mock transaction interface to expose private methods for testing
@@ -826,7 +794,7 @@ func newTestTransactionService(
 		mockPayees = &mockPayeesRepo{}
 	}
 	if mockCategory == nil {
-		mockCategory = &mockCategoryRepo{}
+		mockCategory = anyCategory()
 	}
 	if mockMonthlyBudget == nil {
 		mockMonthlyBudget = &mockMonthlyBudgetRepo{}
@@ -843,7 +811,6 @@ func newTestTransactionService(
 		mockAccount,
 		mockPayees,
 		mockCategory,
-		NewMonthlyBudgetService(mockMonthlyBudget),
 		nil,
 		fakeDBTxn{},
 		nil,
@@ -1012,7 +979,6 @@ func TestUpdateWithCipherPredictionMappingChangeMarksCorrection(t *testing.T) {
 	budgetRepo := &mockBudgetRepo{}
 	accountRepo := &mockAccountRepo{}
 	payeeRepo := &mockPayeesRepo{}
-	monthlyBudgetRepo := &mockMonthlyBudgetRepo{}
 	cipherPredictionRepo := &mockCipherPredictionRepo{}
 	cipherClient := &mockCipherClient{}
 	payeeRuleRepo := &mockPayeeRuleRepo{}
@@ -1026,7 +992,7 @@ func TestUpdateWithCipherPredictionMappingChangeMarksCorrection(t *testing.T) {
 		payeeRuleRepo:        payeeRuleRepo,
 		accountRepo:          accountRepo,
 		payeeRepo:            payeeRepo,
-		mbService:            NewMonthlyBudgetService(monthlyBudgetRepo),
+		categoryRepo:         anyCategory(),
 	}
 
 	txnRepo.On("GetById", mock.Anything, budgetId, txnId).Return(&foundTxn, nil).Once()
@@ -1183,169 +1149,6 @@ func TestUpdatePrediction(t *testing.T) {
 	}
 }
 
-func TestUpdateCarryovers(t *testing.T) {
-	budgetId, txnId, accountId, payeeId, categoryId, _, inflowCategoryID := createTestUUIDs()
-	_, _, _, _, newCategoryId, _, _ := createTestUUIDs()
-
-	tests := []struct {
-		name         string
-		setupMocks   func(*mockMonthlyBudgetRepo)
-		existingTxn  *model.Transaction
-		newTxn       model.Transaction
-		expectError  bool
-		expectUpdate bool
-	}{
-		{
-			name: "different_categories",
-			setupMocks: func(mb *mockMonthlyBudgetRepo) {
-				mb.On(
-					"GetByCatIdAndMonth",
-					mock.Anything,
-					budgetId,
-					categoryId,
-					"2025-01",
-				).Return(&model.MonthlyBudget{}, nil).Once()
-				mb.On(
-					"GetByCatIdAndMonth",
-					mock.Anything,
-					budgetId,
-					newCategoryId,
-					"2025-02",
-				).Return(&model.MonthlyBudget{}, nil).Once()
-				mb.On(
-					"UpdateCarryoverByCatIdAndMonth",
-					mock.Anything,
-					budgetId,
-					categoryId,
-					"2025-01",
-					1000.00,
-				).Return(nil).Once()
-				mb.On(
-					"UpdateCarryoverByCatIdAndMonth",
-					mock.Anything,
-					budgetId,
-					newCategoryId,
-					"2025-02",
-					-1500.00,
-				).Return(nil).Once()
-			},
-			existingTxn: &model.Transaction{
-				ID:         txnId,
-				AccountID:  &accountId,
-				PayeeID:    &payeeId,
-				CategoryID: &categoryId,
-				Amount:     -1000.00,
-				Date:       "2025-01-01",
-			},
-			newTxn: model.Transaction{
-				ID:         txnId,
-				AccountID:  &accountId,
-				PayeeID:    &payeeId,
-				CategoryID: &newCategoryId,
-				Amount:     -1500.00,
-				Date:       "2025-02-01",
-			},
-			expectError:  false,
-			expectUpdate: true,
-		},
-		{
-			name: "same_category",
-			setupMocks: func(mb *mockMonthlyBudgetRepo) {
-				mb.On(
-					"GetByCatIdAndMonth",
-					mock.Anything,
-					budgetId,
-					categoryId,
-					"2025-01",
-				).Return(&model.MonthlyBudget{}, nil).Once()
-				mb.On(
-					"UpdateCarryoverByCatIdAndMonth",
-					mock.Anything,
-					budgetId,
-					categoryId,
-					"2025-01",
-					-500.00,
-				).Return(nil).Once()
-			},
-			existingTxn: &model.Transaction{
-				ID:         txnId,
-				AccountID:  &accountId,
-				PayeeID:    &payeeId,
-				CategoryID: &categoryId,
-				Amount:     -1000.00,
-				Date:       "2025-01-01",
-			},
-			newTxn: model.Transaction{
-				ID:         txnId,
-				AccountID:  &accountId,
-				PayeeID:    &payeeId,
-				CategoryID: &categoryId,
-				Amount:     -1500.00,
-				Date:       "2025-01-01",
-			},
-			expectError:  false,
-			expectUpdate: true,
-		},
-		{
-			name:       "same_inflow_category_ignored",
-			setupMocks: func(mb *mockMonthlyBudgetRepo) {},
-			existingTxn: &model.Transaction{
-				ID:         txnId,
-				AccountID:  &accountId,
-				PayeeID:    &payeeId,
-				CategoryID: &inflowCategoryID,
-				Amount:     1000.00,
-				Date:       "2025-01-01",
-			},
-			newTxn: model.Transaction{
-				ID:         txnId,
-				AccountID:  &accountId,
-				PayeeID:    &payeeId,
-				CategoryID: &inflowCategoryID,
-				Amount:     1500.00,
-				Date:       "2025-01-01",
-			},
-			expectError:  false,
-			expectUpdate: false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			mockPrediction := &mockPredictionRepo{}
-			mockAccount := &mockAccountRepo{}
-			mockPayees := &mockPayeesRepo{}
-			mockCategory := &mockCategoryRepo{}
-			mockMonthlyBudget := &mockMonthlyBudgetRepo{}
-
-			service := setupTransactionTestableService(
-				mockPrediction,
-				mockAccount,
-				mockPayees,
-				mockCategory,
-				mockMonthlyBudget,
-			)
-
-			ctx := context.Background()
-
-			tt.setupMocks(mockMonthlyBudget)
-
-			err := service.mbService.UpdateCarryovers(
-				ctx,
-				budgetId,
-				tt.existingTxn,
-				&tt.newTxn,
-				inflowCategoryID,
-			)
-
-			if tt.expectError {
-				require.Error(t, err)
-			} else {
-				require.NoError(t, err)
-			}
-		})
-	}
-}
-
 func TestCreateCounterpartTxn(t *testing.T) {
 	ctx := context.Background()
 
@@ -1433,49 +1236,6 @@ func TestCreateCounterpartTxn(t *testing.T) {
 		assert.Equal(t, transferTxnID, createdId)
 		mockTransaction.AssertExpectations(t)
 	})
-}
-
-func TestHandleCarryoversSkipsForNonCarryoverTransactions(t *testing.T) {
-	ctx := context.Background()
-	budgetId := uuid.New()
-	inflowCategoryID := uuid.New()
-	monthlyBudgetRepo := &mockMonthlyBudgetRepo{}
-	service := newTestTransactionService(nil, nil, nil, nil, nil, nil, monthlyBudgetRepo)
-
-	budget := model.Budget{
-		Metadata: model.BudgetMetadata{InflowCategoryID: inflowCategoryID},
-	}
-
-	t.Run("nil category skips carryover work", func(t *testing.T) {
-		newTxn := model.Transaction{
-			Date:   "2025-01-01",
-			Amount: 100,
-		}
-		err := service.applySideEffects(ctx, sideEffectInput{
-			budgetId: budgetId,
-			newTxn:   &newTxn,
-			budget:   &budget,
-		})
-
-		require.NoError(t, err)
-	})
-
-	t.Run("inflow category skips carryover work", func(t *testing.T) {
-		newTxn := model.Transaction{
-			Date:       "2025-01-01",
-			Amount:     100,
-			CategoryID: &inflowCategoryID,
-		}
-		err := service.applySideEffects(ctx, sideEffectInput{
-			budgetId: budgetId,
-			newTxn:   &newTxn,
-			budget:   &budget,
-		})
-
-		require.NoError(t, err)
-	})
-
-	monthlyBudgetRepo.AssertExpectations(t)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1689,56 +1449,6 @@ func TestUpdateStatus_BlankRawBankText_ReturnsError(t *testing.T) {
 // Tests: applySideEffects — isDelete branches
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestApplySideEffects_Delete_NilCategory_Skips(t *testing.T) {
-	ctx := context.Background()
-	budgetId := uuid.New()
-	inflowCategoryID := uuid.New()
-	monthlyBudgetRepo := &mockMonthlyBudgetRepo{}
-	service := newTestTransactionService(nil, nil, nil, nil, nil, nil, monthlyBudgetRepo)
-
-	budget := model.Budget{
-		Metadata: model.BudgetMetadata{InflowCategoryID: inflowCategoryID},
-	}
-
-	oldTxn := model.Transaction{
-		Date:       "2025-01-01",
-		Amount:     100,
-		CategoryID: nil, // nil → skip UpsertCarryover
-	}
-	err := service.applySideEffects(ctx, sideEffectInput{
-		budgetId: budgetId,
-		oldTxn:   &oldTxn,
-		budget:   &budget,
-	})
-	require.NoError(t, err)
-	monthlyBudgetRepo.AssertExpectations(t)
-}
-
-func TestApplySideEffects_Delete_InflowCategory_Skips(t *testing.T) {
-	ctx := context.Background()
-	budgetId := uuid.New()
-	inflowCategoryID := uuid.New()
-	monthlyBudgetRepo := &mockMonthlyBudgetRepo{}
-	service := newTestTransactionService(nil, nil, nil, nil, nil, nil, monthlyBudgetRepo)
-
-	budget := model.Budget{
-		Metadata: model.BudgetMetadata{InflowCategoryID: inflowCategoryID},
-	}
-
-	oldTxn := model.Transaction{
-		Date:       "2025-01-01",
-		Amount:     100,
-		CategoryID: &inflowCategoryID, // matches inflow → skip
-	}
-	err := service.applySideEffects(ctx, sideEffectInput{
-		budgetId: budgetId,
-		oldTxn:   &oldTxn,
-		budget:   &budget,
-	})
-	require.NoError(t, err)
-	monthlyBudgetRepo.AssertExpectations(t)
-}
-
 // Approving a prediction that was already right is a confirmation, not a
 // correction: it must still teach the pipeline (payee rule + embedding) but
 // must not mark the prediction user-corrected.
@@ -1775,7 +1485,6 @@ func TestUpdateApprovingUnchangedPredictionDoesNotMarkCorrected(t *testing.T) {
 	budgetRepo := &mockBudgetRepo{}
 	accountRepo := &mockAccountRepo{}
 	payeeRepo := &mockPayeesRepo{}
-	monthlyBudgetRepo := &mockMonthlyBudgetRepo{}
 	cipherPredictionRepo := &mockCipherPredictionRepo{}
 	cipherClient := &mockCipherClient{}
 	payeeRuleRepo := &mockPayeeRuleRepo{}
@@ -1789,7 +1498,7 @@ func TestUpdateApprovingUnchangedPredictionDoesNotMarkCorrected(t *testing.T) {
 		payeeRuleRepo:        payeeRuleRepo,
 		accountRepo:          accountRepo,
 		payeeRepo:            payeeRepo,
-		mbService:            NewMonthlyBudgetService(monthlyBudgetRepo),
+		categoryRepo:         anyCategory(),
 	}
 
 	txnRepo.On("GetById", mock.Anything, budgetId, txnId).Return(&foundTxn, nil).Once()

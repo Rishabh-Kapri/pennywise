@@ -23,11 +23,11 @@ type InboundMessageRepository interface {
 	// GetByID returns the budget's message with this id, or ErrNotFound.
 	GetByID(ctx context.Context, budgetID, id uuid.UUID) (*model.InboundMessage, error)
 	// Transition moves a message from `from` to `to` and reports whether it
-	// moved: false means it's no longer in `from`. Callers check CanMoveTo
+	// moved: false means it's no longer in `from` or the report changed. Callers check CanMoveTo
 	// first. The review stays, so processing can go back to needs_review when
 	// a continue fails to queue its job; any other move into needs_review is a
 	// report's (RecordReport).
-	Transition(ctx context.Context, key model.InboundMessageKey, from, to model.InboundMessageStatus) (bool, error)
+	Transition(ctx context.Context, key model.InboundMessageKey, reportID uuid.UUID, from, to model.InboundMessageStatus) (bool, error)
 	// List returns the budget's messages in a status, newest change first.
 	List(ctx context.Context, budgetID uuid.UUID, status model.InboundMessageStatus, limit int) ([]model.InboundMessage, error)
 	// CountByStatus counts the budget's messages in each status. Statuses with

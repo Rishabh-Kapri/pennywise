@@ -59,13 +59,11 @@ func (s *postgresStore) Save(dir string, fileName string, r io.Reader) (string, 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	// Upsert rather than plain insert: documents are soft-deleted, so a key can
-	// legitimately be reused after a delete-and-reupload, and failing there would
-	// be surprising.
+	// A plain insert: keys are unique ids, so a clash is a bug, and
+	// overwriting would hand one document's body to another.
 	_, err = s.pool.Exec(ctx, `
 		INSERT INTO document_blobs (key, body)
 		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET body = EXCLUDED.body
 	`, blobKey, body)
 	if err != nil {
 		return "", fmt.Errorf("error storing %q: %w", blobKey, err)

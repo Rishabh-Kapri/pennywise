@@ -3,6 +3,7 @@ package llmAdapter
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -147,6 +148,9 @@ func (f *flexible) UnmarshalJSON(data []byte) error {
 	value, err := strconv.ParseFloat(strings.ReplaceAll(text, ",", ""), 64)
 	if err != nil {
 		return err
+	}
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		return fmt.Errorf("not a finite number: %q", text)
 	}
 	*f = flexible(value)
 	return nil
@@ -311,6 +315,9 @@ func (a *adapter) Predict(
 		}
 	}
 	result := toPrediction(parsed, match.Name, entities.Merchant, a.cfg.Model, usage)
+	if match.ID != uuid.Nil {
+		result.CategoryID = &match.ID
+	}
 	return history.apply(result, parsed.BusinessType), nil
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"strconv"
 	"strings"
 	"text/template"
 
@@ -109,6 +110,10 @@ func main() {
 		return
 	}
 
+	if err := checkMonthlyAssignments(context.Background(), db, command, arguments); err != nil {
+		log.Fatalf("migration preflight: %v", err)
+	}
+
 	log.Printf("running goose command: %q\n", command)
 
 	if err := goose.RunContext(context.Background(), command, db, dir, arguments...); err != nil {
@@ -116,6 +121,45 @@ func main() {
 	}
 
 	log.Println("migration completed successfully")
+}
+
+// Migration 40 would silently pick one assignment from each duplicate group.
+// Check before running any pending migrations so an operator can reconcile
+// the original rows first. As with the upgrade itself, stop writers first.
+func checkMonthlyAssignments(ctx context.Context, db *sql.DB, command string, args []string) error {
+	const derivedBalances = 40
+	switch command {
+	case "up", "up-by-one":
+	case "up-to":
+		if len(args) != 1 {
+			return nil // Goose reports invalid arguments.
+		}
+		target, err := strconv.ParseInt(args[0], 10, 64)
+		if err != nil || target < derivedBalances {
+			return nil
+		}
+	default:
+		return nil
+	}
+	version, err := goose.EnsureDBVersionContext(ctx, db)
+	if err != nil {
+		return err
+	}
+	if version < 3 || version >= derivedBalances || (command == "up-by-one" && version != derivedBalances-1) {
+		return nil
+	}
+	var duplicates int
+	err = db.QueryRowContext(ctx, `SELECT count(*) FROM (
+		SELECT 1 FROM monthly_budgets
+		GROUP BY budget_id, category_id, month HAVING count(*) > 1
+	) conflicts`).Scan(&duplicates)
+	if err != nil {
+		return err
+	}
+	if duplicates > 0 {
+		return fmt.Errorf("migration 40 blocked: %d duplicate monthly assignment groups. Review monthly_budgets by budget_id, category_id and month before retrying", duplicates)
+	}
+	return nil
 }
 
 // baseline adopts the squashed history on a database whose schema was built by

@@ -41,12 +41,33 @@ top to bottom with no ALTER history to replay.
 | `00032_pipeline_agent_runs` | adds `pipeline` to `agent_key`; `jobs.agent_run_id`: the agent run a model-calling pipeline job recorded (one per job, retries included) |
 | `00033_transaction_version` | `transactions.version`: bumped on every write, the ETag that update and delete check against |
 | `00034_llm_model_pricing` | prices a user enters per model (`user_llm_models.price_*_micros`: per call, per million input/output tokens); `llm_usage.model_id` (backfilled by slug, else the key's only model) and `cost_estimated` (the cost came from that price); `llm_call_cost_micros()` turns a price into a cost on insert and on repricing |
+| `00035_agent_function_privileges` | takes `set_config` and session advisory locks away from every role but the application's, so agent SQL can't move `app.budget_id` (cipher sets it with `SET LOCAL`); warns instead of failing without a superuser |
+| `00036_working_memory_per_user` | `working_memory.user_id`: one document per member, not per budget (existing ones go to the owner) |
+| `00037_refresh_sessions` | one row per signed-in device holding a SHA-256 of its refresh token, rotated on every refresh; clears the raw tokens `auth_users.refresh_token_hash` held |
+| `00038_statement_import_version` | `statement_imports.version`: bumped on every sections write; an edit writes only if the version it loaded is still current |
+| `00039_unique_names_and_transfer_payees` | tag names unique per budget ignoring case and spaces (look-alikes merged into the oldest); one live transfer payee per account. Fails if an account already has two live transfer payees |
+| `00040_derived_category_balances` | drops `monthly_budgets.carryover_balance`: `category_flows` and `category_balances_by_month` work balances out from budgeted amounts and transactions (one rule for what counts; Ready to Assign is the inflow row). Merges duplicate month rows, then one row per category and month; month format checked on new rows; a transaction or budgeted amount must use a category of its own budget; one system (inflow) category per budget |
+| `00041_recurring_anchor_day` | `recurring_transactions.anchor_day`: monthly and yearly dates are clamped from this day, so a rule on the 31st comes back after February |
+| `00042_category_balance_range` | Compute the last month once per budget for the running balances |
 
 ## Commands (from `backend/go-pennywise-api`)
 
 ```bash
 make migrate-up | migrate-down | migrate-status | migrate-version
 make migrate-create name=add_foo   # next sequential file in this directory
+```
+
+## Before upgrading through version 40
+
+Stop writers and back up the database. Use the Pennywise migration command.
+Its preflight stops on duplicate assignments before version 40 can discard any
+rows. Inspect all conflicting amounts and resolve each group before retrying.
+
+```sql
+SELECT budget_id, category_id, month, array_agg(id ORDER BY updated_at, id) AS ids,
+       array_agg(budgeted ORDER BY updated_at, id) AS assignments
+FROM monthly_budgets
+GROUP BY budget_id, category_id, month HAVING count(*) > 1;
 ```
 
 ## Writing a migration

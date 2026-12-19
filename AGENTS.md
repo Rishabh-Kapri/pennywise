@@ -18,7 +18,7 @@ Personal budgeting app (YNAB-style) with AI transaction classification from bank
 
 ## Main flow
 
-Gmail push → `go-gmail` → Temporal `EmailToTransactionWorkflow` → cipher `ParseEmail`/`PredictEmail` (one email per activity) → go-pennywise-api creates the transaction (deduped on `(budget_id, dedupe_hash)`) → websocket → clients.
+Gmail push → `ingest` → Postgres job queue → `cipher` classification → go-pennywise-api creates the transaction (deduped on `(budget_id, dedupe_hash)`) → websocket → clients.
 
 ## Cross-cutting rules
 
@@ -30,7 +30,7 @@ Gmail push → `go-gmail` → Temporal `EmailToTransactionWorkflow` → cipher `
 ## Run
 
 ```bash
-docker-compose up --build   # postgres, redis, temporal, api, cipher, gmail-watch, workflows
+docker-compose up --build   # postgres, redis, api, cipher, ingest
 ```
 
 Deploy: CI (`.github/workflows/workflow.yml`) ships the backend to Railway on push to `dev`. Self-hosted via Docker Compose.

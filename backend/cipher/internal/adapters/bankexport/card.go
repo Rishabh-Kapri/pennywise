@@ -1,6 +1,7 @@
 package bankexport
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -87,7 +88,7 @@ func emiPlan(rec []string) (sharedModel.StatementEMIPlan, bool) {
 		Outstanding:     money(rec[6]),
 		RemainingMonths: months(rec[8]),
 	}
-	if v, err := strconv.ParseFloat(strings.TrimSuffix(rec[5], "%"), 64); err == nil {
+	if v, err := strconv.ParseFloat(strings.TrimSuffix(rec[5], "%"), 64); err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) {
 		plan.InterestRate = &v
 	}
 	return plan, true

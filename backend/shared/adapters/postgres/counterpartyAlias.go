@@ -26,13 +26,19 @@ func (r *counterpartyAliasRepo) FindMatch(
 	channel, merchant string,
 ) (*model.CounterpartyAliasMatch, error) {
 	var match model.CounterpartyAliasMatch
+	// Only a category a transaction can be filed under: an alias to Ready to
+	// Assign or a hidden category is a miss, and the message is predicted.
 	err := r.Executor(ctx).QueryRow(ctx, `
-		SELECT p.name, c.name, a.source::text
+		SELECT p.name, c.id, c.name, a.source::text
 		FROM counterparty_aliases a
 		JOIN payees p ON p.id = a.payee_id AND p.deleted = FALSE
-		JOIN categories c ON c.id = a.category_id AND c.deleted = FALSE
+		JOIN categories c ON c.id = a.category_id AND c.deleted = FALSE AND c.hidden = FALSE
+			AND c.is_system = FALSE
+		JOIN budgets b ON b.id = a.budget_id
 		WHERE a.budget_id = $1 AND a.channel = $2 AND a.merchant = $3
-	`, budgetID, channel, merchant).Scan(&match.PayeeName, &match.CategoryName, &match.Source)
+			AND c.id IS DISTINCT FROM (b.metadata ->> 'inflowCategoryId')::uuid
+			AND (c.category_group_id = (b.metadata ->> 'ccGroupId')::uuid) IS NOT TRUE
+	`, budgetID, channel, merchant).Scan(&match.PayeeName, &match.CategoryID, &match.CategoryName, &match.Source)
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, repository.ErrNotFound) {
 		return nil, nil
 	}

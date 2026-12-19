@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/redis/go-redis/v9"
 )
@@ -56,7 +58,7 @@ func (s *rateLimitService) Check(ctx context.Context, keyHash string, limit int6
 
 		if count < limit then
 		  -- Add new request with current timestamp
-		  redis.call('ZADD', key, now, now .. '-' .. math.random())
+		  redis.call('ZADD', key, now, ARGV[5])
 		  -- Set expiry on the key
 		  redis.call('PEXPIRE', key, window_ms)
 		  return {1, limit - count - 1, 0}
@@ -75,6 +77,10 @@ func (s *rateLimitService) Check(ctx context.Context, keyHash string, limit int6
 		windowStart.UnixMilli(),
 		limit,
 		s.window.Milliseconds(),
+		// A unique member per request. Redis may reseed Lua's math.random
+		// before each script, so a random suffix can repeat and two requests
+		// in the same millisecond would count as one.
+		uuid.NewString(),
 	).Slice()
 	if err != nil {
 		return nil, errs.Wrap(errs.CodeInternalError, "rate limit check failed", err)

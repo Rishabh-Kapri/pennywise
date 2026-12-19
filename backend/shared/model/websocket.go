@@ -15,6 +15,9 @@ const (
 	EventPipelineUpdate = "pennywise::pipeline::update"
 	// EventJobUpdate tells the budget's websocket clients a job changed.
 	EventJobUpdate = "pennywise::jobs::update"
+	// EventAgentChatSubscribe is the only event a client may send: it joins
+	// the client to its own chat stream's room.
+	EventAgentChatSubscribe = "pennywise::agent::chat::subscribe"
 )
 
 type Message struct {

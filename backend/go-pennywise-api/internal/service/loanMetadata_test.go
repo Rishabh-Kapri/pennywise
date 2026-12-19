@@ -26,7 +26,7 @@ func (m *mockLoanMetadataRepo) GetAllByBudgetId(ctx context.Context, budgetId uu
 	return nil, args.Error(1)
 }
 
-func (m *mockLoanMetadataRepo) GetByAccountId(ctx context.Context, accountId uuid.UUID) (*model.LoanMetadata, error) {
+func (m *mockLoanMetadataRepo) GetByAccountId(ctx context.Context, _ uuid.UUID, accountId uuid.UUID) (*model.LoanMetadata, error) {
 	args := m.Called(ctx, accountId)
 	if obj := args.Get(0); obj != nil {
 		return obj.(*model.LoanMetadata), args.Error(1)
@@ -34,7 +34,7 @@ func (m *mockLoanMetadataRepo) GetByAccountId(ctx context.Context, accountId uui
 	return nil, args.Error(1)
 }
 
-func (m *mockLoanMetadataRepo) Create(ctx context.Context, loan model.LoanMetadata) (*model.LoanMetadata, error) {
+func (m *mockLoanMetadataRepo) Create(ctx context.Context, _ uuid.UUID, loan model.LoanMetadata) (*model.LoanMetadata, error) {
 	args := m.Called(ctx, loan)
 	if obj := args.Get(0); obj != nil {
 		return obj.(*model.LoanMetadata), args.Error(1)
@@ -44,6 +44,7 @@ func (m *mockLoanMetadataRepo) Create(ctx context.Context, loan model.LoanMetada
 
 func (m *mockLoanMetadataRepo) Update(
 	ctx context.Context,
+	_ uuid.UUID,
 	accountId uuid.UUID,
 	loan model.LoanMetadata,
 ) (*model.LoanMetadata, error) {
@@ -54,7 +55,7 @@ func (m *mockLoanMetadataRepo) Update(
 	return nil, args.Error(1)
 }
 
-func (m *mockLoanMetadataRepo) Delete(ctx context.Context, accountId uuid.UUID) error {
+func (m *mockLoanMetadataRepo) Delete(ctx context.Context, _ uuid.UUID, accountId uuid.UUID) error {
 	args := m.Called(ctx, accountId)
 	return args.Error(0)
 }
@@ -183,7 +184,7 @@ func TestLoanMetadataService_GetByAccountId(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockRepo := &mockLoanMetadataRepo{}
 			service := NewLoanMetadataService(mockRepo)
-			ctx := context.Background()
+			ctx := utils.WithBudgetID(context.Background(), uuid.New())
 			ctx = utils.WithBudgetID(ctx, budgetId)
 			tt.setupMocks(mockRepo)
 
@@ -258,7 +259,7 @@ func TestLoanMetadataService_Create(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockRepo := &mockLoanMetadataRepo{}
 			service := NewLoanMetadataService(mockRepo)
-			ctx := context.Background()
+			ctx := utils.WithBudgetID(context.Background(), uuid.New())
 			tt.setupMocks(mockRepo)
 
 			result, err := service.Create(ctx, tt.input)
@@ -325,7 +326,7 @@ func TestLoanMetadataService_Update(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockRepo := &mockLoanMetadataRepo{}
 			service := NewLoanMetadataService(mockRepo)
-			ctx := context.Background()
+			ctx := utils.WithBudgetID(context.Background(), uuid.New())
 			tt.setupMocks(mockRepo)
 
 			result, err := service.Update(ctx, accountId, tt.input)
@@ -371,7 +372,7 @@ func TestLoanMetadataService_Delete(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockRepo := &mockLoanMetadataRepo{}
 			service := NewLoanMetadataService(mockRepo)
-			ctx := context.Background()
+			ctx := utils.WithBudgetID(context.Background(), uuid.New())
 			tt.setupMocks(mockRepo)
 
 			err := service.Delete(ctx, accountId)

@@ -111,7 +111,7 @@ func (r *tagRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UUID, 
 		   name = $1,
 		   color = $2,
 		   updated_at = NOW()
-		WHERE id = $3 AND budget_id = $4`,
+		WHERE id = $3 AND budget_id = $4 AND deleted = FALSE`,
 		tag.Name, tag.Color, id, budgetId,
 	)
 	if err != nil {

@@ -90,12 +90,13 @@ var domainContext = []string{
 
 var queryRules = []string{
 	"Always filter deleted = FALSE on transactions, categories, payees, accounts and tags.",
+	"A transaction with status = 'REJECTED' isn't real money: leave it out of every total with status <> 'REJECTED'.",
 	"Always scope budget-owned tables by budget_id using the budget id from application context.",
 	"amount is negative for spending and positive for income. For spend totals use COALESCE(-SUM(amount), 0) WHERE amount < 0.",
 	"Exclude transfers from spending and income figures with transfer_account_id IS NULL.",
 	"date is TEXT in YYYY-MM-DD form; compare as text for ranges, or cast with date::date for date arithmetic.",
 	"category_balances_by_month.month is YYYY-MM, not YYYY-MM-DD. Filter as month = '2026-05'; for ordering or arithmetic use TO_DATE(month, 'YYYY-MM').",
-	"available_balance is a stored running balance. Use it directly, never recalculate it, and treat NULL as 'never budgeted' rather than zero.",
+	"available_balance is the category's running balance to the end of that month. Use it directly; never recalculate it.",
 	"Tags are a UUID[] column on transactions (tag_ids), not a join table. For one tag use tg.id = ANY(t.tag_ids); for any-of use t.tag_ids && ARRAY['<id>']::uuid[].",
 	"Exclude the inflow category from spending breakdowns with COALESCE(c.is_system, FALSE) = FALSE.",
 }
@@ -106,6 +107,7 @@ FROM transactions t
 LEFT JOIN categories c ON c.id = t.category_id AND c.budget_id = t.budget_id
 WHERE t.budget_id = '<budget id>'
   AND t.deleted = FALSE
+  AND t.status <> 'REJECTED'
   AND t.date >= '2026-05-01' AND t.date <= '2026-05-31'
   AND t.amount < 0
   AND t.transfer_account_id IS NULL
@@ -211,10 +213,9 @@ var allTables = map[string]tableSchema{
 			"budget_id UUID NOT NULL REFERENCES budgets(id)",
 			"category_id UUID NOT NULL REFERENCES categories(id)",
 			"budgeted NUMERIC(12, 2) NOT NULL",
-			"carryover_balance NUMERIC(12, 2) NOT NULL",
 		},
 		Notes: []string{
-			"month is YYYY-MM.",
+			"month is YYYY-MM. At most one row per category and month.",
 			"A row exists only for months where an amount was assigned to the category.",
 			"Prefer category_balances_by_month, which joins this to actual activity.",
 		},
@@ -255,10 +256,12 @@ var allTables = map[string]tableSchema{
 			"monthly_activity NUMERIC(12, 2)",
 		},
 		Notes: []string{
-			"View over monthly_budgets and transaction activity. One row per category per month that has either a budget or activity.",
+			"View over monthly_budgets and transactions. One row per category for every month from its first budget or activity until the budget's last month (at least the current one).",
 			"month is YYYY-MM (not YYYY-MM-DD). Filter: month = '2026-05'.",
-			"Use available_balance directly; do not recalculate it. NULL means the category was never budgeted that month, which is not the same as zero.",
-			"monthly_activity is signed like transactions.amount: negative for spending.",
+			"Use available_balance directly; do not recalculate it. It is never NULL.",
+			"monthly_activity is signed like transactions.amount: negative for spending. It counts live, non-rejected transactions on budget accounts (checking, savings, creditCard), categorized transfers included; tracking accounts don't count.",
+			"The inflow category's row (is_system = true) is Ready to Assign: its monthly_activity is income plus uncategorized money on budget accounts, its budgeted is minus everything assigned that month, and its available_balance is Ready to Assign at the end of that month.",
+			"For any month, available_balance summed over all of a budget's rows equals the total of its budget accounts.",
 			"For month comparisons use TO_DATE(month,'YYYY-MM').",
 		},
 	},

@@ -64,7 +64,16 @@ func (g *realGmailAPI) SetupWatch(ctx context.Context, email string, req *gmailv
 }
 
 func (g *realGmailAPI) ListHistory(ctx context.Context, email string, startHistoryID uint64) (*gmailv1.ListHistoryResponse, error) {
-	return g.svc.Users.History.List(email).StartHistoryId(startHistoryID).Do()
+	var result gmailv1.ListHistoryResponse
+	err := g.svc.Users.History.List(email).StartHistoryId(startHistoryID).Pages(ctx, func(page *gmailv1.ListHistoryResponse) error {
+		result.History = append(result.History, page.History...)
+		result.HistoryId = page.HistoryId
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &result, nil
 }
 
 func (g *realGmailAPI) GetMessage(ctx context.Context, email string, id string) (*gmailv1.Message, error) {

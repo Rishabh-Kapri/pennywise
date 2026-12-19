@@ -96,7 +96,7 @@ func (m *sdkMailbox) search(ctx context.Context, query string, maxResults int64)
 		call := m.svc.Users.Messages.
 			List(m.account).
 			Q(query).
-			MaxResults(maxResults - int64(len(found))).
+			MaxResults(min(500, maxResults-int64(len(found)))).
 			Context(ctx)
 		if pageToken != "" {
 			call = call.PageToken(pageToken)

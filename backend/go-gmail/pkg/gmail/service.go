@@ -153,8 +153,7 @@ func (s *Service) GetMessageHistory(
 			seen[id] = true
 			msgRes, err := gmailAPI.GetMessage(ctx, email, id)
 			if err != nil {
-				log.Error("error fetching message", "id", id, "error", err)
-				return nil, nil
+				return nil, errs.Wrap(errs.CodeInternalError, "fetch Gmail history message", err)
 			}
 			msgData = append(msgData, messageToEmailData(ctx, id, msgRes))
 		}

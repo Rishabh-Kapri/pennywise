@@ -11,7 +11,6 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/httpclient"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/transport"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 )
 
 type anthropicClient struct {
@@ -377,21 +376,15 @@ func toModelStopReason(stopReason string) sharedModel.StopReason {
 
 func (c *anthropicClient) Chat(ctx context.Context, req sharedModel.ChatRequest, conversationID *string) (*sharedModel.ChatResponse, error) {
 	log := logger.Logger(ctx)
-	log.Info("Chat", "client", c)
+	// Never log prompts or replies: they carry the user's financial data.
 	anthropicReq := c.toAnthropicReq(req)
-	log.Info("anthropic req", "req", anthropicReq)
+	log.Debug("anthropic chat", "model", req.Model, "messages", len(req.Messages))
 	res, err := transport.Post[anthropicRes](ctx, c.httpClient, "/v1/messages", nil, anthropicReq)
 	if err != nil {
 		log.Error("error while sending /v1/messages", "error", err)
 		return nil, err
 	}
-	b, _ := utils.Marshal(res, 0)
-	log.Info("raw res", "body", string(b))
-
 	chatRes := c.fromAnthropicRes(res)
-	b, _ = utils.Marshal(chatRes, 0)
-	log.Info("transformed", "body", b)
-	log.Info("/v1/messages", "res", chatRes)
 	return &chatRes, nil
 }
 

@@ -14,7 +14,7 @@ import (
 
 func claimOne(t *testing.T, b job.Broker, worker string) (*job.Job, job.Claim) {
 	t.Helper()
-	j, err := b.ClaimJob(context.Background(), []string{"q"}, worker)
+	j, err := b.ClaimJob(context.Background(), []string{"q"}, nil, worker)
 	require.NoError(t, err)
 	return j, job.Claim{JobID: j.ID, WorkerID: worker, Attempt: j.Attempt}
 }
@@ -28,7 +28,7 @@ func enqueue(t *testing.T, b job.Broker, opts ...job.EnqueueOption) job.EnqueueR
 
 func requireUnavailable(t *testing.T, b job.Broker) {
 	t.Helper()
-	_, err := b.ClaimJob(context.Background(), []string{"q"}, "w")
+	_, err := b.ClaimJob(context.Background(), []string{"q"}, nil, "w")
 	require.True(t, errs.HasCode(err, errs.CodeJobsUnavailable), "got %v", err)
 }
 
@@ -53,7 +53,7 @@ func TestClaimIsExclusiveAndOnlyForItsQueues(t *testing.T) {
 	b := NewMemoryJobBrokerAdapter()
 	enqueue(t, b)
 
-	_, err := b.ClaimJob(context.Background(), []string{"another"}, "w")
+	_, err := b.ClaimJob(context.Background(), []string{"another"}, nil, "w")
 	require.True(t, errs.HasCode(err, errs.CodeJobsUnavailable))
 
 	j, _ := claimOne(t, b, "w1")
@@ -123,14 +123,17 @@ func TestRequeueStaleRunning(t *testing.T) {
 		enqueue(t, b, func(o *job.EnqueueOptions) { o.MaxAttempts = 2 })
 		_, claim := claimOne(t, b, "w")
 
-		n, err := b.RequeueStaleRunning(ctx, time.Hour, "reaper")
+		reaped, err := b.RequeueStaleRunning(ctx, time.Hour, "reaper")
 		require.NoError(t, err)
-		require.Zero(t, n, "a fresh claim is not stale")
+		require.Empty(t, reaped, "a fresh claim is not stale")
 
 		time.Sleep(5 * time.Millisecond)
-		n, err = b.RequeueStaleRunning(ctx, time.Millisecond, "reaper")
+		reaped, err = b.RequeueStaleRunning(ctx, time.Millisecond, "reaper")
 		require.NoError(t, err)
-		require.EqualValues(t, 1, n)
+		require.Len(t, reaped, 1)
+		require.Equal(t, claim.JobID, reaped[0].JobID)
+		require.Equal(t, job.QueuedJobStatus, reaped[0].Status)
+		require.Equal(t, "w", reaped[0].LockedBy)
 		require.True(t, errs.HasCode(b.Heartbeat(ctx, claim), errs.CodeJobClaimLost), "the old worker lost its claim")
 
 		again, _ := claimOne(t, b, "w2")
@@ -144,9 +147,9 @@ func TestRequeueStaleRunning(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 		require.NoError(t, b.Heartbeat(ctx, claim))
 
-		n, err := b.RequeueStaleRunning(ctx, 10*time.Millisecond, "reaper")
+		reaped, err := b.RequeueStaleRunning(ctx, 10*time.Millisecond, "reaper")
 		require.NoError(t, err)
-		require.Zero(t, n)
+		require.Empty(t, reaped)
 	})
 
 	t.Run("a job out of attempts dies instead", func(t *testing.T) {
@@ -155,9 +158,10 @@ func TestRequeueStaleRunning(t *testing.T) {
 		claimOne(t, b, "w")
 		time.Sleep(5 * time.Millisecond)
 
-		n, err := b.RequeueStaleRunning(ctx, time.Millisecond, "reaper")
+		reaped, err := b.RequeueStaleRunning(ctx, time.Millisecond, "reaper")
 		require.NoError(t, err)
-		require.EqualValues(t, 1, n)
+		require.Len(t, reaped, 1)
+		require.Equal(t, job.DeadJobStatus, reaped[0].Status)
 		requireUnavailable(t, b)
 	})
 }

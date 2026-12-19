@@ -39,12 +39,13 @@ type fakeMessages struct {
 	gotBudget uuid.UUID
 	reported  []uuid.UUID
 	reportErr error
+	stale     bool
 }
 
-func (f *fakeMessages) RecordReport(ctx context.Context, reportJobID uuid.UUID, _ time.Time, _ model.PipelineReportPayload) error {
+func (f *fakeMessages) RecordReport(ctx context.Context, reportJobID uuid.UUID, _ time.Time, _ model.PipelineReportPayload) (bool, error) {
 	f.gotBudget, _ = utils.BudgetIDFromContext(ctx)
 	f.reported = append(f.reported, reportJobID)
-	return f.reportErr
+	return !f.stale, f.reportErr
 }
 
 func (f *fakeMessages) CreateTransaction(
@@ -349,5 +350,13 @@ func TestTransactionCreateUnknownAccountWaitsForAPerson(t *testing.T) {
 	if again.AllowDuplicate || again.Message.IdempotencyKey(budget) != review.Resume.IdempotencyKey ||
 		review.Resume.IdempotencyKey == msg.IdempotencyKey(budget) {
 		t.Fatalf("resume %+v", review.Resume)
+	}
+}
+
+func TestStaleReportDoesNotQueueLearning(t *testing.T) {
+	j, _ := newJob(t, model.PipelineReportPayload{Outcome: model.MessageOutcomeTransactionCreated, Learn: &model.TransactionLearnPayload{TransactionID: uuid.New()}})
+	b := &fakeBroker{}
+	if _, err := pipelineReport(Deps{Broker: b, Messages: &fakeMessages{stale: true}})(context.Background(), j); err != nil || b.jobType != "" {
+		t.Fatalf("stale report queued %q: %v", b.jobType, err)
 	}
 }

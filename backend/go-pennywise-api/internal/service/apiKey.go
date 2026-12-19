@@ -34,6 +34,7 @@ type APIKeyService interface {
 	Create(ctx context.Context, apiKey *model.APIKey) (string, error)
 	GetAll(ctx context.Context) ([]model.APIKey, error)
 	GetByKeyID(ctx context.Context, keyID string) (*model.APIKey, error)
+	Revoke(ctx context.Context, keyID string) error
 	GetByHash(ctx context.Context, fullKey string) (*model.APIKey, error)
 	UpdateLastUsed(ctx context.Context, id uuid.UUID) error
 }
@@ -133,7 +134,13 @@ func (s *apiKeyService) GetAll(ctx context.Context) ([]model.APIKey, error) {
 }
 
 func (s *apiKeyService) GetByKeyID(ctx context.Context, keyID string) (*model.APIKey, error) {
-	return s.repo.GetByKeyID(ctx, keyID)
+	return s.repo.GetByKeyID(ctx, utils.MustUserID(ctx), keyID)
+}
+
+// Revoke stops one of the caller's keys from authenticating. A leaked key
+// otherwise works until it expires.
+func (s *apiKeyService) Revoke(ctx context.Context, keyID string) error {
+	return s.repo.Revoke(ctx, utils.MustUserID(ctx), keyID)
 }
 
 func (s *apiKeyService) GetByHash(ctx context.Context, fullKey string) (*model.APIKey, error) {

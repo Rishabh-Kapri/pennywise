@@ -37,7 +37,10 @@ func CleanAccountString(raw string) string {
 		return ""
 	}
 
-	cleaned := digitsRegex.FindString(raw)
-
-	return cleaned
+	// The last group: "Card 4111 XXXX XXXX 1234" is the card ending 1234.
+	groups := digitsRegex.FindAllString(raw, -1)
+	if len(groups) == 0 {
+		return ""
+	}
+	return groups[len(groups)-1]
 }

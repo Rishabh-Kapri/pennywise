@@ -27,7 +27,7 @@ Redis queue integration tests (`adapters/redis/*_integration_test.go`) skip unle
 - `middleware/` — gin middleware: request metadata, internal auth, user auth (`Authenticate`: 401 on a rejected credential, 503 when the check itself fails), API key scopes (`RequireScopes`), budget scoping, header stripping
 - `transport/` + `httpclient/` — protocol-agnostic client (`transport.Client`) and HTTP engine. Call URLs a user typed in only through `transport.NewUserURLClient`, which refuses private addresses unless `ALLOW_PRIVATE_LLM_URLS` is set
 - `temporal/` — `RequestMetadataPropagator` for workflow/activity headers
-- `logger/` — structured logging: `Setup` installs a readable console format locally (`RAILWAY_ENVIRONMENT_NAME` unset/`local`; `NO_COLOR` drops colors) and JSON elsewhere. Log through `logger.Logger(ctx)` so the source line and request context are right
+- `logger/` — structured logging: `Setup` installs a readable console format locally (`RAILWAY_ENVIRONMENT_NAME` unset/`local`; `NO_COLOR` drops colors) and JSON elsewhere. Log through `logger.Logger(ctx)` so the source line and request context are right. `RequestLogger` logs request/response bodies only with `LOG_HTTP_BODIES=true` at debug level, as redacted JSON up to 4KB; never log a body yourself
 - `errors/` — typed errors and error codes
 - `utils/` — context helpers (`MustUserID`, `MustBudgetID`, request metadata), pagination, text cleaning
 - `otelSDK/` — OpenTelemetry setup. The Postgres pool's tracer (`adapters/postgres/tracer.go`) times every query into the request's `utils.RequestTiming` and, only inside a traced request, records a span with the SQL text (never parameters); `middleware.ServerTiming` reports the tally

@@ -2,7 +2,6 @@ package handler
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/config"
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
@@ -17,10 +16,9 @@ import (
 type AuthHandler interface {
 	LoginWithGoogle(c *gin.Context)
 	RefreshToken(c *gin.Context)
+	Logout(c *gin.Context)
+	LogoutAll(c *gin.Context)
 	GetCurrentUser(c *gin.Context)
-	GetProviderUser(c *gin.Context)
-	// Logout(c *gin.Context)
-	// LogoutAll(c *gin.Context)
 }
 
 type authHandler struct {
@@ -46,8 +44,6 @@ func (h *authHandler) LoginWithGoogle(c *gin.Context) {
 		return
 	}
 
-	c.SetCookie("access_token", accessToken, 3600, "/", h.config.Domain, false, true)
-	c.SetCookie("refresh_token", refreshToken, 3600*24*7, "/", h.config.Domain, false, true)
 	c.JSON(http.StatusOK, model.LoginResponse{
 		User: model.AuthUserResponse{
 			ID:      user.ID,
@@ -83,38 +79,45 @@ func (h *authHandler) RefreshToken(c *gin.Context) {
 		return
 	}
 
-	c.SetCookie("access_token", response.AccessToken, 3600, "/", h.config.Domain, false, true)
 	c.JSON(http.StatusOK, response)
 	// c.JSON(http.StatusOK, "ok")
 }
 
-// // Logout handles POST /api/auth/logout
-//
-//	func (h *authHandler) Logout(c *gin.Context) {
-//		// For stateless JWT, logout is handled client-side by clearing tokens
-//		// This endpoint is mainly for logging/audit purposes
-//		c.JSON(http.StatusOK, gin.H{"message": "logged out successfully"})
-//	}
-//
-// // LogoutAll handles POST /api/auth/logout-all
-//
-//	func (h *authHandler) LogoutAll(c *gin.Context) {
-//		// Get user from context (set by auth middleware)
-//		userID, exists := c.Get("userID")
-//		if !exists {
-//			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-//			return
-//		}
-//
-//		err := h.service.LogoutAllDevices(c.Request.Context(), userID.(model.AuthUserResponse).ID)
-//		if err != nil {
-//			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to logout"})
-//			return
-//		}
-//
-//		c.JSON(http.StatusOK, gin.H{"message": "logged out from all devices"})
-//	}
-//
+// Logout handles POST /api/auth/logout. The body's refresh token names the
+// session to end; the response is 204 whether or not it was valid.
+func (h *authHandler) Logout(c *gin.Context) {
+	var req model.RefreshTokenRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "refreshToken is required"})
+		return
+	}
+	if err := h.service.Logout(c.Request.Context(), req.RefreshToken); err != nil {
+		logger.Logger(c.Request.Context()).Error("logout failed", "error", err)
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "could not log out, try again"})
+		return
+	}
+	h.clearCookies(c)
+	c.Status(http.StatusNoContent)
+}
+
+// LogoutAll handles POST /api/auth/logout-all: ends every session of the
+// signed-in user and revokes their access tokens.
+func (h *authHandler) LogoutAll(c *gin.Context) {
+	ctx := c.Request.Context()
+	userID, err := utils.UserIDFromContext(ctx)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
+		return
+	}
+	if err := h.service.LogoutAll(ctx, userID); err != nil {
+		logger.Logger(ctx).Error("logout all failed", "error", err)
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "could not log out, try again"})
+		return
+	}
+	h.clearCookies(c)
+	c.Status(http.StatusNoContent)
+}
+
 // GetCurrentUser handles GET /api/auth/users/me.
 func (h *authHandler) GetCurrentUser(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -132,26 +135,10 @@ func (h *authHandler) GetCurrentUser(c *gin.Context) {
 	c.JSON(http.StatusOK, user)
 }
 
-// GetProviderUser handles GET /api/auth/:provider/users?email=...
-func (h *authHandler) GetProviderUser(c *gin.Context) {
-	ctx := c.Request.Context()
-	provider := c.Param("provider")
-
-	switch provider {
-	case "google":
-		email := strings.TrimSpace(c.Query("email"))
-		logger.Logger(ctx).Info("getting google user by email", "email", email)
-		if email == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "email query parameter is required"})
-			return
-		}
-		user, err := h.service.GetGoogleUserByEmail(ctx, email)
-		if err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-			return
-		}
-		c.JSON(http.StatusOK, user)
-	default:
-		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported provider: " + provider})
-	}
+// clearCookies expires the access_token and refresh_token cookies older
+// builds set. Nothing reads them now.
+func (h *authHandler) clearCookies(c *gin.Context) {
+	c.SetSameSite(http.SameSiteStrictMode)
+	c.SetCookie("access_token", "", -1, "/", h.config.Domain, true, true)
+	c.SetCookie("refresh_token", "", -1, "/", h.config.Domain, true, true)
 }

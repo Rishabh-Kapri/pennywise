@@ -65,11 +65,16 @@ func TestInboundMessageRepo_ReportsMoveOnlyAProcessingRow(t *testing.T) {
 	repo, s := inboundSetup(t)
 	ctx := context.Background()
 	key := model.InboundMessageKey{BudgetID: s.budgetID, Source: "email", Provider: "gmail", ExternalID: "m2"}
-	_, err := repo.RecordReport(ctx, parkedReport(key))
+	first := parkedReport(key)
+	_, err := repo.RecordReport(ctx, first)
 	require.NoError(t, err)
 
+	pool := testPool(t)
+	txns := NewTransactionRepository(pool)
+	own := mustCreate(t, txns, newTxn(s, "2026-01-01", 10))
+	other := mustCreate(t, txns, newTxn(newSeed(t, pool), "2026-01-01", 10))
 	created := model.InboundMessageReport{
-		Key: key, Outcome: model.MessageOutcomeTransactionCreated, TransactionIDs: []uuid.UUID{uuid.New()},
+		Key: key, Outcome: model.MessageOutcomeTransactionCreated, TransactionIDs: []uuid.UUID{uuid.New(), other.ID, own.ID},
 		ReportJobID: uuid.New(), ReportedAt: time.Now(),
 	}
 	// Still waiting for a person: a stray report can't decide for them.
@@ -78,7 +83,7 @@ func TestInboundMessageRepo_ReportsMoveOnlyAProcessingRow(t *testing.T) {
 	assert.False(t, wrote)
 
 	// Continue, then the run reports.
-	moved, err := repo.Transition(ctx, key, model.InboundMessageNeedsReview, model.InboundMessageProcessing)
+	moved, err := repo.Transition(ctx, key, first.ReportJobID, model.InboundMessageNeedsReview, model.InboundMessageProcessing)
 	require.NoError(t, err)
 	require.True(t, moved)
 	got, err := repo.Get(ctx, key)
@@ -91,7 +96,7 @@ func TestInboundMessageRepo_ReportsMoveOnlyAProcessingRow(t *testing.T) {
 	got, err = repo.Get(ctx, key)
 	require.NoError(t, err)
 	assert.Equal(t, model.InboundMessageDone, got.Status)
-	assert.Equal(t, created.TransactionIDs, got.TransactionIDs)
+	assert.Equal(t, []uuid.UUID{own.ID}, got.TransactionIDs)
 	assert.Nil(t, got.Review, "the report's (empty) review replaces the old one")
 }
 
@@ -99,20 +104,21 @@ func TestInboundMessageRepo_TransitionNeedsTheExpectedStatus(t *testing.T) {
 	repo, s := inboundSetup(t)
 	ctx := context.Background()
 	key := model.InboundMessageKey{BudgetID: s.budgetID, Source: "sms", Provider: "android", ExternalID: "m3"}
-	_, err := repo.RecordReport(ctx, parkedReport(key))
+	first := parkedReport(key)
+	_, err := repo.RecordReport(ctx, first)
 	require.NoError(t, err)
 
-	moved, err := repo.Transition(ctx, key, model.InboundMessageNeedsReview, model.InboundMessageProcessing)
+	moved, err := repo.Transition(ctx, key, first.ReportJobID, model.InboundMessageNeedsReview, model.InboundMessageProcessing)
 	require.NoError(t, err)
 	assert.True(t, moved)
 	// A double click finds it already processing.
-	moved, err = repo.Transition(ctx, key, model.InboundMessageNeedsReview, model.InboundMessageProcessing)
+	moved, err = repo.Transition(ctx, key, first.ReportJobID, model.InboundMessageNeedsReview, model.InboundMessageProcessing)
 	require.NoError(t, err)
 	assert.False(t, moved)
 
 	missing := key
 	missing.ExternalID = "nope"
-	moved, err = repo.Transition(ctx, missing, model.InboundMessageNeedsReview, model.InboundMessageDismissed)
+	moved, err = repo.Transition(ctx, missing, first.ReportJobID, model.InboundMessageNeedsReview, model.InboundMessageDismissed)
 	require.NoError(t, err)
 	assert.False(t, moved)
 	_, err = repo.Get(ctx, missing)
@@ -161,7 +167,8 @@ func TestInboundMessageRepo_GetByIDIsScopedToTheBudget(t *testing.T) {
 	repo, s := inboundSetup(t)
 	ctx := context.Background()
 	key := model.InboundMessageKey{BudgetID: s.budgetID, Source: "sms", Provider: "android", ExternalID: "by-id"}
-	_, err := repo.RecordReport(ctx, parkedReport(key))
+	first := parkedReport(key)
+	_, err := repo.RecordReport(ctx, first)
 	require.NoError(t, err)
 	row, err := repo.Get(ctx, key)
 	require.NoError(t, err)
@@ -175,4 +182,33 @@ func TestInboundMessageRepo_GetByIDIsScopedToTheBudget(t *testing.T) {
 	assert.ErrorIs(t, err, repository.ErrNotFound)
 	_, err = repo.GetByID(ctx, s.budgetID, uuid.New())
 	assert.ErrorIs(t, err, repository.ErrNotFound)
+}
+
+func TestInboundMessageRejectsStaleActionsAfterAnotherReview(t *testing.T) {
+	repo, s := inboundSetup(t)
+	ctx := context.Background()
+	key := model.InboundMessageKey{BudgetID: s.budgetID, Source: "email", Provider: "gmail", ExternalID: "twice"}
+	first := parkedReport(key)
+	second := parkedReport(key)
+	second.ReportedAt = first.ReportedAt.Add(time.Second)
+	for _, report := range []model.InboundMessageReport{first, second} {
+		wrote, err := repo.RecordReport(ctx, report)
+		require.NoError(t, err)
+		require.True(t, wrote)
+		if report.ReportJobID == second.ReportJobID {
+			moved, err := repo.Transition(ctx, key, first.ReportJobID, model.InboundMessageNeedsReview, model.InboundMessageProcessing)
+			require.NoError(t, err)
+			require.False(t, moved, "a delayed continue must not consume the replacement review")
+		}
+		moved, err := repo.Transition(ctx, key, report.ReportJobID, model.InboundMessageNeedsReview, model.InboundMessageProcessing)
+		require.NoError(t, err)
+		require.True(t, moved)
+	}
+	wrote, err := repo.RecordReport(ctx, first)
+	require.NoError(t, err)
+	require.False(t, wrote, "redelivery of an old report must not finish the current run")
+	row, err := repo.Get(ctx, key)
+	require.NoError(t, err)
+	require.Equal(t, second.ReportJobID, row.ReportJobID)
+	require.Equal(t, model.InboundMessageProcessing, row.Status)
 }

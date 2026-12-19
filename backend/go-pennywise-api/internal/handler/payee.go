@@ -130,7 +130,11 @@ func (h *payeeHandler) CreateRule(c *gin.Context) {
 		return
 	}
 	if err := h.service.CreateRule(ctx, parsedId, body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		status := payeeErrorStatus(err)
+		if status == http.StatusInternalServerError {
+			status = http.StatusBadRequest
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"message": "Payee rule created"})
@@ -164,7 +168,7 @@ func (h *payeeHandler) UpdateRule(c *gin.Context) {
 		return
 	}
 	if err := h.service.UpdateRule(ctx, parsedId, parsedRuleId, body); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(payeeErrorStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "Payee rule updated"})
@@ -209,8 +213,7 @@ func (h *payeeHandler) Update(c *gin.Context) {
 	}
 	err = h.service.Update(ctx, parsedId, body)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError,
-			gin.H{"error": "Error while updating payee"})
+		c.JSON(payeeErrorStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "Payee updated"})
@@ -272,8 +275,11 @@ func payeeErrorStatus(err error) int {
 	switch {
 	case errors.Is(err, service.ErrPayeeNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, service.ErrTransferPayee), errors.Is(err, service.ErrInvalidPayeeMerge):
+	case errors.Is(err, service.ErrTransferPayee), errors.Is(err, service.ErrInvalidPayeeMerge),
+		errors.Is(err, service.ErrPayeeNameRequired):
 		return http.StatusBadRequest
+	case errors.Is(err, service.ErrPayeeInUse):
+		return http.StatusConflict
 	default:
 		return http.StatusInternalServerError
 	}

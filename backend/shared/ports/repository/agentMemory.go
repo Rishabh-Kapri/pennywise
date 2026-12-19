@@ -24,8 +24,8 @@ var ErrUnknownWorkingMemoryOp = errors.New("unknown working memory operation")
 type AgentMemoryRepository interface {
 	// PatchWorkingMemory applies op with value (JSON) at path in the budget's
 	// working memory document, creating the document when missing.
-	PatchWorkingMemory(ctx context.Context, budgetID uuid.UUID, op WorkingMemoryOp, path []string, value json.RawMessage) error
-	GetWorkingMemory(ctx context.Context, budgetID uuid.UUID) (*model.AgentWorkingMemory, error)
+	PatchWorkingMemory(ctx context.Context, budgetID, userID uuid.UUID, op WorkingMemoryOp, path []string, value json.RawMessage) error
+	GetWorkingMemory(ctx context.Context, budgetID, userID uuid.UUID) (*model.AgentWorkingMemory, error)
 	GetLastObservedSequence(
 		ctx context.Context,
 		budgetID uuid.UUID,

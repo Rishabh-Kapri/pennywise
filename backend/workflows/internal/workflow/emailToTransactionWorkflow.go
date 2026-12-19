@@ -749,7 +749,6 @@ func processParsedEmails(
 		}
 		workflow.GetLogger(ctx).Info("retry-predict signal received, retrying Predict", workflowLogFields...)
 	}
-	workflow.GetLogger(ctx).Info("prediction result", append(workflowLogFields, "result", predictionResult)...)
 
 	// ----- Step 3: Create transactions and cipher predictions atomically -----
 	pennywiseCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{

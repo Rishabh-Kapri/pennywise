@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -30,6 +32,14 @@ import (
 type svcAccountRepo struct {
 	mockBaseRepo
 	mock.Mock
+}
+
+func (m *svcAccountRepo) Create(ctx context.Context, account model.Account) (*model.Account, error) {
+	args := m.Called(ctx, account)
+	if v := args.Get(0); v != nil {
+		return v.(*model.Account), args.Error(1)
+	}
+	return nil, args.Error(1)
 }
 
 func (m *svcAccountRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.Account, error) {
@@ -57,13 +67,6 @@ func (m *svcAccountRepo) Search(ctx context.Context, budgetId uuid.UUID, query s
 	args := m.Called(ctx, budgetId, query)
 	if v := args.Get(0); v != nil {
 		return v.([]model.Account), args.Error(1)
-	}
-	return nil, args.Error(1)
-}
-func (m *svcAccountRepo) Create(ctx context.Context, account model.Account) (*model.Account, error) {
-	args := m.Called(ctx, account)
-	if v := args.Get(0); v != nil {
-		return v.(*model.Account), args.Error(1)
 	}
 	return nil, args.Error(1)
 }
@@ -395,8 +398,11 @@ func (m *svcAPIKeyRepo) GetAll(ctx context.Context, userID uuid.UUID) ([]model.A
 	}
 	return nil, args.Error(1)
 }
-func (m *svcAPIKeyRepo) GetByKeyID(ctx context.Context, keyID string) (*model.APIKey, error) {
-	args := m.Called(ctx, keyID)
+func (m *svcAPIKeyRepo) Revoke(ctx context.Context, userID uuid.UUID, keyID string) error {
+	return m.Called(ctx, userID, keyID).Error(0)
+}
+func (m *svcAPIKeyRepo) GetByKeyID(ctx context.Context, userID uuid.UUID, keyID string) (*model.APIKey, error) {
+	args := m.Called(ctx, userID, keyID)
 	if v := args.Get(0); v != nil {
 		return v.(*model.APIKey), args.Error(1)
 	}
@@ -520,8 +526,15 @@ func TestTagService_Update(t *testing.T) {
 	t.Run("repo_error_propagates", func(t *testing.T) {
 		repo := &svcTagRepo{}
 		repo.On("Update", mock.Anything, budgetID, tagID, mock.Anything).Return(assert.AnError)
-		assert.Error(t, NewTagService(repo).Update(ctx, tagID, model.Tag{}))
+		assert.Error(t, NewTagService(repo).Update(ctx, tagID, model.Tag{Name: "x"}))
 		repo.AssertExpectations(t)
+	})
+	t.Run("blank_name_rejected", func(t *testing.T) {
+		repo := &svcTagRepo{}
+		assert.ErrorIs(t, NewTagService(repo).Update(ctx, tagID, model.Tag{Name: "  "}), ErrTagNameRequired)
+		_, err := NewTagService(repo).Create(ctx, model.Tag{Name: ""})
+		assert.ErrorIs(t, err, ErrTagNameRequired)
+		repo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})
 }
 
@@ -981,9 +994,19 @@ func TestPayeeService_Update(t *testing.T) {
 	ctx := budgetCtxWith(budgetID)
 	repo := &svcPayeeRepo{}
 	ruleRepo := &svcPayeeRuleRepo{}
-	repo.On("Update", mock.Anything, budgetID, payeeID, mock.Anything).Return(nil)
-	assert.NoError(t, NewPayeeService(repo, ruleRepo, fakeDBTxn{}).Update(ctx, payeeID, model.Payee{Name: "Updated"}))
+	repo.On("GetById", mock.Anything, budgetID, payeeID).Return(&model.Payee{ID: payeeID}, nil)
+	repo.On("Update", mock.Anything, budgetID, payeeID, model.Payee{Name: "Updated"}).Return(nil)
+	assert.NoError(t, NewPayeeService(repo, ruleRepo, fakeDBTxn{}).Update(ctx, payeeID, model.Payee{Name: "  Updated "}))
 	repo.AssertExpectations(t)
+}
+
+func TestPayeeService_UpdateRefusesTransferPayee(t *testing.T) {
+	budgetID, payeeID, accountID := uuid.New(), uuid.New(), uuid.New()
+	repo := &svcPayeeRepo{}
+	repo.On("GetById", mock.Anything, budgetID, payeeID).Return(&model.Payee{ID: payeeID, TransferAccountID: &accountID}, nil)
+	err := NewPayeeService(repo, &svcPayeeRuleRepo{}, fakeDBTxn{}).Update(budgetCtxWith(budgetID), payeeID, model.Payee{Name: "x"})
+	assert.ErrorIs(t, err, ErrTransferPayee)
+	repo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
 func TestPayeeService_GetRules(t *testing.T) {
@@ -1004,6 +1027,7 @@ func TestPayeeService_CreateRule(t *testing.T) {
 	payeeID := uuid.New()
 	ctx := budgetCtxWith(budgetID)
 	repo := &svcPayeeRepo{}
+	repo.On("GetById", mock.Anything, budgetID, payeeID).Return(&model.Payee{ID: payeeID}, nil)
 	ruleRepo := &svcPayeeRuleRepo{}
 	ruleRepo.On("CreatePayeeRule", mock.Anything, mock.MatchedBy(func(r model.PayeeRule) bool {
 		return r.MatchType == "EXACT" && r.PayeeID == payeeID && r.BudgetID == budgetID
@@ -1116,8 +1140,9 @@ func TestAPIKeyService_GetByKeyID(t *testing.T) {
 	repo := &svcAPIKeyRepo{}
 	svc := NewApiKeyService(repo)
 	expected := &model.APIKey{Name: "key"}
-	repo.On("GetByKeyID", mock.Anything, "kid123").Return(expected, nil)
-	result, err := svc.GetByKeyID(context.Background(), "kid123")
+	userID := uuid.New()
+	repo.On("GetByKeyID", mock.Anything, userID, "kid123").Return(expected, nil)
+	result, err := svc.GetByKeyID(utils.WithUserID(context.Background(), userID), "kid123")
 	assert.NoError(t, err)
 	assert.Equal(t, expected, result)
 	repo.AssertExpectations(t)
@@ -1352,6 +1377,10 @@ func TestPredictionService_CreateCipherPrediction(t *testing.T) {
 type svcAuthRepo struct {
 	mockBaseRepo
 	mock.Mock
+	// refresh sessions are kept in memory rather than mocked, so tests run
+	// the real rotation sequence
+	sessionsMu sync.Mutex
+	sessions   map[uuid.UUID]model.RefreshSession
 }
 
 func (m *svcAuthRepo) CreateUser(ctx context.Context) (*model.AuthUser, error) {
@@ -1382,15 +1411,69 @@ func (m *svcAuthRepo) GetTokenVersion(ctx context.Context, id uuid.UUID) (int, e
 	args := m.Called(ctx, id)
 	return args.Int(0), args.Error(1)
 }
-func (m *svcAuthRepo) SaveRefreshTokenHash(ctx context.Context, userID uuid.UUID, tokenHash string) error {
-	return m.Called(ctx, userID, tokenHash).Error(0)
+func (m *svcAuthRepo) CreateRefreshSession(ctx context.Context, session *model.RefreshSession) error {
+	m.sessionsMu.Lock()
+	defer m.sessionsMu.Unlock()
+	if m.sessions == nil {
+		m.sessions = map[uuid.UUID]model.RefreshSession{}
+	}
+	session.CreatedAt = time.Now()
+	m.sessions[session.ID] = *session
+	return nil
 }
-func (m *svcAuthRepo) GetRefreshTokenHash(ctx context.Context, userID uuid.UUID) (string, error) {
-	args := m.Called(ctx, userID)
-	return args.String(0), args.Error(1)
+func (m *svcAuthRepo) GetRefreshSession(ctx context.Context, id uuid.UUID) (*model.RefreshSession, error) {
+	m.sessionsMu.Lock()
+	defer m.sessionsMu.Unlock()
+	s, ok := m.sessions[id]
+	if !ok {
+		return nil, repository.ErrNotFound
+	}
+	return &s, nil
 }
-func (m *svcAuthRepo) ClearRefreshTokenHash(ctx context.Context, userID uuid.UUID) error {
-	return m.Called(ctx, userID).Error(0)
+func (m *svcAuthRepo) RotateRefreshSession(ctx context.Context, id uuid.UUID, oldHash, newHash string, expiresAt time.Time) (bool, error) {
+	m.sessionsMu.Lock()
+	defer m.sessionsMu.Unlock()
+	s, ok := m.sessions[id]
+	if !ok || s.RevokedAt != nil || s.TokenHash != oldHash {
+		return false, nil
+	}
+	now := time.Now()
+	prev := s.TokenHash
+	s.PreviousHash, s.TokenHash, s.RotatedAt, s.ExpiresAt = &prev, newHash, &now, expiresAt
+	m.sessions[id] = s
+	return true, nil
+}
+func (m *svcAuthRepo) RevokeRefreshSession(ctx context.Context, id uuid.UUID) error {
+	m.sessionsMu.Lock()
+	defer m.sessionsMu.Unlock()
+	if s, ok := m.sessions[id]; ok && s.RevokedAt == nil {
+		now := time.Now()
+		s.RevokedAt = &now
+		m.sessions[id] = s
+	}
+	return nil
+}
+func (m *svcAuthRepo) RevokeUserRefreshSessions(ctx context.Context, userID uuid.UUID) error {
+	m.sessionsMu.Lock()
+	defer m.sessionsMu.Unlock()
+	now := time.Now()
+	for id, s := range m.sessions {
+		if s.UserID == userID && s.RevokedAt == nil {
+			s.RevokedAt = &now
+			m.sessions[id] = s
+		}
+	}
+	return nil
+}
+
+// ageRotation pretends the session's last rotation happened d ago.
+func (m *svcAuthRepo) ageRotation(id uuid.UUID, d time.Duration) {
+	m.sessionsMu.Lock()
+	defer m.sessionsMu.Unlock()
+	s := m.sessions[id]
+	at := s.RotatedAt.Add(-d)
+	s.RotatedAt = &at
+	m.sessions[id] = s
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1431,20 +1514,35 @@ func TestAuthService_GenerateAccessToken(t *testing.T) {
 	})
 }
 
-func TestAuthService_GenerateRefreshToken(t *testing.T) {
+func TestAuthService_IssueTokens(t *testing.T) {
 	userID := uuid.New()
-	svc := newAuthSvcForTest(&svcAuthRepo{})
+	repo := &svcAuthRepo{}
+	svc := newAuthSvcForTest(repo)
 
-	tok, err := svc.GenerateRefreshToken(context.Background(), userID)
-	assert.NoError(t, err)
-	assert.NotEmpty(t, tok)
+	access, refresh, err := svc.IssueTokens(context.Background(), &model.AuthUser{ID: userID, TokenVersion: 3})
+	require.NoError(t, err)
 
+	claims := parseTestClaims(t, access)
+	assert.Equal(t, "access", claims["typ"])
+	assert.EqualValues(t, 3, claims["version"])
+
+	claims = parseTestClaims(t, refresh)
+	assert.Equal(t, "refresh", claims["typ"])
+	sessionID := uuid.MustParse(claims["jti"].(string))
+	session, err := repo.GetRefreshSession(context.Background(), sessionID)
+	require.NoError(t, err)
+	assert.Equal(t, userID, session.UserID)
+	assert.Equal(t, hashRefreshToken(refresh), session.TokenHash, "only a hash is stored")
+	assert.NotEqual(t, refresh, session.TokenHash)
+}
+
+func parseTestClaims(t *testing.T, tok string) jwt.MapClaims {
+	t.Helper()
 	parsed, err := jwt.Parse(tok, func(t *jwt.Token) (any, error) {
 		return []byte("test-jwt-secret"), nil
 	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
-	assert.NoError(t, err)
-	sub, _ := parsed.Claims.GetSubject()
-	assert.Equal(t, userID.String(), sub)
+	require.NoError(t, err)
+	return parsed.Claims.(jwt.MapClaims)
 }
 
 func TestAuthService_ValidateToken(t *testing.T) {
@@ -1502,38 +1600,120 @@ func TestAuthService_GetUserById(t *testing.T) {
 	})
 }
 
-func TestAuthService_RefreshToken(t *testing.T) {
-	userID := uuid.New()
+func TestRefreshLosesRaceToLogout(t *testing.T) {
+	ctx := context.Background()
+	repo := &svcAuthRepo{}
+	svc := newAuthSvcForTest(repo)
+	user := &model.AuthUser{ID: uuid.New(), TokenVersion: 1}
+	_, refresh, err := svc.IssueTokens(ctx, user)
+	require.NoError(t, err)
+	id := uuid.MustParse(parseTestClaims(t, refresh)["jti"].(string))
+	repo.On("FindByID", mock.Anything, user.ID).Run(func(mock.Arguments) { require.NoError(t, repo.RevokeRefreshSession(ctx, id)) }).Return(user, nil).Once()
+	res, err := svc.RefreshToken(ctx, refresh)
+	require.Error(t, err)
+	require.Nil(t, res)
+	repo.AssertExpectations(t)
+}
 
-	t.Run("success_returns_new_access_token", func(t *testing.T) {
+func TestAuthService_RefreshToken(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	user := &model.AuthUser{ID: userID, TokenVersion: 1}
+	setup := func(t *testing.T) (*authService, *svcAuthRepo, string) {
 		repo := &svcAuthRepo{}
+		repo.On("FindByID", mock.Anything, userID).Return(user, nil).Maybe()
 		svc := newAuthSvcForTest(repo)
-		refreshTok, _ := svc.GenerateRefreshToken(context.Background(), userID)
-		user := &model.AuthUser{ID: userID, TokenVersion: 1}
-		repo.On("FindByID", mock.Anything, userID).Return(user, nil)
-		repo.On("GetRefreshTokenHash", mock.Anything, userID).Return(refreshTok, nil)
-		result, err := svc.RefreshToken(context.Background(), refreshTok)
-		assert.NoError(t, err)
-		assert.NotEmpty(t, result.AccessToken)
-		assert.Equal(t, 900, result.ExpiresIn)
-		repo.AssertExpectations(t)
+		_, refresh, err := svc.IssueTokens(ctx, user)
+		require.NoError(t, err)
+		return svc, repo, refresh
+	}
+	sessionOf := func(t *testing.T, tok string) uuid.UUID {
+		return uuid.MustParse(parseTestClaims(t, tok)["jti"].(string))
+	}
+
+	t.Run("rotates_the_refresh_token", func(t *testing.T) {
+		svc, _, refresh := setup(t)
+		res, err := svc.RefreshToken(ctx, refresh)
+		require.NoError(t, err)
+		assert.NotEmpty(t, res.AccessToken)
+		assert.Equal(t, 900, res.ExpiresIn)
+		require.NotEmpty(t, res.RefreshToken)
+		assert.NotEqual(t, refresh, res.RefreshToken)
+
+		// the new one works in turn
+		res2, err := svc.RefreshToken(ctx, res.RefreshToken)
+		require.NoError(t, err)
+		assert.NotEmpty(t, res2.RefreshToken)
+	})
+	t.Run("replaced_token_works_briefly_without_rotating", func(t *testing.T) {
+		svc, _, refresh := setup(t)
+		first, err := svc.RefreshToken(ctx, refresh)
+		require.NoError(t, err)
+		again, err := svc.RefreshToken(ctx, refresh)
+		require.NoError(t, err, "a second tab refreshing at the same moment")
+		assert.NotEmpty(t, again.AccessToken)
+		assert.Empty(t, again.RefreshToken)
+		_, err = svc.RefreshToken(ctx, first.RefreshToken)
+		assert.NoError(t, err, "the session is still alive")
+	})
+	t.Run("replaced_token_after_grace_ends_the_session", func(t *testing.T) {
+		svc, repo, refresh := setup(t)
+		first, err := svc.RefreshToken(ctx, refresh)
+		require.NoError(t, err)
+		repo.ageRotation(sessionOf(t, refresh), time.Minute)
+
+		_, err = svc.RefreshToken(ctx, refresh)
+		assert.True(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials))
+		_, err = svc.RefreshToken(ctx, first.RefreshToken)
+		assert.True(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials), "the current token dies with the session")
+	})
+	t.Run("access_token_is_not_a_refresh_token", func(t *testing.T) {
+		svc, _, _ := setup(t)
+		access, err := svc.GenerateAccessToken(ctx, userID, 1)
+		require.NoError(t, err)
+		_, err = svc.RefreshToken(ctx, access)
+		assert.True(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials))
 	})
 	t.Run("invalid_token_returns_error", func(t *testing.T) {
-		repo := &svcAuthRepo{}
-		svc := newAuthSvcForTest(repo)
-		result, err := svc.RefreshToken(context.Background(), "bad.token.here")
-		assert.Error(t, err)
+		svc, _, _ := setup(t)
+		result, err := svc.RefreshToken(ctx, "bad.token.here")
+		assert.True(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials))
 		assert.Nil(t, result)
 	})
-	t.Run("user_not_found_returns_error", func(t *testing.T) {
+	t.Run("logout_ends_only_that_session", func(t *testing.T) {
+		svc, _, refresh := setup(t)
+		_, other, err := svc.IssueTokens(ctx, user)
+		require.NoError(t, err)
+
+		require.NoError(t, svc.Logout(ctx, refresh))
+		_, err = svc.RefreshToken(ctx, refresh)
+		assert.True(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials))
+		_, err = svc.RefreshToken(ctx, other)
+		assert.NoError(t, err)
+	})
+	t.Run("logout_ignores_a_bad_token", func(t *testing.T) {
+		svc, _, _ := setup(t)
+		assert.NoError(t, svc.Logout(ctx, "bad.token.here"))
+	})
+	t.Run("logout_all_ends_every_session_and_bumps_version", func(t *testing.T) {
+		svc, repo, refresh := setup(t)
+		svc.dbTxn = fakeDBTxn{}
+		repo.On("UpdateTokenVersion", mock.Anything, userID).Return(nil).Once()
+		require.NoError(t, svc.LogoutAll(ctx, userID))
+		_, err := svc.RefreshToken(ctx, refresh)
+		assert.True(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials))
+		repo.AssertExpectations(t)
+	})
+	t.Run("user_lookup_failure_is_not_a_logout", func(t *testing.T) {
 		repo := &svcAuthRepo{}
 		svc := newAuthSvcForTest(repo)
-		refreshTok, _ := svc.GenerateRefreshToken(context.Background(), userID)
+		_, refresh, err := svc.IssueTokens(ctx, user)
+		require.NoError(t, err)
 		repo.On("FindByID", mock.Anything, userID).Return(nil, assert.AnError)
-		result, err := svc.RefreshToken(context.Background(), refreshTok)
+		result, err := svc.RefreshToken(ctx, refresh)
 		assert.Error(t, err)
+		assert.False(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials))
 		assert.Nil(t, result)
-		repo.AssertExpectations(t)
 	})
 }
 
@@ -1546,70 +1726,8 @@ type svcMonthlyBudgetRepo struct {
 	mock.Mock
 }
 
-func (m *svcMonthlyBudgetRepo) GetByCatIdAndMonth(ctx context.Context, budgetId uuid.UUID, categoryId uuid.UUID, month string) (*model.MonthlyBudget, error) {
-	args := m.Called(ctx, budgetId, categoryId, month)
-	if v := args.Get(0); v != nil {
-		return v.(*model.MonthlyBudget), args.Error(1)
-	}
-	return nil, args.Error(1)
-}
-func (m *svcMonthlyBudgetRepo) Create(ctx context.Context, budgetId uuid.UUID, monthlyBudget model.MonthlyBudget) error {
-	return m.Called(ctx, budgetId, monthlyBudget).Error(0)
-}
-func (m *svcMonthlyBudgetRepo) UpdateBudgetedByCatIdAndMonth(ctx context.Context, budgetId uuid.UUID, categoryId uuid.UUID, month string, newBudgeted float64) error {
-	return m.Called(ctx, budgetId, categoryId, month, newBudgeted).Error(0)
-}
-func (m *svcMonthlyBudgetRepo) UpdateCarryoverByCatIdAndMonth(ctx context.Context, budgetId uuid.UUID, categoryId uuid.UUID, month string, amount float64) error {
-	return m.Called(ctx, budgetId, categoryId, month, amount).Error(0)
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// MonthlyBudgetService.UpsertCarryover tests
-// ─────────────────────────────────────────────────────────────────────────────
-
-func TestMonthlyBudgetService_UpsertCarryover_CreatesWhenNotFound(t *testing.T) {
-	budgetID := uuid.New()
-	catID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-
-	// Simulate: GetByCatIdAndMonth returns repository.ErrNotFound → repo.Create is called
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01").Return(nil, repository.ErrNotFound)
-	repo.On("Create", mock.Anything, budgetID, mock.MatchedBy(func(mb model.MonthlyBudget) bool {
-		return mb.CategoryID == catID && mb.CarryoverBalance == 50.0
-	})).Return(nil)
-
-	err := svc.UpsertCarryover(context.Background(), budgetID, catID, "2025-01", 50.0)
-	assert.NoError(t, err)
-	repo.AssertExpectations(t)
-}
-
-func TestMonthlyBudgetService_UpsertCarryover_UpdatesWhenExists(t *testing.T) {
-	budgetID := uuid.New()
-	catID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-	existing := &model.MonthlyBudget{CategoryID: catID}
-
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01").Return(existing, nil)
-	repo.On("UpdateCarryoverByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01", -20.0).Return(nil)
-
-	err := svc.UpsertCarryover(context.Background(), budgetID, catID, "2025-01", -20.0)
-	assert.NoError(t, err)
-	repo.AssertExpectations(t)
-}
-
-func TestMonthlyBudgetService_UpsertCarryover_LookupErrorPropagates(t *testing.T) {
-	budgetID := uuid.New()
-	catID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01").Return(nil, assert.AnError)
-
-	err := svc.UpsertCarryover(context.Background(), budgetID, catID, "2025-01", 10.0)
-	assert.Error(t, err)
-	repo.AssertExpectations(t)
+func (m *svcMonthlyBudgetRepo) SetBudgeted(ctx context.Context, budgetId, categoryId uuid.UUID, month string, budgeted float64) error {
+	return m.Called(ctx, budgetId, categoryId, month, budgeted).Error(0)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1661,10 +1779,35 @@ func TestCategoryService_GetById(t *testing.T) {
 	})
 }
 
-func TestCategoryService_UpdateMonthlyBudget_note(t *testing.T) {
-	// UpdateMonthlyBudget uses utils.WithTx which requires a real pgxpool.
-	// The core sub-operation (UpsertCarryover) is already covered by its own tests.
-	// Full integration test would require a live DB.
+func TestCategoryService_UpdateMonthlyBudget(t *testing.T) {
+	budgetID, categoryID := uuid.New(), uuid.New()
+	ctx := budgetCtxWith(budgetID)
+
+	t.Run("sets the amount for a live category", func(t *testing.T) {
+		cats, mb := &svcCategoryRepo{}, &svcMonthlyBudgetRepo{}
+		cats.On("GetByIdSimplified", mock.Anything, budgetID, categoryID).Return(&model.Category{ID: categoryID}, nil).Once()
+		mb.On("SetBudgeted", mock.Anything, budgetID, categoryID, "2026-10", 250.0).Return(nil).Once()
+		require.NoError(t, NewCategoryService(cats, mb, nil, nil, fakeDBTxn{}).UpdateMonthlyBudget(ctx, categoryID, 250, "2026-10"))
+		mb.AssertExpectations(t)
+	})
+	t.Run("refuses a malformed month", func(t *testing.T) {
+		cats, mb := &svcCategoryRepo{}, &svcMonthlyBudgetRepo{}
+		for _, month := range []string{"2026-13", "2026-1", "2026-10-01", ""} {
+			assert.ErrorIs(t, NewCategoryService(cats, mb, nil, nil, fakeDBTxn{}).UpdateMonthlyBudget(ctx, categoryID, 1, month), ErrInvalidMonth)
+		}
+		mb.AssertNotCalled(t, "SetBudgeted", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	})
+	t.Run("refuses a category of another budget or a deleted one", func(t *testing.T) {
+		cats, mb := &svcCategoryRepo{}, &svcMonthlyBudgetRepo{}
+		cats.On("GetByIdSimplified", mock.Anything, budgetID, categoryID).Return(nil, repository.ErrNotFound).Once()
+		assert.ErrorIs(t, NewCategoryService(cats, mb, nil, nil, fakeDBTxn{}).UpdateMonthlyBudget(ctx, categoryID, 1, "2026-10"), repository.ErrNotFound)
+		mb.AssertNotCalled(t, "SetBudgeted", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	})
+	t.Run("refuses Ready to Assign itself", func(t *testing.T) {
+		cats, mb := &svcCategoryRepo{}, &svcMonthlyBudgetRepo{}
+		cats.On("GetByIdSimplified", mock.Anything, budgetID, categoryID).Return(&model.Category{ID: categoryID, IsSystem: true}, nil).Once()
+		assert.ErrorIs(t, NewCategoryService(cats, mb, nil, nil, fakeDBTxn{}).UpdateMonthlyBudget(ctx, categoryID, 1, "2026-10"), ErrCategoryNotBudgetable)
+	})
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1692,6 +1835,7 @@ func TestPayeeService_UpdateRule(t *testing.T) {
 	ruleID := uuid.New()
 	ctx := budgetCtxWith(budgetID)
 	repo := &svcPayeeRepo{}
+	repo.On("GetById", mock.Anything, budgetID, payeeID).Return(&model.Payee{ID: payeeID}, nil)
 	ruleRepo := &svcPayeeRuleRepo{}
 
 	t.Run("updates_rule", func(t *testing.T) {
@@ -1963,26 +2107,6 @@ func TestAuthService_GetCurrentUser(t *testing.T) {
 // MonthlyBudgetService.ApplyCarryoverOps tests
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestMonthlyBudgetService_ApplyCarryoverOps_SameCategoryAndMonth_NoDiff(t *testing.T) {
-	budgetID := uuid.New()
-	catID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-
-	diff := &txnDiff{
-		oldCatId:    &catID,
-		newCatId:    &catID,
-		oldMonthKey: "2025-01",
-		newMonthKey: "2025-01",
-		oldAmount:   100.0,
-		newAmount:   100.0, // diff == 0, no ops expected
-	}
-	cc := carryoverCase{sameCategory: true, sameMonth: true}
-	err := svc.ApplyCarryoverOps(context.Background(), budgetID, diff, cc)
-	assert.NoError(t, err)
-	repo.AssertExpectations(t)
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // GetCurrentUser — additional branches
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2096,25 +2220,6 @@ func TestAuthService_GetCurrentUser_UnknownProviderType(t *testing.T) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// RefreshToken — GetRefreshTokenHash error and nil user branches
-// ─────────────────────────────────────────────────────────────────────────────
-
-func TestAuthService_RefreshToken_GetRefreshTokenHashError(t *testing.T) {
-	userID := uuid.New()
-	repo := &svcAuthRepo{}
-	svc := newAuthSvcForTest(repo)
-	refreshTok, _ := svc.GenerateRefreshToken(context.Background(), userID)
-	user := &model.AuthUser{ID: userID, TokenVersion: 1}
-	repo.On("FindByID", mock.Anything, userID).Return(user, nil)
-	repo.On("GetRefreshTokenHash", mock.Anything, userID).Return("", assert.AnError)
-
-	result, err := svc.RefreshToken(context.Background(), refreshTok)
-	assert.Error(t, err)
-	assert.Nil(t, result)
-	repo.AssertExpectations(t)
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // CategoryGroupService.GetAll — month != "" branch
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -2187,81 +2292,6 @@ func TestTransactionMappingChanged(t *testing.T) {
 // ApplyCarryoverOps — sameCategory && sameMonth but newCatId == nil
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestMonthlyBudgetService_ApplyCarryoverOps_SameCategoryAndMonth_NilNewCatId(t *testing.T) {
-	budgetID := uuid.New()
-	oldCatID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-
-	diff := &txnDiff{
-		oldCatId:    &oldCatID,
-		newCatId:    nil, // triggers early return in getCarryoverOps
-		oldMonthKey: "2025-01",
-		newMonthKey: "2025-01",
-		oldAmount:   100.0,
-		newAmount:   200.0,
-	}
-	cc := carryoverCase{sameCategory: true, sameMonth: true}
-	err := svc.ApplyCarryoverOps(context.Background(), budgetID, diff, cc)
-	assert.NoError(t, err)
-	repo.AssertExpectations(t) // no calls expected
-}
-
-func TestMonthlyBudgetService_ApplyCarryoverOps_SameCategoryAndMonth_AmountChanged(t *testing.T) {
-	budgetID := uuid.New()
-	catID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-
-	diff := &txnDiff{
-		oldCatId:    &catID,
-		newCatId:    &catID,
-		oldMonthKey: "2025-01",
-		newMonthKey: "2025-01",
-		oldAmount:   100.0,
-		newAmount:   150.0, // diff == 50
-	}
-	cc := carryoverCase{sameCategory: true, sameMonth: true}
-	existing := &model.MonthlyBudget{CategoryID: catID}
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01").Return(existing, nil)
-	repo.On("UpdateCarryoverByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01", 50.0).Return(nil)
-
-	err := svc.ApplyCarryoverOps(context.Background(), budgetID, diff, cc)
-	assert.NoError(t, err)
-	repo.AssertExpectations(t)
-}
-
-func TestMonthlyBudgetService_ApplyCarryoverOps_DifferentCategory(t *testing.T) {
-	budgetID := uuid.New()
-	oldCatID := uuid.New()
-	newCatID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-
-	diff := &txnDiff{
-		oldCatId:    &oldCatID,
-		newCatId:    &newCatID,
-		oldMonthKey: "2025-01",
-		newMonthKey: "2025-01",
-		oldAmount:   100.0,
-		newAmount:   200.0,
-	}
-	cc := carryoverCase{sameCategory: false, sameMonth: true}
-
-	existingOld := &model.MonthlyBudget{CategoryID: oldCatID}
-	existingNew := &model.MonthlyBudget{CategoryID: newCatID}
-	// op1: subtract oldAmount from old category
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, oldCatID, "2025-01").Return(existingOld, nil)
-	repo.On("UpdateCarryoverByCatIdAndMonth", mock.Anything, budgetID, oldCatID, "2025-01", -100.0).Return(nil)
-	// op2: add newAmount to new category
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, newCatID, "2025-01").Return(existingNew, nil)
-	repo.On("UpdateCarryoverByCatIdAndMonth", mock.Anything, budgetID, newCatID, "2025-01", 200.0).Return(nil)
-
-	err := svc.ApplyCarryoverOps(context.Background(), budgetID, diff, cc)
-	assert.NoError(t, err)
-	repo.AssertExpectations(t)
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // APIKeyService — ValidateFormat missing branches
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2318,42 +2348,9 @@ func TestAPIKeyService_Create_RepoError(t *testing.T) {
 // MonthlyBudgetService — UpsertCarryover: UpdateCarryover returns error
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestMonthlyBudgetService_UpsertCarryover_UpdateError(t *testing.T) {
-	budgetID := uuid.New()
-	catID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-	existing := &model.MonthlyBudget{CategoryID: catID}
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01").Return(existing, nil)
-	repo.On("UpdateCarryoverByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01", 50.0).Return(assert.AnError)
-	err := svc.UpsertCarryover(context.Background(), budgetID, catID, "2025-01", 50.0)
-	assert.Error(t, err)
-	repo.AssertExpectations(t)
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // MonthlyBudgetService — ApplyCarryoverOps: UpsertCarryover propagates error
 // ─────────────────────────────────────────────────────────────────────────────
-
-func TestMonthlyBudgetService_ApplyCarryoverOps_UpsertError(t *testing.T) {
-	budgetID := uuid.New()
-	catID := uuid.New()
-	repo := &svcMonthlyBudgetRepo{}
-	svc := NewMonthlyBudgetService(repo)
-	diff := &txnDiff{
-		oldCatId:    &catID,
-		newCatId:    &catID,
-		oldMonthKey: "2025-01",
-		newMonthKey: "2025-01",
-		oldAmount:   100.0,
-		newAmount:   150.0,
-	}
-	cc := carryoverCase{sameCategory: true, sameMonth: true}
-	repo.On("GetByCatIdAndMonth", mock.Anything, budgetID, catID, "2025-01").Return((*model.MonthlyBudget)(nil), assert.AnError)
-	err := svc.ApplyCarryoverOps(context.Background(), budgetID, diff, cc)
-	assert.Error(t, err)
-	repo.AssertExpectations(t)
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AuthService — RefreshToken: nil user branch
@@ -2363,7 +2360,7 @@ func TestAuthService_RefreshToken_NilUser(t *testing.T) {
 	repo := &svcAuthRepo{}
 	svc := newAuthSvcForTest(repo)
 	userID := uuid.New()
-	refreshTok, err := svc.GenerateRefreshToken(context.Background(), userID)
+	_, refreshTok, err := svc.IssueTokens(context.Background(), &model.AuthUser{ID: userID})
 	assert.NoError(t, err)
 
 	repo.On("FindByID", mock.Anything, userID).Return((*model.AuthUser)(nil), nil)

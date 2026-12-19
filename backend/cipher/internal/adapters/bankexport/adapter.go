@@ -243,7 +243,10 @@ func amount(s string) (float64, bool) {
 		return 0, false
 	}
 	v, err := strconv.ParseFloat(s, 64)
-	return round(v), err == nil
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, false
+	}
+	return round(v), true
 }
 
 // points reads "+ 25", "- 10", "11,122".

@@ -68,99 +68,85 @@ func (r *loanMetadataRepo) GetAllByBudgetId(ctx context.Context, budgetId uuid.U
 	return loans, nil
 }
 
-func (r *loanMetadataRepo) GetByAccountId(ctx context.Context, accountId uuid.UUID) (*model.LoanMetadata, error) {
+// loanAccountTypes are the account types that can carry loan terms.
+const loanAccountTypes = `('loan', 'mortgage', 'autoLoan', 'studentLoan', 'personalLoan', 'medicalDebt')`
+
+const loanMetadataReturning = `lm.id, lm.account_id, lm.interest_rate, lm.original_balance, lm.monthly_payment,
+	lm.loan_start_date, lm.category_id, lm.created_at, lm.updated_at`
+
+func scanLoanMetadata(row interface{ Scan(...any) error }) (*model.LoanMetadata, error) {
 	var l model.LoanMetadata
-	err := r.Executor(ctx).QueryRow(
-		ctx, `
-		SELECT id, account_id, interest_rate, original_balance, monthly_payment,
-		       loan_start_date, category_id, created_at, updated_at
-		FROM loan_metadata
-		WHERE account_id = $1
-		`, accountId,
-	).Scan(
-		&l.ID,
-		&l.AccountID,
-		&l.InterestRate,
-		&l.OriginalBalance,
-		&l.MonthlyPayment,
-		&l.LoanStartDate,
-		&l.CategoryID,
-		&l.CreatedAt,
-		&l.UpdatedAt,
-	)
-	if err != nil {
+	if err := row.Scan(
+		&l.ID, &l.AccountID, &l.InterestRate, &l.OriginalBalance, &l.MonthlyPayment,
+		&l.LoanStartDate, &l.CategoryID, &l.CreatedAt, &l.UpdatedAt,
+	); err != nil {
 		return nil, err
 	}
 	return &l, nil
 }
 
-func (r *loanMetadataRepo) Create(ctx context.Context, loan model.LoanMetadata) (*model.LoanMetadata, error) {
-	var created model.LoanMetadata
-	err := r.Executor(ctx).QueryRow(
-		ctx, `
-		INSERT INTO loan_metadata (
+func (r *loanMetadataRepo) GetByAccountId(ctx context.Context, budgetId, accountId uuid.UUID) (*model.LoanMetadata, error) {
+	return scanLoanMetadata(r.Executor(ctx).QueryRow(ctx, `
+		SELECT `+loanMetadataReturning+`
+		FROM loan_metadata lm
+		JOIN accounts a ON a.id = lm.account_id AND a.budget_id = $1 AND a.deleted = FALSE
+		WHERE lm.account_id = $2`,
+		budgetId, accountId,
+	))
+}
+
+// categoryInBudget is true for a NULL category or a live one of the budget
+// ($1 budget, $2 category).
+const categoryInBudget = `($2::uuid IS NULL OR EXISTS (
+	SELECT 1 FROM categories c WHERE c.id = $2::uuid AND c.budget_id = $1 AND c.deleted = FALSE))`
+
+func (r *loanMetadataRepo) Create(ctx context.Context, budgetId uuid.UUID, loan model.LoanMetadata) (*model.LoanMetadata, error) {
+	return scanLoanMetadata(r.Executor(ctx).QueryRow(ctx, `
+		INSERT INTO loan_metadata AS lm (
 			account_id, interest_rate, original_balance, monthly_payment,
 			loan_start_date, category_id, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
-		RETURNING id, account_id, interest_rate, original_balance, monthly_payment,
-		          loan_start_date, category_id, created_at, updated_at
-		`,
-		loan.AccountID, loan.InterestRate, loan.OriginalBalance, loan.MonthlyPayment,
-		loan.LoanStartDate, loan.CategoryID,
-	).Scan(
-		&created.ID,
-		&created.AccountID,
-		&created.InterestRate,
-		&created.OriginalBalance,
-		&created.MonthlyPayment,
-		&created.LoanStartDate,
-		&created.CategoryID,
-		&created.CreatedAt,
-		&created.UpdatedAt,
-	)
-	if err != nil {
-		return nil, err
-	}
-	return &created, nil
+		)
+		SELECT a.id, $4, $5, $6, $7, $2, NOW(), NOW()
+		FROM accounts a
+		WHERE a.id = $3 AND a.budget_id = $1 AND a.deleted = FALSE
+		  AND a.type IN `+loanAccountTypes+` AND `+categoryInBudget+`
+		RETURNING `+loanMetadataReturning,
+		budgetId, loan.CategoryID, loan.AccountID,
+		loan.InterestRate, loan.OriginalBalance, loan.MonthlyPayment, loan.LoanStartDate,
+	))
 }
 
-func (r *loanMetadataRepo) Update(ctx context.Context, accountId uuid.UUID, loan model.LoanMetadata) (*model.LoanMetadata, error) {
-	var updated model.LoanMetadata
-	err := r.Executor(ctx).QueryRow(
-		ctx, `
-		UPDATE loan_metadata SET
-			interest_rate = $1,
-			original_balance = $2,
-			monthly_payment = $3,
-			loan_start_date = $4,
-			category_id = $5,
+func (r *loanMetadataRepo) Update(
+	ctx context.Context, budgetId, accountId uuid.UUID, loan model.LoanMetadata,
+) (*model.LoanMetadata, error) {
+	return scanLoanMetadata(r.Executor(ctx).QueryRow(ctx, `
+		UPDATE loan_metadata lm SET
+			interest_rate = $4,
+			original_balance = $5,
+			monthly_payment = $6,
+			loan_start_date = $7,
+			category_id = $2,
 			updated_at = NOW()
-		WHERE account_id = $6
-		RETURNING id, account_id, interest_rate, original_balance, monthly_payment,
-		          loan_start_date, category_id, created_at, updated_at
-		`,
-		loan.InterestRate, loan.OriginalBalance, loan.MonthlyPayment,
-		loan.LoanStartDate, loan.CategoryID, accountId,
-	).Scan(
-		&updated.ID,
-		&updated.AccountID,
-		&updated.InterestRate,
-		&updated.OriginalBalance,
-		&updated.MonthlyPayment,
-		&updated.LoanStartDate,
-		&updated.CategoryID,
-		&updated.CreatedAt,
-		&updated.UpdatedAt,
-	)
-	if err != nil {
-		return nil, err
-	}
-	return &updated, nil
+		FROM accounts a
+		WHERE lm.account_id = $3 AND a.id = lm.account_id AND a.budget_id = $1 AND a.deleted = FALSE
+		  AND `+categoryInBudget+`
+		RETURNING `+loanMetadataReturning,
+		budgetId, loan.CategoryID, accountId,
+		loan.InterestRate, loan.OriginalBalance, loan.MonthlyPayment, loan.LoanStartDate,
+	))
 }
 
-func (r *loanMetadataRepo) Delete(ctx context.Context, accountId uuid.UUID) error {
-	_, err := r.Executor(ctx).Exec(
-		ctx, `DELETE FROM loan_metadata WHERE account_id = $1`, accountId,
+func (r *loanMetadataRepo) Delete(ctx context.Context, budgetId, accountId uuid.UUID) error {
+	tag, err := r.Executor(ctx).Exec(ctx, `
+		DELETE FROM loan_metadata lm USING accounts a
+		WHERE lm.account_id = $2 AND a.id = lm.account_id AND a.budget_id = $1`,
+		budgetId, accountId,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return notFoundError("loan metadata")
+	}
+	return nil
 }

@@ -36,6 +36,10 @@ func (f *fakeJobStore) GetJobByID(_ context.Context, id uuid.UUID) (*job.Job, er
 	return nil, errs.New(errs.CodeJobNotFound, "job not found")
 }
 
+func (f *fakeJobStore) ListChildren(context.Context, uuid.UUID, uuid.UUID) ([]job.Job, error) {
+	return nil, nil
+}
+
 func (f *fakeJobStore) ListByRoot(context.Context, uuid.UUID) ([]job.Job, error) {
 	return f.family, nil
 }
@@ -63,7 +67,8 @@ func (f *fakeJobStore) RetryDead(_ context.Context, id uuid.UUID, actor string) 
 	return nil, nil
 }
 
-func (f *fakeJobStore) RetryDeadByCode(_ context.Context, _ job.JobScope, code, actor string, limit int) (int, error) {
+func (f *fakeJobStore) RetryDeadByCode(_ context.Context, scope job.JobScope, code, actor string, limit int) (int, error) {
+	f.scope = scope
 	f.retriedCode, f.actor, f.retriedLimit = code, actor, limit
 	return 3, nil
 }
@@ -187,7 +192,7 @@ func TestJobVisibility(t *testing.T) {
 	strangerChild := job.Job{ID: uuid.New(), BudgetID: &other, RootJobID: &stranger.ID}
 
 	userID := uuid.New()
-	ctx := utils.WithUserID(utils.WithBudgetID(context.Background(), budget), userID)
+	ctx := utils.WithBudgetRole(utils.WithUserID(utils.WithBudgetID(context.Background(), budget), userID), model.BudgetRoleOwner)
 
 	tests := []struct {
 		name    string
@@ -210,6 +215,12 @@ func TestJobVisibility(t *testing.T) {
 			retryErr := svc.Retry(ctx, tt.target.ID)
 			cancelErr := svc.Cancel(ctx, tt.target.ID)
 
+			if tt.target == detached {
+				if getErr != nil || retryErr == nil || cancelErr == nil || len(store.retried)+len(store.canceled) != 0 {
+					t.Fatal("detached mailbox must be read-only")
+				}
+				return
+			}
 			if tt.visible {
 				if getErr != nil || retryErr != nil || cancelErr != nil {
 					t.Fatalf("%v, %v, %v", getErr, retryErr, cancelErr)
@@ -333,7 +344,7 @@ func TestJobServiceRunAgain(t *testing.T) {
 
 func TestJobServiceDismiss(t *testing.T) {
 	budget := uuid.New()
-	ctx := utils.WithBudgetID(context.Background(), budget)
+	ctx := utils.WithBudgetRole(utils.WithBudgetID(context.Background(), budget), model.BudgetRoleOwner)
 
 	t.Run("hides a finished message", func(t *testing.T) {
 		_, msg, family := messageFamily(budget, model.MessageOutcomeUnverified)
@@ -522,5 +533,22 @@ func TestSummarizeStatementJob(t *testing.T) {
 	running := &job.Job{Type: model.JobTypeStatementExtract, Status: job.RunningJobStatus, Payload: []byte(`{}`)}
 	if got := summarizeJob(running); got.StatementRows != nil {
 		t.Errorf("a running job has no row count, got %d", *got.StatementRows)
+	}
+}
+
+func TestEditorCannotManageMailboxViaJobs(t *testing.T) {
+	budget := uuid.New()
+	ctx := utils.WithBudgetRole(utils.WithBudgetID(context.Background(), budget), model.BudgetRoleEditor)
+	mailbox := mailboxJob("me@example.com")
+	backfill := &job.Job{ID: uuid.New(), Type: model.JobTypeMailboxBackfill, BudgetID: &budget}
+	store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{mailbox.ID: mailbox, backfill.ID: backfill}}
+	svc := NewJobService(store, nil, fakeConnections{accounts: []string{"me@example.com"}}, nil)
+	for _, j := range []*job.Job{mailbox, backfill} {
+		if svc.Retry(ctx, j.ID) == nil || svc.Cancel(ctx, j.ID) == nil || svc.Dismiss(ctx, j.ID) == nil {
+			t.Fatal("editor managed mailbox")
+		}
+	}
+	if _, err := svc.RetryFailed(ctx, "FAILED"); err != nil || len(store.scope.Accounts) != 0 || !store.scope.ExcludeMailboxBackfill {
+		t.Fatal("bulk retry must exclude mailbox actions")
 	}
 }

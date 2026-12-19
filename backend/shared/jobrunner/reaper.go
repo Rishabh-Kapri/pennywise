@@ -38,13 +38,14 @@ func (r *reaper) start(ctx context.Context) {
 			log.Info("reaper stopping")
 			return
 		case <-ticker.C:
-			n, err := r.broker.RequeueStaleRunning(ctx, r.staleThreshold, r.id)
+			reaped, err := r.broker.RequeueStaleRunning(ctx, r.staleThreshold, r.id)
 			if err != nil {
 				log.Warn("reaper requeue failed", "err", err)
 				continue
 			}
-			if n > 0 {
-				log.Info("reaper requeued stale jobs", "stale", n)
+			for _, j := range reaped {
+				log.Info("reaper moved stale job", "job_id", j.JobID, "type", j.Type,
+					"status", j.Status, "worker", j.LockedBy)
 			}
 		}
 	}
