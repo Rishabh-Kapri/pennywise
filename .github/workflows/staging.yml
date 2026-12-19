@@ -100,7 +100,7 @@ jobs:
             flyctl apps list --json | jq -r '.[] | (.Name // .name // empty) | select(test("stag|postgres|pg-|db-"; "i"))'
             exit 1
           fi
-      - name: Select PostgreSQL 17 clients for the private copy
+      - name: Select PostgreSQL 18 clients for the private copy
         if: steps.token.outputs.ok == 'true' && env.PRIVATE_PREVIEW == '1'
         run: |
           test -f scripts/staging/private.sh
@@ -109,9 +109,9 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y postgresql-client
           fi
-          # Match the staging server even when Ubuntu ships a different major.
-          docker pull pgvector/pgvector:pg17
-          echo "PG_COPY_IMAGE=pgvector/pgvector:pg17" >> "$GITHUB_ENV"
+          # Match the Railway source. Use the same client version for restore.
+          docker pull pgvector/pgvector:pg18
+          echo "PG_COPY_IMAGE=pgvector/pgvector:pg18" >> "$GITHUB_ENV"
       - name: Deploy
         id: deploy
         shell: bash
