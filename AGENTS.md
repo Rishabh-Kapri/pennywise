@@ -35,7 +35,7 @@ docker-compose up --build   # postgres, redis, api, cipher, ingest
 
 Deploy: CI (`.github/workflows/workflow.yml`) ships the backend to Railway on push to `dev`. Self-hosted via Docker Compose.
 
-Staging: a push to `dev` deploys Fly staging; a PR into `dev`/`master` gets a throwaway Fly preview on a copy of the dev DB, torn down when the PR closes (`.github/workflows/staging.yml`). See [ops/staging/README.md](ops/staging/README.md).
+Fly runs private previews for owner-authored same-repository feature PRs into dev or master. Closing the last PR removes its preview. See [ops/staging/README.md](ops/staging/README.md).
 
 **Agents: clean up what you start.** Before you report back, stop every dev server, `go run`, watcher and container you started to test something, and remove the containers. Don't leave them running for the user to look at; they start their own. Never stop a process or container you didn't start: other sessions and the user's own servers run alongside yours.
 

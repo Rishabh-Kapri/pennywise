@@ -131,7 +131,6 @@ func main() {
 		"https://www.pennywise.cloud",
 		"https://pennywise.nastydomain.space",
 		"https://react-fe-dev.up.railway.app",
-		"https://pennywise-web-staging.fly.dev",
 	}
 	if config.PrivatePreview {
 		allowedOrigins = []string{"https://" + config.Domain}
