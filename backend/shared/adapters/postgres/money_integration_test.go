@@ -34,7 +34,11 @@ type moneyBudget struct {
 
 func newMoneyBudget(t *testing.T) *moneyBudget {
 	t.Helper()
-	pool := testPool(t)
+	return seedMoneyBudget(t, testPool(t))
+}
+
+func seedMoneyBudget(t *testing.T, pool *pgxpool.Pool) *moneyBudget {
+	t.Helper()
 	ctx := context.Background()
 	m := &moneyBudget{
 		budgetID: uuid.New(), groupID: uuid.New(), inflowID: uuid.New(),

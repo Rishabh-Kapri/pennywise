@@ -4,7 +4,7 @@
 
 **Goal** — Two partners can run one household budget, trust the numbers and delegate routine work to an agent they control.
 
-**Start here** — Verify the existing balance changes, then make moving money between categories a single, auditable action. This solves a frequent household task and captures the decisions the agent will need to learn from.
+**Start here** — Make moving money between categories a single, auditable action. This solves a frequent household task and captures the decisions the agent will need to learn from.
 
 | Order | Milestone | What the household gains |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ The [decision log](product-decisions.md) records the scope of all 15 discussions
 
 **First three changes, in order**
 
-1. **Finish verifying balances.** The review fixes landed on `fix/invariants` in `d45076c2`. The money integration tests passed. On a disposable database, the migration runner blocked duplicate monthly assignments and preserved both rows. After resolving the conflict, the upgrade from 39 to 42 and rollback and reapplication of 42 passed. Still open — compare balances before and after migration on a representative transaction history, explain differences and verify that all category balances including Ready to Assign sum to the on-budget account total at the same cutoff.
+1. **Balance verification passed on synthetic data.** The review fixes landed on `fix/invariants` in `d45076c2`. The money integration tests passed. On a disposable database, the migration runner blocked duplicate monthly assignments and preserved both rows. After resolving the conflict, the upgrade from 39 to 42 and rollback and reapplication of 42 passed. The [upgrade test](../backend/shared/adapters/postgres/balance_migration_integration_test.go) compares monthly balances across the upgrade from 39. December stayed unchanged. January's stale ₹500 became ₹400 because a ₹100 purchase had been missed. February carried balances forward without activity. March's uncategorized ₹75 expense reduced Ready to Assign. Category totals including Ready to Assign matched on-budget accounts at each cutoff. No personal data was tested.
 2. **Make category moves atomic.** Replace separate updates on web and Android with one API operation. Save both sides together and support moves to or from Ready to Assign. Record the actor, time, source and before/after amounts under one operation. Start history with transactions and allocations. Distinguish who paid from who edited.
 3. **Make changes reversible.** Show operation history, preview undo and check current permissions and subsequent edits. Reverse a whole move or bulk edit together. Keep both events.
 
