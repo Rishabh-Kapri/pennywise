@@ -6,7 +6,7 @@ primary_region = 'sin'
 
 [env]
   PGDATA = '/var/lib/postgresql/data/pgdata'
-  POSTGRES_DB = 'pennywise_staging'
+  POSTGRES_DB = 'postgres'
   POSTGRES_USER = 'postgres'
 
 [mounts]
