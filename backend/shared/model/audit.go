@@ -44,3 +44,19 @@ type AssignmentDelta struct {
 	CurrentMinor int64     `json:"currentMinor"`
 	DeltaMinor   int64     `json:"deltaMinor"`
 }
+
+// UndoStep is calculated again from stored history at confirmation. Clients
+// only submit the identity and version seen at preview time.
+type UndoStep struct {
+	AssignmentDelta
+	TransactionID *uuid.UUID                 `json:"transactionId,omitempty"`
+	Label         string                     `json:"label,omitempty"`
+	Patch         map[string]json.RawMessage `json:"patch,omitempty"`
+}
+
+func (s UndoStep) Key() uuid.UUID {
+	if s.TransactionID != nil {
+		return *s.TransactionID
+	}
+	return s.CategoryID
+}

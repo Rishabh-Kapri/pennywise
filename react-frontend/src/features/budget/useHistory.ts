@@ -19,6 +19,9 @@ type Entry = {
   changes: Change[];
 };
 type Leg = {
+  transactionId?: string;
+  label?: string;
+  patch?: Record<string, unknown>;
   category: string;
   categoryId: string;
   month: string;
@@ -77,7 +80,7 @@ export function useHistory(refresh: () => void) {
       const legs = await apiClient.get<Leg[]>('audit/' + id + '/preview');
       setPreview({ id, legs });
     } catch {
-      setError('Cannot preview this move. An assignment may have changed or the move was already undone.');
+      setError('Cannot undo this action. Check for later changes or an earlier reversal.');
     } finally {
       setBusy(false);
     }
@@ -86,7 +89,7 @@ export function useHistory(refresh: () => void) {
   async function confirm() {
     if (!preview || busy) return;
     setBusy(true);
-    const versions = Object.fromEntries(preview.legs.map((leg) => [leg.categoryId, leg.version]));
+    const versions = Object.fromEntries(preview.legs.map((leg) => [leg.transactionId ?? leg.categoryId, leg.version]));
     try {
       await apiClient.post('audit/' + preview.id + '/undo', { versions });
       refresh();
@@ -116,9 +119,9 @@ export function useHistory(refresh: () => void) {
     const date = new Date(entry.createdAt);
     const kind = entry.kind.toLowerCase().replace(/_/g, ' ');
     const title = entry.reversed
-      ? 'Money moved · Undone'
+      ? kind + ' · Undone'
       : entry.kind === 'UNDO'
-        ? 'Move undone'
+        ? 'Undo applied'
         : entry.kind === 'MOVE_MONEY'
           ? 'Money moved'
           : kind[0].toUpperCase() + kind.slice(1);
@@ -133,22 +136,33 @@ export function useHistory(refresh: () => void) {
     );
     if (entry.changes.length === 1 && ['MOVE_MONEY', 'UNDO'].includes(entry.kind)) {
       const ch = entry.changes[0].fields.budgeted;
-      if (ch.type === 'increment') lines.push('Ready to Assign   ' + money(-ch.delta));
+      if (ch?.type === 'increment') lines.push('Ready to Assign   ' + money(-ch.delta));
     }
     const reversal =
       preview?.id === entry.id
-        ? preview.legs.map(
-            (leg) =>
-              leg.category +
-              ' · ' +
-              leg.month +
-              '   ' +
-              money(leg.currentMinor / 100) +
-              ' → ' +
-              money((leg.currentMinor + leg.deltaMinor) / 100),
+        ? preview.legs.map((leg) =>
+            leg.transactionId
+              ? leg.label +
+                ' · ' +
+                Object.entries(leg.patch ?? {})
+                  .map(([field, value]) =>
+                    field === 'deleted'
+                      ? value
+                        ? 'Remove transaction'
+                        : 'Restore transaction'
+                      : describe(field, { type: 'set', from: null, to: value }, names).replace('— → ', '→ '),
+                  )
+                  .join(' · ')
+              : leg.category +
+                ' · ' +
+                leg.month +
+                '   ' +
+                money(leg.currentMinor / 100) +
+                ' → ' +
+                money((leg.currentMinor + leg.deltaMinor) / 100),
           )
         : null;
-    if (reversal && preview?.legs.length === 1)
+    if (reversal && preview?.legs.length === 1 && !preview.legs[0].transactionId)
       reversal.push('Ready to Assign   ' + money(-preview.legs[0].deltaMinor / 100));
     return {
       id: entry.id,

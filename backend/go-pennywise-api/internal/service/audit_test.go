@@ -76,3 +76,7 @@ func TestAuditMovePreviewAndUndo(t *testing.T) {
 	_, err = s.Move(editor, move)
 	require.ErrorIs(t, err, ErrInvalidMove)
 }
+
+func (f *auditFixture) OriginalKind(context.Context, uuid.UUID, uuid.UUID) (string, error) {
+	return "MOVE_MONEY", nil
+}

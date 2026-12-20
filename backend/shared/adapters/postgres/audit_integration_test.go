@@ -94,3 +94,45 @@ func TestAuditTransactionFields(t *testing.T) {
 		require.Contains(t, change.Fields, "payee_id")
 	}
 }
+
+func TestTransactionUndo(t *testing.T) {
+	ctx := context.Background()
+	pool := testPool(t)
+	s := newSeed(t, pool)
+	a := NewAudit(pool)
+	id := uuid.New()
+	change := func(kind, stmt string, args ...any) uuid.UUID {
+		op := model.AuditOperation{ID: uuid.New(), BudgetID: s.budgetID, Kind: kind}
+		require.NoError(t, a.Do(ctx, op, func(ctx context.Context) error {
+			_, err := a.Executor(ctx).Exec(ctx, stmt, args...)
+			return err
+		}))
+		return op.ID
+	}
+	undo := func(original uuid.UUID) error {
+		return NewDBTxn(pool).Do(ctx, func(ctx context.Context) error {
+			steps, err := a.TransactionInverse(ctx, s.budgetID, original)
+			if err != nil {
+				return err
+			}
+			return a.Do(ctx, model.AuditOperation{ID: uuid.New(), BudgetID: s.budgetID, Kind: "UNDO", Reverses: &original}, func(ctx context.Context) error {
+				return a.RestoreTransactions(ctx, s.budgetID, steps)
+			})
+		})
+	}
+	insert := `INSERT INTO transactions(id,budget_id,account_id,date,amount) VALUES ($1,$2,$3,'2026-12-01',-250)`
+	create := change("CREATE_TRANSACTION", insert, id, s.budgetID, s.accountID)
+	edit := change("UPDATE_TRANSACTION", "UPDATE transactions SET amount=-300,version=version+1 WHERE id=$1", id)
+	change("UPDATE_TRANSACTION", "UPDATE transactions SET note='kept',version=version+1 WHERE id=$1", id)
+	require.ErrorIs(t, undo(create), repository.ErrAuditConflict)
+	require.NoError(t, undo(edit))
+	var ok bool
+	require.NoError(t, pool.QueryRow(ctx, "SELECT amount=-250 AND note='kept' FROM transactions WHERE id=$1", id).Scan(&ok))
+	require.True(t, ok)
+	require.ErrorIs(t, undo(edit), repository.ErrAuditConflict)
+	second := uuid.New()
+	require.NoError(t, undo(change("CREATE_TRANSACTION", insert, second, s.budgetID, s.accountID)))
+	require.NoError(t, undo(change("DELETE_TRANSACTION", "UPDATE transactions SET deleted=true,version=version+1 WHERE id=$1", id)))
+	require.NoError(t, pool.QueryRow(ctx, "SELECT NOT deleted FROM transactions WHERE id=$1", id).Scan(&ok))
+	require.True(t, ok)
+}

@@ -94,23 +94,47 @@ func (s *AuditService) apply(ctx context.Context, budget uuid.UUID, legs []model
 func (s *AuditService) History(ctx context.Context, before *uuid.UUID) ([]model.AuditEntry, error) {
 	entries, err := s.history.History(ctx, utils.MustBudgetID(ctx), before)
 	for i, e := range entries {
-		entries[i].CanUndo = utils.BudgetRoleFromContext(ctx).CanWrite() && e.Kind == "MOVE_MONEY" && !e.Reversed
+		entries[i].CanUndo = utils.BudgetRoleFromContext(ctx).CanWrite() && undoable(ctx, e.Kind) && !e.Reversed
 	}
 	return entries, err
 }
 
-func (s *AuditService) inverse(ctx context.Context, id uuid.UUID) ([]model.AssignmentDelta, error) {
-	legs, err := s.history.LockMove(ctx, utils.MustBudgetID(ctx), id)
+func undoable(ctx context.Context, kind string) bool {
+	switch kind {
+	case "CREATE_TRANSACTION":
+		key := utils.APIKeyFromContext(ctx)
+		return key == nil || key.HasScope(model.ScopeDelete)
+	case "MOVE_MONEY", "UPDATE_TRANSACTION", "UPDATE_STATUS", "DELETE_TRANSACTION":
+		return true
+	}
+	return false
+}
+
+func (s *AuditService) inverse(ctx context.Context, id uuid.UUID) ([]model.UndoStep, error) {
+	budget := utils.MustBudgetID(ctx)
+	kind, err := s.history.OriginalKind(ctx, budget, id)
 	if err != nil {
 		return nil, err
 	}
-	for i := range legs {
-		legs[i].DeltaMinor = -legs[i].DeltaMinor
+	if !undoable(ctx, kind) {
+		return nil, ErrUndoDenied
 	}
-	return legs, nil
+	if kind != "MOVE_MONEY" {
+		return s.history.TransactionInverse(ctx, budget, id)
+	}
+	legs, err := s.history.LockMove(ctx, budget, id)
+	if err != nil {
+		return nil, err
+	}
+	var steps []model.UndoStep
+	for _, leg := range legs {
+		leg.DeltaMinor = -leg.DeltaMinor
+		steps = append(steps, model.UndoStep{AssignmentDelta: leg})
+	}
+	return steps, nil
 }
 
-func (s *AuditService) Preview(ctx context.Context, id uuid.UUID) (legs []model.AssignmentDelta, err error) {
+func (s *AuditService) Preview(ctx context.Context, id uuid.UUID) (legs []model.UndoStep, err error) {
 	if !utils.BudgetRoleFromContext(ctx).CanWrite() {
 		return nil, ErrUndoDenied
 	}
@@ -140,10 +164,23 @@ func (s *AuditService) Undo(ctx context.Context, id uuid.UUID, versions map[uuid
 			return repository.ErrAuditConflict
 		}
 		for _, leg := range legs {
-			if versions[leg.CategoryID] != leg.Version {
+			if versions[leg.Key()] != leg.Version {
 				return repository.ErrAuditConflict
 			}
 		}
-		return s.writes.Do(ctx, op, func(ctx context.Context) error { return s.apply(ctx, op.BudgetID, legs) })
+		if len(legs) == 0 {
+			return repository.ErrAuditConflict
+		}
+		op.Increment = legs[0].TransactionID == nil
+		return s.writes.Do(ctx, op, func(ctx context.Context) error {
+			if !op.Increment {
+				return s.history.RestoreTransactions(ctx, op.BudgetID, legs)
+			}
+			deltas := make([]model.AssignmentDelta, len(legs))
+			for i, l := range legs {
+				deltas[i] = l.AssignmentDelta
+			}
+			return s.apply(ctx, op.BudgetID, deltas)
+		})
 	})
 }

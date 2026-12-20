@@ -15,6 +15,9 @@ type AuditedTxn interface {
 }
 
 type AuditRepository interface {
+	OriginalKind(context.Context, uuid.UUID, uuid.UUID) (string, error)
+	TransactionInverse(context.Context, uuid.UUID, uuid.UUID) ([]model.UndoStep, error)
+	RestoreTransactions(context.Context, uuid.UUID, []model.UndoStep) error
 	History(ctx context.Context, budget uuid.UUID, before *uuid.UUID) ([]model.AuditEntry, error)
 	// LockMove returns the original deltas alongside the current assignments.
 	LockMove(ctx context.Context, budget, operation uuid.UUID) ([]model.AssignmentDelta, error)

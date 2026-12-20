@@ -25,7 +25,7 @@ func auditResponse(c *gin.Context, data any, err error) {
 	case errors.Is(err, repository.ErrNotFound):
 		c.JSON(404, gin.H{"error": "Category not found"})
 	case errors.Is(err, repository.ErrAuditConflict):
-		c.JSON(409, gin.H{"error": "This move has changed or was already undone. Refresh history."})
+		c.JSON(409, gin.H{"error": "This operation has changed or was already undone. Refresh history."})
 	default:
 		c.JSON(500, gin.H{"error": "Could not complete budget operation"})
 	}
