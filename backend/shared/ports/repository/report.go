@@ -8,6 +8,8 @@ import (
 )
 
 type ReportRepository interface {
+	// ForPerson returns an independent view without changing the shared repository.
+	ForPerson(model.ReportPerson) ReportRepository
 	GetSpendingRows(ctx context.Context, budgetId uuid.UUID, startDate, endDateExcl string, accountIds, categoryIds, tagIds []uuid.UUID) ([]model.SpendingRow, error)
 	GetIncomeRows(ctx context.Context, budgetId uuid.UUID, startDate, endDateExcl string, accountIds, tagIds []uuid.UUID) ([]model.IncomeRow, error)
 	GetExpenseRows(ctx context.Context, budgetId uuid.UUID, startDate, endDateExcl string, accountIds, categoryIds, tagIds []uuid.UUID) ([]model.ExpenseRow, error)

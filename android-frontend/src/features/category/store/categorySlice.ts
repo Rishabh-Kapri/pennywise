@@ -41,6 +41,11 @@ export const fetchAllCategoryGroups = createAsyncThunk<CategoryGroup[], string>(
   }));
 });
 
+export const moveMoney = createAsyncThunk<
+  { operationId: string },
+  { from: string | null; to: string | null; month: string; amountMinor: number }
+>('categories/move', async (move) => apiClient.post<{ operationId: string }>('categories/move', move));
+
 export const updateCategoryBudget = createAsyncThunk<
   { budgeted: number; categoryId: string; month: string },
   { budgeted: number; categoryId: string; month: string }

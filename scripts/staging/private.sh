@@ -16,7 +16,8 @@ private_clone() (
   dump=$(mktemp)
   trap 'rm -f "$dump"; drop_db "$load"' EXIT
   local excludes=()
-  for table in api_keys refresh_sessions device_push_tokens mail_connections account_statement_passwords \
+  # History survives budget deletion, so start previews with empty audit tables.
+  for table in audit_history audit_operations api_keys refresh_sessions device_push_tokens mail_connections account_statement_passwords \
       jobs job_events job_schedules user_llm_providers user_llm_models budget_pipeline_steps llm_usage budget_invites; do
     excludes+=("--exclude-table-data=public.$table")
   done

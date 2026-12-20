@@ -5,7 +5,7 @@ import { selectSelectedMonth } from '@/features/budget/store/budgetSlice';
 import { toast } from '@/utils';
 import { evaluateAmount } from '@/utils/expression';
 import type { Category } from '../../types/category.types';
-import { selectCategoryGroups, updateCategoryBudget } from '@/features/category/store/categorySlice';
+import { selectCategoryGroups, moveMoney, fetchAllCategoryGroups, fetchInflowAmount } from '@/features/category/store/categorySlice';
 import { AmountCell } from '../AmountCell';
 import { Button } from '@/components/common';
 import styles from './Popover.module.css';
@@ -45,14 +45,6 @@ export function MovePopover({ triggerRef, categoryId, categoryName, amount, onCl
     setDraft(String(Math.abs(amount)));
   }, [amount]);
 
-  const assignedOf = (id: string): number => {
-    for (const g of allCategoryGroups) {
-      const c = g.categories.find((cat) => cat.id === id);
-      if (c) return c.budgeted?.[selectedMonth] ?? 0;
-    }
-    return 0;
-  };
-
   const pick = (category: Category | null) => {
     setOther(category);
     setToReady(category === null);
@@ -89,16 +81,11 @@ export function MovePopover({ triggerRef, categoryId, categoryName, amount, onCl
     const to = covering ? categoryId : other?.id;
     setBusy(true);
     try {
-      if (from) {
-        await dispatch(
-          updateCategoryBudget({ categoryId: from, month: selectedMonth, budgeted: assignedOf(from) - value }),
-        ).unwrap();
-      }
-      if (to) {
-        await dispatch(
-          updateCategoryBudget({ categoryId: to, month: selectedMonth, budgeted: assignedOf(to) + value }),
-        ).unwrap();
-      }
+      await dispatch(moveMoney({
+        from: from ?? null, to: to ?? null, month: selectedMonth, amountMinor: Math.round(value * 100),
+      })).unwrap();
+      dispatch(fetchAllCategoryGroups(selectedMonth));
+      dispatch(fetchInflowAmount());
       toast.success('Money moved');
       onClose();
     } catch {

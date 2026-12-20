@@ -1,3 +1,4 @@
+import { BudgetHistory } from './BudgetHistory';
 import { useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -80,6 +81,7 @@ export function BudgetScreen() {
   const dispatch = useAppDispatch();
   const navigation = useNavigation<Nav>();
   const month = useAppSelector(selectSelectedMonth);
+  const budgetId = useAppSelector(state => state.budgets.selectedBudget?.id);
   const monthLabel = useAppSelector(selectMonthInHumanFormat);
   const allGroups = useAppSelector((state) => state.categories.allCategoryGroups);
   const inflowAmount = useAppSelector((state) => state.categories.inflowAmount);
@@ -118,6 +120,7 @@ export function BudgetScreen() {
     >
       <View style={styles.headerRow}>
         <AppText variant="title">Budget</AppText>
+        <BudgetHistory key={budgetId} month={month} refresh={refresh} />
         <View style={styles.monthStepper}>
           <Pressable accessibilityLabel="Previous month" style={({ pressed }) => [styles.stepButton, pressed && styles.pressed]} onPress={() => moveMonth(-1)}>
             <ChevronLeft size={18} color={colors.text} />
@@ -274,6 +277,7 @@ const styles = StyleSheet.create({
     minWidth: 0
   },
   headerRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

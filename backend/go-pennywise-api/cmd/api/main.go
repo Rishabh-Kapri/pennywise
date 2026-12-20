@@ -100,6 +100,13 @@ func main() {
 	defer redisClient.Close()
 
 	router := gin.New()
+	// Client label is a display hint only. Identity comes from authentication.
+	router.Use(func(c *gin.Context) {
+		if source := c.GetHeader("X-Pennywise-Client"); source == "WEB" || source == "ANDROID" {
+			c.Request = c.Request.WithContext(service.WithAuditSource(c.Request.Context(), source))
+		}
+		c.Next()
+	})
 	// The request span comes first so its duration covers every middleware
 	// (auth, membership check, ETag hashing, gzip), and a recovered panic
 	// still shows as a 500 on it. ServerTiming adds the database time.
@@ -139,7 +146,7 @@ func main() {
 	router.Use(cors.New(cors.Config{
 		AllowOrigins: allowedOrigins,
 		AllowMethods: []string{"GET", "POST", "PATCH", "PUT", "DELETE"},
-		AllowHeaders: []string{
+		AllowHeaders: []string{"X-Pennywise-Client",
 			"Origin",
 			"Content-Type",
 			"Authorization",
@@ -176,7 +183,9 @@ func main() {
 	userService := service.NewUserService(database.User)
 	userHandler := handler.NewUserHandler(userService)
 
-	payeeService := service.NewPayeeService(database.Payee, database.PayeeRule, database.DBTxn)
+	auditService := service.NewAuditService(database.DBTxn, database.AuditedTxn, database.Audit, database.Assignments)
+	auditHandler := handler.NewAuditHandler(auditService)
+	payeeService := service.NewPayeeService(database.Payee, database.PayeeRule, auditService)
 	payeeHandler := handler.NewPayeeHandler(payeeService)
 
 	categoryGroupService := service.NewCategoryGroupService(database.CategoryGroup)
@@ -231,7 +240,7 @@ func main() {
 		database.Payee,
 		database.Category,
 		geocodeService,
-		database.DBTxn,
+		auditService,
 		broker,
 	)
 	transactionHandler := handler.NewTransactionHandler(transactionService)
@@ -282,7 +291,7 @@ func main() {
 		database.MonthlyBudget,
 		database.Transaction,
 		cipherClient,
-		database.DBTxn,
+		auditService,
 	)
 	categoryHandler := handler.NewCategoryHandler(categoryService)
 	categoryGoalHandler := handler.NewCategoryGoalHandler(
@@ -427,7 +436,7 @@ func main() {
 		database.Payee,
 		database.Category,
 		transactionService,
-		database.DBTxn,
+		auditService,
 		broker,
 		jobStore,
 		documentStore,
@@ -743,6 +752,26 @@ func main() {
 		{
 			categoryGroup := router.Group("/api/categories")
 			categoryGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			categoryGroup.POST("/move", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), auditHandler.Move)
+			household := handler.NewHouseholdHandler(service.NewHouseholdService(database.Household, database.AuditedTxn))
+			people := router.Group("/api/household", authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			people.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), household.Get)
+			people.POST("/people", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), household.Add)
+			people.POST("/owners", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), household.Owners)
+			people.GET("/transactions/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), household.Get)
+			people.POST("/transactions/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), household.Attribute)
+
+			auditGroup := router.Group("/api/audit", authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			auditGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), auditHandler.History)
+			checkpoint := handler.Checkpoint(service.NewCheckpointService(database.StatementImport, auditService))
+			auditGroup.GET("/transfers/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), auditHandler.Transfer)
+			auditGroup.POST("/transfers/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), auditHandler.Transfer)
+			auditGroup.GET("/checkpoints/:statement/:section", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), checkpoint)
+			auditGroup.POST("/checkpoints/:statement/:section", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), checkpoint)
+			auditGroup.GET("/plans/:month", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), auditHandler.Plan)
+			auditGroup.POST("/plans/:month", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), auditHandler.Plan)
+			auditGroup.GET("/:id/preview", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), auditHandler.Preview)
+			auditGroup.POST("/:id/undo", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), auditHandler.Undo)
 			categoryGroup.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), categoryHandler.Create)
 			categoryGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), categoryHandler.List)
 			categoryGroup.GET(
@@ -819,6 +848,7 @@ func main() {
 				middleware.RouteAuthMiddleware(sharedModel.ScopeDelete),
 				transactionHandler.DeleteById,
 			)
+			transactionGroup.POST("bulk-approve", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), transactionHandler.BulkApprove)
 			transactionGroup.POST(
 				"bulk-delete",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeDelete),

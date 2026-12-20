@@ -109,7 +109,9 @@ async function moveOne(page: import('@playwright/test').Page, positive: boolean)
   await pill.click();
 
   const dialog = page.locator('form').filter({ hasText: `"${from}"` });
-  await dialog.getByRole('textbox').fill('1');
+  const amount = dialog.getByRole('textbox');
+  const categoryId = (await amount.getAttribute('id'))!.replace('move-amount-', '');
+  await amount.fill('1');
   await dialog.getByRole('button', { name: /^(From|To)$/ }).click();
   const target = page
     .getByRole('option')
@@ -120,13 +122,20 @@ async function moveOne(page: import('@playwright/test').Page, positive: boolean)
   await target.click();
   await expect(dialog.getByRole('button', { name: /^(From|To)$/ })).toHaveText(to);
 
-  const patches: string[] = [];
-  page.on('response', (r) => {
-    if (r.request().method() === 'PATCH' && r.url().includes('/api/categories/') && r.ok()) patches.push(r.url());
-  });
+  const moved = page.waitForResponse(r =>
+    r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/categories/move'
+  );
   await dialog.getByRole('button', { name: 'Move', exact: true }).click();
+  const response = await moved;
+  expect(response.ok()).toBeTruthy();
+  const move = response.request().postDataJSON();
+  expect(move.amountMinor).toBe(100);
+  expect(positive ? move.from : move.to).toBe(categoryId);
+  const otherId = positive ? move.to : move.from;
+  expect(otherId).toEqual(expect.any(String));
+  expect(otherId).not.toBe(categoryId);
+  expect((await response.json()).operationId).toEqual(expect.any(String));
   await expect(page.getByText('Money moved')).toBeVisible();
-  await expect.poll(() => patches.length).toBe(2);
 }
 
 test('covering overspending moves money between categories', async ({ page }) => {

@@ -35,6 +35,9 @@ type TransactionSourceRepository interface {
 	// FindCrossChannel lists transactions another channel's message may have
 	// created for the same payment, newest first.
 	FindCrossChannel(ctx context.Context, q model.SourceMatchQuery) ([]model.SourceMatchCandidate, error)
+	// FindTransferByRef returns only a unique linked entry backed by the other bank's reference.
+	FindTransferByRef(ctx context.Context, q model.SourceMatchQuery, ref string, days int) (*model.SourceMatchCandidate, error)
+
 	// FindUnsourced lists transactions on q's account for q's amount, dated
 	// within days of q.On, that no email or SMS created: added by hand or
 	// from a statement. Nearest date first.

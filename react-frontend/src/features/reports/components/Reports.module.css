@@ -79,6 +79,10 @@
   font-weight: 500;
 }
 
+.person {
+  width: min(12rem, 100%);
+}
+
 .controls {
   display: flex;
   flex-wrap: wrap;

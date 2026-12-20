@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -202,6 +203,9 @@ func (s *messageJobService) CreateTransaction(
 		if byPerson {
 			status = model.TransactionStatusManual
 		}
+		if !byPerson {
+			ctx = WithAuditSource(ctx, "INGEST")
+		}
 		txn, created, err = s.deps.Transactions.CreateDeduped(ctx, model.Transaction{
 			BudgetID:    budgetID,
 			AccountID:   &account.ID,
@@ -356,9 +360,23 @@ func (s *messageJobService) otherChannelMatch(
 	if on.IsZero() {
 		return nil, nil, nil
 	}
-	candidates, err := s.deps.TransactionSources.FindCrossChannel(ctx, model.SourceMatchQuery{
+	q := model.SourceMatchQuery{
 		BudgetID: budgetID, AccountID: accountID, Amount: amount, Kind: src.Kind, On: on, Text: src.Text,
-	})
+	}
+	// Only a reference read from the alert itself can identify a generated transfer leg.
+	bankAmount, parseErr := strconv.ParseFloat(src.Amount, 64)
+	if ref := normalRef(src.Ref); len(ref) >= 6 && !p.Message.UnverifiedEmail() &&
+		parseErr == nil && bankAmount == math.Abs(amount) && (src.Currency == "" || src.Currency == "INR") &&
+		((amount < 0 && src.Direction == "DEBIT") || (amount > 0 && src.Direction == "CREDIT")) {
+		c, err := s.deps.TransactionSources.FindTransferByRef(ctx, q, ref, unsourcedWindowDays)
+		if err != nil {
+			return nil, nil, err
+		}
+		if c != nil {
+			return &model.Transaction{ID: c.TransactionID, BudgetID: budgetID, CreatedAt: c.CreatedAt}, nil, nil
+		}
+	}
+	candidates, err := s.deps.TransactionSources.FindCrossChannel(ctx, q)
 	if err != nil {
 		return nil, nil, err
 	}

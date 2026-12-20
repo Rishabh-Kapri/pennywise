@@ -1,4 +1,4 @@
-import { createAsyncThunk, createSlice, type ThunkDispatch, type UnknownAction } from '@reduxjs/toolkit';
+import { type PayloadAction, createAsyncThunk, createSlice, type ThunkDispatch, type UnknownAction } from '@reduxjs/toolkit';
 import type {
   Transaction,
   TransactionDTO,
@@ -160,6 +160,15 @@ export const deleteTransactionById = createAsyncThunk<Transaction[], string, { s
     ),
 );
 
+export const bulkApproveTransactions = createAsyncThunk<{ approved: number }, string[], { state: TransactionsRoot }>(
+  'transactions/bulkApproveTransactions',
+  async (ids, { getState }) => {
+    const versions = Object.fromEntries(ids.map((id) => [id, storedVersion(getState(), id)]));
+    if (Object.values(versions).some((version) => version == null)) throw new Error('Refresh to load current versions.');
+    return apiClient.post<{ approved: number }, { versions: typeof versions }>('transactions/bulk-approve', { versions });
+  },
+);
+
 export const bulkDeleteTransactions = createAsyncThunk<{ deleted: number }, string[]>(
   'transactions/bulkDeleteTransactions',
   async (ids) => apiClient.post<{ deleted: number }, { ids: string[] }>('transactions/bulk-delete', { ids }),
@@ -217,7 +226,12 @@ export const updateTransactionStatus = createAsyncThunk<
 const transactionSlice = createSlice({
   name: 'transactions',
   initialState,
-  reducers: {},
+  reducers: {
+    payerSaved(state, { payload }: PayloadAction<{ id: string; version: number }>) {
+      const txn = state.transactions.find((t) => t.id === payload.id);
+      if (txn && (txn.version ?? 0) < payload.version) txn.version = payload.version;
+    },
+  },
   extraReducers: (builder) => {
     builder
       .addCase(fetchAllTransaction.pending, (state, action) => {
@@ -362,4 +376,5 @@ const transactionSlice = createSlice({
   },
 });
 
+export const { payerSaved } = transactionSlice.actions;
 export default transactionSlice.reducer;

@@ -99,6 +99,7 @@ export interface ReportRange {
 }
 
 export interface ReportFilters {
+  person: string;
   accountIds: string[];
   accountNames: string[];
   categoryIds: string[];
@@ -108,6 +109,7 @@ export interface ReportFilters {
 }
 
 export const EMPTY_REPORT_FILTERS: ReportFilters = {
+  person: '',
   accountIds: [],
   accountNames: [],
   categoryIds: [],
@@ -117,7 +119,7 @@ export const EMPTY_REPORT_FILTERS: ReportFilters = {
 };
 
 export function hasActiveReportFilters(filters: ReportFilters): boolean {
-  return filters.accountIds.length > 0 || filters.categoryIds.length > 0 || filters.tagIds.length > 0;
+  return !!filters.person || filters.accountIds.length > 0 || filters.categoryIds.length > 0 || filters.tagIds.length > 0;
 }
 
 export type ReportPreset = '3m' | '6m' | '12m' | 'ytd' | 'all' | 'custom';
@@ -125,6 +127,8 @@ export type ReportPreset = '3m' | '6m' | '12m' | 'ytd' | 'all' | 'custom';
 export type ReportTab = 'overview' | 'spending' | 'income' | 'investing' | 'networth';
 
 export interface ReportState {
+  cashFlowRequest?: string;
+  netWorthRequest?: string;
   range: ReportRange;
   preset: ReportPreset;
   filters: ReportFilters;

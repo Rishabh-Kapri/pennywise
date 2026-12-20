@@ -709,6 +709,7 @@ function StatementDetail({
       {data.sections.map((section) => (
         <SectionReconcile
           key={section.index}
+          statementId={imp.id}
           section={section}
           accounts={accounts}
           showIdentity={data.sections.length > 1}

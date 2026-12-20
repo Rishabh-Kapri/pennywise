@@ -3,6 +3,8 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-n
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
+import { useReportPeople } from '../useReportPeople';
+import { ChoiceChips, PillButton } from '../../../components/Form';
 import { AppText } from '../../../components/AppText';
 import { Screen } from '../../../components/Screen';
 import type { RootStackParamList } from '../../../navigation/types';
@@ -15,6 +17,7 @@ import {
   fetchNetWorthReport,
   invalidateReports,
   loadGroupTreatments,
+  setPerson,
   setRangePreset,
   type RangePreset
 } from '../store/reportSlice';
@@ -40,8 +43,10 @@ export function ReportsScreen() {
   const dispatch = useAppDispatch();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [tab, setTab] = useState<ReportTab>('overview');
-  const { range, preset, cashFlowLoading, netWorthLoading, error } = useAppSelector((state) => state.reports);
+  const { range, preset, person, cashFlowLoading, netWorthLoading, error } = useAppSelector((state) => state.reports);
   const budgetId = useAppSelector((state) => state.budgets.selectedBudget?.id);
+
+  const people = useReportPeople(budgetId);
 
   useEffect(() => {
     dispatch(loadGroupTreatments());
@@ -52,11 +57,11 @@ export function ReportsScreen() {
   useEffect(() => {
     if (!budgetId) return;
     if (tab === 'networth') {
-      if (netWorthLoading === LoadingState.IDLE) dispatch(fetchNetWorthReport(range));
+      if (netWorthLoading === LoadingState.IDLE) dispatch(fetchNetWorthReport({ ...range, person }));
     } else if (cashFlowLoading === LoadingState.IDLE) {
-      dispatch(fetchCashFlowReport(range));
+      dispatch(fetchCashFlowReport({ ...range, person }));
     }
-  }, [dispatch, tab, range, cashFlowLoading, netWorthLoading, budgetId]);
+  }, [dispatch, tab, range, person, cashFlowLoading, netWorthLoading, budgetId]);
 
   const refreshing = (tab === 'networth' ? netWorthLoading : cashFlowLoading) === LoadingState.PENDING;
 
@@ -73,6 +78,12 @@ export function ReportsScreen() {
           {getSelectedMonthInHumanFormat(range.startMonth)} – {getSelectedMonthInHumanFormat(range.endMonth)}
         </AppText>
       </View>
+
+      <ChoiceChips options={people.options} value={person} onChange={(value) => dispatch(setPerson(value))} />
+      {people.failed && <PillButton label="Couldn’t load people. Retry" onPress={people.retry} />}
+      {!!person && <AppText variant="caption" muted>
+        Income and spending follow the saved recipient or payer. Investments, debt and net worth use current ownership.
+      </AppText>}
 
       <View style={styles.presets}>
         {PRESETS.map((option) => {

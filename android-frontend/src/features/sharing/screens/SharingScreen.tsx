@@ -1,3 +1,4 @@
+import { AccountOwnership } from '../Household';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, RefreshControl, StyleSheet, View } from 'react-native';
 import { MailOpen } from 'lucide-react-native';
@@ -286,6 +287,7 @@ export function SharingScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}
     >
       <StackHeader title="Sharing" subtitle="Who else can open this budget" />
+      {budget?.id && <AccountOwnership key={budget.id} />}
 
       {myInvites.length > 0 ? (
         <View style={styles.section}>

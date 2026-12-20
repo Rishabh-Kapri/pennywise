@@ -38,13 +38,14 @@ func NewReportService(r repository.ReportRepository) ReportService {
 
 func (s *reportService) GetSpending(ctx context.Context, params model.ReportParams) (*model.SpendingReport, error) {
 	budgetId := utils.MustBudgetID(ctx)
+	repo := s.repo.ForPerson(params.Person)
 	startMonth, endMonth, err := normalizeMonthRange(params.StartMonth, params.EndMonth)
 	if err != nil {
 		return nil, err
 	}
 	startDate, endDateExcl := monthBounds(startMonth, endMonth)
 
-	rows, err := s.repo.GetSpendingRows(ctx, budgetId, startDate, endDateExcl, params.AccountIDs, params.CategoryIDs, params.TagIDs)
+	rows, err := repo.GetSpendingRows(ctx, budgetId, startDate, endDateExcl, params.AccountIDs, params.CategoryIDs, params.TagIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -57,17 +58,18 @@ func (s *reportService) GetSpending(ctx context.Context, params model.ReportPara
 
 func (s *reportService) GetIncomeExpense(ctx context.Context, params model.ReportParams) (*model.IncomeExpenseReport, error) {
 	budgetId := utils.MustBudgetID(ctx)
+	repo := s.repo.ForPerson(params.Person)
 	startMonth, endMonth, err := normalizeMonthRange(params.StartMonth, params.EndMonth)
 	if err != nil {
 		return nil, err
 	}
 	startDate, endDateExcl := monthBounds(startMonth, endMonth)
 
-	incomeRows, err := s.repo.GetIncomeRows(ctx, budgetId, startDate, endDateExcl, params.AccountIDs, params.TagIDs)
+	incomeRows, err := repo.GetIncomeRows(ctx, budgetId, startDate, endDateExcl, params.AccountIDs, params.TagIDs)
 	if err != nil {
 		return nil, err
 	}
-	expenseRows, err := s.repo.GetExpenseRows(ctx, budgetId, startDate, endDateExcl, params.AccountIDs, params.CategoryIDs, params.TagIDs)
+	expenseRows, err := repo.GetExpenseRows(ctx, budgetId, startDate, endDateExcl, params.AccountIDs, params.CategoryIDs, params.TagIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -80,13 +82,14 @@ func (s *reportService) GetIncomeExpense(ctx context.Context, params model.Repor
 
 func (s *reportService) GetNetWorth(ctx context.Context, params model.ReportParams) (*model.NetWorthReport, error) {
 	budgetId := utils.MustBudgetID(ctx)
+	repo := s.repo.ForPerson(params.Person)
 	startMonth, endMonth, err := normalizeMonthRange(params.StartMonth, params.EndMonth)
 	if err != nil {
 		return nil, err
 	}
 	startDate, endDateExcl := monthBounds(startMonth, endMonth)
 
-	points, err := s.repo.GetNetWorthByMonth(ctx, budgetId, startMonth+"-01", endMonth+"-01", startDate, endDateExcl, params.AccountIDs)
+	points, err := repo.GetNetWorthByMonth(ctx, budgetId, startMonth+"-01", endMonth+"-01", startDate, endDateExcl, params.AccountIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +97,7 @@ func (s *reportService) GetNetWorth(ctx context.Context, params model.ReportPara
 		points = []model.NetWorthPoint{}
 	}
 
-	loans, err := s.repo.GetLoanBalanceInputs(ctx, budgetId, endDateExcl, params.AccountIDs)
+	loans, err := repo.GetLoanBalanceInputs(ctx, budgetId, endDateExcl, params.AccountIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -113,21 +116,22 @@ func (s *reportService) GetNetWorth(ctx context.Context, params model.ReportPara
 
 func (s *reportService) GetCashFlow(ctx context.Context, params model.ReportParams) (*model.CashFlowReport, error) {
 	budgetId := utils.MustBudgetID(ctx)
+	repo := s.repo.ForPerson(params.Person)
 	startMonth, endMonth, err := normalizeMonthRange(params.StartMonth, params.EndMonth)
 	if err != nil {
 		return nil, err
 	}
 	startDate, endDateExcl := monthBounds(startMonth, endMonth)
 
-	incomeRows, err := s.repo.GetCashFlowIncomeRows(ctx, budgetId, startDate, endDateExcl, params.AccountIDs, params.TagIDs)
+	incomeRows, err := repo.GetCashFlowIncomeRows(ctx, budgetId, startDate, endDateExcl, params.AccountIDs, params.TagIDs)
 	if err != nil {
 		return nil, err
 	}
-	spendingRows, err := s.repo.GetCashFlowSpendingRows(ctx, budgetId, startDate, endDateExcl, params.AccountIDs, params.CategoryIDs, params.TagIDs)
+	spendingRows, err := repo.GetCashFlowSpendingRows(ctx, budgetId, startDate, endDateExcl, params.AccountIDs, params.CategoryIDs, params.TagIDs)
 	if err != nil {
 		return nil, err
 	}
-	transferRows, err := s.repo.GetTransferFlowRows(ctx, budgetId, startDate, endDateExcl, params.AccountIDs, params.TagIDs)
+	transferRows, err := repo.GetTransferFlowRows(ctx, budgetId, startDate, endDateExcl, params.AccountIDs, params.TagIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -140,10 +144,11 @@ func (s *reportService) GetCashFlow(ctx context.Context, params model.ReportPara
 
 func (s *reportService) GetLoanHistories(ctx context.Context, params model.ReportParams) ([]model.LoanHistory, error) {
 	budgetId := utils.MustBudgetID(ctx)
+	repo := s.repo.ForPerson(params.Person)
 	endMonth := time.Now().Format("2006-01")
 	_, endDateExcl := monthBounds(endMonth, endMonth)
 
-	loans, err := s.repo.GetLoanBalanceInputs(ctx, budgetId, endDateExcl, params.AccountIDs)
+	loans, err := repo.GetLoanBalanceInputs(ctx, budgetId, endDateExcl, params.AccountIDs)
 	if err != nil {
 		return nil, err
 	}

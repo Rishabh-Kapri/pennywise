@@ -55,7 +55,7 @@ func testPool(t *testing.T) *pgxpool.Pool {
 		t.Skipf("%s not set; skipping Postgres integration test", testDatabaseURLEnv)
 	}
 	integrationOnce.Do(func() {
-		integrationPool, integrationDrop, integrationErr = createMigratedDatabase(adminURL)
+		integrationPool, integrationDrop, integrationErr = createMigratedDatabase(adminURL, "")
 	})
 	if integrationErr != nil {
 		t.Fatalf("set up test database: %v", integrationErr)
@@ -63,7 +63,7 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	return integrationPool
 }
 
-func createMigratedDatabase(adminURL string) (*pgxpool.Pool, func(), error) {
+func createMigratedDatabase(adminURL, stopBefore string) (*pgxpool.Pool, func(), error) {
 	ctx := context.Background()
 	admin, err := pgxpool.New(ctx, adminURL)
 	if err != nil {
@@ -96,7 +96,7 @@ func createMigratedDatabase(adminURL string) (*pgxpool.Pool, func(), error) {
 		drop()
 		return nil, nil, err
 	}
-	if err := applyMigrations(ctx, pool); err != nil {
+	if err := applyMigrations(ctx, pool, "", stopBefore); err != nil {
 		pool.Close()
 		drop()
 		return nil, nil, err
@@ -117,12 +117,16 @@ func createMigratedDatabase(adminURL string) (*pgxpool.Pool, func(), error) {
 // applyMigrations runs the "-- +goose Up" half of every embedded migration in
 // order. Exec without arguments uses the simple protocol, so a whole section
 // (several statements, DO blocks) runs in one call.
-func applyMigrations(ctx context.Context, pool *pgxpool.Pool) error {
+// Optional filename prefixes select a half-open range for upgrade tests.
+func applyMigrations(ctx context.Context, pool *pgxpool.Pool, start, stopBefore string) error {
 	entries, err := fs.ReadDir(sharedsql.Migrations, sharedsql.MigrationsDir)
 	if err != nil {
 		return err
 	}
 	for _, e := range entries {
+		if e.Name() < start || (stopBefore != "" && e.Name() >= stopBefore) {
+			continue
+		}
 		body, err := fs.ReadFile(sharedsql.Migrations, path.Join(sharedsql.MigrationsDir, e.Name()))
 		if err != nil {
 			return err

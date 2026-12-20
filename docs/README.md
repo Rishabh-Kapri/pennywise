@@ -2,6 +2,11 @@
 
 Design and architecture documents. The living, must-stay-accurate references are the root [README](../README.md), [AGENTS.md](../AGENTS.md), and the per-service READMEs; documents here go deeper or capture design history.
 
+## Product planning
+
+- [Product roadmap](roadmap.md) — proposed delivery order, first milestone and release checks
+- [Decision log](product-decisions.md) — agreed product behavior, proposals and open questions
+
 ## Current architecture
 
 - [api/](api/README.md) — importable API collection (Postman v2.1; Insomnia, Postman, Bruno) covering every route of the API, cipher and gmail

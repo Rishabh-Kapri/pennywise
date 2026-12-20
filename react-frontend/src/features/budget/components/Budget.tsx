@@ -1,3 +1,4 @@
+import { BudgetHistory } from './BudgetHistory';
 import { useEffect, useMemo } from 'react';
 import { useHeader } from '@/components/layout/slots';
 import { Skeleton } from '@/components/common/Skeleton/Skeleton';
@@ -29,6 +30,7 @@ export default function Budget() {
   const { allCategoryGroups: groups, groupsMonth } = useAppSelector(selectCategoryGroups);
   const inflowAmount = useAppSelector(selectInflowAmount);
   const month = useAppSelector(selectSelectedMonth);
+  const budgetId = useAppSelector(state => state.budgets.selectedBudget?.id);
   const categoryGroupsLoading = useAppSelector(selectCategoryLoading);
   const inflowLoaded = useAppSelector(selectInflowLoaded);
 
@@ -58,6 +60,7 @@ export default function Budget() {
     <section className={styles.page}>
       <header className={styles.top}>
         <h1>Budget</h1>
+        <BudgetHistory key={budgetId} month={month} />
         <DateSelector />
       </header>
 

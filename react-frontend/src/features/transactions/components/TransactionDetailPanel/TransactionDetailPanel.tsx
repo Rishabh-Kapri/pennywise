@@ -1,3 +1,4 @@
+import { Payer } from '@/features/sharing/components/Household';
 import {
   CaretRightIcon,
   CheckIcon,
@@ -30,6 +31,7 @@ import { AccountLogo } from '@/features/accounts/components/BankLogo/AccountLogo
 import { TransactionLocationSection } from './TransactionLocationSection';
 import { TransactionDocumentsSection } from './TransactionDocumentsSection';
 import { TransactionSources } from './TransactionSources';
+import { TransferConfirmation } from './TransferConfirmation';
 import { formatSourceTime, transactionTime } from '../../utils/sourceTime';
 import { useTransactionSources } from '../../hooks/useTransactionSources';
 import { Button, Segmented } from '@/components/common';
@@ -713,6 +715,9 @@ function TransactionView({
           </>
         )}
       </dl>
+
+      {!hasLinkedTransfer && txn.id && <Payer key={txn.id + String(txn.version)} id={txn.id} />}
+      {hasLinkedTransfer && txn.id && <TransferConfirmation key={txn.id} id={txn.id} />}
 
       <section className={styles.section}>
         <div className={styles.sectionHeader}>

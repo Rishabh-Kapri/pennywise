@@ -2,7 +2,7 @@ import type { Middleware } from '@reduxjs/toolkit';
 import { fetchAllAccounts } from '../features/accounts/store/accountSlice';
 import { hydrateAuth } from '../features/auth/store/authSlice';
 import { fetchAllBudgets, setSelectedBudget, setSelectedMonth } from '../features/budget/store/budgetSlice';
-import { fetchAllCategoryGroups, fetchCategoryById, fetchInflowAmount, updateCategoryBudget } from '../features/category/store/categorySlice';
+import { fetchAllCategoryGroups, fetchCategoryById, fetchInflowAmount, moveMoney, updateCategoryBudget } from '../features/category/store/categorySlice';
 import { fetchAllLoanMetadata } from '../features/loans/store/loanSlice';
 import { fetchAllPayees } from '../features/payees/store/payeeSlice';
 import { fetchAllTags } from '../features/tags/store/tagSlice';
@@ -119,6 +119,7 @@ export const widgetRefreshMiddleware: Middleware = () => (next) => (action) => {
     createTransaction.fulfilled.match(action) ||
     updateTransaction.fulfilled.match(action) ||
     deleteTransactionById.fulfilled.match(action) ||
+    moveMoney.fulfilled.match(action) ||
     updateCategoryBudget.fulfilled.match(action);
 
   if (changesSpending) {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -51,6 +52,7 @@ type TransactionService interface {
 	// BulkDelete soft-deletes ids together, or none of them, and returns how
 	// many it deleted. An id that's already gone is skipped: picking both legs
 	// of a transfer is normal, and deleting one removes the other.
+	BulkApprove(context.Context, map[uuid.UUID]int64) error
 	BulkDelete(ctx context.Context, ids []uuid.UUID) (int, error)
 	// LearnFromTransaction queues the alias confirmation for a confirmed
 	// transaction. A failure to queue is only logged.
@@ -876,7 +878,7 @@ func (s *transactionService) CreateInTx(
 	txn model.Transaction,
 ) ([]model.Transaction, error) {
 	var createdTxn []model.Transaction
-	err := s.dbTxn.Do(ctx, func(ctx context.Context) error {
+	err := write(ctx, s.dbTxn, "CREATE_TRANSACTION", func(ctx context.Context) error {
 		var err error
 		createdTxn, err = s.createInTx(ctx, txn)
 		return err
@@ -966,7 +968,7 @@ func (s *transactionService) CreateDeduped(
 		final   *model.Transaction
 		created bool
 	)
-	err := s.dbTxn.Do(ctx, func(ctx context.Context) error {
+	err := write(ctx, s.dbTxn, "IMPORT_TRANSACTION", func(ctx context.Context) error {
 		var err error
 		final, created, err = s.createDeduped(ctx, txn)
 		return err
@@ -1069,7 +1071,7 @@ func (s *transactionService) Update(
 
 	var learningTxn *model.Transaction
 	var version int64
-	err := s.dbTxn.Do(txCtx, func(txCtx context.Context) (err error) {
+	err := write(txCtx, s.dbTxn, "UPDATE_TRANSACTION", func(txCtx context.Context) (err error) {
 		foundTxn, err := s.lockTransaction(txCtx, budgetId, id, ifMatch)
 		if err != nil {
 			return err
@@ -1277,7 +1279,7 @@ func (s *transactionService) UpdateLocation(
 	}
 
 	var updated *model.Transaction
-	err := s.dbTxn.Do(txCtx, func(txCtx context.Context) error {
+	err := write(txCtx, s.dbTxn, "UPDATE_LOCATION", func(txCtx context.Context) error {
 		if err := s.lockRow(txCtx, budgetId, id, ifMatch); err != nil {
 			return err
 		}
@@ -1301,11 +1303,48 @@ func (s *transactionService) UpdateLocation(
 // UpdateStatus moves a transaction through review (model.TransactionStatus
 // .CanMoveTo). Asking for the status it already has does nothing, so approving
 // twice can't teach the pipeline twice. A transfer's other half moves with it.
-func (s *transactionService) UpdateStatus(
+func (s *transactionService) UpdateStatus(ctx context.Context, id uuid.UUID, status model.TransactionStatus, ifMatch *int64) (int64, error) {
+	return s.updateStatus(ctx, id, status, ifMatch, s.queueAliasConfirm)
+}
+
+// Validate all selected versions before a transfer approval changes its partner.
+// Learning is queued only after the whole batch commits.
+func (s *transactionService) BulkApprove(ctx context.Context, versions map[uuid.UUID]int64) error {
+	budget := utils.MustBudgetID(ctx)
+	ids := make([]uuid.UUID, 0, len(versions))
+	for id := range versions {
+		ids = append(ids, id)
+	}
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	var pending []model.Transaction
+	err := write(ctx, s.dbTxn, "BULK_APPROVE", func(ctx context.Context) error {
+		for _, id := range ids {
+			v := versions[id]
+			if err := s.lockRow(ctx, budget, id, &v); err != nil {
+				return err
+			}
+		}
+		for _, id := range ids {
+			if _, err := s.updateStatus(ctx, id, model.TransactionStatusApproved, nil, func(_ context.Context, _ uuid.UUID, t model.Transaction) { pending = append(pending, t) }); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil {
+		for _, t := range pending {
+			s.queueAliasConfirm(ctx, budget, t)
+		}
+	}
+	return err
+}
+
+func (s *transactionService) updateStatus(
 	ctx context.Context,
 	id uuid.UUID,
 	status model.TransactionStatus,
 	ifMatch *int64,
+	queue func(context.Context, uuid.UUID, model.Transaction),
 ) (int64, error) {
 	txCtx, txCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer txCancel()
@@ -1319,7 +1358,7 @@ func (s *transactionService) UpdateStatus(
 	var found *model.Transaction
 	var version int64
 	learn := false
-	err := s.dbTxn.Do(txCtx, func(txCtx context.Context) (err error) {
+	err := write(txCtx, s.dbTxn, "UPDATE_STATUS", func(txCtx context.Context) (err error) {
 		current, err := s.lockTransaction(txCtx, budgetId, id, ifMatch)
 		if err != nil {
 			return err
@@ -1380,7 +1419,7 @@ func (s *transactionService) UpdateStatus(
 	}
 
 	if learn {
-		s.queueAliasConfirm(ctx, budgetId, *found)
+		queue(ctx, budgetId, *found)
 	}
 	return version, nil
 }
@@ -1433,7 +1472,7 @@ func (s *transactionService) DeleteById(ctx context.Context, id uuid.UUID, ifMat
 	budgetId := utils.MustBudgetID(ctx)
 	logger.Logger(ctx).Info("deleting transaction", "id", id)
 
-	return s.dbTxn.Do(txCtx, func(txCtx context.Context) error {
+	return write(txCtx, s.dbTxn, "DELETE_TRANSACTION", func(txCtx context.Context) error {
 		foundTxn, err := s.lockTransaction(txCtx, budgetId, id, ifMatch)
 		if err != nil {
 			return err
@@ -1484,7 +1523,7 @@ func (s *transactionService) BulkDelete(ctx context.Context, ids []uuid.UUID) (i
 	logger.Logger(ctx).Info("bulk deleting transactions", "count", len(ids))
 
 	deleted := 0
-	err := s.dbTxn.Do(txCtx, func(txCtx context.Context) error {
+	err := write(txCtx, s.dbTxn, "BULK_DELETE", func(txCtx context.Context) error {
 		deleted = 0 // the transaction may run again
 		budget, err := s.budgetRepo.GetById(txCtx, budgetId)
 		if err != nil {

@@ -332,3 +332,37 @@ func (r *transactionSourceRepo) ReplaceStatementLines(
 	}
 	return nil
 }
+
+// FindTransferByRef matches a later alert to the generated side of a transfer.
+// Leave ambiguous references and conflicting evidence to duplicate review.
+func (r *transactionSourceRepo) FindTransferByRef(ctx context.Context, q model.SourceMatchQuery, ref string, days int) (*model.SourceMatchCandidate, error) {
+	rows, err := r.Executor(ctx).Query(ctx, `
+ SELECT t.id,t.created_at FROM transactions t
+ JOIN transactions o ON o.id=t.transfer_transaction_id AND o.transfer_transaction_id=t.id
+ AND o.budget_id=t.budget_id AND o.account_id=t.transfer_account_id AND o.transfer_account_id=t.account_id
+ AND o.account_id<>t.account_id AND o.amount=-t.amount
+ WHERE t.budget_id=$1 AND t.account_id=$2 AND t.amount=round($3::numeric,2)
+ AND t.date::date BETWEEN $4::date - $5::int AND $4::date + $5::int
+ AND NOT t.deleted AND NOT o.deleted AND t.status<>'REJECTED' AND o.status<>'REJECTED'
+ AND EXISTS(SELECT FROM transaction_sources s WHERE s.budget_id=$1 AND s.transaction_id=o.id
+ AND upper(trim(s.ref))=$6 AND s.amount=abs(o.amount) AND (s.currency IS NULL OR s.currency='INR')
+ AND s.direction=CASE WHEN o.amount<0 THEN 'DEBIT' ELSE 'CREDIT' END AND s.kind IN ('EMAIL','SMS'))
+ AND NOT EXISTS(SELECT FROM transaction_sources s WHERE s.budget_id=$1 AND s.transaction_id=t.id
+ AND ((s.kind=$7 AND s.raw_text<>$8) OR (s.ref IS NOT NULL AND upper(trim(s.ref))<>$6)))
+ ORDER BY t.id LIMIT 2 FOR UPDATE OF t`, q.BudgetID, q.AccountID, q.Amount, q.On.Format(time.DateOnly), days, ref, q.Kind, q.Text)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var candidate *model.SourceMatchCandidate
+	for rows.Next() {
+		if candidate != nil {
+			return nil, nil
+		}
+		candidate = &model.SourceMatchCandidate{}
+		if err := rows.Scan(&candidate.TransactionID, &candidate.CreatedAt); err != nil {
+			return nil, err
+		}
+	}
+	return candidate, rows.Err()
+}

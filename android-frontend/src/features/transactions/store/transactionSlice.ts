@@ -1,4 +1,4 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import { type PayloadAction, createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { apiClient } from '../../../utils/api';
 import { LoadingState, type PaginationResponse } from '../../../utils/constants';
 import { setSelectedBudget } from '../../budget/store/budgetSlice';
@@ -43,7 +43,7 @@ export const createTransaction = createAsyncThunk<TransactionDTO, TransactionDTO
  */
 const latestVersions = new Map<string, number>();
 
-function rememberVersion(id: string, version: unknown) {
+export function rememberVersion(id: string, version: unknown) {
   if (typeof version !== 'number') return;
   latestVersions.set(id, Math.max(version, latestVersions.get(id) ?? 0));
 }
@@ -127,7 +127,12 @@ export const updateTransactionStatus = createAsyncThunk<
 const transactionSlice = createSlice({
   name: 'transactions',
   initialState,
-  reducers: {},
+  reducers: {
+    payerSaved(state, { payload }: PayloadAction<{ id: string; version: number }>) {
+      const txn = state.transactions.find((t) => t.id === payload.id);
+      if (txn && (txn.version ?? 0) < payload.version) txn.version = payload.version;
+    },
+  },
   extraReducers: (builder) => {
     builder
       .addCase(fetchAllTransactions.pending, (state, action) => {
@@ -182,4 +187,5 @@ const transactionSlice = createSlice({
   }
 });
 
+export const { payerSaved } = transactionSlice.actions;
 export default transactionSlice.reducer;

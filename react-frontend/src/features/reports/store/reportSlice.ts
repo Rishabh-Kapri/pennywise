@@ -23,6 +23,7 @@ export interface ReportQueryArgs {
 /** The filters, as they follow a report's months. */
 function filterQuery({ filters }: ReportQueryArgs): string {
   const params = new URLSearchParams();
+  if (filters.person) params.set('person', filters.person);
   if (filters.accountIds.length > 0) {
     params.set('accountIds', filters.accountIds.join(','));
   }
@@ -101,6 +102,7 @@ const reportSlice = createSlice({
       state.preset = action.payload.preset;
       invalidateReports(state);
     },
+    invalidate: invalidateReports,
     setReportFilters: (state, action: PayloadAction<ReportFilters>) => {
       state.filters = action.payload;
       invalidateReports(state);
@@ -121,27 +123,33 @@ const reportSlice = createSlice({
         state.filters = EMPTY_REPORT_FILTERS;
         invalidateReports(state);
       })
-      .addCase(fetchCashFlowReport.pending, (state) => {
+      .addCase(fetchCashFlowReport.pending, (state, action) => {
+        state.cashFlowRequest = action.meta.requestId;
         state.cashFlowLoading = LoadingState.PENDING;
         state.error = null;
       })
       .addCase(fetchCashFlowReport.fulfilled, (state, action) => {
+        if (state.cashFlowRequest !== action.meta.requestId) return;
         state.cashFlowLoading = LoadingState.SUCCESS;
         state.cashFlow = action.payload;
       })
       .addCase(fetchCashFlowReport.rejected, (state, action) => {
+        if (state.cashFlowRequest !== action.meta.requestId) return;
         state.cashFlowLoading = LoadingState.ERROR;
         state.error = action.error.message ?? null;
       })
-      .addCase(fetchNetWorthReport.pending, (state) => {
+      .addCase(fetchNetWorthReport.pending, (state, action) => {
+        state.netWorthRequest = action.meta.requestId;
         state.netWorthLoading = LoadingState.PENDING;
         state.error = null;
       })
       .addCase(fetchNetWorthReport.fulfilled, (state, action) => {
+        if (state.netWorthRequest !== action.meta.requestId) return;
         state.netWorthLoading = LoadingState.SUCCESS;
         state.netWorth = action.payload;
       })
       .addCase(fetchNetWorthReport.rejected, (state, action) => {
+        if (state.netWorthRequest !== action.meta.requestId) return;
         state.netWorthLoading = LoadingState.ERROR;
         state.error = action.error.message ?? null;
       });
@@ -149,6 +157,8 @@ const reportSlice = createSlice({
 });
 
 function invalidateReports(state: ReportState) {
+  state.cashFlowRequest = undefined;
+  state.netWorthRequest = undefined;
   state.cashFlow = null;
   state.cashFlowLoading = LoadingState.IDLE;
   state.netWorth = null;
@@ -156,7 +166,7 @@ function invalidateReports(state: ReportState) {
   state.error = null;
 }
 
-export const { setRange, setReportFilters, setGroupTreatment } = reportSlice.actions;
+export const { invalidate: refreshReports, setRange, setReportFilters, setGroupTreatment } = reportSlice.actions;
 
 export default reportSlice.reducer;
 

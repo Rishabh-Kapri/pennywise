@@ -105,6 +105,17 @@ func parseReportParams(c *gin.Context) (model.ReportParams, bool) {
 		StartMonth: c.Query("startMonth"),
 		EndMonth:   c.Query("endMonth"),
 	}
+	switch person := model.ReportPerson(c.Query("person")); person {
+	case "", model.ReportJoint, model.ReportUnknown:
+		params.Person = person
+	default:
+		id, err := uuid.Parse(string(person))
+		if err != nil || id == uuid.Nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "expected a person ID, joint or unknown"})
+			return params, false
+		}
+		params.Person = model.ReportPerson(id.String())
+	}
 	if params.StartMonth != "" && !monthKeyRegex.MatchString(params.StartMonth) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid startMonth, expected YYYY-MM"})
 		return params, false

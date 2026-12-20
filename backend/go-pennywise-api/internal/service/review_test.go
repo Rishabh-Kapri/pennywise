@@ -305,7 +305,7 @@ func TestMessageActionsByID(t *testing.T) {
 
 func TestRerunRefetchGmail(t *testing.T) {
 	f := newParkedAtPredict(t)
-	msg := model.ReceivedMessage{Source: "email", Provider: "gmail", MailAccount: "me@example.com", ExternalID: "m1", Body: "old", UncertainVisibility: true}
+	msg := model.ReceivedMessage{Source: "email", Provider: "gmail", MailAccount: "me@example.com", ExternalID: "m1", Body: "old"}
 	f.store.jobs[f.received.ID].Payload, _ = json.Marshal(msg)
 	in := RerunInput{MessageIDs: []uuid.UUID{f.messageID}, From: pipeline.StepCheck, RefetchGmail: true}
 	calls := 0
@@ -319,7 +319,6 @@ func TestRerunRefetchGmail(t *testing.T) {
 		}
 		fresh := msg
 		fresh.Body = "fresh"
-		fresh.UncertainVisibility = false
 		return fresh, nil
 	}
 	if _, err := f.svc.Rerun(utils.WithBudgetRole(f.ctx(), model.BudgetRoleEditor), in); err == nil || calls != 0 {
@@ -335,7 +334,7 @@ func TestRerunRefetchGmail(t *testing.T) {
 		t.Fatalf("retry: %+v %v", res, err)
 	}
 	var got model.ReceivedMessage
-	if err := json.Unmarshal(f.broker.payload, &got); err != nil || got.Body != "fresh" || got.UncertainVisibility || got.RunID == "" || got.Key(f.budget) != msg.Key(f.budget) {
+	if err := json.Unmarshal(f.broker.payload, &got); err != nil || got.Body != "fresh" || got.RunID == "" || got.Key(f.budget) != msg.Key(f.budget) {
 		t.Fatalf("queued %+v %v", got, err)
 	}
 	res, err = f.svc.Rerun(ctx, in)

@@ -154,6 +154,7 @@ export function StatementScreen() {
           {sections.map((section) => (
             <SectionView
               key={section.index}
+              statementId={imp.id}
               section={section}
               accounts={accounts}
               showIdentity={sections.length > 1}

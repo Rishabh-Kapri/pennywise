@@ -50,7 +50,7 @@ INSERT INTO document_blobs (key,body) VALUES ('unrelated','sample');
 SQL
 PG_LOCAL_PORT=$target_port
 private_clone
-[[ "$(psql_staging "$DB_NAME" -c "SELECT max(version_id) FROM goose_db_version WHERE is_applied")" -ge 42 ]]
+[[ "$(psql_staging "$DB_NAME" -c "SELECT max(version_id) FROM goose_db_version WHERE is_applied")" -ge 43 ]]
 [[ "$(psql_staging "$DB_NAME" -c "SELECT name FROM budgets")" == Household ]]
 [[ "$(psql_staging "$DB_NAME" -c "SELECT email FROM google_provider_users")" == demo@pennywise.local ]]
 if [[ "$(psql_staging "$DB_NAME" -c "SELECT to_regclass('refresh_sessions')")" ]]; then

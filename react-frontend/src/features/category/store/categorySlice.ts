@@ -70,6 +70,11 @@ export const createCategory = createAsyncThunk<
   return await apiClient.post<CreateCategoryResponse>('categories', category);
 });
 
+export const moveMoney = createAsyncThunk<
+  { operationId: string },
+  { from: string | null; to: string | null; month: string; amountMinor: number }
+>('categories/move', async (move) => apiClient.post<{ operationId: string }>('categories/move', move));
+
 export const updateCategoryBudget = createAsyncThunk<
   { budgeted: number },
   { budgeted: number; categoryId: string; month: string }

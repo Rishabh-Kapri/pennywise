@@ -984,3 +984,7 @@ func TestCreateTransactionsSkipsDuplicates(t *testing.T) {
 		t.Fatalf("expected only msg-new to be created, got %s", created[0].Prediction.MessageId)
 	}
 }
+
+func (*fakeTransactionService) BulkApprove(context.Context, map[uuid.UUID]int64) error {
+	panic("unexpected bulk approval")
+}

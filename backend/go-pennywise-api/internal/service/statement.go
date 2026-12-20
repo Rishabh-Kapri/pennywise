@@ -964,6 +964,7 @@ func (s *statementService) reconcileImport(
 			ledgerStart := ledgerPeriodStart(section, start, end)
 			rec.Matched, rec.Missing, rec.LedgerOnly = reconcileStatementRows(matchable, txns, ledgerStart, end, used)
 			rec.LedgerOnly, rec.SetAside = splitSetAside(rec.LedgerOnly, section.SetAside)
+			rec.Findings = statementFindings(rec, section)
 		}
 		for j := range rec.Missing {
 			if kind := rec.Missing[j].ChargeKind; kind != "" {
@@ -1267,7 +1268,7 @@ func (s *statementService) createFromRow(
 ) (*uuid.UUID, error) {
 	var createdID *uuid.UUID
 	var newPayee *model.Payee
-	err := s.dbTxn.Do(ctx, func(ctx context.Context) error {
+	err := write(WithAuditSource(ctx, "STATEMENT"), s.dbTxn, "STATEMENT_IMPORT", func(ctx context.Context) error {
 		createdID, newPayee = nil, nil
 		// The same lock the email and SMS pipeline takes, so a bank alert for
 		// this payment arriving now can't add it alongside this row.
@@ -1758,7 +1759,7 @@ func (s *statementService) AddDifference(
 
 	// A later call finds no difference left and is refused above.
 	var createdID uuid.UUID
-	err = s.dbTxn.Do(ctx, func(ctx context.Context) error {
+	err = write(WithAuditSource(ctx, "STATEMENT"), s.dbTxn, "STATEMENT_IMPORT", func(ctx context.Context) error {
 		item := model.StatementCreateItem{RowID: rowID, PayeeID: req.PayeeID, PayeeName: req.PayeeName}
 		payeeID, _, err := s.resolvePayee(ctx, budgetID, row, item, payeeByName)
 		if err != nil {

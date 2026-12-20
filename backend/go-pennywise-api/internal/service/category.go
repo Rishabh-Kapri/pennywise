@@ -180,5 +180,7 @@ func (s *categoryService) UpdateMonthlyBudget(
 	if category.IsSystem {
 		return ErrCategoryNotBudgetable
 	}
-	return s.monthlyBudgetRepo.SetBudgeted(ctx, budgetId, categoryId, month, newBudgeted)
+	return write(ctx, s.dbTxn, "SET_ASSIGNMENT", func(ctx context.Context) error {
+		return s.monthlyBudgetRepo.SetBudgeted(ctx, budgetId, categoryId, month, newBudgeted)
+	})
 }

@@ -420,7 +420,18 @@ type StatementBalanceCheck struct {
 	OK         bool    `json:"ok"`
 }
 
+// StatementFinding is read-only evidence. Delta is the contribution to
+// ledger minus statement, in the account's signed currency.
+type StatementFinding struct {
+	Kind    string              `json:"kind"`
+	Entry   StatementLedgerTxn  `json:"entry"`
+	Related *StatementLedgerTxn `json:"related,omitempty"`
+	Row     *StatementRow       `json:"row,omitempty"`
+	Delta   float64             `json:"delta"`
+}
+
 type StatementSectionReconciliation struct {
+	Findings       []StatementFinding     `json:"findings,omitempty"`
 	Index          int                    `json:"index"`
 	AccountLabel   string                 `json:"accountLabel"`
 	AccountNumber  string                 `json:"accountNumber"`

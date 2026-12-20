@@ -1,3 +1,4 @@
+import { AccountOwnership } from './Household';
 import { useState, type FormEvent } from 'react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { selectIsDemoUser, selectUser } from '@/features/auth/store/authSlice';
@@ -198,6 +199,7 @@ export function SharingSettings() {
   return (
     <div className={styles.page}>
       <PendingInvites />
+      {budget?.id && <AccountOwnership key={budget.id} />}
 
       <div className={styles.group}>
         <h3>People in {budget?.name ?? 'this budget'}</h3>

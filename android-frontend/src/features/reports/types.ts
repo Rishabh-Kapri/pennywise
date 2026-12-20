@@ -103,6 +103,9 @@ export type ReportPreset = '3m' | '6m' | '12m' | 'ytd' | 'all' | 'custom';
 export type ReportTab = 'overview' | 'spending' | 'income' | 'investing' | 'networth';
 
 export interface ReportState {
+  person: string;
+  cashFlowRequest?: string;
+  netWorthRequest?: string;
   range: ReportRange;
   preset: ReportPreset;
   cashFlow: CashFlowReport | null;
