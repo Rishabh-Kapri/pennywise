@@ -53,7 +53,7 @@ func Inspect(raw string) (string, bool) {
 			continue
 		}
 		for _, a := range n.Attr {
-			if (a.Key == "style" && uncertainStyle(a.Val)) || (n.Data == "link" && a.Key == "rel" && strings.Contains(strings.ToLower(a.Val), "stylesheet")) {
+			if n.Data == "link" && a.Key == "rel" && strings.Contains(strings.ToLower(a.Val), "stylesheet") {
 				uncertain = true
 			}
 		}
@@ -61,12 +61,30 @@ func Inspect(raw string) (string, bool) {
 			continue
 		}
 		for child := n.FirstChild; child != nil; child = child.NextSibling {
-			for rule := range strings.SplitSeq(cssComments.ReplaceAllString(child.Data, ""), "}") {
-				selector, body, ok := strings.Cut(rule, "{")
-				if strings.Contains(rule, "@import") || ok && uncertainStyle(body) {
+			css := cssComments.ReplaceAllString(child.Data, "")
+			// Inspect each declaration block independently of its enclosing
+			// @media or @supports rules. Grouping alone says nothing about visibility.
+			depth := 0
+			for rule := range strings.SplitSeq(css, "}") {
+				depth += strings.Count(rule, "{")
+				conditional := depth > 1
+				depth--
+				if strings.Contains(strings.ToLower(rule), "@import") {
 					uncertain = true
 				}
-				if ok && hidesText(body, "") {
+				start := strings.LastIndexByte(rule, '{')
+				if start < 0 {
+					continue
+				}
+				selector, body := rule[:start], rule[start+1:]
+				selector = selector[strings.LastIndexByte(selector, '{')+1:]
+				if uncertainStyle(body) {
+					uncertain = true
+				}
+				if conditional && hidesText(body, "#ffffff") {
+					uncertain = true
+				}
+				if hidesText(body, "") {
 					if !simpleClass.MatchString(strings.TrimSpace(selector)) {
 						uncertain = true
 					}
@@ -77,7 +95,7 @@ func Inspect(raw string) (string, bool) {
 			}
 		}
 	}
-	walk(doc, &b, hiddenClasses, "#ffffff")
+	walk(doc, &b, hiddenClasses, "#ffffff", false, &uncertain)
 
 	text := urls.ReplaceAllString(b.String(), "")
 	text = spaces.ReplaceAllString(text, " ")
@@ -92,8 +110,12 @@ func Inspect(raw string) (string, bool) {
 
 // walk writes n's text to b, skipping hidden elements. Comments are never
 // written, because only text nodes are.
-func walk(n *html.Node, b *strings.Builder, hiddenClasses map[string]bool, background string) {
+func walk(n *html.Node, b *strings.Builder, hiddenClasses map[string]bool, background string, ambiguous bool, uncertain *bool) {
 	if n.Type == html.TextNode {
+		// Only inline styling on retained text can make its extraction ambiguous.
+		if ambiguous && strings.TrimSpace(n.Data) != "" {
+			*uncertain = true
+		}
 		b.WriteString(n.Data)
 		return
 	}
@@ -126,13 +148,14 @@ func walk(n *html.Node, b *strings.Builder, hiddenClasses map[string]bool, backg
 			if hidesText(style, background) {
 				return
 			}
+			ambiguous = ambiguous || uncertainStyle(style)
 			if bg := backgroundColor(style); bg != "" {
 				background = bg
 			}
 		}
 	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		walk(c, b, hiddenClasses, background)
+		walk(c, b, hiddenClasses, background, ambiguous, uncertain)
 	}
 	if n.Type == html.ElementNode {
 		switch {
@@ -183,7 +206,7 @@ func uncertainStyle(style string) bool {
 		return true
 	}
 	for key, v := range declarations(style) {
-		if strings.Contains(v, "var(") || strings.Contains(v, "calc(") {
+		if (key == "display" || key == "visibility" || key == "color") && strings.Contains(v, "var(") {
 			return true
 		}
 		switch key {

@@ -126,6 +126,7 @@ func (h *APIHandler) Register(r gin.IRoutes) {
 	r.DELETE("/connections/:id", write, owner, h.Disconnect)
 	r.GET("/connections/:id/backfill", read, owner, h.BackfillCandidates)
 	r.POST("/connections/:id/backfill", write, owner, h.Backfill)
+	r.POST("/gmail/refetch", write, h.RefetchGmail)
 	r.POST("/test", write, owner, h.Test)
 }
 
@@ -370,4 +371,27 @@ func writeError(c *gin.Context, err error) {
 		logger.Logger(c.Request.Context()).Error("ingest failed", "err", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not accept message"})
 	}
+}
+
+// Only the API may resolve a stored Review job into a mailbox read.
+func (h *APIHandler) RefetchGmail(c *gin.Context) {
+	ctx := c.Request.Context()
+	if !utils.VerifiedInternalFromContext(ctx) {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
+	var req struct {
+		Account    string `json:"account" binding:"required,max=320"`
+		ExternalID string `json:"externalId" binding:"required,max=200"`
+	}
+	budgetID, ok := bindForBudget(c, &req)
+	if !ok {
+		return
+	}
+	msg, err := h.mailbox.RefetchGmail(ctx, budgetID, req.Account, req.ExternalID)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, msg)
 }

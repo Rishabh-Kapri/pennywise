@@ -688,7 +688,7 @@ func TestVerifyPassesItsScoreOn(t *testing.T) {
 func TestCreatePayloadCarriesTheReadableText(t *testing.T) {
 	b := &fakeBroker{}
 	deps := WorkerDeps{Broker: b, Pipeline: fakePipeline{memory: fakeMemory{found: true}}}
-	msg := model.ReceivedMessage{Source: "email", Body: "<p>Rs.10 debited.</p><p>Call us.</p>"}
+	msg := model.ReceivedMessage{Source: "email", Body: "<p>Rs.120 debited.</p><p>Call us.</p>"}
 	j, _ := newJob(t, model.MessageEntitiesPayload{Message: msg, Verdict: debitVerdict, Entities: readEntities})
 	if _, err := messageLookup(deps)(context.Background(), j); err != nil {
 		t.Fatal(err)
@@ -963,5 +963,44 @@ func TestAmbiguousEmailBypassesClassifier(t *testing.T) {
 	}
 	if len(broker.got) != 1 || broker.got[0].jobType != model.JobTypePipelineReport || decodeReport(t, broker.got[0].payload).Outcome != model.MessageOutcomeNeedsReview {
 		t.Fatal("expected manual review")
+	}
+}
+
+func TestEmailEvidenceBeforeBooking(t *testing.T) {
+	for _, tc := range []struct {
+		body   string
+		amount float64
+		want   string
+	}{
+		{"Rs. 3,599.00 debited on card XX4432", -3599, model.JobTypeTransactionCreate},
+		{"INR 1,23,456.50 on card 4432", 123456.5, model.JobTypeTransactionCreate},
+		{"Payment on card 4432", 4432, model.JobTypePipelineReport},
+		{"Rs. 4432 on card 4432", 4432, model.JobTypeTransactionCreate},
+		{"Rs. 13599.00 debited on card 4432", 3599, model.JobTypePipelineReport},
+		{"Rs. 3599.50 debited on card 4432", 3599, model.JobTypePipelineReport},
+		{"Rs. 3599.00 debited on card 1234", 3599, model.JobTypePipelineReport},
+	} {
+		b := &fakeBroker{}
+		msg := testMessage
+		msg.Body = tc.body
+		verified := true
+		msg.SenderVerified = &verified
+		e := readEntities
+		e.Account = "XX4432"
+		e.Amount = tc.amount
+		j, _ := newJob(t, model.MessageEntitiesPayload{Message: msg, Entities: e, Verdict: debitVerdict})
+		deps := WorkerDeps{Broker: b, Pipeline: fakePipeline{predictor: fakePredictor{category: "Food"}}}
+		if _, err := messagePredict(deps)(context.Background(), j); err != nil {
+			t.Fatal(err)
+		}
+		if len(b.got) != 1 || b.got[0].jobType != tc.want {
+			t.Fatalf("unexpected routing for %s", tc.body)
+		}
+		if tc.want == model.JobTypePipelineReport {
+			r := decodeReport(t, b.got[0].payload)
+			if r.Review == nil || r.Review.Reason != model.ReviewReasonUnverified || r.Review.Draft == nil || r.Review.Resume != nil {
+				t.Fatal("expected manual review with draft")
+			}
+		}
 	}
 }

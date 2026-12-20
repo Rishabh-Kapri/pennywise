@@ -549,7 +549,11 @@ func createTransaction(
 	source model.MessagePredictionSource,
 	output any,
 ) (json.RawMessage, error) {
-	if why := missingDetails(p.Verdict, p.Entities); why != "" {
+	why := missingDetails(p.Verdict, p.Entities)
+	if why == "" && p.Message.Source == model.MessageSourceEmail {
+		why = emailMismatch(plainBody(p.Message), p.Entities)
+	}
+	if why != "" {
 		// Verify catches these when it runs; with it off they'd be booked.
 		entities := p.Entities
 		return park(ctx, deps, j, budgetID, p.Message, why, model.MessageReview{

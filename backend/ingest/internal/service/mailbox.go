@@ -81,6 +81,7 @@ type BackfillResult struct {
 }
 
 type MailboxService interface {
+	RefetchGmail(ctx context.Context, budgetID uuid.UUID, account, externalID string) (model.ReceivedMessage, error)
 	// Changed queues a model.JobTypeMailboxChanged job for one provider
 	// notification. The same notification delivered twice (Pub/Sub is at
 	// least once) maps to the same job: the idempotency key is
@@ -765,4 +766,31 @@ func (s *mailboxService) liveBudgets(ctx context.Context, ids []uuid.UUID) ([]uu
 		live = append(live, id)
 	}
 	return live, nil
+}
+
+// RefetchGmail reads only the saved message. Review owns the new run and queue key.
+func (s *mailboxService) RefetchGmail(ctx context.Context, budgetID uuid.UUID, account, externalID string) (model.ReceivedMessage, error) {
+	var empty model.ReceivedMessage
+	conn, err := s.deps.Connections.GetByAccount(ctx, ports.ProviderGmail, account)
+	if err != nil {
+		return empty, err
+	}
+	if err := requireBudget(conn, budgetID); err != nil {
+		return empty, err
+	}
+	if why := unusable(conn); why != "" {
+		return empty, errs.New(errs.CodeIngestInvalidMessage, "%s", why)
+	}
+	provider, err := s.deps.Providers.For(ports.ProviderGmail)
+	if err != nil {
+		return empty, err
+	}
+	msgs, err := provider.Fetch(ctx, *conn, []string{externalID})
+	if err != nil {
+		return empty, err
+	}
+	if len(msgs) != 1 || msgs[0].ExternalID != externalID || msgs[0].MailAccount != account || msgs[0].Provider != ports.ProviderGmail || msgs[0].Source != model.MessageSourceEmail {
+		return empty, errs.New(errs.CodeIngestInvalidMessage, "original Gmail message unavailable")
+	}
+	return prepareMessage([]uuid.UUID{budgetID}, msgs[0])
 }

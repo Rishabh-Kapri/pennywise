@@ -2,6 +2,8 @@ import { ArrowRight, ArrowsClockwise, CaretDown, CaretRight, ChatCenteredText, C
 import { useEffect, useMemo, useState } from 'react';
 import { useAppSelector } from '@/app/hooks';
 import { selectIsDemoUser } from '@/features/auth/store/authSlice';
+import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
+import { isOwner } from '@/features/sharing/types';
 import { fetchAIModels } from '@/features/onboarding/api';
 import type { AIModel } from '@/features/onboarding/types';
 import { errorMessage, toast } from '@/utils';
@@ -214,6 +216,43 @@ interface ReviewItemProps {
   models: AIModel[];
 }
 
+function RefetchGmail({ messages, busy, run, onQueued }: Pick<ReviewItemProps, 'busy' | 'run'> & {
+  messages: InboundMessage[];
+  onQueued?: (ids: string[]) => void;
+}) {
+  const budget = useAppSelector(selectSelectedBudget);
+  const gmail = messages.filter((m) => m.source === 'email' && m.provider === 'gmail');
+  if (!isOwner(budget?.role) || !gmail.length) return null;
+
+  const refetch = async () => {
+    const queued: string[] = [];
+    const failures: string[] = [];
+    // Keep requests short and isolate failures when a mailbox is unavailable.
+    for (let i = 0; i < gmail.length; i += 4) {
+      await Promise.all(gmail.slice(i, i + 4).map(async ({ id }) => {
+        try {
+          const result = await rerunMessages({ messageIds: [id], from: 'check', refetchGmail: true });
+          if (result.queued) queued.push(id);
+          else failures.push(result.skipped[0]?.reason ?? 'Message skipped.');
+        } catch (err) {
+          failures.push(errorMessage(err, 'Check your Gmail connection.'));
+        }
+      }));
+    }
+    if (!queued.length) throw new Error(failures[0]);
+    onQueued?.(queued);
+    if (failures.length) toast.error(`${failures.length} skipped`, { description: failures[0] });
+  };
+
+  return (
+    <Button variant="secondary" disabled={busy}
+      onClick={() => void run(refetch, 'Gmail messages queued for processing', "Couldn't re-fetch from Gmail")}>
+      <EnvelopeSimple size={16} />
+      Re-fetch from Gmail{messages.length > 1 ? ` (${gmail.length})` : ''}
+    </Button>
+  );
+}
+
 function ReviewItem({ message, open, onToggle, selected, onSelect, busy, run, steps, models }: ReviewItemProps) {
   const isDemoUser = useAppSelector(selectIsDemoUser);
   const accounts = useAppSelector((state) => state.accounts.allAccounts);
@@ -331,6 +370,7 @@ function ReviewItem({ message, open, onToggle, selected, onSelect, busy, run, st
               )}
 
               <div className={styles.actions}>
+                <RefetchGmail messages={[message]} busy={busy} run={run} />
                 <RerunPicker
                   step={rerunFrom}
                   onStep={setRerunFrom}
@@ -530,6 +570,8 @@ export function ReviewView() {
             <Button variant="primary" disabled={busy} onClick={bulkCreate}>
               Create {chosen.length}
             </Button>
+            <RefetchGmail messages={chosen} busy={busy} run={run}
+              onQueued={(ids) => setSelected((old) => new Set([...old].filter((id) => !ids.includes(id))))} />
             <RerunPicker
               step={bulkFrom}
               onStep={setBulkFrom}

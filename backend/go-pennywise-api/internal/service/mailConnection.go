@@ -5,6 +5,7 @@ import (
 	"time"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/transport"
 	"github.com/google/uuid"
 )
@@ -131,4 +132,13 @@ func (s *mailConnectionService) Backfill(
 	}
 	return transport.Post[BackfillResult](ctx, s.ingest, backfillPath(connectionID), nil,
 		map[string][]string{"externalIds": externalIDs})
+}
+
+func NewGmailRefetch(client *transport.Client) func(context.Context, string, string) (model.ReceivedMessage, error) {
+	if client == nil {
+		return nil
+	}
+	return func(ctx context.Context, account, externalID string) (model.ReceivedMessage, error) {
+		return transport.Post[model.ReceivedMessage](ctx, client, "/api/ingest/gmail/refetch", nil, map[string]string{"account": account, "externalId": externalID})
+	}
 }

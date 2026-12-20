@@ -187,6 +187,7 @@ export type RerunStep = 'check' | 'extract' | 'predict';
 
 /** POST /messages/rerun body. adapter and modelId apply to this run only. */
 export interface RerunInput {
+  refetchGmail?: boolean;
   messageIds: string[];
   from: RerunStep;
   adapter?: string;
@@ -236,6 +237,7 @@ export interface JobsState {
 
 /** Where one bank message stands (GET /messages). */
 export interface InboundMessage {
+  provider?: string;
   id: string;
   source: string;
   status: string;

@@ -34,10 +34,11 @@ type ReviewChoice struct {
 // RerunInput sends messages through again from From (check, extract or
 // predict). Adapter and ModelID pick what From runs, for this run only.
 type RerunInput struct {
-	MessageIDs []uuid.UUID     `json:"messageIds"`
-	From       pipeline.StepID `json:"from"`
-	Adapter    string          `json:"adapter,omitempty"`
-	ModelID    *uuid.UUID      `json:"modelId,omitempty"`
+	RefetchGmail bool            `json:"refetchGmail,omitempty"`
+	MessageIDs   []uuid.UUID     `json:"messageIds"`
+	From         pipeline.StepID `json:"from"`
+	Adapter      string          `json:"adapter,omitempty"`
+	ModelID      *uuid.UUID      `json:"modelId,omitempty"`
 }
 
 // RerunResult says how many were sent and why the others weren't.
@@ -53,9 +54,10 @@ type RerunSkip struct {
 
 // ReviewDeps are what the review actions check a person's choice against.
 type ReviewDeps struct {
-	Accounts   repository.AccountRepository
-	Categories repository.CategoryRepository
-	LLMModels  repository.UserLLMModelRepository
+	RefetchGmail func(context.Context, string, string) (model.ReceivedMessage, error)
+	Accounts     repository.AccountRepository
+	Categories   repository.CategoryRepository
+	LLMModels    repository.UserLLMModelRepository
 }
 
 // WithReview lets the job service finish and rerun messages from Review.
@@ -223,6 +225,17 @@ func (s *jobService) Rerun(ctx context.Context, in RerunInput) (RerunResult, err
 	if s.store == nil || s.broker == nil {
 		return result, errs.New(errs.CodeJobInvalidState, "jobs aren't available")
 	}
+	if in.RefetchGmail {
+		if err := requireOwner(ctx); err != nil {
+			return result, err
+		}
+		if in.From != pipeline.StepCheck {
+			return result, errs.New(errs.CodeInvalidArgument, "Gmail re-fetch must start at check")
+		}
+		if s.review.RefetchGmail == nil {
+			return result, errs.New(errs.CodeMailNotConfigured, "ingest unavailable")
+		}
+	}
 	if !slices.Contains(rerunSteps, in.From) {
 		return result, errs.New(errs.CodeInvalidArgument, "a message can run again from check, extract or predict")
 	}
@@ -239,7 +252,7 @@ func (s *jobService) Rerun(ctx context.Context, in RerunInput) (RerunResult, err
 	}
 
 	for _, id := range in.MessageIDs {
-		reason, err := s.rerunOne(ctx, budgetID, id, in.From, choice)
+		reason, err := s.rerunOne(ctx, budgetID, id, in.From, choice, in.RefetchGmail)
 		if err != nil {
 			return result, err
 		}
@@ -306,6 +319,7 @@ func (s *jobService) rerunOne(
 	budgetID, messageID uuid.UUID,
 	from pipeline.StepID,
 	choice *model.MessageStepChoice,
+	refetch bool,
 ) (string, error) {
 	row, chain, err := s.reviewedMessage(ctx, budgetID, messageID)
 	if errs.HasCode(err, errs.CodeJobNotFound) {
@@ -327,6 +341,16 @@ func (s *jobService) rerunOne(
 	var msg model.ReceivedMessage
 	if err := json.Unmarshal(received.Payload, &msg); err != nil {
 		return "", errs.Wrap(errs.CodeJobInvalidPayload, "decode message", err)
+	}
+	if refetch {
+		if msg.Source != model.MessageSourceEmail || msg.Provider != "gmail" || msg.MailAccount == "" || msg.ExternalID == "" || msg.Key(budgetID) != row.Key() {
+			return "No original Gmail message is linked.", nil
+		}
+		fresh, err := s.review.RefetchGmail(ctx, msg.MailAccount, msg.ExternalID)
+		if err != nil || fresh.Key(budgetID) != row.Key() || fresh.MailAccount != msg.MailAccount || strings.TrimSpace(fresh.Body) == "" {
+			return "Couldn't retrieve the original email. Check the Gmail connection and message.", nil
+		}
+		msg = fresh
 	}
 	msg.RunID = "rerun:" + row.ReportJobID.String()
 	msg.Choice = choice

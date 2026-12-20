@@ -380,26 +380,6 @@ func main() {
 	pipelineStepHandler := handler.NewPipelineStepHandler(
 		service.NewPipelineStepService(pipelines, database.PipelineStep, database.UserLLMModel),
 	)
-	jobHandler := handler.NewJobHandler(
-		service.NewJobService(
-			jobStore, broker, database.MailConnection, database.InboundMessage,
-			service.WithStatementImports(database.StatementImport),
-			service.WithReview(service.ReviewDeps{
-				Accounts:   database.Account,
-				Categories: database.Category,
-				LLMModels:  database.UserLLMModel,
-			}),
-		),
-	)
-	inboundMessageHandler := handler.NewInboundMessageHandler(service.NewInboundMessageService(database.InboundMessage))
-	var scheduleStore job.ScheduleStore
-	if jobs != nil {
-		scheduleStore = jobs.Schedules
-	}
-	jobScheduleHandler := handler.NewJobScheduleHandler(
-		service.NewJobScheduleService(scheduleStore, database.MailConnection),
-	)
-
 	var ingestClient *transport.Client
 	if config.IngestServiceURL != "" {
 		ingestHeaders := map[string][]string{}
@@ -412,6 +392,27 @@ func main() {
 			transport.WithDefaultHeaders(ingestHeaders),
 		)
 	}
+	jobHandler := handler.NewJobHandler(
+		service.NewJobService(
+			jobStore, broker, database.MailConnection, database.InboundMessage,
+			service.WithStatementImports(database.StatementImport),
+			service.WithReview(service.ReviewDeps{
+				RefetchGmail: service.NewGmailRefetch(ingestClient),
+				Accounts:     database.Account,
+				Categories:   database.Category,
+				LLMModels:    database.UserLLMModel,
+			}),
+		),
+	)
+	inboundMessageHandler := handler.NewInboundMessageHandler(service.NewInboundMessageService(database.InboundMessage))
+	var scheduleStore job.ScheduleStore
+	if jobs != nil {
+		scheduleStore = jobs.Schedules
+	}
+	jobScheduleHandler := handler.NewJobScheduleHandler(
+		service.NewJobScheduleService(scheduleStore, database.MailConnection),
+	)
+
 	mailConnectionHandler := handler.NewMailConnectionHandler(service.NewMailConnectionService(ingestClient))
 
 	recurringTransactionService := service.NewRecurringTransactionService(
