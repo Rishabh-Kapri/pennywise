@@ -4,7 +4,7 @@
 
 **Goal** — Two partners can run one household budget, trust the numbers and delegate routine work to an agent they control.
 
-**Start here** — Make moving money between categories a single, auditable action. This solves a frequent household task and captures the decisions the agent will need to learn from.
+**Next check** — Try transaction undo, original plans and statement verification together on the private preview.
 
 | Order | Milestone | What the household gains |
 | --- | --- | --- |
@@ -20,15 +20,15 @@ The [decision log](product-decisions.md) records the scope of all 15 discussions
 
 ## 1. Balances and history
 
-**First three changes, in order**
+**Implemented on feature/roadmap**
 
 1. **Balance verification passed on synthetic data.** The review fixes landed on `fix/invariants` in `d45076c2`. The money integration tests passed. On a disposable database, the migration runner blocked duplicate monthly assignments and preserved both rows. After resolving the conflict, the upgrade from 39 to 42 and rollback and reapplication of 42 passed. The [upgrade test](../backend/shared/adapters/postgres/balance_migration_integration_test.go) compares monthly balances across the upgrade from 39. December stayed unchanged. January's stale ₹500 became ₹400 because a ₹100 purchase had been missed. February carried balances forward without activity. March's uncategorized ₹75 expense reduced Ready to Assign. Category totals including Ready to Assign matched on-budget accounts at each cutoff. No personal data was tested.
-2. **Atomic moves implemented locally.** Web and Android send a single move to the API, including moves to or from Ready to Assign. Migration 43 adds a shared history for assignments and transaction changes. The first version records API as the source. Distinguishing client, agent and job origins and tracking the payer separately remain open.
-3. **Move undo implemented locally.** Budget history shows the changes and lets editors and owners preview a reversal. The API rechecks versions and records undo as a linked operation. Transaction and bulk edit reversals remain open.
+2. **History and undo.** Web and Android show one operation for both sides of a move, linked transfers and grouped transaction writes. Owners and editors can preview and reverse moves, transaction creation, edits, location changes, status changes, deletions, bulk approvals and bulk deletions. The web bulk approval action now commits once. A stale preview or conflicting change blocks the entire reversal. Undo changes the ledger. It cannot recall learning jobs that already ran.
+3. **Attribution.** History records the authenticated user when known. Web and Android supply a display hint. The API also labels scheduled transactions, ingestion, statement imports, API keys and verified internal calls. Unlabelled writes to tracked transaction and assignment fields appear under System / Database. Payer tracking and audit coverage of unrelated entities remain open.
+4. **Original monthly plan.** Budget history compares opening carryover, original and current assignments and net activity. First funding to zero saves a plan. Owners and editors can save a manual revision, including for months with no baseline. Reallocations and undo leave earlier plans intact.
+5. **Statement checkpoints.** Reconcile compares the ledger at the printed cutoff with the reported closing balance separately from row matching. Verification requires an exact match. The latest valid date is recomputed on read after ledger changes. An edited statement requires verification again. Missing closing balances stay unverified.
 
-**Start collecting planning history early.** Capture the original monthly plan the first time assignments bring Ready to Assign to zero, with a manual override. Preserve it through later moves. Earlier months without a baseline should show that gap.
-
-**Reconcile and verify.** Derive balances from assignments and eligible transactions. In Reconcile, show statement matches and closing balance verification separately. Check transfer pairs and distinguish a generated counterpart from independent bank confirmation. Recheck affected periods after backdated changes.
+**Still open** — Distinguish generated transfer counterparts from independent bank confirmation. Surface likely duplicate imports and explain timing differences with transaction-level evidence.
 
 Measure read performance before adding rebuildable category snapshots. Bank checkpoints verify account totals. Category snapshots accelerate calculations. Neither replaces the underlying records.
 

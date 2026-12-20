@@ -61,11 +61,11 @@ func (r *auditRepo) TransactionInverse(ctx context.Context, budget, id uuid.UUID
  ), fields AS (
  SELECT DISTINCT ON(k) k,v->'from' AS prior FROM original,jsonb_each(changes) AS f(k,v) ORDER BY k,id
  ), summary AS (
- SELECT max(entity_version) AS last, bool_or(action='CREATE') AS created, bool_or(action='DELETE') AS removed FROM original
+ SELECT max(id) AS last_event,max(entity_version) AS last, bool_or(action='CREATE') AS created, bool_or(action='DELETE') AS removed FROM original
  )
  SELECT CASE WHEN created THEN '{"deleted":true}'::jsonb ELSE (SELECT jsonb_object_agg(k,prior) FROM fields) END,
  (created OR removed) AND last<>$4 OR EXISTS (
- SELECT FROM audit_history h WHERE budget_id=$1 AND entity_type='transactions' AND entity_id=$3 AND entity_version>last
+ SELECT FROM audit_history h WHERE budget_id=$1 AND entity_type='transactions' AND entity_id=$3 AND h.id>last_event
  AND (action<>'UPDATE' OR changes ?| ARRAY(SELECT k FROM fields)))
  OR (SELECT count(DISTINCT entity_version) FROM audit_history WHERE budget_id=$1 AND entity_type='transactions' AND entity_id=$3 AND entity_version>last)<>$4-last
  FROM summary`, budget, id, s.Key(), s.Version).Scan(&steps[i].Patch, &conflict)
@@ -84,6 +84,16 @@ func (r *auditRepo) RestoreTransactions(ctx context.Context, budget uuid.UUID, s
 	ids := make([]uuid.UUID, 0, len(steps))
 	for _, s := range steps {
 		ids = append(ids, s.Key())
+		// The delete paths stamp both rows with the same transaction time.
+		// Only revive predictions that were deleted with this transaction.
+		if string(s.Patch["deleted"]) == "false" {
+			_, err := db.Exec(ctx, `UPDATE cipher_predictions p SET deleted=false,updated_at=now()
+ FROM transactions t WHERE t.id=$1 AND t.budget_id=$2 AND t.deleted AND p.transaction_id=t.id
+ AND p.budget_id=t.budget_id AND p.deleted AND p.updated_at=t.updated_at`, s.Key(), budget)
+			if err != nil {
+				return err
+			}
+		}
 		patch, err := json.Marshal(s.Patch)
 		if err != nil {
 			return err

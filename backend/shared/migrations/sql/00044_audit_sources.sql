@@ -95,4 +95,3 @@ END $$;
 DROP TRIGGER audit_transactions ON transactions;
 CREATE TRIGGER audit_transactions AFTER INSERT OR UPDATE OR DELETE ON transactions
 FOR EACH ROW EXECUTE FUNCTION capture_audit_history('amount','category_id','account_id','payee_id','date','status','tag_ids','deleted','transfer_account_id','transfer_transaction_id','note');
-

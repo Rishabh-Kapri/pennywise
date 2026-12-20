@@ -576,7 +576,6 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
       toast.success(`${label} approved`);
       if (selectedTxn?.id && ids.includes(selectedTxn.id)) resetSelectedTxn();
       setBulkSelectedIds(new Set());
-      dispatch(fetchPendingApprovalCount(undefined));
     } catch (err) {
       toast.error(errorMessage(err, 'Approval failed. Check the selected transactions.'));
     } finally {

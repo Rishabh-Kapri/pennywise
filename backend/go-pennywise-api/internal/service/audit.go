@@ -132,7 +132,17 @@ func (s *AuditService) inverse(ctx context.Context, id uuid.UUID) ([]model.UndoS
 		return nil, ErrUndoDenied
 	}
 	if kind != "MOVE_MONEY" {
-		return s.history.TransactionInverse(ctx, budget, id)
+		steps, err := s.history.TransactionInverse(ctx, budget, id)
+		// Editing a payee can create a transfer counterpart. Reversing that
+		// edit would delete a row even though the original kind was UPDATE.
+		if key := utils.APIKeyFromContext(ctx); key != nil && !key.HasScope(model.ScopeDelete) {
+			for _, step := range steps {
+				if string(step.Patch["deleted"]) == "true" {
+					return nil, ErrUndoDenied
+				}
+			}
+		}
+		return steps, err
 	}
 	legs, err := s.history.LockMove(ctx, budget, id)
 	if err != nil {

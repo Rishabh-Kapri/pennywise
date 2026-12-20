@@ -133,6 +133,10 @@ func TestTransactionUndo(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, "SELECT amount=-250 AND note='kept' FROM transactions WHERE id=$1", id).Scan(&ok))
 	require.True(t, ok)
 	require.ErrorIs(t, undo(edit), repository.ErrAuditConflict)
+	legacy := change("UPDATE_TRANSACTION", "UPDATE transactions SET amount=-300,version=version+1 WHERE id=$1", id)
+	_, err := pool.Exec(ctx, "UPDATE transactions SET amount=-305 WHERE id=$1", id)
+	require.NoError(t, err)
+	require.ErrorIs(t, undo(legacy), repository.ErrAuditConflict)
 	second := uuid.New()
 	require.NoError(t, undo(change("CREATE_TRANSACTION", insert, second, s.budgetID, s.accountID)))
 	require.NoError(t, undo(change("DELETE_TRANSACTION", "UPDATE transactions SET deleted=true,version=version+1 WHERE id=$1", id)))
@@ -204,4 +208,63 @@ func TestCheckpointRechecksLedger(t *testing.T) {
 	require.False(t, c.Verified)
 	require.Empty(t, c.Latest)
 	require.Equal(t, 95., c.Actual)
+}
+
+func TestTransferUndoGroupsLinkWritesAndRejectsChangedHalf(t *testing.T) {
+	ctx := context.Background()
+	pool := testPool(t)
+	s := newSeed(t, pool)
+	a := NewAudit(pool)
+	op := model.AuditOperation{ID: uuid.New(), BudgetID: s.budgetID, Kind: "CREATE_TRANSACTION"}
+	left, right := uuid.New(), uuid.New()
+	require.NoError(t, a.Do(ctx, op, func(ctx context.Context) error {
+		db := a.Executor(ctx)
+		_, err := db.Exec(ctx, `INSERT INTO transactions(id,budget_id,account_id,date,amount)
+ VALUES($1,$3,$4,'2026-12-31',-100),($2,$3,$5,'2026-12-31',100)`, left, right, s.budgetID, s.accountID, s.account2ID)
+		if err != nil {
+			return err
+		}
+		_, err = db.Exec(ctx, `UPDATE transactions t SET transfer_transaction_id=o.id,transfer_account_id=o.account_id,version=t.version+1
+ FROM transactions o WHERE t.budget_id=$1 AND o.budget_id=$1 AND t.id<>o.id`, s.budgetID)
+		return err
+	}))
+	steps, err := a.TransactionInverse(ctx, s.budgetID, op.ID)
+	require.NoError(t, err)
+	require.Len(t, steps, 2)
+	for _, step := range steps {
+		require.JSONEq(t, "true", string(step.Patch["deleted"]))
+	}
+	_, err = pool.Exec(ctx, "UPDATE transactions SET note='changed',version=version+1 WHERE id=$1", right)
+	require.NoError(t, err)
+	_, err = a.TransactionInverse(ctx, s.budgetID, op.ID)
+	require.ErrorIs(t, err, repository.ErrAuditConflict)
+}
+
+func TestMoveToZeroKeepsPlanOnUndo(t *testing.T) {
+	ctx := context.Background()
+	pool := testPool(t)
+	s := newSeed(t, pool)
+	a := NewAudit(pool)
+	w := NewAssignmentWriter(pool)
+	_, err := pool.Exec(ctx, "UPDATE budgets SET metadata=jsonb_build_object('inflowCategoryId',gen_random_uuid()) WHERE id=$1", s.budgetID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, "INSERT INTO transactions(budget_id,account_id,date,amount) VALUES($1,$2,'2026-12-01',50)", s.budgetID, s.accountID)
+	require.NoError(t, err)
+	op := model.AuditOperation{ID: uuid.New(), BudgetID: s.budgetID, Kind: "MOVE_MONEY", Increment: true}
+	require.NoError(t, a.Do(ctx, op, func(ctx context.Context) error { return w.Adjust(ctx, s.budgetID, s.categoryID, "2026-12", 5000) }))
+	require.NoError(t, NewDBTxn(pool).Do(ctx, func(ctx context.Context) error {
+		legs, err := a.LockMove(ctx, s.budgetID, op.ID)
+		if err != nil {
+			return err
+		}
+		require.Len(t, legs, 1)
+		return a.Do(ctx, model.AuditOperation{ID: uuid.New(), BudgetID: s.budgetID, Kind: "UNDO", Increment: true, Reverses: &op.ID}, func(ctx context.Context) error {
+			return w.Adjust(ctx, s.budgetID, s.categoryID, "2026-12", -legs[0].DeltaMinor)
+		})
+	}))
+	p, err := a.Plan(ctx, s.budgetID, "2026-12")
+	require.NoError(t, err)
+	require.Len(t, p.Lines, 1)
+	require.Equal(t, 50., p.Lines[0].Original)
+	require.Zero(t, p.Lines[0].Current)
 }

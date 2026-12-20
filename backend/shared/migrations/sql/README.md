@@ -50,6 +50,9 @@ top to bottom with no ALTER history to replay.
 | `00041_recurring_anchor_day` | `recurring_transactions.anchor_day`: monthly and yearly dates are clamped from this day, so a rule on the 31st comes back after February |
 | `00042_category_balance_range` | Compute the last month once per budget for the running balances |
 | `00043_audit` | Append-only operation history for monthly assignments and transactions |
+| `00044_audit_sources` | Location changes and per-budget fallback operations for unlabelled database writes |
+| `00045_monthly_plans` | Original monthly assignments and manual revisions |
+| `00046_balance_checkpoints` | Statement verification and live validity checks |
 
 ## Commands (from `backend/go-pennywise-api`)
 

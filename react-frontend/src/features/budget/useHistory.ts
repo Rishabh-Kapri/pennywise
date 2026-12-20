@@ -111,7 +111,7 @@ export function useHistory(refresh: () => void, month: string) {
     try {
       if (!older) {
         setPlan(null);
-        void apiClient
+        await apiClient
           .get<Plan>(planUrl)
           .then(setPlan)
           .catch(() => setError('Could not load the original plan.'));

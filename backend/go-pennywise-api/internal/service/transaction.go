@@ -1320,7 +1320,7 @@ func (s *transactionService) BulkApprove(ctx context.Context, versions map[uuid.
 	err := write(ctx, s.dbTxn, "BULK_APPROVE", func(ctx context.Context) error {
 		for _, id := range ids {
 			v := versions[id]
-			if _, err := s.lockTransaction(ctx, budget, id, &v); err != nil {
+			if err := s.lockRow(ctx, budget, id, &v); err != nil {
 				return err
 			}
 		}
@@ -1343,7 +1343,8 @@ func (s *transactionService) updateStatus(
 	ctx context.Context,
 	id uuid.UUID,
 	status model.TransactionStatus,
-	ifMatch *int64, queue func(context.Context, uuid.UUID, model.Transaction),
+	ifMatch *int64,
+	queue func(context.Context, uuid.UUID, model.Transaction),
 ) (int64, error) {
 	txCtx, txCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer txCancel()

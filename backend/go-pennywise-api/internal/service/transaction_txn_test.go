@@ -1413,3 +1413,32 @@ func TestTxnUpdateStatus_TransferRejectsPartialTransition(t *testing.T) {
 	require.Error(t, errOf(svc.UpdateStatus(f.ctx, f.txnID, model.TransactionStatusRejected, nil)))
 	d.assertExpectations(t)
 }
+
+func TestBulkApproveChecksEveryVersionBeforeWriting(t *testing.T) {
+	svc, d := newTxnSvc()
+	f := newTxnFixture()
+	err := svc.BulkApprove(f.ctx, map[uuid.UUID]int64{uuid.New(): 1, f.txnID: 2})
+	require.True(t, errs.HasCode(err, errs.CodeTransactionVersionConflict))
+	begun, committed, _ := d.dbTxn.counts()
+	require.Equal(t, 1, begun)
+	require.Zero(t, committed)
+	d.assertExpectations(t)
+}
+
+func TestBulkApproveUsesOneTransaction(t *testing.T) {
+	svc, d := newTxnSvc()
+	f := newTxnFixture()
+	ids := map[uuid.UUID]int64{f.txnID: 1, uuid.New(): 1}
+	for id := range ids {
+		found := f.pendingTxn()
+		found.ID = id
+		d.repo.On("GetById", txCtx, f.budgetID, id).Return(&found, nil).Once()
+		d.cipher.On("GetByTransactionID", txCtx, f.budgetID, id).Return(nil, repository.ErrNotFound).Once()
+		d.repo.On("TransitionStatus", txCtx, f.budgetID, id, model.TransactionStatusUnapproved, model.TransactionStatusApproved).Return(true, nil).Once()
+	}
+	require.NoError(t, svc.BulkApprove(f.ctx, ids))
+	begun, committed, _ := d.dbTxn.counts()
+	require.Equal(t, 1, begun)
+	require.Equal(t, 1, committed)
+	d.assertExpectations(t)
+}
