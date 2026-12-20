@@ -2509,3 +2509,7 @@ func TestTransactionHandler_ListNormalized_LimitParseError(t *testing.T) {
 func asInternal(c *gin.Context) {
 	c.Request = c.Request.WithContext(utils.WithVerifiedInternal(c.Request.Context(), true))
 }
+
+func (*mockTransactionService) BulkApprove(context.Context, map[uuid.UUID]int64) error {
+	panic("unexpected bulk approval")
+}

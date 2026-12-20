@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -51,6 +52,7 @@ type TransactionService interface {
 	// BulkDelete soft-deletes ids together, or none of them, and returns how
 	// many it deleted. An id that's already gone is skipped: picking both legs
 	// of a transfer is normal, and deleting one removes the other.
+	BulkApprove(context.Context, map[uuid.UUID]int64) error
 	BulkDelete(ctx context.Context, ids []uuid.UUID) (int, error)
 	// LearnFromTransaction queues the alias confirmation for a confirmed
 	// transaction. A failure to queue is only logged.
@@ -1301,11 +1303,47 @@ func (s *transactionService) UpdateLocation(
 // UpdateStatus moves a transaction through review (model.TransactionStatus
 // .CanMoveTo). Asking for the status it already has does nothing, so approving
 // twice can't teach the pipeline twice. A transfer's other half moves with it.
-func (s *transactionService) UpdateStatus(
+func (s *transactionService) UpdateStatus(ctx context.Context, id uuid.UUID, status model.TransactionStatus, ifMatch *int64) (int64, error) {
+	return s.updateStatus(ctx, id, status, ifMatch, s.queueAliasConfirm)
+}
+
+// Validate all selected versions before a transfer approval changes its partner.
+// Learning is queued only after the whole batch commits.
+func (s *transactionService) BulkApprove(ctx context.Context, versions map[uuid.UUID]int64) error {
+	budget := utils.MustBudgetID(ctx)
+	ids := make([]uuid.UUID, 0, len(versions))
+	for id := range versions {
+		ids = append(ids, id)
+	}
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	var pending []model.Transaction
+	err := write(ctx, s.dbTxn, "BULK_APPROVE", func(ctx context.Context) error {
+		for _, id := range ids {
+			v := versions[id]
+			if _, err := s.lockTransaction(ctx, budget, id, &v); err != nil {
+				return err
+			}
+		}
+		for _, id := range ids {
+			if _, err := s.updateStatus(ctx, id, model.TransactionStatusApproved, nil, func(_ context.Context, _ uuid.UUID, t model.Transaction) { pending = append(pending, t) }); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil {
+		for _, t := range pending {
+			s.queueAliasConfirm(ctx, budget, t)
+		}
+	}
+	return err
+}
+
+func (s *transactionService) updateStatus(
 	ctx context.Context,
 	id uuid.UUID,
 	status model.TransactionStatus,
-	ifMatch *int64,
+	ifMatch *int64, queue func(context.Context, uuid.UUID, model.Transaction),
 ) (int64, error) {
 	txCtx, txCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer txCancel()
@@ -1380,7 +1418,7 @@ func (s *transactionService) UpdateStatus(
 	}
 
 	if learn {
-		s.queueAliasConfirm(ctx, budgetId, *found)
+		queue(ctx, budgetId, *found)
 	}
 	return version, nil
 }

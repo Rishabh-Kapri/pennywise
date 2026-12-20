@@ -160,6 +160,15 @@ export const deleteTransactionById = createAsyncThunk<Transaction[], string, { s
     ),
 );
 
+export const bulkApproveTransactions = createAsyncThunk<{ approved: number }, string[], { state: TransactionsRoot }>(
+  'transactions/bulkApproveTransactions',
+  async (ids, { getState }) => {
+    const versions = Object.fromEntries(ids.map((id) => [id, storedVersion(getState(), id)]));
+    if (Object.values(versions).some((version) => version == null)) throw new Error('Refresh to load current versions.');
+    return apiClient.post<{ approved: number }, { versions: typeof versions }>('transactions/bulk-approve', { versions });
+  },
+);
+
 export const bulkDeleteTransactions = createAsyncThunk<{ deleted: number }, string[]>(
   'transactions/bulkDeleteTransactions',
   async (ids) => apiClient.post<{ deleted: number }, { ids: string[] }>('transactions/bulk-delete', { ids }),

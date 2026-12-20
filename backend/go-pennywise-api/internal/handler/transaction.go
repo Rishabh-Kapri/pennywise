@@ -32,6 +32,7 @@ type TransactionHandler interface {
 	// Returns appropriate HTTP status and message based on the outcome.
 	DeleteById(c *gin.Context)
 	// BulkDelete is POST /transactions/bulk-delete.
+	BulkApprove(c *gin.Context)
 	BulkDelete(c *gin.Context)
 }
 
@@ -491,4 +492,19 @@ func (h *transactionHandler) DeleteById(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, nil)
+}
+
+func (h *transactionHandler) BulkApprove(c *gin.Context) {
+	var body struct {
+		Versions map[uuid.UUID]int64 `json:"versions"`
+	}
+	if c.ShouldBindJSON(&body) != nil || len(body.Versions) == 0 || len(body.Versions) > maxBulkDelete {
+		c.JSON(400, gin.H{"error": "Select 1–500 transactions"})
+		return
+	}
+	if err := h.service.BulkApprove(c.Request.Context(), body.Versions); err != nil {
+		c.JSON(409, gin.H{"error": "Approval failed. Refresh and check the selected transactions."})
+		return
+	}
+	c.JSON(200, gin.H{"approved": len(body.Versions)})
 }

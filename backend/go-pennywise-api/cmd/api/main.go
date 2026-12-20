@@ -825,6 +825,7 @@ func main() {
 				middleware.RouteAuthMiddleware(sharedModel.ScopeDelete),
 				transactionHandler.DeleteById,
 			)
+			transactionGroup.POST("bulk-approve", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), transactionHandler.BulkApprove)
 			transactionGroup.POST(
 				"bulk-delete",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeDelete),

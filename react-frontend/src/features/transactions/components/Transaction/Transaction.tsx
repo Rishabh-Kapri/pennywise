@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { shallowEqual } from 'react-redux';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react';
-import { createTransaction, deleteTransactionById, fetchAllTransaction, loadTransactionList, updateTransaction, updateTransactionStatus, bulkDeleteTransactions, fetchPendingApprovalCount, isVersionConflict } from '@/features/transactions/store/transactionSlice';
+import { createTransaction, deleteTransactionById, fetchAllTransaction, loadTransactionList, updateTransaction, updateTransactionStatus, bulkApproveTransactions, bulkDeleteTransactions, fetchPendingApprovalCount, isVersionConflict } from '@/features/transactions/store/transactionSlice';
 import { LoadingState } from '@/utils';
 import { apiClient, errorMessage, toast } from '@/utils';
 import type { PaginationResponse } from '@/utils/common.constants';
@@ -571,41 +571,19 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
     const ids = bulkApprovableIds;
     const label = `${ids.length} transaction${ids.length === 1 ? '' : 's'}`;
     setBulkApproving(true);
-    // The status route learns from each approval and moves a transfer's other half,
-    // so approve through it, a few at a time, rather than around it.
-    const failed: string[] = [];
-    let lastError: unknown;
-    const queue = [...ids];
-    const worker = async () => {
-      for (let id = queue.shift(); id; id = queue.shift()) {
-        try {
-          await dispatch(updateTransactionStatus({ id, status: TransactionStatus.APPROVED })).unwrap();
-        } catch (err) {
-          failed.push(id);
-          lastError = err;
-        }
-      }
-    };
     try {
-      await Promise.all(Array.from({ length: Math.min(4, ids.length) }, worker));
-      const approved = ids.length - failed.length;
-      if (failed.length === 0) {
-        toast.success(`${label} approved`);
-      } else {
-        reloadIfStale(lastError);
-        toast.error(`Couldn't approve ${failed.length} of ${label}`, {
-          description: errorMessage(lastError, 'The rest were approved. Please try again.'),
-        });
-      }
-      if (approved > 0 && selectedTxn?.id && ids.includes(selectedTxn.id) && !failed.includes(selectedTxn.id)) {
-        resetSelectedTxn();
-      }
-      // Keep the rows that failed selected so a retry is one click.
-      setBulkSelectedIds(new Set(failed));
+      await dispatch(bulkApproveTransactions(ids)).unwrap();
+      toast.success(`${label} approved`);
+      if (selectedTxn?.id && ids.includes(selectedTxn.id)) resetSelectedTxn();
+      setBulkSelectedIds(new Set());
+      dispatch(fetchPendingApprovalCount(undefined));
+    } catch (err) {
+      toast.error(errorMessage(err, 'Approval failed. Check the selected transactions.'));
     } finally {
+      dispatch(fetchAllTransaction(listArgs));
       setBulkApproving(false);
     }
-  }, [bulkApprovableIds, dispatch, resetSelectedTxn, selectedTxn?.id, reloadIfStale]);
+  }, [bulkApprovableIds, dispatch, listArgs, resetSelectedTxn, selectedTxn?.id]);
 
   const handleRowsRendered = useCallback(
     ({ startIndex, stopIndex }: { startIndex: number; stopIndex: number }) => {
