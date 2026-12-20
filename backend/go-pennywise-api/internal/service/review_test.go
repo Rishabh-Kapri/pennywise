@@ -302,3 +302,44 @@ func TestMessageActionsByID(t *testing.T) {
 		t.Fatalf("unknown message: %v", err)
 	}
 }
+
+func TestRerunRefetchGmail(t *testing.T) {
+	f := newParkedAtPredict(t)
+	msg := model.ReceivedMessage{Source: "email", Provider: "gmail", MailAccount: "me@example.com", ExternalID: "m1", Body: "old", UncertainVisibility: true}
+	f.store.jobs[f.received.ID].Payload, _ = json.Marshal(msg)
+	in := RerunInput{MessageIDs: []uuid.UUID{f.messageID}, From: pipeline.StepCheck, RefetchGmail: true}
+	calls := 0
+	f.svc.(*jobService).review.RefetchGmail = func(ctx context.Context, account, id string) (model.ReceivedMessage, error) {
+		calls++
+		if account != msg.MailAccount || id != msg.ExternalID {
+			t.Fatal("unexpected Gmail identity")
+		}
+		if calls == 1 {
+			return model.ReceivedMessage{}, errors.New("unavailable")
+		}
+		fresh := msg
+		fresh.Body = "fresh"
+		fresh.UncertainVisibility = false
+		return fresh, nil
+	}
+	if _, err := f.svc.Rerun(utils.WithBudgetRole(f.ctx(), model.BudgetRoleEditor), in); err == nil || calls != 0 {
+		t.Fatal("editor could fetch")
+	}
+	ctx := utils.WithBudgetRole(f.ctx(), model.BudgetRoleOwner)
+	res, err := f.svc.Rerun(ctx, in)
+	if err != nil || len(res.Skipped) != 1 || len(f.store.dismissed) != 0 || f.broker.jobType != "" || calls != 1 {
+		t.Fatalf("failure: %+v %v calls %d", res, err, calls)
+	}
+	res, err = f.svc.Rerun(ctx, in)
+	if err != nil || res.Queued != 1 || f.broker.jobType != model.JobTypeMessageReceived {
+		t.Fatalf("retry: %+v %v", res, err)
+	}
+	var got model.ReceivedMessage
+	if err := json.Unmarshal(f.broker.payload, &got); err != nil || got.Body != "fresh" || got.UncertainVisibility || got.RunID == "" || got.Key(f.budget) != msg.Key(f.budget) {
+		t.Fatalf("queued %+v %v", got, err)
+	}
+	res, err = f.svc.Rerun(ctx, in)
+	if err != nil || res.Queued != 0 || calls != 2 {
+		t.Fatalf("duplicate: %+v %v", res, err)
+	}
+}

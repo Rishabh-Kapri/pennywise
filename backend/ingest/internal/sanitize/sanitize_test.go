@@ -57,3 +57,44 @@ func TestAmbiguousFormattingNeedsReview(t *testing.T) {
 		t.Fatalf("%q %v", got, review)
 	}
 }
+
+func TestBankAlertFormatting(t *testing.T) {
+	const alert = "Rs. 3599.00 has been debited from your HDFC Bank Credit Card"
+	for _, template := range []string{
+		`<style>
+			@media screen and (min-device-width: 320px) and (max-device-width: 768px) {
+				table { width: 100%; }
+				.td { padding: 0px 25px; text-align: left; }
+				.heading { text-align: center; padding: 0px 25px; }
+				.cta { padding: 0px 25px; text-align: center; }
+			}
+		</style><table><tr><td class="td">PAYMENT</td></tr></table>`,
+		`<style>@media only screen and (max-width:600px) {
+			.wrapper {width:100% !important;} .payment {font-size:14px}
+		}</style><table class="wrapper"><tr><td class="payment">PAYMENT</td></tr></table>`,
+		`<style>@supports (display:grid) { @media screen {
+			.card {display:grid; padding:var(--gap); width:calc(100% - 2em); custom-property:whatever}
+		}}</style><div class="card" style="margin:var(--space)">PAYMENT</div>`,
+		`<img style="max-width:calc(100% - 1px)"><p>PAYMENT</p>`,
+		`<div style="display:none;position:absolute">hidden</div><p>PAYMENT</p>`,
+		`<div style="transform:scale(0)"> <br> </div><p>PAYMENT</p>`,
+	} {
+		if got, review := Inspect(strings.Replace(template, "PAYMENT", alert, 1)); review || got != alert {
+			t.Errorf("template %s got %q review=%v", template, got, review)
+		}
+	}
+}
+
+func TestConditionalOrInheritedVisibilityNeedsReview(t *testing.T) {
+	for _, raw := range []string{
+		`<style>@media screen {.a {width:100%} .payment {display:none}}</style><p class="payment">paid</p>`,
+		`<style>@media screen {.payment {font-size:0}}</style><p class="payment">paid</p>`,
+		`<style>@media screen {.payment {color:white}}</style><p class="payment">paid</p>`,
+		`<div style="position:absolute"><span>paid</span></div>`,
+		`<link rel="stylesheet" href="external.css"><p>paid</p>`,
+	} {
+		if _, review := Inspect(raw); !review {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+}

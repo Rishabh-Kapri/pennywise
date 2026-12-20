@@ -87,6 +87,10 @@ func writeReviewError(c *gin.Context, err error) {
 		message = e.Message
 	}
 	switch {
+	case errs.HasCode(err, errs.CodeBudgetForbidden):
+		c.JSON(http.StatusForbidden, gin.H{"error": message})
+	case errs.HasCode(err, errs.CodeMailNotConfigured):
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": message})
 	case errs.HasCode(err, errs.CodeInvalidArgument):
 		c.JSON(http.StatusBadRequest, gin.H{"error": message})
 	case errs.HasCode(err, errs.CodeJobNotFound):

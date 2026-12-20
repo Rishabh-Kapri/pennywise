@@ -80,26 +80,11 @@ func (s *ingestService) Accept(
 	if msg.ExternalID == "" && !msg.ReceivedAt.IsZero() {
 		msg.ExternalID = contentID(msg)
 	}
-	var uncertain bool
-	if msg.Source == model.MessageSourceEmail {
-		msg.Body, uncertain = sanitize.Inspect(msg.Body)
-	}
-	if err := validate(budgets, msg); err != nil {
+	received, err := prepareMessage(budgets, msg)
+	if err != nil {
 		return Accepted{}, err
 	}
-
-	payload, err := json.Marshal(model.ReceivedMessage{
-		Source:         msg.Source,
-		Provider:       msg.Provider,
-		ExternalID:     msg.ExternalID,
-		Sender:         msg.Sender,
-		Subject:        msg.Subject,
-		Body:           msg.Body,
-		ReceivedAt:     msg.ReceivedAt,
-		MailAccount:    msg.MailAccount,
-		Attachments:    msg.Attachments,
-		SenderVerified: msg.SenderVerified, UncertainVisibility: uncertain,
-	})
+	payload, err := json.Marshal(received)
 	if err != nil {
 		return Accepted{}, errs.Wrap(errs.CodeInternalError, "encode message", err)
 	}
@@ -161,4 +146,28 @@ func validate(budgets []uuid.UUID, msg ports.InboundMessage) error {
 		return errs.NewWith(errs.CodeIngestInvalidMessage, "message is missing "+strings.Join(missing, ", "))
 	}
 	return nil
+}
+
+// prepareMessage applies the same sanitization to new deliveries and Gmail re-fetches.
+func prepareMessage(budgets []uuid.UUID, msg ports.InboundMessage) (model.ReceivedMessage, error) {
+	var uncertain bool
+	if msg.Source == model.MessageSourceEmail {
+		msg.Body, uncertain = sanitize.Inspect(msg.Body)
+	}
+	if err := validate(budgets, msg); err != nil {
+		return model.ReceivedMessage{}, err
+	}
+
+	return model.ReceivedMessage{
+		Source:         msg.Source,
+		Provider:       msg.Provider,
+		ExternalID:     msg.ExternalID,
+		Sender:         msg.Sender,
+		Subject:        msg.Subject,
+		Body:           msg.Body,
+		ReceivedAt:     msg.ReceivedAt,
+		MailAccount:    msg.MailAccount,
+		Attachments:    msg.Attachments,
+		SenderVerified: msg.SenderVerified, UncertainVisibility: uncertain,
+	}, nil
 }
