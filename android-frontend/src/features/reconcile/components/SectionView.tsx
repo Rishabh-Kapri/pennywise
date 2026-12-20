@@ -1,3 +1,4 @@
+import { ClosingBalance } from './ClosingBalance';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { AlertCircle, Check, CheckCircle2, FileSearch, Link2, Square, SquareCheck, Unlink } from 'lucide-react-native';
@@ -103,6 +104,7 @@ function Badge({ children, tone = 'muted' }: { children: string; tone?: 'muted' 
  * transactions or linked by hand to one that's already there.
  */
 export function SectionView({
+  statementId,
   section,
   accounts,
   showIdentity,
@@ -116,6 +118,7 @@ export function SectionView({
   onAddDifference,
   onShowPage
 }: {
+  statementId: string;
   section: StatementSectionReconciliation;
   accounts: Account[];
   /** name the account and period here: the screen header does when there's one section */
@@ -272,6 +275,7 @@ export function SectionView({
       {accountPicker}
 
       <CardSummary section={section} />
+      <ClosingBalance statementId={statementId} section={section} />
 
       {section.balanceCheck ? (
         section.balanceCheck.ok ? (

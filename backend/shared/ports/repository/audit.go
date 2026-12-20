@@ -15,6 +15,8 @@ type AuditedTxn interface {
 }
 
 type AuditRepository interface {
+	Checkpoint(context.Context, uuid.UUID, *model.Checkpoint) error
+	Verify(context.Context, model.AuditOperation, model.Checkpoint) error
 	Plan(context.Context, uuid.UUID, string) (model.MonthlyPlan, error)
 	SavePlan(context.Context, model.AuditOperation, string, int64, bool) error
 	OriginalKind(context.Context, uuid.UUID, uuid.UUID) (string, error)

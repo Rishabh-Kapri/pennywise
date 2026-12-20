@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
@@ -25,7 +26,7 @@ func auditResponse(c *gin.Context, data any, err error) {
 	case errors.Is(err, service.ErrUndoDenied):
 		c.JSON(403, gin.H{"error": "Write access required"})
 	case errors.Is(err, repository.ErrNotFound):
-		c.JSON(404, gin.H{"error": "Category not found"})
+		c.JSON(404, gin.H{"error": "Record not found"})
 	case errors.Is(err, repository.ErrAuditConflict):
 		c.JSON(409, gin.H{"error": "This operation has changed or was already undone. Refresh history."})
 	default:
@@ -90,4 +91,20 @@ func (h *AuditHandler) Plan(c *gin.Context) {
 	}
 	p, err := h.s.Plan(c.Request.Context(), c.Param("month"), body.Revision)
 	auditResponse(c, p, err)
+}
+
+func Checkpoint(s *service.CheckpointService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, err := uuid.Parse(c.Param("statement"))
+		index, e := strconv.Atoi(c.Param("section"))
+		var body struct {
+			Version *int64 `json:"version"`
+		}
+		if err != nil || e != nil || index < 0 || (c.Request.Method == http.MethodPost && (c.ShouldBindJSON(&body) != nil || body.Version == nil)) {
+			c.Status(400)
+			return
+		}
+		result, err := s.Check(c.Request.Context(), id, index, body.Version)
+		auditResponse(c, result, err)
+	}
 }

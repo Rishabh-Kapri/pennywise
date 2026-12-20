@@ -76,3 +76,16 @@ type PlanLine struct {
 	Opening  float64 `json:"opening"`
 	Activity float64 `json:"activity"`
 }
+
+type Checkpoint struct {
+	StatementID uuid.UUID `json:"-"`
+	AccountID   uuid.UUID `json:"-"`
+	Section     int       `json:"-"`
+	Version     int64     `json:"version"`
+	Cutoff      string    `json:"cutoff"`
+	Expected    float64   `json:"expected"`
+	Actual      float64   `json:"actual"`
+	Verified    bool      `json:"verified"`
+	Latest      string    `json:"latest"`
+	CanVerify   bool      `json:"canVerify"`
+}

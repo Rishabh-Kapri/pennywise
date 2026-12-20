@@ -1,3 +1,4 @@
+import { ClosingBalance } from './ClosingBalance';
 import {
   Bank,
   CalendarX,
@@ -358,6 +359,7 @@ const MissingRow = memo(function MissingRow({
 });
 
 interface Props {
+  statementId: string;
   section: StatementSectionReconciliation;
   accounts: Account[];
   onAccountChange: (accountId: string | null) => Promise<void>;
@@ -385,6 +387,7 @@ interface Props {
 }
 
 export function SectionReconcile({
+  statementId,
   section,
   accounts,
   onAccountChange,
@@ -665,6 +668,7 @@ export function SectionReconcile({
       </header>
 
       <CardSummary section={section} />
+      <ClosingBalance statementId={statementId} section={section} />
 
       {section.balanceCheck &&
         (section.balanceCheck.ok ? (

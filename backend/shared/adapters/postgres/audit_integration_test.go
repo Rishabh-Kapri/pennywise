@@ -178,3 +178,30 @@ func TestOriginalPlan(t *testing.T) {
 	require.ErrorIs(t, save(), repository.ErrAuditConflict)
 	require.Equal(t, 80., assign(100).Lines[0].Original)
 }
+
+func TestCheckpointRechecksLedger(t *testing.T) {
+	ctx := context.Background()
+	pool := testPool(t)
+	s := newSeed(t, pool)
+	a := NewAudit(pool)
+	c := model.Checkpoint{StatementID: uuid.New(), AccountID: s.accountID, Version: 1, Cutoff: "2026-12-31", Expected: 100}
+	_, err := pool.Exec(ctx, "INSERT INTO statement_imports(id,budget_id,file_name,file_hash,status) VALUES($1,$2,'test','test','ready')", c.StatementID, s.budgetID)
+	require.NoError(t, err)
+	verify := func() error {
+		op := model.AuditOperation{ID: uuid.New(), BudgetID: s.budgetID, Kind: "VERIFY_BALANCE"}
+		return a.Do(ctx, op, func(ctx context.Context) error { return a.Verify(ctx, op, c) })
+	}
+	require.ErrorIs(t, verify(), repository.ErrAuditConflict)
+	_, err = pool.Exec(ctx, "INSERT INTO transactions(budget_id,account_id,date,amount,status) VALUES($1,$2,'2026-12-31',100,'MANUAL'),($1,$2,'2027-01-01',-50,'MANUAL'),($1,$2,'2026-12-30',1,'REJECTED')", s.budgetID, s.accountID)
+	require.NoError(t, err)
+	require.NoError(t, verify())
+	require.NoError(t, a.Checkpoint(ctx, s.budgetID, &c))
+	require.True(t, c.Verified)
+	require.Equal(t, c.Cutoff, c.Latest)
+	_, err = pool.Exec(ctx, "UPDATE transactions SET amount=95 WHERE budget_id=$1 AND amount=100", s.budgetID)
+	require.NoError(t, err)
+	require.NoError(t, a.Checkpoint(ctx, s.budgetID, &c))
+	require.False(t, c.Verified)
+	require.Empty(t, c.Latest)
+	require.Equal(t, 95., c.Actual)
+}
