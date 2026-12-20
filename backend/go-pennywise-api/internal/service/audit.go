@@ -226,3 +226,23 @@ func (s *AuditService) Plan(ctx context.Context, month string, revision *int64) 
 	p.CanWrite = canWrite
 	return p, err
 }
+
+// Transfer reads both sides, optionally recording a person's confirmation of
+// the requested entry. A checkpoint never writes to the transaction itself.
+func (s *AuditService) Transfer(ctx context.Context, id uuid.UUID, version *int64) (model.TransferStatus, error) {
+	canWrite := utils.BudgetRoleFromContext(ctx).CanWrite()
+	if version != nil {
+		if !canWrite {
+			return model.TransferStatus{}, ErrUndoDenied
+		}
+		op := operation(ctx, "CONFIRM_TRANSFER")
+		if err := s.writes.Do(ctx, op, func(ctx context.Context) error {
+			return s.history.ConfirmTransfer(ctx, op, id, *version)
+		}); err != nil {
+			return model.TransferStatus{}, err
+		}
+	}
+	status, err := s.history.Transfer(ctx, utils.MustBudgetID(ctx), id)
+	status.CanConfirm = canWrite && status.Problem == ""
+	return status, err
+}

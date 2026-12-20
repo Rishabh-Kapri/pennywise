@@ -89,3 +89,18 @@ type Checkpoint struct {
 	Latest      string    `json:"latest"`
 	CanVerify   bool      `json:"canVerify"`
 }
+
+// TransferStatus is a live read of a linked pair, starting with the requested entry.
+type TransferStatus struct {
+	Problem    string          `json:"problem,omitempty"`
+	Entries    []TransferEntry `json:"entries"`
+	CanConfirm bool            `json:"canConfirm"`
+}
+
+type TransferEntry struct {
+	ID           uuid.UUID `json:"id"`
+	Account      string    `json:"account"`
+	Version      int64     `json:"version"`
+	Confirmation string    `json:"confirmation"`
+	Cutoff       string    `json:"cutoff,omitempty"`
+}

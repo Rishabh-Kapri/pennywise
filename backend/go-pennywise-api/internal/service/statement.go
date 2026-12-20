@@ -964,6 +964,7 @@ func (s *statementService) reconcileImport(
 			ledgerStart := ledgerPeriodStart(section, start, end)
 			rec.Matched, rec.Missing, rec.LedgerOnly = reconcileStatementRows(matchable, txns, ledgerStart, end, used)
 			rec.LedgerOnly, rec.SetAside = splitSetAside(rec.LedgerOnly, section.SetAside)
+			rec.Findings = statementFindings(rec, section)
 		}
 		for j := range rec.Missing {
 			if kind := rec.Missing[j].ChargeKind; kind != "" {

@@ -15,6 +15,8 @@ type AuditedTxn interface {
 }
 
 type AuditRepository interface {
+	Transfer(context.Context, uuid.UUID, uuid.UUID) (model.TransferStatus, error)
+	ConfirmTransfer(context.Context, model.AuditOperation, uuid.UUID, int64) error
 	Checkpoint(context.Context, uuid.UUID, *model.Checkpoint) error
 	Verify(context.Context, model.AuditOperation, model.Checkpoint) error
 	Plan(context.Context, uuid.UUID, string) (model.MonthlyPlan, error)

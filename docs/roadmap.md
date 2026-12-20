@@ -4,11 +4,11 @@
 
 **Goal** — Two partners can run one household budget, trust the numbers and delegate routine work to an agent they control.
 
-**Next check** — Try transaction undo, original plans and statement verification together on the private preview.
+**Next milestone** — Shared finances, starting with account ownership and payer attribution.
 
 | Order | Milestone | What the household gains |
 | --- | --- | --- |
-| 1 · Now | [Balances and history](#1-balances-and-history) | Explain a balance, verify it against a statement and undo a mistake. |
+| 1 · Implemented | [Balances and history](#1-balances-and-history) | Explain a balance, verify it against a statement and undo a mistake. |
 | 2 · Next | [Shared finances](#2-shared-finances) | Track both partners' money, assets and debt in one budget. |
 | 3 | [Payments and imports](#3-payments-and-imports) | See what's due, what's owed and whether the data is current. |
 | 4 | [Goals and planning](#4-goals-and-planning) | Turn real goals into monthly targets and test decisions before committing. |
@@ -27,12 +27,12 @@ The [decision log](product-decisions.md) records the scope of all 15 discussions
 3. **Attribution.** History records the authenticated user when known. Web and Android supply a display hint. The API also labels scheduled transactions, ingestion, statement imports, API keys and verified internal calls. Unlabelled writes to tracked transaction and assignment fields appear under System / Database. Payer tracking and audit coverage of unrelated entities remain open.
 4. **Original monthly plan.** Budget history compares opening carryover, original and current assignments and net activity. First funding to zero saves a plan. Owners and editors can save a manual revision, including for months with no baseline. Reallocations and undo leave earlier plans intact.
 5. **Statement checkpoints.** Reconcile compares the ledger at the printed cutoff with the reported closing balance separately from row matching. Verification requires an exact match. The latest valid date is recomputed on read after ledger changes. An edited statement requires verification again. Missing closing balances stay unverified.
-
-**Still open** — Distinguish generated transfer counterparts from independent bank confirmation. Surface likely duplicate imports and explain timing differences with transaction-level evidence.
+6. **Transfer integrity.** Web and Android transaction details check reciprocal links and equal and opposite amounts. Each side shows its own bank evidence, manual confirmation or coverage by a valid statement checkpoint. Verifying an exact closing balance covers pending entries through that account's cutoff automatically. Coverage is recomputed on read. Manual confirmation applies to one transaction version. Late alerts can attach to a unique linked entry with the same bank reference, account and signed amount within two days.
+7. **Reconciliation review.** Web and Android flag unmatched ledger entries that share a signed amount and bank reference within five days or, when reference evidence is missing, a payee, date and signed amount. Review shows both entries even when the closing balance agrees. It also shows postings after cutoff, amount differences and unmatched entries. Suggestions never merge or delete transactions.
 
 Measure read performance before adding rebuildable category snapshots. Bank checkpoints verify account totals. Category snapshots accelerate calculations. Neither replaces the underlying records.
 
-**Release check** — Move ₹1,500 from Dining to Groceries. A failed second write leaves both categories unchanged. A successful move preserves total assignments and Ready to Assign. Undo restores both sides and leaves a trace. Recategorizing an older purchase updates later category balances without changing the bank balance.
+**Release check passed on disposable PostgreSQL** — Move ₹1,500 from Dining to Groceries. A failed second write leaves both categories unchanged. A successful move preserves total assignments and Ready to Assign. Undo restores both sides and leaves a trace. Recategorizing an older purchase updates later category balances without changing the bank balance.
 
 [Reconciliation and invariants](product-decisions.md#2026-12-19--reconciliation-and-financial-invariants) · [Audit and undo](product-decisions.md#2026-12-19--audit-and-history)
 

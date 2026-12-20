@@ -244,6 +244,10 @@ Save the last verified date and balance for each account. Recheck affected perio
 
 For a transfer between two accounts in the same currency, check that both entries exist, link back to each other and have equal and opposite amounts. Track whether each side has independent confirmation from a bank alert or statement. A generated counterpart alone does not confirm that the receiving bank posted the credit. Flag likely duplicate imports for review.
 
+When the ledger exactly matches a statement's closing balance, automatically confirm pending transfer entries included in that account's balance through the statement cutoff. Label these entries “Confirmed by reconciliation” so the source is clear. An exact total can hide offsetting errors. Keep duplicate and broken-link checks active.
+
+Derive this confirmation from valid checkpoints. If a checkpoint becomes invalid, return an entry to pending unless another valid checkpoint, direct evidence or manual confirmation still covers it. Each account is assessed separately.
+
 ### Agreed — Derive category balances
 
 Remove the need to update stored carryovers on every write. Derive available balances from assignments and eligible transaction activity through the selected month, including refunds and negative carryovers. Use audit history to explain changes. Current balances must remain computable for periods before audit logging began.

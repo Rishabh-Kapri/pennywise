@@ -53,3 +53,23 @@ func TestCheckpointUsesPrintedBalanceAndDate(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, c)
 }
+
+func (checkpointHistory) Transfer(context.Context, uuid.UUID, uuid.UUID) (model.TransferStatus, error) {
+	return model.TransferStatus{}, nil
+}
+
+func TestTransferConfirmationPermissions(t *testing.T) {
+	s := AuditService{history: checkpointHistory{}}
+	ctx := utils.WithBudgetID(context.Background(), uuid.New())
+	viewer := utils.WithBudgetRole(ctx, model.BudgetRoleViewer)
+	id := uuid.New()
+	version := int64(1)
+	result, err := s.Transfer(viewer, id, nil)
+	require.NoError(t, err)
+	require.False(t, result.CanConfirm)
+	_, err = s.Transfer(viewer, id, &version)
+	require.ErrorIs(t, err, ErrUndoDenied)
+	result, err = s.Transfer(utils.WithBudgetRole(ctx, model.BudgetRoleEditor), id, nil)
+	require.NoError(t, err)
+	require.True(t, result.CanConfirm)
+}

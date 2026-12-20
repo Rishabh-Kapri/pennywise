@@ -108,3 +108,16 @@ func Checkpoint(s *service.CheckpointService) gin.HandlerFunc {
 		auditResponse(c, result, err)
 	}
 }
+
+func (h *AuditHandler) Transfer(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	var body struct {
+		Version *int64 `json:"version"`
+	}
+	if err != nil || (c.Request.Method == http.MethodPost && (c.ShouldBindJSON(&body) != nil || body.Version == nil || *body.Version < 1)) {
+		c.Status(http.StatusBadRequest)
+		return
+	}
+	result, err := h.s.Transfer(c.Request.Context(), id, body.Version)
+	auditResponse(c, result, err)
+}

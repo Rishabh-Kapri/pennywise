@@ -756,6 +756,8 @@ func main() {
 			auditGroup := router.Group("/api/audit", authMiddleware, rateLimitMiddleware, budgetMiddleware)
 			auditGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), auditHandler.History)
 			checkpoint := handler.Checkpoint(service.NewCheckpointService(database.StatementImport, auditService))
+			auditGroup.GET("/transfers/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), auditHandler.Transfer)
+			auditGroup.POST("/transfers/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), auditHandler.Transfer)
 			auditGroup.GET("/checkpoints/:statement/:section", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), checkpoint)
 			auditGroup.POST("/checkpoints/:statement/:section", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), checkpoint)
 			auditGroup.GET("/plans/:month", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), auditHandler.Plan)

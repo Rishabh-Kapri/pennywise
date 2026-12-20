@@ -79,7 +79,7 @@ func (r *auditRepo) History(ctx context.Context, budget uuid.UUID, before *uuid.
  SELECT o.id,o.operation_type,o.source,o.created_at,o.actor_user_id,coalesce(nullif(g.name,''),o.actor_type),
   o.reverses_operation_id, EXISTS(SELECT FROM audit_operations u WHERE u.budget_id=$1 AND u.reverses_operation_id=o.id),
   (SELECT jsonb_agg(jsonb_build_object('entity',h.entity_type,'id',h.entity_id,'version',h.entity_version,
-     'action',h.action,'label',CASE WHEN h.entity_type='balance_checkpoints' THEN 'Statement closing balance' WHEN h.entity_type='monthly_plans' THEN 'Original plan · '||h.month WHEN h.month IS NOT NULL THEN coalesce(c.name,'Removed category')||' · '||h.month
+     'action',h.action,'label',CASE WHEN h.entity_type='transfer_confirmations' THEN 'Transfer confirmation' WHEN h.entity_type='balance_checkpoints' THEN 'Statement closing balance' WHEN h.entity_type='monthly_plans' THEN 'Original plan · '||h.month WHEN h.month IS NOT NULL THEN coalesce(c.name,'Removed category')||' · '||h.month
       ELSE coalesce(p.name||' · '||t.date,'Transaction '||left(h.entity_id::text,8)) END,
      'fields',h.changes) ORDER BY h.id)
    FROM audit_history h LEFT JOIN categories c ON c.budget_id=$1 AND c.id=h.category_id

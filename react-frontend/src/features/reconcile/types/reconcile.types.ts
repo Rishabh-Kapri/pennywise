@@ -152,7 +152,16 @@ export interface StatementRewards {
   closing?: number;
 }
 
+export interface StatementFinding {
+  kind: 'duplicate_payee' | 'duplicate_ref' | 'late_posting' | 'amount';
+  entry: StatementLedgerTxn;
+  related?: StatementLedgerTxn;
+  row?: StatementRow;
+  delta: number;
+}
+
 export interface StatementSectionReconciliation {
+  findings?: StatementFinding[];
   index: number;
   accountLabel: string;
   /** as printed, usually masked */

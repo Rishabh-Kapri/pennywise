@@ -1,7 +1,21 @@
 import { useEffect, useState } from 'react';
 import { apiClient } from '../../../utils/api';
 import { formatDecimal as money } from '@/utils/format';
-import type { StatementSectionReconciliation } from '../types/reconcile.types';
+import type { StatementFinding, StatementSectionReconciliation } from '../types/reconcile.types';
+
+function explain({ entry, related, row, kind, delta }: StatementFinding) {
+  const name = entry.payeeName || row?.payee || 'Transaction';
+  const label = name + ' · ' + money(entry.amount) + ' · ' + entry.date;
+  if (related) {
+    const reason = kind === 'duplicate_ref' ? 'same bank reference and amount' : 'same payee, date and amount';
+    return 'Possible duplicate — ' + label + ' (' + entry.id.slice(0, 8) + ') and ' +
+      (related.payeeName || 'transaction') + ' on ' + related.date + ' (' + related.id.slice(0, 8) + ') have the ' + reason + '.';
+  }
+  const why = kind === 'late_posting'
+    ? 'Bank recorded it on ' + row?.date + ', before the ledger entry.'
+    : 'Statement amount was ' + money(row?.amount ?? 0) + '.';
+  return label + '. ' + why + ' Ledger ' + money(Math.abs(delta)) + (delta > 0 ? ' higher.' : ' lower.');
+}
 
 interface Checkpoint {
   version: number;
@@ -55,6 +69,19 @@ export function ClosingBalance({
       setBusy(false);
     }
   }
+  const evidence = (section.findings ?? []).map(explain);
+  if (result && Math.round((result.actual - result.expected) * 100) !== 0) {
+    for (const row of section.missing) {
+      if (row.date > result.cutoff) continue;
+      evidence.push('Missing from ledger — ' + row.date + ' · ' + (row.payee || row.description) +
+        ' · ' + money(row.direction === 'debit' ? -row.amount : row.amount));
+    }
+    const flagged = new Set(section.findings?.map((item) => item.entry.id));
+    for (const txn of section.ledgerOnly) {
+      if (txn.date > result.cutoff || flagged.has(txn.id)) continue;
+      evidence.push('Not on statement — ' + txn.date + ' · ' + (txn.payeeName || txn.id.slice(0, 8)) + ' · ' + money(txn.amount));
+    }
+  }
   if (!error && result === undefined) return null;
   const diff = result ? Math.round((result.actual - result.expected) * 100) / 100 : 0;
   const title = error
@@ -81,6 +108,12 @@ export function ClosingBalance({
     <section aria-live="polite">
       <strong>{title}</strong>
       <p>{detail}</p>
+      {evidence.length > 0 && (
+        <details>
+          <summary>Review entries ({evidence.length})</summary>
+          <ul>{evidence.map((line, i) => <li key={i}>{line}</li>)}</ul>
+        </details>
+      )}
       {error ? (
         <button type="button" onClick={() => setRetry((r) => r + 1)}>
           Retry

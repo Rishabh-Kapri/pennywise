@@ -151,6 +151,7 @@ func (f *createAliases) Learn(_ context.Context, in model.CounterpartyAliasLearn
 
 type createSources struct {
 	repository.TransactionSourceRepository
+	transfer    *model.SourceMatchCandidate
 	recorded    []model.MessageSource
 	recordedFor []uuid.UUID
 	existing    bool
@@ -891,5 +892,22 @@ func TestCreateTransactionParksAnUnverifiedSender(t *testing.T) {
 	p.Message.SenderVerified = &yes
 	if res, err := f.svc.CreateTransaction(createContext(), p); err != nil || res.UnverifiedSender != nil || res.Learn == nil {
 		t.Fatalf("verified: res = %+v, err = %v", res, err)
+	}
+}
+
+func (f *createSources) FindTransferByRef(_ context.Context, q model.SourceMatchQuery, ref string, days int) (*model.SourceMatchCandidate, error) {
+	return f.transfer, nil
+}
+
+func TestLateTransferAlert(t *testing.T) {
+	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
+	existing := uuid.New()
+	f.sources.transfer = &model.SourceMatchCandidate{TransactionID: existing, CreatedAt: time.Now()}
+	p := createPayload()
+	p.Source = cardSource("SMS", istClock(20, 41, 10))
+	p.Source.Ref, p.Source.Amount, p.Source.Direction = "123456", "450.00", "DEBIT"
+	res, err := f.svc.CreateTransaction(createContext(), p)
+	if err != nil || res.Created || !res.Duplicate || len(res.TransactionIDs) != 1 || res.TransactionIDs[0] != existing || res.Learn != nil || len(f.sources.recordedFor) != 1 || f.sources.recordedFor[0] != existing {
+		t.Fatalf("late alert result %+v, recorded %v, error %v", res, f.sources.recordedFor, err)
 	}
 }
