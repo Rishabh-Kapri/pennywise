@@ -117,7 +117,9 @@ export type MessageReviewReason =
   | 'predict_off'
   | 'step_failed'
   | 'possible_duplicate'
-  | 'unknown_account';
+  | 'unknown_account'
+  | 'foreign_currency'
+  | 'unverified_sender';
 
 /** The payee and category a step chose, or suggested without a category it could match. */
 export interface MessagePrediction {

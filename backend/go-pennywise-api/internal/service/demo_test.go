@@ -144,7 +144,7 @@ func TestBuildDemoSeedRows(t *testing.T) {
 	now := time.Now()
 	payeeIDs, accountIDs, categoryIDs := demoTestIDMaps()
 
-	rows, carryover, err := buildDemoSeedRows(now, payeeIDs, accountIDs, categoryIDs)
+	rows, err := buildDemoSeedRows(now, payeeIDs, accountIDs, categoryIDs)
 	assert.NoError(t, err)
 	assert.NotEmpty(t, rows)
 
@@ -170,40 +170,14 @@ func TestBuildDemoSeedRows(t *testing.T) {
 		assert.Equal(t, 0, transfers%2, "transfers must come in pairs")
 	})
 
-	t.Run("carryover_matches_categorized_spend", func(t *testing.T) {
-		idToName := map[uuid.UUID]string{}
-		for name, id := range categoryIDs {
-			idToName[id] = name
-		}
-		expected := map[string]map[string]float64{}
-		for _, r := range rows {
-			if r.categoryID == nil {
-				continue
-			}
-			name := idToName[*r.categoryID]
-			if name == demoInflowCategory {
-				continue
-			}
-			monthKey := r.date[:7]
-			if expected[monthKey] == nil {
-				expected[monthKey] = map[string]float64{}
-			}
-			expected[monthKey][name] += r.amount
-		}
-		assert.Equal(t, expected, carryover)
-	})
 }
 
 func TestBuildDemoMonthlyRows(t *testing.T) {
 	now := time.Now()
-	payeeIDs, accountIDs, categoryIDs := demoTestIDMaps()
-	_, carryover, err := buildDemoSeedRows(now, payeeIDs, accountIDs, categoryIDs)
+	_, _, categoryIDs := demoTestIDMaps()
+	rows, err := buildDemoMonthlyRows(now, categoryIDs)
 	assert.NoError(t, err)
-
-	rows, err := buildDemoMonthlyRows(now, categoryIDs, carryover)
-	assert.NoError(t, err)
-	// one row per budgeted category per seeded month (all activity
-	// categories are budgeted, so no extra carryover-only rows)
+	// one row per budgeted category per seeded month
 	assert.Len(t, rows, (demoSeedMonths+1)*len(demoMonthlyBudgeted()))
 
 	// the oldest month is always fully populated regardless of today's date
@@ -216,7 +190,6 @@ func TestBuildDemoMonthlyRows(t *testing.T) {
 		if r.categoryID == rentID && r.month == oldestMonth {
 			found = true
 			assert.Equal(t, 18000.0, r.budgeted)
-			assert.Equal(t, -18000.0, r.carryover, "rent activity should carry over")
 		}
 	}
 	assert.True(t, found)
@@ -246,7 +219,7 @@ func TestDemoPayeeRules_ReferenceSeededNames(t *testing.T) {
 func TestBuildDemoPredictionRows(t *testing.T) {
 	now := time.Now()
 	payeeIDs, accountIDs, categoryIDs := demoTestIDMaps()
-	txnRows, _, err := buildDemoSeedRows(now, payeeIDs, accountIDs, categoryIDs)
+	txnRows, err := buildDemoSeedRows(now, payeeIDs, accountIDs, categoryIDs)
 	assert.NoError(t, err)
 
 	rows, err := buildDemoPredictionRows(txnRows, payeeIDs, accountIDs, categoryIDs)
@@ -335,7 +308,6 @@ func TestDemoService_LoginAsDemo_ExistingUser(t *testing.T) {
 	googleRepo.On("GetUserByGoogleIDAndClientType", mock.Anything, demoGoogleID, model.GoogleOAuthClientTypeWeb).
 		Return(creds, nil)
 	authRepo := &svcAuthRepo{}
-	authRepo.On("SaveRefreshTokenHash", mock.Anything, authUser.ID, mock.Anything).Return(nil)
 
 	// seeding dependencies are nil: an existing user must never touch them
 	svc := NewDemoService(

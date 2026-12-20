@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
+	"regexp"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -137,6 +137,8 @@ func (s *categoryService) GetById(ctx context.Context, id uuid.UUID) (*model.Cat
 func (s *categoryService) Create(ctx context.Context, category model.Category) (*model.Category, error) {
 	budgetId := utils.MustBudgetID(ctx)
 	category.BudgetID = budgetId
+	// Only budget creation makes the system (inflow) category.
+	category.IsSystem = false
 	return s.repo.Create(ctx, category)
 }
 
@@ -150,9 +152,17 @@ func (s *categoryService) Update(ctx context.Context, id uuid.UUID, category mod
 	return s.repo.Update(ctx, budgetId, id, category)
 }
 
-// updates the monthly budget for a category for a particular month
-// create a new record if it doesn't exist
-// gets the carryover from the previous month
+var (
+	// ErrInvalidMonth: a month must be YYYY-MM.
+	ErrInvalidMonth = errors.New("month must be YYYY-MM")
+	// ErrCategoryNotBudgetable: money can't be assigned to Ready to Assign itself.
+	ErrCategoryNotBudgetable = errors.New("money can't be assigned to this category")
+)
+
+var monthPattern = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])$`)
+
+// UpdateMonthlyBudget sets what is assigned to a live category of this budget
+// for month. Balances aren't stored, so nothing else needs updating.
 func (s *categoryService) UpdateMonthlyBudget(
 	ctx context.Context,
 	categoryId uuid.UUID,
@@ -160,37 +170,15 @@ func (s *categoryService) UpdateMonthlyBudget(
 	month string,
 ) error {
 	budgetId := utils.MustBudgetID(ctx)
-
-	return s.dbTxn.Do(ctx, func(ctx context.Context) error {
-		exists, err := s.monthlyBudgetRepo.GetByCatIdAndMonth(ctx, budgetId, categoryId, month)
-		if err != nil {
-			if errors.Is(err, repository.ErrNotFound) {
-				logger.Logger(ctx).Info("monthly budget not found, creating", "month", month, "categoryId", categoryId)
-				// no budget exists for this category
-				monthyBudget := model.MonthlyBudget{
-					BudgetID:         budgetId,
-					CategoryID:       categoryId,
-					Month:            month,
-					Budgeted:         newBudgeted,
-					CarryoverBalance: 0.0,
-				}
-				err = s.monthlyBudgetRepo.Create(ctx, budgetId, monthyBudget)
-				if err != nil {
-					return fmt.Errorf("error while creating monthly budget: %w", err)
-				}
-			} else {
-				return fmt.Errorf("error while fetching existing budget: %w", err)
-			}
-		} else {
-			if exists.Budgeted == newBudgeted {
-				logger.Logger(ctx).Debug("budgeted unchanged, skipping")
-				return nil
-			}
-			err = s.monthlyBudgetRepo.UpdateBudgetedByCatIdAndMonth(ctx, budgetId, categoryId, month, newBudgeted)
-			if err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	if !monthPattern.MatchString(month) {
+		return ErrInvalidMonth
+	}
+	category, err := s.repo.GetByIdSimplified(ctx, budgetId, categoryId)
+	if err != nil {
+		return err
+	}
+	if category.IsSystem {
+		return ErrCategoryNotBudgetable
+	}
+	return s.monthlyBudgetRepo.SetBudgeted(ctx, budgetId, categoryId, month, newBudgeted)
 }

@@ -1,6 +1,7 @@
 package llmAdapter
 
 import (
+	"encoding/json"
 	"testing"
 
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -53,5 +54,38 @@ func TestStatementPagesMergeIntoTheirSection(t *testing.T) {
 	r := s.Rows[0]
 	if r.Description != "UPI SWIGGY 123" || r.Direction != sharedModel.StatementDebit || r.Reference != "4411" {
 		t.Fatalf("row = %+v", r)
+	}
+}
+
+// K11: a balance keeps its sign; Dr on a bank and Cr on a card mean below
+// zero. K12: a number that isn't finite reads as 0, so the row is rejected
+// and counted, not a job that can't encode its result.
+func TestStatementNumbers(t *testing.T) {
+	var raw rawStatementExtraction
+	err := json.Unmarshal([]byte(`{"sections":[
+		{"kind":"bank","openingBalance":"1,200.00 Dr","closingBalance":"-50","rows":[
+			{"amount":"-120.50","direction":"debit","balance":"1,320.50 Dr"},
+			{"amount":"NaN","direction":"debit","balance":"Inf"}]},
+		{"kind":"card","openingBalance":"300.00 Cr","totalDue":"1,000.00 Dr","rows":[]}
+	]}`), &raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sections := raw.toSections(1)
+	b, c := sections[0], sections[1]
+	if *b.OpeningBalance != -1200 || *b.ClosingBalance != -50 {
+		t.Errorf("bank balances = %v, %v", *b.OpeningBalance, *b.ClosingBalance)
+	}
+	if b.Rows[0].Amount != 120.5 || *b.Rows[0].Balance != -1320.5 {
+		t.Errorf("row = %v, balance %v", b.Rows[0].Amount, *b.Rows[0].Balance)
+	}
+	if b.Rows[1].Amount != 0 || *b.Rows[1].Balance != 0 {
+		t.Errorf("non-finite = %v, %v", b.Rows[1].Amount, *b.Rows[1].Balance)
+	}
+	if *c.OpeningBalance != -300 || *c.TotalDue != 1000 {
+		t.Errorf("card = %v, %v", *c.OpeningBalance, *c.TotalDue)
+	}
+	if _, err := json.Marshal(sections); err != nil {
+		t.Fatalf("sections don't encode: %v", err)
 	}
 }

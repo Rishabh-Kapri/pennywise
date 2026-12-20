@@ -39,7 +39,19 @@ const (
 var (
 	ErrStatementNotFound = errors.New("statement not found")
 	ErrStatementNoFile   = errors.New("statement has no file")
+	// ErrStatementChanged: another edit saved first. Nothing was changed;
+	// reload and try again.
+	ErrStatementChanged = errors.New("the statement changed while you were editing it; reload and try again")
 )
+
+// saveSections writes imp's sections over the version it was loaded at.
+func (s *statementService) saveSections(ctx context.Context, budgetID, id uuid.UUID, imp *model.StatementImport) error {
+	err := s.repo.UpdateSections(ctx, budgetID, id, imp.Version, imp.Sections)
+	if errors.Is(err, repository.ErrStale) {
+		return ErrStatementChanged
+	}
+	return err
+}
 
 type StatementService interface {
 	// Upload creates the import and queues its statement.extract job in
@@ -230,14 +242,42 @@ func (s *statementService) create(
 
 	sum := sha256.Sum256(pdf)
 	hash := hex.EncodeToString(sum[:])
+	// One upload of a file at a time per budget: two at once would both find
+	// no import and each create one.
+	var imp *model.StatementImport
+	var duplicate bool
+	err := s.dbTxn.Do(ctx, func(ctx context.Context) error {
+		if err := s.repo.LockFileHash(ctx, budgetID, hash); err != nil {
+			return errs.Wrap(errs.CodeInternalError, "error checking for a duplicate statement", err)
+		}
+		var err error
+		imp, duplicate, err = s.createLocked(ctx, budgetID, hash, fileName, ext, pdf, password, defaultAccountID)
+		return err
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	return imp, duplicate, nil
+}
+
+// createLocked is create's work once the file's hash is locked.
+func (s *statementService) createLocked(
+	ctx context.Context,
+	budgetID uuid.UUID,
+	hash, fileName, ext string,
+	pdf []byte,
+	password string,
+	defaultAccountID *uuid.UUID,
+) (*model.StatementImport, bool, error) {
 	if existing, err := s.repo.FindByHash(ctx, budgetID, hash); err != nil {
 		return nil, false, errs.Wrap(errs.CodeInternalError, "error checking for a duplicate statement", err)
 	} else if existing != nil {
 		return existing, true, nil
 	}
 
-	// The job is queued first so the row can name it. Its key is the new
-	// import, not the file: a failed import's file may be uploaded again.
+	// The import row exists before its statement.extract is queued, so the
+	// job always has a row to report to. The job's key is the new import,
+	// not the file: a failed import's file may be uploaded again.
 	importID := uuid.New()
 	input := model.StatementInput{ImportID: importID, FileName: fileName, Data: pdf}
 	if password != "" {
@@ -255,17 +295,6 @@ func (s *statementService) create(
 	if err != nil {
 		return nil, false, errs.Wrap(errs.CodeInternalError, "error encoding statement", err)
 	}
-	queued, err := s.broker.Enqueue(
-		ctx,
-		model.JobTypeStatementExtract,
-		payload,
-		job.WithQueue(model.QueueCipher),
-		job.WithBudgetID(&budgetID),
-		job.WithIdempotencyKey("statement:"+importID.String()),
-	)
-	if err != nil {
-		return nil, false, errs.Wrap(errs.CodeJobEnqueueFailed, "error queueing "+model.JobTypeStatementExtract, err)
-	}
 
 	// The PDF is kept so the user can open it later. Its key is the import,
 	// not the file name, which the user chose and may repeat.
@@ -278,15 +307,12 @@ func (s *statementService) create(
 		return nil, false, errs.Wrap(errs.CodeInternalError, "error storing statement", err)
 	}
 
-	// If this fails the job still runs, and statement.save finds no import to
-	// save onto, so it does nothing.
 	imp, err := s.repo.Create(ctx, model.StatementImport{
 		ID:               importID,
 		BudgetID:         budgetID,
 		FileName:         fileName,
 		FileHash:         hash,
 		Status:           model.StatementImportProcessing,
-		JobID:            &queued.JobID,
 		DefaultAccountID: defaultAccountID,
 		FilePath:         filePath,
 	})
@@ -294,6 +320,25 @@ func (s *statementService) create(
 		s.deleteFile(ctx, filePath)
 		return nil, false, errs.Wrap(errs.CodeInternalError, "error saving statement", err)
 	}
+
+	queued, err := s.broker.Enqueue(
+		ctx,
+		model.JobTypeStatementExtract,
+		payload,
+		job.WithQueue(model.QueueCipher),
+		job.WithBudgetID(&budgetID),
+		job.WithIdempotencyKey("statement:"+importID.String()),
+	)
+	if err != nil {
+		// The caller's transaction rolls the row back.
+		s.deleteFile(ctx, filePath)
+		return nil, false, errs.Wrap(errs.CodeJobEnqueueFailed, "error queueing "+model.JobTypeStatementExtract, err)
+	}
+	if err := s.repo.SetJobID(ctx, importID, queued.JobID); err != nil {
+		s.deleteFile(ctx, filePath)
+		return nil, false, errs.Wrap(errs.CodeInternalError, "error saving statement", err)
+	}
+	imp.JobID = &queued.JobID
 	return imp, false, nil
 }
 
@@ -336,12 +381,13 @@ func (s *statementService) fillProgress(ctx context.Context, imports []model.Sta
 			logger.Logger(ctx).Warn("statement progress not counted", "statementId", imports[i].ID, "error", err)
 			continue
 		}
-		imports[i].Progress = statementProgress(rec.Sections)
+		imports[i].Progress = statementProgress(rec.Sections, imp.DroppedRows)
 	}
 }
 
-func statementProgress(sections []model.StatementSectionReconciliation) *model.StatementProgress {
+func statementProgress(sections []model.StatementSectionReconciliation, droppedRows int) *model.StatementProgress {
 	p := &model.StatementProgress{}
+	settled := droppedRows == 0
 	for _, sec := range sections {
 		if sec.AccountID == nil {
 			p.Unmapped++
@@ -350,8 +396,16 @@ func statementProgress(sections []model.StatementSectionReconciliation) *model.S
 		p.Matched += len(sec.Matched)
 		p.LedgerOnly += len(sec.LedgerOnly)
 		p.Covered += len(sec.Covered)
+		if sec.BalanceCheck != nil && !sec.BalanceCheck.OK {
+			settled = false
+		}
+		for _, m := range sec.Matched {
+			if m.Kind == model.StatementMatchAmountDiffers {
+				settled = false
+			}
+		}
 	}
-	p.Reconciled = len(sections) > 0 && p.Unmapped == 0 && p.Missing == 0 && p.LedgerOnly == 0
+	p.Reconciled = settled && len(sections) > 0 && p.Unmapped == 0 && p.Missing == 0 && p.LedgerOnly == 0
 	return p
 }
 
@@ -439,24 +493,32 @@ func (s *statementService) Retry(ctx context.Context, id uuid.UUID) (*model.Stat
 	if err != nil {
 		return nil, err
 	}
-	retried := 0
-	for _, j := range jobs {
-		if j.Status != job.DeadJobStatus {
-			continue
+	// The import goes back to processing before any job is re-queued: a job
+	// that finished first would find it failed and drop its result. One
+	// transaction, so a job that can't be re-queued leaves it failed.
+	err = s.dbTxn.Do(ctx, func(ctx context.Context) error {
+		if err := s.repo.Restart(ctx, budgetID, id); err != nil {
+			if errors.Is(err, repository.ErrNotFound) {
+				return errs.New(errs.CodeInvalidArgument, "only a failed statement can be retried")
+			}
+			return err
 		}
-		if _, err := s.jobStore.RetryDead(ctx, j.ID, jobActor(ctx)); err != nil {
-			return nil, err
+		retried := 0
+		for _, j := range jobs {
+			if j.Status != job.DeadJobStatus {
+				continue
+			}
+			if _, err := s.jobStore.RetryDead(ctx, j.ID, jobActor(ctx)); err != nil {
+				return err
+			}
+			retried++
 		}
-		retried++
-	}
-	if retried == 0 {
-		return nil, errs.New(errs.CodeInvalidArgument, "nothing to retry; upload the statement again")
-	}
-
-	if err := s.repo.Restart(ctx, budgetID, id); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return nil, errs.New(errs.CodeInvalidArgument, "only a failed statement can be retried")
+		if retried == 0 {
+			return errs.New(errs.CodeInvalidArgument, "nothing to retry; upload the statement again")
 		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	return s.load(ctx, budgetID, id)
@@ -481,8 +543,41 @@ func (s *statementService) Delete(ctx context.Context, id uuid.UUID) error {
 		if err := s.sources.ReplaceStatementLines(ctx, budgetID, id, nil); err != nil {
 			logger.Logger(ctx).Warn("statement sources not removed", "statementId", id, "error", err)
 		}
+		s.rerecordOverlapping(ctx, budgetID, imp)
 	}
 	return nil
+}
+
+// rerecordOverlapping records again the sources of the other statements of
+// deleted's accounts. A transaction keeps one statement line, and the last
+// statement to record it owns it: removing deleted's lines can leave a
+// transaction another statement still matches without its evidence.
+func (s *statementService) rerecordOverlapping(ctx context.Context, budgetID uuid.UUID, deleted *model.StatementImport) {
+	accounts := map[uuid.UUID]bool{}
+	for _, sec := range deleted.Sections {
+		if sec.AccountID != nil {
+			accounts[*sec.AccountID] = true
+		}
+	}
+	if len(accounts) == 0 {
+		return
+	}
+	others, err := s.repo.List(ctx, budgetID, statementListLimit)
+	if err != nil {
+		logger.Logger(ctx).Warn("statement sources not re-recorded", "statementId", deleted.ID, "error", err)
+		return
+	}
+	for _, other := range others {
+		if other.ID == deleted.ID || other.Status != model.StatementImportReady {
+			continue
+		}
+		for _, acc := range other.AccountIDs {
+			if accounts[acc] {
+				s.recordSources(ctx, other.ID)
+				break
+			}
+		}
+	}
 }
 
 // recordSources links each matched statement row to its transaction as a
@@ -765,7 +860,7 @@ func (s *statementService) SetSectionAccount(
 		}
 	}
 	imp.Sections[section].AccountID = accountID
-	if err := s.repo.UpdateSections(ctx, budgetID, id, imp.Sections); err != nil {
+	if err := s.saveSections(ctx, budgetID, id, imp); err != nil {
 		return nil, err
 	}
 	s.recordSources(ctx, id)
@@ -1078,6 +1173,9 @@ func (s *statementService) CreateMissing(
 		return nil, errs.New(errs.CodeInvalidArgument, "no rows selected")
 	}
 
+	// Transactions created after this weren't in the reconciliation below,
+	// so each row checks for them again under the dedupe lock.
+	snapshot := time.Now()
 	rec, err := s.Reconcile(ctx, id)
 	if err != nil {
 		return nil, err
@@ -1142,7 +1240,7 @@ func (s *statementService) CreateMissing(
 			continue
 		}
 
-		created, err := s.createFromRow(ctx, budgetID, *m.accountID, m.row, m.hash, item, payeeByName)
+		created, err := s.createFromRow(ctx, budgetID, *m.accountID, m.row, m.hash, item, payeeByName, snapshot)
 		switch {
 		case err == nil && created != nil:
 			result.Created = append(result.Created, *created)
@@ -1165,10 +1263,22 @@ func (s *statementService) createFromRow(
 	hash string,
 	item model.StatementCreateItem,
 	payeeByName map[string]uuid.UUID,
+	snapshot time.Time,
 ) (*uuid.UUID, error) {
 	var createdID *uuid.UUID
 	var newPayee *model.Payee
 	err := s.dbTxn.Do(ctx, func(ctx context.Context) error {
+		createdID, newPayee = nil, nil
+		// The same lock the email and SMS pipeline takes, so a bank alert for
+		// this payment arriving now can't add it alongside this row.
+		if err := s.transactionRepo.LockForDedupe(ctx, budgetID, accountID, row.SignedAmount()); err != nil {
+			return err
+		}
+		if arrived, err := s.arrivedSince(ctx, budgetID, accountID, row, snapshot); err != nil {
+			return err
+		} else if arrived {
+			return nil // skipped: reconcile again to see the match
+		}
 		payeeID, created, err := s.resolvePayee(ctx, budgetID, row, item, payeeByName)
 		if err != nil {
 			return err
@@ -1209,6 +1319,34 @@ func (s *statementService) createFromRow(
 		payeeByName[strings.ToLower(newPayee.Name)] = newPayee.ID
 	}
 	return createdID, nil
+}
+
+// arrivedSince reports whether a transaction for row's amount, within the
+// match window of its date, was added to the account after snapshot.
+func (s *statementService) arrivedSince(
+	ctx context.Context,
+	budgetID, accountID uuid.UUID,
+	row model.StatementRow,
+	snapshot time.Time,
+) (bool, error) {
+	from := shiftDate(row.Date, -statementMatchWindowDays)
+	to := shiftDate(row.Date, statementMatchWindowDays)
+	txns, err := s.transactionRepo.GetAll(ctx, budgetID, &model.TransactionFilter{
+		AccountIDs: []uuid.UUID{accountID},
+		StartDate:  &from,
+		EndDate:    &to,
+	})
+	if err != nil {
+		return false, errs.Wrap(errs.CodeTransactionLookupFailed, "error loading transactions", err)
+	}
+	amount := row.SignedAmount()
+	for _, t := range txns {
+		if t.Status != model.TransactionStatusRejected && t.CreatedAt.After(snapshot) &&
+			math.Abs(t.Amount-amount) < 0.005 {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // resolvePayee: an explicit payee id, else a payee whose name matches the
@@ -1325,7 +1463,7 @@ func (s *statementService) Link(
 			}
 		}
 	}
-	if err := s.repo.UpdateSections(ctx, budgetID, id, imp.Sections); err != nil {
+	if err := s.saveSections(ctx, budgetID, id, imp); err != nil {
 		return nil, err
 	}
 	s.recordSources(ctx, id)
@@ -1396,7 +1534,7 @@ func (s *statementService) EditRow(
 	if row.Edited == nil {
 		row.Edited = &original
 	}
-	if err := s.repo.UpdateSections(ctx, budgetID, id, imp.Sections); err != nil {
+	if err := s.saveSections(ctx, budgetID, id, imp); err != nil {
 		return nil, err
 	}
 	s.recordSources(ctx, id)
@@ -1424,7 +1562,7 @@ func (s *statementService) RevertRow(
 	row.Date, row.Time, row.Description = row.Edited.Date, row.Edited.Time, row.Edited.Description
 	row.Amount, row.Direction = row.Edited.Amount, row.Edited.Direction
 	row.Edited = nil
-	if err := s.repo.UpdateSections(ctx, budgetID, id, imp.Sections); err != nil {
+	if err := s.saveSections(ctx, budgetID, id, imp); err != nil {
 		return nil, err
 	}
 	s.recordSources(ctx, id)
@@ -1488,7 +1626,7 @@ func (s *statementService) SetAside(
 	if len(kept) == 0 {
 		sec.SetAside = nil
 	}
-	if err := s.repo.UpdateSections(ctx, budgetID, id, imp.Sections); err != nil {
+	if err := s.saveSections(ctx, budgetID, id, imp); err != nil {
 		return nil, err
 	}
 	return s.Reconcile(ctx, id)
@@ -1518,7 +1656,7 @@ func (s *statementService) SetRowEMI(
 		// set aside: a link would pair it with something it doesn't pay for
 		row.LinkedTransactionIDs = nil
 	}
-	if err := s.repo.UpdateSections(ctx, budgetID, id, imp.Sections); err != nil {
+	if err := s.saveSections(ctx, budgetID, id, imp); err != nil {
 		return nil, err
 	}
 	s.recordSources(ctx, id)
@@ -1571,7 +1709,7 @@ func (s *statementService) UnlinkRow(
 		}
 	}
 	if cleared {
-		if err := s.repo.UpdateSections(ctx, budgetID, id, imp.Sections); err != nil {
+		if err := s.saveSections(ctx, budgetID, id, imp); err != nil {
 			return nil, err
 		}
 		s.recordSources(ctx, id)
@@ -1618,7 +1756,7 @@ func (s *statementService) AddDifference(
 		}
 	}
 
-	// A second call finds no difference left and is refused above.
+	// A later call finds no difference left and is refused above.
 	var createdID uuid.UUID
 	err = s.dbTxn.Do(ctx, func(ctx context.Context) error {
 		item := model.StatementCreateItem{RowID: rowID, PayeeID: req.PayeeID, PayeeName: req.PayeeName}
@@ -1642,15 +1780,14 @@ func (s *statementService) AddDifference(
 			return err
 		}
 		createdID = txns[0].ID
-		return nil
+		// Linking it is in the same transaction, over the version this call
+		// loaded: a second call racing this one fails here and its
+		// transaction is rolled back, so the gap is booked once.
+		linked := append([]uuid.UUID{}, row.LinkedTransactionIDs...)
+		imp.Sections[si].Rows[ri].LinkedTransactionIDs = append(linked, createdID)
+		return s.saveSections(ctx, budgetID, id, imp)
 	})
 	if err != nil {
-		return nil, err
-	}
-
-	linked := append([]uuid.UUID{}, row.LinkedTransactionIDs...)
-	imp.Sections[si].Rows[ri].LinkedTransactionIDs = append(linked, createdID)
-	if err := s.repo.UpdateSections(ctx, budgetID, id, imp.Sections); err != nil {
 		return nil, err
 	}
 	s.recordSources(ctx, id)

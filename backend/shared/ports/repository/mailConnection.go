@@ -32,11 +32,19 @@ type MailConnectionRepository interface {
 	DetachBudget(ctx context.Context, id, budgetID uuid.UUID) (*model.MailConnection, error)
 	// SetPaused pauses or resumes a connection, leaving its status alone.
 	SetPaused(ctx context.Context, id uuid.UUID, paused bool) (*model.MailConnection, error)
-	// SaveWatch records a new watch: its cursor and expiry.
-	SaveWatch(ctx context.Context, id uuid.UUID, cursor string, expiresAt time.Time) error
-	// SaveSync records a successful fetch: the new cursor, sync time now,
-	// status active and no error.
-	SaveSync(ctx context.Context, id uuid.UUID, cursor string) error
+	// SaveWatch updates expiry and initializes a cursor only on first watch or resume.
+	SaveWatch(ctx context.Context, id uuid.UUID, cursor string, expiresAt time.Time, resumedAt *time.Time) error
+	// SaveSync atomically advances the observed cursor after delivery. A concurrent
+	// sync invalidates the snapshot and must be retried from the new position.
+	SaveSync(ctx context.Context, id uuid.UUID, checkpoint MailCheckpoint) error
 	// SaveFailure records a failed sync without moving the cursor.
 	SaveFailure(ctx context.Context, id uuid.UUID, status model.MailConnectionStatus, lastError string) error
+}
+
+// MailCheckpoint pairs the cursor with the start of its fetch, before any
+// provider snapshot. Recovery can safely overlap but must never leave a gap.
+type MailCheckpoint struct {
+	Previous, Cursor string
+	StartedAt        time.Time
+	WatchExpiry      *time.Time
 }

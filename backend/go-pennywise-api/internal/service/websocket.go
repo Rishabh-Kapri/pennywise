@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/websocket"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 
 	ws "github.com/gorilla/websocket"
@@ -36,18 +38,49 @@ type WebsocketSessionsResponse struct {
 }
 
 type websocketService struct {
-	hub websocket.ConnectionHub
+	hub      websocket.ConnectionHub
+	upgrader ws.Upgrader
 }
 
-func NewWebsocketService(hub websocket.ConnectionHub) WebsocketService {
-	return &websocketService{hub: hub}
+// NewWebsocketService accepts upgrades from browsers on allowedOrigins (the
+// CORS list) and from clients that send no Origin, such as the Android app.
+// A page on any other site can't open a socket with a token it got hold of.
+func NewWebsocketService(hub websocket.ConnectionHub, allowedOrigins []string) WebsocketService {
+	allowed := make(map[string]bool, len(allowedOrigins))
+	for _, o := range allowedOrigins {
+		allowed[strings.TrimRight(o, "/")] = true
+	}
+	return &websocketService{
+		hub: hub,
+		upgrader: ws.Upgrader{
+			CheckOrigin: func(r *http.Request) bool {
+				origin := r.Header.Get("Origin")
+				return origin == "" || allowed[origin]
+			},
+		},
+	}
 }
 
-// Upgrader is used to upgrade HTTP connections to Websocket connection
-var upgrader = ws.Upgrader{
-	CheckOrigin: func(r *http.Request) bool {
-		return true
-	},
+// tokenExpiry is when the socket's access token runs out. The middleware
+// already checked the signature; this only reads the claim. Zero for a
+// connection made with an API key.
+func tokenExpiry(r *http.Request) time.Time {
+	tok := r.URL.Query().Get("token")
+	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+		tok = strings.TrimPrefix(h, "Bearer ")
+	}
+	if tok == "" {
+		return time.Time{}
+	}
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(tok, claims); err != nil {
+		return time.Time{}
+	}
+	exp, err := claims.GetExpirationTime()
+	if err != nil || exp == nil {
+		return time.Time{}
+	}
+	return exp.Time
 }
 
 func (s *websocketService) Connect(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
@@ -56,7 +89,8 @@ func (s *websocketService) Connect(ctx context.Context, w http.ResponseWriter, r
 
 	log := logger.Logger(ctx)
 
-	conn, err := upgrader.Upgrade(w, r, nil)
+	expiresAt := tokenExpiry(r)
+	conn, err := s.upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Error("error while upgrading http -> ws", "error", err)
 		return nil
@@ -65,7 +99,12 @@ func (s *websocketService) Connect(ctx context.Context, w http.ResponseWriter, r
 	go client.Read(s.hub)
 	go client.Write(s.hub)
 
-	// go handleConnection(ctx, conn)
+	// Membership and token were checked once, at the upgrade. Close the
+	// socket when the token runs out; the client reconnects with a new one,
+	// which checks both again.
+	if !expiresAt.IsZero() {
+		time.AfterFunc(time.Until(expiresAt), func() { s.hub.UnregisterClient(client) })
+	}
 
 	return nil
 }

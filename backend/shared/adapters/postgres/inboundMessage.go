@@ -15,8 +15,14 @@ import (
 
 // inbound_messages: where each bank message stands (migration 00022).
 
+// transaction_ids is read without the transactions deleted since the report,
+// so a message never offers a link to one that's gone.
 const inboundMessageColumns = `id, budget_id, source, provider, external_id, status, outcome,
-	COALESCE(reason, ''), review, transaction_ids, report_job_id, reported_at, created_at, updated_at`
+	COALESCE(reason, ''), review,
+	ARRAY(SELECT u.id FROM unnest(inbound_messages.transaction_ids) WITH ORDINALITY AS u(id, n)
+		WHERE EXISTS (SELECT 1 FROM transactions t WHERE t.id = u.id AND t.budget_id = inbound_messages.budget_id AND NOT t.deleted)
+		ORDER BY u.n),
+	report_job_id, reported_at, created_at, updated_at`
 
 const inboundMessageKeyWhere = `budget_id = $1 AND source = $2 AND provider = $3 AND external_id = $4`
 
@@ -56,7 +62,8 @@ func (r *inboundMessageRepo) RecordReport(ctx context.Context, report model.Inbo
 			reported_at = EXCLUDED.reported_at,
 			updated_at = now()
 		WHERE inbound_messages.status = 'processing'
-			AND inbound_messages.report_job_id <> EXCLUDED.report_job_id`,
+			AND inbound_messages.report_job_id <> EXCLUDED.report_job_id
+          AND EXCLUDED.reported_at >= inbound_messages.reported_at`,
 		k.BudgetID, k.Source, k.Provider, k.ExternalID,
 		report.Outcome.StatusAfter(), report.Outcome, report.Reason, review,
 		ids, report.ReportJobID, report.ReportedAt,
@@ -93,12 +100,13 @@ func (r *inboundMessageRepo) GetByID(ctx context.Context, budgetID, id uuid.UUID
 func (r *inboundMessageRepo) Transition(
 	ctx context.Context,
 	key model.InboundMessageKey,
+	reportID uuid.UUID,
 	from, to model.InboundMessageStatus,
 ) (bool, error) {
 	tag, err := r.Executor(ctx).Exec(ctx, `
 		UPDATE inbound_messages SET status = $6, updated_at = now()
-		WHERE `+inboundMessageKeyWhere+` AND status = $5`,
-		key.BudgetID, key.Source, key.Provider, key.ExternalID, from, to)
+		WHERE `+inboundMessageKeyWhere+` AND status = $5 AND report_job_id = $7`,
+		key.BudgetID, key.Source, key.Provider, key.ExternalID, from, to, reportID)
 	if err != nil {
 		return false, err
 	}

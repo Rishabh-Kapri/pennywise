@@ -24,6 +24,7 @@ func NewAgentMemoryRepository(pool *pgxpool.Pool) repository.AgentMemoryReposito
 func (r *agentMemoryRepo) GetWorkingMemory(
 	ctx context.Context,
 	budgetID uuid.UUID,
+	userID uuid.UUID,
 ) (*model.AgentWorkingMemory, error) {
 	var memory model.AgentWorkingMemory
 
@@ -32,8 +33,8 @@ func (r *agentMemoryRepo) GetWorkingMemory(
 		`
 		SELECT id, budget_id, document, created_at, updated_at, deleted_at
 		FROM working_memory
-		WHERE budget_id = $1 AND deleted_at IS NULL
-		`, budgetID).Scan(
+		WHERE budget_id = $1 AND user_id = $2 AND deleted_at IS NULL
+		`, budgetID, userID).Scan(
 		&memory.ID,
 		&memory.BudgetID,
 		&memory.Document,
@@ -171,6 +172,7 @@ func (r *agentMemoryRepo) CreateObservationalMemory(
 func (r *agentMemoryRepo) PatchWorkingMemory(
 	ctx context.Context,
 	budgetID uuid.UUID,
+	userID uuid.UUID,
 	op repository.WorkingMemoryOp,
 	path []string,
 	value json.RawMessage,
@@ -179,9 +181,9 @@ func (r *agentMemoryRepo) PatchWorkingMemory(
 	switch op {
 	case repository.WorkingMemoryAdd:
 		query = `
-		  INSERT INTO working_memory(budget_id, document)
-		  VALUES ($3, jsonb_set('{}', $1::text[], $2::jsonb, true))
-		  ON CONFLICT (budget_id) DO UPDATE
+		  INSERT INTO working_memory(budget_id, user_id, document)
+		  VALUES ($3, $4, jsonb_set('{}', $1::text[], $2::jsonb, true))
+		  ON CONFLICT (budget_id, user_id) DO UPDATE
 		  SET document = jsonb_set(
 		    working_memory.document,
 		    $1::text[],
@@ -192,9 +194,9 @@ func (r *agentMemoryRepo) PatchWorkingMemory(
 			`
 	case repository.WorkingMemoryReplace:
 		query = `
-		  INSERT INTO working_memory(budget_id, document)
-      VALUES ($3, jsonb_set('{}', $1::text[], $2::jsonb, true))
-		  ON CONFLICT (budget_id) DO UPDATE
+		  INSERT INTO working_memory(budget_id, user_id, document)
+      VALUES ($3, $4, jsonb_set('{}', $1::text[], $2::jsonb, true))
+		  ON CONFLICT (budget_id, user_id) DO UPDATE
 		  SET document = jsonb_set(
 		    working_memory.document,
 		    $1::text[],
@@ -205,9 +207,9 @@ func (r *agentMemoryRepo) PatchWorkingMemory(
 			`
 	case repository.WorkingMemoryRemove:
 		query = `
-		  INSERT INTO working_memory(budget_id, document)
-      VALUES ($3, '{}'::jsonb)
-		  ON CONFLICT (budget_id) DO UPDATE
+		  INSERT INTO working_memory(budget_id, user_id, document)
+      VALUES ($3, $4, '{}'::jsonb)
+		  ON CONFLICT (budget_id, user_id) DO UPDATE
 			SET document = jsonb_set(
 				working_memory.document,
 				$1::text[],
@@ -223,6 +225,6 @@ func (r *agentMemoryRepo) PatchWorkingMemory(
 	default:
 		return repository.ErrUnknownWorkingMemoryOp
 	}
-	_, err := r.Executor(ctx).Exec(ctx, query, path, string(value), budgetID)
+	_, err := r.Executor(ctx).Exec(ctx, query, path, string(value), budgetID, userID)
 	return err
 }

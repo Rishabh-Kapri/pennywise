@@ -1,7 +1,6 @@
 package utils
 
 import (
-	"sort"
 	"strings"
 )
 
@@ -11,27 +10,21 @@ func GetMonthKey(date string) string {
 	return key[0] + "-" + key[1]
 }
 
-func getSortedMonths(values []string) []string {
-	sort.Strings(values)
-	return values
-}
-
+// FillCarryForward gives month the value of the latest month at or before
+// it, when month has none: a balance carries forward, never back. With no
+// earlier month it is left unset.
 func FillCarryForward(values map[string]float64, month string) map[string]float64 {
-	_, exists := values[month]
-	if exists {
+	if _, exists := values[month]; exists {
 		return values
 	}
-
-	var months []string
+	latest := ""
 	for k := range values {
-		months = append(months, k)
+		if k <= month && k > latest {
+			latest = k
+		}
 	}
-	if len(months) == 0 {
-		return values
+	if latest != "" {
+		values[month] = values[latest]
 	}
-	sortedMonths := getSortedMonths(months)
-
-	values[month] = values[sortedMonths[len(sortedMonths)-1]]
-
 	return values
 }

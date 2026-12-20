@@ -20,10 +20,27 @@ func NewCategoryRepository(pool *pgxpool.Pool) repository.CategoryRepository {
 	return &categoryRepo{BaseRepository: NewBaseRepository(pool)}
 }
 
-// categorySelect reads a category with its per-month amounts. Append a WHERE
-// clause and categoryGroupBy.
+// Build both monthly maps together for all categories in the budget. Keep
+// explicit assignments separate so a missing assignment differs from zero.
+const categoryAmounts = `
+WITH bal AS (
+	SELECT category_id, month, budgeted, monthly_activity, available_balance
+	FROM category_balances_by_month
+	WHERE budget_id = $1
+),
+amounts AS (
+	SELECT category_id, json_object_agg(month, monthly_activity) AS activity,
+		json_object_agg(month, available_balance) AS balance
+	FROM bal GROUP BY category_id
+),
+assignments AS (
+	SELECT category_id, json_object_agg(month, budgeted) AS budgeted
+	FROM monthly_budgets WHERE budget_id = $1 GROUP BY category_id
+)`
+
+// categorySelect reads a category with its per-month amounts. Append a WHERE clause.
 // note is COALESCEd because the column is nullable and Category.Note is not.
-var categorySelect = `
+var categorySelect = categoryAmounts + `
 	SELECT
 		categories.id,
 		categories.name,
@@ -36,32 +53,13 @@ var categorySelect = `
 		categories.is_system,
 		categories.created_at,
 		categories.updated_at,
-		COALESCE(
-			json_object_agg(monthly_budgets.month, monthly_budgets.budgeted)
-			FILTER (WHERE monthly_budgets.month IS NOT NULL), '{}'
-		) AS budgeted,
-		COALESCE(
-			(
-				SELECT json_object_agg(tx.month, tx.sum)
-				FROM (
-					SELECT
-						TO_CHAR(date_trunc('month', transactions.date::date), 'YYYY-MM') AS month,
-						SUM(transactions.amount) AS sum
-					FROM transactions
-					WHERE transactions.category_id = categories.id AND transactions.deleted = FALSE
-					GROUP BY month
-				) AS tx
-			), '{}'
-		) AS activity,
-		COALESCE(
-			json_object_agg(monthly_budgets.month, monthly_budgets.carryover_balance)
-			FILTER (WHERE monthly_budgets.month IS NOT NULL), '{}'
-		) AS balance
+		COALESCE(assignments.budgeted, '{}') AS budgeted,
+		COALESCE(amounts.activity, '{}') AS activity,
+		COALESCE(amounts.balance, '{}') AS balance
 	FROM categories
-	LEFT JOIN monthly_budgets ON categories.id = monthly_budgets.category_id
+	LEFT JOIN amounts ON amounts.category_id = categories.id
+	LEFT JOIN assignments ON assignments.category_id = categories.id
 `
-
-const categoryGroupBy = ` GROUP BY categories.id`
 
 func scanCategory(row pgx.Row) (model.Category, error) {
 	var c model.Category
@@ -74,7 +72,7 @@ func scanCategory(row pgx.Row) (model.Category, error) {
 
 // queryCategories runs categorySelect with where (which starts with WHERE).
 func (r *categoryRepo) queryCategories(ctx context.Context, where string, args ...any) ([]model.Category, error) {
-	rows, err := r.Executor(ctx).Query(ctx, categorySelect+where+categoryGroupBy, args...)
+	rows, err := r.Executor(ctx).Query(ctx, categorySelect+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -139,32 +137,21 @@ func (r *categoryRepo) GetAllSimplified(ctx context.Context, budgetId uuid.UUID)
 	return categories, nil
 }
 
+// GetInflowBalance returns Ready to Assign: the inflow category's flows over
+// every month (see category_flows in migration 00040). The inflow category is
+// the one the budget's metadata names, not whichever is flagged is_system.
 func (r *categoryRepo) GetInflowBalance(ctx context.Context, budgetId uuid.UUID) (float64, error) {
 	var balance float64
-
 	err := r.Executor(ctx).QueryRow(ctx, `
-			WITH inflow_cat AS (
-				SELECT id FROM categories
-				WHERE budget_id = $1 AND is_system = TRUE AND deleted = FALSE
-				LIMIT 1
-			),
-			total_txn AS (
-				SELECT COALESCE(SUM(amount), 0) AS transaction_amount
-				FROM transactions
-				WHERE category_id = (SELECT id FROM inflow_cat) AND budget_id = $1 AND deleted = FALSE
-			),
-			total_budgeted AS (
-				SELECT COALESCE(SUM(budgeted), 0) AS total_budgeted
-				FROM monthly_budgets
-		    WHERE budget_id = $1
-			)
-			SELECT (total_txn.transaction_amount - total_budgeted.total_budgeted)
-			FROM total_txn, total_budgeted
-		`, budgetId).Scan(&balance)
+		SELECT COALESCE(SUM(f.budgeted + f.activity), 0)::float8
+		FROM category_flows f
+		JOIN budgets b ON b.id = f.budget_id
+		WHERE f.budget_id = $1 AND f.category_id = (b.metadata ->> 'inflowCategoryId')::uuid`,
+		budgetId).Scan(&balance)
 	if err != nil {
 		return 0, err
 	}
-	return balance, err
+	return balance, nil
 }
 
 // FindClosestSimplified ranks the budget's assignable categories by trigram
@@ -217,7 +204,7 @@ func (r *categoryRepo) Search(ctx context.Context, budgetId uuid.UUID, query str
 
 func (r *categoryRepo) GetById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) (*model.Category, error) {
 	c, err := scanCategory(r.Executor(ctx).QueryRow(ctx,
-		categorySelect+`WHERE categories.budget_id = $1 AND categories.deleted = FALSE AND categories.id = $2`+categoryGroupBy,
+		categorySelect+`WHERE categories.budget_id = $1 AND categories.deleted = FALSE AND categories.id = $2`,
 		budgetId, id))
 	if err != nil {
 		return nil, err
@@ -229,9 +216,9 @@ func (r *categoryRepo) GetByIdSimplified(ctx context.Context, budgetId uuid.UUID
 	var c model.Category
 	err := r.Executor(ctx).QueryRow(
 		ctx, `
-		  SELECT id, name, budget_id, category_group_id, hidden, note, is_system, created_at, updated_at
+		  SELECT id, name, budget_id, category_group_id, hidden, COALESCE(note, ''), is_system, created_at, updated_at
 		  FROM categories
-		  WHERE id = $1 AND budget_id = $2
+		  WHERE id = $1 AND budget_id = $2 AND deleted = FALSE
 		`, id, budgetId,
 	).Scan(&c.ID, &c.Name, &c.BudgetID, &c.CategoryGroupID, &c.Hidden, &c.Note, &c.IsSystem, &c.CreatedAt, &c.UpdatedAt)
 	if err != nil {
@@ -241,9 +228,13 @@ func (r *categoryRepo) GetByIdSimplified(ctx context.Context, budgetId uuid.UUID
 }
 
 func (r *categoryRepo) Create(ctx context.Context, category model.Category) (*model.Category, error) {
+	// The group must be a live group of the same budget, or the category
+	// would show (with its money) in another budget's group.
 	sql := `INSERT INTO categories (
 			budget_id, name, category_group_id, note, is_system, hidden, deleted, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, FALSE, FALSE, NOW(), NOW())
+		)
+		SELECT $1, $2, $3, $4, $5, FALSE, FALSE, NOW(), NOW()
+		WHERE ` + groupInBudget("$1", "$3") + `
 	  RETURNING id, name, category_group_id, is_system`
 
 	var createdCat model.Category
@@ -263,45 +254,64 @@ func (r *categoryRepo) Create(ctx context.Context, category model.Category) (*mo
 	return &createdCat, nil
 }
 
+// DeleteById soft-deletes a category. The inflow category (Ready to Assign)
+// can't be deleted: it returns [repository.ErrInUse].
 func (r *categoryRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {
 	cmdTag, err := r.Executor(ctx).Exec(
 		ctx,
-		`UPDATE categories SET 
+		`UPDATE categories SET
 		  deleted = TRUE,
 		  updated_at = NOW()
-		WHERE id = $1 AND budget_id = $2`,
+		WHERE id = $1 AND budget_id = $2 AND deleted = FALSE AND is_system = FALSE`,
 		id, budgetId,
 	)
 	if err != nil {
 		return err
 	}
 	if cmdTag.RowsAffected() == 0 {
+		var system bool
+		err := r.Executor(ctx).QueryRow(ctx,
+			`SELECT is_system FROM categories WHERE id = $1 AND budget_id = $2 AND deleted = FALSE`,
+			id, budgetId).Scan(&system)
+		if err == nil && system {
+			return repository.ErrInUse
+		}
 		return notFoundError("Category")
 	}
 	return nil
 }
 
 func (r *categoryRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UUID, category model.Category) error {
-	_, err := r.Executor(ctx).Exec(
+	tag, err := r.Executor(ctx).Exec(
 		ctx,
 		`UPDATE categories SET 
 		    name = $1,
 				category_group_id = $2,
 			  note = $3,
 			  hidden = $4,
-				is_system = $5,
 				updated_at = NOW()
-		WHERE budget_id = $6 AND id = $7`,
+		WHERE budget_id = $5 AND id = $6 AND deleted = FALSE AND `+groupInBudget("$5", "$2"),
 		category.Name,
 		category.CategoryGroupID,
 		category.Note,
 		category.Hidden,
-		category.IsSystem,
 		budgetId,
 		id,
 	)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return notFoundError("Category or its group")
+	}
+	return nil
+}
 
-	return err
+// groupInBudget is a condition that holds when the category group (the
+// group parameter) is NULL or a live group of the budget (budget parameter).
+func groupInBudget(budget, group string) string {
+	return `(` + group + `::uuid IS NULL OR EXISTS (
+	SELECT 1 FROM category_groups g WHERE g.id = ` + group + `::uuid AND g.budget_id = ` + budget + ` AND g.deleted = FALSE))`
 }
 
 func (r *categoryRepo) UpdateDetails(

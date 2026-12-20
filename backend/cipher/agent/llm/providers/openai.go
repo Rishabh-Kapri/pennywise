@@ -362,7 +362,7 @@ func (c *openAIClient) Chat(
 ) (*sharedModel.ChatResponse, error) {
 	log := logger.Logger(ctx)
 	openAIReq := c.toOpenAIReq(req)
-	log.Info("open ai req", "req", openAIReq)
+	log.Debug("openai chat", "model", req.Model, "messages", len(req.Messages))
 	res, err := transport.Post[openAIRes](ctx, c.httpClient, openAIResponsesPath, nil, openAIReq)
 	if err != nil {
 		log.Error("error while sending /v1/responses", "error", err)
@@ -374,7 +374,6 @@ func (c *openAIClient) Chat(
 		return nil, err
 	}
 
-	log.Info("/v1/responses", "res", chatRes)
 	return &chatRes, nil
 }
 

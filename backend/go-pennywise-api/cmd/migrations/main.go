@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"strconv"
 	"strings"
 	"text/template"
 
@@ -109,6 +110,14 @@ func main() {
 		return
 	}
 
+	if err := checkMonthlyAssignments(context.Background(), db, command, arguments); err != nil {
+		log.Fatalf("migration preflight: %v", err)
+	}
+
+	if err := restoreLegacyIndexes(context.Background(), db, command, arguments); err != nil {
+		log.Fatalf("restore legacy indexes: %v", err)
+	}
+
 	log.Printf("running goose command: %q\n", command)
 
 	if err := goose.RunContext(context.Background(), command, db, dir, arguments...); err != nil {
@@ -116,6 +125,83 @@ func main() {
 	}
 
 	log.Println("migration completed successfully")
+}
+
+// Databases adopted from the pre-squash history can lack the indexes
+// from migration 3 that migrations 39 and 40 explicitly replace.
+func restoreLegacyIndexes(ctx context.Context, db *sql.DB, command string, args []string) error {
+	target := int64(40)
+	switch command {
+	case "up", "up-by-one":
+	case "up-to":
+		if len(args) != 1 {
+			return nil
+		}
+		n, err := strconv.ParseInt(args[0], 10, 64)
+		if err != nil || n < 39 {
+			return nil
+		}
+		target = n
+	default:
+		return nil
+	}
+	version, err := goose.EnsureDBVersionContext(ctx, db)
+	if err != nil || version < 3 || version >= 40 {
+		return err
+	}
+	if command == "up-by-one" {
+		target = version + 1
+	}
+	if version < 39 && target >= 39 {
+		if _, err := db.ExecContext(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS uniq_tags_budget_name_active
+            ON tags (budget_id, name) WHERE deleted = false`); err != nil {
+			return err
+		}
+	}
+	if target >= 40 {
+		_, err = db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_monthly_budgets_lookup
+            ON monthly_budgets (budget_id, category_id, month)`)
+	}
+	return err
+}
+
+// Migration 40 would silently pick one assignment from each duplicate group.
+// Check before running any pending migrations so an operator can reconcile
+// the original rows first. As with the upgrade itself, stop writers first.
+func checkMonthlyAssignments(ctx context.Context, db *sql.DB, command string, args []string) error {
+	const derivedBalances = 40
+	switch command {
+	case "up", "up-by-one":
+	case "up-to":
+		if len(args) != 1 {
+			return nil // Goose reports invalid arguments.
+		}
+		target, err := strconv.ParseInt(args[0], 10, 64)
+		if err != nil || target < derivedBalances {
+			return nil
+		}
+	default:
+		return nil
+	}
+	version, err := goose.EnsureDBVersionContext(ctx, db)
+	if err != nil {
+		return err
+	}
+	if version < 3 || version >= derivedBalances || (command == "up-by-one" && version != derivedBalances-1) {
+		return nil
+	}
+	var duplicates int
+	err = db.QueryRowContext(ctx, `SELECT count(*) FROM (
+		SELECT 1 FROM monthly_budgets
+		GROUP BY budget_id, category_id, month HAVING count(*) > 1
+	) conflicts`).Scan(&duplicates)
+	if err != nil {
+		return err
+	}
+	if duplicates > 0 {
+		return fmt.Errorf("migration 40 blocked: %d duplicate monthly assignment groups. Review monthly_budgets by budget_id, category_id and month before retrying", duplicates)
+	}
+	return nil
 }
 
 // baseline adopts the squashed history on a database whose schema was built by

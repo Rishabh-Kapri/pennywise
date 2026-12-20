@@ -1,5 +1,6 @@
 import type { RootState } from '../app/store';
 import { config } from '../config/env';
+import { saveAuthToStorage } from './storage';
 
 type AppDispatch = (action: unknown) => unknown;
 
@@ -55,7 +56,7 @@ class ApiClient {
   }
 
   private isPublicAuthEndpoint(endpoint: string) {
-    return endpoint === 'auth/google' || endpoint === 'auth/refresh';
+    return endpoint === 'auth/google' || endpoint === 'auth/refresh' || endpoint === 'auth/logout';
   }
 
   private isRefreshEndpoint(endpoint: string) {
@@ -99,10 +100,20 @@ class ApiClient {
       });
 
       if (!res.ok) throw new ApiError('Refresh failed', res.status);
-      const data = (await res.json()) as { accessToken: string; expiresIn: number };
+      const data = (await res.json()) as { accessToken: string; refreshToken?: string; expiresIn: number };
+      // The server rotates the refresh token: the one sent stops working, so
+      // the new one must reach storage before the app can be closed. Empty
+      // means another request already rotated it; keep the one we sent.
+      const tokens = {
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken || refreshToken,
+        expiresAt: Date.now() + data.expiresIn * 1000
+      };
+      const user = this.getState?.().auth.user;
+      if (user) await saveAuthToStorage(user, tokens);
       if (this.dispatch) {
         const { refreshAccessToken } = await import('../features/auth/store/authSlice');
-        this.dispatch(refreshAccessToken.fulfilled(data, '', undefined));
+        this.dispatch(refreshAccessToken.fulfilled({ ...data, refreshToken: tokens.refreshToken }, '', undefined));
       }
       return data.accessToken;
     })().finally(() => {

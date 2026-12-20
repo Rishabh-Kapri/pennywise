@@ -88,7 +88,11 @@ type MessageEntities struct {
 
 // MessagePrediction is the payee and category chosen for a message.
 type MessagePrediction struct {
-	PayeeName    string                  `json:"payeeName"`
+	PayeeName string `json:"payeeName"`
+	// CategoryID is the category the step matched in the budget. The API
+	// uses it over CategoryName, which two categories may share. Jobs queued
+	// before it existed carry only the name.
+	CategoryID   *uuid.UUID              `json:"categoryId,omitempty"`
 	CategoryName string                  `json:"categoryName"`
 	Confidence   float64                 `json:"confidence"` // in the category
 	Source       MessagePredictionSource `json:"source"`
@@ -125,6 +129,12 @@ type TransactionCreatePayload struct {
 	// AllowDuplicate is a person saying this isn't the payment it looked like,
 	// so the match on another channel's message is skipped.
 	AllowDuplicate bool `json:"allowDuplicate,omitempty"`
+	// AllowForeignCurrency is a person saying to add the amount as it is,
+	// though the message gave it in another currency.
+	AllowForeignCurrency bool `json:"allowForeignCurrency,omitempty"`
+	// AllowUnverifiedSender is a person saying an email whose sender couldn't
+	// be authenticated is real.
+	AllowUnverifiedSender bool `json:"allowUnverifiedSender,omitempty"`
 	// AccountID and CategoryID are what a person chose in Review. They win over
 	// the account read from the message and the category named in Prediction.
 	AccountID  *uuid.UUID `json:"accountId,omitempty"`
@@ -154,6 +164,7 @@ type MessageSource struct {
 // CounterpartyAliasMatch is what a lookup key resolves to.
 type CounterpartyAliasMatch struct {
 	PayeeName    string
+	CategoryID   uuid.UUID
 	CategoryName string
 	Source       string // learning_source: AliasSourceManual or AliasSourceLearned
 }
@@ -287,6 +298,11 @@ const (
 	ReviewReasonPossibleDuplicate MessageReviewReason = "possible_duplicate"
 	// ReviewReasonUnknownAccount: no account ends in the digits it names.
 	ReviewReasonUnknownAccount MessageReviewReason = "unknown_account"
+	// ReviewReasonForeignCurrency: the amount isn't in the budget's currency.
+	ReviewReasonForeignCurrency MessageReviewReason = "foreign_currency"
+	// ReviewReasonUnverifiedSender: the email's sender couldn't be
+	// authenticated, so it may not be from the bank.
+	ReviewReasonUnverifiedSender MessageReviewReason = "unverified_sender"
 )
 
 // MessageReview is what a person needs to decide about a parked message.
@@ -337,6 +353,10 @@ type MessageStepResult struct {
 	Outcome     MessageOutcome `json:"outcome,omitempty"`
 }
 
+// BudgetCurrency is every budget's currency. Amounts in messages in another
+// currency go to Review rather than being booked as if they were in it.
+const BudgetCurrency = "INR"
+
 // TransactionCreateResult is what transaction.create produced.
 type TransactionCreateResult struct {
 	TransactionIDs []uuid.UUID `json:"transactionIds"`
@@ -357,6 +377,16 @@ type TransactionCreateResult struct {
 	// budget ends in its digits. Nothing was created; the message waits for a
 	// person to pick the account.
 	UnknownAccount *string `json:"unknownAccount,omitempty"`
+	// UnknownCategory is the category the prediction named when it isn't one
+	// a transaction can be filed under (hidden, deleted, Ready to Assign, or
+	// a name two categories share). Nothing was created; a person picks one.
+	UnknownCategory *string `json:"unknownCategory,omitempty"`
+	// ForeignCurrency is the currency the message gave the amount in, when
+	// it isn't BudgetCurrency. Nothing was created; a person converts it.
+	ForeignCurrency *string `json:"foreignCurrency,omitempty"`
+	// UnverifiedSender is the From of an email whose sender couldn't be
+	// authenticated. Nothing was created; a person decides.
+	UnverifiedSender *string `json:"unverifiedSender,omitempty"`
 	// Learn is what to learn from it. Not stored with the job's result.
 	Learn *TransactionLearnPayload `json:"-"`
 }

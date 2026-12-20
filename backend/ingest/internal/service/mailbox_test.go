@@ -95,10 +95,10 @@ func (c *connectConns) Upsert(
 	_ context.Context, provider, account string, creds []byte, budget uuid.UUID,
 ) (*model.MailConnection, error) {
 	c.saved = creds
-	return &model.MailConnection{ID: uuid.New(), Provider: provider, Account: account, BudgetIDs: []uuid.UUID{budget}}, nil
+	return &model.MailConnection{Cursor: c.cursor, ID: uuid.New(), Provider: provider, Account: account, BudgetIDs: []uuid.UUID{budget}}, nil
 }
 
-func (c *connectConns) SaveWatch(_ context.Context, _ uuid.UUID, cursor string, _ time.Time) error {
+func (c *connectConns) SaveWatch(_ context.Context, _ uuid.UUID, cursor string, _ time.Time, _ *time.Time) error {
 	c.cursor = cursor
 	return nil
 }
@@ -141,6 +141,13 @@ func TestConnect(t *testing.T) {
 		}
 	})
 
+	t.Run("adding a budget keeps pending mail", func(t *testing.T) {
+		c := &connectConns{cursor: "17"}
+		conn, err := connect(&connectProvider{}, c)
+		if err != nil || conn.Cursor != "17" || c.cursor != "17" {
+			t.Fatalf("cursor %s, err %v", c.cursor, err)
+		}
+	})
 	t.Run("a refused code saves nothing", func(t *testing.T) {
 		conns := &connectConns{}
 		boom := errors.New("refused")
@@ -201,8 +208,10 @@ func TestQueueBackfill(t *testing.T) {
 		ID: uuid.New(), Provider: "gmail", Account: "me@example.com", BudgetIDs: []uuid.UUID{budget},
 	}}
 	broker := &fakeBroker{byKey: map[string]uuid.UUID{}}
-	s := NewMailboxService(MailboxDeps{Queue: broker, Connections: conns})
-
+	s := NewMailboxService(MailboxDeps{Queue: broker, Connections: conns, Providers: oneProvider{&backfillProvider{msgs: []ports.InboundMessage{{ExternalID: "a"}, {ExternalID: "b"}}}}})
+	if _, err := s.QueueBackfill(ctx, budget, conns.conn.ID, []string{"a", "outside"}); !errs.HasCode(err, errs.CodeIngestInvalidMessage) || len(broker.calls) != 0 {
+		t.Fatalf("unlisted email: %v", err)
+	}
 	first, err := s.QueueBackfill(ctx, budget, uuid.New(), []string{"b", "a"})
 	if err != nil {
 		t.Fatal(err)
@@ -320,7 +329,7 @@ func (c *pauseConns) failStatusOr(status model.MailConnectionStatus) model.MailC
 	return status
 }
 
-func (c *pauseConns) SaveWatch(_ context.Context, _ uuid.UUID, cursor string, _ time.Time) error {
+func (c *pauseConns) SaveWatch(_ context.Context, _ uuid.UUID, cursor string, _ time.Time, _ *time.Time) error {
 	c.cursor = cursor
 	return nil
 }
@@ -529,7 +538,7 @@ func (c *renewConns) GetByID(context.Context, uuid.UUID) (*model.MailConnection,
 	return c.conn, c.err
 }
 
-func (c *renewConns) SaveWatch(_ context.Context, _ uuid.UUID, cursor string, until time.Time) error {
+func (c *renewConns) SaveWatch(_ context.Context, _ uuid.UUID, cursor string, until time.Time, _ *time.Time) error {
 	c.savedCur, c.savedUntil = cursor, until
 	return nil
 }

@@ -86,7 +86,7 @@ func (m *svcBudgetInviteRepo) RevokeForEmails(ctx context.Context, budgetID uuid
 func notDemo(context.Context, uuid.UUID) bool { return false }
 
 func newSharing(members *svcBudgetMemberRepo, invites *svcBudgetInviteRepo) *budgetSharingService {
-	svc := NewBudgetSharingService(members, invites, fakeDBTxn{}, notDemo).(*budgetSharingService)
+	svc := NewBudgetSharingService(members, invites, fakeDBTxn{}, notDemo, nil).(*budgetSharingService)
 	svc.now = func() time.Time { return time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC) }
 	return svc
 }
@@ -213,17 +213,23 @@ func TestBudgetSharing_RemoveAndLeave(t *testing.T) {
 		members.On("Remove", mock.Anything, budgetID, memberID).Return(nil)
 		invites.On("RevokeForEmails", mock.Anything, budgetID, []string{"m@example.com"}).Return(nil)
 
+		svc := newSharing(members, invites)
+		var closed []uuid.UUID
+		svc.onRemoved = func(b, u uuid.UUID) { closed = append(closed, b, u) }
 		ctx := sharingCtx(budgetID, ownerID, model.BudgetRoleOwner)
-		assert.NoError(t, newSharing(members, invites).RemoveMember(ctx, memberID))
+		assert.NoError(t, svc.RemoveMember(ctx, memberID))
 		invites.AssertExpectations(t)
+		assert.Equal(t, []uuid.UUID{budgetID, memberID}, closed, "the removed member's sockets are closed")
 	})
 	t.Run("removing_the_owner_is_not_found", func(t *testing.T) {
 		members, invites := &svcBudgetMemberRepo{}, &svcBudgetInviteRepo{}
 		members.On("EmailsOfUser", mock.Anything, ownerID).Return([]string{}, nil)
 		members.On("Remove", mock.Anything, budgetID, ownerID).Return(repository.ErrNotFound)
 
+		svc := newSharing(members, invites)
+		svc.onRemoved = func(uuid.UUID, uuid.UUID) { t.Fatal("nothing was removed") }
 		ctx := sharingCtx(budgetID, ownerID, model.BudgetRoleOwner)
-		err := newSharing(members, invites).RemoveMember(ctx, ownerID)
+		err := svc.RemoveMember(ctx, ownerID)
 		assert.Equal(t, http.StatusNotFound, errs.StatusOf(err))
 	})
 	t.Run("owner_cannot_leave", func(t *testing.T) {

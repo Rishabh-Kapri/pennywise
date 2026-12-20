@@ -11,7 +11,6 @@ import (
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/factory"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/go-gmail/internal/handler"
 	"github.com/Rishabh-Kapri/pennywise/backend/go-gmail/pkg/auth"
 	"github.com/Rishabh-Kapri/pennywise/backend/go-gmail/pkg/client"
 	"github.com/Rishabh-Kapri/pennywise/backend/go-gmail/pkg/config"
@@ -271,16 +270,6 @@ func main() {
 		}()
 	}
 
-	smsHandler := handler.NewSmsHandler()
-
-	authMiddleware := sharedMiddleware.Authenticate(
-		factory.NewAuthenticators(
-			ctx,
-			factory.AuthConfig{JWTSecret: config.JWTSecret},
-			database.APIKey,
-			database.Auth,
-		),
-	)
 	budgetMiddleware := sharedMiddleware.BudgetIdMiddleware(database.BudgetMember)
 
 	router := gin.New()
@@ -308,10 +297,6 @@ func main() {
 	budgetApiGroup.POST("/test/setup-watch", setupWatchTestHandler)
 	budgetApiGroup.POST("/temporal", temporalHandler)
 	budgetApiGroup.POST("/backfill", backfillHandler)
-	{
-		ingestGroup := api.Group("/ingest")
-		ingestGroup.POST("/sms", smsHandler.Ingest)
-	}
 
 	server := &http.Server{
 		Addr:    ":" + cfg.Port,

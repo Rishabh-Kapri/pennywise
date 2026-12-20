@@ -8,6 +8,8 @@ export const REASON_LABELS: Record<MessageReviewReason | 'other', string> = {
   no_category: 'No category picked',
   predict_off: 'Unknown payee',
   unknown_account: 'Unknown account',
+  foreign_currency: 'Foreign currency',
+  unverified_sender: 'Sender not confirmed',
   possible_duplicate: 'May already be added',
   unverified: "Details didn't match",
   unsure: 'Not sure it was a payment',

@@ -339,6 +339,9 @@ type StatementImport struct {
 	// uploaded before PDFs were kept. HasFile says whether there is one.
 	FilePath string `json:"-"`
 	HasFile  bool   `json:"hasFile"`
+	// Version goes up on every sections write; edits write back only over
+	// the version they loaded.
+	Version int64 `json:"-"`
 	// AccountIDs are the accounts its sections are mapped to (List only), so
 	// a card's screen can show the statements read for it.
 	AccountIDs []uuid.UUID `json:"accountIds,omitempty"`
@@ -352,8 +355,9 @@ type StatementImport struct {
 }
 
 // StatementProgress counts a statement's rows and transactions by where they
-// stand. Reconciled: every section has an account and nothing is missing or
-// only in the ledger.
+// stand. Reconciled: every section has an account, nothing is missing or only
+// in the ledger, no match is off in amount, every printed balance adds up,
+// and no row was dropped while reading the statement.
 type StatementProgress struct {
 	Missing    int  `json:"missing"`
 	Matched    int  `json:"matched"`

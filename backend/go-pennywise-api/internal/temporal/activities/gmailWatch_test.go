@@ -25,9 +25,11 @@ func (f *fakeAuthService) LoginWithGoogle(context.Context, model.GoogleLoginRequ
 func (f *fakeAuthService) GenerateAccessToken(context.Context, uuid.UUID, int) (string, error) {
 	return "", nil
 }
-func (f *fakeAuthService) GenerateRefreshToken(context.Context, uuid.UUID) (string, error) {
-	return "", nil
+func (f *fakeAuthService) IssueTokens(context.Context, *model.AuthUser) (string, string, error) {
+	return "", "", nil
 }
+func (f *fakeAuthService) Logout(context.Context, string) error       { return nil }
+func (f *fakeAuthService) LogoutAll(context.Context, uuid.UUID) error { return nil }
 func (f *fakeAuthService) ValidateToken(context.Context, string) (*jwt.Token, error) {
 	return nil, nil
 }

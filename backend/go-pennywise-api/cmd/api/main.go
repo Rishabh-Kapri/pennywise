@@ -182,8 +182,6 @@ func main() {
 	categoryGroupService := service.NewCategoryGroupService(database.CategoryGroup)
 	categoryGroupHandler := handler.NewCategoryGroupHandler(categoryGroupService)
 
-	monthlyBudgetService := service.NewMonthlyBudgetService(database.MonthlyBudget)
-
 	predictionService := service.NewPredictionService(database.Prediction, database.CipherPrediction)
 	predictionHandler := handler.NewPredictionHandler(predictionService)
 
@@ -232,7 +230,6 @@ func main() {
 		database.Account,
 		database.Payee,
 		database.Category,
-		monthlyBudgetService,
 		geocodeService,
 		database.DBTxn,
 		broker,
@@ -314,11 +311,13 @@ func main() {
 		llmCredentialsBox = nil
 	}
 	isDemoUser := service.NewDemoUserCheck(database.GoogleProvider, config.DemoMode)
+	websocketHub := websocket.NewConnectionHub()
 	budgetSharingHandler := handler.NewBudgetSharingHandler(service.NewBudgetSharingService(
 		database.BudgetMember,
 		database.BudgetInvite,
 		database.DBTxn,
 		isDemoUser,
+		websocketHub.DisconnectUser,
 	))
 	aiProviderHandler := handler.NewAIProviderHandler(service.NewAIProviderService(
 		database.UserLLMProvider,
@@ -405,13 +404,11 @@ func main() {
 		)
 	}
 	mailConnectionHandler := handler.NewMailConnectionHandler(service.NewMailConnectionService(ingestClient))
-	smsHandler := handler.NewSmsHandler(
-		service.NewSmsService(service.NewDecisionsClient(cipherTransportClient), config.SmsDecisionsLog),
-	)
 
 	recurringTransactionService := service.NewRecurringTransactionService(
 		database.RecurringTransaction,
 		transactionService,
+		database.DBTxn,
 	)
 	recurringTransactionHandler := handler.NewRecurringTransactionHandler(recurringTransactionService)
 
@@ -441,8 +438,7 @@ func main() {
 	statementService.FailInterrupted(appCtx)
 	statementHandler := handler.NewStatementHandler(statementService)
 
-	websocketHub := websocket.NewConnectionHub()
-	websocketService := service.NewWebsocketService(websocketHub)
+	websocketService := service.NewWebsocketService(websocketHub, allowedOrigins)
 	websocketHandler := handler.NewWebsocketHandler(websocketService)
 	// go websocketHub.HandleBroadcastMessages() // run once
 	if !config.PrivatePreview {
@@ -488,16 +484,14 @@ func main() {
 			if config.DemoMode {
 				authGroup.POST("/demo", demoHandler.LoginAsDemo)
 			}
-			// authGroup.POST("/logout", authHandler.Logout)
+			// the refresh token in the body is the credential
+			authGroup.POST("/logout", authHandler.Logout)
 		}
-
-		// Protected auth routes
-		// {
-		// 	authProtected := router.Group("/api/auth")
-		// 	authProtected.Use(authMiddleware)
-		// 	authProtected.GET("/me", authHandler.GetCurrentUser)
-		// 	authProtected.POST("/logout-all", authHandler.LogoutAll)
-		// }
+		{
+			logoutAllGroup := router.Group("/api/auth/logout-all")
+			logoutAllGroup.Use(authMiddleware, rateLimitMiddleware)
+			logoutAllGroup.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeAdmin), authHandler.LogoutAll)
+		}
 
 		// Protected routes - all require authentication
 		{
@@ -582,6 +576,7 @@ func main() {
 			apiKeyGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), apiKeyHandler.GetAll)
 			apiKeyGroup.GET("/:keyID", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), apiKeyHandler.GetByKeyID)
 			apiKeyGroup.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeAdmin), apiKeyHandler.Create)
+			apiKeyGroup.DELETE("/:keyID", middleware.RouteAuthMiddleware(sharedModel.ScopeAdmin), apiKeyHandler.Revoke)
 		}
 		{
 			budgetGroup := router.Group("/api/budgets")
@@ -642,16 +637,6 @@ func main() {
 				"/:id/decline",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeWrite),
 				budgetSharingHandler.DeclineInvite,
-			)
-		}
-		// Auth-only provider user routes (no budget middleware) — used by internal services
-		{
-			providerUserGroup := router.Group("/api/auth/:provider/users")
-			providerUserGroup.Use(authMiddleware, rateLimitMiddleware)
-			providerUserGroup.GET(
-				"",
-				middleware.RouteAuthMiddleware(sharedModel.ScopeRead),
-				authHandler.GetProviderUser,
 			)
 		}
 		{
@@ -1153,7 +1138,7 @@ func main() {
 		}
 		{
 			mailConnectionGroup := router.Group("/api/mail-connections")
-			mailConnectionGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			mailConnectionGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware, sharedMiddleware.RequireBudgetRole(sharedModel.BudgetRoleOwner))
 			mailConnectionGroup.GET(
 				"",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeRead),
@@ -1208,15 +1193,6 @@ func main() {
 			messageGroup.POST("/:id/create", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.CreateFromReview)
 			messageGroup.POST("/:id/continue", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.ContinueMessage)
 			messageGroup.POST("/:id/dismiss", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.DismissMessage)
-		}
-		{
-			smsGroup := router.Group("/api/sms")
-			smsGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
-			smsGroup.POST(
-				"/ingest",
-				middleware.RouteAuthMiddleware(sharedModel.ScopeWrite),
-				smsHandler.Ingest,
-			)
 		}
 	}
 	quit := make(chan os.Signal, 1)

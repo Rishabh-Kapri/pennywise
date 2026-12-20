@@ -188,11 +188,12 @@ func (s *documentService) Upload(
 
 	docId := uuid.New()
 	baseName := s.documentBaseName(ctx, budgetId, txn, s.nextDocumentIndex(ctx, budgetId, transactionId))
-	// Key is scoped per transaction so two transactions with the same payee on
-	// the same day cannot collide on "<Payee>_<date>-1".
+	// The stored key is the document's own id. The readable name repeats
+	// after a delete (it counts live documents), so it lives only in
+	// file_name.
 	relPath, err := s.store.Save(
 		path.Join(budgetId.String(), transactionId.String()),
-		baseName+ext,
+		docId.String()+ext,
 		io.MultiReader(strings.NewReader(string(head)), body),
 	)
 	if err != nil {
@@ -271,7 +272,7 @@ func (s *documentService) UploadScan(
 	baseName := s.documentBaseName(ctx, budgetId, txn, s.nextDocumentIndex(ctx, budgetId, transactionId))
 	relPath, err := s.store.Save(
 		path.Join(budgetId.String(), transactionId.String()),
-		baseName+".pdf",
+		docId.String()+".pdf",
 		bytes.NewReader(pdfBytes),
 	)
 	if err != nil {

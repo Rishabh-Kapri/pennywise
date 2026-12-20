@@ -63,7 +63,7 @@ func TestMailConnectionRepository(t *testing.T) {
 		t.Fatalf("expiring before watch = %+v, %v", due, err)
 	}
 	expires := time.Now().Add(7 * 24 * time.Hour).Truncate(time.Microsecond)
-	if err := repo.SaveWatch(ctx, c.ID, "1000", expires); err != nil {
+	if err := repo.SaveWatch(ctx, c.ID, "1000", expires, nil); err != nil {
 		t.Fatal(err)
 	}
 	due, _ = repo.ListWatchesExpiring(ctx, time.Now().Add(24*time.Hour))
@@ -87,12 +87,22 @@ func TestMailConnectionRepository(t *testing.T) {
 	if len(due) != 0 {
 		t.Fatal("needs_reconnect must not be offered for watch renewal")
 	}
-	if err := repo.SaveSync(ctx, c.ID, "1050"); err != nil {
+	start := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
+	cp := repository.MailCheckpoint{Previous: "1000", Cursor: "1050", StartedAt: start}
+	if err := repo.SaveSync(ctx, c.ID, cp); err != nil {
 		t.Fatal(err)
+	}
+	// A renewal that read 1000 before the sync cannot roll it back.
+	if err := repo.SaveWatch(ctx, c.ID, "1000", expires.Add(-time.Hour), nil); err != nil {
+		t.Fatal(err)
+	}
+	cp.Cursor = "1010"
+	if err := repo.SaveSync(ctx, c.ID, cp); !errs.HasCode(err, errs.CodeConnectionUpdateFailed) {
+		t.Fatalf("stale sync: %v", err)
 	}
 	got, _ = repo.GetByID(ctx, c.ID)
 	if got.Status != model.MailConnectionActive || got.LastError != "" || got.Cursor != "1050" ||
-		got.LastSyncAt == nil || !got.WatchExpiry.Equal(expires) {
+		got.LastSyncAt == nil || !got.LastSyncAt.Equal(start) || !got.WatchExpiry.Equal(expires) {
 		t.Fatalf("after sync = %+v", got)
 	}
 
@@ -105,8 +115,15 @@ func TestMailConnectionRepository(t *testing.T) {
 	if len(due) != 0 {
 		t.Fatal("paused connection offered for renewal")
 	}
+	resumeStart := time.Now().UTC().Truncate(time.Microsecond)
+	if err := repo.SaveWatch(ctx, c.ID, "2000", expires, &resumeStart); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SaveWatch(ctx, c.ID, "1000", expires, nil); err != nil {
+		t.Fatal(err)
+	}
 	resumed, err := repo.SetPaused(ctx, c.ID, false)
-	if err != nil || resumed.PausedAt != nil {
+	if err != nil || resumed.PausedAt != nil || resumed.Cursor != "2000" || resumed.LastSyncAt == nil || !resumed.LastSyncAt.Equal(resumeStart) {
 		t.Fatalf("resumed = %+v, %v", resumed, err)
 	}
 
@@ -130,7 +147,7 @@ func TestMailConnectionRepository(t *testing.T) {
 	}
 
 	// Updates on a missing connection say so.
-	if err := repo.SaveSync(ctx, uuid.New(), "1"); !errs.HasCode(err, errs.CodeConnectionNotFound) {
+	if err := repo.SaveSync(ctx, uuid.New(), cp); !errs.HasCode(err, errs.CodeConnectionNotFound) {
 		t.Fatalf("missing: err = %v", err)
 	}
 }

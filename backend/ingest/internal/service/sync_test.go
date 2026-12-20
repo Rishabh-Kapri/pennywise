@@ -19,6 +19,7 @@ type fakeConns struct {
 	repository.MailConnectionRepository
 	conn       *model.MailConnection
 	savedSync  string
+	checkpoint repository.MailCheckpoint
 	failStatus model.MailConnectionStatus
 }
 
@@ -28,8 +29,9 @@ func (f *fakeConns) GetByAccount(context.Context, string, string) (*model.MailCo
 	}
 	return f.conn, nil
 }
-func (f *fakeConns) SaveSync(_ context.Context, _ uuid.UUID, cursor string) error {
-	f.savedSync = cursor
+func (f *fakeConns) SaveSync(_ context.Context, _ uuid.UUID, cp repository.MailCheckpoint) error {
+	f.checkpoint = cp
+	f.savedSync = cp.Cursor
 	return nil
 }
 func (f *fakeConns) SaveFailure(_ context.Context, _ uuid.UUID, s model.MailConnectionStatus, _ string) error {
@@ -157,8 +159,6 @@ func TestSyncSkipsWhatRetryingCantFix(t *testing.T) {
 			Status: model.MailConnectionNeedsReconnect}},
 		"token refused": {conn: &model.MailConnection{ID: uuid.New(), BudgetIDs: budget},
 			fetchErr: errs.New(errs.CodeMailAuthFailed, "revoked"), wantStatus: model.MailConnectionNeedsReconnect},
-		"cursor expired": {conn: &model.MailConnection{ID: uuid.New(), BudgetIDs: budget},
-			fetchErr: errs.New(errs.CodeMailCursorExpired, "404"), wantStatus: model.MailConnectionError},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -195,5 +195,45 @@ func TestSyncRetriesTransientFetchErrors(t *testing.T) {
 	}
 	if conns.failStatus != model.MailConnectionError {
 		t.Fatalf("recorded status %q", conns.failStatus)
+	}
+}
+
+type recoveryProvider struct {
+	fakeProvider
+	backfill *backfillProvider
+	since    time.Time
+}
+
+func (p *recoveryProvider) Watch(context.Context, model.MailConnection) (string, time.Time, error) {
+	return "99", time.Now().Add(time.Hour), nil
+}
+func (p *recoveryProvider) RecoveryIDs(_ context.Context, _ model.MailConnection, since time.Time) ([]string, error) {
+	p.since = since
+	return []string{"gap"}, nil
+}
+func (p *recoveryProvider) Fetch(ctx context.Context, c model.MailConnection, ids []string) ([]ports.InboundMessage, error) {
+	return p.backfill.Fetch(ctx, c, ids)
+}
+func TestExpiredCursorRecoversOnlyAfterDelivery(t *testing.T) {
+	last := time.Now().Add(-10 * 24 * time.Hour)
+	for _, fail := range []bool{false, true} {
+		c := &connectConns{fakeConns: fakeConns{conn: &model.MailConnection{ID: uuid.New(), BudgetIDs: []uuid.UUID{uuid.New()}, LastSyncAt: &last, Cursor: "12"}}}
+		p := &recoveryProvider{fakeProvider: fakeProvider{err: errs.New(errs.CodeMailCursorExpired, "404")}, backfill: &backfillProvider{msgs: []ports.InboundMessage{{ExternalID: "gap", Body: "paid"}}}}
+		ing := &fakeIngest{}
+		if fail {
+			ing.err = errors.New("queue offline")
+		}
+		s := NewMailboxService(MailboxDeps{Connections: c, Budgets: &fakeBudgets{}, Providers: oneProvider{p}, Ingest: ing})
+		res, err := s.Sync(context.Background(), push)
+		if !p.since.Equal(last) {
+			t.Fatal(p.since)
+		}
+		if fail {
+			if !errors.Is(err, ing.err) || c.cursor != "" || c.savedSync != "" || c.failStatus != model.MailConnectionError {
+				t.Fatalf("failed recovery: %+v %v", c, err)
+			}
+		} else if err != nil || res.Fetched != 1 || len(ing.got) != 1 || c.checkpoint.WatchExpiry == nil || c.checkpoint.Previous != "12" || c.savedSync != "99" {
+			t.Fatalf("recovery: %+v %v", res, err)
+		}
 	}
 }

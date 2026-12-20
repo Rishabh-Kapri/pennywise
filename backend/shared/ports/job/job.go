@@ -186,8 +186,13 @@ type Broker interface {
 	// Claim a job: oldest first, highest priority
 	// ClaimJob claims the next due job from any of queues. Jobs on other
 	// queues are never returned, so a worker only sees work it has handlers for.
-	ClaimJob(ctx context.Context, queues []string, workerID string) (*Job, error)
+	// When types is non-empty, only jobs of those types are claimed, so a job
+	// with no handler on this worker stays queued for one that has it.
+	ClaimJob(ctx context.Context, queues []string, types []string, workerID string) (*Job, error)
 	Heartbeat(ctx context.Context, claim Claim) error
+	// ReleaseClaim hands a claimed job back to the queue without using up the
+	// attempt: the worker stopped it (shutdown), the job didn't fail.
+	ReleaseClaim(ctx context.Context, claim Claim, reason string) error
 	UpdateProgress(ctx context.Context, claim Claim, progress json.RawMessage) error
 	// Mark a job complete
 	MarkCompleted(ctx context.Context, claim Claim, result json.RawMessage, duration time.Duration) error
@@ -195,7 +200,19 @@ type Broker interface {
 	MarkDead(ctx context.Context, claim Claim, lastError string, reason string) error
 	// Reaper: running jobs with no heartbeat for stateThreshold go back to queued
 	// or dead if attempts are used up.
-	RequeueStaleRunning(ctx context.Context, staleThreshold time.Duration, reaperID string) (int64, error)
+	// It returns the jobs it moved, with their new status.
+	RequeueStaleRunning(ctx context.Context, staleThreshold time.Duration, reaperID string) ([]ReapedJob, error)
+}
+
+// ReapedJob is one job the reaper moved: back to queued, or to dead when its
+// attempts were used up.
+type ReapedJob struct {
+	JobID    uuid.UUID
+	BudgetID *uuid.UUID
+	Type     string
+	Attempt  int
+	Status   JobStatus // QueuedJobStatus or DeadJobStatus
+	LockedBy string    // the worker that stopped heartbeating
 }
 
 func ResolveEnqueueOptions(jobType string, payload []byte, opts ...EnqueueOption) (EnqueueOptions, error) {
@@ -219,8 +236,9 @@ func ResolveEnqueueOptions(jobType string, payload []byte, opts ...EnqueueOption
 // JobScope is what one budget may see: its own jobs, the system jobs of the
 // mailboxes feeding it, and system jobs that led to its jobs.
 type JobScope struct {
-	BudgetID uuid.UUID
-	Accounts []string // lowercase addresses of the budget's mail connections
+	BudgetID               uuid.UUID
+	Accounts               []string // lowercase addresses of the budget's mail connections
+	ExcludeMailboxBackfill bool     // RetryDeadByCode must skip owner-only backfills for editors.
 }
 
 // JobTreeFilter picks job trees. A tree matches when any job in it matches, so
@@ -273,6 +291,9 @@ type JobFailure struct {
 type JobStore interface {
 	GetJobByID(ctx context.Context, id uuid.UUID) (*Job, error)
 	ListByRoot(ctx context.Context, rootID uuid.UUID) (jobs []Job, err error)
+	// ListChildren lists the jobs parentID queued, oldest first. rootID is the
+	// parent's root (the parent itself when it has none), for the index.
+	ListChildren(ctx context.Context, rootID, parentID uuid.UUID) ([]Job, error)
 	// ListTrees lists the scope's job trees, newest first. total counts every
 	// matching tree, not just this page.
 	ListTrees(ctx context.Context, filter JobTreeFilter) (trees []JobTree, total int, err error)

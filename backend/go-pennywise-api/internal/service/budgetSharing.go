@@ -50,6 +50,9 @@ type budgetSharingService struct {
 	dbTxn      repository.DBTxn
 	isDemoUser IsDemoUser
 	now        func() time.Time
+	// onRemoved runs after a member's removal commits (nil: nothing to do).
+	// main uses it to close the removed member's sockets.
+	onRemoved func(budgetID, userID uuid.UUID)
 }
 
 func NewBudgetSharingService(
@@ -57,6 +60,7 @@ func NewBudgetSharingService(
 	invites repository.BudgetInviteRepository,
 	dbTxn repository.DBTxn,
 	isDemoUser IsDemoUser,
+	onRemoved func(budgetID, userID uuid.UUID),
 ) BudgetSharingService {
 	return &budgetSharingService{
 		members:    members,
@@ -64,6 +68,7 @@ func NewBudgetSharingService(
 		dbTxn:      dbTxn,
 		isDemoUser: isDemoUser,
 		now:        time.Now,
+		onRemoved:  onRemoved,
 	}
 }
 
@@ -127,7 +132,7 @@ func (s *budgetSharingService) remove(ctx context.Context, budgetID, userID uuid
 	if err != nil {
 		return err
 	}
-	return s.dbTxn.Do(ctx, func(ctx context.Context) error {
+	err = s.dbTxn.Do(ctx, func(ctx context.Context) error {
 		err := s.members.Remove(ctx, budgetID, userID)
 		if errors.Is(err, repository.ErrNotFound) {
 			return errMemberNotFound
@@ -137,6 +142,10 @@ func (s *budgetSharingService) remove(ctx context.Context, budgetID, userID uuid
 		}
 		return s.invites.RevokeForEmails(ctx, budgetID, emails)
 	})
+	if err == nil && s.onRemoved != nil {
+		s.onRemoved(budgetID, userID)
+	}
+	return err
 }
 
 func (s *budgetSharingService) Invites(ctx context.Context) ([]model.BudgetInvite, error) {

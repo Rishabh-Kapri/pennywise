@@ -264,6 +264,23 @@ func (a *adapter) Search(ctx context.Context, conn model.MailConnection, q ports
 	return a.fetchMessages(ctx, conn, ids, mb.headers)
 }
 
+// RecoveryIDs has no interactive backfill limit. Include the boundary second.
+func (a *adapter) RecoveryIDs(ctx context.Context, conn model.MailConnection, since time.Time) ([]string, error) {
+	mb, err := a.mailboxFor(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	found, err := mb.search(ctx, fmt.Sprintf("-in:sent -in:drafts after:%d", since.Unix()-1), 1<<63-1)
+	if err != nil {
+		return nil, googleError("recover mailbox", conn, err)
+	}
+	ids := make([]string, 0, len(found))
+	for _, m := range found {
+		ids = append(ids, m.Id)
+	}
+	return ids, nil
+}
+
 // Fetch implements [ports.MailProvider].
 func (a *adapter) Fetch(ctx context.Context, conn model.MailConnection, ids []string) ([]ports.InboundMessage, error) {
 	mb, err := a.mailboxFor(ctx, conn)
@@ -275,7 +292,7 @@ func (a *adapter) Fetch(ctx context.Context, conn model.MailConnection, ids []st
 
 // Attachment implements [ports.MailProvider]. It loads the message again for
 // a fresh attachment handle and downloads the file named fileName.
-func (a *adapter) Attachment(ctx context.Context, conn model.MailConnection, messageID, fileName string) ([]byte, error) {
+func (a *adapter) Attachment(ctx context.Context, conn model.MailConnection, messageID, fileName string, occurrence int) ([]byte, error) {
 	mb, err := a.mailboxFor(ctx, conn)
 	if err != nil {
 		return nil, err
@@ -284,8 +301,17 @@ func (a *adapter) Attachment(ctx context.Context, conn model.MailConnection, mes
 	if err != nil {
 		return nil, googleError("get message", conn, err)
 	}
+	// Recheck on the fresh message too. A queued fetch may predate the
+	// sender gate in Cipher.
+	if msg.Payload == nil || !senderVerified(msg.Payload.Headers) {
+		return nil, errs.New(errs.CodeIngestInvalidMessage, "cannot download a statement from an unverified sender")
+	}
 	for _, att := range attachments(msg.Payload) {
 		if att.FileName != fileName {
+			continue
+		}
+		if occurrence > 0 {
+			occurrence--
 			continue
 		}
 		body, err := mb.attachment(ctx, messageID, att.ID)

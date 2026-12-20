@@ -179,7 +179,7 @@ func (f *flexNumber) UnmarshalJSON(data []byte) error {
 	text = strings.NewReplacer(",", "", " ", "", "₹", "", "$", "").Replace(text)
 	text = strings.TrimSuffix(strings.TrimSuffix(text, "Dr"), "Cr")
 	v, err := strconv.ParseFloat(text, 64)
-	if err != nil {
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
 		*f = 0
 		return nil
 	}

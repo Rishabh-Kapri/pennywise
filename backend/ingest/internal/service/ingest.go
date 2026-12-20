@@ -80,23 +80,25 @@ func (s *ingestService) Accept(
 	if msg.ExternalID == "" && !msg.ReceivedAt.IsZero() {
 		msg.ExternalID = contentID(msg)
 	}
+	var uncertain bool
 	if msg.Source == model.MessageSourceEmail {
-		msg.Body = sanitize.Text(msg.Body)
+		msg.Body, uncertain = sanitize.Inspect(msg.Body)
 	}
 	if err := validate(budgets, msg); err != nil {
 		return Accepted{}, err
 	}
 
 	payload, err := json.Marshal(model.ReceivedMessage{
-		Source:      msg.Source,
-		Provider:    msg.Provider,
-		ExternalID:  msg.ExternalID,
-		Sender:      msg.Sender,
-		Subject:     msg.Subject,
-		Body:        msg.Body,
-		ReceivedAt:  msg.ReceivedAt,
-		MailAccount: msg.MailAccount,
-		Attachments: msg.Attachments,
+		Source:         msg.Source,
+		Provider:       msg.Provider,
+		ExternalID:     msg.ExternalID,
+		Sender:         msg.Sender,
+		Subject:        msg.Subject,
+		Body:           msg.Body,
+		ReceivedAt:     msg.ReceivedAt,
+		MailAccount:    msg.MailAccount,
+		Attachments:    msg.Attachments,
+		SenderVerified: msg.SenderVerified, UncertainVisibility: uncertain,
 	})
 	if err != nil {
 		return Accepted{}, errs.Wrap(errs.CodeInternalError, "encode message", err)
