@@ -10,6 +10,7 @@ import {
   selectNetWorthLoading,
   selectReportError,
   selectReportFilters,
+  setReportFilters,
   selectReportRange,
 } from '../store/reportSlice';
 import type { ReportTab } from '../types/report.types';
@@ -20,7 +21,8 @@ import SpendingReport from './SpendingReport';
 import IncomeReport from './IncomeReport';
 import InvestingReport from './InvestingReport';
 import NetworthReport from './NetworthReport';
-import { Button } from '@/components/common';
+import { useReportPeople } from '../useReportPeople';
+import { Button, Select } from '@/components/common';
 import styles from './Reports.module.css';
 
 const TABS: { key: ReportTab; label: string }[] = [
@@ -43,7 +45,8 @@ export default function Reports() {
   // on a fresh load the budget arrives with fetchAllBudgets, after this
   // mounts; fetching earlier sends no x-budget-id and the error sticks
   const budgetId = useAppSelector((state) => state.budgets.selectedBudget?.id);
-  const filterCount = filters.accountIds.length + filters.categoryIds.length + filters.tagIds.length;
+  const people = useReportPeople(budgetId);
+  const filterCount = Number(!!filters.person) + filters.accountIds.length + filters.categoryIds.length + filters.tagIds.length;
 
   useEffect(() => {
     // setRange/setReportFilters reset each report's loading state to IDLE,
@@ -68,6 +71,14 @@ export default function Reports() {
             </p>
           </div>
           <div className={styles.controls}>
+            <div className={styles.person}>
+              <Select aria-label="Report for" value={filters.person}
+                onChange={(e) => dispatch(setReportFilters({ ...filters, person: e.target.value }))}>
+                {filters.person && !people.options.some((option) => option.value === filters.person) &&
+                  <option value={filters.person}>Selected person</option>}
+                {people.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </Select>
+            </div>
             <ReportRangePicker />
             <Button
               variant="secondary"
@@ -81,6 +92,13 @@ export default function Reports() {
             </Button>
           </div>
         </header>
+
+        {people.failed && <Button variant="ghost" size="sm" onClick={people.retry}>Couldn’t load people. Retry</Button>}
+        {filters.person && (
+          <p className={styles.subtitle}>
+            Income and spending follow the saved recipient or payer. Investments, debt and net worth use current ownership.
+          </p>
+        )}
 
         {filtersOpen && (
           <div className={styles.filterPanel}>

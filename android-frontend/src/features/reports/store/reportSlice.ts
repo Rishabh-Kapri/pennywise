@@ -27,14 +27,17 @@ export function presetRange(preset: RangePreset): ReportRange {
   }
 }
 
-const rangeQuery = (range: ReportRange) =>
-  `startMonth=${encodeURIComponent(range.startMonth)}&endMonth=${encodeURIComponent(range.endMonth)}`;
+type Query = ReportRange & { person: string };
 
-export const fetchCashFlowReport = createAsyncThunk<CashFlowReport, ReportRange>('reports/fetchCashFlow', (range) =>
+const rangeQuery = (range: Query) =>
+  `startMonth=${encodeURIComponent(range.startMonth)}&endMonth=${encodeURIComponent(range.endMonth)}` +
+  (range.person ? `&person=${encodeURIComponent(range.person)}` : '');
+
+export const fetchCashFlowReport = createAsyncThunk<CashFlowReport, Query>('reports/fetchCashFlow', (range) =>
   apiClient.get<CashFlowReport>(`reports/cashflow?${rangeQuery(range)}`)
 );
 
-export const fetchNetWorthReport = createAsyncThunk<NetWorthReport, ReportRange>('reports/fetchNetWorth', (range) =>
+export const fetchNetWorthReport = createAsyncThunk<NetWorthReport, Query>('reports/fetchNetWorth', (range) =>
   apiClient.get<NetWorthReport>(`reports/networth?${rangeQuery(range)}`)
 );
 
@@ -51,6 +54,7 @@ export const loadGroupTreatments = createAsyncThunk('reports/loadGroupTreatments
 });
 
 const initialState: ReportState = {
+  person: '',
   range: presetRange('12m'),
   preset: '12m',
   cashFlow: null,
@@ -62,6 +66,8 @@ const initialState: ReportState = {
 };
 
 function invalidate(state: ReportState) {
+  state.cashFlowRequest = undefined;
+  state.netWorthRequest = undefined;
   state.cashFlow = null;
   state.cashFlowLoading = LoadingState.IDLE;
   state.netWorth = null;
@@ -79,6 +85,10 @@ const reportSlice = createSlice({
       state.range = presetRange(action.payload);
       invalidate(state);
     },
+    setPerson: (state, action: PayloadAction<string>) => {
+      state.person = action.payload;
+      invalidate(state);
+    },
     invalidateReports: invalidate,
     setGroupTreatment: (state, action: PayloadAction<{ groupId: string; treatment: GroupTreatment | null }>) => {
       const { groupId, treatment } = action.payload;
@@ -89,36 +99,45 @@ const reportSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(setSelectedBudget, invalidate)
+      .addCase(setSelectedBudget, (state) => {
+        state.person = '';
+        invalidate(state);
+      })
       .addCase(loadGroupTreatments.fulfilled, (state, action) => {
         state.groupTreatments = { ...action.payload, ...state.groupTreatments };
       })
-      .addCase(fetchCashFlowReport.pending, (state) => {
+      .addCase(fetchCashFlowReport.pending, (state, action) => {
+        state.cashFlowRequest = action.meta.requestId;
         state.cashFlowLoading = LoadingState.PENDING;
         state.error = null;
       })
       .addCase(fetchCashFlowReport.fulfilled, (state, action) => {
+        if (state.cashFlowRequest !== action.meta.requestId) return;
         state.cashFlowLoading = LoadingState.SUCCESS;
         state.cashFlow = action.payload;
       })
       .addCase(fetchCashFlowReport.rejected, (state, action) => {
+        if (state.cashFlowRequest !== action.meta.requestId) return;
         state.cashFlowLoading = LoadingState.ERROR;
         state.error = action.error.message ?? 'Failed to load the report';
       })
-      .addCase(fetchNetWorthReport.pending, (state) => {
+      .addCase(fetchNetWorthReport.pending, (state, action) => {
+        state.netWorthRequest = action.meta.requestId;
         state.netWorthLoading = LoadingState.PENDING;
         state.error = null;
       })
       .addCase(fetchNetWorthReport.fulfilled, (state, action) => {
+        if (state.netWorthRequest !== action.meta.requestId) return;
         state.netWorthLoading = LoadingState.SUCCESS;
         state.netWorth = action.payload;
       })
       .addCase(fetchNetWorthReport.rejected, (state, action) => {
+        if (state.netWorthRequest !== action.meta.requestId) return;
         state.netWorthLoading = LoadingState.ERROR;
         state.error = action.error.message ?? 'Failed to load net worth';
       });
   }
 });
 
-export const { setRangePreset, invalidateReports, setGroupTreatment } = reportSlice.actions;
+export const { setPerson, setRangePreset, invalidateReports, setGroupTreatment } = reportSlice.actions;
 export default reportSlice.reducer;

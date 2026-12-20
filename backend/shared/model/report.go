@@ -4,8 +4,17 @@ import (
 	"github.com/google/uuid"
 )
 
+// ReportPerson is empty for household totals, a budget person UUID, or a separate bucket.
+type ReportPerson string
+
+const (
+	ReportJoint   ReportPerson = "joint"
+	ReportUnknown ReportPerson = "unknown"
+)
+
 // ReportParams holds the common query parameters for report endpoints.
 type ReportParams struct {
+	Person      ReportPerson
 	StartMonth  string // "YYYY-MM", inclusive
 	EndMonth    string // "YYYY-MM", inclusive
 	AccountIDs  []uuid.UUID

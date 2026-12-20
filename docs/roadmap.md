@@ -4,7 +4,7 @@
 
 **Goal** — Two partners can run one household budget, trust the numbers and delegate routine work to an agent they control.
 
-**Current milestone** — Shared finances. Person filters in reports are next.
+**Current milestone** — Shared finances. Ownership, attribution and person filters are implemented on feature/roadmap.
 
 | Order | Milestone | What the household gains |
 | --- | --- | --- |
@@ -41,7 +41,8 @@ Measure read performance before adding rebuildable category snapshots. Bank chec
 Build on the existing owner, editor and viewer roles. Use the history from milestone 1 for household changes.
 
 - **People and accounts implemented on feature/roadmap.** Web and Android show account ownership under Settings → Sharing. Confirming an account for the first time backfills eligible transactions for a sole owner. Transaction details allow payer and recipient corrections with audit history and undo. Categories stay shared.
-- **Next.** Filter reports by person, count joint holdings once and support linking an existing person without a login to a newly invited member.
+- **Reports on web and Android.** Household includes all entries. Choose a person, Joint or Unknown. Income and spending follow saved attribution. Net worth uses current account ownership across the selected period. Investment transfers and loan payments follow the investment or loan account. Joint holdings count once in Household and appear separately in Joint.
+- **Open.** Link an existing person without a login to a newly invited member.
 - **Privacy.** Retain imported emails and statements indefinitely. The connecting member controls original document sharing. Enforce the same choice in document views, exports and agent access. Apply privacy settings per model and task before external calls, including memory, tools and traces. Default to exact amounts when needed with identifiers masked. Offer aggregate-only and no-amount modes.
 - **Assets.** Use dated manual valuations for tracked assets. Separate changes in value from deposits, withdrawals and spendable income.
 - **Linked loans.** Allocate one imported debit across loans using configured rupee amounts. Keep independent principal balances and dated rate and EMI changes. Review mismatches, reconcile with lender balances and handle prepayments, term changes and closure. Allow historical corrections without duplicating the debit.

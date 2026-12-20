@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { invalidateReports } from '../reports/store/reportSlice';
 import { apiClient } from '../../utils/api';
 import { useAppDispatch } from '../../app/hooks';
 import { fetchAllTransactions, rememberVersion, payerSaved } from '../transactions/store/transactionSlice';
@@ -61,6 +62,7 @@ export function useHousehold(transactionId?: string) {
       const result = await apiClient.post<{ version?: number }>(path, body);
       if (transactionId && result.version) rememberVersion(transactionId, result.version);
       if (transactionId && result.version) dispatch(payerSaved({ id: transactionId, version: result.version }));
+      dispatch(invalidateReports());
       if (path === 'household/owners') {
         setEdits({});
         if (count) void dispatch(fetchAllTransactions({}));

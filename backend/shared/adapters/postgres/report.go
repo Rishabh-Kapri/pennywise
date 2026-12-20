@@ -22,11 +22,52 @@ const budgetAccountTypes = `('checking', 'savings', 'creditCard')`
 const netWorthDebtTypes = `('creditCard', 'liability')`
 
 type reportRepo struct {
+	person model.ReportPerson
 	BaseRepository
 }
 
 func NewReportRepository(pool *pgxpool.Pool) repository.ReportRepository {
 	return &reportRepo{BaseRepository: NewBaseRepository(pool)}
+}
+
+func (r reportRepo) ForPerson(person model.ReportPerson) repository.ReportRepository {
+	r.person = person
+	return &r
+}
+
+// Income and spending keep the attribution saved at posting time, even on
+// joint accounts. Holdings use current ownership for the entire chart.
+func (r *reportRepo) attributed(query string, args []any) (string, []any) {
+	switch r.person {
+	case "":
+		return query, args
+	case model.ReportJoint:
+		return query + " AND t.attribution_type='JOINT'", args
+	case model.ReportUnknown:
+		return query + " AND t.attribution_type='UNKNOWN'", args
+	default:
+		args = append(args, string(r.person))
+		return query + fmt.Sprintf(" AND t.person_id=$%d::uuid", len(args)), args
+	}
+}
+
+// Filter by account ID before aggregation. Joining each owner to ledger
+// rows would multiply the balances of jointly held accounts.
+func (r *reportRepo) owned(query string, args []any, column string) (string, []any) {
+	if r.person == "" {
+		return query, args
+	}
+	owners := "SELECT account_id FROM account_owners WHERE budget_id=$1"
+	switch r.person {
+	case model.ReportUnknown:
+		return query + " AND " + column + " NOT IN (" + owners + ")", args
+	case model.ReportJoint:
+		owners += " GROUP BY account_id HAVING count(*)>1"
+	default:
+		args = append(args, string(r.person))
+		owners += fmt.Sprintf(" GROUP BY account_id HAVING count(*)=1 AND bool_or(person_id=$%d::uuid)", len(args))
+	}
+	return query + " AND " + column + " IN (" + owners + ")", args
 }
 
 // spendingBaseWhere excludes system/hidden categories, the budget's inflow
@@ -60,6 +101,7 @@ func (r *reportRepo) GetSpendingRows(
 		WHERE ` + spendingBaseWhere
 	args := []any{budgetId, startDate, endDateExcl}
 	query, args = appendUUIDFilter(query, args, "t.account_id", accountIds)
+	query, args = r.attributed(query, args)
 	query, args = appendUUIDFilter(query, args, "t.category_id", categoryIds)
 	query, args = appendUUIDOverlapFilter(query, args, "t.tag_ids", tagIds)
 	query += ` GROUP BY c.category_group_id, cg.name, c.id, c.name`
@@ -102,6 +144,7 @@ func (r *reportRepo) GetIncomeRows(
 			AND t.category_id = (b.metadata ->> 'inflowCategoryId')::uuid`
 	args := []any{budgetId, startDate, endDateExcl}
 	query, args = appendUUIDFilter(query, args, "t.account_id", accountIds)
+	query, args = r.attributed(query, args)
 	query, args = appendUUIDOverlapFilter(query, args, "t.tag_ids", tagIds)
 	query += `
 		GROUP BY month, t.payee_id, p.name
@@ -141,6 +184,7 @@ func (r *reportRepo) GetExpenseRows(
 		WHERE ` + spendingBaseWhere
 	args := []any{budgetId, startDate, endDateExcl}
 	query, args = appendUUIDFilter(query, args, "t.account_id", accountIds)
+	query, args = r.attributed(query, args)
 	query, args = appendUUIDFilter(query, args, "t.category_id", categoryIds)
 	query, args = appendUUIDOverlapFilter(query, args, "t.tag_ids", tagIds)
 	query += `
@@ -187,6 +231,7 @@ func (r *reportRepo) GetNetWorthByMonth(
 		accountClause = fmt.Sprintf(" AND t.account_id = ANY($%d)", len(args))
 	}
 
+	accountClause, args = r.owned(accountClause, args, "t.account_id")
 	query := `
 		WITH months AS (
 			SELECT generate_series($2::date, $3::date, interval '1 month') AS month
@@ -266,6 +311,7 @@ func (r *reportRepo) GetCashFlowIncomeRows(
 			AND t.category_id = (b.metadata ->> 'inflowCategoryId')::uuid`
 	args := []any{budgetId, startDate, endDateExcl}
 	query, args = appendUUIDFilter(query, args, "t.account_id", accountIds)
+	query, args = r.attributed(query, args)
 	query, args = appendUUIDOverlapFilter(query, args, "t.tag_ids", tagIds)
 	query += `
 		GROUP BY month, t.payee_id, p.name, opening
@@ -322,6 +368,7 @@ func (r *reportRepo) GetCashFlowSpendingRows(
 			))`
 	args := []any{budgetId, startDate, endDateExcl}
 	query, args = appendUUIDFilter(query, args, "t.account_id", accountIds)
+	query, args = r.attributed(query, args)
 	query, args = appendUUIDFilter(query, args, "t.category_id", categoryIds)
 	query, args = appendUUIDOverlapFilter(query, args, "t.tag_ids", tagIds)
 	query += `
@@ -376,6 +423,7 @@ func (r *reportRepo) GetTransferFlowRows(
 			AND ta.type NOT IN ` + budgetAccountTypes
 	args := []any{budgetId, startDate, endDateExcl}
 	query, args = appendUUIDFilter(query, args, "t.account_id", accountIds)
+	query, args = r.owned(query, args, "ta.id")
 	query, args = appendUUIDOverlapFilter(query, args, "t.tag_ids", tagIds)
 	query += `
 		GROUP BY 1, ta.id, ta.name, ta.type, ta.closed
@@ -423,6 +471,7 @@ func (r *reportRepo) GetLoanBalanceInputs(
 		WHERE a.budget_id = $1 AND a.deleted = FALSE`
 	args := []any{budgetId, endDateExcl}
 	query, args = appendUUIDFilter(query, args, "a.id", accountIds)
+	query, args = r.owned(query, args, "a.id")
 	query += ` ORDER BY a.id, p.month`
 
 	rows, err := r.Executor(ctx).Query(ctx, query, args...)
