@@ -26,6 +26,12 @@ func (r *auditRepo) Do(ctx context.Context, op model.AuditOperation, fn func(con
 	}
 	return r.InTx(ctx, func(ctx context.Context) error {
 		db := r.Executor(ctx)
+		funding := op.Kind == "SET_ASSIGNMENT" || op.Kind == "MOVE_MONEY" || op.Increment
+		if funding {
+			if err := r.lockPlan(ctx, op.BudgetID); err != nil {
+				return err
+			}
+		}
 		actor, mode := "SYSTEM", "set"
 		if op.UserID != nil {
 			actor = "USER"
@@ -52,6 +58,11 @@ func (r *auditRepo) Do(ctx context.Context, op model.AuditOperation, fn func(con
 		if err := fn(context.WithValue(ctx, operationKey{}, op)); err != nil {
 			return err
 		}
+		if funding {
+			if err := r.captureFunded(ctx, op); err != nil {
+				return err
+			}
+		}
 		// A caller may own a longer transaction, e.g. a statement import.
 		return bind("", "")
 	})
@@ -68,7 +79,7 @@ func (r *auditRepo) History(ctx context.Context, budget uuid.UUID, before *uuid.
  SELECT o.id,o.operation_type,o.source,o.created_at,o.actor_user_id,coalesce(nullif(g.name,''),o.actor_type),
   o.reverses_operation_id, EXISTS(SELECT FROM audit_operations u WHERE u.budget_id=$1 AND u.reverses_operation_id=o.id),
   (SELECT jsonb_agg(jsonb_build_object('entity',h.entity_type,'id',h.entity_id,'version',h.entity_version,
-     'action',h.action,'label',CASE WHEN h.month IS NOT NULL THEN coalesce(c.name,'Removed category')||' · '||h.month
+     'action',h.action,'label',CASE WHEN h.entity_type='monthly_plans' THEN 'Original plan · '||h.month WHEN h.month IS NOT NULL THEN coalesce(c.name,'Removed category')||' · '||h.month
       ELSE coalesce(p.name||' · '||t.date,'Transaction '||left(h.entity_id::text,8)) END,
      'fields',h.changes) ORDER BY h.id)
    FROM audit_history h LEFT JOIN categories c ON c.budget_id=$1 AND c.id=h.category_id
@@ -93,13 +104,16 @@ func (r *auditRepo) History(ctx context.Context, budget uuid.UUID, before *uuid.
 }
 
 func (r *auditRepo) LockMove(ctx context.Context, budget, id uuid.UUID) ([]model.AssignmentDelta, error) {
+	if err := r.lockPlan(ctx, budget); err != nil {
+		return nil, err
+	}
 	// Keep every original leg, even when a category was deleted. An inner join
 	// that lost a leg would turn a transfer into a Ready to Assign adjustment.
 	rows, err := r.Executor(ctx).Query(ctx, `
  SELECT h.category_id,h.month,h.entity_id,h.entity_version,
   ((h.changes->'budgeted'->>'delta')::numeric*100)::bigint
  FROM audit_operations o JOIN audit_history h ON h.budget_id=o.budget_id AND h.operation_id=o.id
- WHERE o.budget_id=$1 AND o.id=$2 AND o.operation_type='MOVE_MONEY'
+ WHERE o.budget_id=$1 AND o.id=$2 AND o.operation_type='MOVE_MONEY' AND h.entity_type='monthly_budgets'
  AND NOT EXISTS (SELECT FROM audit_operations u WHERE u.budget_id=$1 AND u.reverses_operation_id=o.id)
  ORDER BY h.category_id`, budget, id)
 	if err != nil {

@@ -54,7 +54,53 @@ function describe(field: string, change: Delta, names: Map<string, string>) {
   return prefix + display(change.from) + ' → ' + display(change.to);
 }
 
-export function useHistory(refresh: () => void) {
+type Plan = {
+  revision: number;
+  canWrite: boolean;
+  manual: boolean;
+  capturedAt: string | null;
+  lines: { name: string; original: number; current: number; opening: number; activity: number }[];
+};
+
+export function useHistory(refresh: () => void, month: string) {
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [showPlan, setShowPlan] = useState(false);
+  const planUrl = 'audit/plans/' + month;
+  async function savePlan() {
+    if (!plan || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await apiClient.post(planUrl, { revision: plan.revision });
+      await load();
+    } catch {
+      setError('Could not save the plan. Refresh and try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const planLines =
+    plan?.lines.map(
+      (l) =>
+        l.name +
+        ' · Opening ' +
+        money(l.opening) +
+        ' · Assigned ' +
+        money(l.original) +
+        ' → ' +
+        money(l.current) +
+        ' · Activity ' +
+        money(l.activity),
+    ) ?? [];
+  const planTitle = plan?.capturedAt
+    ? 'Original plan · ' +
+      month +
+      ' · ' +
+      (plan.manual ? 'Manual' : 'Automatic') +
+      ' · ' +
+      day(new Date(plan.capturedAt))
+    : 'No original plan for ' + month;
+
   const userId = useAppSelector((state) => state.auth.user?.id);
   const groups = useAppSelector((state) => state.categories.allCategoryGroups);
   const accounts = useAppSelector((state) => state.accounts.allAccounts);
@@ -71,6 +117,13 @@ export function useHistory(refresh: () => void) {
     setError('');
     setPreview(null);
     try {
+      if (!older) {
+        setPlan(null);
+        void apiClient
+          .get<Plan>(planUrl)
+          .then(setPlan)
+          .catch(() => setError('Could not load the original plan.'));
+      }
       const page = await apiClient.get<Entry[]>(older ? 'audit?before=' + entries[entries.length - 1].id : 'audit');
       setEntries(older ? [...entries, ...page] : page);
       setMore(page.length === 30);
@@ -143,8 +196,9 @@ export function useHistory(refresh: () => void) {
           .map(([field, delta]) => describe(field, delta, names))
           .join(' · '),
     );
-    if (entry.changes.length === 1 && ['MOVE_MONEY', 'UNDO'].includes(entry.kind)) {
-      const ch = entry.changes[0].fields.budgeted;
+    const assignments = entry.changes.filter((c) => c.fields.budgeted);
+    if (assignments.length === 1 && ['MOVE_MONEY', 'UNDO'].includes(entry.kind)) {
+      const ch = assignments[0].fields.budgeted;
       if (ch?.type === 'increment') lines.push('Ready to Assign   ' + money(-ch.delta));
     }
     const reversal =
@@ -180,8 +234,29 @@ export function useHistory(refresh: () => void) {
       lines,
       reversal,
       detail:
-        actor + ' · ' + entry.source + ' · ' + day(date) + ' · ' + date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+        actor +
+        ' · ' +
+        entry.source +
+        ' · ' +
+        day(date) +
+        ' · ' +
+        date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
     };
   });
-  return { items, busy, error, more, load, review, confirm, cancel: () => setPreview(null) };
+  return {
+    plan,
+    planLines,
+    planTitle,
+    showPlan,
+    togglePlan: () => setShowPlan(!showPlan),
+    savePlan,
+    items,
+    busy,
+    error,
+    more,
+    load,
+    review,
+    confirm,
+    cancel: () => setPreview(null),
+  };
 }

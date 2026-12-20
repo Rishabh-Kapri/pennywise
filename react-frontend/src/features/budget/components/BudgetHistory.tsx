@@ -11,7 +11,7 @@ export function BudgetHistory({ month }: { month: string }) {
   const h = useHistory(() => {
     dispatch(fetchAllCategoryGroups(month));
     dispatch(fetchInflowAmount());
-  });
+  }, month);
   return (
     <>
       <button
@@ -35,6 +35,26 @@ export function BudgetHistory({ month }: { month: string }) {
           </button>
         </header>
         <div className={styles.list}>
+          {h.plan && (
+            <article>
+              <strong>{h.planTitle}</strong>
+              {h.plan.revision > 0 && (
+                <button onClick={h.togglePlan}>{h.showPlan ? 'Hide comparison' : 'Compare assignments'}</button>
+              )}
+              {h.showPlan && h.planLines.map((line, i) => <p key={i}>{line}</p>)}
+              {h.plan.canWrite && (
+                <button
+                  disabled={h.busy}
+                  onClick={() => {
+                    if (window.confirm('Save current assignments as the original plan for ' + month + '?'))
+                      void h.savePlan();
+                  }}
+                >
+                  {h.plan.revision ? 'Replace original plan' : 'Save original plan'}
+                </button>
+              )}
+            </article>
+          )}
           {h.error && <p role="alert">{h.error}</p>}
           {!h.busy && !h.error && !h.items.length && (
             <p>New assignments, moves and transaction changes will appear here.</p>

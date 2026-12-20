@@ -754,6 +754,8 @@ func main() {
 			categoryGroup.POST("/move", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), auditHandler.Move)
 			auditGroup := router.Group("/api/audit", authMiddleware, rateLimitMiddleware, budgetMiddleware)
 			auditGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), auditHandler.History)
+			auditGroup.GET("/plans/:month", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), auditHandler.Plan)
+			auditGroup.POST("/plans/:month", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), auditHandler.Plan)
 			auditGroup.GET("/:id/preview", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), auditHandler.Preview)
 			auditGroup.POST("/:id/undo", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), auditHandler.Undo)
 			categoryGroup.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), categoryHandler.Create)

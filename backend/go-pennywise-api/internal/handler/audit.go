@@ -18,6 +18,8 @@ func auditResponse(c *gin.Context, data any, err error) {
 	switch {
 	case err == nil:
 		c.JSON(http.StatusOK, data)
+	case errors.Is(err, service.ErrInvalidPeriod):
+		c.Status(400)
 	case errors.Is(err, service.ErrInvalidMove):
 		c.JSON(400, gin.H{"error": "Invalid money move"})
 	case errors.Is(err, service.ErrUndoDenied):
@@ -76,4 +78,16 @@ func (h *AuditHandler) Undo(c *gin.Context) {
 	}
 	err = h.s.Undo(c.Request.Context(), id, body.Versions)
 	auditResponse(c, gin.H{"undone": err == nil}, err)
+}
+
+func (h *AuditHandler) Plan(c *gin.Context) {
+	var body struct {
+		Revision *int64 `json:"revision"`
+	}
+	if c.Request.Method == http.MethodPost && (c.ShouldBindJSON(&body) != nil || body.Revision == nil) {
+		c.Status(400)
+		return
+	}
+	p, err := h.s.Plan(c.Request.Context(), c.Param("month"), body.Revision)
+	auditResponse(c, p, err)
 }

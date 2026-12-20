@@ -144,3 +144,37 @@ func TestTransactionUndo(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM transactions WHERE budget_id=$1 AND NOT deleted", s.budgetID).Scan(&n))
 	require.Equal(t, 2, n)
 }
+
+func TestOriginalPlan(t *testing.T) {
+	ctx := context.Background()
+	pool := testPool(t)
+	s := newSeed(t, pool)
+	a := NewAudit(pool)
+	_, err := pool.Exec(ctx, "UPDATE budgets SET metadata=jsonb_build_object('inflowCategoryId',gen_random_uuid()) WHERE id=$1", s.budgetID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, "INSERT INTO transactions(budget_id,account_id,date,amount) VALUES($1,$2,'2026-12-01',100)", s.budgetID, s.accountID)
+	require.NoError(t, err)
+	month := "2026-12"
+	assign := func(v float64) model.MonthlyPlan {
+		op := model.AuditOperation{ID: uuid.New(), BudgetID: s.budgetID, Kind: "SET_ASSIGNMENT"}
+		require.NoError(t, a.Do(ctx, op, func(ctx context.Context) error {
+			return NewMonthlyBudgetRepository(pool).SetBudgeted(ctx, s.budgetID, s.categoryID, month, v)
+		}))
+		p, err := a.Plan(ctx, s.budgetID, month)
+		require.NoError(t, err)
+		return p
+	}
+	require.Zero(t, assign(50).Revision)
+	require.Equal(t, int64(1), assign(100).Revision)
+	p := assign(80)
+	require.Len(t, p.Lines, 1)
+	require.Equal(t, 100., p.Lines[0].Original)
+	require.Equal(t, 80., p.Lines[0].Current)
+	save := func() error {
+		op := model.AuditOperation{ID: uuid.New(), BudgetID: s.budgetID, Kind: "SAVE_PLAN"}
+		return a.Do(ctx, op, func(ctx context.Context) error { return a.SavePlan(ctx, op, month, 1, true) })
+	}
+	require.NoError(t, save())
+	require.ErrorIs(t, save(), repository.ErrAuditConflict)
+	require.Equal(t, 80., assign(100).Lines[0].Original)
+}

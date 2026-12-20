@@ -59,6 +59,7 @@ func (s *AuditService) Do(ctx context.Context, fn func(context.Context) error) e
 	return s.writes.Do(ctx, operation(ctx, kind), fn)
 }
 
+var ErrInvalidPeriod = errors.New("invalid month")
 var ErrInvalidMove = errors.New("invalid money move")
 var ErrUndoDenied = errors.New("write access required")
 
@@ -194,4 +195,24 @@ func (s *AuditService) Undo(ctx context.Context, id uuid.UUID, versions map[uuid
 			return s.apply(ctx, op.BudgetID, deltas)
 		})
 	})
+}
+
+func (s *AuditService) Plan(ctx context.Context, month string, revision *int64) (model.MonthlyPlan, error) {
+	var p model.MonthlyPlan
+	if !monthPattern.MatchString(month) {
+		return p, ErrInvalidPeriod
+	}
+	canWrite := utils.BudgetRoleFromContext(ctx).CanWrite()
+	if revision != nil {
+		if !canWrite {
+			return p, ErrUndoDenied
+		}
+		op := operation(ctx, "SAVE_PLAN")
+		if err := s.writes.Do(ctx, op, func(ctx context.Context) error { return s.history.SavePlan(ctx, op, month, *revision, true) }); err != nil {
+			return p, err
+		}
+	}
+	p, err := s.history.Plan(ctx, utils.MustBudgetID(ctx), month)
+	p.CanWrite = canWrite
+	return p, err
 }

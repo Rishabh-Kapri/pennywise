@@ -61,3 +61,18 @@ func (s UndoStep) Key() uuid.UUID {
 	}
 	return s.CategoryID
 }
+
+type MonthlyPlan struct {
+	Revision   int64      `json:"revision"`
+	CapturedAt *time.Time `json:"capturedAt"`
+	Manual     bool       `json:"manual"`
+	CanWrite   bool       `json:"canWrite"`
+	Lines      []PlanLine `json:"lines"`
+}
+type PlanLine struct {
+	Name     string  `json:"name"`
+	Original float64 `json:"original"`
+	Current  float64 `json:"current"`
+	Opening  float64 `json:"opening"`
+	Activity float64 `json:"activity"`
+}

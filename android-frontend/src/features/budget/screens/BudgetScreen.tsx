@@ -120,7 +120,7 @@ export function BudgetScreen() {
     >
       <View style={styles.headerRow}>
         <AppText variant="title">Budget</AppText>
-        <BudgetHistory key={budgetId} refresh={refresh} />
+        <BudgetHistory key={budgetId} month={month} refresh={refresh} />
         <View style={styles.monthStepper}>
           <Pressable accessibilityLabel="Previous month" style={({ pressed }) => [styles.stepButton, pressed && styles.pressed]} onPress={() => moveMonth(-1)}>
             <ChevronLeft size={18} color={colors.text} />

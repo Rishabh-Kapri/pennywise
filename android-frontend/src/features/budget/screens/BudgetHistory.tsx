@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import { AppText } from '../../../components/AppText';
 import { Sheet } from '../../../components/Sheet';
 import { Button } from '../../../components/Button';
@@ -7,9 +7,9 @@ import { Card } from '../../../components/Card';
 import { spacing } from '../../../theme';
 import { useHistory } from '../useHistory';
 
-export function BudgetHistory({ refresh }: { refresh: () => void }) {
+export function BudgetHistory({ month, refresh }: { month: string; refresh: () => void }) {
   const [open, setOpen] = useState(false);
-  const h = useHistory(refresh);
+  const h = useHistory(refresh, month);
   return (
     <>
       <Button
@@ -35,6 +35,36 @@ export function BudgetHistory({ refresh }: { refresh: () => void }) {
       >
         {h.error ? <AppText tone="danger">{h.error}</AppText> : null}
         <ScrollView contentContainerStyle={{ gap: spacing.md }}>
+          {h.plan && (
+            <Card>
+              <AppText weight="bold">{h.planTitle}</AppText>
+              {h.plan.revision > 0 && (
+                <Button size="sm" variant="ghost" onPress={h.togglePlan}>
+                  {h.showPlan ? 'Hide comparison' : 'Compare assignments'}
+                </Button>
+              )}
+              {h.showPlan &&
+                h.planLines.map((line, i) => (
+                  <AppText key={i} tabular>
+                    {line}
+                  </AppText>
+                ))}
+              {h.plan.canWrite && (
+                <Button
+                  size="sm"
+                  disabled={h.busy}
+                  onPress={() =>
+                    Alert.alert('Save original plan', 'Use current assignments for ' + month + '?', [
+                      { text: 'Cancel', style: 'cancel' },
+                      { text: 'Save', onPress: () => void h.savePlan() },
+                    ])
+                  }
+                >
+                  {h.plan.revision ? 'Replace original plan' : 'Save original plan'}
+                </Button>
+              )}
+            </Card>
+          )}
           {!h.busy && !h.error && !h.items.length && (
             <AppText muted>New assignments, moves and transaction changes will appear here.</AppText>
           )}
