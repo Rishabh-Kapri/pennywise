@@ -100,6 +100,13 @@ func main() {
 	defer redisClient.Close()
 
 	router := gin.New()
+	// Client label is a display hint only. Identity comes from authentication.
+	router.Use(func(c *gin.Context) {
+		if source := c.GetHeader("X-Pennywise-Client"); source == "WEB" || source == "ANDROID" {
+			c.Request = c.Request.WithContext(service.WithAuditSource(c.Request.Context(), source))
+		}
+		c.Next()
+	})
 	// The request span comes first so its duration covers every middleware
 	// (auth, membership check, ETag hashing, gzip), and a recovered panic
 	// still shows as a 500 on it. ServerTiming adds the database time.
@@ -139,7 +146,7 @@ func main() {
 	router.Use(cors.New(cors.Config{
 		AllowOrigins: allowedOrigins,
 		AllowMethods: []string{"GET", "POST", "PATCH", "PUT", "DELETE"},
-		AllowHeaders: []string{
+		AllowHeaders: []string{"X-Pennywise-Client",
 			"Origin",
 			"Content-Type",
 			"Authorization",
@@ -428,7 +435,7 @@ func main() {
 		database.Payee,
 		database.Category,
 		transactionService,
-		database.DBTxn,
+		auditService,
 		broker,
 		jobStore,
 		documentStore,

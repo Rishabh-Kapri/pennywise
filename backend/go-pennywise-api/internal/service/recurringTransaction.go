@@ -157,7 +157,7 @@ func (s *recurringTransactionService) materializeRule(
 	today string,
 ) (int, error) {
 	// the scheduler runs without a budget in context, so scope it per rule
-	ruleCtx := utils.WithBudgetID(ctx, rule.BudgetID)
+	ruleCtx := WithAuditSource(utils.WithBudgetID(ctx, rule.BudgetID), "RECURRING")
 
 	created := 0
 	occurrence := rule.NextDate

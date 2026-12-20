@@ -76,6 +76,7 @@ class ApiClient {
 
     const selectedBudget = state?.budgets.selectedBudget;
     if (selectedBudget?.id && !endpoint.includes('budgets')) {
+      headers['X-Pennywise-Client'] = 'ANDROID';
       headers['x-budget-id'] = selectedBudget.id;
     }
 

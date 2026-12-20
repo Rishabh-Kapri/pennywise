@@ -72,6 +72,7 @@ class ApiClient {
     }
     const budgetId = this.session?.budgetId();
     if (budgetId && !endpoint.includes('budgets')) {
+      headers['X-Pennywise-Client'] = 'WEB';
       headers['x-budget-id'] = budgetId;
     }
     if (options?.ifMatch !== undefined) {

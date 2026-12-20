@@ -24,6 +24,11 @@ func NewAuditService(db repository.DBTxn, w repository.AuditedTxn, h repository.
 }
 
 type actionKey struct{}
+type sourceKey struct{}
+
+func WithAuditSource(ctx context.Context, source string) context.Context {
+	return context.WithValue(ctx, sourceKey{}, source)
+}
 
 // write labels the existing unit of work without making services depend on a driver.
 func write(ctx context.Context, db repository.DBTxn, kind string, fn func(context.Context) error) error {
@@ -34,6 +39,12 @@ func operation(ctx context.Context, kind string) model.AuditOperation {
 	op := model.AuditOperation{ID: uuid.New(), BudgetID: utils.MustBudgetID(ctx), Kind: kind}
 	if user, err := utils.UserIDFromContext(ctx); err == nil && user != uuid.Nil {
 		op.UserID = &user
+	}
+	op.Source, _ = ctx.Value(sourceKey{}).(string)
+	if utils.VerifiedInternalFromContext(ctx) {
+		op.Source = "SERVICE/" + utils.CallerServiceFromContext(ctx)
+	} else if utils.APIKeyFromContext(ctx) != nil {
+		op.Source = "API_KEY"
 	}
 	return op
 }
@@ -104,7 +115,7 @@ func undoable(ctx context.Context, kind string) bool {
 	case "CREATE_TRANSACTION":
 		key := utils.APIKeyFromContext(ctx)
 		return key == nil || key.HasScope(model.ScopeDelete)
-	case "BULK_APPROVE", "BULK_DELETE", "MOVE_MONEY", "UPDATE_TRANSACTION", "UPDATE_STATUS", "DELETE_TRANSACTION":
+	case "UPDATE_LOCATION", "BULK_APPROVE", "BULK_DELETE", "MOVE_MONEY", "UPDATE_TRANSACTION", "UPDATE_STATUS", "DELETE_TRANSACTION":
 		return true
 	}
 	return false

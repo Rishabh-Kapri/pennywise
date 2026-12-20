@@ -87,7 +87,10 @@ func TestAuditTransactionFields(t *testing.T) {
 	require.NoError(t, a.Do(ctx, op, change))
 	feed, err := a.History(ctx, s.budgetID, nil)
 	require.NoError(t, err)
-	require.Len(t, feed, 1)
+	require.Len(t, feed, 2)
+	require.Equal(t, "DATABASE", feed[1].Source)
+	require.Len(t, feed[1].Changes, 2)
+	require.NotContains(t, feed[1].Changes[0].Fields, "raw_bank_text")
 	require.Len(t, feed[0].Changes, 2)
 	for _, change := range feed[0].Changes {
 		require.Len(t, change.Fields, 1)
@@ -135,4 +138,9 @@ func TestTransactionUndo(t *testing.T) {
 	require.NoError(t, undo(change("DELETE_TRANSACTION", "UPDATE transactions SET deleted=true,version=version+1 WHERE id=$1", id)))
 	require.NoError(t, pool.QueryRow(ctx, "SELECT NOT deleted FROM transactions WHERE id=$1", id).Scan(&ok))
 	require.True(t, ok)
+	change("CREATE_TRANSACTION", insert, uuid.New(), s.budgetID, s.accountID)
+	require.NoError(t, undo(change("BULK_DELETE", "UPDATE transactions SET deleted=true,version=version+1 WHERE budget_id=$1 AND NOT deleted", s.budgetID)))
+	var n int
+	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM transactions WHERE budget_id=$1 AND NOT deleted", s.budgetID).Scan(&n))
+	require.Equal(t, 2, n)
 }

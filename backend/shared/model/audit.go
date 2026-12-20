@@ -10,7 +10,7 @@ import (
 type AuditOperation struct {
 	ID, BudgetID uuid.UUID
 	UserID       *uuid.UUID
-	Kind         string
+	Kind, Source string
 	Reverses     *uuid.UUID
 	Increment    bool
 }
@@ -18,6 +18,7 @@ type AuditOperation struct {
 type AuditEntry struct {
 	ID        uuid.UUID     `json:"id"`
 	Kind      string        `json:"kind"`
+	Source    string        `json:"source"`
 	Actor     string        `json:"actor"`
 	UserID    *uuid.UUID    `json:"userId"`
 	CreatedAt time.Time     `json:"createdAt"`

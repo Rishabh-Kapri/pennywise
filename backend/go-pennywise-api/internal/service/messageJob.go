@@ -202,6 +202,9 @@ func (s *messageJobService) CreateTransaction(
 		if byPerson {
 			status = model.TransactionStatusManual
 		}
+		if !byPerson {
+			ctx = WithAuditSource(ctx, "INGEST")
+		}
 		txn, created, err = s.deps.Transactions.CreateDeduped(ctx, model.Transaction{
 			BudgetID:    budgetID,
 			AccountID:   &account.ID,

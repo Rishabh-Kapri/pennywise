@@ -20,6 +20,7 @@ type Entry = {
   id: string;
   kind: string;
   actor: string;
+  source: string;
   userId: string | null;
   createdAt: string;
   canUndo: boolean;
@@ -44,7 +45,7 @@ function describe(field: string, change: Delta, names: Map<string, string>) {
   }
   const display = (value: unknown) => {
     if (value == null || value === '') return '—';
-    if (typeof value === 'number') return money(value);
+    if (typeof value === 'number' && !field.startsWith('location_')) return money(value);
     if (Array.isArray(value)) return value.map((id) => names.get(id) ?? id).join(', ') || '—';
     if (field.endsWith('_id')) return names.get(String(value)) ?? String(value).slice(0, 8);
     return String(value);
@@ -179,7 +180,7 @@ export function useHistory(refresh: () => void) {
       lines,
       reversal,
       detail:
-        actor + ' · ' + day(date) + ' · ' + date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+        actor + ' · ' + entry.source + ' · ' + day(date) + ' · ' + date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
     };
   });
   return { items, busy, error, more, load, review, confirm, cancel: () => setPreview(null) };

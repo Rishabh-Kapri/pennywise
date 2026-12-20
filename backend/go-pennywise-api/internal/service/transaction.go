@@ -1279,7 +1279,7 @@ func (s *transactionService) UpdateLocation(
 	}
 
 	var updated *model.Transaction
-	err := s.dbTxn.Do(txCtx, func(txCtx context.Context) error {
+	err := write(txCtx, s.dbTxn, "UPDATE_LOCATION", func(txCtx context.Context) error {
 		if err := s.lockRow(txCtx, budgetId, id, ifMatch); err != nil {
 			return err
 		}

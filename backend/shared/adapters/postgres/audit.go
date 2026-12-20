@@ -34,7 +34,7 @@ func (r *auditRepo) Do(ctx context.Context, op model.AuditOperation, fn func(con
 			mode = "increment"
 		}
 		_, err := db.Exec(ctx, `INSERT INTO audit_operations(id,budget_id,actor_type,actor_user_id,operation_type,source,reverses_operation_id)
-   VALUES($1,$2,$3,$4,$5,'API',$6)`, op.ID, op.BudgetID, actor, op.UserID, op.Kind, op.Reverses)
+   VALUES($1,$2,$3,$4,$5,coalesce(nullif($7,''),'API'),$6)`, op.ID, op.BudgetID, actor, op.UserID, op.Kind, op.Reverses, op.Source)
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == "23505" {
 			return repository.ErrAuditConflict
@@ -65,7 +65,7 @@ func (r *auditRepo) History(ctx context.Context, budget uuid.UUID, before *uuid.
    AND EXISTS (SELECT FROM audit_history h WHERE h.budget_id=$1 AND h.operation_id=o.id)
   ORDER BY created_at DESC,id DESC LIMIT 30
  )
- SELECT o.id,o.operation_type,o.created_at,o.actor_user_id,coalesce(nullif(g.name,''),o.actor_type),
+ SELECT o.id,o.operation_type,o.source,o.created_at,o.actor_user_id,coalesce(nullif(g.name,''),o.actor_type),
   o.reverses_operation_id, EXISTS(SELECT FROM audit_operations u WHERE u.budget_id=$1 AND u.reverses_operation_id=o.id),
   (SELECT jsonb_agg(jsonb_build_object('entity',h.entity_type,'id',h.entity_id,'version',h.entity_version,
      'action',h.action,'label',CASE WHEN h.month IS NOT NULL THEN coalesce(c.name,'Removed category')||' · '||h.month
@@ -84,7 +84,7 @@ func (r *auditRepo) History(ctx context.Context, budget uuid.UUID, before *uuid.
 	result := []model.AuditEntry{}
 	for rows.Next() {
 		var a model.AuditEntry
-		if err := rows.Scan(&a.ID, &a.Kind, &a.CreatedAt, &a.UserID, &a.Actor, &a.Reverses, &a.Reversed, &a.Changes); err != nil {
+		if err := rows.Scan(&a.ID, &a.Kind, &a.Source, &a.CreatedAt, &a.UserID, &a.Actor, &a.Reverses, &a.Reversed, &a.Changes); err != nil {
 			return nil, err
 		}
 		result = append(result, a)
