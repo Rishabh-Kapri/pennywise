@@ -47,17 +47,6 @@ func TestHiddenEmailText(t *testing.T) {
 	}
 }
 
-func TestAmbiguousFormattingNeedsReview(t *testing.T) {
-	for _, raw := range []string{`<style>#x {display:none}</style><p id="x">payment</p>`, `<span style="clip-path:inset(100%)">payment</span>`, `<div style="opacity:var(--hide)">payment</div>`, `<span style="transform:scale(0)">payment</span>`} {
-		if _, review := Inspect(raw); !review {
-			t.Errorf("accepted %s", raw)
-		}
-	}
-	if got, review := Inspect(`<p style="color:#111;font-size:14px">paid</p><noscript>ignore</noscript>`); review || got != "paid" {
-		t.Fatalf("%q %v", got, review)
-	}
-}
-
 func TestBankAlertFormatting(t *testing.T) {
 	const alert = "Rs. 3599.00 has been debited from your HDFC Bank Credit Card"
 	for _, template := range []string{
@@ -75,26 +64,14 @@ func TestBankAlertFormatting(t *testing.T) {
 		`<style>@supports (display:grid) { @media screen {
 			.card {display:grid; padding:var(--gap); width:calc(100% - 2em); custom-property:whatever}
 		}}</style><div class="card" style="margin:var(--space)">PAYMENT</div>`,
+		`<link rel="stylesheet" href="external.css"><div style="position:absolute">PAYMENT</div>`,
+		`<style>@media screen {.a {width:100%} .secret {display:none}}</style><p class="secret">hidden</p><p>PAYMENT</p>`,
 		`<img style="max-width:calc(100% - 1px)"><p>PAYMENT</p>`,
 		`<div style="display:none;position:absolute">hidden</div><p>PAYMENT</p>`,
 		`<div style="transform:scale(0)"> <br> </div><p>PAYMENT</p>`,
 	} {
-		if got, review := Inspect(strings.Replace(template, "PAYMENT", alert, 1)); review || got != alert {
-			t.Errorf("template %s got %q review=%v", template, got, review)
-		}
-	}
-}
-
-func TestConditionalOrInheritedVisibilityNeedsReview(t *testing.T) {
-	for _, raw := range []string{
-		`<style>@media screen {.a {width:100%} .payment {display:none}}</style><p class="payment">paid</p>`,
-		`<style>@media screen {.payment {font-size:0}}</style><p class="payment">paid</p>`,
-		`<style>@media screen {.payment {color:white}}</style><p class="payment">paid</p>`,
-		`<div style="position:absolute"><span>paid</span></div>`,
-		`<link rel="stylesheet" href="external.css"><p>paid</p>`,
-	} {
-		if _, review := Inspect(raw); !review {
-			t.Errorf("accepted %s", raw)
+		if got := Text(strings.Replace(template, "PAYMENT", alert, 1)); got != alert {
+			t.Errorf("template %s got %q", template, got)
 		}
 	}
 }

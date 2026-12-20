@@ -953,16 +953,33 @@ func TestUnverifiedStatementNeverFetchesAttachments(t *testing.T) {
 	}
 }
 
-func TestAmbiguousEmailBypassesClassifier(t *testing.T) {
-	msg := testMessage
-	msg.UncertainVisibility = true
-	j, _ := newJob(t, msg)
-	broker := &fakeBroker{}
-	if _, err := messageReceived(WorkerDeps{Broker: broker})(context.Background(), j); err != nil {
-		t.Fatal(err)
-	}
-	if len(broker.got) != 1 || broker.got[0].jobType != model.JobTypePipelineReport || decodeReport(t, broker.got[0].payload).Outcome != model.MessageOutcomeNeedsReview {
-		t.Fatal("expected manual review")
+func TestLegacyEmailFormattingFlagDoesNotOverrideClassifier(t *testing.T) {
+	for _, tc := range []struct {
+		body        string
+		transaction bool
+		want        string
+	}{
+		{"Validate workflow run failed", false, model.JobTypePipelineReport},
+		{"Rs. 3599.00 debited from credit card", true, model.JobTypeMessageExtract},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			j, _ := newJob(t, map[string]any{
+				"source": "email", "provider": "gmail", "externalId": "m1",
+				"body": tc.body, "senderVerified": true, "uncertainVisibility": true,
+			})
+			broker := &fakeBroker{}
+			checker := &fakeChecker{verdict: ports.TxnVerdict{IsTransaction: tc.transaction}}
+			deps := WorkerDeps{Broker: broker, Pipeline: fakePipeline{checker: checker}}
+			if _, err := messageReceived(deps)(context.Background(), j); err != nil {
+				t.Fatal(err)
+			}
+			if len(broker.got) != 1 || broker.got[0].jobType != tc.want {
+				t.Fatalf("expected one %s job, got %v", tc.want, broker.got)
+			}
+			if !tc.transaction && decodeReport(t, broker.got[0].payload).Outcome != model.MessageOutcomeNotTransaction {
+				t.Fatal("expected a non-transaction report")
+			}
+		})
 	}
 }
 

@@ -641,7 +641,7 @@ func TestRefetchGmail(t *testing.T) {
 		t.Fatal("missing accepted")
 	}
 	msg, err := fetch(budget, "abc")
-	if err != nil || msg.Body != "Paid 500" || msg.UncertainVisibility || msg.UnverifiedEmail() {
+	if err != nil || msg.Body != "Paid 500" || msg.UnverifiedEmail() {
 		t.Fatalf("fresh message: %+v %v", msg, err)
 	}
 	now := time.Now()

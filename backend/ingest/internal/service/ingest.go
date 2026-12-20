@@ -150,9 +150,8 @@ func validate(budgets []uuid.UUID, msg ports.InboundMessage) error {
 
 // prepareMessage applies the same sanitization to new deliveries and Gmail re-fetches.
 func prepareMessage(budgets []uuid.UUID, msg ports.InboundMessage) (model.ReceivedMessage, error) {
-	var uncertain bool
 	if msg.Source == model.MessageSourceEmail {
-		msg.Body, uncertain = sanitize.Inspect(msg.Body)
+		msg.Body = sanitize.Text(msg.Body)
 	}
 	if err := validate(budgets, msg); err != nil {
 		return model.ReceivedMessage{}, err
@@ -168,6 +167,6 @@ func prepareMessage(budgets []uuid.UUID, msg ports.InboundMessage) (model.Receiv
 		ReceivedAt:     msg.ReceivedAt,
 		MailAccount:    msg.MailAccount,
 		Attachments:    msg.Attachments,
-		SenderVerified: msg.SenderVerified, UncertainVisibility: uncertain,
+		SenderVerified: msg.SenderVerified,
 	}, nil
 }
