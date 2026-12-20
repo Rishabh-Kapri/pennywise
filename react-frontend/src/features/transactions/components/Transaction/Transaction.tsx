@@ -300,7 +300,10 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
       seenRoute.current = openTxnId;
       // switching between transactions replaces, so Back leaves the page
       navigate(`/transactions/${openTxnId}`, { replace: Boolean(routeTxnId) });
-    } else if (!openTxnId && routeTxnId && loadingRoute.current !== routeTxnId) {
+    } else if (!openTxnId && seenRoute.current && loadingRoute.current !== seenRoute.current) {
+      // BrowserRouter can still be committing the detail navigation when a
+      // quick save closes the panel. Clear the requested route even when
+      // useParams still reports the list, or reload will reopen the editor.
       seenRoute.current = undefined;
       navigate('/transactions');
     }
