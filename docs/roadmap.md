@@ -4,12 +4,12 @@
 
 **Goal** — Two partners can run one household budget, trust the numbers and delegate routine work to an agent they control.
 
-**Next milestone** — Shared finances, starting with account ownership and payer attribution.
+**Current milestone** — Shared finances. Person filters in reports are next.
 
 | Order | Milestone | What the household gains |
 | --- | --- | --- |
 | 1 · Implemented | [Balances and history](#1-balances-and-history) | Explain a balance, verify it against a statement and undo a mistake. |
-| 2 · Next | [Shared finances](#2-shared-finances) | Track both partners' money, assets and debt in one budget. |
+| 2 · Now | [Shared finances](#2-shared-finances) | Track both partners' money, assets and debt in one budget. |
 | 3 | [Payments and imports](#3-payments-and-imports) | See what's due, what's owed and whether the data is current. |
 | 4 | [Goals and planning](#4-goals-and-planning) | Turn real goals into monthly targets and test decisions before committing. |
 | 5 | [Agent assistance](#5-agent-assistance) | Get evidence-backed suggestions from receipts, corrections and spending patterns. |
@@ -40,14 +40,15 @@ Measure read performance before adding rebuildable category snapshots. Bank chec
 
 Build on the existing owner, editor and viewer roles. Use the history from milestone 1 for household changes.
 
-- **People and accounts.** Support one or more owners without percentages. Record the payer or income recipient independently of the account and editor. Default to the sole owner when appropriate, allow corrections and show unknowns explicitly. Keep allocations shared. Filter reports by person and count joint assets once.
+- **People and accounts implemented on feature/roadmap.** Web and Android show account ownership under Settings → Sharing. Confirming an account for the first time backfills eligible transactions for a sole owner. Transaction details allow payer and recipient corrections with audit history and undo. Categories stay shared.
+- **Next.** Filter reports by person, count joint holdings once and support linking an existing person without a login to a newly invited member.
 - **Privacy.** Retain imported emails and statements indefinitely. The connecting member controls original document sharing. Enforce the same choice in document views, exports and agent access. Apply privacy settings per model and task before external calls, including memory, tools and traces. Default to exact amounts when needed with identifiers masked. Offer aggregate-only and no-amount modes.
 - **Assets.** Use dated manual valuations for tracked assets. Separate changes in value from deposits, withdrawals and spendable income.
 - **Linked loans.** Allocate one imported debit across loans using configured rupee amounts. Keep independent principal balances and dated rate and EMI changes. Review mismatches, reconcile with lender balances and handle prepayments, term changes and closure. Allow historical corrections without duplicating the debit.
 
 The loan work can start after milestone 1 without waiting for household reports.
 
-**Open** — Decide how to assign existing accounts, establish balances for loans already in progress and handle access to old history and active integrations after membership changes.
+**Open** — Decide how to establish balances for loans already in progress and handle access to old history and active integrations after membership changes.
 
 **Release check** — A partner can correct a shared expense without changing who paid it. A private statement stays private. A combined EMI appears once in spending and updates two loan balances. A later rate change leaves earlier months intact.
 

@@ -19,17 +19,17 @@ Build the financial features people need before adding agent automation. Start w
 
 **Grocery example.** Both partners share a ₹1,000 grocery allocation. In one month they pay ₹600 and ₹400. The next month they pay ₹100 and ₹900. Both months show ₹1,000 spent and ₹0 remaining. Only the payer breakdown changes. If one partner edits the other's purchase, the history identifies the editor and the payer stays the same.
 
-### Proposed implementation, awaiting agreement
+### Agreed on 20 December 2026
 
 - Represent people separately from budget membership, with an optional login link. Preserve attribution when someone leaves.
-- Default the payer from a sole owner and allow corrections. For joint accounts, allow a named payer or a joint payment.
+- Preselect the budget owner for unconfigured accounts. Wait for confirmation before assigning any historical payments. Attribute previously unassigned history only for accounts confirmed with a sole owner. Historical joint payments stay unknown.
+- Default new payments and income to the sole owner, joint for multiple owners and unknown for no owner. Store the result on the transaction. Later ownership changes leave history alone. Allow corrections to a person, joint or unknown.
 - Keep an append-only, budget-scoped audit log. Capture changes in the same database transaction using PostgreSQL triggers and actor information supplied by the application.
 - Distinguish human, system and agent changes. Record the source, initiating user when applicable, and an operation ID for related changes. Explicitly allowlist fields to exclude secrets and raw bank messages.
 - Offer history on each entity and a budget-wide activity feed. See the December 19 decision on operation-level undo.
 
 ### Open questions
 
-- How should members assign owners to existing accounts and handle imports where the payer is unknown?
 - Which changes beyond transactions and allocations should appear in the first audit release? Who can view history after access or ownership changes?
 
 ### Deferred

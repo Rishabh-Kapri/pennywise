@@ -79,13 +79,15 @@ func (r *auditRepo) History(ctx context.Context, budget uuid.UUID, before *uuid.
  SELECT o.id,o.operation_type,o.source,o.created_at,o.actor_user_id,coalesce(nullif(g.name,''),o.actor_type),
   o.reverses_operation_id, EXISTS(SELECT FROM audit_operations u WHERE u.budget_id=$1 AND u.reverses_operation_id=o.id),
   (SELECT jsonb_agg(jsonb_build_object('entity',h.entity_type,'id',h.entity_id,'version',h.entity_version,
-     'action',h.action,'label',CASE WHEN h.entity_type='transfer_confirmations' THEN 'Transfer confirmation' WHEN h.entity_type='balance_checkpoints' THEN 'Statement closing balance' WHEN h.entity_type='monthly_plans' THEN 'Original plan · '||h.month WHEN h.month IS NOT NULL THEN coalesce(c.name,'Removed category')||' · '||h.month
+     'action',h.action,'label',CASE WHEN h.entity_type='account_owners' THEN
+      coalesce((SELECT name FROM accounts WHERE budget_id=$1 AND id=h.entity_id),'Account') WHEN h.entity_type='budget_people' THEN 'Household member' WHEN h.entity_type='transfer_confirmations' THEN 'Transfer confirmation' WHEN h.entity_type='balance_checkpoints' THEN 'Statement closing balance' WHEN h.entity_type='monthly_plans' THEN 'Original plan · '||h.month WHEN h.month IS NOT NULL THEN coalesce(c.name,'Removed category')||' · '||h.month
       ELSE coalesce(p.name||' · '||t.date,'Transaction '||left(h.entity_id::text,8)) END,
      'fields',h.changes) ORDER BY h.id)
    FROM audit_history h LEFT JOIN categories c ON c.budget_id=$1 AND c.id=h.category_id
    LEFT JOIN transactions t ON h.entity_type='transactions' AND t.budget_id=$1 AND t.id=h.entity_id
    LEFT JOIN payees p ON p.budget_id=$1 AND p.id=t.payee_id
-   WHERE h.budget_id=$1 AND h.operation_id=o.id)
+   WHERE h.budget_id=$1 AND h.operation_id=o.id
+   AND (o.operation_type<>'SET_ACCOUNT_OWNERS' OR h.entity_type<>'transactions'))
  FROM page o LEFT JOIN budget_members m ON m.budget_id=$1 AND m.user_id=o.actor_user_id `+googleIdentity+`
  ORDER BY o.created_at DESC,o.id DESC`, budget, before)
 	if err != nil {

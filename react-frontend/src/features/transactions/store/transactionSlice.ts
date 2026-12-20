@@ -1,4 +1,4 @@
-import { createAsyncThunk, createSlice, type ThunkDispatch, type UnknownAction } from '@reduxjs/toolkit';
+import { type PayloadAction, createAsyncThunk, createSlice, type ThunkDispatch, type UnknownAction } from '@reduxjs/toolkit';
 import type {
   Transaction,
   TransactionDTO,
@@ -226,7 +226,12 @@ export const updateTransactionStatus = createAsyncThunk<
 const transactionSlice = createSlice({
   name: 'transactions',
   initialState,
-  reducers: {},
+  reducers: {
+    payerSaved(state, { payload }: PayloadAction<{ id: string; version: number }>) {
+      const txn = state.transactions.find((t) => t.id === payload.id);
+      if (txn && (txn.version ?? 0) < payload.version) txn.version = payload.version;
+    },
+  },
   extraReducers: (builder) => {
     builder
       .addCase(fetchAllTransaction.pending, (state, action) => {
@@ -371,4 +376,5 @@ const transactionSlice = createSlice({
   },
 });
 
+export const { payerSaved } = transactionSlice.actions;
 export default transactionSlice.reducer;

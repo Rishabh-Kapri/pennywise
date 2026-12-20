@@ -98,6 +98,7 @@ export function useHistory(refresh: () => void, month: string) {
   const accounts = useAppSelector((state) => state.accounts.allAccounts);
   const payees = useAppSelector((state) => state.payees.allPayees);
   const tags = useAppSelector((state) => state.tags.allTags);
+  const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -111,6 +112,10 @@ export function useHistory(refresh: () => void, month: string) {
     try {
       if (!older) {
         setPlan(null);
+        setPeople([]);
+        await apiClient.get<{ people: { id: string; name: string }[] }>('household')
+          .then((data) => setPeople(data.people))
+          .catch(() => setPeople([]));
         await apiClient
           .get<Plan>(planUrl)
           .then(setPlan)
@@ -157,7 +162,7 @@ export function useHistory(refresh: () => void, month: string) {
 
   const names = new Map<string, string>();
   if (entries.length) {
-    for (const row of [...accounts, ...payees, ...tags, ...groups.flatMap((group) => group.categories)]) {
+    for (const row of [...people, ...accounts, ...payees, ...tags, ...groups.flatMap((group) => group.categories)]) {
       if (row.id) names.set(row.id, row.name);
     }
   }

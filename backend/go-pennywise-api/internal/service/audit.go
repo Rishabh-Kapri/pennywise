@@ -116,7 +116,7 @@ func undoable(ctx context.Context, kind string) bool {
 	case "CREATE_TRANSACTION":
 		key := utils.APIKeyFromContext(ctx)
 		return key == nil || key.HasScope(model.ScopeDelete)
-	case "UPDATE_LOCATION", "BULK_APPROVE", "BULK_DELETE", "MOVE_MONEY", "UPDATE_TRANSACTION", "UPDATE_STATUS", "DELETE_TRANSACTION":
+	case "SET_ATTRIBUTION", "UPDATE_LOCATION", "BULK_APPROVE", "BULK_DELETE", "MOVE_MONEY", "UPDATE_TRANSACTION", "UPDATE_STATUS", "DELETE_TRANSACTION":
 		return true
 	}
 	return false

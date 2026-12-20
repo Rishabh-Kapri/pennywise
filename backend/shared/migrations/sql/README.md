@@ -53,6 +53,7 @@ top to bottom with no ALTER history to replay.
 | `00044_audit_sources` | Location changes and per-budget fallback operations for unlabelled database writes |
 | `00045_monthly_plans` | Original monthly assignments and manual revisions |
 | `00046_balance_checkpoints` | Statement verification and live validity checks |
+| `00047_household` | Budget people, account ownership and transaction attribution |
 
 ## Commands (from `backend/go-pennywise-api`)
 

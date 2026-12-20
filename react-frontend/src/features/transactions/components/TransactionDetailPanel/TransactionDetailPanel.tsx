@@ -1,3 +1,4 @@
+import { Payer } from '@/features/sharing/components/Household';
 import {
   CaretRightIcon,
   CheckIcon,
@@ -715,6 +716,7 @@ function TransactionView({
         )}
       </dl>
 
+      {!hasLinkedTransfer && txn.id && <Payer key={txn.id + String(txn.version)} id={txn.id} />}
       {hasLinkedTransfer && txn.id && <TransferConfirmation key={txn.id} id={txn.id} />}
 
       <section className={styles.section}>

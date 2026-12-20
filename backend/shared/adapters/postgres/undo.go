@@ -102,9 +102,9 @@ func (r *auditRepo) RestoreTransactions(ctx context.Context, budget uuid.UUID, s
 		// dedupe keys or unrelated ingestion metadata.
 		tag, err := db.Exec(ctx, `UPDATE transactions t SET
  (amount,date,category_id,account_id,payee_id,note,status,tag_ids,deleted,transfer_account_id,transfer_transaction_id,
- location_lat,location_lng,location_name,location_source)=
+ location_lat,location_lng,location_name,location_source,person_id,attribution_type,attribution_source)=
  (SELECT amount,date,category_id,account_id,payee_id,note,status,tag_ids,deleted,transfer_account_id,transfer_transaction_id,
- location_lat,location_lng,location_name,location_source FROM jsonb_populate_record(t,$4::jsonb)),
+ location_lat,location_lng,location_name,location_source,person_id,attribution_type,attribution_source FROM jsonb_populate_record(t,$4::jsonb)),
  version=t.version+1,updated_at=now()
  WHERE t.budget_id=$1 AND t.id=$2 AND t.version=$3`, budget, s.Key(), s.Version, patch)
 		var pg *pgconn.PgError

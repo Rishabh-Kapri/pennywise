@@ -19,6 +19,8 @@ func auditResponse(c *gin.Context, data any, err error) {
 	switch {
 	case err == nil:
 		c.JSON(http.StatusOK, data)
+	case errors.Is(err, service.ErrHouseholdInput):
+		c.JSON(400, gin.H{"error": err.Error()})
 	case errors.Is(err, service.ErrInvalidPeriod):
 		c.Status(400)
 	case errors.Is(err, service.ErrInvalidMove):

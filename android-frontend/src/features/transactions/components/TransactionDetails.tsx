@@ -1,3 +1,4 @@
+import { Payer } from '../../sharing/Household';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ArrowLeftRight, ChevronDown, ChevronUp, Clock, MessageSquareText, Sparkle } from 'lucide-react-native';
@@ -192,6 +193,7 @@ export function TransactionDetails({ txn }: { txn: Transaction }) {
 
   return (
     <>
+      {!hasTransfer && txn.id && <Payer key={txn.id + String(txn.version)} id={txn.id} />}
       {hasTransfer && txn.id && <TransferConfirmation key={txn.id} id={txn.id} />}
       {facts.length ? <View style={styles.facts}>{facts}</View> : null}
 
