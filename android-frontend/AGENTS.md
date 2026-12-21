@@ -15,6 +15,8 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 - `npm run lint` is broken: `eslint` is not a dependency and there is no ESLint config.
 
 ## OTA updates (EAS Update)
+
+- After every code push to `dev`, publish an Android OTA from the pushed commit to the Expo `preview` channel using the preview environment without waiting for another request. Verify the published update group and report it. If native changes require a new APK, follow the runtime and build rules below before publishing.
 - Expo account `rishabhkapri`, EAS project id `285e8ad2-57bb-47e7-85f4-331d05616208` (`app.config.ts`). Check login with `npx eas-cli whoami`. Preview APKs listen on channel `preview` with runtime = `version`; builds made before 2026-10-23 have no `expo-updates` and never receive updates.
 - `expo-updates` with `runtimeVersion: { policy: 'appVersion' }`; build profiles map to channels (`preview` → `preview`, `production` → `production`). Don't switch to the fingerprint policy: the EAS-side `google-services.json` path differs from local, so the fingerprints never match and the EAS build fails in "Configure expo-updates".
 - Ship JS/asset changes: `npx eas-cli update --channel preview --environment preview --message "…"`. Pass `--environment` so the `EXPO_PUBLIC_*` values come from EAS; they're inlined at bundle time, and a local `.env` would otherwise leak into the update.
