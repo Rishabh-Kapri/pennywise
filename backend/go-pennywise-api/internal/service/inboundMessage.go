@@ -52,13 +52,29 @@ func (s *inboundMessageService) List(
 	limit = min(limit, maxMessageListLimit)
 	budgetID := utils.MustBudgetID(ctx)
 
-	items, err := s.messages.List(ctx, budgetID, status, limit)
+	a := access(ctx)
+	mailboxes := []string{}
+	if a.email("") {
+		mailboxes = append(mailboxes, "")
+	}
+	for account := range a.mailOwners {
+		if a.email(account) {
+			mailboxes = append(mailboxes, account)
+		}
+	}
+	items, err := s.messages.List(ctx, budgetID, status, limit, mailboxes)
 	if err != nil {
 		return MessageList{}, errs.Wrap(errs.CodeInternalError, "list messages", err)
 	}
-	counts, err := s.messages.CountByStatus(ctx, budgetID)
+	counts, err := s.messages.CountByStatus(ctx, budgetID, mailboxes)
 	if err != nil {
 		return MessageList{}, errs.Wrap(errs.CodeInternalError, "count messages", err)
 	}
-	return MessageList{Status: status, Items: items, Counts: counts}, nil
+	visible := make([]model.InboundMessage, 0, len(items))
+	for _, item := range items {
+		if a.message(&item) {
+			visible = append(visible, item)
+		}
+	}
+	return MessageList{Status: status, Items: visible, Counts: counts}, nil
 }

@@ -36,6 +36,9 @@ func (h *predictionHandler) List(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+	for i := range predictions {
+		service.PresentPrediction(ctx, &predictions[i], nil)
+	}
 	c.JSON(http.StatusOK, predictions)
 }
 
@@ -49,6 +52,9 @@ func (h *predictionHandler) ListCipherPredictions(c *gin.Context) {
 	}
 	if predictions == nil {
 		predictions = []model.CipherPredictionRecord{}
+	}
+	for i := range predictions {
+		service.PresentPrediction(ctx, nil, &predictions[i])
 	}
 	c.JSON(http.StatusOK, predictions)
 }
@@ -71,6 +77,9 @@ func (h *predictionHandler) GetByTransactionID(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
+	}
+	if details != nil {
+		service.PresentPrediction(ctx, details.Prediction, details.CipherPrediction)
 	}
 	c.JSON(http.StatusOK, details)
 }

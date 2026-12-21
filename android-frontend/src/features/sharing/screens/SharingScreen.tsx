@@ -1,3 +1,5 @@
+import { DocumentSharing } from '../DocumentSharing';
+import { useHousehold, type Person } from '../useHousehold';
 import { AccountOwnership } from '../Household';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, RefreshControl, StyleSheet, View } from 'react-native';
@@ -13,7 +15,12 @@ import { Screen } from '../../../components/Screen';
 import { StackHeader } from '../../../components/StackHeader';
 import { colors, spacing } from '../../../theme';
 import { errorMessage } from '../../../utils/errors';
-import { fetchAllBudgets, selectSelectedBudget, setSelectedBudget, updateBudgetSelection } from '../../budget/store/budgetSlice';
+import {
+  fetchAllBudgets,
+  selectSelectedBudget,
+  setSelectedBudget,
+  updateBudgetSelection
+} from '../../budget/store/budgetSlice';
 import {
   acceptInvite,
   changeMemberRole,
@@ -26,7 +33,14 @@ import {
   removeMember,
   revokeInvite
 } from '../api';
-import { ROLE_HINTS, ROLE_LABELS, isOwner, type BudgetInvite, type BudgetMember, type InvitableRole } from '../types';
+import {
+  ROLE_HINTS,
+  ROLE_LABELS,
+  isOwner,
+  type BudgetInvite,
+  type BudgetMember,
+  type InvitableRole
+} from '../types';
 
 const INVITABLE = [
   { value: 'editor', label: ROLE_LABELS.editor },
@@ -44,12 +58,20 @@ function Avatar({ name, email, picture }: { name: string; email: string; picture
 
 function MemberRow({
   member,
+  profile,
+  available,
+  canLink,
+  link,
   isYou,
   manage,
   divider,
   onChanged
 }: {
   member: BudgetMember;
+  profile?: Person;
+  canLink: ReturnType<typeof useHousehold>['canLink'];
+  available: Person[];
+  link: ReturnType<typeof useHousehold>['link'];
   isYou: boolean;
   /** The signed-in user owns the budget, so they can change this member. */
   manage: boolean;
@@ -57,6 +79,7 @@ function MemberRow({
   onChanged: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const editable = manage && member.role !== 'owner';
   const displayName = member.name || member.email || 'Someone';
 
@@ -73,14 +96,18 @@ function MemberRow({
   };
 
   const confirmRemove = () =>
-    Alert.alert(`Remove ${displayName}?`, 'They lose access to this budget. You can invite them again later.', [
-      { text: 'Keep', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () => void run(() => removeMember(member.userId), "Couldn't remove them")
-      }
-    ]);
+    Alert.alert(
+      `Remove ${displayName}?`,
+      'They lose access to this budget. You can invite them again later.',
+      [
+        { text: 'Keep', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => void run(() => removeMember(member.userId), "Couldn't remove them")
+        }
+      ]
+    );
 
   return (
     <View style={[styles.row, divider && styles.divider]}>
@@ -91,6 +118,11 @@ function MemberRow({
             {displayName}
             {isYou ? <AppText muted> (you)</AppText> : null}
           </AppText>
+          {profile && (
+            <AppText variant="caption" muted>
+              Household person · {profile.name}
+            </AppText>
+          )}
           {member.email && member.email !== displayName ? (
             <AppText variant="caption" muted numberOfLines={1}>
               {member.email}
@@ -103,13 +135,38 @@ function MemberRow({
           </AppText>
         )}
       </View>
+      {editable && profile && canLink(profile) && available.length > 0 && (
+        <View>
+          <PillButton
+            label={choosing ? 'Cancel linking' : 'Link existing person'}
+            onPress={() => setChoosing(!choosing)}
+          />
+          {choosing && (
+            <ChoiceChips
+              options={available.map((p) => ({ value: p.id, label: p.name }))}
+              value=""
+              onChange={(id) =>
+                Alert.alert(
+                  'Link household person?',
+                  `Replace the automatic profile for ${displayName} with ${available.find((p) => p.id === id)?.name}? Their role stays the same. This requires a profile with no financial history.`,
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Link', onPress: () => void link(profile, id) }
+                  ]
+                )
+              }
+            />
+          )}
+        </View>
+      )}
       {editable ? (
         <View style={styles.rowActions}>
           <ChoiceChips
             options={INVITABLE}
             value={member.role as InvitableRole}
             onChange={(role) =>
-              role !== member.role && void run(() => changeMemberRole(member.userId, role), "Couldn't change their access")
+              role !== member.role &&
+              void run(() => changeMemberRole(member.userId, role), "Couldn't change their access")
             }
           />
           <View style={styles.grow} />
@@ -120,19 +177,25 @@ function MemberRow({
   );
 }
 
-function InviteForm({ onSent }: { onSent: () => void }) {
+function InviteForm({ onSent, available }: { available: Person[]; onSent: () => void }) {
+  const [personId, setPersonId] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<InvitableRole>('editor');
+  const valid = !personId || available.some((p) => p.id === personId);
   const [sending, setSending] = useState(false);
   const trimmed = email.trim();
 
   const send = async () => {
-    if (!trimmed) return;
+    if (!trimmed || !valid || sending) return;
     setSending(true);
     try {
-      await createInvite(trimmed, role);
+      await createInvite(trimmed, role, personId || undefined);
+      setPersonId('');
       setEmail('');
-      Alert.alert('Invite sent', `${trimmed} will see it after signing in to Pennywise with that Google account.`);
+      Alert.alert(
+        'Invite sent',
+        `${trimmed} will see it after signing in to Pennywise with that Google account.`
+      );
       onSent();
     } catch (err) {
       Alert.alert("Couldn't send the invite", errorMessage(err, 'Try again.'));
@@ -154,11 +217,31 @@ function InviteForm({ onSent }: { onSent: () => void }) {
         returnKeyType="send"
         onSubmitEditing={() => void send()}
       />
+      {(available.length > 0 || !!personId) && (
+        <>
+          <AppText weight="semibold">Household person</AppText>
+          <ChoiceChips
+            value={personId}
+            onChange={setPersonId}
+            options={[
+              { value: '', label: 'New or returning member' },
+              ...available.map((p) => ({ value: p.id, label: p.name }))
+            ]}
+          />
+        </>
+      )}
+      <AppText variant="caption" muted>
+        {!valid
+          ? 'Choose another person.'
+          : personId
+            ? 'When they accept, this person’s existing ownership and payment history will stay together.'
+            : 'Returning members keep their previous household identity.'}
+      </AppText>
       <ChoiceChips options={INVITABLE} value={role} onChange={setRole} />
       <AppText variant="caption" muted>
         {ROLE_HINTS[role]} No email is sent: they'll find the invite when they sign in.
       </AppText>
-      <Button size="sm" disabled={sending || !trimmed} onPress={() => void send()}>
+      <Button size="sm" disabled={sending || !valid || !trimmed} onPress={() => void send()}>
         {sending ? 'Sending…' : 'Send invite'}
       </Button>
     </Card>
@@ -167,6 +250,12 @@ function InviteForm({ onSent }: { onSent: () => void }) {
 
 /** Settings → Sharing: who's in the selected budget, invites both ways, and leaving. */
 export function SharingScreen() {
+  const budget = useAppSelector(selectSelectedBudget);
+  return <SharingContent key={budget?.id} />;
+}
+
+function SharingContent() {
+  const household = useHousehold();
   const dispatch = useAppDispatch();
   const budget = useAppSelector(selectSelectedBudget);
   const user = useAppSelector((state) => state.auth.user);
@@ -179,6 +268,12 @@ export function SharingScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [busyInvite, setBusyInvite] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
+
+  const people = household.data?.people ?? [];
+  const available =
+    owner && people.some((p) => p.owner && p.userId)
+      ? people.filter((p) => !p.userId && !invites.some((invite) => invite.personId === p.id))
+      : [];
 
   const reload = useCallback(async () => {
     if (!budget?.id) return;
@@ -205,6 +300,7 @@ export function SharingScreen() {
   }, [reload]);
 
   const refresh = async () => {
+    household.refresh();
     setRefreshing(true);
     await reload();
     setRefreshing(false);
@@ -284,10 +380,13 @@ export function SharingScreen() {
   return (
     <Screen
       style={styles.screen}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />
+      }
     >
       <StackHeader title="Sharing" subtitle="Who else can open this budget" />
-      {budget?.id && <AccountOwnership key={budget.id} />}
+      {budget?.id && budget.role !== 'viewer' && <DocumentSharing />}
+      {budget?.id && <AccountOwnership h={household} />}
 
       {myInvites.length > 0 ? (
         <View style={styles.section}>
@@ -308,14 +407,20 @@ export function SharingScreen() {
                         {invite.budgetName || 'A budget'}
                       </AppText>
                       <AppText variant="caption" muted numberOfLines={1}>
-                        {invite.inviterName ? `From ${invite.inviterName}` : 'You were invited'} · {ROLE_LABELS[invite.role]}
+                        {invite.inviterName ? `From ${invite.inviterName}` : 'You were invited'} ·{' '}
+                        {ROLE_LABELS[invite.role]}
                       </AppText>
                     </View>
                   </View>
                   <View style={styles.rowActions}>
                     <View style={styles.grow} />
                     <PillButton label="Decline" disabled={busy} onPress={() => void decline(invite)} />
-                    <PillButton label={busy ? 'Joining…' : 'Join'} tone="primary" disabled={busy} onPress={() => void accept(invite)} />
+                    <PillButton
+                      label={busy ? 'Joining…' : 'Join'}
+                      tone="primary"
+                      disabled={busy}
+                      onPress={() => void accept(invite)}
+                    />
                   </View>
                 </View>
               );
@@ -342,6 +447,10 @@ export function SharingScreen() {
               <MemberRow
                 key={member.userId}
                 member={member}
+                profile={people.find((p) => p.userId === member.userId)}
+                available={available}
+                canLink={household.canLink}
+                link={household.link}
                 isYou={member.userId === user?.id}
                 manage={owner}
                 divider={index > 0}
@@ -351,8 +460,8 @@ export function SharingScreen() {
           </Card>
         ) : null}
         <AppText variant="caption" muted style={styles.sectionLabel}>
-          Everyone here sees the same accounts, transactions and budget. The AI that sorts transactions runs on{' '}
-          {owner ? 'your' : "the owner's"} AI keys.
+          Everyone here sees the same accounts, transactions and budget. The AI that sorts transactions runs
+          on {owner ? 'your' : "the owner's"} AI keys.
         </AppText>
       </View>
 
@@ -371,6 +480,8 @@ export function SharingScreen() {
                       {invite.email}
                     </AppText>
                     <AppText variant="caption" muted numberOfLines={1}>
+                      {invite.personId &&
+                        (people.find((p) => p.id === invite.personId)?.name ?? 'Linked person') + ' · '}
                       {ROLE_LABELS[invite.role]} · waiting until {formatDate(invite.expiresAt)}
                     </AppText>
                   </View>
@@ -386,7 +497,7 @@ export function SharingScreen() {
         </View>
       ) : null}
 
-      {owner ? <InviteForm onSent={() => void reload()} /> : null}
+      {owner ? <InviteForm available={available} onSent={() => void reload()} /> : null}
 
       {!owner ? (
         <Card style={styles.formCard}>

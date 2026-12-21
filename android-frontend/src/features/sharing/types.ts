@@ -15,6 +15,7 @@ export interface BudgetMember {
 }
 
 export interface BudgetInvite {
+  personId?: string;
   id: string;
   budgetId: string;
   email: string;

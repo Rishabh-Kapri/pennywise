@@ -153,10 +153,10 @@ func TestInboundMessageRepo_ListAndCountByStatus(t *testing.T) {
 	}))
 	require.NoError(t, err)
 
-	waiting, err := repo.List(ctx, s.budgetID, model.InboundMessageNeedsReview, 10)
+	waiting, err := repo.List(ctx, s.budgetID, model.InboundMessageNeedsReview, 10, nil)
 	require.NoError(t, err)
 	assert.Len(t, waiting, 2)
-	counts, err := repo.CountByStatus(ctx, s.budgetID)
+	counts, err := repo.CountByStatus(ctx, s.budgetID, nil)
 	require.NoError(t, err)
 	assert.Equal(t, map[model.InboundMessageStatus]int{
 		model.InboundMessageNeedsReview: 2, model.InboundMessageDone: 1,

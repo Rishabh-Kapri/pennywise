@@ -314,7 +314,7 @@ export default function StatementReconcile({ accountId: cardId }: { accountId?: 
                   <ArrowSquareOut size={18} />
                 </Button>
               )}
-              <Button
+              {!current.originalPrivate && (<Button
                 variant="ghost"
                 iconOnly
                 title="Delete statement"
@@ -322,7 +322,7 @@ export default function StatementReconcile({ accountId: cardId }: { accountId?: 
                 onClick={() => void handleRemove(current)}
               >
                 <Trash size={18} />
-              </Button>
+              </Button>)}
             </div>
           </header>
         )}
@@ -582,7 +582,7 @@ export default function StatementReconcile({ accountId: cardId }: { accountId?: 
                           ) : (
                             <span className={styles.todoChip}>{progressLabel(imp)}</span>
                           ))}
-                        <div className={styles.rowActions}>
+                        {!imp.originalPrivate && (<div className={styles.rowActions}>
                           {imp.status === 'failed' && imp.jobId && (
                             <Button
                               variant="ghost"
@@ -609,7 +609,7 @@ export default function StatementReconcile({ accountId: cardId }: { accountId?: 
                           >
                             <Trash size={18} />
                           </Button>
-                        </div>
+                        </div>)}
                         <CaretRight size={18} className={styles.chevron} />
                       </div>
                     </li>
@@ -677,10 +677,10 @@ function StatementDetail({
           </p>
         ) : (
           <p className={styles.muted}>
-            If the PDF is locked with a password, delete it and upload it again with the password.
+             {imp.originalPrivate ? 'The original is private.' : 'If the PDF is locked with a password, delete it and upload it again with the password.'}
           </p>
         )}
-        <div className={styles.stateActions}>
+        {!imp.originalPrivate && (<div className={styles.stateActions}>
           {imp.jobId && (
             <Button variant="primary" onClick={onRetry}>
               <ArrowClockwise size={17} /> Try again
@@ -689,7 +689,7 @@ function StatementDetail({
           <Button variant="secondary" onClick={onDelete}>
             <Trash size={17} /> Delete
           </Button>
-        </div>
+        </div>)}
       </div>
     );
   }

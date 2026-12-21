@@ -115,9 +115,9 @@ export function StatementScreen() {
           <AlertCircle size={28} color={colors.danger} />
           <AppText variant="heading">This statement couldn't be read</AppText>
           <AppText variant="caption" muted style={styles.center}>
-            {imp.error || 'If the PDF is locked with a password, delete it and upload it again with the password.'}
+            {imp.originalPrivate ? 'The original is private.' : imp.error || 'If the PDF is locked with a password, delete it and upload it again with the password.'}
           </AppText>
-          {imp.jobId ? (
+          {!imp.originalPrivate && imp.jobId ? (
             <Button size="sm" onPress={() => void retry()}>
               <View style={styles.inline}>
                 <RotateCw size={16} color={colors.onPrimary} />
@@ -139,6 +139,7 @@ export function StatementScreen() {
               more={sections.length - 1}
             />
           ) : null}
+          {imp.originalPrivate && <AppText muted variant="caption">The original statement is private.</AppText>}
           {imp.droppedRows > 0 ? (
             <View style={styles.warning}>
               <AlertCircle size={16} color={colors.warning} />
@@ -207,7 +208,7 @@ export function StatementScreen() {
                 <Eye size={18} color={comparing ? colors.primary : colors.text} />
               </Pressable>
             ) : null}
-            {imp && (hasPdf || imp.status === 'ready') ? (
+            {imp && !imp.originalPrivate && (hasPdf || imp.status === 'ready') ? (
               <Pressable
                 accessibilityLabel="View the statement"
                 hitSlop={8}
@@ -217,14 +218,14 @@ export function StatementScreen() {
                 <FileText size={18} color={colors.text} />
               </Pressable>
             ) : null}
-            <Pressable accessibilityLabel="Delete statement" hitSlop={8} style={styles.headerButton} onPress={remove}>
+            {imp && !imp.originalPrivate && <Pressable accessibilityLabel="Delete statement" hitSlop={8} style={styles.headerButton} onPress={remove}>
               <Trash2 size={18} color={colors.danger} />
-            </Pressable>
+            </Pressable>}
           </View>
         }
       />
 
-      {comparing && imp ? (
+      {comparing && imp && hasPdf ? (
         <StatementPdfPane
           statementId={imp.id}
           fileName={imp.fileName}
@@ -240,7 +241,7 @@ export function StatementScreen() {
         body
       )}
 
-      {viewing && imp ? (
+      {viewing && imp && !imp.originalPrivate ? (
         <StatementViewer
           statement={imp}
           title={sections[0] ? statementIdentity(sections[0], accounts).name : 'Statement'}

@@ -62,7 +62,7 @@ func (f *fakeMessages) Transition(_ context.Context, key model.InboundMessageKey
 	return true, nil
 }
 
-func (f *fakeMessages) List(_ context.Context, budgetID uuid.UUID, status model.InboundMessageStatus, limit int) ([]model.InboundMessage, error) {
+func (f *fakeMessages) List(_ context.Context, budgetID uuid.UUID, status model.InboundMessageStatus, limit int, _ []string) ([]model.InboundMessage, error) {
 	out := []model.InboundMessage{}
 	for _, row := range f.rows {
 		if row.BudgetID == budgetID && row.Status == status && len(out) < limit {
@@ -72,7 +72,7 @@ func (f *fakeMessages) List(_ context.Context, budgetID uuid.UUID, status model.
 	return out, nil
 }
 
-func (f *fakeMessages) CountByStatus(_ context.Context, budgetID uuid.UUID) (map[model.InboundMessageStatus]int, error) {
+func (f *fakeMessages) CountByStatus(_ context.Context, budgetID uuid.UUID, _ []string) (map[model.InboundMessageStatus]int, error) {
 	counts := map[model.InboundMessageStatus]int{}
 	for _, row := range f.rows {
 		if row.BudgetID == budgetID {

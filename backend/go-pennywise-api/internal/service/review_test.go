@@ -110,7 +110,7 @@ func newParkedAtPredict(t *testing.T) *parkedAtPredict {
 }
 
 func (f *parkedAtPredict) ctx() context.Context {
-	return utils.WithBudgetID(context.Background(), f.budget)
+	return ownerAccessContext(f.budget)
 }
 
 func (f *parkedAtPredict) choice() ReviewChoice {

@@ -11,6 +11,8 @@ import (
 // ErrInviteExists: the budget already has an open invite for that email.
 var ErrInviteExists = errors.New("this email already has an open invite to the budget")
 
+var ErrPersonUnavailable = errors.New("household person unavailable for linking")
+
 // BudgetMemberRepository is budget_members: who may open a budget, and as what.
 type BudgetMemberRepository interface {
 	// Role is userID's role in a budget that isn't deleted, or ErrNotFound.

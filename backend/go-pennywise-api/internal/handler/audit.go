@@ -29,6 +29,8 @@ func auditResponse(c *gin.Context, data any, err error) {
 		c.JSON(403, gin.H{"error": "Write access required"})
 	case errors.Is(err, repository.ErrNotFound):
 		c.JSON(404, gin.H{"error": "Record not found"})
+	case errors.Is(err, repository.ErrPersonUnavailable):
+		c.JSON(409, gin.H{"error": "Only unused automatic profiles can be linked to an available person. Refresh sharing and check the member’s history."})
 	case errors.Is(err, repository.ErrAuditConflict):
 		c.JSON(409, gin.H{"error": "This operation has changed or was already undone. Refresh history."})
 	default:

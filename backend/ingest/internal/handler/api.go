@@ -119,15 +119,22 @@ func (h *APIHandler) Register(r gin.IRoutes) {
 	write := sharedMiddleware.RequireScopes(model.ScopeWrite)
 	r.POST("/messages", write, h.Ingest)
 	r.POST("/sms", write, h.Sms)
-	owner := sharedMiddleware.RequireBudgetRole(model.BudgetRoleOwner)
-	r.GET("/connections", read, owner, h.ListConnections)
-	r.POST("/connections", write, owner, h.Connect)
-	r.PATCH("/connections/:id", write, owner, h.UpdateConnection)
-	r.DELETE("/connections/:id", write, owner, h.Disconnect)
-	r.GET("/connections/:id/backfill", read, owner, h.BackfillCandidates)
-	r.POST("/connections/:id/backfill", write, owner, h.Backfill)
+	roleCheck := sharedMiddleware.RequireBudgetRole(model.BudgetRoleOwner, model.BudgetRoleEditor)
+	manager := func(c *gin.Context) {
+		if _, err := utils.UserIDFromContext(c.Request.Context()); err != nil {
+			c.AbortWithStatus(http.StatusForbidden)
+			return
+		}
+		roleCheck(c)
+	}
+	r.GET("/connections", read, manager, h.ListConnections)
+	r.POST("/connections", write, manager, h.Connect)
+	r.PATCH("/connections/:id", write, manager, h.UpdateConnection)
+	r.DELETE("/connections/:id", write, manager, h.Disconnect)
+	r.GET("/connections/:id/backfill", read, manager, h.BackfillCandidates)
+	r.POST("/connections/:id/backfill", write, manager, h.Backfill)
 	r.POST("/gmail/refetch", write, h.RefetchGmail)
-	r.POST("/test", write, owner, h.Test)
+	r.POST("/test", write, manager, h.Test)
 }
 
 // Ingest queues a message posted by a client. Replies 202 with the queued jobs.

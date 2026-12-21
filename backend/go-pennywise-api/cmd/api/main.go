@@ -324,7 +324,8 @@ func main() {
 	budgetSharingHandler := handler.NewBudgetSharingHandler(service.NewBudgetSharingService(
 		database.BudgetMember,
 		database.BudgetInvite,
-		database.DBTxn,
+		auditService,
+		database.Household,
 		isDemoUser,
 		websocketHub.DisconnectUser,
 	))
@@ -473,6 +474,10 @@ func main() {
 	)...)
 	rateLimitMiddleware := middleware.RateLimitMiddleware(service.NewRateLimitService(redisClient))
 	budgetMiddleware := sharedMiddleware.BudgetIdMiddleware(database.BudgetMember)
+	access := handler.DocumentAccess{Policy: service.NewDocumentAccessPolicy(database.DocumentSharing, database.MailConnection, database.AuditedTxn)}
+	preferences := router.Group("/api/document-sharing", authMiddleware, rateLimitMiddleware, budgetMiddleware, access.Load)
+	preferences.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), access.Preference)
+	preferences.PUT("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), access.Preference)
 
 	// Websocket routes
 	{
@@ -757,6 +762,7 @@ func main() {
 			people := router.Group("/api/household", authMiddleware, rateLimitMiddleware, budgetMiddleware)
 			people.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), household.Get)
 			people.POST("/people", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), household.Add)
+			people.POST("/link", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), household.Link)
 			people.POST("/owners", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), household.Owners)
 			people.GET("/transactions/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), household.Get)
 			people.POST("/transactions/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), household.Attribute)
@@ -872,7 +878,7 @@ func main() {
 			transactionGroup.GET(
 				":id/sources",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeRead),
-				transactionSourceHandler.ListByTransaction,
+				access.Load, transactionSourceHandler.ListByTransaction,
 			)
 		}
 		{
@@ -896,7 +902,7 @@ func main() {
 		}
 		{
 			statementGroup := router.Group("/api/statements")
-			statementGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			statementGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware, access.Load)
 			statementGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), statementHandler.List)
 			statementGroup.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), statementHandler.Upload)
 			statementGroup.GET(
@@ -1013,7 +1019,7 @@ func main() {
 		}
 		{
 			predictionGroup := router.Group("/api/predictions")
-			predictionGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			predictionGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware, access.Load)
 			predictionGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), predictionHandler.List)
 			predictionGroup.GET(
 				"/cipher",
@@ -1169,7 +1175,7 @@ func main() {
 		}
 		{
 			mailConnectionGroup := router.Group("/api/mail-connections")
-			mailConnectionGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware, sharedMiddleware.RequireBudgetRole(sharedModel.BudgetRoleOwner))
+			mailConnectionGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware, sharedMiddleware.RequireBudgetRole(sharedModel.BudgetRoleOwner, sharedModel.BudgetRoleEditor))
 			mailConnectionGroup.GET(
 				"",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeRead),
@@ -1202,7 +1208,7 @@ func main() {
 			)
 
 			jobGroup := router.Group("/api/jobs")
-			jobGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			jobGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware, access.Load)
 			jobGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), jobHandler.List)
 			jobGroup.GET("/schedules", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), jobScheduleHandler.List)
 			jobGroup.GET("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), jobHandler.Get)
@@ -1218,7 +1224,7 @@ func main() {
 			jobGroup.POST("/:id/cancel", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.Cancel)
 
 			messageGroup := router.Group("/api/messages")
-			messageGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			messageGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware, access.Load)
 			messageGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), inboundMessageHandler.List)
 			messageGroup.POST("/rerun", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.Rerun)
 			messageGroup.POST("/:id/create", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.CreateFromReview)

@@ -96,6 +96,7 @@ export interface StatementImport {
   droppedRows: number;
   rowCount: number;
   /** The uploaded PDF is kept (GET statements/:id/file); false for older imports. */
+  originalPrivate?: boolean;
   hasFile?: boolean;
   /** Accounts its sections are mapped to (list only). */
   accountIds?: string[];

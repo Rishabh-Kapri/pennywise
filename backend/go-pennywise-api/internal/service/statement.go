@@ -199,6 +199,9 @@ func (s *statementService) ImportFromEmail(
 	ctx context.Context,
 	p model.StatementImportPayload,
 ) (*model.StatementImport, error) {
+	if p.ImportedBy != nil {
+		ctx = utils.WithUserID(ctx, *p.ImportedBy)
+	}
 	imp, _, err := s.create(ctx, p.FileName, p.Data, "", nil)
 	return imp, err
 }
@@ -272,6 +275,13 @@ func (s *statementService) createLocked(
 	if existing, err := s.repo.FindByHash(ctx, budgetID, hash); err != nil {
 		return nil, false, errs.Wrap(errs.CodeInternalError, "error checking for a duplicate statement", err)
 	} else if existing != nil {
+		// The caller supplied all the bytes, and create holds the file hash lock.
+		if u := access(ctx).user; existing.ImportedBy == nil && u != uuid.Nil {
+			if err := s.repo.ClaimOriginal(ctx, budgetID, existing.ID, hash, u); err != nil {
+				return nil, false, err
+			}
+			existing.ImportedBy = &u
+		}
 		return existing, true, nil
 	}
 
@@ -307,7 +317,12 @@ func (s *statementService) createLocked(
 		return nil, false, errs.Wrap(errs.CodeInternalError, "error storing statement", err)
 	}
 
+	var importer *uuid.UUID
+	if user, err := utils.UserIDFromContext(ctx); err == nil && user != uuid.Nil {
+		importer = &user
+	}
 	imp, err := s.repo.Create(ctx, model.StatementImport{
+		ImportedBy:       importer,
 		ID:               importID,
 		BudgetID:         budgetID,
 		FileName:         fileName,
@@ -476,6 +491,9 @@ func (s *statementService) Retry(ctx context.Context, id uuid.UUID) (*model.Stat
 	if err != nil {
 		return nil, err
 	}
+	if !access(ctx).statement(imp.ImportedBy) {
+		return nil, ErrStatementNotFound
+	}
 	if imp.Status != model.StatementImportFailed {
 		return nil, errs.New(errs.CodeInvalidArgument, "only a failed statement can be retried")
 	}
@@ -529,6 +547,9 @@ func (s *statementService) Delete(ctx context.Context, id uuid.UUID) error {
 	imp, err := s.load(ctx, budgetID, id)
 	if err != nil {
 		return err
+	}
+	if !access(ctx).statement(imp.ImportedBy) {
+		return ErrStatementNotFound
 	}
 	err = s.repo.Delete(ctx, budgetID, id)
 	if errors.Is(err, repository.ErrNotFound) {
@@ -697,6 +718,9 @@ func (s *statementService) File(ctx context.Context, id uuid.UUID) (*model.State
 	imp, err := s.load(ctx, utils.MustBudgetID(ctx), id)
 	if err != nil {
 		return nil, nil, err
+	}
+	if !access(ctx).statement(imp.ImportedBy) {
+		return nil, nil, ErrStatementNotFound
 	}
 	if imp.FilePath == "" {
 		return nil, nil, ErrStatementNoFile

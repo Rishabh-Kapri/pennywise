@@ -6,8 +6,7 @@ function Retry({ error, retry }: { error: string; retry: () => void }) {
   return <div role="alert">{error} <Button size="sm" onClick={retry}>Refresh</Button></div>;
 }
 
-export function AccountOwnership() {
-  const h = useHousehold();
+export function AccountOwnership({ h }: { h: ReturnType<typeof useHousehold> }) {
   if (h.error) return <Retry {...h} />;
   if (!h.data) return <p>Loading account owners…</p>;
   const { people, accounts, canManage } = h.data;

@@ -77,6 +77,9 @@ func (s *jobScheduleService) List(ctx context.Context) (JobScheduleList, error) 
 	names := make([]string, 0, len(connections))
 	labels := make(map[string]string, len(connections))
 	for _, connection := range connections {
+		if !access(ctx).email(connection.Account) {
+			continue
+		}
 		name := model.MailboxWatchScheduleName(connection.ID)
 		names = append(names, name)
 		labels[name] = connection.Account

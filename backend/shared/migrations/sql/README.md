@@ -54,6 +54,9 @@ top to bottom with no ALTER history to replay.
 | `00045_monthly_plans` | Original monthly assignments and manual revisions |
 | `00046_balance_checkpoints` | Statement verification and live validity checks |
 | `00047_household` | Budget people, account ownership and transaction attribution |
+| `00048_member_linking` | Optional household person on invitations and audited login links |
+| `00049_document_access` | Private originals, uploader provenance and audited document sharing |
+| `00050_member_mailboxes` | Member mailbox ownership and automatic detachment on loss of write access |
 
 ## Commands (from `backend/go-pennywise-api`)
 

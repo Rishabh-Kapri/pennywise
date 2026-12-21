@@ -9,10 +9,11 @@ import (
 // MailConnection is one mailbox Pennywise may read (table mail_connections).
 // It is read once and its messages go to every budget in BudgetIDs. Login identity is separate (google_provider_users).
 type MailConnection struct {
-	ID        uuid.UUID
-	Provider  string // gmail
-	Account   string // email address, lowercase
-	BudgetIDs []uuid.UUID
+	ConnectedBy *uuid.UUID `json:"-"`
+	ID          uuid.UUID
+	Provider    string // gmail
+	Account     string // email address, lowercase
+	BudgetIDs   []uuid.UUID
 	// Credentials are sealed by the provider adapter; opaque everywhere else.
 	Credentials []byte
 	// Cursor is the provider's position (Gmail history ID): fetch after it.

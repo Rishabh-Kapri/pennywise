@@ -3,9 +3,11 @@ package model
 import "github.com/google/uuid"
 
 type Person struct {
-	ID    uuid.UUID `json:"id"`
-	Name  string    `json:"name"`
-	Owner bool      `json:"owner"`
+	UserID    *uuid.UUID `json:"userId,omitempty"`
+	Automatic bool       `json:"automatic,omitempty"`
+	ID        uuid.UUID  `json:"id"`
+	Name      string     `json:"name"`
+	Owner     bool       `json:"owner"`
 }
 
 type Ownership struct {

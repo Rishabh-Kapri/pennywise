@@ -45,6 +45,7 @@ type BudgetSharingService interface {
 }
 
 type budgetSharingService struct {
+	household  repository.HouseholdRepository
 	members    repository.BudgetMemberRepository
 	invites    repository.BudgetInviteRepository
 	dbTxn      repository.DBTxn
@@ -59,10 +60,12 @@ func NewBudgetSharingService(
 	members repository.BudgetMemberRepository,
 	invites repository.BudgetInviteRepository,
 	dbTxn repository.DBTxn,
+	household repository.HouseholdRepository,
 	isDemoUser IsDemoUser,
 	onRemoved func(budgetID, userID uuid.UUID),
 ) BudgetSharingService {
 	return &budgetSharingService{
+		household:  household,
 		members:    members,
 		invites:    invites,
 		dbTxn:      dbTxn,
@@ -73,7 +76,8 @@ func NewBudgetSharingService(
 }
 
 var (
-	errOwnerOnly = errs.NewWith(
+	errPersonUnavailable = errs.NewWith(errs.CodePersonUnavailable, "This person or login is already linked or reserved. For a returning member, invite without selecting a person.", errs.WithStatus(http.StatusConflict))
+	errOwnerOnly         = errs.NewWith(
 		errs.CodeBudgetForbidden, "only the budget's owner can do this", errs.WithStatus(http.StatusForbidden),
 	)
 	errMemberNotFound = errs.NewWith(
@@ -187,12 +191,16 @@ func (s *budgetSharingService) Invite(
 	}
 
 	invite, err := s.invites.Create(ctx, model.BudgetInvite{
+		PersonID:  req.PersonID,
 		BudgetID:  budgetID,
 		Email:     email,
 		Role:      req.Role,
 		InvitedBy: userID,
 		ExpiresAt: s.now().Add(model.BudgetInviteTTL),
 	})
+	if errors.Is(err, repository.ErrPersonUnavailable) {
+		return nil, errPersonUnavailable
+	}
 	if errors.Is(err, repository.ErrInviteExists) {
 		return nil, errs.NewWith(
 			errs.CodeBudgetInviteExists, "this email already has an open invite",
@@ -281,7 +289,8 @@ func (s *budgetSharingService) AcceptInvite(ctx context.Context, userID, inviteI
 	if err != nil {
 		return uuid.Nil, err
 	}
-	err = s.dbTxn.Do(ctx, func(ctx context.Context) error {
+	ctx = utils.WithBudgetID(utils.WithUserID(ctx, userID), invite.BudgetID)
+	err = write(ctx, s.dbTxn, "ACCEPT_INVITE", func(ctx context.Context) error {
 		// Closing the invite first makes a double accept fail here instead of
 		// adding the member twice. Someone already in the budget keeps their
 		// role: an invite never demotes or promotes.
@@ -290,6 +299,16 @@ func (s *budgetSharingService) AcceptInvite(ctx context.Context, userID, inviteI
 				return errInviteNotFound
 			}
 			return err
+		}
+		// Link before the membership trigger would create a new person.
+		if invite.PersonID != nil {
+			err := s.household.LinkPerson(ctx, invite.BudgetID, userID, *invite.PersonID, nil)
+			if errors.Is(err, repository.ErrPersonUnavailable) {
+				return errPersonUnavailable
+			}
+			if err != nil {
+				return err
+			}
 		}
 		inviter := invite.InvitedBy
 		_, err := s.members.Add(ctx, invite.BudgetID, userID, invite.Role, &inviter)

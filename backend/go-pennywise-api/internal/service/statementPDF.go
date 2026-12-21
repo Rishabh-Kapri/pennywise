@@ -30,6 +30,9 @@ func (s *statementService) RenderPDF(ctx context.Context, id uuid.UUID) (*model.
 	if err != nil {
 		return nil, nil, err
 	}
+	if !access(ctx).statement(imp.ImportedBy) {
+		return nil, nil, ErrStatementNotFound
+	}
 	if imp.Status != model.StatementImportReady {
 		return nil, nil, ErrStatementNotReady
 	}

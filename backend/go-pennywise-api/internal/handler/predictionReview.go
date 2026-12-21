@@ -48,6 +48,9 @@ func (h *predictionReviewHandler) Queue(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+	for i := range items {
+		service.PresentPrediction(ctx, nil, &items[i].CipherPredictionRecord)
+	}
 	c.JSON(http.StatusOK, items)
 }
 
@@ -75,6 +78,9 @@ func (h *predictionReviewHandler) Review(c *gin.Context) {
 		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
+	}
+	if item != nil {
+		service.PresentPrediction(ctx, nil, &item.CipherPredictionRecord)
 	}
 	c.JSON(http.StatusOK, item)
 }

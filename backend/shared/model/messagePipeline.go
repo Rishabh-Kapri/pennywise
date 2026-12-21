@@ -145,6 +145,7 @@ type TransactionCreatePayload struct {
 // read from it. Blank fields mean it couldn't tell. Merchant is the lookup key's
 // merchant (narration.LookupMerchant), so a UPI source holds its VPA there.
 type MessageSource struct {
+	MailAccount string `json:"-"`
 	// Kind is transaction_sources.kind. Blank for messages that aren't bank
 	// text from a mailbox or phone (the API), which get no source row.
 	Kind        string     `json:"kind,omitempty"`

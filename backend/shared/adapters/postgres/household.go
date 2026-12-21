@@ -8,6 +8,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -23,7 +24,7 @@ const attributable = ` NOT t.deleted AND t.transfer_account_id IS NULL AND t.tra
 func (r *householdRepo) Get(ctx context.Context, budget uuid.UUID, id *uuid.UUID) (model.Household, error) {
 	h := model.Household{People: []model.Person{}, Accounts: []model.HouseholdAccount{}}
 	db := r.Executor(ctx)
-	rows, err := db.Query(ctx, `SELECT p.id,p.name,coalesce(m.role='owner',false)
+	rows, err := db.Query(ctx, `SELECT p.id,p.name,coalesce(m.role='owner',false),p.user_id,p.automatic
  FROM budget_people p LEFT JOIN budget_members m USING(budget_id,user_id)
  WHERE p.budget_id=$1 ORDER BY 3 DESC,p.name,p.id`, budget)
 	if err != nil {
@@ -32,7 +33,7 @@ func (r *householdRepo) Get(ctx context.Context, budget uuid.UUID, id *uuid.UUID
 	defer rows.Close()
 	for rows.Next() {
 		var p model.Person
-		if err := rows.Scan(&p.ID, &p.Name, &p.Owner); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Owner, &p.UserID, &p.Automatic); err != nil {
 			return h, err
 		}
 		h.People = append(h.People, p)
@@ -129,4 +130,62 @@ func (r *householdRepo) Attribute(ctx context.Context, budget, id uuid.UUID, a m
 		return repository.ErrAuditConflict
 	}
 	return err
+}
+
+// Serialize invitation reservations and links to the same person.
+func lockAvailablePerson(ctx context.Context, db DBTX, budget, person uuid.UUID) error {
+	var id uuid.UUID
+	err := db.QueryRow(ctx, `SELECT id FROM budget_people WHERE budget_id=$1 AND id=$2 AND user_id IS NULL FOR UPDATE`, budget, person).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return repository.ErrPersonUnavailable
+	}
+	return err
+}
+
+// Before joining, a login must have no person in this budget. For an existing
+// member, only an unused automatic profile may be replaced. Lock it before
+// checking references so a concurrent ownership write cannot be cascaded away.
+func (r *householdRepo) LinkPerson(ctx context.Context, budget, user, person uuid.UUID, previous *uuid.UUID) error {
+	return r.InTx(ctx, func(ctx context.Context) error {
+		db := r.Executor(ctx)
+		if err := lockAvailablePerson(ctx, db, budget, person); err != nil {
+			return err
+		}
+		var reserved bool
+		if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT FROM budget_invites i WHERE i.budget_id=$1 AND i.person_id=$2 AND `+openInvite+`)`, budget, person).Scan(&reserved); err != nil {
+			return err
+		}
+		if reserved {
+			return repository.ErrPersonUnavailable
+		}
+		if previous != nil {
+			var id uuid.UUID
+			err := db.QueryRow(ctx, `SELECT p.id FROM budget_people p JOIN budget_members m USING(budget_id,user_id)
+ WHERE p.budget_id=$1 AND p.user_id=$2 AND p.id=$3 AND p.automatic AND m.role<>'owner' FOR UPDATE OF p,m`, budget, user, *previous).Scan(&id)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return repository.ErrPersonUnavailable
+			}
+			if err != nil {
+				return err
+			}
+			tag, err := db.Exec(ctx, `DELETE FROM budget_people WHERE budget_id=$1 AND id=$2
+ AND NOT EXISTS (SELECT FROM account_owners WHERE budget_id=$1 AND person_id=$2)
+ AND NOT EXISTS (SELECT FROM transactions WHERE budget_id=$1 AND person_id=$2)
+ AND NOT EXISTS (SELECT FROM audit_history WHERE budget_id=$1 AND entity_type IN ('transactions','account_owners')
+   AND (changes->'person_id'->>'from'=$2::uuid::text OR changes->'person_id'->>'to'=$2::uuid::text
+     OR changes->'owners'->'from' ? $2::uuid::text OR changes->'owners'->'to' ? $2::uuid::text))`, budget, id)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() != 1 {
+				return repository.ErrPersonUnavailable
+			}
+		}
+		_, err := db.Exec(ctx, `UPDATE budget_people SET user_id=$3,version=version+1,automatic=false WHERE budget_id=$1 AND id=$2`, budget, person, user)
+		var pg *pgconn.PgError
+		if errors.As(err, &pg) && pg.Code == "23505" {
+			return repository.ErrPersonUnavailable
+		}
+		return err
+	})
 }

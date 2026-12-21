@@ -8,8 +8,12 @@ export const changeMemberRole = (userId: string, role: InvitableRole) =>
 export const removeMember = (userId: string) => apiClient.delete<void>(`budget-members/${userId}`);
 
 export const listBudgetInvites = () => apiClient.get<BudgetInvite[]>('budget-invites');
-export const createInvite = (email: string, role: InvitableRole) =>
-  apiClient.post<BudgetInvite, { email: string; role: InvitableRole }>('budget-invites', { email, role });
+export const createInvite = (email: string, role: InvitableRole, personId?: string) =>
+  apiClient.post<BudgetInvite, { email: string; role: InvitableRole; personId?: string }>('budget-invites', {
+    email,
+    role,
+    personId,
+  });
 export const revokeInvite = (id: string) => apiClient.delete<void>(`budget-invites/${id}`);
 
 // The signed-in user's side. Not budget-scoped: they aren't a member yet.

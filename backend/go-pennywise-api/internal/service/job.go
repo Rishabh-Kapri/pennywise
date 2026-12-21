@@ -233,7 +233,7 @@ func (s *jobService) nameStatements(ctx context.Context, trees []JobTreeView) {
 	}
 	names := map[uuid.UUID]string{}
 	for _, imp := range imports {
-		if imp.JobID != nil {
+		if imp.JobID != nil && access(ctx).statement(imp.ImportedBy) {
 			names[*imp.JobID] = imp.FileName
 		}
 	}
@@ -281,7 +281,9 @@ func (s *jobService) List(ctx context.Context, input JobListInput) (JobList, err
 	}
 	list.Counts = JobCountsView(counts)
 	for _, f := range failures {
-		list.Failures = append(list.Failures, JobFailureView(f))
+		failure := JobFailureView(f)
+		failure.Message = ""
+		list.Failures = append(list.Failures, failure)
 	}
 
 	limit := input.Limit
@@ -321,6 +323,14 @@ func (s *jobService) List(ctx context.Context, input JobListInput) (JobList, err
 		}
 		list.Trees = append(list.Trees, view)
 	}
+	a := access(ctx)
+	for i, tree := range trees {
+		for k := range tree.Jobs {
+			if !a.inspect(&tree.Jobs[k]) {
+				hideJobSummary(&list.Trees[i].Jobs[k])
+			}
+		}
+	}
 	s.nameStatements(ctx, list.Trees)
 	return list, nil
 }
@@ -329,6 +339,11 @@ func (s *jobService) Get(ctx context.Context, id uuid.UUID) (JobDetail, error) {
 	j, err := s.visibleJob(ctx, id)
 	if err != nil {
 		return JobDetail{}, err
+	}
+	if !access(ctx).inspect(j) {
+		summary := summarizeJob(j)
+		hideJobSummary(&summary)
+		return JobDetail{JobSummary: summary, Events: []JobEventView{}}, nil
 	}
 	events, err := s.store.ListEvents(ctx, id)
 	if err != nil {
@@ -590,7 +605,7 @@ func (s *jobService) inboundMessage(
 		return nil, errs.Wrap(errs.CodeJobInvalidPayload, "decode report", err)
 	}
 	if _, err := s.messages.RecordReport(ctx, model.InboundMessageReport{
-		Key: key, Outcome: p.Outcome, Reason: p.Reason, Review: p.Review, TransactionIDs: p.TransactionIDs,
+		MailAccount: p.Message.MailAccount, Key: key, Outcome: p.Outcome, Reason: p.Reason, Review: p.Review, TransactionIDs: p.TransactionIDs,
 		ReportJobID: report.ID, ReportedAt: report.CreatedAt,
 	}); err != nil {
 		return nil, errs.Wrap(errs.CodeJobUpdateFailed, "record message", err)
@@ -606,6 +621,9 @@ func (s *jobService) inboundMessage(
 // CodeJobInvalidState when the move isn't allowed, or when another request
 // moved the message first (a double click).
 func (s *jobService) moveMessage(ctx context.Context, row *model.InboundMessage, to model.InboundMessageStatus) error {
+	if !access(ctx).message(row) {
+		return errs.New(errs.CodeJobNotFound, "message not found")
+	}
 	if !row.Status.CanMoveTo(to) {
 		return errs.New(errs.CodeJobInvalidState, "a message that is %s can't become %s", row.Status, to)
 	}
@@ -873,4 +891,36 @@ func jobLabel(j *job.Job) string {
 		}
 	}
 	return ""
+}
+
+// Inspect is an alternate reader of the original message. Statement jobs can
+// contain complete files and old plaintext passwords. Always use File instead.
+func (a documentAccess) inspect(j *job.Job) bool {
+	switch j.Type {
+	case model.JobTypeMessageReceived, model.JobTypeMessageExtract, model.JobTypeMessageVerify, model.JobTypeMessageLookup, model.JobTypeMessagePredict, model.JobTypeTransactionCreate, model.JobTypePipelineReport:
+		if a.email("") && len(a.mailOwners) == 0 {
+			return true
+		}
+		var envelope struct {
+			Message model.ReceivedMessage `json:"message"`
+		}
+		if j.Type == model.JobTypeMessageReceived {
+			if json.Unmarshal(j.Payload, &envelope.Message) != nil {
+				return false
+			}
+		} else if json.Unmarshal(j.Payload, &envelope) != nil {
+			return false
+		}
+		m := envelope.Message
+		return m.Source == "" && a.email("") || m.Source == model.MessageSourceSMS || m.Source == model.MessageSourceAPI || m.Source == model.MessageSourceEmail && a.email(m.MailAccount)
+	case model.JobTypeTransactionLearn, model.JobTypeMailboxChanged, model.JobTypeMailboxBackfill, model.JobTypeMailboxStartWatch:
+		return a.email("") && len(a.mailOwners) == 0
+	default:
+		return false
+	}
+}
+func hideJobSummary(summary *JobSummary) {
+	summary.Label = ""
+	summary.LastError = ""
+	summary.Progress = nil
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"slices"
 	"strings"
 	"time"
@@ -213,7 +214,7 @@ func (s *mailboxService) FetchStatement(
 			return queued, errs.New(errs.CodeIngestInvalidMessage, "statement exceeds size limit")
 		}
 		key := fmt.Sprintf("statement:%s:%s:%s:%d", budgetID, conn.Provider, p.MessageID, i)
-		payload, err := json.Marshal(model.StatementImportPayload{Key: key, FileName: att.FileName, Data: data})
+		payload, err := json.Marshal(model.StatementImportPayload{ImportedBy: conn.ConnectedBy, Key: key, FileName: att.FileName, Data: data})
 		if err != nil {
 			return queued, errs.Wrap(errs.CodeInternalError, "encode statement", err)
 		}
@@ -372,7 +373,8 @@ func (s *mailboxService) RenewWatch(ctx context.Context, connectionID uuid.UUID)
 }
 
 func (s *mailboxService) ListConnections(ctx context.Context, budgetID uuid.UUID) ([]model.MailConnection, error) {
-	return s.deps.Connections.ListByBudget(ctx, budgetID)
+	list, err := s.deps.Connections.ListByBudget(ctx, budgetID)
+	return slices.DeleteFunc(list, func(c model.MailConnection) bool { return !ownsConnection(ctx, &c) }), err
 }
 
 func (s *mailboxService) Disconnect(ctx context.Context, budgetID, connectionID uuid.UUID) error {
@@ -461,7 +463,7 @@ func (s *mailboxService) Test(
 	if err != nil {
 		return job.EnqueueResult{}, err
 	}
-	if err := requireBudget(conn, budgetID); err != nil {
+	if err := requireBudget(ctx, conn, budgetID); err != nil {
 		return job.EnqueueResult{}, err
 	}
 	return s.Changed(ctx, model.MailboxChanged{
@@ -478,7 +480,7 @@ func (s *mailboxService) connectionFor(ctx context.Context, budgetID, id uuid.UU
 	if err != nil {
 		return nil, err
 	}
-	if err := requireBudget(conn, budgetID); err != nil {
+	if err := requireBudget(ctx, conn, budgetID); err != nil {
 		return nil, err
 	}
 	return conn, nil
@@ -486,8 +488,12 @@ func (s *mailboxService) connectionFor(ctx context.Context, budgetID, id uuid.UU
 
 // requireBudget fails unless budgetID is one of conn's budgets. Another
 // budget's mailbox reads as missing.
-func requireBudget(conn *model.MailConnection, budgetID uuid.UUID) error {
-	if !slices.Contains(conn.BudgetIDs, budgetID) {
+func ownsConnection(ctx context.Context, c *model.MailConnection) bool {
+	user, err := utils.UserIDFromContext(ctx)
+	return err != nil || (c.ConnectedBy != nil && *c.ConnectedBy == user)
+}
+func requireBudget(ctx context.Context, conn *model.MailConnection, budgetID uuid.UUID) error {
+	if !ownsConnection(ctx, conn) || !slices.Contains(conn.BudgetIDs, budgetID) {
 		return errs.New(errs.CodeConnectionNotFound, "mailbox is not connected to this budget")
 	}
 	return nil
@@ -775,7 +781,7 @@ func (s *mailboxService) RefetchGmail(ctx context.Context, budgetID uuid.UUID, a
 	if err != nil {
 		return empty, err
 	}
-	if err := requireBudget(conn, budgetID); err != nil {
+	if err := requireBudget(ctx, conn, budgetID); err != nil {
 		return empty, err
 	}
 	if why := unusable(conn); why != "" {

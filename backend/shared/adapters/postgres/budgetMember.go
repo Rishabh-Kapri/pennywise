@@ -188,12 +188,12 @@ func NewBudgetInviteRepository(pool *pgxpool.Pool) repository.BudgetInviteReposi
 // openInvite is the WHERE clause for invites still open, on alias i.
 const openInvite = `i.accepted_at IS NULL AND i.declined_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > NOW()`
 
-const inviteColumns = `i.id, i.budget_id, i.email, i.role, i.invited_by, i.created_at, i.expires_at`
+const inviteColumns = `i.id, i.budget_id, i.email, i.role, i.invited_by, i.created_at, i.expires_at, i.person_id`
 
 func scanInvite(row interface{ Scan(...any) error }, extra ...any) (model.BudgetInvite, error) {
 	var inv model.BudgetInvite
 	dest := append([]any{
-		&inv.ID, &inv.BudgetID, &inv.Email, &inv.Role, &inv.InvitedBy, &inv.CreatedAt, &inv.ExpiresAt,
+		&inv.ID, &inv.BudgetID, &inv.Email, &inv.Role, &inv.InvitedBy, &inv.CreatedAt, &inv.ExpiresAt, &inv.PersonID,
 	}, extra...)
 	err := row.Scan(dest...)
 	return inv, err
@@ -201,24 +201,29 @@ func scanInvite(row interface{ Scan(...any) error }, extra ...any) (model.Budget
 
 func (r *budgetInviteRepo) Create(ctx context.Context, invite model.BudgetInvite) (*model.BudgetInvite, error) {
 	err := r.InTx(ctx, func(ctx context.Context) error {
+		if invite.PersonID != nil {
+			if err := lockAvailablePerson(ctx, r.Executor(ctx), invite.BudgetID, *invite.PersonID); err != nil {
+				return err
+			}
+		}
 		// An expired invite still holds the unique index; close it first so
 		// the same email can be invited again.
 		if _, err := r.Executor(ctx).Exec(
 			ctx, `
 				UPDATE budget_invites i SET revoked_at = NOW()
-				WHERE i.budget_id = $1 AND i.email = $2
+				WHERE i.budget_id = $1 AND (i.email = $2 OR i.person_id = $3)
 				  AND i.accepted_at IS NULL AND i.declined_at IS NULL AND i.revoked_at IS NULL
 				  AND i.expires_at <= NOW()
-			`, invite.BudgetID, invite.Email,
+			`, invite.BudgetID, invite.Email, invite.PersonID,
 		); err != nil {
 			return err
 		}
 		created, err := scanInvite(r.Executor(ctx).QueryRow(
 			ctx, `
-				INSERT INTO budget_invites AS i (budget_id, email, role, invited_by, expires_at)
-				VALUES ($1, $2, $3, $4, $5)
+				INSERT INTO budget_invites AS i (budget_id, email, role, invited_by, expires_at, person_id)
+				VALUES ($1, $2, $3, $4, $5, $6)
 				RETURNING `+inviteColumns,
-			invite.BudgetID, invite.Email, invite.Role, invite.InvitedBy, invite.ExpiresAt,
+			invite.BudgetID, invite.Email, invite.Role, invite.InvitedBy, invite.ExpiresAt, invite.PersonID,
 		))
 		if err != nil {
 			return err
@@ -229,6 +234,9 @@ func (r *budgetInviteRepo) Create(ctx context.Context, invite model.BudgetInvite
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			if pgErr.ConstraintName == "budget_invites_open_person" {
+				return nil, repository.ErrPersonUnavailable
+			}
 			return nil, repository.ErrInviteExists
 		}
 		return nil, err

@@ -11,6 +11,8 @@ import (
 // didn't state are nil. OccurredAt is set only when the source gave a time of
 // day; OccurredOn is the date it gave.
 type TransactionSource struct {
+	MailAccount string     `json:"-"`
+	ImportedBy  *uuid.UUID `json:"-"`
 	ID          uuid.UUID  `json:"id"`
 	Kind        string     `json:"kind"`
 	Origin      string     `json:"origin"`

@@ -87,7 +87,7 @@ type Transaction struct {
 	Balance               float64           `json:"balance"`
 	DedupeHash            *string           `json:"dedupeHash,omitempty"`
 	Status                TransactionStatus `json:"status"`
-	RawBankText           *string           `json:"rawBankText,omitempty"`
+	RawBankText           *string           `json:"-"`
 	Summary               *string           `json:"summary,omitempty"`
 	TransferAccountID     *uuid.UUID        `json:"transferAccountId,omitempty"`
 	TransferTransactionID *uuid.UUID        `json:"transferTransactionId,omitempty"`

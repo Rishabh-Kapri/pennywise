@@ -22,7 +22,7 @@ func NewStatementImportRepository(pool *pgxpool.Pool) repository.StatementImport
 
 const statementImportColumns = `
 	id, budget_id, file_name, file_hash, status, error, job_id, page_count, pages_processed,
-	default_account_id, sections, dropped_rows, source_text, file_path, created_at, updated_at, version`
+	default_account_id, sections, dropped_rows, source_text, file_path, created_at, updated_at, version, imported_by`
 
 func scanStatementImport(row pgx.Row) (*model.StatementImport, error) {
 	var imp model.StatementImport
@@ -44,7 +44,7 @@ func scanStatementImport(row pgx.Row) (*model.StatementImport, error) {
 		&imp.FilePath,
 		&imp.CreatedAt,
 		&imp.UpdatedAt,
-		&imp.Version,
+		&imp.Version, &imp.ImportedBy,
 	)
 	if err != nil {
 		return nil, err
@@ -74,8 +74,8 @@ func (r *statementImportRepo) Create(ctx context.Context, imp model.StatementImp
 	return scanStatementImport(r.Executor(ctx).QueryRow(ctx, `
 		INSERT INTO statement_imports (
 			id, budget_id, file_name, file_hash, status, page_count, default_account_id, sections, source_text,
-			job_id, file_path
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+			job_id, file_path, imported_by
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, COALESCE($12,(SELECT user_id FROM budgets WHERE id=$2)))
 		RETURNING `+statementImportColumns,
 		imp.ID,
 		imp.BudgetID,
@@ -87,7 +87,7 @@ func (r *statementImportRepo) Create(ctx context.Context, imp model.StatementImp
 		sections,
 		imp.SourceText,
 		imp.JobID,
-		imp.FilePath,
+		imp.FilePath, imp.ImportedBy,
 	))
 }
 
@@ -115,6 +115,15 @@ func (r *statementImportRepo) FindByHash(ctx context.Context, budgetId uuid.UUID
 	return imp, err
 }
 
+func (r *statementImportRepo) ClaimOriginal(ctx context.Context, b, id uuid.UUID, hash string, u uuid.UUID) error {
+	tag, err := r.Executor(ctx).Exec(ctx, `UPDATE statement_imports SET imported_by=$4
+ WHERE budget_id=$1 AND id=$2 AND file_hash=$3 AND imported_by IS NULL AND NOT deleted`, b, id, hash, u)
+	if err == nil && tag.RowsAffected() != 1 {
+		return repository.ErrNotFound
+	}
+	return err
+}
+
 // LockFileHash implements [repository.StatementImportRepository].
 func (r *statementImportRepo) LockFileHash(ctx context.Context, budgetId uuid.UUID, hash string) error {
 	_, err := r.Executor(ctx).Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
@@ -126,7 +135,7 @@ func (r *statementImportRepo) List(ctx context.Context, budgetId uuid.UUID, limi
 	rows, err := r.Executor(ctx).Query(ctx, `
 		SELECT
 			id, budget_id, file_name, status, error, job_id, page_count, pages_processed,
-			default_account_id, dropped_rows, file_path, created_at, updated_at,
+			default_account_id, dropped_rows, file_path, created_at, updated_at, imported_by,
 			COALESCE((
 				SELECT SUM(jsonb_array_length(COALESCE(s->'rows', '[]'::jsonb)))
 				FROM jsonb_array_elements(sections) s
@@ -168,7 +177,7 @@ func (r *statementImportRepo) List(ctx context.Context, budgetId uuid.UUID, limi
 			&imp.DroppedRows,
 			&imp.FilePath,
 			&imp.CreatedAt,
-			&imp.UpdatedAt,
+			&imp.UpdatedAt, &imp.ImportedBy,
 			&imp.RowCount,
 			&imp.AccountIDs,
 			&summary,

@@ -31,7 +31,7 @@ func serve(h *APIHandler, principal *auth.Principal, method, path, body string) 
 	r := gin.New()
 	h.Register(r.Group("", func(c *gin.Context) {
 		ctx := utils.WithBudgetID(c.Request.Context(), testBudget)
-		ctx = utils.WithBudgetRole(ctx, model.BudgetRoleOwner)
+		ctx = utils.WithBudgetRole(utils.WithUserID(ctx, uuid.New()), model.BudgetRoleOwner)
 		if principal != nil {
 			ctx = auth.WithPrincipal(ctx, principal)
 		}
@@ -348,8 +348,8 @@ func TestDisconnect(t *testing.T) {
 	}
 }
 
-func TestMailboxRoutesRequireOwner(t *testing.T) {
-	for _, role := range []model.BudgetRole{model.BudgetRoleViewer, model.BudgetRoleEditor} {
+func TestMailboxRoutesDenyViewers(t *testing.T) {
+	for _, role := range []model.BudgetRole{model.BudgetRoleViewer} {
 		r := gin.New()
 		NewAPIHandler(nil, nil).Register(r.Group("", func(c *gin.Context) {
 			c.Request = c.Request.WithContext(utils.WithBudgetRole(c.Request.Context(), role))

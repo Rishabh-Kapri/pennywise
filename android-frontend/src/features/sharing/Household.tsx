@@ -10,8 +10,7 @@ function Retry({ error, retry }: { error: string; retry: () => void }) {
   return <Card><AppText>{error}</AppText><Button size="sm" onPress={retry}>Refresh</Button></Card>;
 }
 
-export function AccountOwnership() {
-  const h = useHousehold();
+export function AccountOwnership({ h }: { h: ReturnType<typeof useHousehold> }) {
   if (h.error) return <Retry {...h} />;
   if (!h.data) return <AppText muted>Loading account owners…</AppText>;
   const { people, accounts, canManage } = h.data;

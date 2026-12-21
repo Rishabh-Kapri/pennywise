@@ -1,3 +1,4 @@
+import { DocumentSharing } from '../../sharing/DocumentSharing';
 import { useAppSelector } from '@/app/hooks';
 import { selectIsDemoUser } from '@/features/auth/store/authSlice';
 import { EmailBackfill } from '@/features/mail/EmailBackfill';
@@ -64,6 +65,7 @@ function MailRow({ connection, connecting, readOnly, onReconnect, onSetPaused, o
           <span className={styles.muted}>
             {confirming ? 'Disconnect from this budget? Imported transactions stay.' : statusText(connection)}
           </span>
+          {!readOnly && <DocumentSharing connectionId={connection.id} />}
         </span>
         {!readOnly && (
           <div className={styles.actions}>
@@ -136,7 +138,7 @@ function MailSettingsContent() {
         <div className={styles.empty}>
           <EnvelopeSimple size={28} />
           <h3>Turn bank emails into transactions</h3>
-          <p>Connect the Gmail account that receives your bank alerts. Pennywise can only read mail.</p>
+          <p>Only your Gmail connections appear here. Connect your own inbox to import bank alerts into this budget. Members can see imported transactions. Original emails and statements stay private unless you share them.</p>
         </div>
       )}
 

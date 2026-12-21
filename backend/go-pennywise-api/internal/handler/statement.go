@@ -98,6 +98,7 @@ func (h *statementHandler) Upload(c *gin.Context) {
 		writeStatementError(c, err)
 		return
 	}
+	service.PresentStatement(ctx, imp)
 	if duplicate {
 		c.JSON(http.StatusOK, gin.H{"import": imp, "duplicate": true})
 		return
@@ -110,6 +111,9 @@ func (h *statementHandler) List(c *gin.Context) {
 	if err != nil {
 		writeStatementError(c, err)
 		return
+	}
+	for i := range imports {
+		service.PresentStatement(c.Request.Context(), &imports[i])
 	}
 	c.JSON(http.StatusOK, imports)
 }
@@ -124,6 +128,7 @@ func (h *statementHandler) Get(c *gin.Context) {
 		writeStatementError(c, err)
 		return
 	}
+	service.PresentReconciliation(c.Request.Context(), rec)
 	c.JSON(http.StatusOK, rec)
 }
 
@@ -147,6 +152,7 @@ func (h *statementHandler) SetSectionAccount(c *gin.Context) {
 		writeStatementError(c, err)
 		return
 	}
+	service.PresentReconciliation(c.Request.Context(), rec)
 	c.JSON(http.StatusOK, rec)
 }
 
@@ -165,6 +171,7 @@ func (h *statementHandler) LinkRow(c *gin.Context) {
 		writeStatementError(c, err)
 		return
 	}
+	service.PresentReconciliation(c.Request.Context(), rec)
 	c.JSON(http.StatusOK, rec)
 }
 
@@ -184,6 +191,7 @@ func (h *statementHandler) Link(c *gin.Context) {
 		writeStatementError(c, err)
 		return
 	}
+	service.PresentReconciliation(c.Request.Context(), rec)
 	c.JSON(http.StatusOK, rec)
 }
 
@@ -204,6 +212,7 @@ func (h *statementHandler) EditRow(c *gin.Context) {
 		writeStatementError(c, err)
 		return
 	}
+	service.PresentReconciliation(c.Request.Context(), rec)
 	c.JSON(http.StatusOK, rec)
 }
 
@@ -218,6 +227,7 @@ func (h *statementHandler) RevertRow(c *gin.Context) {
 		writeStatementError(c, err)
 		return
 	}
+	service.PresentReconciliation(c.Request.Context(), rec)
 	c.JSON(http.StatusOK, rec)
 }
 
@@ -231,6 +241,7 @@ func (h *statementHandler) UnlinkRow(c *gin.Context) {
 		writeStatementError(c, err)
 		return
 	}
+	service.PresentReconciliation(c.Request.Context(), rec)
 	c.JSON(http.StatusOK, rec)
 }
 
@@ -259,6 +270,7 @@ func (h *statementHandler) SetAside(c *gin.Context) {
 		writeStatementError(c, err)
 		return
 	}
+	service.PresentReconciliation(c.Request.Context(), rec)
 	c.JSON(http.StatusOK, rec)
 }
 
@@ -277,6 +289,7 @@ func (h *statementHandler) SetRowEMI(c *gin.Context) {
 		writeStatementError(c, err)
 		return
 	}
+	service.PresentReconciliation(c.Request.Context(), rec)
 	c.JSON(http.StatusOK, rec)
 }
 
@@ -295,6 +308,7 @@ func (h *statementHandler) AddDifference(c *gin.Context) {
 		writeStatementError(c, err)
 		return
 	}
+	service.PresentReconciliation(c.Request.Context(), rec)
 	c.JSON(http.StatusOK, rec)
 }
 
@@ -326,6 +340,7 @@ func (h *statementHandler) Retry(c *gin.Context) {
 		writeStatementError(c, err)
 		return
 	}
+	service.PresentStatement(c.Request.Context(), imp)
 	c.JSON(http.StatusAccepted, imp)
 }
 
@@ -365,7 +380,7 @@ func (h *statementHandler) File(c *gin.Context) {
 	}
 	c.Header("Content-Type", contentType)
 	c.Header("Content-Disposition", fmt.Sprintf("%s; filename=%q", disposition, imp.FileName))
-	c.Header("Cache-Control", "private, max-age=3600")
+	c.Header("Cache-Control", "private, no-store")
 	http.ServeContent(c.Writer, c.Request, imp.FileName, imp.CreatedAt, f)
 }
 

@@ -56,6 +56,7 @@ const BudgetInviteTTL = 14 * 24 * time.Hour
 
 // BudgetInvite is an open invitation to a budget (budget_invites).
 type BudgetInvite struct {
+	PersonID  *uuid.UUID `json:"personId,omitempty"`
 	ID        uuid.UUID  `json:"id"`
 	BudgetID  uuid.UUID  `json:"budgetId"`
 	Email     string     `json:"email"`
@@ -71,8 +72,9 @@ type BudgetInvite struct {
 
 // CreateBudgetInviteRequest is POST /api/budget-invites.
 type CreateBudgetInviteRequest struct {
-	Email string     `json:"email"`
-	Role  BudgetRole `json:"role"`
+	PersonID *uuid.UUID `json:"personId,omitempty"`
+	Email    string     `json:"email"`
+	Role     BudgetRole `json:"role"`
 }
 
 // UpdateBudgetMemberRequest is PUT /api/budget-members/:userId.

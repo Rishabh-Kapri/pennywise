@@ -108,9 +108,13 @@ func TestJobListWithoutStore(t *testing.T) {
 	}
 }
 
+func ownerAccessContext(budget uuid.UUID) context.Context {
+	u := uuid.New()
+	return context.WithValue(utils.WithBudgetID(context.Background(), budget), accessKey{}, documentAccess{user: u, owner: u})
+}
 func TestJobListScopeAndFilters(t *testing.T) {
 	budget := uuid.New()
-	ctx := utils.WithBudgetID(context.Background(), budget)
+	ctx := ownerAccessContext(budget)
 	message, _ := json.Marshal(model.ReceivedMessage{Subject: "Debit alert", Sender: "bank"})
 	id := uuid.New()
 	store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{
@@ -192,7 +196,7 @@ func TestJobVisibility(t *testing.T) {
 	strangerChild := job.Job{ID: uuid.New(), BudgetID: &other, RootJobID: &stranger.ID}
 
 	userID := uuid.New()
-	ctx := utils.WithBudgetRole(utils.WithUserID(utils.WithBudgetID(context.Background(), budget), userID), model.BudgetRoleOwner)
+	ctx := utils.WithBudgetRole(utils.WithUserID(ownerAccessContext(budget), userID), model.BudgetRoleOwner)
 
 	tests := []struct {
 		name    string
@@ -253,7 +257,7 @@ func TestJobDetail(t *testing.T) {
 	store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{j.ID: j}}
 	svc := NewJobService(store, nil, fakeConnections{}, newFakeMessages())
 
-	detail, err := svc.Get(utils.WithBudgetID(context.Background(), budget), j.ID)
+	detail, err := svc.Get(ownerAccessContext(budget), j.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +304,7 @@ func messageFamily(budget uuid.UUID, outcome model.MessageOutcome) (root, msg jo
 
 func TestJobServiceRunAgain(t *testing.T) {
 	budget := uuid.New()
-	ctx := utils.WithBudgetID(context.Background(), budget)
+	ctx := ownerAccessContext(budget)
 
 	t.Run("replaces a stopped message with a new run", func(t *testing.T) {
 		root, msg, family := messageFamily(budget, model.MessageOutcomeUnverified)
@@ -344,7 +348,7 @@ func TestJobServiceRunAgain(t *testing.T) {
 
 func TestJobServiceDismiss(t *testing.T) {
 	budget := uuid.New()
-	ctx := utils.WithBudgetRole(utils.WithBudgetID(context.Background(), budget), model.BudgetRoleOwner)
+	ctx := utils.WithBudgetRole(ownerAccessContext(budget), model.BudgetRoleOwner)
 
 	t.Run("hides a finished message", func(t *testing.T) {
 		_, msg, family := messageFamily(budget, model.MessageOutcomeUnverified)
@@ -404,7 +408,7 @@ func parkedFamily(budget uuid.UUID, resume *model.MessageResume) (msg job.Job, r
 
 func TestJobServiceContinue(t *testing.T) {
 	budget := uuid.New()
-	ctx := utils.WithBudgetID(context.Background(), budget)
+	ctx := ownerAccessContext(budget)
 	resume := &model.MessageResume{
 		JobType: model.JobTypeMessageLookup, Queue: model.QueueCipher, IdempotencyKey: "key:run:review:1", Payload: []byte(`{"a":1}`),
 	}
@@ -538,7 +542,7 @@ func TestSummarizeStatementJob(t *testing.T) {
 
 func TestEditorCannotManageMailboxViaJobs(t *testing.T) {
 	budget := uuid.New()
-	ctx := utils.WithBudgetRole(utils.WithBudgetID(context.Background(), budget), model.BudgetRoleEditor)
+	ctx := utils.WithBudgetRole(ownerAccessContext(budget), model.BudgetRoleEditor)
 	mailbox := mailboxJob("me@example.com")
 	backfill := &job.Job{ID: uuid.New(), Type: model.JobTypeMailboxBackfill, BudgetID: &budget}
 	store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{mailbox.ID: mailbox, backfill.ID: backfill}}

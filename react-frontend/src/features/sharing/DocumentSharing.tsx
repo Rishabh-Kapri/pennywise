@@ -1,0 +1,47 @@
+import { useEffect, useState } from 'react';
+import { apiClient } from '../../utils/api';
+import styles from './components/Sharing.module.css';
+
+export function DocumentSharing({ connectionId }: { connectionId?: string }) {
+  const [shared, setShared] = useState<boolean>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const path = 'document-sharing' + (connectionId ? '?connectionId=' + connectionId : '');
+  const title = connectionId ? 'Share original bank emails' : 'Share original statements';
+  const detail = connectionId
+    ? 'Allow everyone in this budget to read past and future bank emails from this mailbox.'
+    : 'Allow everyone in this budget to open past and future statements you upload or import by email. Parsed transactions stay visible either way.';
+
+  useEffect(() => {
+    let active = true;
+    apiClient.get<{ shared: boolean }>(path).then(
+      (value) => { if (active) setShared(value.shared); },
+      () => { if (active) setError('Could not load sharing preferences. Reopen settings to retry.'); }
+    );
+    return () => { active = false; };
+  }, [path]);
+
+  async function save(value: boolean) {
+    if (busy || shared === undefined) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await apiClient.put<{ shared: boolean }>(path, { shared: value });
+      setShared(result.shared);
+    } catch {
+      setError('Could not confirm this change. Reopen settings to check.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span className={styles.group}>
+      <label>
+        <input type="checkbox" checked={!!shared} disabled={busy || shared === undefined}
+          onChange={(event) => void save(event.target.checked)} /> {title}
+      </label>
+      <span className={styles.muted} role="status">{error || (busy ? 'Saving…' : detail)}</span>
+    </span>
+  );
+}

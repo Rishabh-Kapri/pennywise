@@ -135,6 +135,7 @@ export interface StatementImport {
   accountIds?: string[];
   /** The account picked at upload. */
   defaultAccountId?: string;
+  originalPrivate?: boolean;
   hasFile?: boolean;
   summary?: StatementSectionSummary[];
   createdAt: string;

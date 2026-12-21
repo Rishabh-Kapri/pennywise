@@ -57,3 +57,16 @@ func (h *HouseholdHandler) Attribute(c *gin.Context) {
 	}
 	auditResponse(c, gin.H{"version": body.Version + 1}, h.s.Attribute(c.Request.Context(), id, body))
 }
+
+func (h *HouseholdHandler) Link(c *gin.Context) {
+	var body struct {
+		UserID     uuid.UUID `json:"userId"`
+		PersonID   uuid.UUID `json:"personId"`
+		PreviousID uuid.UUID `json:"previousId"`
+	}
+	if c.ShouldBindJSON(&body) != nil {
+		c.Status(400)
+		return
+	}
+	auditResponse(c, gin.H{}, h.s.Link(c.Request.Context(), body.UserID, body.PersonID, body.PreviousID))
+}

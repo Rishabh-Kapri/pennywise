@@ -13,6 +13,8 @@ type StatementImportRepository interface {
 	// FindByHash returns a live (not failed, not deleted) import of the same
 	// file, or nil.
 	FindByHash(ctx context.Context, budgetId uuid.UUID, hash string) (*model.StatementImport, error)
+	// ClaimOriginal binds an unattributed legacy file only on a matching upload.
+	ClaimOriginal(context.Context, uuid.UUID, uuid.UUID, string, uuid.UUID) error
 	// List omits sections and source text; RowCount is filled from the JSON.
 	List(ctx context.Context, budgetId uuid.UUID, limit int) ([]model.StatementImport, error)
 	// LockFileHash holds a lock on the budget's file hash until the caller's

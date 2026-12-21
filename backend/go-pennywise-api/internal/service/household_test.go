@@ -39,6 +39,9 @@ func TestHouseholdPermissionsAndConfirmation(t *testing.T) {
 	viewer := utils.WithBudgetRole(ctx, model.BudgetRoleViewer)
 	accounts := []model.Ownership{{AccountID: uuid.New(), Owners: []uuid.UUID{person}}}
 	payer := model.Attribution{Version: 1, Type: "INDIVIDUAL", PersonID: &person}
+	require.ErrorIs(t, s.Link(editor, uuid.New(), person, uuid.New()), ErrUndoDenied)
+	require.ErrorIs(t, s.Link(viewer, uuid.New(), person, uuid.New()), ErrUndoDenied)
+	require.ErrorIs(t, s.Link(owner, uuid.New(), person, person), ErrHouseholdInput)
 	require.ErrorIs(t, s.AddPerson(editor, "Partner"), ErrUndoDenied)
 	require.ErrorIs(t, s.Owners(editor, accounts, true), ErrUndoDenied)
 	require.ErrorIs(t, s.Owners(owner, accounts, false), ErrHouseholdInput)

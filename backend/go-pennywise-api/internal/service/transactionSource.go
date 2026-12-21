@@ -28,5 +28,16 @@ func (s *transactionSourceService) ListByTransaction(
 	ctx context.Context,
 	transactionID uuid.UUID,
 ) ([]model.TransactionSource, error) {
-	return s.repo.ListByTransaction(ctx, utils.MustBudgetID(ctx), transactionID)
+	sources, err := s.repo.ListByTransaction(ctx, utils.MustBudgetID(ctx), transactionID)
+	if err != nil {
+		return nil, err
+	}
+	a := access(ctx)
+	visible := make([]model.TransactionSource, 0, len(sources))
+	for _, source := range sources {
+		if source.Kind == "SMS" || source.Kind == "EMAIL" && a.email(source.MailAccount) || source.Kind == "STATEMENT_LINE" && a.statement(source.ImportedBy) {
+			visible = append(visible, source)
+		}
+	}
+	return visible, nil
 }

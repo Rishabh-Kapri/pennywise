@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import { useEffect, useState } from 'react';
 import { invalidateReports } from '../reports/store/reportSlice';
 import { apiClient } from '../../utils/api';
@@ -11,8 +12,16 @@ interface Account {
   version: number;
   eligible: number;
 }
+export interface Person {
+  id: string;
+  name: string;
+  owner: boolean;
+  userId?: string;
+  automatic?: boolean;
+}
+
 interface Household {
-  people: { id: string; name: string; owner: boolean }[];
+  people: Person[];
   accounts: Account[];
   canManage: boolean;
   canEdit: boolean;
@@ -71,11 +80,23 @@ export function useHousehold(transactionId?: string) {
       setData(undefined);
       refresh();
     } catch {
-      setError('Could not save. Refresh to check for changes or a duplicate name.');
+      if (path === 'household/link') {
+        const message = 'Check that the person is available and the current profile has no ownership or transaction history.';
+        Alert.alert('Could not link member', message);
+        refresh();
+      } else {
+        setError('Could not save. Refresh to check for changes or a duplicate name.');
+      }
     } finally {
       setBusy(false);
     }
   }
+  const canLink = (profile: Person) =>
+    profile.automatic && !busy && !data?.accounts.some((account) =>
+      account.owners.includes(profile.id) || selected(account).includes(profile.id)
+    );
+  const link = (previous: Person, personId: string) =>
+    save('household/link', { previousId: previous.id, userId: previous.userId, personId });
   const add = () => save('household/people', { name: name.trim() });
   const confirm = () => save('household/owners', {
     confirmBackfill: true,
@@ -97,5 +118,5 @@ export function useHousehold(transactionId?: string) {
     setError('');
     refresh();
   }
-  return { data, name, setName, add, confirm, error, busy, retry, changes, count, selected, toggle, payer, current, options, attribute };
+  return { data, canLink, link, refresh, name, setName, add, confirm, error, busy, retry, changes, count, selected, toggle, payer, current, options, attribute };
 }

@@ -1,3 +1,5 @@
+import { DocumentSharing } from '../DocumentSharing';
+import { useHousehold, type Person } from '../useHousehold';
 import { AccountOwnership } from './Household';
 import { useState, type FormEvent } from 'react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -27,6 +29,10 @@ function formatDate(iso: string): string {
 
 interface MemberRowProps {
   member: BudgetMember;
+  profile?: Person;
+  canLink: ReturnType<typeof useHousehold>['canLink'];
+  available: Person[];
+  link: ReturnType<typeof useHousehold>['link'];
   isYou: boolean;
   /** The signed-in user owns the budget, so they can change this member. */
   manage: boolean;
@@ -34,9 +40,21 @@ interface MemberRowProps {
   onRemove: () => Promise<boolean>;
 }
 
-function MemberRow({ member, isYou, manage, onChangeRole, onRemove }: MemberRowProps) {
+function MemberRow({
+  member,
+  profile,
+  available,
+  canLink,
+  link,
+  isYou,
+  manage,
+  onChangeRole,
+  onRemove,
+}: MemberRowProps) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [target, setTarget] = useState('');
+  const person = available.find((p) => p.id === target);
   const editable = manage && member.role !== 'owner';
   const displayName = member.name || member.email || 'Someone';
 
@@ -55,6 +73,7 @@ function MemberRow({ member, isYou, manage, onChangeRole, onRemove }: MemberRowP
           {isYou && <span className={styles.you}>(you)</span>}
         </span>
         {member.email && member.email !== displayName && <span className={styles.muted}>{member.email}</span>}
+        {profile && <span className={styles.muted}>Household person · {profile.name}</span>}
       </span>
       <span className={styles.actions}>
         {!editable && <span className={styles.roleLabel}>{ROLE_LABELS[member.role]}</span>}
@@ -74,7 +93,8 @@ function MemberRow({ member, isYou, manage, onChangeRole, onRemove }: MemberRowP
               aria-label={`Access for ${displayName}`}
               value={member.role}
               disabled={busy}
-              onChange={(event) => run(() => onChangeRole(event.target.value as InvitableRole))}>
+              onChange={(event) => run(() => onChangeRole(event.target.value as InvitableRole))}
+            >
               {INVITABLE.map((role) => (
                 <option key={role} value={role}>
                   {ROLE_LABELS[role]}
@@ -87,11 +107,51 @@ function MemberRow({ member, isYou, manage, onChangeRole, onRemove }: MemberRowP
           </>
         )}
       </span>
+      {editable && profile && canLink(profile) && available.length > 0 && (
+        <div className={styles.form}>
+          <Select
+            aria-label={`Link ${displayName} to a person`}
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+          >
+            <option value="">Link existing person…</option>
+            {available.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </Select>
+          {person && (
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    `Replace the automatic profile for ${displayName} with ${person.name}? Their role stays the same. This requires a profile with no financial history.`
+                  )
+                )
+                  void link(profile, person.id);
+              }}
+            >
+              Link person
+            </Button>
+          )}
+        </div>
+      )}
     </li>
   );
 }
 
-function InviteRow({ invite, onRevoke }: { invite: BudgetInvite; onRevoke: () => Promise<boolean> }) {
+function InviteRow({
+  invite,
+  person,
+  onRevoke,
+}: {
+  person?: Person;
+  invite: BudgetInvite;
+  onRevoke: () => Promise<boolean>;
+}) {
   const [busy, setBusy] = useState(false);
   return (
     <li className={styles.row}>
@@ -99,6 +159,7 @@ function InviteRow({ invite, onRevoke }: { invite: BudgetInvite; onRevoke: () =>
       <span className={styles.rowText}>
         <span className={styles.name}>{invite.email}</span>
         <span className={styles.muted}>
+          {person && person.name + ' · '}
           {ROLE_LABELS[invite.role]} · waiting until {formatDate(invite.expiresAt)}
         </span>
       </span>
@@ -111,7 +172,8 @@ function InviteRow({ invite, onRevoke }: { invite: BudgetInvite; onRevoke: () =>
             setBusy(true);
             await onRevoke();
             setBusy(false);
-          }}>
+          }}
+        >
           Cancel invite
         </Button>
       </span>
@@ -119,19 +181,28 @@ function InviteRow({ invite, onRevoke }: { invite: BudgetInvite; onRevoke: () =>
   );
 }
 
-function InviteForm({ onInvite }: { onInvite: (email: string, role: InvitableRole) => Promise<boolean> }) {
+function InviteForm({
+  onInvite,
+  available,
+}: {
+  available: Person[];
+  onInvite: (email: string, role: InvitableRole, personId?: string) => Promise<boolean>;
+}) {
+  const [personId, setPersonId] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<InvitableRole>('editor');
+  const valid = !personId || available.some((p) => p.id === personId);
   const [sending, setSending] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const trimmed = email.trim();
-    if (!trimmed) return;
+    if (!trimmed || !valid || sending) return;
     setSending(true);
-    const ok = await onInvite(trimmed, role);
+    const ok = await onInvite(trimmed, role, personId || undefined);
     setSending(false);
     if (ok) {
+      setPersonId('');
       setEmail('');
       toast.success('Invite sent', {
         description: `${trimmed} will see it after signing in to Pennywise with that Google account.`,
@@ -143,6 +214,24 @@ function InviteForm({ onInvite }: { onInvite: (email: string, role: InvitableRol
     <div className={styles.group}>
       <h3>Invite someone</h3>
       <form className={styles.form} onSubmit={submit}>
+        {(available.length > 0 || personId) && (
+          <label className={styles.group}>
+            Household person
+            <Select value={personId} disabled={sending} onChange={(e) => setPersonId(e.target.value)}>
+              <option value="">New or returning member</option>
+              {!valid && (
+                <option value={personId} disabled>
+                  Choose another person
+                </option>
+              )}
+              {available.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
         <Input
           type="email"
           required
@@ -152,32 +241,58 @@ function InviteForm({ onInvite }: { onInvite: (email: string, role: InvitableRol
           value={email}
           onChange={(event) => setEmail(event.target.value)}
         />
-        <Select aria-label="Access" value={role} onChange={(event) => setRole(event.target.value as InvitableRole)}>
+        <Select
+          aria-label="Access"
+          value={role}
+          onChange={(event) => setRole(event.target.value as InvitableRole)}
+        >
           {INVITABLE.map((r) => (
             <option key={r} value={r}>
               {ROLE_LABELS[r]}
             </option>
           ))}
         </Select>
-        <Button variant="primary" type="submit" disabled={sending || !email.trim()}>
+        <Button variant="primary" type="submit" disabled={sending || !valid || !email.trim()}>
           {sending ? 'Sending…' : 'Send invite'}
         </Button>
       </form>
-      <p className={styles.muted}>{ROLE_HINTS[role]} No email is sent: they'll find the invite when they sign in.</p>
+      <p className={styles.muted}>
+        {personId
+          ? 'When they accept, this person’s existing ownership and payment history will stay together.'
+          : 'Returning members keep their previous household identity.'}
+      </p>
+      <p className={styles.muted}>
+        {ROLE_HINTS[role]} No email is sent: they'll find the invite when they sign in.
+      </p>
     </div>
   );
 }
 
 /** Settings → Sharing: who's in the selected budget, invites, and leaving. */
 export function SharingSettings() {
+  const budget = useAppSelector(selectSelectedBudget);
+  return <SharingContent key={budget?.id} />;
+}
+
+function SharingContent() {
+  const household = useHousehold();
   const dispatch = useAppDispatch();
   const budget = useAppSelector(selectSelectedBudget);
   const user = useAppSelector(selectUser);
   const isDemoUser = useAppSelector(selectIsDemoUser);
   const owner = isOwner(budget?.role);
-  const { members, invites, loadError, invite, revoke, changeRole, remove } = useBudgetSharing(budget?.id, owner);
+  const { members, invites, loadError, invite, revoke, changeRole, remove } = useBudgetSharing(
+    budget?.id,
+    owner
+  );
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
+
+  const people = household.data?.people ?? [];
+  const available =
+    owner && people.some((p) => p.owner && p.userId)
+      ? people.filter((p) => !p.userId && !invites.some((invite) => invite.personId === p.id))
+      : [];
 
   const ownerMember = members?.find((m) => m.role === 'owner');
 
@@ -199,7 +314,8 @@ export function SharingSettings() {
   return (
     <div className={styles.page}>
       <PendingInvites />
-      {budget?.id && <AccountOwnership key={budget.id} />}
+      {budget?.id && budget.role !== 'viewer' && <DocumentSharing />}
+      {budget?.id && <AccountOwnership h={household} />}
 
       <div className={styles.group}>
         <h3>People in {budget?.name ?? 'this budget'}</h3>
@@ -211,6 +327,10 @@ export function SharingSettings() {
               <MemberRow
                 key={member.userId}
                 member={member}
+                profile={people.find((p) => p.userId === member.userId)}
+                available={available}
+                canLink={household.canLink}
+                link={household.link}
                 isYou={member.userId === user?.id}
                 manage={owner}
                 onChangeRole={(role) => changeRole(member.userId, role)}
@@ -220,8 +340,8 @@ export function SharingSettings() {
           </ul>
         )}
         <p className={styles.muted}>
-          Everyone here sees the same accounts, transactions and budget. The AI that sorts transactions
-          runs on {owner ? 'your' : "the owner's"} AI keys.
+          Everyone here sees the same accounts, transactions and budget. The AI that sorts transactions runs
+          on {owner ? 'your' : "the owner's"} AI keys.
         </p>
       </div>
 
@@ -230,13 +350,18 @@ export function SharingSettings() {
           <h3>Waiting to join</h3>
           <ul className={styles.list}>
             {invites.map((item) => (
-              <InviteRow key={item.id} invite={item} onRevoke={() => revoke(item.id)} />
+              <InviteRow
+                person={people.find((p) => p.id === item.personId)}
+                key={item.id}
+                invite={item}
+                onRevoke={() => revoke(item.id)}
+              />
             ))}
           </ul>
         </div>
       )}
 
-      {owner && !isDemoUser && <InviteForm onInvite={invite} />}
+      {owner && !isDemoUser && <InviteForm available={available} onInvite={invite} />}
       {owner && isDemoUser && <p className={styles.muted}>Sharing isn't available in the demo.</p>}
 
       {!owner && (

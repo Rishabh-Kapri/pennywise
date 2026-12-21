@@ -29,6 +29,12 @@ func (s *HouseholdService) Get(ctx context.Context, id *uuid.UUID) (model.Househ
 	role := utils.BudgetRoleFromContext(ctx)
 	h.CanEdit = role.CanWrite()
 	h.CanManage = role == model.BudgetRoleOwner
+	if !h.CanManage {
+		for i := range h.People {
+			h.People[i].UserID = nil
+			h.People[i].Automatic = false
+		}
+	}
 	return h, err
 }
 
@@ -77,4 +83,15 @@ func (s *HouseholdService) Attribute(ctx context.Context, id uuid.UUID, a model.
 	}
 	op := operation(ctx, "SET_ATTRIBUTION")
 	return s.writes.Do(ctx, op, func(ctx context.Context) error { return s.repo.Attribute(ctx, op.BudgetID, id, a) })
+}
+
+func (s *HouseholdService) Link(ctx context.Context, user, person, previous uuid.UUID) error {
+	if utils.BudgetRoleFromContext(ctx) != model.BudgetRoleOwner {
+		return ErrUndoDenied
+	}
+	if user == uuid.Nil || person == uuid.Nil || previous == uuid.Nil || person == previous {
+		return ErrHouseholdInput
+	}
+	op := operation(ctx, "LINK_MEMBER")
+	return s.writes.Do(ctx, op, func(ctx context.Context) error { return s.repo.LinkPerson(ctx, op.BudgetID, user, person, &previous) })
 }

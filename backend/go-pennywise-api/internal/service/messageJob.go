@@ -458,7 +458,9 @@ func (s *messageJobService) recordSource(
 	if p.Source == nil || p.Source.Kind == "" {
 		return nil
 	}
-	_, err := s.deps.TransactionSources.RecordFromPipeline(ctx, budgetID, transactionID, *p.Source)
+	source := *p.Source
+	source.MailAccount = p.Message.MailAccount
+	_, err := s.deps.TransactionSources.RecordFromPipeline(ctx, budgetID, transactionID, source)
 	return err
 }
 
@@ -785,6 +787,7 @@ func (s *messageJobService) RecordReport(
 	}
 	key := p.Message.Key(utils.MustBudgetID(ctx))
 	wrote, err := s.deps.InboundMessages.RecordReport(ctx, model.InboundMessageReport{
+		MailAccount:    p.Message.MailAccount,
 		Key:            key,
 		Outcome:        p.Outcome,
 		Reason:         p.Reason,

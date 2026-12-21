@@ -229,6 +229,7 @@ const (
 	CodeBudgetAlreadyMember Code = "BUDGET_ALREADY_MEMBER"
 	// CodeBudgetInviteExists: the email already has an open invite.
 	CodeBudgetInviteExists Code = "BUDGET_INVITE_EXISTS"
+	CodePersonUnavailable  Code = "PERSON_UNAVAILABLE"
 	// CodeBudgetInviteNotFound: no open invite with that ID for this user.
 	CodeBudgetInviteNotFound Code = "BUDGET_INVITE_NOT_FOUND"
 	// CodeBudgetOwnerCannotLeave: the owner tried to leave their own budget.

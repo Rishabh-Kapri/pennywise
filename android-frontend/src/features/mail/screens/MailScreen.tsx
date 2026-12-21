@@ -1,3 +1,4 @@
+import { DocumentSharing } from '../../sharing/DocumentSharing';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { CircleAlert, CircleCheck, CirclePause, Mail, Square, SquareCheck } from 'lucide-react-native';
@@ -227,6 +228,7 @@ function MailRow({
           </AppText>
         </View>
       </View>
+      <DocumentSharing connectionId={connection.id} />
       <View style={styles.actions}>
         {canReconnect ? <PillButton label="Reconnect" tone="primary" disabled={connecting} onPress={onReconnect} /> : null}
         {canPause ? <PillButton label="Import past emails" onPress={onImport} /> : null}
@@ -272,7 +274,7 @@ export function MailScreen() {
         <EmptyState
           icon={<Mail size={24} color={colors.primary} />}
           title="Turn bank emails into transactions"
-          body="Connect the Gmail account that receives your bank alerts. Pennywise can only read mail."
+          body="Only your Gmail connections appear here. Connect your own inbox to import bank alerts into this budget. Members can see imported transactions. Original emails and statements stay private unless you share them."
         />
       ) : null}
 

@@ -28,9 +28,10 @@ type InboundMessageRepository interface {
 	// a continue fails to queue its job; any other move into needs_review is a
 	// report's (RecordReport).
 	Transition(ctx context.Context, key model.InboundMessageKey, reportID uuid.UUID, from, to model.InboundMessageStatus) (bool, error)
+	// A nil mailbox list permits all emails. An empty list permits none.
 	// List returns the budget's messages in a status, newest change first.
-	List(ctx context.Context, budgetID uuid.UUID, status model.InboundMessageStatus, limit int) ([]model.InboundMessage, error)
+	List(ctx context.Context, budgetID uuid.UUID, status model.InboundMessageStatus, limit int, mailboxes []string) ([]model.InboundMessage, error)
 	// CountByStatus counts the budget's messages in each status. Statuses with
 	// none are missing from the map.
-	CountByStatus(ctx context.Context, budgetID uuid.UUID) (map[model.InboundMessageStatus]int, error)
+	CountByStatus(ctx context.Context, budgetID uuid.UUID, mailboxes []string) (map[model.InboundMessageStatus]int, error)
 }

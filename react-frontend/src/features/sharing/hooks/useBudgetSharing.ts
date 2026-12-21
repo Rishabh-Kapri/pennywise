@@ -56,7 +56,8 @@ export function useBudgetSharing(budgetId: string | undefined, owner: boolean) {
     members,
     invites,
     loadError,
-    invite: (email: string, role: InvitableRole) => run(() => createInvite(email, role), "Couldn't send the invite"),
+    invite: (email: string, role: InvitableRole, personId?: string) =>
+      run(() => createInvite(email, role, personId), "Couldn't send the invite"),
     revoke: (id: string) => run(() => revokeInvite(id), "Couldn't cancel the invite"),
     changeRole: (userId: string, role: InvitableRole) =>
       run(() => changeMemberRole(userId, role), "Couldn't change their access"),

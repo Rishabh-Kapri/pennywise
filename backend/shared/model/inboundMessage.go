@@ -80,6 +80,7 @@ func (m ReceivedMessage) Key(budgetID uuid.UUID) InboundMessageKey {
 
 // InboundMessage is a row of inbound_messages.
 type InboundMessage struct {
+	MailAccount    string               `json:"-"`
 	ID             uuid.UUID            `json:"id"`
 	BudgetID       uuid.UUID            `json:"budgetId"`
 	Source         string               `json:"source"`
@@ -103,6 +104,7 @@ func (m InboundMessage) Key() InboundMessageKey {
 
 // InboundMessageReport is how a run ended, as the pipeline.report job tells it.
 type InboundMessageReport struct {
+	MailAccount    string `json:"-"`
 	Key            InboundMessageKey
 	Outcome        MessageOutcome
 	Reason         string

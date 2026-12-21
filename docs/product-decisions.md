@@ -17,6 +17,8 @@ Build the financial features people need before adding agent automation. Start w
 | Categories | Share categories and allocations across the budget. No per-person category targets, splitting expenses between people or automatic debts between partners. |
 | History | Members should be able to see who changed a transaction or a monthly category allocation, when it changed, and the old and new values. |
 
+**2026-12-21 — Member linking.** The owner can reserve an unlinked person for an invitation. Link only on acceptance. Never guess from a name or email. Keep the link when someone leaves or is removed so rejoining preserves their history. An owner can replace an existing member’s automatic profile only if it has no ownership or transaction history.
+
 **Grocery example.** Both partners share a ₹1,000 grocery allocation. In one month they pay ₹600 and ₹400. The next month they pay ₹100 and ₹900. Both months show ₹1,000 spent and ₹0 remaining. Only the payer breakdown changes. If one partner edits the other's purchase, the history identifies the editor and the payer stays the same.
 
 ### Agreed on 20 December 2026
@@ -364,7 +366,7 @@ Each member authorizes their own connection and selects the destination budget. 
 
 ### Agreed — Sharing original documents
 
-Financial records imported into a shared budget are visible to its members. The member who connects the account decides whether to share the original bank emails and statements.
+Financial records imported into a shared budget are visible to its members. The member who connects the account decides whether to share the original bank emails and statements. Original emails are private by default, with a separate setting per mailbox. A separate member setting covers both uploaded and emailed statements in that budget.
 
 ## 2026-12-19 — Integrations
 

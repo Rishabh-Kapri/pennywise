@@ -9,7 +9,6 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/google/uuid"
 )
 
@@ -35,8 +34,11 @@ func (f *fakeScheduleConnections) ListByBudget(context.Context, uuid.UUID) ([]mo
 
 func TestJobScheduleListScopesToBudgetMailboxes(t *testing.T) {
 	budgetID := uuid.New()
-	ctx := utils.WithBudgetID(context.Background(), budgetID)
+	ctx := ownerAccessContext(budgetID)
 	connection := model.MailConnection{ID: uuid.New(), Account: "me@example.com"}
+	a := access(ctx)
+	a.mailOwners = map[string]uuid.UUID{connection.Account: a.user}
+	ctx = context.WithValue(ctx, accessKey{}, a)
 	name := model.MailboxWatchScheduleName(connection.ID)
 	ranAt := time.Now().Add(-time.Hour)
 	store := &fakeScheduleStore{list: []job.ScheduleOverview{{

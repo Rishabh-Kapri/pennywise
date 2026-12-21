@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 // mail_connections: connected mailboxes for ingest (migration 00014).
 
 const mailConnectionColumns = `id, provider, account, budget_ids, credentials, sync_cursor,
-	watch_expires_at, status, last_sync_at, last_error, paused_at, created_at, updated_at`
+	watch_expires_at, status, last_sync_at, last_error, paused_at, created_at, updated_at,connected_by`
 
 type mailConnectionRepo struct {
 	BaseRepository
@@ -38,10 +39,28 @@ func (r *mailConnectionRepo) Upsert(
 	budgetID uuid.UUID,
 ) (*model.MailConnection, error) {
 	provider, account = normalizeMail(provider), normalizeMail(account)
-	c, err := scanMailConnection(r.Executor(ctx).QueryRow(
-		ctx, `
-		INSERT INTO mail_connections (provider, account, credentials, budget_ids)
-		VALUES ($1, $2, $3, ARRAY[$4::uuid])
+	var user *uuid.UUID
+	if u, err := utils.UserIDFromContext(ctx); err == nil {
+		user = &u
+	}
+	var c *model.MailConnection
+	err := r.InTx(ctx, func(ctx context.Context) error {
+		if user != nil {
+			tag, err := r.Executor(ctx).Exec(ctx, `INSERT INTO mailbox_links(budget_id,account,user_id)
+ SELECT budget_id,$2,user_id FROM budget_members WHERE budget_id=$1 AND user_id=$3 AND role IN ('owner','editor') FOR UPDATE
+ ON CONFLICT(budget_id,account) DO UPDATE SET user_id=excluded.user_id WHERE mailbox_links.user_id=excluded.user_id`, budgetID, account, user)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() != 1 {
+				return errs.New(errs.CodeBudgetForbidden, "mailbox belongs to another member")
+			}
+		}
+		var err error
+		c, err = scanMailConnection(r.Executor(ctx).QueryRow(
+			ctx, `
+		INSERT INTO mail_connections (provider, account, credentials, budget_ids,connected_by)
+ VALUES ($1,$2,$3,ARRAY[$4::uuid],$5)
 		ON CONFLICT (provider, account) WHERE deleted_at IS NULL DO UPDATE SET
 			credentials = EXCLUDED.credentials,
 			budget_ids = CASE
@@ -51,10 +70,12 @@ func (r *mailConnectionRepo) Upsert(
 			status = 'active',
 			last_error = NULL,
 			paused_at = NULL,
-			updated_at = now()
-		RETURNING `+mailConnectionColumns,
-		provider, account, credentials, budgetID,
-	))
+			updated_at = now() WHERE mail_connections.connected_by IS NOT DISTINCT FROM excluded.connected_by
+ RETURNING `+mailConnectionColumns,
+			provider, account, credentials, budgetID, user,
+		))
+		return err
+	})
 	if err != nil {
 		return nil, errs.Wrap(errs.CodeConnectionUpdateFailed, "upsert connection", err,
 			errs.WithDetails(map[string]any{"provider": provider, "budget_id": budgetID}))
@@ -242,7 +263,7 @@ func scanMailConnection(row pgx.Row) (*model.MailConnection, error) {
 	)
 	err := row.Scan(
 		&c.ID, &c.Provider, &c.Account, &c.BudgetIDs, &c.Credentials, &c.Cursor,
-		&c.WatchExpiry, &status, &c.LastSyncAt, &lastErr, &c.PausedAt, &c.CreatedAt, &c.UpdatedAt,
+		&c.WatchExpiry, &status, &c.LastSyncAt, &lastErr, &c.PausedAt, &c.CreatedAt, &c.UpdatedAt, &c.ConnectedBy,
 	)
 	if err != nil {
 		return nil, err

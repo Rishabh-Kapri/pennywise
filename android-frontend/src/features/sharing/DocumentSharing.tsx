@@ -1,0 +1,44 @@
+import { useEffect, useState } from 'react';
+import { apiClient } from '../../utils/api';
+import { AppText } from '../../components/AppText';
+import { SwitchRow } from '../../components/Form';
+import { Card } from '../../components/Card';
+
+export function DocumentSharing({ connectionId }: { connectionId?: string }) {
+  const [shared, setShared] = useState<boolean>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const path = 'document-sharing' + (connectionId ? '?connectionId=' + connectionId : '');
+  const title = connectionId ? 'Share original bank emails' : 'Share original statements';
+  const detail = connectionId
+    ? 'Allow everyone in this budget to read past and future bank emails from this mailbox.'
+    : 'Allow everyone in this budget to open past and future statements you upload or import by email. Parsed transactions stay visible either way.';
+
+  useEffect(() => {
+    let active = true;
+    apiClient.get<{ shared: boolean }>(path).then(
+      (value) => { if (active) setShared(value.shared); },
+      () => { if (active) setError('Could not load sharing preferences. Reopen settings to retry.'); }
+    );
+    return () => { active = false; };
+  }, [path]);
+
+  async function save(value: boolean) {
+    if (busy || shared === undefined) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await apiClient.put<{ shared: boolean }>(path, { shared: value });
+      setShared(result.shared);
+    } catch {
+      setError('Could not confirm this change. Reopen settings to check.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const row = <SwitchRow title={title} detail={busy ? 'Saving…' : detail} value={!!shared}
+    onChange={(value) => void save(value)} disabled={busy || shared === undefined} />;
+  const content = <>{row}{error ? <AppText variant="caption">{error}</AppText> : null}</>;
+  return connectionId ? content : <Card>{content}</Card>;
+}

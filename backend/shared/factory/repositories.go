@@ -86,6 +86,7 @@ func OpenSQLPool(ctx context.Context, cfg Config) (*pgxpool.Pool, error) {
 type Repositories struct {
 	AuditedTxn           repository.AuditedTxn
 	Audit                repository.AuditRepository
+	DocumentSharing      repository.DocumentSharing
 	Household            repository.HouseholdRepository
 	Assignments          repository.AssignmentWriter
 	Account              repository.AccountRepository
@@ -134,8 +135,9 @@ type Repositories struct {
 // newPostgresRepositories builds every repository on one pool.
 func newPostgresRepositories(pool *pgxpool.Pool) *Repositories {
 	return &Repositories{
-		Household:  postgres.NewHousehold(pool),
-		AuditedTxn: postgres.NewAudit(pool), Audit: postgres.NewAudit(pool), Assignments: postgres.NewAssignmentWriter(pool),
+		DocumentSharing: postgres.NewDocumentSharing(pool),
+		Household:       postgres.NewHousehold(pool),
+		AuditedTxn:      postgres.NewAudit(pool), Audit: postgres.NewAudit(pool), Assignments: postgres.NewAssignmentWriter(pool),
 		Account:              postgres.NewAccountRepository(pool),
 		Agent:                postgres.NewAgentRepository(pool),
 		AgentMemory:          postgres.NewAgentMemoryRepository(pool),

@@ -77,9 +77,10 @@ type StatementFetchPayload struct {
 // StatementImportPayload is the statement.import payload: one fetched PDF.
 // Key identifies the email attachment, so the same file isn't imported twice.
 type StatementImportPayload struct {
-	Key      string `json:"key"`
-	FileName string `json:"fileName"`
-	Data     []byte `json:"data"`
+	ImportedBy *uuid.UUID `json:"importedBy,omitempty"`
+	Key        string     `json:"key"`
+	FileName   string     `json:"fileName"`
+	Data       []byte     `json:"data"`
 }
 
 // StatementRow is one transaction line printed on a statement.
@@ -315,13 +316,15 @@ const (
 // the user can open it. Older imports have no job and no file: their text is
 // kept instead (SourceText).
 type StatementImport struct {
-	ID       uuid.UUID             `json:"id"`
-	BudgetID uuid.UUID             `json:"budgetId"`
-	FileName string                `json:"fileName"`
-	FileHash string                `json:"-"`
-	Status   StatementImportStatus `json:"status"`
-	Error    *string               `json:"error,omitempty"`
-	JobID    *uuid.UUID            `json:"jobId,omitempty"`
+	ImportedBy      *uuid.UUID            `json:"-"`
+	OriginalPrivate bool                  `json:"originalPrivate,omitempty"`
+	ID              uuid.UUID             `json:"id"`
+	BudgetID        uuid.UUID             `json:"budgetId"`
+	FileName        string                `json:"fileName"`
+	FileHash        string                `json:"-"`
+	Status          StatementImportStatus `json:"status"`
+	Error           *string               `json:"error,omitempty"`
+	JobID           *uuid.UUID            `json:"jobId,omitempty"`
 	// Stage is what the job is doing now ("reading pages"), filled from the
 	// job while the import is processing. Not stored.
 	Stage            string             `json:"stage,omitempty"`

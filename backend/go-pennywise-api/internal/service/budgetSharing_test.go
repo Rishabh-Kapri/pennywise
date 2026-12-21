@@ -86,7 +86,7 @@ func (m *svcBudgetInviteRepo) RevokeForEmails(ctx context.Context, budgetID uuid
 func notDemo(context.Context, uuid.UUID) bool { return false }
 
 func newSharing(members *svcBudgetMemberRepo, invites *svcBudgetInviteRepo) *budgetSharingService {
-	svc := NewBudgetSharingService(members, invites, fakeDBTxn{}, notDemo, nil).(*budgetSharingService)
+	svc := NewBudgetSharingService(members, invites, fakeDBTxn{}, nil, notDemo, nil).(*budgetSharingService)
 	svc.now = func() time.Time { return time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC) }
 	return svc
 }
@@ -159,12 +159,39 @@ func TestBudgetSharing_Invite(t *testing.T) {
 	})
 }
 
+type memberLinkStub struct {
+	repository.HouseholdRepository
+	mock.Mock
+}
+
+func (m *memberLinkStub) LinkPerson(_ context.Context, budget, user, person uuid.UUID, previous *uuid.UUID) error {
+	return m.Called(budget, user, person, previous).Error(0)
+}
+
 func TestBudgetSharing_AcceptInvite(t *testing.T) {
 	inviteID, budgetID, inviterID, userID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	invite := &model.BudgetInvite{
 		ID: inviteID, BudgetID: budgetID, Email: "me@example.com", Role: model.BudgetRoleViewer, InvitedBy: inviterID,
 	}
 
+	t.Run("links_only_the_selected_person_before_adding_member", func(t *testing.T) {
+		members, invites, people := &svcBudgetMemberRepo{}, &svcBudgetInviteRepo{}, &memberLinkStub{}
+		s := newSharing(members, invites)
+		s.household = people
+		person := uuid.New()
+		targeted := *invite
+		targeted.PersonID = &person
+		invites.On("GetOpen", mock.Anything, inviteID).Return(&targeted, nil)
+		members.On("EmailsOfUser", mock.Anything, userID).Return([]string{invite.Email}, nil)
+		closeInvite := invites.On("MarkAccepted", mock.Anything, inviteID, userID).Return(nil).Once()
+		link := people.On("LinkPerson", budgetID, userID, person, (*uuid.UUID)(nil)).Return(nil).Once().NotBefore(closeInvite)
+		members.On("Add", mock.Anything, budgetID, userID, invite.Role, &inviterID).Return(true, nil).Once().NotBefore(link)
+		got, err := s.AcceptInvite(context.Background(), userID, inviteID)
+		assert.NoError(t, err)
+		assert.Equal(t, budgetID, got)
+		members.AssertExpectations(t)
+		people.AssertExpectations(t)
+	})
 	t.Run("adds_member_with_invite_role", func(t *testing.T) {
 		members, invites := &svcBudgetMemberRepo{}, &svcBudgetInviteRepo{}
 		invites.On("GetOpen", mock.Anything, inviteID).Return(invite, nil)

@@ -478,6 +478,9 @@ func (s *jobService) messageByID(ctx context.Context, budgetID, messageID uuid.U
 	if err != nil {
 		return nil, errs.Wrap(errs.CodeJobLookupFailed, "get message", err)
 	}
+	if !access(ctx).message(row) {
+		return nil, errs.New(errs.CodeJobNotFound, "message not found")
+	}
 	return row, nil
 }
 
