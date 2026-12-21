@@ -3,12 +3,15 @@ import AsyncStorage from './stubs/asyncStorage.mjs';
 import { test, finish } from './harness.mts';
 import { apiClient } from '../src/utils/api.ts';
 
+import { headlessApi } from '../src/utils/headlessApi.ts';
+
+const session = { user: { id: 'user' }, tokens: { accessToken: 'stale', refreshToken: 'refresh', expiresAt: 0 } };
 const AUTH_KEY = 'pennywise_auth';
 
 apiClient.setGetState(
   () =>
     ({
-      auth: { tokens: { accessToken: 'stale', refreshToken: 'refresh' } },
+      auth: session,
       budgets: { selectedBudget: null }
     }) as never
 );
@@ -24,7 +27,7 @@ function stubRefresh(refresh: () => Promise<unknown>) {
 
 /** Whether the call left the stored session in place. */
 async function sessionSurvives() {
-  await AsyncStorage.setItem(AUTH_KEY, '{}');
+  await AsyncStorage.setItem(AUTH_KEY, JSON.stringify(session));
   await apiClient.get('things').catch(() => undefined);
   return (await AsyncStorage.getItem(AUTH_KEY)) !== null;
 }
@@ -44,6 +47,61 @@ await test('server error during refresh keeps the session', async () => {
 await test('a rejected refresh ends the session', async () => {
   stubRefresh(async () => json(401, { error: 'invalid refresh token' }));
   assert.strictEqual(await sessionSurvives(), false);
+});
+
+await test('a background rotation is reused by stale foreground state and the next refresh', async () => {
+  await AsyncStorage.setItem(AUTH_KEY, JSON.stringify(session));
+  const sent: string[] = [];
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    if (!url.endsWith('/auth/refresh')) return json(200, {});
+    sent.push(JSON.parse(String(init.body)).refreshToken);
+    return json(200, { accessToken: 'fresh', refreshToken: 'rotated', expiresIn: 900 });
+  }) as never;
+  await headlessApi.get('transactions');
+  assert.equal((await apiClient.refreshSession()).refreshToken, 'rotated');
+  assert.deepEqual(sent, ['refresh']);
+  const stored = JSON.parse((await AsyncStorage.getItem(AUTH_KEY))!);
+  stored.tokens.expiresAt = 0;
+  await AsyncStorage.setItem(AUTH_KEY, JSON.stringify(stored));
+  await apiClient.refreshSession();
+  assert.deepEqual(sent, ['refresh', 'rotated']);
+});
+
+await test('background, websocket and HTTP calls share a pending rotation', async () => {
+  await AsyncStorage.setItem(AUTH_KEY, JSON.stringify(session));
+  let calls = 0;
+  const reply = Promise.withResolvers<unknown>();
+  globalThis.fetch = (async (url: string, init: any) => {
+    if (!url.endsWith('/auth/refresh')) return json(init.headers.Authorization === 'Bearer fresh' ? 200 : 401, {});
+    calls++;
+    return reply.promise;
+  }) as never;
+  const requests = Promise.all([headlessApi.get('things'), apiClient.refreshSession(), apiClient.get('things')]);
+  await new Promise(resolve => setImmediate(resolve));
+  reply.resolve(json(200, { accessToken: 'fresh', refreshToken: 'rotated', expiresIn: 900 }));
+  await requests;
+  assert.equal(calls, 1);
+  assert.equal(JSON.parse((await AsyncStorage.getItem(AUTH_KEY))!).tokens.refreshToken, 'rotated');
+});
+
+await test('a grace response preserves the rotation saved by another runtime', async () => {
+  await AsyncStorage.setItem(AUTH_KEY, JSON.stringify(session));
+  stubRefresh(async () => {
+    await AsyncStorage.setItem(AUTH_KEY, JSON.stringify({ ...session, tokens: { accessToken: 'winner', refreshToken: 'new', expiresAt: Date.now()+900000 } }));
+    return json(200, { accessToken: 'grace', expiresIn: 900 });
+  });
+  assert.equal((await apiClient.refreshSession()).refreshToken, 'new');
+  assert.equal(JSON.parse((await AsyncStorage.getItem(AUTH_KEY))!).tokens.refreshToken, 'new');
+});
+
+await test('a late response cannot recreate a signed-out session', async () => {
+  await AsyncStorage.setItem(AUTH_KEY, JSON.stringify(session));
+  stubRefresh(async () => {
+    await AsyncStorage.removeItem(AUTH_KEY);
+    return json(200, { accessToken: 'late', refreshToken: 'late', expiresIn: 900 });
+  });
+  await assert.rejects(() => apiClient.refreshSession(), /Session changed/);
+  assert.equal(await AsyncStorage.getItem(AUTH_KEY), null);
 });
 
 finish();

@@ -60,23 +60,9 @@ export const refreshAccessToken = createAsyncThunk<
   { state: RootState; rejectValue: RefreshFailure }
 >(
   'auth/refreshAccessToken',
-  async (_, { getState, rejectWithValue }) => {
+  async (_, { rejectWithValue }) => {
     try {
-      const refreshToken = getState().auth.tokens?.refreshToken;
-      if (!refreshToken) return rejectWithValue({ message: 'No refresh token available', sessionExpired: true });
-      const response = await apiClient.post<RefreshTokenResponse>('auth/refresh', { refreshToken });
-      // The server rotates the refresh token; an empty one means another
-      // request already did, so keep the one we sent.
-      const rotated = { ...response, refreshToken: response.refreshToken || refreshToken };
-      const user = getState().auth.user;
-      if (user) {
-        await saveAuthToStorage(user, {
-          accessToken: rotated.accessToken,
-          refreshToken: rotated.refreshToken,
-          expiresAt: Date.now() + rotated.expiresIn * 1000
-        });
-      }
-      return rotated;
+      return await apiClient.refreshSession();
     } catch (error) {
       return rejectWithValue({
         message: error instanceof Error ? error.message : 'Token refresh failed',

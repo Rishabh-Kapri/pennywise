@@ -1,6 +1,6 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { refreshSession } from './refreshSession';
 import { config } from '../config/env';
-import { AUTH_STORAGE_KEY, loadSelectedBudgetId } from './storage';
+import { loadAuthFromStorage, loadSelectedBudgetId } from './storage';
 
 /**
  * API client for code that runs outside the React tree: widget task handlers,
@@ -19,68 +19,11 @@ import { AUTH_STORAGE_KEY, loadSelectedBudgetId } from './storage';
 /** Refresh this far before nominal expiry, to absorb clock skew and latency. */
 const REFRESH_SKEW_MS = 60 * 1000;
 
-type StoredTokens = {
-  accessToken: string;
-  refreshToken: string;
-  expiresAt: number;
-};
-
-type StoredAuth = {
-  user?: unknown;
-  tokens?: StoredTokens;
-};
-
 /** Thrown when there is no usable session. Callers should render a signed-out state. */
 export class NotAuthenticatedError extends Error {
   constructor(message = 'No stored session') {
     super(message);
     this.name = 'NotAuthenticatedError';
-  }
-}
-
-async function readStoredAuth(): Promise<StoredAuth | null> {
-  try {
-    const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as StoredAuth) : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Persist a rotated access token. Read-modify-write rather than overwrite so a
- * concurrent write from the app (which stores `user` alongside `tokens`) is not
- * clobbered by a background refresh.
- */
-async function persistAccessToken(accessToken: string, expiresInSeconds: number): Promise<void> {
-  const stored = await readStoredAuth();
-  if (!stored?.tokens) return;
-  stored.tokens.accessToken = accessToken;
-  stored.tokens.expiresAt = Date.now() + expiresInSeconds * 1000;
-  await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(stored));
-}
-
-/**
- * Exchange the refresh token for a fresh access token.
- *
- * The API does not rotate refresh tokens (`authService.RefreshToken` returns
- * only an access token), so two contexts refreshing at once cannot invalidate
- * each other and no cross-process lock is needed.
- */
-async function refreshAccessToken(refreshToken: string): Promise<string | null> {
-  try {
-    const res = await fetch(`${config.apiBaseUrl}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken })
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { accessToken?: string; expiresIn?: number };
-    if (!data.accessToken) return null;
-    await persistAccessToken(data.accessToken, data.expiresIn ?? 900);
-    return data.accessToken;
-  } catch {
-    return null;
   }
 }
 
@@ -91,21 +34,22 @@ async function refreshAccessToken(refreshToken: string): Promise<string | null> 
  * runs; refreshing reactively on a 401 would waste a round trip nearly every
  * time.
  */
-async function getAccessToken(): Promise<string> {
-  const stored = await readStoredAuth();
-  if (!stored?.tokens?.refreshToken) throw new NotAuthenticatedError();
+async function getAccessToken() {
+  const stored = await loadAuthFromStorage();
+  if (!stored.user || !stored.tokens) throw new NotAuthenticatedError();
 
-  const { accessToken, refreshToken, expiresAt } = stored.tokens;
+  const { accessToken, expiresAt } = stored.tokens;
   const stale = !accessToken || !expiresAt || Date.now() >= expiresAt - REFRESH_SKEW_MS;
-  if (!stale) return accessToken;
+  const userId = stored.user.id;
+  if (!stale) return { userId, accessToken };
 
-  const refreshed = await refreshAccessToken(refreshToken);
-  if (refreshed) return refreshed;
+  const refreshed = await refreshSession(userId, accessToken).catch(() => null);
+  if (refreshed) return { userId, accessToken: refreshed.accessToken };
 
   // Refresh failed: fall back to the stored token rather than giving up. It may
   // still be valid if `expiresAt` is wrong or the refresh call merely timed out,
   // and a 401 below is recoverable. Notably we do NOT clear the session here.
-  if (accessToken) return accessToken;
+  if (accessToken) return { userId, accessToken };
   throw new NotAuthenticatedError('Token refresh failed');
 }
 
@@ -150,19 +94,15 @@ async function request<T>(method: string, path: string, options: RequestOptions 
     });
   };
 
-  const token = await getAccessToken();
-  let res = await send(token);
+  const { userId, accessToken } = await getAccessToken();
+  let res = await send(accessToken);
 
   // Belt and braces: the proactive refresh above handles the usual case, but a
   // server-side token version bump or clock skew can still produce a 401.
   if (res.status === 401) {
-    const stored = await readStoredAuth();
-    const refreshToken = stored?.tokens?.refreshToken;
-    if (!refreshToken) throw new NotAuthenticatedError();
-
-    const refreshed = await refreshAccessToken(refreshToken);
+    const refreshed = await refreshSession(userId, accessToken).catch(() => null);
     if (!refreshed) throw new NotAuthenticatedError('Session expired');
-    res = await send(refreshed);
+    res = await send(refreshed.accessToken);
   }
 
   return parse<T>(res);
@@ -179,6 +119,6 @@ export const headlessApi = {
 
 /** True when a session exists in storage. Cheap check for rendering signed-out states. */
 export async function hasStoredSession(): Promise<boolean> {
-  const stored = await readStoredAuth();
+  const stored = await loadAuthFromStorage();
   return Boolean(stored?.tokens?.refreshToken);
 }

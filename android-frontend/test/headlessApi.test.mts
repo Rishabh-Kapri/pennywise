@@ -75,7 +75,7 @@ await test('fresh token is used directly, no refresh round trip', async () => {
 await test('stale token refreshes proactively before the request', async () => {
   await reset(session(PAST()), 'budget-1');
   responders = [
-    (u) => (u.includes('auth/refresh') ? { status: 200, body: { accessToken: 'access-new', expiresIn: 900 } } : null),
+    (u) => (u.includes('auth/refresh') ? { status: 200, body: { accessToken: 'access-new', refreshToken: 'refresh-2', expiresIn: 900 } } : null),
     ok('transactions')
   ];
   await headlessApi.get('transactions');
@@ -83,6 +83,7 @@ await test('stale token refreshes proactively before the request', async () => {
   assert.equal(calls[1].headers.Authorization, 'Bearer access-new');
   const stored = JSON.parse((await AsyncStorage.getItem(AUTH_KEY))!);
   assert.equal(stored.tokens.accessToken, 'access-new', 'new token must be persisted');
+  assert.equal(stored.tokens.refreshToken, 'refresh-2');
   assert.ok(stored.tokens.expiresAt > Date.now(), 'expiry must be pushed forward');
   assert.deepEqual(stored.user, { id: 'u1' }, 'user must survive the token write');
 });

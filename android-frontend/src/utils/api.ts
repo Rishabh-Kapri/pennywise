@@ -1,6 +1,6 @@
 import type { RootState } from '../app/store';
 import { config } from '../config/env';
-import { saveAuthToStorage } from './storage';
+import { refreshSession, RefreshRejected } from './refreshSession';
 
 type AppDispatch = (action: unknown) => unknown;
 
@@ -45,7 +45,6 @@ class ApiClient {
   private readonly baseUrl = config.apiBaseUrl;
   private getState: (() => RootState) | null = null;
   private dispatch: AppDispatch | null = null;
-  private refreshPromise: Promise<string> | null = null;
 
   setGetState(getState: () => RootState) {
     this.getState = getState;
@@ -87,41 +86,29 @@ class ApiClient {
     return headers;
   }
 
-  private async tryRefreshToken(): Promise<string> {
-    if (this.refreshPromise) return this.refreshPromise;
-
-    this.refreshPromise = (async () => {
-      const refreshToken = this.getState?.().auth.tokens?.refreshToken;
-      if (!refreshToken) throw new ApiError('No refresh token', 401);
-
-      const res = await fetch(`${this.baseUrl}/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken })
-      });
-
-      if (!res.ok) throw new ApiError('Refresh failed', res.status);
-      const data = (await res.json()) as { accessToken: string; refreshToken?: string; expiresIn: number };
-      // The server rotates the refresh token: the one sent stops working, so
-      // the new one must reach storage before the app can be closed. Empty
-      // means another request already rotated it; keep the one we sent.
-      const tokens = {
-        accessToken: data.accessToken,
-        refreshToken: data.refreshToken || refreshToken,
-        expiresAt: Date.now() + data.expiresIn * 1000
+  async refreshSession() {
+    const auth = this.getState?.().auth;
+    if (!auth?.user || !auth.tokens) throw new ApiError('No refresh token', 401);
+    try {
+      const tokens = await refreshSession(auth.user.id, auth.tokens.accessToken);
+      return {
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        expiresIn: Math.max(0, (tokens.expiresAt - Date.now()) / 1000)
       };
-      const user = this.getState?.().auth.user;
-      if (user) await saveAuthToStorage(user, tokens);
-      if (this.dispatch) {
-        const { refreshAccessToken } = await import('../features/auth/store/authSlice');
-        this.dispatch(refreshAccessToken.fulfilled({ ...data, refreshToken: tokens.refreshToken }, '', undefined));
-      }
-      return data.accessToken;
-    })().finally(() => {
-      this.refreshPromise = null;
-    });
+    } catch (error) {
+      if (error instanceof RefreshRejected) throw new ApiError(error.message, 401);
+      throw error;
+    }
+  }
 
-    return this.refreshPromise;
+  private async tryRefreshToken(): Promise<string> {
+    const response = await this.refreshSession();
+    if (this.dispatch) {
+      const { refreshAccessToken } = await import('../features/auth/store/authSlice');
+      this.dispatch(refreshAccessToken.fulfilled(response, '', undefined));
+    }
+    return response.accessToken;
   }
 
   private async parseResponse<T>(res: Response): Promise<T> {
