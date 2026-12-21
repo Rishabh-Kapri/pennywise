@@ -146,3 +146,57 @@ func TestHDFCCardExport(t *testing.T) {
 	assert.Equal(t, 1, *p.RemainingMonths)
 	assert.Equal(t, 6392.18, *p.Outstanding)
 }
+
+func TestICICIDetailedStatement(t *testing.T) {
+	const csv = `,,,,,,,,
+,DETAILED STATEMENT,,,,,,,
+,Transaction Date from,,"21,11,2026",to,"21,12,2026",,,
+,S No.,Value Date,Transaction Date,Cheque Number,Transaction Remarks,Withdrawal Amount(INR),Deposit Amount(INR),Balance(INR)
+,1,"22,11,2026","21,11,2026",,UPI/SHOP,10000.00,0.00,19499.83
+,2,"22,11,2026","22,11,2026",,UPI/REFUND,0.00,30000.00,49499.83
+,Legends Used in Account Statement,,,,,,,
+,1. INFT - Internal Fund Transfer,,,,,,,
+`
+	res, err := New().ExtractStatement(context.Background(), []byte(csv), nil)
+	require.NoError(t, err)
+	require.Len(t, res.Sections, 1)
+	s := res.Sections[0]
+	require.Len(t, s.Rows, 2)
+	assert.Equal(t, 5, s.Rows[0].Line)
+	assert.Equal(t, "2026-11-21", s.Rows[0].Date)
+	assert.Equal(t, "UPI/SHOP", s.Rows[0].Description)
+	assert.Equal(t, sharedModel.StatementDebit, s.Rows[0].Direction)
+	assert.Equal(t, 10000.0, s.Rows[0].Amount)
+	assert.Equal(t, sharedModel.StatementCredit, s.Rows[1].Direction)
+	assert.Equal(t, 30000.0, s.Rows[1].Amount)
+	assert.Equal(t, 29499.83, *s.OpeningBalance)
+	assert.Equal(t, 49499.83, *s.ClosingBalance)
+}
+
+func TestBankExportVariants(t *testing.T) {
+	for name, csv := range map[string]string{
+		"newest first": "Account,123,456\nTxn Date;Memo;Money Out;Money In;Running Balance\n2-1-2026;Refund;;20;110\n1-1-2026;Shop;10;;90",
+		"tab":          "Value Date\tPayee\tDr. Amt\tCr. Amt\tBal\n01-Jan-2026\tShop\t10\t\t90\n02-Jan-2026\tRefund\t\t20\t110",
+		"pipe":         "TXN_DT|Transaction Text|Amt (INR)|Dr / Cr|Closing Bal\n20260101|Shop|10|D|90\n20260102|Refund|20|C|110",
+		"suffix":       "Posting Date,Remark,Amount,Balance\n1 January 2026,Shop,10 Dr,90 Cr\n2 January 2026,Refund,20 Cr,110 Cr",
+		"direction":    "Date,Description,Amount,Direction,Balance\n01/01/26,Shop,10,Withdrawal,90\n02/01/26,Refund,20,Deposit,110",
+		"accounting":   "Date,Particulars,Amount,Balance\n2026/01/01,Shop,(10),90\n2026/01/02,Refund,+20,110",
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, err := New().ExtractStatement(context.Background(), []byte(csv), nil)
+			require.NoError(t, err)
+			require.Len(t, res.Sections, 1)
+			s := res.Sections[0]
+			require.Len(t, s.Rows, 2)
+			assert.Equal(t, "2026-01-01", s.Rows[0].Date)
+			assert.Equal(t, "Shop", s.Rows[0].Description)
+			assert.Equal(t, -10.0, s.Rows[0].SignedAmount())
+			assert.Equal(t, 20.0, s.Rows[1].SignedAmount())
+			assert.Equal(t, 100.0, *s.OpeningBalance)
+			assert.Equal(t, 110.0, *s.ClosingBalance)
+			if name == "newest first" {
+				assert.Equal(t, 4, s.Rows[0].Line)
+			}
+		})
+	}
+}

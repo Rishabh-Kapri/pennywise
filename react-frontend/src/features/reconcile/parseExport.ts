@@ -12,6 +12,7 @@ export function parseExport(raw: string): string[][] {
     if (lines.at(-1) === '') lines.pop();
     return lines.map((line) => line.split('~|~').map((f) => f.trim()));
   }
+  const delimiter = exportDelimiter(text);
   const records: string[][] = [];
   let i = 0;
   const n = text.length;
@@ -40,9 +41,9 @@ export function parseExport(raw: string): string[][] {
           field += text[i++];
         }
       }
-      while (i < n && text[i] !== ',' && !atLineEnd()) field += text[i++];
+      while (i < n && text[i] !== delimiter && !atLineEnd()) field += text[i++];
       record.push(field.trim());
-      if (i < n && text[i] === ',') {
+      if (i < n && text[i] === delimiter) {
         i++;
         continue;
       }
@@ -52,4 +53,23 @@ export function parseExport(raw: string): string[][] {
     records.push(record);
   }
   return records;
+}
+
+// Mirror bankexport.delimiter so quoted multiline fields keep their record numbers.
+function exportDelimiter(text: string): string {
+  for (const line of text.split('\n')) {
+    if (!/date|\bdt\b|_dt\b/i.test(line)) continue;
+    if (!/amount|amt|debit|credit|withdraw|deposit|balance|money in|\bdr\b/i.test(line)) continue;
+    let best = ',';
+    let count = 1;
+    for (const separator of [',', ';', '\t', '|']) {
+      const n = line.split(separator).length - 1;
+      if (n > count) {
+        best = separator;
+        count = n;
+      }
+    }
+    if (count > 1) return best;
+  }
+  return ',';
 }

@@ -11,6 +11,8 @@ import (
 	"errors"
 	"io"
 	"math"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -55,6 +57,29 @@ func (adapter) ExtractStatement(
 	return res, nil
 }
 
+// Match the header, since preambles and quoted amounts can contain commas.
+// Keep this in sync with parseExport.ts.
+var dateHeader = regexp.MustCompile(`(?i)date|\bdt\b|_dt\b`)
+var moneyHeader = regexp.MustCompile(`(?i)amount|amt|debit|credit|withdraw|deposit|balance|money in|\bdr\b`)
+
+func delimiter(data []byte) rune {
+	for line := range bytes.SplitSeq(data, []byte("\n")) {
+		if !dateHeader.Match(line) || !moneyHeader.Match(line) {
+			continue
+		}
+		best, count := ',', 1
+		for _, sep := range []rune{',', ';', '\t', '|'} {
+			if n := bytes.Count(line, []byte{byte(sep)}); n > count {
+				best, count = sep, n
+			}
+		}
+		if count > 1 {
+			return best
+		}
+	}
+	return ','
+}
+
 // records splits the file into trimmed fields: on "~|~" for HDFC's card
 // export, else as CSV.
 func records(data []byte) ([][]string, error) {
@@ -65,6 +90,7 @@ func records(data []byte) ([][]string, error) {
 		}
 	} else {
 		r := csv.NewReader(bytes.NewReader(data))
+		r.Comma = delimiter(data)
 		r.FieldsPerRecord = -1
 		r.LazyQuotes = true
 		for {
@@ -118,6 +144,9 @@ func (p *parser) add(line int, rec []string) {
 
 func (p *parser) section() sharedModel.StatementSection {
 	s := p.s
+	if s.Rows[0].Date > s.Rows[len(s.Rows)-1].Date {
+		slices.Reverse(s.Rows)
+	}
 	first, last := s.Rows[0], s.Rows[len(s.Rows)-1]
 	s.PeriodStart, s.PeriodEnd = &first.Date, &last.Date
 	if s.TotalDue != nil || s.AccountNumber != "" {
@@ -141,34 +170,42 @@ type columns struct {
 // needs a date, a narration, and either debit and credit or an amount.
 func header(rec []string) *columns {
 	c := columns{-1, -1, -1, -1, -1, -1, -1, -1, -1}
+	valueDate := -1
 	for i, h := range rec {
-		h = strings.ToLower(h)
+		h = strings.Join(strings.FieldsFunc(strings.ToLower(h), func(r rune) bool {
+			return r < 'a' || r > 'z'
+		}), " ")
+		word := strings.SplitN(h, " ", 2)[0]
 		set := func(col *int) {
 			if *col < 0 {
 				*col = i
 			}
 		}
 		switch {
-		case strings.Contains(h, "value"): // HDFC's "Value Dat"
-		case strings.Contains(h, "date"):
+		case h == "value date" || h == "value dt" || h == "value dat":
+			set(&valueDate)
+		case strings.Contains(h, "date") || h == "dt" || strings.HasSuffix(h, " dt"):
 			set(&c.date)
-		case containsAny(h, "narration", "description", "particulars", "details", "remarks"):
+		case containsAny(h, "narration", "description", "particulars", "details", "remark", "memo", "payee", "narrative", "transaction text"):
 			set(&c.narration)
-		case containsAny(h, "debit /credit", "debit/credit", "dr/cr", "cr/dr"):
+		case containsAny(h, "debit credit", "credit debit", "dr cr", "cr dr") || h == "direction" || h == "d c":
 			set(&c.drcr)
-		case containsAny(h, "debit", "withdrawal"):
-			set(&c.debit)
-		case containsAny(h, "credit", "deposit"):
-			set(&c.credit)
-		case strings.Contains(h, "balance"):
+		case strings.Contains(h, "balance") || h == "bal" || h == "closing bal":
 			set(&c.balance)
+		case word == "dr" || strings.HasSuffix(h, " dr") || containsAny(h, "debit", "withdraw", "money out", "paid out", "outflow"):
+			set(&c.debit)
+		case word == "cr" || strings.HasSuffix(h, " cr") || containsAny(h, "credit", "deposit", "money in", "paid in", "inflow"):
+			set(&c.credit)
 		case containsAny(h, "reward", "points"):
 			set(&c.rewards)
 		case containsAny(h, "ref", "chq", "cheque"):
 			set(&c.ref)
-		case h == "amt" || strings.Contains(h, "amount"):
+		case word == "amt" || strings.Contains(h, "amount"):
 			set(&c.amount)
 		}
+	}
+	if c.date < 0 {
+		c.date = valueDate
 	}
 	split := c.debit >= 0 && c.credit >= 0
 	if c.date < 0 || c.narration < 0 || (!split && c.amount < 0) {
@@ -204,7 +241,8 @@ func (c columns) row(rec []string) (sharedModel.StatementRow, bool) {
 	case c.drcr >= 0: // a positive amount and a Dr/Cr column
 		v, _ := amount(field(rec, c.amount))
 		row.Amount = math.Abs(v)
-		if strings.HasPrefix(strings.ToLower(field(rec, c.drcr)), "c") {
+		switch strings.ToLower(field(rec, c.drcr)) {
+		case "c", "cr", "cr.", "credit", "deposit", "in", "inflow", "+":
 			row.Direction = sharedModel.StatementCredit
 		}
 	default: // a signed amount
@@ -238,13 +276,18 @@ func blank(rec []string) bool { return strings.Join(rec, "") == "" }
 // amount reads "78,000.00", "-727.00", "3,54,143.00", "407047.77 Cr".
 func amount(s string) (float64, bool) {
 	s = strings.NewReplacer(",", "", "₹", "", " ", "").Replace(strings.ToUpper(s))
-	s = strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(s, "INR"), "CR"), "DR")
+	negative := strings.HasSuffix(s, "DR") || (strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")"))
+	s = strings.TrimSuffix(strings.TrimSuffix(s, "CR"), "DR")
+	s = strings.TrimPrefix(strings.TrimSuffix(strings.TrimPrefix(s, "("), ")"), "INR")
 	if s == "" {
 		return 0, false
 	}
 	v, err := strconv.ParseFloat(s, 64)
 	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
 		return 0, false
+	}
+	if negative {
+		v = -math.Abs(v)
 	}
 	return round(v), true
 }
@@ -257,9 +300,10 @@ func points(s string) (int, bool) {
 
 // dateLayouts are day-first, as Indian banks print them.
 var dateLayouts = []string{
+	"2,1,2006", // ICICI quotes comma-separated dates in CSV.
 	"02/01/06", "02/01/2006", "2/1/06", "2/1/2006",
-	"02-01-06", "02-01-2006", "02-Jan-06", "02-Jan-2006",
-	"02 Jan 06", "02 Jan 2006", "02 Jan, 2006", "2006-01-02",
+	"2-1-06", "2-1-2006", "2-Jan-06", "2-Jan-2006", "2/Jan/2006",
+	"2 Jan 06", "2 Jan 2006", "2 Jan, 2006", "2 January 2006", "2006-01-02", "2006/01/02", "20060102",
 }
 
 // parseDate reads a date, ignoring a time after it ("03/09/2026 16:45:49"),
