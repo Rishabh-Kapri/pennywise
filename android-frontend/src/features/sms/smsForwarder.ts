@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { loadAuthFromStorage } from '../../utils/storage';
 import { config } from '../../config/env';
 import { headlessApi, NotAuthenticatedError } from '../../utils/headlessApi';
 
@@ -30,7 +31,7 @@ export type SmsSource = 'live' | 'inbox';
 export type SmsPayload = { sender: string; body: string; receivedAt: string; source: SmsSource };
 
 /** A message waiting in the outbox. Leaving the outbox means sent or dropped. */
-export type OutboxItem = { id: string; payload: SmsPayload; attempts: number; lastError?: string };
+export type OutboxItem = { route: SmsRoute; id: string; payload: SmsPayload; attempts: number; lastError?: string };
 
 /**
  * Banks send from alphanumeric sender IDs ("AX-HDFCBK", "JD-ICICIT-S"); people
@@ -54,19 +55,35 @@ function newItemId(): string {
   return `${Date.now().toString(36)}-${idCounter.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function isOutboxItem(value: unknown): value is OutboxItem {
-  return Boolean(value && typeof value === 'object' && 'id' in value && 'payload' in value);
+const ROUTE_KEY = 'pennywise_sms_route';
+const INSTALL_KEY = 'pennywise_sms_installation';
+export type SmsRoute = { userId: string; budgetId: string; deviceId: string };
+
+export async function smsRoute(): Promise<SmsRoute | null> {
+  const { user } = await loadAuthFromStorage();
+  const raw = await AsyncStorage.getItem(ROUTE_KEY);
+  if (!user || !raw) return null;
+  const route: SmsRoute = JSON.parse(raw);
+  return route?.userId === user.id && route.budgetId && route.deviceId ? route : null;
+}
+
+export async function configureSms(budgetId: string | null, userId: string) {
+  if ((await loadAuthFromStorage()).user?.id !== userId) throw new Error('Account changed');
+  await AsyncStorage.removeItem(ROUTE_KEY);
+  await mutateOutbox(() => ({ items: [], result: undefined }));
+  if (!budgetId) return;
+  // Installation label only. The server derives identity from the session.
+  const deviceId = (await AsyncStorage.getItem(INSTALL_KEY)) || newItemId();
+  await AsyncStorage.setItem(INSTALL_KEY, deviceId);
+  await AsyncStorage.setItem(ROUTE_KEY, JSON.stringify({ userId, budgetId, deviceId }));
 }
 
 async function readOutbox(): Promise<OutboxItem[]> {
   try {
     const raw = await AsyncStorage.getItem(SMS_OUTBOX_KEY);
     const list = raw ? (JSON.parse(raw) as unknown[]) : [];
-    // Builds before the outbox had ids stored bare payloads. Their id comes
-    // from the payload, so it is the same on every read until it's rewritten.
-    return list.map((entry) =>
-      isOutboxItem(entry) ? entry : { id: `legacy:${JSON.stringify(entry)}`, payload: entry as SmsPayload, attempts: 0 }
-    );
+    // Old outboxes have no consented destination. Never infer one.
+    return list.filter((item): item is OutboxItem => !!item && typeof item === 'object' && 'route' in item && !!item.route);
   } catch {
     return [];
   }
@@ -129,16 +146,28 @@ export type DrainResult = { kind: 'empty' } | { kind: 'stopped'; error: string }
  */
 async function runDrain(): Promise<DrainResult> {
   for (;;) {
-    const [next] = await readOutbox();
+    const next = await mutateOutbox((items) => ({ items, result: items[0] }));
     if (!next) return { kind: 'empty' };
+    const route = await smsRoute();
+    if (!route || next.route.userId !== route.userId || next.route.budgetId !== route.budgetId || next.route.deviceId !== route.deviceId) {
+      await mutateOutbox((items) => ({ items: items.filter((item) => item.id !== next.id), result: undefined }));
+      continue;
+    }
     try {
-      await headlessApi.post(SMS_INGEST_PATH, next.payload, { baseUrl: config.ingestBaseUrl });
+      await headlessApi.post(SMS_INGEST_PATH, { ...next.payload, deviceId: route.deviceId }, {
+        baseUrl: config.ingestBaseUrl, budgetId: route.budgetId, expectedUserId: route.userId
+      });
     } catch (error) {
       if (error instanceof NotAuthenticatedError) {
         await mutateOutbox(() => ({ items: [], result: undefined }));
         return { kind: 'signedOut' };
       }
       const message = error instanceof Error ? error.message : String(error);
+      if (/^403:/.test(message)) {
+        const current = await smsRoute();
+        if (current?.userId === route.userId && current.budgetId === route.budgetId) await configureSms(null, route.userId);
+        return { kind: 'stopped', error: 'SMS sync stopped. Check your budget access.' };
+      }
       console.log('[sms] send failed, keeping in outbox', message);
       await mutateOutbox((items) => ({
         items: items.map((item) =>
@@ -197,7 +226,13 @@ export async function forwardSms(messages: SmsMessage[], source: SmsSource): Pro
   const empty = { matched: 0, sent: 0, queued: 0, dropped: 0, signedOut: false, destination };
   if (payloads.length === 0) return empty;
 
-  const added = payloads.map((payload) => ({ id: newItemId(), payload, attempts: 0 }));
+  const route = await smsRoute();
+  if (!route) {
+    const signedOut = !(await loadAuthFromStorage()).user;
+    return { ...empty, matched: payloads.length, dropped: payloads.length, signedOut,
+      error: signedOut ? 'Signed out' : 'Enable SMS sync for this device first.' };
+  }
+  const added = payloads.map((payload) => ({ route, id: newItemId(), payload, attempts: 0 }));
   const ids = added.map((item) => item.id);
   ids.forEach((id) => watched.add(id));
   try {

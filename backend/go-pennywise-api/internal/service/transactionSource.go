@@ -35,7 +35,7 @@ func (s *transactionSourceService) ListByTransaction(
 	a := access(ctx)
 	visible := make([]model.TransactionSource, 0, len(sources))
 	for _, source := range sources {
-		if source.Kind == "SMS" || source.Kind == "EMAIL" && a.email(source.MailAccount) || source.Kind == "STATEMENT_LINE" && a.statement(source.ImportedBy) {
+		if source.Kind == "SMS" && a.sms(source.SMSOrigin) || source.Kind == "EMAIL" && a.email(source.MailAccount) || source.Kind == "STATEMENT_LINE" && a.statement(source.ImportedBy) {
 			visible = append(visible, source)
 		}
 	}

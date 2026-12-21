@@ -37,6 +37,11 @@ func (h DocumentAccess) Preference(c *gin.Context) {
 		c.Status(400)
 		return
 	}
-	shared, err := h.Policy.Preference(c.Request.Context(), connection, body.Shared)
+	kind := c.Query("kind")
+	if kind != "" && (kind != "sms" || connection != nil) {
+		c.Status(400)
+		return
+	}
+	shared, err := h.Policy.Preference(c.Request.Context(), connection, kind == "sms", body.Shared)
 	auditResponse(c, gin.H{"shared": shared}, err)
 }

@@ -60,8 +60,8 @@ func TestRecordReportWithoutAStoreDoesNothing(t *testing.T) {
 }
 
 func TestInboundMessageServiceList(t *testing.T) {
-	budget := uuid.New()
-	ctx := utils.WithBudgetID(context.Background(), budget)
+	budget, member := uuid.New(), uuid.New()
+	ctx := context.WithValue(utils.WithBudgetID(context.Background(), budget), accessKey{}, documentAccess{user: member})
 	messages := newFakeMessages()
 	for i, outcome := range []model.MessageOutcome{
 		model.MessageOutcomeNeedsReview, model.MessageOutcomeNeedsReview, model.MessageOutcomeNotTransaction,
@@ -72,7 +72,7 @@ func TestInboundMessageServiceList(t *testing.T) {
 			review = nil
 		}
 		_, _ = messages.RecordReport(ctx, model.InboundMessageReport{
-			Key: key, Outcome: outcome, Review: review, ReportJobID: uuid.New(),
+			SMSOrigin: &model.SMSOrigin{UserID: member}, Key: key, Outcome: outcome, Review: review, ReportJobID: uuid.New(),
 		})
 	}
 	svc := NewInboundMessageService(messages)

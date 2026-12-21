@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import AsyncStorage from './stubs/asyncStorage.mjs';
 import {
-  smsTask,
+  configureSms, smsRoute, smsTask,
   forwardSms,
   flushSmsOutbox,
   isLikelyBankSender,
@@ -32,6 +32,7 @@ async function reset(signedIn = true) {
   AsyncStorage.__mem.clear();
   if (signedIn) await AsyncStorage.setItem(AUTH_KEY, JSON.stringify(session));
   await AsyncStorage.setItem('pennywise_selected_budget_id', 'budget-1');
+  if (signedIn) await configureSms('budget-1', 'u1');
   posted = [];
   serverUp = true;
 }
@@ -66,6 +67,7 @@ await test('posts a bank SMS to ingest/sms', async () => {
     sender: 'AX-HDFCBK',
     body: 'Rs 500 debited',
     receivedAt: '2026-10-30T10:00:00.000Z',
+    deviceId: (await smsRoute())?.deviceId,
     source: 'live'
   });
   assert.deepStrictEqual(await outbox(), []);
@@ -190,15 +192,55 @@ await test('a full outbox drops imports before live messages', async () => {
   assert.ok(kept.includes('live-1'), 'the live message survives the trim');
 });
 
-await test('outboxes written by older builds still send', async () => {
+await test('old unbound outboxes never send', async () => {
   await reset();
   await AsyncStorage.setItem(
     SMS_OUTBOX_KEY,
     JSON.stringify([{ sender: 'AX-HDFCBK', body: 'old', receivedAt: '2026-10-30T10:00:00.000Z', source: 'live' }])
   );
   await flushSmsOutbox();
-  assert.deepStrictEqual(posted.map((p) => p.body.body), ['old']);
+  assert.deepStrictEqual(posted, []);
   assert.deepStrictEqual(await outbox(), []);
+});
+
+await test('sync requires explicit opt-in', async () => {
+  await reset();
+  await configureSms(null, 'u1');
+  await smsTask(bank('off', 1));
+  assert.deepStrictEqual(posted, []);
+});
+
+await test('changing the selected budget cannot redirect live or queued SMS', async () => {
+  await reset();
+  serverUp = false;
+  await smsTask(bank('queued', 1));
+  await AsyncStorage.setItem('pennywise_selected_budget_id', 'other');
+  serverUp = true;
+  await smsTask(bank('live', 2));
+  assert.deepStrictEqual(posted.map(p => p.budget), ['budget-1', 'budget-1']);
+  assert.ok(posted[0].body.deviceId);
+});
+
+await test('a new session cannot send another member’s pending messages', async () => {
+  await reset();
+  serverUp = false;
+  await smsTask(bank('queued', 1));
+  await AsyncStorage.setItem(AUTH_KEY, JSON.stringify({ ...session, user: { id: 'other' } }));
+  serverUp = true;
+  await flushSmsOutbox();
+  await smsTask(bank('new', 2));
+  assert.deepStrictEqual(posted, []);
+});
+
+await test('loss of editor access disables the route', async () => {
+  await reset();
+  const saved = globalThis.fetch;
+  globalThis.fetch = async () => new Response('{}', {status:403});
+  try {
+    await smsTask(bank('blocked', 1));
+    assert.strictEqual(await smsRoute(), null);
+    assert.deepStrictEqual(await outbox(), []);
+  } finally { globalThis.fetch = saved; }
 });
 
 if (failures) {

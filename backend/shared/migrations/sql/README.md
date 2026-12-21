@@ -57,6 +57,7 @@ top to bottom with no ALTER history to replay.
 | `00048_member_linking` | Optional household person on invitations and audited login links |
 | `00049_document_access` | Private originals, uploader provenance and audited document sharing |
 | `00050_member_mailboxes` | Member mailbox ownership and automatic detachment on loss of write access |
+| `00051_sms_origin` | SMS submitting member and installation |
 
 ## Commands (from `backend/go-pennywise-api`)
 

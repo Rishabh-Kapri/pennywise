@@ -46,7 +46,7 @@ import { AgentChat } from './features/agent/components/AgentChat';
 import { registerDevicePushToken } from './features/notifications/push';
 import { setupLocationSnap } from './features/notifications/locationSnapTask';
 import { flushSmsOutbox } from './features/sms/smsForwarder';
-import { ensureSmsPermission } from './features/sms/smsPermission';
+
 
 // defines the background notification task; must happen at module scope so the
 // task exists when Android wakes the app headlessly
@@ -146,12 +146,8 @@ function RootContent() {
   useEffect(() => {
     if (auth.hydrated && auth.isAuthenticated) {
       dispatch(fetchAllBudgets());
-      // Sequential: Android drops a permission request made while another
-      // permission dialog is still showing.
-      void registerDevicePushToken()
-        .then(ensureSmsPermission)
-        .catch((error) => console.log('[sms] permission request failed', error))
-        .then(flushSmsOutbox);
+      void registerDevicePushToken().catch((error) => console.log('[push] registration failed', error));
+      void flushSmsOutbox();
     }
   }, [auth.hydrated, auth.isAuthenticated, dispatch]);
 

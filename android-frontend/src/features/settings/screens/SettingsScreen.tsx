@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { SmsSettings } from '../../sms/SmsSettings';
 import {
   BadgeCheck,
   Bot,
@@ -237,6 +238,10 @@ export function SettingsScreen() {
           />
         </Card>
       </View>
+
+      {selectedBudget?.id && user?.id && (
+        <SmsSettings key={user.id + selectedBudget.id} userId={user.id} budget={{ ...selectedBudget, id: selectedBudget.id }} />
+      )}
 
       <View style={styles.section}>
         <AppText variant="label" tone="faint" style={styles.sectionLabel}>Budgets</AppText>

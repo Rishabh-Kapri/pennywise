@@ -41,6 +41,7 @@ type APIMessageReq struct {
 // message live and import it from the inbox later, so anything saying how it
 // arrived must stay out of the dedupe ID.
 type SmsMessageReq struct {
+	DeviceID   string    `json:"deviceId" binding:"omitempty,max=100,ascii"`
 	Sender     string    `json:"sender"     binding:"required,max=320"`
 	Body       string    `json:"body"       binding:"required"`
 	ReceivedAt time.Time `json:"receivedAt" binding:"required"`
@@ -118,7 +119,7 @@ func (h *APIHandler) Register(r gin.IRoutes) {
 	read := sharedMiddleware.RequireScopes(model.ScopeRead)
 	write := sharedMiddleware.RequireScopes(model.ScopeWrite)
 	r.POST("/messages", write, h.Ingest)
-	r.POST("/sms", write, h.Sms)
+	r.POST("/sms", write, sharedMiddleware.RequireBudgetRole(model.BudgetRoleOwner, model.BudgetRoleEditor), h.Sms)
 	roleCheck := sharedMiddleware.RequireBudgetRole(model.BudgetRoleOwner, model.BudgetRoleEditor)
 	manager := func(c *gin.Context) {
 		if _, err := utils.UserIDFromContext(c.Request.Context()); err != nil {
@@ -172,7 +173,13 @@ func (h *APIHandler) Sms(c *gin.Context) {
 	if !ok {
 		return
 	}
+	user, err := utils.UserIDFromContext(c.Request.Context())
+	if err != nil || user == uuid.Nil {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
 	h.accept(c, budgetID, ports.InboundMessage{
+		SMSOrigin:  &model.SMSOrigin{UserID: user, DeviceID: req.DeviceID},
 		Source:     model.MessageSourceSMS,
 		Provider:   ports.ProviderAndroid,
 		Sender:     req.Sender,

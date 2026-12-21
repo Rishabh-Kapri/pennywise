@@ -69,6 +69,7 @@ async function parse<T>(res: Response): Promise<T> {
 }
 
 type RequestOptions = {
+  expectedUserId?: string;
   /** Overrides the persisted budget, for callers that already know it (e.g. a push payload). */
   budgetId?: string;
   /** Overrides `config.apiBaseUrl` for this request only (SMS go to ingest). Token refresh still uses the default. */
@@ -95,6 +96,7 @@ async function request<T>(method: string, path: string, options: RequestOptions 
   };
 
   const { userId, accessToken } = await getAccessToken();
+  if (options.expectedUserId && userId !== options.expectedUserId) throw new NotAuthenticatedError('Account changed');
   let res = await send(accessToken);
 
   // Belt and braces: the proactive refresh above handles the usual case, but a

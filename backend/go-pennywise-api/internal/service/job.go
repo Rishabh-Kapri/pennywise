@@ -605,7 +605,7 @@ func (s *jobService) inboundMessage(
 		return nil, errs.Wrap(errs.CodeJobInvalidPayload, "decode report", err)
 	}
 	if _, err := s.messages.RecordReport(ctx, model.InboundMessageReport{
-		MailAccount: p.Message.MailAccount, Key: key, Outcome: p.Outcome, Reason: p.Reason, Review: p.Review, TransactionIDs: p.TransactionIDs,
+		SMSOrigin: p.Message.SMSOrigin, MailAccount: p.Message.MailAccount, Key: key, Outcome: p.Outcome, Reason: p.Reason, Review: p.Review, TransactionIDs: p.TransactionIDs,
 		ReportJobID: report.ID, ReportedAt: report.CreatedAt,
 	}); err != nil {
 		return nil, errs.Wrap(errs.CodeJobUpdateFailed, "record message", err)
@@ -898,9 +898,7 @@ func jobLabel(j *job.Job) string {
 func (a documentAccess) inspect(j *job.Job) bool {
 	switch j.Type {
 	case model.JobTypeMessageReceived, model.JobTypeMessageExtract, model.JobTypeMessageVerify, model.JobTypeMessageLookup, model.JobTypeMessagePredict, model.JobTypeTransactionCreate, model.JobTypePipelineReport:
-		if a.email("") && len(a.mailOwners) == 0 {
-			return true
-		}
+
 		var envelope struct {
 			Message model.ReceivedMessage `json:"message"`
 		}
@@ -912,8 +910,26 @@ func (a documentAccess) inspect(j *job.Job) bool {
 			return false
 		}
 		m := envelope.Message
-		return m.Source == "" && a.email("") || m.Source == model.MessageSourceSMS || m.Source == model.MessageSourceAPI || m.Source == model.MessageSourceEmail && a.email(m.MailAccount)
-	case model.JobTypeTransactionLearn, model.JobTypeMailboxChanged, model.JobTypeMailboxBackfill, model.JobTypeMailboxStartWatch:
+		switch m.Source {
+		case model.MessageSourceSMS:
+			return a.sms(m.SMSOrigin)
+		case model.MessageSourceEmail:
+			return a.email(m.MailAccount)
+		case model.MessageSourceAPI:
+			return true
+		default:
+			return m.Source == "" && a.email("")
+		}
+	case model.JobTypeTransactionLearn:
+		var learn model.TransactionLearnPayload
+		if json.Unmarshal(j.Payload, &learn) != nil {
+			return false
+		}
+		if learn.Source != nil && learn.Source.Kind == "SMS" {
+			return a.sms(learn.Source.SMSOrigin)
+		}
+		return a.email("") && len(a.mailOwners) == 0
+	case model.JobTypeMailboxChanged, model.JobTypeMailboxBackfill, model.JobTypeMailboxStartWatch:
 		return a.email("") && len(a.mailOwners) == 0
 	default:
 		return false

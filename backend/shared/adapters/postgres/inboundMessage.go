@@ -22,7 +22,7 @@ const inboundMessageColumns = `id, budget_id, source, provider, external_id, sta
 	ARRAY(SELECT u.id FROM unnest(inbound_messages.transaction_ids) WITH ORDINALITY AS u(id, n)
 		WHERE EXISTS (SELECT 1 FROM transactions t WHERE t.id = u.id AND t.budget_id = inbound_messages.budget_id AND NOT t.deleted)
 		ORDER BY u.n),
-	report_job_id, reported_at, created_at, updated_at, mail_account`
+	report_job_id, reported_at, created_at, updated_at, mail_account, sms_origin`
 
 const inboundMessageKeyWhere = `budget_id = $1 AND source = $2 AND provider = $3 AND external_id = $4`
 
@@ -50,8 +50,8 @@ func (r *inboundMessageRepo) RecordReport(ctx context.Context, report model.Inbo
 	tag, err := r.Executor(ctx).Exec(ctx, `
 		INSERT INTO inbound_messages (
 			budget_id, source, provider, external_id, status, outcome, reason, review,
-			transaction_ids, report_job_id, reported_at, mail_account
-		) VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, $9, $10, $11, lower($12))
+			transaction_ids, report_job_id, reported_at, mail_account, sms_origin
+		) VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, $9, $10, $11, lower($12),$13)
 		ON CONFLICT (budget_id, source, provider, external_id) DO UPDATE SET
 			status = EXCLUDED.status,
 			outcome = EXCLUDED.outcome,
@@ -59,14 +59,14 @@ func (r *inboundMessageRepo) RecordReport(ctx context.Context, report model.Inbo
 			review = EXCLUDED.review,
 			transaction_ids = EXCLUDED.transaction_ids,
 			report_job_id = EXCLUDED.report_job_id,
-			reported_at = EXCLUDED.reported_at, mail_account=EXCLUDED.mail_account,
+			reported_at = EXCLUDED.reported_at, mail_account=EXCLUDED.mail_account, sms_origin=EXCLUDED.sms_origin,
 			updated_at = now()
 		WHERE inbound_messages.status = 'processing'
 			AND inbound_messages.report_job_id <> EXCLUDED.report_job_id
           AND EXCLUDED.reported_at >= inbound_messages.reported_at`,
 		k.BudgetID, k.Source, k.Provider, k.ExternalID,
 		report.Outcome.StatusAfter(), report.Outcome, report.Reason, review,
-		ids, report.ReportJobID, report.ReportedAt, report.MailAccount,
+		ids, report.ReportJobID, report.ReportedAt, report.MailAccount, report.SMSOrigin,
 	)
 	if err != nil {
 		return false, err
@@ -123,7 +123,7 @@ func (r *inboundMessageRepo) List(
 	rows, err := r.Executor(ctx).Query(ctx,
 		`SELECT `+inboundMessageColumns+` FROM inbound_messages
 		WHERE budget_id = $1 AND status = $2 AND
- ($4::text[] IS NULL OR source <> 'email' OR mail_account=ANY($4))
+ ($4::text[] IS NULL OR CASE source WHEN 'email' THEN mail_account=ANY($4) WHEN 'sms' THEN ('sms:' || (sms_origin->>'userId'))=ANY($4) ELSE true END)
 		ORDER BY updated_at DESC, id
 		LIMIT $3`, budgetID, status, limit, mailboxes)
 	if err != nil {
@@ -148,7 +148,7 @@ func (r *inboundMessageRepo) CountByStatus(
 ) (map[model.InboundMessageStatus]int, error) {
 	rows, err := r.Executor(ctx).Query(ctx, `
 		SELECT status, count(*) FROM inbound_messages WHERE budget_id = $1 AND
- ($2::text[] IS NULL OR source <> 'email' OR mail_account=ANY($2)) GROUP BY status`, budgetID, mailboxes)
+ ($2::text[] IS NULL OR CASE source WHEN 'email' THEN mail_account=ANY($2) WHEN 'sms' THEN ('sms:' || (sms_origin->>'userId'))=ANY($2) ELSE true END) GROUP BY status`, budgetID, mailboxes)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +179,7 @@ func scanInboundMessage(row pgx.Row) (*model.InboundMessage, error) {
 	)
 	err := row.Scan(
 		&m.ID, &m.BudgetID, &m.Source, &m.Provider, &m.ExternalID, &m.Status, &m.Outcome,
-		&m.Reason, &review, &m.TransactionIDs, &m.ReportJobID, &m.ReportedAt, &m.CreatedAt, &m.UpdatedAt, &m.MailAccount,
+		&m.Reason, &review, &m.TransactionIDs, &m.ReportJobID, &m.ReportedAt, &m.CreatedAt, &m.UpdatedAt, &m.MailAccount, &m.SMSOrigin,
 	)
 	if err != nil {
 		return nil, err

@@ -26,7 +26,7 @@ func (f *fakeMessages) RecordReport(_ context.Context, r model.InboundMessageRep
 		return false, nil
 	}
 	f.rows[r.Key] = &model.InboundMessage{
-		ID: uuid.New(), BudgetID: r.Key.BudgetID, Source: r.Key.Source, Provider: r.Key.Provider,
+		SMSOrigin: r.SMSOrigin, ID: uuid.New(), BudgetID: r.Key.BudgetID, Source: r.Key.Source, Provider: r.Key.Provider,
 		ExternalID: r.Key.ExternalID, Status: r.Outcome.StatusAfter(), Outcome: r.Outcome, Reason: r.Reason,
 		Review: r.Review, TransactionIDs: r.TransactionIDs, ReportJobID: r.ReportJobID, ReportedAt: r.ReportedAt,
 	}

@@ -4,13 +4,13 @@ import { AppText } from '../../components/AppText';
 import { SwitchRow } from '../../components/Form';
 import { Card } from '../../components/Card';
 
-export function DocumentSharing({ connectionId }: { connectionId?: string }) {
+export function DocumentSharing({ connectionId, sms }: { connectionId?: string; sms?: boolean }) {
   const [shared, setShared] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const path = 'document-sharing' + (connectionId ? '?connectionId=' + connectionId : '');
-  const title = connectionId ? 'Share original bank emails' : 'Share original statements';
-  const detail = connectionId
+  const path = 'document-sharing' + (sms ? '?kind=sms' : connectionId ? '?connectionId=' + connectionId : '');
+  const title = sms ? 'Share original SMS' : connectionId ? 'Share original bank emails' : 'Share original statements';
+  const detail = sms ? 'Allow everyone in this budget to read past and future SMS you import from any device.' : connectionId
     ? 'Allow everyone in this budget to read past and future bank emails from this mailbox.'
     : 'Allow everyone in this budget to open past and future statements you upload or import by email. Parsed transactions stay visible either way.';
 

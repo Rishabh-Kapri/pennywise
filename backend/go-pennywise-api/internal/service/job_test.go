@@ -556,3 +556,29 @@ func TestEditorCannotManageMailboxViaJobs(t *testing.T) {
 		t.Fatal("bulk retry must exclude mailbox actions")
 	}
 }
+
+func TestSMSJobPrivacy(t *testing.T) {
+	owner, editor := uuid.New(), uuid.New()
+	a := documentAccess{user: owner, owner: owner, grants: map[uuid.UUID]map[string]bool{editor: {"": true}}}
+	msg := model.ReceivedMessage{Source: model.MessageSourceSMS, SMSOrigin: &model.SMSOrigin{UserID: editor, DeviceID: "phone"}}
+	for kind, body := range map[string]any{model.JobTypeMessageReceived: msg, model.JobTypePipelineReport: model.PipelineReportPayload{Message: msg}} {
+		payload, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		j := job.Job{Type: kind, Payload: payload}
+		if a.inspect(&j) {
+			t.Fatal("private SMS exposed to owner")
+		}
+		a.grants[editor]["sms"] = true
+		if !a.inspect(&j) {
+			t.Fatal("shared SMS hidden")
+		}
+		delete(a.grants[editor], "sms")
+		a.user = editor
+		if !a.inspect(&j) {
+			t.Fatal("own SMS hidden")
+		}
+		a.user = owner
+	}
+}

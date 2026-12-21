@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/google/uuid"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -54,6 +55,14 @@ func (s *inboundMessageService) List(
 
 	a := access(ctx)
 	mailboxes := []string{}
+	if a.user != uuid.Nil {
+		mailboxes = append(mailboxes, "sms:"+a.user.String())
+		for id, grant := range a.grants {
+			if grant["sms"] {
+				mailboxes = append(mailboxes, "sms:"+id.String())
+			}
+		}
+	}
 	if a.email("") {
 		mailboxes = append(mailboxes, "")
 	}

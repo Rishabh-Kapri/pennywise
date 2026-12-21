@@ -158,14 +158,14 @@ func prepareMessage(budgets []uuid.UUID, msg ports.InboundMessage) (model.Receiv
 	}
 
 	return model.ReceivedMessage{
-		Source:         msg.Source,
-		Provider:       msg.Provider,
-		ExternalID:     msg.ExternalID,
-		Sender:         msg.Sender,
-		Subject:        msg.Subject,
-		Body:           msg.Body,
-		ReceivedAt:     msg.ReceivedAt,
-		MailAccount:    msg.MailAccount,
+		Source:     msg.Source,
+		Provider:   msg.Provider,
+		ExternalID: msg.ExternalID,
+		Sender:     msg.Sender,
+		Subject:    msg.Subject,
+		Body:       msg.Body,
+		ReceivedAt: msg.ReceivedAt,
+		SMSOrigin:  msg.SMSOrigin, MailAccount: msg.MailAccount,
 		Attachments:    msg.Attachments,
 		SenderVerified: msg.SenderVerified,
 	}, nil

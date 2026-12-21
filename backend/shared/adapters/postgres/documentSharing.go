@@ -17,7 +17,7 @@ func (r *documentSharing) Shared(ctx context.Context, b uuid.UUID) (uuid.UUID, m
 	var owner uuid.UUID
 	rows, err := r.Executor(ctx).Query(ctx, `SELECT coalesce(b.user_id,'00000000-0000-0000-0000-000000000000'::uuid),s.user_id,s.mailbox FROM budgets b
  LEFT JOIN (document_sharing s JOIN budget_members m USING(budget_id,user_id)) ON s.budget_id=b.id AND s.shared AND m.role IN ('owner','editor')
- AND (s.mailbox='' OR EXISTS (SELECT FROM mail_connections c WHERE c.account=s.mailbox AND c.deleted_at IS NULL AND b.id=ANY(c.budget_ids)))
+ AND (s.mailbox IN ('','sms') OR EXISTS (SELECT FROM mail_connections c WHERE c.account=s.mailbox AND c.deleted_at IS NULL AND b.id=ANY(c.budget_ids)))
  WHERE b.id=$1`, b)
 	if err != nil {
 		return owner, nil, err

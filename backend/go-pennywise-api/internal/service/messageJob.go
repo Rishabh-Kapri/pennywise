@@ -259,11 +259,13 @@ func (s *messageJobService) CreateTransaction(
 	// they said the payment is real, not what it should teach.
 	if p.Source != nil && txn.PayeeID != nil && !matched && !p.Message.UnverifiedEmail() &&
 		(byPerson || learnable(p.Prediction)) {
+		source := *p.Source
+		source.SMSOrigin = p.Message.SMSOrigin
 		result.Learn = &model.TransactionLearnPayload{
 			TransactionID: txn.ID,
 			PayeeID:       *txn.PayeeID,
 			CategoryID:    txn.CategoryID,
-			Source:        p.Source,
+			Source:        &source,
 			// A person's choice replaces what the alias says.
 			Confirmed: byPerson,
 		}
@@ -459,6 +461,7 @@ func (s *messageJobService) recordSource(
 		return nil
 	}
 	source := *p.Source
+	source.SMSOrigin = p.Message.SMSOrigin
 	source.MailAccount = p.Message.MailAccount
 	_, err := s.deps.TransactionSources.RecordFromPipeline(ctx, budgetID, transactionID, source)
 	return err
@@ -787,7 +790,7 @@ func (s *messageJobService) RecordReport(
 	}
 	key := p.Message.Key(utils.MustBudgetID(ctx))
 	wrote, err := s.deps.InboundMessages.RecordReport(ctx, model.InboundMessageReport{
-		MailAccount:    p.Message.MailAccount,
+		SMSOrigin: p.Message.SMSOrigin, MailAccount: p.Message.MailAccount,
 		Key:            key,
 		Outcome:        p.Outcome,
 		Reason:         p.Reason,

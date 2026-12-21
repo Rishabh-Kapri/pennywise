@@ -18,6 +18,7 @@ const (
 // InboundMessage is a message from any source, before it is queued. Which
 // budgets it goes to is up to the caller of Accept.
 type InboundMessage struct {
+	SMSOrigin  *model.SMSOrigin
 	Source     string // model.MessageSourceEmail, MessageSourceSMS or MessageSourceAPI
 	Provider   string
 	ExternalID string // Gmail message ID; derived from the content when empty

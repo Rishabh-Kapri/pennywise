@@ -61,7 +61,8 @@ type ReceivedMessage struct {
 	RunID string `json:"runId,omitempty"`
 	// MailAccount is the mailbox an email came from, so its attachments can
 	// be fetched later. Empty for SMS and API messages.
-	MailAccount string `json:"mailAccount,omitempty"`
+	SMSOrigin   *SMSOrigin `json:"smsOrigin,omitempty"`
+	MailAccount string     `json:"mailAccount,omitempty"`
 	// Attachments lists an email's files without their bytes.
 	Attachments []MessageAttachment `json:"attachments,omitempty"`
 	// Choice is a person's pick of adapter or model for one step, made when
@@ -100,4 +101,10 @@ func (a MessageAttachment) IsPDF() bool {
 // UnverifiedEmail also covers messages queued before authentication was recorded.
 func (m ReceivedMessage) UnverifiedEmail() bool {
 	return m.Source == MessageSourceEmail && (m.SenderVerified == nil || !*m.SenderVerified)
+}
+
+// SMSOrigin binds a client installation label to the authenticated member.
+type SMSOrigin struct {
+	UserID   uuid.UUID `json:"userId"`
+	DeviceID string    `json:"deviceId,omitempty"`
 }

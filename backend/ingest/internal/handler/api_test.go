@@ -23,6 +23,7 @@ import (
 )
 
 var testBudget = uuid.New()
+var testSMSMember = uuid.New()
 
 // serve sends one request through the registered routes, as a caller of
 // testBudget. principal, when set, stands in for the auth middleware.
@@ -31,7 +32,7 @@ func serve(h *APIHandler, principal *auth.Principal, method, path, body string) 
 	r := gin.New()
 	h.Register(r.Group("", func(c *gin.Context) {
 		ctx := utils.WithBudgetID(c.Request.Context(), testBudget)
-		ctx = utils.WithBudgetRole(utils.WithUserID(ctx, uuid.New()), model.BudgetRoleOwner)
+		ctx = utils.WithBudgetRole(utils.WithUserID(ctx, testSMSMember), model.BudgetRoleOwner)
 		if principal != nil {
 			ctx = auth.WithPrincipal(ctx, principal)
 		}
@@ -68,11 +69,14 @@ func TestSms(t *testing.T) {
 
 	t.Run("queues an sms for the budget", func(t *testing.T) {
 		f := &fakeIngest{}
-		w := post(f, `{"sender":"AX-HDFCBK","body":"Rs 10 debited","receivedAt":"2026-11-03T10:00:00Z"}`)
+		w := post(f, `{"sender":"AX-HDFCBK","body":"Rs 10 debited","deviceId":"install-1","receivedAt":"2026-11-03T10:00:00Z"}`)
 		if w.Code != http.StatusAccepted || !strings.Contains(w.Body.String(), `"jobs"`) {
 			t.Fatalf("status = %d: %s", w.Code, w.Body)
 		}
 		m := f.got[0]
+		if m.Source == model.MessageSourceSMS && (m.SMSOrigin == nil || m.SMSOrigin.UserID != testSMSMember || m.SMSOrigin.DeviceID != "install-1") {
+			t.Fatal("wrong SMS attribution")
+		}
 		if m.Source != model.MessageSourceSMS || m.Provider != ports.ProviderAndroid || m.ExternalID != "" ||
 			m.ReceivedAt.Location() != time.UTC || m.ReceivedAt.IsZero() {
 			t.Fatalf("message = %+v", m)
@@ -118,6 +122,7 @@ func TestIngest(t *testing.T) {
 			t.Fatalf("response %s: %v", w.Body, err)
 		}
 		m := f.got[0]
+
 		if m.Source != model.MessageSourceAPI || m.Provider != ports.ProviderAPI || m.ExternalID != "x1" || m.ReceivedAt.IsZero() {
 			t.Fatalf("message = %+v", m)
 		}

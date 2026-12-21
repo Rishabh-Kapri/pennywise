@@ -65,18 +65,26 @@ func (a documentAccess) email(account string) bool {
 	u, ok := a.mailOwners[account]
 	return ok && (a.user == u || a.grants[u][account])
 }
+func (a documentAccess) sms(origin *model.SMSOrigin) bool {
+	return a.user != uuid.Nil && origin != nil && origin.UserID != uuid.Nil && (origin.UserID == a.user || a.grants[origin.UserID]["sms"])
+}
 func (a documentAccess) message(m *model.InboundMessage) bool {
+	if m.Source == model.MessageSourceSMS {
+		return a.sms(m.SMSOrigin)
+	}
 	return m.Source != model.MessageSourceEmail || a.email(m.MailAccount)
 }
 
-func (p *DocumentAccessPolicy) Preference(ctx context.Context, connection *uuid.UUID, share *bool) (bool, error) {
+func (p *DocumentAccessPolicy) Preference(ctx context.Context, connection *uuid.UUID, sms bool, share *bool) (bool, error) {
 	a := access(ctx)
 	if a.user == uuid.Nil {
 		return false, ErrUndoDenied
 	}
 	b := utils.MustBudgetID(ctx)
 	mailbox, kind := "", "SET_STATEMENT_SHARING"
-	if connection != nil {
+	if sms {
+		mailbox, kind = "sms", "SET_SMS_SHARING"
+	} else if connection != nil {
 
 		list, err := p.mail.ListByBudget(ctx, b)
 		if err != nil {

@@ -212,3 +212,23 @@ func TestInboundMessageRejectsStaleActionsAfterAnotherReview(t *testing.T) {
 	require.Equal(t, second.ReportJobID, row.ReportJobID)
 	require.Equal(t, model.InboundMessageProcessing, row.Status)
 }
+
+func TestSMSVisibility(t *testing.T) {
+	repo, s := inboundSetup(t)
+	ctx := context.Background()
+	origin := &model.SMSOrigin{UserID: uuid.New(), DeviceID: "device1"}
+	for id, o := range map[string]*model.SMSOrigin{"mine": origin, "legacy": nil, "other": {UserID: uuid.New()}} {
+		report := parkedReport(model.InboundMessageKey{BudgetID: s.budgetID, Source: "sms", Provider: "android", ExternalID: id})
+		report.SMSOrigin = o
+		_, err := repo.RecordReport(ctx, report)
+		require.NoError(t, err)
+	}
+	visible := []string{"sms:" + origin.UserID.String()}
+	rows, err := repo.List(ctx, s.budgetID, model.InboundMessageNeedsReview, 10, visible)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, origin, rows[0].SMSOrigin)
+	counts, err := repo.CountByStatus(ctx, s.budgetID, visible)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, counts[model.InboundMessageNeedsReview])
+}
