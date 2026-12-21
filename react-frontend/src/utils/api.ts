@@ -86,6 +86,7 @@ class ApiClient {
     const request = (accessToken?: string) =>
       fetch(`${this.baseUrl}/${endpoint}`, {
         method,
+        cache: /^(documents|statements)(\/|\?|$)/.test(endpoint) ? "no-store" : undefined,
         headers: this.headers(endpoint, body, accessToken, options),
         body: body ? ('form' in body ? body.form : JSON.stringify(body.json)) : undefined,
         credentials: 'include',

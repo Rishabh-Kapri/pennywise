@@ -7,10 +7,10 @@ export function DocumentSharing({ connectionId }: { connectionId?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const path = 'document-sharing' + (connectionId ? '?connectionId=' + connectionId : '');
-  const title = connectionId ? 'Share original bank emails' : 'Share original statements';
+  const title = connectionId ? 'Share original bank emails' : 'Share original statements and PDFs';
   const detail = connectionId
     ? 'Allow everyone in this budget to read past and future bank emails from this mailbox.'
-    : 'Allow everyone in this budget to open past and future statements you upload or import by email. Parsed transactions stay visible either way.';
+    : 'Share your past and future reconciliation details, original statements and attached PDFs with this budget. Posted transactions stay visible either way.';
 
   useEffect(() => {
     let active = true;

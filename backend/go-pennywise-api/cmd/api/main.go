@@ -873,7 +873,7 @@ func main() {
 			transactionGroup.GET(
 				":id/documents",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeRead),
-				documentHandler.ListByTransaction,
+				access.Load, documentHandler.ListByTransaction,
 			)
 			transactionGroup.GET(
 				":id/sources",
@@ -883,7 +883,7 @@ func main() {
 		}
 		{
 			documentGroup := router.Group("/api/documents")
-			documentGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			documentGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware, access.Load)
 			documentGroup.GET(
 				"",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeRead),

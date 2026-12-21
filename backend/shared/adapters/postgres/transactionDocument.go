@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"strconv"
 	"strings"
 
@@ -19,6 +20,11 @@ type transactionDocumentRepo struct {
 
 func NewTransactionDocumentRepository(pool *pgxpool.Pool) repository.TransactionDocumentRepository {
 	return &transactionDocumentRepo{BaseRepository: NewBaseRepository(pool)}
+}
+
+// Apply the same predicate before pagination, content retrieval and deletion.
+func visibleDocument(arg int) string {
+	return fmt.Sprintf(` AND (transaction_documents.mime_type <> 'application/pdf' OR transaction_documents.uploaded_by=ANY($%d::uuid[]))`, arg)
 }
 
 const transactionDocumentColumns = `id, budget_id, transaction_id, file_name, mime_type, size_bytes, storage_path, deleted, created_at, updated_at`
@@ -49,9 +55,8 @@ func (r *transactionDocumentRepo) GetByTransactionId(
 		ctx,
 		`SELECT `+transactionDocumentColumns+`
 		 FROM transaction_documents
-		 WHERE budget_id = $1 AND transaction_id = $2 AND deleted = FALSE
-		 ORDER BY created_at ASC`,
-		budgetId, transactionId,
+		 WHERE budget_id = $1 AND transaction_id = $2 AND deleted = FALSE`+visibleDocument(3)+` ORDER BY created_at ASC`,
+		budgetId, transactionId, utils.OriginalReaders(ctx),
 	)
 	if err != nil {
 		return nil, err
@@ -78,8 +83,8 @@ func (r *transactionDocumentRepo) GetById(
 		ctx,
 		`SELECT `+transactionDocumentColumns+`
 		 FROM transaction_documents
-		 WHERE budget_id = $1 AND id = $2 AND deleted = FALSE`,
-		budgetId, id,
+		 WHERE budget_id = $1 AND id = $2 AND deleted = FALSE`+visibleDocument(3),
+		budgetId, id, utils.OriginalReaders(ctx),
 	))
 	if err != nil {
 		return nil, err
@@ -154,6 +159,8 @@ func (r *transactionDocumentRepo) Search(
 	filter model.DocumentFilter,
 ) (model.DocumentLibraryResponse, error) {
 	where, args := documentSearchConditions(budgetId, filter)
+	args = append(args, utils.OriginalReaders(ctx))
+	where += visibleDocument(len(args))
 
 	var total int
 	err := r.Executor(ctx).QueryRow(
@@ -241,18 +248,19 @@ func (r *transactionDocumentRepo) Create(
 	ctx context.Context,
 	doc model.TransactionDocument,
 ) (*model.TransactionDocument, error) {
+	user, _ := utils.UserIDFromContext(ctx)
 	created, err := scanTransactionDocument(r.Executor(ctx).QueryRow(
 		ctx,
 		`INSERT INTO transaction_documents (
-			budget_id, transaction_id, file_name, mime_type, size_bytes, storage_path
-		) VALUES ($1, $2, $3, $4, $5, $6)
+			budget_id, transaction_id, file_name, mime_type, size_bytes, storage_path,uploaded_by
+		) VALUES ($1, $2, $3, $4, $5, $6,NULLIF($7::uuid,'00000000-0000-0000-0000-000000000000'))
 		RETURNING `+transactionDocumentColumns,
 		doc.BudgetID,
 		doc.TransactionID,
 		doc.FileName,
 		doc.MimeType,
 		doc.SizeBytes,
-		doc.StoragePath,
+		doc.StoragePath, user,
 	))
 	if err != nil {
 		return nil, err
@@ -266,8 +274,8 @@ func (r *transactionDocumentRepo) DeleteById(ctx context.Context, budgetId uuid.
 		`UPDATE transaction_documents SET
 			deleted = TRUE,
 			updated_at = NOW()
-		 WHERE budget_id = $1 AND id = $2 AND deleted = FALSE`,
-		budgetId, id,
+		 WHERE budget_id = $1 AND id = $2 AND deleted = FALSE`+visibleDocument(3),
+		budgetId, id, utils.OriginalReaders(ctx),
 	)
 	if err != nil {
 		return err

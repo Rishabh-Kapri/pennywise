@@ -48,6 +48,25 @@ func TestDocumentSharing(t *testing.T) {
 		_, grants, err = docs.Shared(ctx, b)
 		require.NoError(t, err)
 		require.Equal(t, enabled, grants[editor][""])
+		ids := []uuid.UUID{owner}
+		if grants[editor][""] {
+			ids = append(ids, editor)
+		}
+		scoped := utils.WithOriginalReaders(ctx, ids)
+		visible, err := stmts.List(scoped, b, 10)
+		require.NoError(t, err)
+		for _, imp := range list {
+			if *imp.ImportedBy == editor {
+				_, err = stmts.GetByID(scoped, b, imp.ID)
+				if enabled {
+					require.NoError(t, err)
+					require.Len(t, visible, 2)
+				} else {
+					require.Error(t, err)
+					require.Len(t, visible, 1)
+				}
+			}
+		}
 		require.False(t, grants[owner][""])
 	}
 	feed, err := audit.History(ctx, b, nil)

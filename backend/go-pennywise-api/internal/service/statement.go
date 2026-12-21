@@ -282,6 +282,9 @@ func (s *statementService) createLocked(
 			}
 			existing.ImportedBy = &u
 		}
+		if _, scoped := ctx.Value(accessKey{}).(documentAccess); scoped && !access(ctx).statement(existing.ImportedBy) {
+			return nil, false, ErrStatementNotFound
+		}
 		return existing, true, nil
 	}
 

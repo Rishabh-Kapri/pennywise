@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
+	"github.com/google/uuid"
 	"testing"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -12,7 +14,9 @@ import (
 func TestTransactionDocumentSearch(t *testing.T) {
 	pool, txns, s := setup(t)
 	docs := NewTransactionDocumentRepository(pool)
-	ctx := context.Background()
+	uploader := newLoginUser(t, pool, "Uploader", uuid.NewString()+"@example.org")
+	viewer := newLoginUser(t, pool, "Viewer", uuid.NewString()+"@example.org")
+	ctx := utils.WithOriginalReaders(utils.WithUserID(context.Background(), uploader), []uuid.UUID{uploader})
 
 	oct := mustCreate(t, txns, newTxn(s, "2026-10-10", -100)) // payee "Blue Tokai"
 	nov := newTxn(s, "2026-11-10", -200)
@@ -36,6 +40,30 @@ func TestTransactionDocumentSearch(t *testing.T) {
 	gone := add("nov", "deleted.pdf", "application/pdf")
 	require.NoError(t, docs.DeleteById(ctx, s.budgetID, gone.ID))
 
+	t.Run("revocation hides PDF across library, transaction and direct routes", func(t *testing.T) {
+		for _, shared := range []bool{true, false} {
+			ids := []uuid.UUID{viewer}
+			if shared {
+				ids = append(ids, uploader)
+			}
+			other := utils.WithOriginalReaders(utils.WithUserID(context.Background(), viewer), ids)
+			page, err := docs.Search(other, s.budgetID, model.DocumentFilter{Kind: model.DocumentKindPDF})
+			require.NoError(t, err)
+			attached, err := docs.GetByTransactionId(other, s.budgetID, novTxn.ID)
+			require.NoError(t, err)
+			_, err = docs.GetById(other, s.budgetID, invoice.ID)
+			if shared {
+				require.NoError(t, err)
+				require.Equal(t, 1, page.Total)
+				require.Len(t, attached, 1)
+			} else {
+				require.Error(t, err)
+				require.Zero(t, page.Total)
+				require.Empty(t, attached)
+				require.Error(t, docs.DeleteById(other, s.budgetID, invoice.ID))
+			}
+		}
+	})
 	names := func(f model.DocumentFilter) []string {
 		t.Helper()
 		res, err := docs.Search(ctx, s.budgetID, f)

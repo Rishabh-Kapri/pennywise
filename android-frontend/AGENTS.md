@@ -72,7 +72,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 
 ## Documents
 - View: `ensureDocumentCached` (`src/features/documents/documentFile.ts`) downloads into the app cache. `DocumentViewer` renders from there, so nothing reaches the gallery.
-- Save: `saveDocumentToDevice` copies the cached bytes into a folder chosen via Storage Access Framework.
+- Save: `saveDocumentToDevice` reauthorizes PDFs and statements on each save, then copies the bytes into a folder chosen via Storage Access Framework.
 - Scan: `TransactionAttachments.tsx` posts pages to `transactions/:id/documents/scan`.
 
 ## Statements (reconcile)

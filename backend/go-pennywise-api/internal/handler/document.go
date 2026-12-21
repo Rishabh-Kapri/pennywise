@@ -193,7 +193,7 @@ func (h *documentHandler) Content(c *gin.Context) {
 	c.Header("Content-Type", doc.MimeType)
 	c.Header("Content-Length", strconv.FormatInt(doc.SizeBytes, 10))
 	c.Header("Content-Disposition", fmt.Sprintf("%s; filename=%q", disposition, doc.FileName))
-	c.Header("Cache-Control", "private, max-age=3600")
+	c.Header("Cache-Control", "private, no-store")
 
 	http.ServeContent(c.Writer, c.Request, doc.FileName, doc.UpdatedAt, reader)
 }

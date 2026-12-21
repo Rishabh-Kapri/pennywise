@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
@@ -95,8 +96,8 @@ func (r *statementImportRepo) GetByID(ctx context.Context, budgetId uuid.UUID, i
 	return scanStatementImport(r.Executor(ctx).QueryRow(ctx, `
 		SELECT `+statementImportColumns+`
 		FROM statement_imports
-		WHERE budget_id = $1 AND id = $2 AND deleted = FALSE`,
-		budgetId, id,
+		WHERE budget_id = $1 AND id = $2 AND deleted = FALSE AND ($3::uuid[] IS NULL OR imported_by=ANY($3))`,
+		budgetId, id, utils.OriginalReaders(ctx),
 	))
 }
 
@@ -150,10 +151,10 @@ func (r *statementImportRepo) List(ctx context.Context, budgetId uuid.UUID, limi
 				FROM jsonb_array_elements(sections) s
 			), '[]'::jsonb) AS summary
 		FROM statement_imports
-		WHERE budget_id = $1 AND deleted = FALSE
+		WHERE budget_id = $1 AND deleted = FALSE AND ($3::uuid[] IS NULL OR imported_by=ANY($3))
 		ORDER BY created_at DESC
 		LIMIT $2`,
-		budgetId, limit,
+		budgetId, limit, utils.OriginalReaders(ctx),
 	)
 	if err != nil {
 		return nil, err
@@ -302,8 +303,8 @@ func (r *statementImportRepo) Delete(ctx context.Context, budgetId uuid.UUID, id
 	tag, err := r.Executor(ctx).Exec(ctx, `
 		UPDATE statement_imports
 		SET deleted = TRUE, source_text = '', file_path = '', sections = '[]'::jsonb, updated_at = NOW()
-		WHERE budget_id = $1 AND id = $2 AND deleted = FALSE`,
-		budgetId, id,
+		WHERE budget_id = $1 AND id = $2 AND deleted = FALSE AND ($3::uuid[] IS NULL OR imported_by=ANY($3))`,
+		budgetId, id, utils.OriginalReaders(ctx),
 	)
 	if err != nil {
 		return err

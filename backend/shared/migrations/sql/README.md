@@ -58,6 +58,7 @@ top to bottom with no ALTER history to replay.
 | `00049_document_access` | Private originals, uploader provenance and audited document sharing |
 | `00050_member_mailboxes` | Member mailbox ownership and automatic detachment on loss of write access |
 | `00051_sms_origin` | SMS submitting member and installation |
+| `00052_document_uploader` | Transaction PDF uploader and privacy |
 
 ## Commands (from `backend/go-pennywise-api`)
 

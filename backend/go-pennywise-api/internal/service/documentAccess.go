@@ -42,6 +42,16 @@ func (p *DocumentAccessPolicy) Load(ctx context.Context) (context.Context, error
 		}
 		a = documentAccess{user, owner, owners, grants}
 	}
+	ids := []uuid.UUID{}
+	if a.user != uuid.Nil {
+		ids = append(ids, a.user)
+		for id, g := range a.grants {
+			if g[""] {
+				ids = append(ids, id)
+			}
+		}
+	}
+	ctx = utils.WithOriginalReaders(ctx, ids)
 	return context.WithValue(ctx, accessKey{}, a), nil
 }
 

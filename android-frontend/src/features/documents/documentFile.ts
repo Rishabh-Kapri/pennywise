@@ -58,7 +58,8 @@ export async function ensureDocumentCached(doc: DocumentFileRef): Promise<string
   const target = documentCacheUri(doc);
 
   const info = await FileSystem.getInfoAsync(target);
-  if (info.exists && info.size > 0 && !doc.fresh) {
+  // Reauthorize originals on every view and save, including after a login switch.
+  if (!doc.contentPath && doc.mimeType !== 'application/pdf' && info.exists && info.size > 0 && !doc.fresh) {
     return target;
   }
 
