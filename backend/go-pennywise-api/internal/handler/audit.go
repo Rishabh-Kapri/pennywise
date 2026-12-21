@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -124,4 +125,22 @@ func (h *AuditHandler) Transfer(c *gin.Context) {
 	}
 	result, err := h.s.Transfer(c.Request.Context(), id, body.Version)
 	auditResponse(c, result, err)
+}
+
+func (h *AuditHandler) TransferCandidates(c *gin.Context) {
+	ctx := c.Request.Context()
+	if c.Request.Method == http.MethodGet {
+		pairs, err := h.s.TransferCandidates(ctx)
+		auditResponse(c, pairs, err)
+		return
+	}
+	var req struct {
+		Pair   model.HistoricalTransfer `json:"pair"`
+		Action string                   `json:"action" binding:"required,oneof=link separate"`
+	}
+	if c.ShouldBindJSON(&req) != nil || req.Pair.Debit.ID == uuid.Nil || req.Pair.Credit.ID == uuid.Nil {
+		c.Status(400)
+		return
+	}
+	auditResponse(c, gin.H{"ok": true}, h.s.ResolveTransfer(ctx, req.Pair, req.Action == "separate"))
 }

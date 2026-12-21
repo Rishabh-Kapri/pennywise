@@ -218,14 +218,9 @@ func (r *transactionRepo) GetAllNormalized(
 ) (model.PaginatedResponse[model.Transaction], error) {
 	balanceExpr := "0 AS balance"
 
-	// The running balance orders by the same (date, updated_at, id) key as the
-	// list, so tied rows each get their own balance.
-	if filter != nil && len(filter.AccountIDs) > 0 {
-		// A rejected transaction isn't real money (it stays listed, at 0).
-		balanceExpr = `SUM(CASE WHEN transactions.status <> 'REJECTED' THEN transactions.amount ELSE 0 END) OVER (
-			ORDER BY transactions.date ASC, transactions.updated_at ASC, transactions.id ASC
-			ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-		) AS balance`
+	byAccount := filter != nil && len(filter.AccountIDs) > 0
+	if byAccount {
+		balanceExpr = "COALESCE(running.balance,0) AS balance"
 	}
 
 	limit := defaultPageSize
@@ -277,11 +272,7 @@ func (r *transactionRepo) GetAllNormalized(
 		}
 	}
 
-	// filtered is every row the filters match, with its running balance. The
-	// cursor, order and limit are applied outside it: a window function sees
-	// only the rows its query's WHERE keeps, so filtering by the cursor in here
-	// would restart the balance at every page boundary. It keeps the default
-	// "?" placeholders; the outer query renumbers them all as $n.
+	// Compute balances over the whole account before applying register filters.
 	filtered := sq.
 		Select(
 			"transactions.id",
@@ -319,6 +310,12 @@ func (r *transactionRepo) GetAllNormalized(
 		LeftJoin("categories ON transactions.category_id = categories.id").
 		Where(sq.Eq{"transactions.budget_id": budgetId}).
 		Where(sq.Eq{"transactions.deleted": false})
+
+	if byAccount {
+		filtered = filtered.LeftJoin(`account_running_balances running ON running.budget_id=transactions.budget_id
+			AND running.account_id=transactions.account_id AND running.id=transactions.id
+			AND running.budget_id=? AND running.account_id=ANY(?)`, budgetId, filter.AccountIDs)
+	}
 
 	// The count query also sums the money in and out of every matching row, so
 	// a filtered list can show its totals without loading every page, and the

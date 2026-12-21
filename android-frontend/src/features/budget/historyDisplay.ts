@@ -74,6 +74,7 @@ const actions: Record<string, string> = {
   CREATE_TRANSACTION: 'Transaction added',
   DELETE_TRANSACTION: 'Transaction deleted',
   MOVE_MONEY: 'Money moved',
+  LINK_TRANSFER: 'Transfer linked',
   SET_ATTRIBUTION: 'Attribution changed',
   UPDATE_STATUS: 'Status updated',
   UPDATE_LOCATION: 'Location updated',

@@ -1,3 +1,4 @@
+import { DatePickerOverlay } from '../../../components/DatePicker';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, ToastAndroid, View } from 'react-native';
 import { ChevronDown } from 'lucide-react-native';
@@ -11,7 +12,7 @@ import { colors, radii, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
 import { todayKey } from '../../../utils/date';
 import { errorMessage } from '../../../utils/errors';
-import { fetchAllCategoryGroups } from '../../category/store/categorySlice';
+import { fetchAllCategoryGroups, fetchInflowAmount } from '../../category/store/categorySlice';
 import { fetchAllLoanMetadata } from '../../loans/store/loanSlice';
 import { BANK_BRANDS, getBankBrand } from '../bankBrands';
 import { createAccount, updateAccount } from '../store/accountSlice';
@@ -33,7 +34,12 @@ const TYPE_OPTIONS = [...BudgetAccountNames, ...TrackingAccountNames, ...LoanAcc
 const NO_BANK = 'none';
 
 const bankOptions: PickerOption[] = [
-  ...BANK_BRANDS.map((bank) => ({ id: bank.id, label: bank.name, sublabel: bank.short, color: bank.color })),
+  ...BANK_BRANDS.map((bank) => ({
+    id: bank.id,
+    label: bank.name,
+    sublabel: bank.short,
+    color: bank.color
+  })),
   { id: NO_BANK, label: 'No bank / other' }
 ];
 
@@ -58,7 +64,7 @@ export function AccountForm({
   const isEdit = Boolean(account?.id);
 
   const [type, setType] = useState<AccountType>(account?.type ?? 'checking');
-  const [bankId, setBankId] = useState(account?.bank || (account ? getBankBrand(account.name)?.id ?? '' : ''));
+  const [bankId, setBankId] = useState(account?.bank || (account ? (getBankBrand(account.name)?.id ?? '') : ''));
   const [suffix, setSuffix] = useState(account?.suffix ?? '');
   const [name, setName] = useState(account?.name ?? '');
   const [nameEdited, setNameEdited] = useState(isEdit);
@@ -98,7 +104,20 @@ export function AccountForm({
       isAmount(loanRate) &&
       isAmount(loanPayment) &&
       Number(loanPayment) > 0);
-  const canSave = shownName.trim() !== '' && suffixValid && loanValid && !saving;
+  const [pickingStart, setPickingStart] = useState(false);
+  const [start, setStart] = useState(todayKey);
+  const [opening, setOpening] = useState('');
+  const dated = !isEdit && ['checking', 'savings', 'creditCard'].includes(type);
+  const card = type === 'creditCard';
+  const amount = Number(opening) * (card ? -1 : 1);
+  const openingValid = /^-?\d+(\.\d{1,2})?$/.test(opening) && Number.isFinite(amount);
+  const baseline = dated ? { budgetStartDate: start, budgetOpeningBalance: amount } : {};
+  const impact = openingValid
+    ? `Ready to Assign changes by ${amount > 0 ? '+' : ''}${amount.toLocaleString('en-IN')}.`
+    : 'Enter the balance before the first transaction on this date. Use 0 for a new account.';
+  const explanation =
+    'Earlier transactions stay in reports and reconciliation without changing your budget. The start date and opening balance are fixed after saving.';
+  const canSave = (!dated || (Boolean(start) && openingValid)) && shownName.trim() !== '' && suffixValid && loanValid && !saving;
   const bankLabel = bank?.name ?? (bankId === NO_BANK ? 'No bank / other' : '');
 
   const typeOptions = useMemo(() => TYPE_OPTIONS, []);
@@ -108,7 +127,9 @@ export function AccountForm({
     let categoryId: string | undefined;
     try {
       // a budget category for the payments, like the web's loan form
-      const group = await apiClient.post<{ id: string }>('category-groups', { name: `${shownName.trim()}: Loan` });
+      const group = await apiClient.post<{ id: string }>('category-groups', {
+        name: `${shownName.trim()}: Loan`
+      });
       const category = await apiClient.post<{ id: string }>('categories', {
         name: 'Loan Payment',
         categoryGroupId: group.id
@@ -138,14 +159,28 @@ export function AccountForm({
       const saved = account?.id
         ? await dispatch(updateAccount({ id: account.id, edits: { ...fields, closed } })).unwrap()
         : await dispatch(
-            createAccount({ ...fields, type, ...(loan ? { balance: -Math.abs(Number(loanBalance)) } : {}) })
+            createAccount({
+              ...fields,
+              type,
+              ...baseline,
+              ...(loan ? { balance: -Math.abs(Number(loanBalance)) } : {})
+            })
           ).unwrap();
+      if (dated) {
+        dispatch(fetchInflowAmount());
+        if (selectedMonth) dispatch(fetchAllCategoryGroups(selectedMonth));
+      }
       if (loan && saved?.id) await saveLoanExtras(saved);
       if (saved?.id && (password || removePassword)) {
         try {
-          await apiClient.put(`statements/passwords/${saved.id}`, { password: removePassword ? '' : password });
+          await apiClient.put(`statements/passwords/${saved.id}`, {
+            password: removePassword ? '' : password
+          });
         } catch (err) {
-          ToastAndroid.show(`The statement password wasn't saved: ${errorMessage(err, 'try again')}`, ToastAndroid.LONG);
+          ToastAndroid.show(
+            `The statement password wasn't saved: ${errorMessage(err, 'try again')}`,
+            ToastAndroid.LONG
+          );
         }
       }
       ToastAndroid.show(isEdit ? 'Account updated' : 'Account created', ToastAndroid.SHORT);
@@ -159,7 +194,14 @@ export function AccountForm({
   };
 
   return (
-    <Modal visible transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      animationType="slide"
+      onRequestClose={onClose}
+    >
       <SheetOverlay
         title={isEdit ? 'Edit account' : 'New account'}
         subtitle={isEdit ? accountTypeName(type) : undefined}
@@ -171,7 +213,11 @@ export function AccountForm({
           </Button>
         }
       >
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
           {isEdit ? null : (
             <View style={styles.field}>
               <AppText variant="label" tone="faint">
@@ -230,6 +276,22 @@ export function AccountForm({
             </AppText>
           )}
 
+          {dated ? (
+            <View style={styles.field}>
+              <AppText>Budget start date</AppText>
+              <Pressable style={styles.bankButton} onPress={() => setPickingStart(true)}>
+                <AppText>{start}</AppText>
+              </Pressable>
+              <TextField
+                label={card ? 'Amount owed before this date (negative for credit)' : 'Balance before this date'}
+                value={opening}
+                placeholder="0.00"
+                onChangeText={setOpening}
+              />
+              <AppText variant="caption">{impact}</AppText>
+              <AppText variant="caption">{explanation}</AppText>
+            </View>
+          ) : null}
           {loan ? (
             <>
               <TextField
@@ -307,6 +369,16 @@ export function AccountForm({
           }}
           onClose={() => setPickingBank(false)}
           searchPlaceholder="Search banks"
+        />
+      ) : null}
+      {pickingStart ? (
+        <DatePickerOverlay
+          value={start}
+          onSelect={(date) => {
+            setStart(date);
+            setPickingStart(false);
+          }}
+          onClose={() => setPickingStart(false)}
         />
       ) : null}
     </Modal>

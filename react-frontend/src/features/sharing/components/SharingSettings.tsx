@@ -1,3 +1,4 @@
+import { TransferReview } from '../TransferReview';
 import { DocumentSharing } from '../DocumentSharing';
 import { useHousehold, type Person } from '../useHousehold';
 import { AccountOwnership } from './Household';
@@ -315,6 +316,7 @@ function SharingContent() {
     <div className={styles.page}>
       <PendingInvites />
       {budget?.id && budget.role !== 'viewer' && <DocumentSharing />}
+      {budget?.id && budget.role !== 'viewer' && <TransferReview key={budget.id} />}
       {budget?.id && <AccountOwnership h={household} />}
 
       <div className={styles.group}>

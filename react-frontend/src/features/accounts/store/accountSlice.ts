@@ -60,7 +60,7 @@ export const fetchAllAccounts = createAsyncThunk<Account[]>(
 );
 
 /** A loan account starts with its (negative) balance; other accounts start at zero. */
-export type NewAccount = Pick<Account, 'name' | 'type'> & Partial<Pick<Account, 'bank' | 'suffix' | 'balance'>>;
+export type NewAccount = Pick<Account, 'name' | 'type'> & Partial<Pick<Account, 'bank' | 'suffix' | 'balance' | 'budgetStartDate' | 'budgetOpeningBalance'>>;
 
 /** Opens an account, then reloads the list (the API also adds its transfer payee). */
 export const createAccount = createAsyncThunk<Account, NewAccount>(

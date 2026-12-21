@@ -10,8 +10,7 @@ import (
 
 func (r *auditRepo) Checkpoint(ctx context.Context, budget uuid.UUID, c *model.Checkpoint) error {
 	return r.Executor(ctx).QueryRow(ctx, `
- SELECT coalesce((SELECT sum(amount) FROM transactions WHERE budget_id=$1 AND account_id=$2
- AND NOT deleted AND status<>'REJECTED' AND date::date<=$3::text::date),0),
+ SELECT account_balance_at($1,$2,$3::text::date),
  coalesce((SELECT max(cutoff)::text FROM valid_balance_checkpoints WHERE budget_id=$1 AND account_id=$2),''),
  EXISTS(SELECT FROM valid_balance_checkpoints WHERE budget_id=$1 AND account_id=$2 AND statement_id=$4
  AND section_index=$5 AND statement_version=$6 AND cutoff=$3::text::date AND balance=$7)
@@ -19,14 +18,16 @@ func (r *auditRepo) Checkpoint(ctx context.Context, budget uuid.UUID, c *model.C
 }
 
 func (r *auditRepo) Verify(ctx context.Context, op model.AuditOperation, c model.Checkpoint) error {
+	if _, err := r.Executor(ctx).Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('anchor:'||$1::uuid::text,0))`, c.AccountID); err != nil {
+		return err
+	}
 	tag, err := r.Executor(ctx).Exec(ctx, `
  WITH saved AS (
- INSERT INTO balance_checkpoints(budget_id,account_id,statement_id,section_index,statement_version,cutoff,balance,verified_by)
- SELECT $1,$2,i.id,$4,i.version,$6::text::date,$7::numeric,$8
+ INSERT INTO balance_checkpoints(budget_id,account_id,statement_id,section_index,statement_version,cutoff,balance,verified_by,trusted)
+ SELECT $1,$2,i.id,$4,i.version,$6::text::date,$7::numeric,$8,true
  FROM statement_imports i JOIN accounts a ON a.budget_id=i.budget_id AND a.id=$2 AND NOT a.deleted
  WHERE i.budget_id=$1 AND i.id=$3 AND i.status='ready' AND NOT i.deleted AND i.version=$5
- AND (SELECT coalesce(sum(amount),0) FROM transactions WHERE budget_id=$1 AND account_id=$2
- AND NOT deleted AND status<>'REJECTED' AND date::date<=$6::text::date)=$7::numeric
+ AND account_balance_at($1,$2,$6::text::date)=$7::numeric
  ON CONFLICT DO NOTHING RETURNING *
  )
  INSERT INTO audit_history(budget_id,operation_id,entity_type,entity_id,entity_version,action,changes)

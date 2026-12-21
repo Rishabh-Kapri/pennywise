@@ -15,6 +15,8 @@ type AuditedTxn interface {
 }
 
 type AuditRepository interface {
+	TransferCandidates(context.Context, uuid.UUID) ([]model.HistoricalTransfer, error)
+	ResolveTransfer(context.Context, uuid.UUID, model.HistoricalTransfer, bool) error
 	Transfer(context.Context, uuid.UUID, uuid.UUID) (model.TransferStatus, error)
 	ConfirmTransfer(context.Context, model.AuditOperation, uuid.UUID, int64) error
 	Checkpoint(context.Context, uuid.UUID, *model.Checkpoint) error

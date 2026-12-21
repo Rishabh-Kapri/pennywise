@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
+	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
@@ -60,6 +62,19 @@ func (s *accountService) Create(ctx context.Context, account model.Account) (*mo
 	}
 	if !validAccountTypes[account.Type] {
 		return nil, errors.New("invalid account type: " + account.Type)
+	}
+	if account.BudgetStartDate != nil || account.BudgetOpeningBalance != nil {
+		if account.BudgetStartDate == nil || account.BudgetOpeningBalance == nil || (account.Type != "checking" && account.Type != "savings" && account.Type != "creditCard") {
+			return nil, errors.New("a budget account requires both a start date and an opening balance")
+		}
+		day, err := time.Parse(time.DateOnly, *account.BudgetStartDate)
+		if err != nil || day.Year() < 1 {
+			return nil, errors.New("invalid budget start date")
+		}
+		amount := *account.BudgetOpeningBalance
+		if math.Abs(amount) >= 1e16 || math.Round(amount*100)/100 != amount {
+			return nil, errors.New("invalid opening balance")
+		}
 	}
 	account.Bank = strings.ToLower(strings.TrimSpace(account.Bank))
 	account.Suffix = strings.TrimSpace(account.Suffix)

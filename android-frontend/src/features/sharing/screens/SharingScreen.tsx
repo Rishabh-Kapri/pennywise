@@ -1,3 +1,4 @@
+import { TransferReview } from '../TransferReview';
 import { DocumentSharing } from '../DocumentSharing';
 import { useHousehold, type Person } from '../useHousehold';
 import { AccountOwnership } from '../Household';
@@ -386,6 +387,7 @@ function SharingContent() {
     >
       <StackHeader title="Sharing" subtitle="Who else can open this budget" />
       {budget?.id && budget.role !== 'viewer' && <DocumentSharing />}
+      {budget?.id && budget.role !== 'viewer' && <TransferReview key={budget.id} />}
       {budget?.id && <AccountOwnership h={household} />}
 
       {myInvites.length > 0 ? (

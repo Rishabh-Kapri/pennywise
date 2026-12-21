@@ -11,6 +11,8 @@ export interface Account {
   suffix?: string;
   closed: boolean;
   balance?: number;
+  budgetStartDate?: string;
+  budgetOpeningBalance?: number;
   transferPayeeId?: string; // id of this account's payee
   createdAt?: string;
   updatedAt?: string;

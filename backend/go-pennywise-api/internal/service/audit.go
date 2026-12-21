@@ -116,7 +116,7 @@ func undoable(ctx context.Context, kind string) bool {
 	case "CREATE_TRANSACTION":
 		key := utils.APIKeyFromContext(ctx)
 		return key == nil || key.HasScope(model.ScopeDelete)
-	case "SET_ATTRIBUTION", "UPDATE_LOCATION", "BULK_APPROVE", "BULK_DELETE", "MOVE_MONEY", "UPDATE_TRANSACTION", "UPDATE_STATUS", "DELETE_TRANSACTION":
+	case "LINK_TRANSFER", "SET_ATTRIBUTION", "UPDATE_LOCATION", "BULK_APPROVE", "BULK_DELETE", "MOVE_MONEY", "UPDATE_TRANSACTION", "UPDATE_STATUS", "DELETE_TRANSACTION":
 		return true
 	}
 	return false
@@ -245,4 +245,21 @@ func (s *AuditService) Transfer(ctx context.Context, id uuid.UUID, version *int6
 	status, err := s.history.Transfer(ctx, utils.MustBudgetID(ctx), id)
 	status.CanConfirm = canWrite && status.Problem == ""
 	return status, err
+}
+
+func (s *AuditService) TransferCandidates(ctx context.Context) ([]model.HistoricalTransfer, error) {
+	return s.history.TransferCandidates(ctx, utils.MustBudgetID(ctx))
+}
+
+func (s *AuditService) ResolveTransfer(ctx context.Context, p model.HistoricalTransfer, separate bool) error {
+	if !utils.BudgetRoleFromContext(ctx).CanWrite() {
+		return ErrUndoDenied
+	}
+	apply := func(ctx context.Context) error {
+		return s.history.ResolveTransfer(ctx, utils.MustBudgetID(ctx), p, separate)
+	}
+	if separate {
+		return s.db.Do(ctx, apply)
+	}
+	return s.writes.Do(ctx, operation(ctx, "LINK_TRANSFER"), apply)
 }

@@ -1,16 +1,14 @@
+import { getTodaysDate as todayKey } from '@/utils/date.utils';
+import { selectSelectedMonth } from '@/features/budget/store/budgetSlice';
+import { fetchAllCategoryGroups, fetchInflowAmount } from '@/features/category/store/categorySlice';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { CreditCardIcon } from '@phosphor-icons/react';
 import { Modal } from '@/components/common/Modal/Modal';
-import { useAppDispatch } from '@/app/hooks';
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { SearchSelect } from '@/components/common/pickers/SearchSelect';
 import { apiClient, errorMessage, toast } from '@/utils';
 import { createAccount, updateAccount } from '../store/accountSlice';
-import {
-  BudgetAccountNames,
-  LoanAccountNames,
-  TrackingAccountNames,
-  type Account,
-} from '../types/account.types';
+import { BudgetAccountNames, LoanAccountNames, TrackingAccountNames, type Account } from '../types/account.types';
 import { BANK_BRANDS, bankLogoUrl, getBankBrand } from '../bankLogos';
 import { Button, Chip, Input } from '@/components/common';
 import styles from './AccountFormModal.module.css';
@@ -31,9 +29,10 @@ interface AccountFormModalProps {
 /** Open a new account, or (with `account`) edit one: name, bank, last digits, closed. */
 export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountFormModalProps) {
   const dispatch = useAppDispatch();
+  const selectedMonth = useAppSelector(selectSelectedMonth);
   const isEdit = Boolean(account);
   const [type, setType] = useState<Account['type']>(account?.type ?? 'checking');
-  const [bankId, setBankId] = useState(account?.bank || (account ? getBankBrand(account.name)?.id ?? '' : ''));
+  const [bankId, setBankId] = useState(account?.bank || (account ? (getBankBrand(account.name)?.id ?? '') : ''));
   const [suffix, setSuffix] = useState(account?.suffix ?? '');
   const [name, setName] = useState(account?.name ?? '');
   const [nameEdited, setNameEdited] = useState(isEdit);
@@ -63,7 +62,19 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
   const suggestedName = bank ? `${bank.short} ${typeLabel}` : '';
   const shownName = nameEdited ? name : suggestedName;
   const suffixValid = suffix === '' || /^\d{2,6}$/.test(suffix);
-  const canSubmit = shownName.trim() !== '' && suffixValid && !submitting;
+  const [start, setStart] = useState(todayKey);
+  const [opening, setOpening] = useState('');
+  const dated = !isEdit && ['checking', 'savings', 'creditCard'].includes(type);
+  const card = type === 'creditCard';
+  const amount = Number(opening) * (card ? -1 : 1);
+  const openingValid = /^-?\d+(\.\d{1,2})?$/.test(opening) && Number.isFinite(amount);
+  const baseline = dated ? { budgetStartDate: start, budgetOpeningBalance: amount } : {};
+  const impact = openingValid
+    ? `Ready to Assign changes by ${amount > 0 ? '+' : ''}${amount.toLocaleString('en-IN')}.`
+    : 'Enter the balance before the first transaction on this date. Use 0 for a new account.';
+  const explanation =
+    'Earlier transactions stay in reports and reconciliation without changing your budget. The start date and opening balance are fixed after saving.';
+  const canSubmit = (!dated || (Boolean(start) && openingValid)) && shownName.trim() !== '' && suffixValid && !submitting;
 
   const bankItems = useMemo(
     () => [
@@ -79,8 +90,10 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
   const bankValue = bank?.name ?? (bankId === NO_BANK ? 'No bank / other' : '');
 
   const reset = () => {
+    setOpening('');
+    setStart(todayKey());
     setType(account?.type ?? 'checking');
-    setBankId(account?.bank || (account ? getBankBrand(account.name)?.id ?? '' : ''));
+    setBankId(account?.bank || (account ? (getBankBrand(account.name)?.id ?? '') : ''));
     setSuffix(account?.suffix ?? '');
     setName(account?.name ?? '');
     setNameEdited(isEdit);
@@ -105,7 +118,11 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
       const fields = { name: shownName.trim(), type, bank: bank?.id ?? '', suffix };
       const saved = account?.id
         ? await dispatch(updateAccount({ id: account.id, edits: { ...fields, closed } })).unwrap()
-        : await dispatch(createAccount(fields)).unwrap();
+        : await dispatch(createAccount({ ...fields, ...baseline })).unwrap();
+      if (dated) {
+        dispatch(fetchInflowAmount());
+        if (selectedMonth) dispatch(fetchAllCategoryGroups(selectedMonth));
+      }
       if (saved?.id && (statementPassword || removePassword)) {
         try {
           await apiClient.put(`statements/passwords/${saved.id}`, {
@@ -135,7 +152,9 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
         </div>
 
         <div className={styles.field}>
-          <span className={styles.label} id="account-form-type">Type</span>
+          <span className={styles.label} id="account-form-type">
+            Type
+          </span>
           {isEdit ? (
             <span className={styles.fixedType}>{typeLabel}</span>
           ) : (
@@ -201,6 +220,20 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
           </div>
         </div>
 
+        {dated && (
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="budget-start">
+              Budget start date
+            </label>
+            <Input type="date" id="budget-start" value={start} onChange={(e) => setStart(e.target.value)} />
+            <label className={styles.label} htmlFor="opening">
+              {card ? 'Amount owed before this date (negative for credit)' : 'Balance before this date'}
+            </label>
+            <Input id="opening" placeholder="0.00" value={opening} onChange={(e) => setOpening(e.target.value)} />
+            <small>{impact}</small>
+            <small>{explanation}</small>
+          </div>
+        )}
         <div className={styles.field}>
           <label className={styles.label} htmlFor="account-form-statement-password">
             Statement PDF password
@@ -236,7 +269,11 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
           </label>
         )}
 
-        {error && <div className={styles.error} role="alert">{error}</div>}
+        {error && (
+          <div className={styles.error} role="alert">
+            {error}
+          </div>
+        )}
 
         <div className={styles.actions}>
           <Button variant="secondary" onClick={close}>

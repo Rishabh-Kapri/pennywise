@@ -9,6 +9,8 @@ export interface Account {
   bank?: string;
   closed: boolean;
   balance?: number;
+  budgetStartDate?: string;
+  budgetOpeningBalance?: number;
   suffix?: string;
   transferPayeeId?: string;
   createdAt?: string;
@@ -42,13 +44,19 @@ export type LoanAccountType = (typeof LoanAccountType)[keyof typeof LoanAccountT
 
 export type AccountType = Account['type'];
 
-export const BudgetAccountNames: Array<{ value: BudgetAccountType; name: string }> = [
+export const BudgetAccountNames: Array<{
+  value: BudgetAccountType;
+  name: string;
+}> = [
   { value: BudgetAccountType.CHECKING, name: 'Checking' },
   { value: BudgetAccountType.SAVINGS, name: 'Savings' },
   { value: BudgetAccountType.CREDIT_CARD, name: 'Credit Card' }
 ];
 
-export const TrackingAccountNames: Array<{ value: TrackingAccountType; name: string }> = [
+export const TrackingAccountNames: Array<{
+  value: TrackingAccountType;
+  name: string;
+}> = [
   { value: TrackingAccountType.ASSET, name: 'Asset' },
   { value: TrackingAccountType.LIABILITY, name: 'Liability' }
 ];
@@ -73,7 +81,8 @@ export function isLoanType(type: string): type is LoanAccountType {
 }
 
 /** A loan account starts with its (negative) balance; other accounts start at zero. */
-export type NewAccount = Pick<Account, 'name' | 'type'> & Partial<Pick<Account, 'bank' | 'suffix' | 'balance'>>;
+export type NewAccount = Pick<Account, 'name' | 'type'> &
+  Partial<Pick<Account, 'bank' | 'suffix' | 'balance' | 'budgetStartDate' | 'budgetOpeningBalance'>>;
 
 /** What PATCH /accounts/:id changes. The type never changes. */
 export type AccountEdits = Pick<Account, 'name' | 'bank' | 'suffix' | 'closed'>;

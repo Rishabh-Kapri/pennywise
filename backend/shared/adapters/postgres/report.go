@@ -242,9 +242,9 @@ func (r *reportRepo) GetNetWorthByMonth(
 				SUM(CASE WHEN a.type IN ('checking', 'savings', 'asset') THEN t.amount ELSE 0 END) AS asset_delta,
 				SUM(CASE WHEN a.type = 'asset' THEN t.amount ELSE 0 END) AS investment_delta,
 				SUM(CASE WHEN a.type IN ` + netWorthDebtTypes + ` THEN t.amount ELSE 0 END) AS liability_delta
-			FROM transactions t
+			FROM account_ledger t
 			JOIN accounts a ON a.id = t.account_id AND a.budget_id = t.budget_id AND a.deleted = FALSE
-			WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED'
+			WHERE t.budget_id = $1
 				AND t.date >= $4 AND t.date < $5` + accountClause + `
 			GROUP BY 1
 		),
@@ -253,9 +253,9 @@ func (r *reportRepo) GetNetWorthByMonth(
 				COALESCE(SUM(CASE WHEN a.type IN ('checking', 'savings', 'asset') THEN t.amount END), 0) AS assets,
 				COALESCE(SUM(CASE WHEN a.type = 'asset' THEN t.amount END), 0) AS investments,
 				COALESCE(SUM(CASE WHEN a.type IN ` + netWorthDebtTypes + ` THEN t.amount END), 0) AS liabilities
-			FROM transactions t
+			FROM account_ledger t
 			JOIN accounts a ON a.id = t.account_id AND a.budget_id = t.budget_id AND a.deleted = FALSE
-			WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED' AND t.date < $4` + accountClause + `
+			WHERE t.budget_id = $1 AND t.date < $4` + accountClause + `
 		)
 		SELECT
 			TO_CHAR(m.month, 'YYYY-MM') AS month,

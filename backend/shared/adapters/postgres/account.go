@@ -34,11 +34,8 @@ func (r *accountRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.A
 		  accounts.closed,
 		  accounts.created_at,
 		  accounts.updated_at,
-		  COALESCE((
-				SELECT SUM(transactions.amount)
-				FROM transactions
-				WHERE transactions.account_id = accounts.id AND transactions.deleted = FALSE AND transactions.status <> 'REJECTED'
-		  ), 0) as balance
+		  account_balance_at(accounts.budget_id,accounts.id,'infinity') as balance,
+                accounts.budget_start_date::text, accounts.budget_opening_balance
 		FROM accounts
 		WHERE budget_id = $1 AND deleted = FALSE
 		`, budgetId,
@@ -62,7 +59,7 @@ func (r *accountRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.A
 			&a.Closed,
 			&a.CreatedAt,
 			&a.UpdatedAt,
-			&a.Balance,
+			&a.Balance, &a.BudgetStartDate, &a.BudgetOpeningBalance,
 		)
 		if err != nil {
 			errorMsg := errors.New("Error while parsing account rows: ")
@@ -80,7 +77,7 @@ func (r *accountRepo) GetById(ctx context.Context, budgetId uuid.UUID, accountId
 	var a model.Account
 	err := r.Executor(ctx).QueryRow(
 		ctx, `
-		  SELECT id, name, budget_id, transfer_payee_id, type, COALESCE(bank, ''), COALESCE(suffix, ''), closed, created_at, updated_at 
+		  SELECT id, name, budget_id, transfer_payee_id, type, COALESCE(bank, ''), COALESCE(suffix, ''), closed, created_at, updated_at, budget_start_date::text,budget_opening_balance
 		  FROM accounts 
 		  WHERE id = $1 AND budget_id = $2 AND deleted = FALSE
 		`,
@@ -95,7 +92,7 @@ func (r *accountRepo) GetById(ctx context.Context, budgetId uuid.UUID, accountId
 		&a.Suffix,
 		&a.Closed,
 		&a.CreatedAt,
-		&a.UpdatedAt,
+		&a.UpdatedAt, &a.BudgetStartDate, &a.BudgetOpeningBalance,
 	)
 	if err != nil {
 		return nil, err
@@ -109,7 +106,7 @@ func (r *accountRepo) GetById(ctx context.Context, budgetId uuid.UUID, accountId
 func (r *accountRepo) GetBySuffix(ctx context.Context, budgetId uuid.UUID, suffix string) (*model.Account, error) {
 	rows, err := r.Executor(ctx).Query(
 		ctx, `
-		  SELECT id, name, budget_id, transfer_payee_id, type, COALESCE(bank, ''), COALESCE(suffix, ''), closed, created_at, updated_at
+		  SELECT id, name, budget_id, transfer_payee_id, type, COALESCE(bank, ''), COALESCE(suffix, ''), closed, created_at, updated_at, budget_start_date::text,budget_opening_balance
 		  FROM accounts
 		  WHERE budget_id = $1 AND deleted = FALSE AND closed = FALSE AND suffix = $2
 		  LIMIT 2
@@ -125,7 +122,7 @@ func (r *accountRepo) GetBySuffix(ctx context.Context, budgetId uuid.UUID, suffi
 		var a model.Account
 		if err := rows.Scan(
 			&a.ID, &a.Name, &a.BudgetID, &a.TransferPayeeID, &a.Type, &a.Bank, &a.Suffix,
-			&a.Closed, &a.CreatedAt, &a.UpdatedAt,
+			&a.Closed, &a.CreatedAt, &a.UpdatedAt, &a.BudgetStartDate, &a.BudgetOpeningBalance,
 		); err != nil {
 			return nil, err
 		}
@@ -157,11 +154,8 @@ func (r *accountRepo) Search(ctx context.Context, budgetId uuid.UUID, query stri
 				accounts.closed,
 				accounts.created_at,
 				accounts.updated_at,
-				COALESCE((
-					SELECT SUM(transactions.amount)
-					FROM transactions
-					WHERE transactions.account_id = accounts.id AND transactions.deleted = FALSE AND transactions.status <> 'REJECTED'
-				), 0) as balance
+				account_balance_at(accounts.budget_id,accounts.id,'infinity') as balance,
+                accounts.budget_start_date::text, accounts.budget_opening_balance
 			FROM accounts
 		  WHERE budget_id = $1 AND deleted = FALSE AND name LIKE $2
 		`,
@@ -185,7 +179,7 @@ func (r *accountRepo) Search(ctx context.Context, budgetId uuid.UUID, query stri
 			&a.Closed,
 			&a.CreatedAt,
 			&a.UpdatedAt,
-			&a.Balance,
+			&a.Balance, &a.BudgetStartDate, &a.BudgetOpeningBalance,
 		)
 		if err != nil {
 			return nil, err
@@ -204,13 +198,17 @@ func (r *accountRepo) Create(ctx context.Context, account model.Account) (*model
 	err := r.Executor(ctx).QueryRow(
 		ctx,
 		`INSERT INTO accounts (
-		  name, type, bank, suffix, budget_id, closed, deleted, created_at, updated_at
-		 ) VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), $5, FALSE, FALSE, NOW(), NOW()) 
+		  name, type, bank, suffix, budget_id, budget_start_date,budget_opening_balance, closed, deleted, created_at, updated_at
+		 ) VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), $5, $6::text::date,$7, FALSE, FALSE, NOW(), NOW())
 		 RETURNING id, name, type, COALESCE(bank, ''), COALESCE(suffix, ''), budget_id`,
-		account.Name, account.Type, account.Bank, account.Suffix, account.BudgetID,
+		account.Name, account.Type, account.Bank, account.Suffix, account.BudgetID, account.BudgetStartDate, account.BudgetOpeningBalance,
 	).Scan(&createdAcc.ID, &createdAcc.Name, &createdAcc.Type, &createdAcc.Bank, &createdAcc.Suffix, &createdAcc.BudgetID)
 	if err != nil {
 		return nil, err
+	}
+	createdAcc.BudgetStartDate, createdAcc.BudgetOpeningBalance = account.BudgetStartDate, account.BudgetOpeningBalance
+	if account.BudgetOpeningBalance != nil {
+		createdAcc.Balance = *account.BudgetOpeningBalance
 	}
 	return &createdAcc, nil
 }
@@ -229,14 +227,13 @@ func (r *accountRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UU
 		   -- An account closes only once it's empty and nothing recurring
 		   -- still posts to it, or its money would drop out of view.
 		   AND (NOT $4 OR a.closed OR (
-		     COALESCE((SELECT SUM(t.amount) FROM transactions t
-		               WHERE t.account_id = a.id AND t.deleted = FALSE AND t.status <> 'REJECTED'), 0) = 0
+		     account_balance_at(a.budget_id,a.id,'infinity') = 0
 		     AND NOT EXISTS (SELECT 1 FROM recurring_transactions r
 		                     WHERE r.budget_id = a.budget_id AND r.deleted = FALSE AND r.paused = FALSE
 		                       AND (r.account_id = a.id OR r.payee_id = a.transfer_payee_id))))
-		 RETURNING id, name, budget_id, transfer_payee_id, type, COALESCE(bank, ''), COALESCE(suffix, ''), closed, created_at, updated_at`,
+		 RETURNING id, name, budget_id, transfer_payee_id, type, COALESCE(bank, ''), COALESCE(suffix, ''), closed, created_at, updated_at, budget_start_date::text,budget_opening_balance`,
 		account.Name, account.Bank, account.Suffix, account.Closed, id, budgetId,
-	).Scan(&a.ID, &a.Name, &a.BudgetID, &a.TransferPayeeID, &a.Type, &a.Bank, &a.Suffix, &a.Closed, &a.CreatedAt, &a.UpdatedAt)
+	).Scan(&a.ID, &a.Name, &a.BudgetID, &a.TransferPayeeID, &a.Type, &a.Bank, &a.Suffix, &a.Closed, &a.CreatedAt, &a.UpdatedAt, &a.BudgetStartDate, &a.BudgetOpeningBalance)
 	if errors.Is(err, repository.ErrNotFound) && account.Closed {
 		var exists bool
 		if qerr := r.Executor(ctx).QueryRow(ctx,

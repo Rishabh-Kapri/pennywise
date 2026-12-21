@@ -1,0 +1,85 @@
+package postgres
+
+import (
+	"context"
+	"testing"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+)
+
+func TestHistoricalTransfer(t *testing.T) {
+	ctx := context.Background()
+	db, txns, s := setup(t)
+	r := NewAudit(db)
+	b := s.budgetID
+	_, err := db.Exec(ctx, `WITH p AS (INSERT INTO payees(budget_id,name,transfer_account_id)
+ SELECT budget_id,'Transfer : '||name,id FROM accounts WHERE budget_id=$1 RETURNING id,transfer_account_id)
+ UPDATE accounts a SET transfer_payee_id=p.id FROM p WHERE a.id=p.transfer_account_id`, b)
+	require.NoError(t, err)
+	debit := mustCreate(t, txns, newTxn(s, "2026-01-31", -10000))
+	income := newTxn(s, "2026-02-01", 10000)
+	income.AccountID = &s.account2ID
+	credit := mustCreate(t, txns, income)
+	income.Date = "2026-02-09"
+	mustCreate(t, txns, income)
+	for _, id := range []uuid.UUID{debit.ID, credit.ID} {
+		_, err = db.Exec(ctx, `INSERT INTO transaction_sources(budget_id,transaction_id,kind,raw_text,ref) VALUES($1,$2,'SMS','hidden','12345678')`, b, id)
+		require.NoError(t, err)
+	}
+	list := func() []model.HistoricalTransfer {
+		pairs, err := r.TransferCandidates(ctx, b)
+		require.NoError(t, err)
+		return pairs
+	}
+	income.Date = "2026-01-31"
+	other := mustCreate(t, txns, income)
+	ambiguous := list()
+	require.Len(t, ambiguous, 2)
+	require.True(t, ambiguous[0].Ambiguous)
+	require.True(t, ambiguous[0].ReferenceMatch)
+	require.False(t, ambiguous[1].ReferenceMatch)
+	_, err = db.Exec(ctx, `INSERT INTO transaction_sources(budget_id,transaction_id,kind,raw_text,ref) VALUES($1,$2,'SMS','hidden','87654321')`, b, other.ID)
+	require.NoError(t, err)
+	pairs := list()
+	require.Len(t, pairs, 1)
+	p := pairs[0]
+	require.True(t, p.ReferenceMatch)
+	require.False(t, p.Ambiguous)
+	require.ErrorIs(t, r.ResolveTransfer(ctx, b, ambiguous[1], false), repository.ErrAuditConflict)
+	require.Equal(t, debit.ID, p.Debit.ID)
+	require.Equal(t, credit.ID, p.Credit.ID)
+	op := model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "LINK_TRANSFER"}
+	link := func(pair model.HistoricalTransfer) error {
+		return r.Do(ctx, op, func(ctx context.Context) error { return r.ResolveTransfer(ctx, b, pair, false) })
+	}
+	stale := p
+	stale.Credit.Version++
+	require.ErrorIs(t, link(stale), repository.ErrAuditConflict)
+	_, err = db.Exec(ctx, `UPDATE accounts SET budget_start_date='2026-02-02',budget_opening_balance=10000 WHERE id=$1`, s.account2ID)
+	require.NoError(t, err)
+	require.NoError(t, link(p))
+	var activity float64
+	require.NoError(t, db.QueryRow(ctx, `SELECT sum(activity) FROM category_flows WHERE budget_id=$1 AND category_id=$2 AND month='2026-01'`, b, s.categoryID).Scan(&activity))
+	require.Equal(t, -10000., activity)
+	require.Empty(t, list())
+	var count int
+	require.NoError(t, db.QueryRow(ctx, `SELECT count(*) FROM transactions WHERE budget_id=$1 AND category_id IS NULL AND ((id=$2 AND transfer_transaction_id=$3 AND amount=-10000 AND date='2026-01-31') OR (id=$3 AND transfer_transaction_id=$2 AND amount=10000 AND date='2026-02-01'))`, b, debit.ID, credit.ID).Scan(&count))
+	require.Equal(t, 2, count)
+	undo := model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "UNDO", Reverses: &op.ID}
+	require.NoError(t, r.Do(ctx, undo, func(ctx context.Context) error {
+		steps, err := r.TransactionInverse(ctx, b, op.ID)
+		if err != nil {
+			return err
+		}
+		return r.RestoreTransactions(ctx, b, steps)
+	}))
+	pairs = list()
+	require.Len(t, pairs, 1)
+	require.Equal(t, p.Debit.Category, pairs[0].Debit.Category)
+	require.Equal(t, p.Credit.Payee, pairs[0].Credit.Payee)
+	require.NoError(t, r.ResolveTransfer(ctx, b, pairs[0], true))
+	require.Empty(t, list())
+}
