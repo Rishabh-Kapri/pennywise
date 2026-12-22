@@ -30,6 +30,7 @@ Milestone 3 (payments and imports) follows, starting with expected refunds.
 
 ### 22 December 2026
 
+- **Delete an account**. Edit an account, then Delete account, on web and Android. It lists the transactions, transfers from other accounts, recurring transactions, statements and linked loans that use the account, and refuses to delete while any remain. An account's own setup (opening balance, loan details, statement password, payee rules for transfers to it) doesn't block it and stops applying with it. The row is only marked deleted, because dropping it would cascade into deleted transactions that history still shows. The deletion is recorded in budget history and can't be undone there.
 - **Loan history** (migration `00057`). Every loan is calculated from its disbursal date with dated rate and EMI changes, on web and Android. Links now only say which loans share a payment; each share is that loan's EMI on the date. Lender balances can be compared with the calculated ones.
 - **Android date picker fix**. In `6ac9a40e` the calendar in the linked loan form opens inside its card.
 - **Linked loans** (`6ac9a40e`, migration `00056`). One bank debit is split across two or more loans by configured amounts, on web and Android. Schedules are dated, so a new rate or EMI leaves earlier months alone. A debit that differs from the total is left out of every linked loan until someone reviews it.

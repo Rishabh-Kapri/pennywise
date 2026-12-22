@@ -289,7 +289,7 @@ export function AccountScreen() {
         />
       )}
 
-      {editing ? <AccountForm account={account} onClose={() => setEditing(false)} /> : null}
+      {editing ? <AccountForm account={account} onClose={() => setEditing(false)} onDeleted={() => navigation.goBack()} /> : null}
 
       {viewing && latestRead ? (
         <StatementViewer

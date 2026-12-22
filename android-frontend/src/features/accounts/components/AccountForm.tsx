@@ -27,6 +27,7 @@ import {
   type AccountType
 } from '../types';
 import { BankBadge } from './BankBadge';
+import { DeleteAccountOverlay } from './DeleteAccountOverlay';
 
 const TYPE_OPTIONS = [...BudgetAccountNames, ...TrackingAccountNames, ...LoanAccountNames].map((item) => ({
   value: item.value as AccountType,
@@ -54,11 +55,13 @@ const isAmount = (text: string) => /^\d+(\.\d{0,2})?$/.test(text.trim());
 export function AccountForm({
   account,
   onClose,
-  onSaved
+  onSaved,
+  onDeleted
 }: {
   account?: Account;
   onClose: () => void;
   onSaved?: (account: Account) => void;
+  onDeleted?: () => void;
 }) {
   const dispatch = useAppDispatch();
   const selectedMonth = useAppSelector((state) => state.budgets.selectedMonth);
@@ -81,6 +84,7 @@ export function AccountForm({
   const [pickingLoan, setPickingLoan] = useState<'start' | 'firstEmi' | null>(null);
   const [pickingBank, setPickingBank] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -365,8 +369,25 @@ export function AccountForm({
           ) : null}
 
           {error ? <ErrorNote>{error}</ErrorNote> : null}
+          {isEdit ? (
+            <Button variant="danger" disabled={saving} onPress={() => setDeleting(true)}>
+              Delete account
+            </Button>
+          ) : null}
         </ScrollView>
       </SheetOverlay>
+
+      {deleting && account ? (
+        <DeleteAccountOverlay
+          account={account}
+          onBack={() => setDeleting(false)}
+          onClose={onClose}
+          onDeleted={() => {
+            onClose();
+            onDeleted?.();
+          }}
+        />
+      ) : null}
 
       {pickingBank ? (
         <PickerOverlay
