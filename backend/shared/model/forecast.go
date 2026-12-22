@@ -73,8 +73,12 @@ type LoanDue struct {
 type PlanCategory struct {
 	ID        uuid.UUID     `json:"id"`
 	Name      string        `json:"name"`
+	Group     string        `json:"group"`
 	Goal      *CategoryGoal `json:"goal"`
 	Available float64       `json:"available"`
+	// Budgeted is this month's assignment, and Pace a month's over the last three.
+	Budgeted float64 `json:"budgeted"`
+	Pace     float64 `json:"pace"`
 	// Usual is what a month normally spends here, over the last three.
 	Usual float64 `json:"usual"`
 	// Assigned is what coming months already have, by month.

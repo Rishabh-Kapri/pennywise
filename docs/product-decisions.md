@@ -445,6 +445,15 @@ Access ends at once. Their mailboxes are disconnected from the budget and their 
 - Idle cash is what every account keeps above its minimum throughout, less money set aside in categories, shortfalls elsewhere and cards with no due date.
 - In the months ahead, a category asks once: for its target, its expected payments or its usual spending, whichever is most. A savings balance with no deadline asks for nothing.
 
+### Decided while building, 22 December 2026 — Goals
+
+- An emergency fund covers either usual spending or chosen essentials, averaged over the last three months. Loan EMIs are always included, once.
+- The money for a goal stays in ordinary categories. A category can hold the money of one goal only.
+- What those categories already hold counts first. A deadline is optional; without one, no month asks for anything.
+- A loan goal asks only for what's needed on top of the EMI. If the loan's own category holds both, its target becomes the EMI plus the extra. Agreed rate and EMI changes are counted.
+- Targets are suggested and set only on approval. A suggestion that differs from the current target by up to 5% (emergency fund) or 2% (loan) isn't shown.
+- When goals need more than next month's expected income leaves, the page says by how much. It doesn't choose which goal gives way.
+
 ### Proposed — External integrations and consent
 
 Each member authorizes their own connection and selects the destination budget. Before connecting, show what data will be imported, who can see it and how long it will be retained. Stop future imports into that budget when permission is revoked or the member loses access. Keep existing financial records intact.

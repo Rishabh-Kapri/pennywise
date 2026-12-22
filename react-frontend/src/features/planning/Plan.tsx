@@ -1,11 +1,13 @@
 import { useSearchParams } from 'react-router-dom';
 import { SyncNotice } from '@/features/mail/SyncNotice';
 import { ForecastTab } from './ForecastTab';
+import { GoalsTab } from './GoalsTab';
 import { MonthTab } from './MonthTab';
 import styles from './Plan.module.css';
 
 const TABS = [
   { key: 'forecast', label: 'Forecast', view: ForecastTab },
+  { key: 'goals', label: 'Goals', view: GoalsTab },
   { key: 'month', label: 'Month review', view: MonthTab },
 ];
 

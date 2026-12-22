@@ -45,3 +45,32 @@ test('an account that runs short before payday is flagged with the reason', asyn
   await page.getByRole('button', { name: `Remove ${name}` }).click();
   await expect(page.getByText(name)).toHaveCount(0);
 });
+
+test('an emergency fund counts what is saved and sets a target only when approved', async ({ page }) => {
+  const api = await demo(page);
+  const name = word();
+  const group = (await api.get('category-groups')).find((g: { isSystem: boolean }) => !g.isSystem);
+  await api.post('categories', { name, categoryGroupId: group.id });
+  await page.goto('/plan?tab=goals');
+  await page.getByRole('button', { name: 'Add a goal' }).click();
+  await page.getByLabel('Name', { exact: true }).fill(`Safety ${name}`);
+  await page.getByLabel('Months to cover').fill('6');
+  const year = new Date().getFullYear() + 2;
+  await page.getByLabel('By (optional)').fill(`${year}-06`);
+  await page.getByRole('checkbox', { name: new RegExp(name) }).check();
+  await page.setViewportSize({ width: 1100, height: 1400 });
+  await page.screenshot({ path: 'test-results/goal-form.png', fullPage: true });
+  await page.getByRole('button', { name: 'Save goal' }).click();
+  const goal = page.getByRole('list', { name: 'Goals' }).getByRole('listitem').filter({ hasText: `Safety ${name}` }).first();
+  await expect(goal).toContainText('0 of 6 months covered');
+  await expect(goal).toContainText('Behind');
+  const target = async () => (await api.get(`category-groups?month=${year}-01`)).flatMap((g: { categories: { name: string; goal?: { target: number } }[] }) => g.categories).find((c: { name: string }) => c.name === name)?.goal;
+  expect(await target()).toBeFalsy();
+  await page.screenshot({ path: 'test-results/goals.png', fullPage: true });
+  await goal.getByRole('button', { name: 'Set this target' }).click();
+  await expect(goal).toContainText('On track');
+  expect((await target())!.target).toBeGreaterThan(0);
+  await goal.getByRole('button', { name: `Remove Safety ${name}` }).click();
+  await goal.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(page.getByText(`Safety ${name}`)).toHaveCount(0);
+});

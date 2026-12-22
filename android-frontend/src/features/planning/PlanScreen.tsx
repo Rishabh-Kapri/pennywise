@@ -7,12 +7,14 @@ import type { RootStackParamList } from '../../navigation/types';
 import { spacing } from '../../theme';
 import { SyncNotice } from '../mail/SyncNotice';
 import { ForecastTab } from './ForecastTab';
+import { GoalsTab } from './GoalsTab';
 import { MonthTab } from './MonthTab';
 
-const VIEWS = { forecast: ForecastTab, month: MonthTab };
+const VIEWS = { forecast: ForecastTab, goals: GoalsTab, month: MonthTab };
 export type PlanTab = keyof typeof VIEWS;
 const TABS: { value: PlanTab; label: string }[] = [
   { value: 'forecast', label: 'Forecast' },
+  { value: 'goals', label: 'Goals' },
   { value: 'month', label: 'Month review' }
 ];
 

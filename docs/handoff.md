@@ -18,7 +18,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
 2. **Milestone 3, payments and imports.** Built, not deployed.
 
-3. **Milestone 4, goals and planning.** Month review and forecasts are built. Goals, health indicators and what-if scenarios are next.
+3. **Milestone 4, goals and planning.** Month review, forecasts and goals are built. Health indicators and what-if scenarios are next.
 
 ## Open
 
@@ -30,7 +30,9 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ### 22 December 2026, on `feature/roadmap`
 
-- **Forecast** (migration `00068`). Plan → Forecast shows each account's balance for 30, 60 or 90 days, with the date, amount and payments behind any shortfall, a transfer that would cover it, minimum balances and idle cash. Months ahead compares what the next six months need with assigned money and expected income.
+- **Goals** (migration `00069`). Plan → Goals covers an emergency fund in months of expenses, paying off a loan by a date, and saving for something across several categories. Each goal suggests category targets, which are set only when approved.
+- **Faster loan pages** (`8efe692c`). Postgres spent about 3 seconds compiling some loan queries. The app now turns that off for its connections.
+- **Forecast** (`d2c20cb8`, migration `00068`). Plan → Forecast shows each account's balance for 30, 60 or 90 days, with the date, amount and payments behind any shortfall, a transfer that would cover it, minimum balances and idle cash. Months ahead compares what the next six months need with assigned money and expected income.
 - **Month review** (`08bf09bf`, migration `00067`). A new Plan page (web navigation, Budget → Plan on Android) compares each month's original plan, final assignments and spending, with the moves and transactions behind a category. Categories that ended below zero can be covered in one step.
 - **Reminders** (`d088c431`, migration `00066`). The bell on the web and Notifications on Android show payments that are due, late or could leave an account short, overdue money owed, new monthly payments and broken email sync. Android gets a push once per reminder. Each one ends by itself when the payment arrives.
 - **Sync status** (`56fa5a41`). Email sync shows the last check and the last import separately, and can check for mail now. Reports and Upcoming bills say when transactions may be missing. Mailboxes are also checked once a day.

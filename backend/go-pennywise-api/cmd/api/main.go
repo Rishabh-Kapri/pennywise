@@ -1271,6 +1271,13 @@ func main() {
 			planning.GET("/forecast", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), forecast.Balances)
 			planning.GET("/preview", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), forecast.Months)
 			planning.PUT("/minimums/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), forecast.SetMinimum)
+			goals := handler.PlanGoals{Service: service.PlanGoals{Repo: database.PlanGoals, Forecasts: forecasts, Reports: database.Report, Loans: database.LoanMetadata, Targets: database.CategoryGoal, Audit: database.AuditedTxn}}
+			planning.GET("/goals", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), goals.List)
+			planning.GET("/goals/options", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), goals.Options)
+			planning.POST("/goals", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), goals.Create)
+			planning.PUT("/goals/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), goals.Update)
+			planning.DELETE("/goals/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), goals.Delete)
+			planning.POST("/goals/:id/targets", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), goals.Apply)
 			alertHandler := handler.Alerts{Service: alerts}
 			alertGroup := router.Group("/api/alerts")
 			alertGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)

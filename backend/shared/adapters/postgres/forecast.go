@@ -43,7 +43,8 @@ earned AS (
  -- Three months running, still arriving, and about the same each time.
  HAVING count(DISTINCT month)=3 AND max(month)-min(month)<=interval '62 days' AND max(on_date)>=$2::text::date-45 AND max(amount)<=min(amount)*2
 ), flows AS (
- SELECT category_id,sum(budgeted+activity) FILTER (WHERE month<=left($2,7)) AS available,sum(budgeted+activity) AS total,
+ SELECT category_id,sum(budgeted+activity) FILTER (WHERE month<=left($2,7)) AS available,sum(budgeted) FILTER (WHERE month=left($2,7)) AS budgeted,
+  sum(budgeted) FILTER (WHERE month<left($2,7) AND month>=to_char($2::text::date-interval '3 months','YYYY-MM'))/3 AS pace,sum(budgeted+activity) AS total,
   jsonb_object_agg(month,assigned) FILTER (WHERE month>left($2,7) AND assigned<>0) AS assigned FROM (
    SELECT category_id,month,sum(budgeted) AS budgeted,sum(activity) AS activity,sum(budgeted) AS assigned FROM category_flows WHERE budget_id=$1 GROUP BY category_id,month) f GROUP BY category_id
 ), usual AS (
@@ -73,8 +74,8 @@ SELECT jsonb_build_object(
  'loans',(SELECT coalesce(jsonb_agg(jsonb_build_object('accountId',account_id,'name',name,'payerId',payer,'categoryId',category_id,'lastDate',left(last,10),'terms',terms) ORDER BY name),'[]') FROM loans WHERE terms IS NOT NULL),
  'readyToAssign',(SELECT coalesce(sum(f.total),0) FROM flows f JOIN budgets b ON b.id=$1 WHERE f.category_id=(b.metadata->>'inflowCategoryId')::uuid),
  'owedAccounts',(SELECT coalesce(jsonb_object_agg(e.id,t.account_id),'{}') FROM expected_payments e JOIN transactions t ON t.id=e.transaction_id JOIN open a ON a.id=t.account_id AND a.type IN ` + budgetAccountTypes + ` WHERE e.budget_id=$1),
- 'categories',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',c.id,'name',c.name,'goal',` + categoryGoalJSON("c.id") + `,'available',coalesce(f.available,0),'usual',round(coalesce(u.amount,0),2),'assigned',coalesce(f.assigned,'{}')) ORDER BY c.name),'[]')
-   FROM categories c LEFT JOIN flows f ON f.category_id=c.id LEFT JOIN usual u ON u.category_id=c.id JOIN budgets b ON b.id=$1
+ 'categories',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',c.id,'name',c.name,'group',coalesce(g.name,''),'budgeted',coalesce(f.budgeted,0),'pace',round(coalesce(f.pace,0),2),'goal',` + categoryGoalJSON("c.id") + `,'available',coalesce(f.available,0),'usual',round(coalesce(u.amount,0),2),'assigned',coalesce(f.assigned,'{}')) ORDER BY c.name),'[]')
+   FROM categories c LEFT JOIN category_groups g ON g.id=c.category_group_id LEFT JOIN flows f ON f.category_id=c.id LEFT JOIN usual u ON u.category_id=c.id JOIN budgets b ON b.id=$1
    WHERE c.budget_id=$1 AND NOT c.deleted AND NOT c.is_system AND c.category_group_id IS DISTINCT FROM (b.metadata->>'ccGroupId')::uuid)
 )`
 
