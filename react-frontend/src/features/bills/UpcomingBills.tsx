@@ -1,0 +1,234 @@
+import { useState } from 'react';
+import { Button, Field, Input } from '@/components/common';
+import { getTodaysDate } from '@/utils/date.utils';
+import { formatCurrency } from '@/utils/format';
+import { shortDay } from '../owed/shortDay';
+import type { ExpectedTransaction } from '../owed/useExpectedPayments';
+import { billOpen, billTotal, billWaiting, useBills, type Bill, type BillInput, type Bills, type Repeating } from './useBills';
+import styles from '../owed/Owed.module.css';
+
+function BillForm({ from, busy, onSave, onCancel }: { from?: Bill; busy: boolean; onSave: (b: BillInput) => Promise<boolean>; onCancel: () => void }) {
+  const [party, setParty] = useState(from?.party ?? '');
+  const [amount, setAmount] = useState(from ? String(from.amount) : '');
+  const [dueDate, setDueDate] = useState(from?.dueDate ?? '');
+  const valid = party.trim() && /^\d+(\.\d{1,2})?$/.test(amount) && Number(amount) > 0 && dueDate;
+  return (
+    <form
+      className={styles.form}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) void onSave({ party: party.trim(), amount: Number(amount), dueDate }).then((saved) => saved && onCancel());
+      }}
+    >
+      <Field label="Who to pay">
+        {(id) => <Input id={id} maxLength={100} value={party} onChange={(e) => setParty(e.target.value)} />}
+      </Field>
+      <Field label="Amount ₹">
+        {(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />}
+      </Field>
+      <Field label="Due">
+        {(id) => <Input id={id} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />}
+      </Field>
+      <div className={`${styles.actions} ${styles.wide}`}>
+        <Button type="submit" size="sm" disabled={busy || !valid}>
+          Save
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function Payment({ bill, payment, h, onDone }: { bill: Bill; payment: ExpectedTransaction; h: Bills; onDone?: () => void }) {
+  return (
+    <div className={`${styles.suggestion} ${styles.row}`}>
+      <span>
+        {formatCurrency(-payment.amount)} to {payment.payee || 'no payee'}{' '}
+        <span className={styles.muted}>
+          · {shortDay(payment.date)} · {payment.account}
+        </span>
+      </span>
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={h.busy}
+        onClick={() => void h.pay(bill, payment.id).then((done) => done && onDone?.())}
+      >
+        This paid it
+      </Button>
+    </div>
+  );
+}
+
+function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
+  const [mode, setMode] = useState<'edit' | 'find'>();
+  const [found, setFound] = useState<ExpectedTransaction[]>();
+  const open = billOpen(bill);
+  const find = () => {
+    setMode('find');
+    setFound(undefined);
+    h.candidates(bill.id).then(setFound, () => setFound([]));
+  };
+  return (
+    <section className={`${styles.section} ${styles.card}`} aria-label={`${bill.party} bill`}>
+      <div className={styles.row}>
+        <span className={styles.name}>{bill.party}</span>
+        <span className={styles.amount}>
+          {open && bill.estimated && <span className={styles.muted}>about </span>}
+          {formatCurrency(bill.payment ? -bill.payment.amount : bill.amount)}
+        </span>
+      </div>
+      <div className={styles.row}>
+        <span className={styles.muted}>
+          {shortDay(bill.dueDate)}
+          {bill.account && ` · ${bill.account}`}
+          {open && bill.estimated && ' · waiting for the bill'}
+        </span>
+        <span className={bill.status === 'unconfirmed' ? styles.overdue : styles.muted}>
+          {open && billWaiting(bill, getTodaysDate())}
+          {bill.status === 'paid' && (bill.payment ? `Paid ${shortDay(bill.payment.date)}` : 'Marked paid')}
+          {bill.status === 'dismissed' && 'Dismissed'}
+        </span>
+      </div>
+      {open && mode !== 'find' && bill.suggestion && (
+        <>
+          <span className={styles.muted}>Could this be it? The amount or name is a little different.</span>
+          <Payment bill={bill} payment={bill.suggestion} h={h} />
+        </>
+      )}
+      {mode === 'edit' && (
+        <BillForm from={bill} busy={h.busy} onSave={(input) => h.update(bill, input)} onCancel={() => setMode(undefined)} />
+      )}
+      {mode === 'find' && (
+        <>
+          {!found && <span className={styles.muted}>Looking…</span>}
+          {found?.length === 0 && <span className={styles.muted}>No payments around that date.</span>}
+          {found?.map((p) => <Payment key={p.id} bill={bill} payment={p} h={h} onDone={() => setMode(undefined)} />)}
+          <div className={styles.actions}>
+            <Button size="sm" variant="ghost" onClick={() => setMode(undefined)}>
+              Close
+            </Button>
+          </div>
+        </>
+      )}
+      {!mode && (
+        <div className={styles.actions}>
+          {open && (
+            <>
+              <Button size="sm" variant="secondary" disabled={h.busy} onClick={() => void h.update(bill, { closed: 'paid' })}>
+                Mark paid
+              </Button>
+              <Button size="sm" variant="ghost" onClick={find}>
+                Find the payment
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setMode('edit')}>
+                Edit
+              </Button>
+              <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.update(bill, { closed: 'dismissed' })}>
+                Dismiss
+              </Button>
+            </>
+          )}
+          {bill.payment && (
+            <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.unpay(bill)}>
+              Not this payment
+            </Button>
+          )}
+          {!open && !bill.payment && (
+            <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.update(bill, { closed: '' })}>
+              Reopen
+            </Button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RepeatingCard({ r, h }: { r: Repeating; h: Bills }) {
+  const [autopay, setAutopay] = useState(false);
+  const [subscription, setSubscription] = useState(r.fixed);
+  return (
+    <section className={`${styles.section} ${styles.card}`} aria-label={`${r.payee} repeats`}>
+      <div className={styles.row}>
+        <span className={styles.name}>{r.payee}</span>
+        <span className={styles.amount}>
+          {!r.fixed && <span className={styles.muted}>about </span>}
+          {formatCurrency(-r.amount)}
+        </span>
+      </div>
+      <span className={styles.muted}>
+        Paid every month from {r.account}, last on {shortDay(r.lastDate)}.
+      </span>
+      <label className={styles.check}>
+        <input type="checkbox" checked={autopay} onChange={(e) => setAutopay(e.target.checked)} /> Taken automatically
+      </label>
+      <label className={styles.check}>
+        <input type="checkbox" checked={subscription} onChange={(e) => setSubscription(e.target.checked)} /> Subscription
+      </label>
+      <div className={styles.actions}>
+        <Button size="sm" variant="secondary" disabled={h.busy} onClick={() => void h.track(r, autopay, subscription)}>
+          Track it
+        </Button>
+        <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.dismiss(r)}>
+          Don't ask again
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/** Settings → Upcoming bills. */
+export default function UpcomingBills() {
+  const h = useBills();
+  const [adding, setAdding] = useState(false);
+  const [past, setPast] = useState(false);
+  const open = h.bills?.filter(billOpen) ?? [];
+  const done = h.bills?.filter((b) => !billOpen(b)).reverse() ?? [];
+  return (
+    <div className={styles.page}>
+      <div className={styles.row}>
+        <div>
+          <div className={styles.total}>{formatCurrency(billTotal(open))}</div>
+          <div className={styles.muted}>Expected in the next 5 weeks. Spending is counted when the payment arrives.</div>
+        </div>
+        {!adding && (
+          <Button size="sm" onClick={() => setAdding(true)}>
+            Add a bill
+          </Button>
+        )}
+      </div>
+      {adding && (
+        <section className={`${styles.section} ${styles.card}`} aria-label="Add a bill">
+          <BillForm busy={h.busy} onSave={h.add} onCancel={() => setAdding(false)} />
+        </section>
+      )}
+      {h.error && (
+        <div role="alert" className={styles.row}>
+          {h.error}
+          <Button size="sm" variant="ghost" onClick={h.retry}>
+            Retry
+          </Button>
+        </div>
+      )}
+      {h.bills && open.length === 0 && !adding && (
+        <p className={styles.muted}>Nothing due. Bills from your email and payments you track show up here.</p>
+      )}
+      {open.map((b) => (
+        <BillCard key={b.id} bill={b} h={h} />
+      ))}
+      {h.repeating.length > 0 && <p>These look like they repeat. Track them?</p>}
+      {h.repeating.map((r) => (
+        <RepeatingCard key={r.payeeId} r={r} h={h} />
+      ))}
+      {done.length > 0 && (
+        <Button size="sm" variant="ghost" aria-expanded={past} onClick={() => setPast(!past)}>
+          {past ? 'Hide settled' : `Show ${done.length} settled`}
+        </Button>
+      )}
+      {past && done.map((b) => <BillCard key={b.id} bill={b} h={h} />)}
+    </div>
+  );
+}

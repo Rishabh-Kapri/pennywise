@@ -17,6 +17,12 @@ const (
 	RecurringFrequencyYearly  RecurringFrequency = "YEARLY"
 )
 
+// How a recurring rule works.
+const (
+	RecurringModeCreate = "create"
+	RecurringModeTrack  = "track"
+)
+
 func (f RecurringFrequency) Valid() error {
 	switch f {
 	case RecurringFrequencyDaily, RecurringFrequencyWeekly, RecurringFrequencyMonthly, RecurringFrequencyYearly:
@@ -86,11 +92,16 @@ type RecurringTransaction struct {
 	LastRunDate   *Date              `json:"lastRunDate,omitempty"`
 	// AnchorDay is the day of the month monthly and yearly dates aim for: the
 	// day of NextDate when it was last set by a person.
-	AnchorDay int       `json:"-"`
-	Paused    bool      `json:"paused"`
-	Deleted   bool      `json:"deleted"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	AnchorDay int `json:"-"`
+	// Mode is create (books a transaction when due) or track (expects the
+	// bank's own entry). Empty on an update keeps mode, autopay and subscription.
+	Mode         string    `json:"mode"`
+	Autopay      bool      `json:"autopay"`
+	Subscription bool      `json:"subscription"`
+	Paused       bool      `json:"paused"`
+	Deleted      bool      `json:"deleted"`
+	CreatedAt    time.Time `json:"createdAt"`
+	UpdatedAt    time.Time `json:"updatedAt"`
 
 	// resolved for display; not persisted on this table
 	AccountName  *string `json:"accountName,omitempty"`
@@ -114,6 +125,12 @@ func (r *RecurringTransaction) Validate() error {
 	}
 	if err := r.Frequency.Valid(); err != nil {
 		return err
+	}
+	if r.Mode != "" && r.Mode != RecurringModeCreate && r.Mode != RecurringModeTrack {
+		return errs.New(errs.CodeInvalidArgument, "mode must be create or track")
+	}
+	if r.Mode == RecurringModeTrack && r.Amount > 0 {
+		return errs.New(errs.CodeInvalidArgument, "only payments can be tracked")
 	}
 	if r.IntervalCount < 1 {
 		return errs.New(errs.CodeInvalidArgument, "intervalCount must be at least 1")

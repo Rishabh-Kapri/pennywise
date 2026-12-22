@@ -225,6 +225,32 @@ func (a *adapter) Extract(ctx context.Context, msg ports.Message) (ports.Extract
 	return entities, nil
 }
 
+// ExtractBill implements [ports.ExtractTxn].
+func (a *adapter) ExtractBill(ctx context.Context, msg ports.Message) (sharedModel.BillNotice, error) {
+	text, _, err := a.ask(ctx, errs.CodeMessageExtractFailed, billPrompt, msg.Body)
+	if err != nil {
+		return sharedModel.BillNotice{}, err
+	}
+	read, err := sharedUtils.UnmarshalResponse[struct {
+		Biller  string   `json:"biller"`
+		Amount  flexible `json:"amount"`
+		DueDate string   `json:"dueDate"`
+		Autopay bool     `json:"autopay"`
+	}]([]byte(text))
+	if err != nil {
+		return sharedModel.BillNotice{}, err
+	}
+	due, err := parseTimestamp(read.DueDate, "")
+	if err != nil {
+		return sharedModel.BillNotice{}, errs.Wrap(errs.CodeMessageExtractFailed, "reading the due date", err)
+	}
+	bill := sharedModel.BillNotice{Biller: strings.TrimSpace(read.Biller), Amount: math.Abs(float64(read.Amount)), Autopay: read.Autopay}
+	if !due.IsZero() {
+		bill.DueDate = due.Format(time.DateOnly)
+	}
+	return bill, nil
+}
+
 // predictTemperature steadies a local model's category pick. Ollama models
 // otherwise run at their own default (1.0 for qwen), so the same message could
 // land in a different category on a rerun. Cloud models keep their default:

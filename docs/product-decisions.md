@@ -390,6 +390,15 @@ Access ends at once. Their mailboxes are disconnected from the budget and their 
 - A matched refund goes back to the purchase's category unless the person unticks that. For reimbursements the box starts unticked.
 - Pennywise never works out debts between partners from who paid.
 
+### Decided while building, 22 December 2026 — Upcoming bills
+
+- A recurring rule either adds the transaction itself or waits for the bank's. Waiting suits anything whose alerts already reach Pennywise, and is what a suggested pattern uses.
+- An estimate is the average of the last three payments, or the rule's amount. The bill's own amount and date replace it.
+- A bill email goes to the bill from the same biller due within 12 days. It never reopens a paid one. A bill that doesn't state an amount and a due date is ignored, and so is one from a sender that can't be verified.
+- A debit settles a bill by itself when the payee and billed amount agree, or when it's within 25% of an estimate for the same payee. Anything else is suggested. A payment someone unlinks isn't matched to that bill again.
+- Past due without a payment reads "not seen yet", never unpaid.
+- A pattern is suggested after three monthly payments that stay within twice each other. "Don't ask again" is permanent for that payee.
+
 ### Proposed — External integrations and consent
 
 Each member authorizes their own connection and selects the destination budget. Before connecting, show what data will be imported, who can see it and how long it will be retained. Stop future imports into that budget when permission is revoked or the member loses access. Keep existing financial records intact.

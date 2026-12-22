@@ -32,7 +32,7 @@ import {
   type RecurringTransaction,
   type RecurringTransactionDraft,
 } from '../types/recurring.types';
-import { Button, Input, Pill, Segmented, Select } from '@/components/common';
+import { Button, Chip, ChipGroup, Input, Pill, Segmented, Select } from '@/components/common';
 import styles from './Recurring.module.css';
 import { formatAmount } from '@/utils/format';
 
@@ -59,6 +59,9 @@ interface FormState {
   nextDate: string;
   endDate: string;
   paused: boolean;
+  mode: 'create' | 'track';
+  autopay: boolean;
+  subscription: boolean;
 }
 
 const EMPTY_FORM: FormState = {
@@ -77,6 +80,9 @@ const EMPTY_FORM: FormState = {
   nextDate: '',
   endDate: '',
   paused: false,
+  mode: 'create',
+  autopay: false,
+  subscription: false,
 };
 
 function toForm(rule: RecurringTransaction): FormState {
@@ -96,6 +102,9 @@ function toForm(rule: RecurringTransaction): FormState {
     nextDate: rule.nextDate,
     endDate: rule.endDate ?? '',
     paused: rule.paused,
+    mode: rule.mode,
+    autopay: rule.autopay,
+    subscription: rule.subscription,
   };
 }
 
@@ -113,6 +122,9 @@ function toDraft(form: FormState): RecurringTransactionDraft {
     nextDate: form.nextDate,
     endDate: form.endDate || null,
     paused: form.paused,
+    mode: form.isInflow ? 'create' : form.mode,
+    autopay: form.autopay,
+    subscription: form.subscription,
   };
 }
 
@@ -251,6 +263,40 @@ function RuleForm({
           />
         </label>
 
+        {!form.isInflow && (
+          <div className={styles.fieldWide}>
+            <span className={styles.fieldLabel}>When it's due</span>
+            <Segmented
+              label="When it's due"
+              value={form.mode}
+              onChange={(mode) => update({ mode })}
+              options={[
+                { value: 'create', label: 'Add the transaction' },
+                { value: 'track', label: 'Wait for the payment' },
+              ]}
+            />
+            <span className={styles.ruleMeta}>
+              {form.mode === 'track'
+                ? 'Use this when the bank payment already reaches Pennywise. It shows in Upcoming bills and is counted once.'
+                : 'Pennywise adds the transaction itself on that day.'}
+            </span>
+            {form.mode === 'track' && (
+              <label className={styles.checkRow}>
+                <input type="checkbox" checked={form.autopay} onChange={(e) => update({ autopay: e.target.checked })} />
+                Taken automatically
+              </label>
+            )}
+            <label className={styles.checkRow}>
+              <input
+                type="checkbox"
+                checked={form.subscription}
+                onChange={(e) => update({ subscription: e.target.checked })}
+              />
+              Subscription
+            </label>
+          </div>
+        )}
+
         <label className={styles.fieldWide}>
           <span className={styles.fieldLabel}>Note</span>
           <Input
@@ -284,6 +330,7 @@ export default function Recurring() {
 
   const [form, setForm] = useState<FormState | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [onlySubscriptions, setOnlySubscriptions] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -294,7 +341,7 @@ export default function Recurring() {
 
   const today = getTodaysDate();
   const dueCount = useMemo(
-    () => rules.filter((rule) => !rule.paused && rule.nextDate <= today).length,
+    () => rules.filter((rule) => rule.mode !== 'track' && !rule.paused && rule.nextDate <= today).length,
     [rules, today],
   );
 
@@ -331,7 +378,7 @@ export default function Recurring() {
         <div>
           <h2>Recurring transactions</h2>
           <p className={styles.subtitle}>
-            Scheduled transactions are created automatically when they come due.
+            Payments that repeat. Pennywise adds the transaction when it's due, or waits for the bank's.
           </p>
         </div>
         <div className={styles.headerActions}>
@@ -383,9 +430,21 @@ export default function Recurring() {
           No recurring transactions yet. Create one for rent, salary, or a subscription.
         </div>
       ) : (
+        <>
+        {rules.some((rule) => rule.subscription) && (
+          <ChipGroup aria-label="Filter">
+            <Chip active={!onlySubscriptions} onClick={() => setOnlySubscriptions(false)}>All</Chip>
+            <Chip
+              active={onlySubscriptions}
+              count={rules.filter((rule) => rule.subscription).length}
+              onClick={() => setOnlySubscriptions(true)}>
+              Subscriptions
+            </Chip>
+          </ChipGroup>
+        )}
         <ul className={styles.ruleList}>
-          {rules.map((rule) => {
-            const isDue = !rule.paused && rule.nextDate <= today;
+          {rules.filter((rule) => !onlySubscriptions || rule.subscription).map((rule) => {
+            const isDue = rule.mode !== 'track' && !rule.paused && rule.nextDate <= today;
             return (
               <li key={rule.id} className={rule.paused ? styles.ruleCardPaused : styles.ruleCard}>
                 <div className={styles.ruleMain}>
@@ -414,6 +473,7 @@ export default function Recurring() {
                     {rule.categoryName ?? 'Uncategorized'}
                     {' · '}
                     {rule.accountName}
+                    {rule.mode === 'track' && ' · waits for the payment'}
                   </div>
                 </div>
 
@@ -480,6 +540,7 @@ export default function Recurring() {
             );
           })}
         </ul>
+        </>
       )}
     </div>
   );

@@ -110,6 +110,7 @@ type Repositories struct {
 	LoanLinks            repository.LoanLinksRepository
 	AssetValuations      repository.AssetValuationRepository
 	ExpectedPayments     repository.ExpectedPaymentRepository
+	Bills                repository.BillRepository
 	MailConnection       repository.MailConnectionRepository
 	MonthlyBudget        repository.MonthlyBudgetRepository
 	Payee                repository.PayeesRepository
@@ -162,6 +163,7 @@ func newPostgresRepositories(pool *pgxpool.Pool) *Repositories {
 		LoanLinks:            postgres.NewLoanLinks(pool),
 		AssetValuations:      postgres.NewAssetValuationRepository(pool),
 		ExpectedPayments:     postgres.NewExpectedPaymentRepository(pool),
+		Bills:                postgres.NewBillRepository(pool),
 		MailConnection:       postgres.NewMailConnectionRepository(pool),
 		MonthlyBudget:        postgres.NewMonthlyBudgetRepository(pool),
 		Payee:                postgres.NewPayeesRepository(pool),

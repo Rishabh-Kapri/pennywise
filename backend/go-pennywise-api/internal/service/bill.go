@@ -1,0 +1,133 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
+	"github.com/google/uuid"
+)
+
+var ErrInvalidBill = errors.New("a bill needs a name, an amount above 0 and a valid due date")
+
+const (
+	// billHorizonDays is how far ahead tracked rules show their next bills.
+	billHorizonDays = 35
+	// billHistoryDays is how long a settled bill stays in the list.
+	billHistoryDays = 45
+	// billBacklogDays keeps a rule with an old date from adding a pile of
+	// unconfirmed bills.
+	billBacklogDays = 31
+)
+
+// Bills are payments that are expected and haven't been confirmed yet. They
+// only ever link to a transaction the bank or the user made; none is created.
+type Bills struct {
+	Repo  repository.BillRepository
+	Rules repository.RecurringTransactionRepository
+	Audit repository.AuditedTxn
+	Tx    repository.DBTxn
+}
+
+func dayFrom(days int) string { return time.Now().AddDate(0, 0, days).Format(time.DateOnly) }
+
+// Refresh adds the bills tracked rules expect and matches payments to open
+// ones, for one budget or all of them. It's safe to repeat.
+func (s Bills) Refresh(ctx context.Context, budget *uuid.UUID) error {
+	today, horizon := dayFrom(0), dayFrom(billHorizonDays)
+	rules, err := s.Rules.GetDue(ctx, horizon, budget, model.RecurringModeTrack)
+	if err != nil {
+		return err
+	}
+	var failed error
+	for _, rule := range rules {
+		// One bad rule must not stop the rest.
+		failed = errors.Join(failed, s.expect(ctx, rule, today, horizon))
+	}
+	return errors.Join(failed, s.Repo.MatchPayments(ctx, budget))
+}
+
+func (s Bills) expect(ctx context.Context, rule model.RecurringTransaction, today, horizon string) error {
+	backlog := dayFrom(-billBacklogDays)
+	for range 400 {
+		on := rule.NextDate
+		if string(on) > horizon || rule.EndDate != nil && *rule.EndDate != "" && on > *rule.EndDate {
+			return nil
+		}
+		next, err := rule.Frequency.Next(on, rule.IntervalCount, rule.AnchorDay)
+		if err != nil {
+			return err
+		}
+		if string(on) >= backlog {
+			if err := s.Repo.AddOccurrence(ctx, rule, on); err != nil {
+				return err
+			}
+		}
+		// The rule keeps showing its next date until that day has come.
+		if string(on) <= today {
+			if moved, err := s.Rules.MarkRun(ctx, rule, next); err != nil || !moved {
+				return err
+			}
+		}
+		rule.NextDate = next
+	}
+	return nil
+}
+
+func (s Bills) List(ctx context.Context) ([]model.Bill, error) {
+	budget := utils.MustBudgetID(ctx)
+	if err := s.Refresh(ctx, &budget); err != nil {
+		return nil, err
+	}
+	return s.Repo.Bills(ctx, budget, dayFrom(-billHistoryDays), dayFrom(0), dayFrom(billHorizonDays))
+}
+
+// SaveNotice records what a biller sent. A date too far off to be a real due
+// date is dropped rather than shown.
+func (s Bills) SaveNotice(ctx context.Context, budget uuid.UUID, n model.BillNotice) error {
+	n.Biller = strings.TrimSpace(n.Biller)
+	if n.Biller == "" || len(n.Biller) > 200 || !validMoney(n.Amount) || n.DueDate < dayFrom(-90) || n.DueDate > dayFrom(400) {
+		return nil
+	}
+	return s.Tx.Do(ctx, func(ctx context.Context) error { return s.Repo.SaveNotice(ctx, budget, n) })
+}
+
+func (s Bills) Save(ctx context.Context, id uuid.UUID, in model.BillInput, create bool) error {
+	in.Party = strings.TrimSpace(in.Party)
+	day, err := time.Parse(time.DateOnly, in.DueDate)
+	if err != nil || day.Year() < 2000 || in.Party == "" || len(in.Party) > 200 || !validMoney(in.Amount) ||
+		in.Closed != "" && in.Closed != "paid" && in.Closed != "dismissed" {
+		return ErrInvalidBill
+	}
+	kind := "UPDATE_BILL"
+	if create {
+		kind = "ADD_BILL"
+	}
+	op := operation(ctx, kind)
+	return s.Audit.Do(ctx, op, func(ctx context.Context) error { return s.Repo.SaveBill(ctx, op, id, in, create) })
+}
+
+func (s Bills) Pay(ctx context.Context, id uuid.UUID, transaction *uuid.UUID) error {
+	kind := "MATCH_BILL"
+	if transaction == nil {
+		kind = "UNMATCH_BILL"
+	}
+	op := operation(ctx, kind)
+	return s.Audit.Do(ctx, op, func(ctx context.Context) error { return s.Repo.PayBill(ctx, op, id, transaction) })
+}
+
+func (s Bills) Candidates(ctx context.Context, id uuid.UUID) ([]model.ExpectedTransaction, error) {
+	return s.Repo.BillCandidates(ctx, utils.MustBudgetID(ctx), id)
+}
+
+func (s Bills) Suggestions(ctx context.Context) ([]model.RecurringSuggestion, error) {
+	return s.Repo.Suggestions(ctx, utils.MustBudgetID(ctx), dayFrom(0))
+}
+
+func (s Bills) DismissSuggestion(ctx context.Context, payee uuid.UUID) error {
+	return s.Repo.DismissSuggestion(ctx, utils.MustBudgetID(ctx), payee)
+}

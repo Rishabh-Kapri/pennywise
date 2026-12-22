@@ -82,6 +82,17 @@ func messageReceived(deps WorkerDeps) jobrunner.HandlerFunc {
 		if verdict.MessageType == ports.StatementMessageType {
 			return routeStatement(ctx, deps, j, budgetID, msg, verdict)
 		}
+		// A bill asks for a payment, so it never becomes a transaction. A sender
+		// nobody vouched for could make up a bill, so theirs isn't read.
+		if verdict.MessageType == ports.BillMessageType && !verdict.IsTransaction {
+			if msg.UnverifiedEmail() {
+				return finish(ctx, deps, j, budgetID, msg, model.MessageOutcomeNotTransaction,
+					"a bill, but its sender could not be verified", verdict)
+			}
+			return next(ctx, deps, j, budgetID, msg, model.JobTypeMessageExtract, model.MessageExtractPayload{
+				Message: msg, Verdict: toModelVerdict(verdict),
+			}, verdict)
+		}
 		if deps.shouldPark(ctx, pipeline.StepCheck, verdict.Confidence) {
 			// Continuing is the person saying that it is a transaction.
 			resume, err := resumeJob(budgetID, j, msg, model.JobTypeMessageExtract, func(m model.ReceivedMessage) any {
@@ -186,6 +197,9 @@ func messageExtract(deps WorkerDeps) jobrunner.HandlerFunc {
 		if err != nil {
 			return failed(errs.Wrap(errs.CodeMessageExtractFailed, "pick extract adapter", err))
 		}
+		if p.Verdict.MessageType == model.BillMessageType {
+			return extractBill(ctx, deps, j, budgetID, p, extractor, failed)
+		}
 		entities, err := extractor.Extract(
 			llmusage.WithPurpose(ctx, model.LLMPurposePipelineExtract),
 			toPortMessage(p.Message),
@@ -200,6 +214,33 @@ func messageExtract(deps WorkerDeps) jobrunner.HandlerFunc {
 			Entities: toModelEntities(entities),
 		}, entities, pipeline.StepVerify, pipeline.StepLookup, pipeline.StepPredict)
 	}
+}
+
+// extractBill reads a bill and hands it to the API's upcoming bills. One that
+// doesn't say how much or by when ends here: neither is ever guessed.
+func extractBill(
+	ctx context.Context,
+	deps WorkerDeps,
+	j *job.Job,
+	budgetID uuid.UUID,
+	p model.MessageExtractPayload,
+	extractor ports.ExtractTxn,
+	failed func(error) (json.RawMessage, error),
+) (json.RawMessage, error) {
+	bill, err := extractor.ExtractBill(llmusage.WithPurpose(ctx, model.LLMPurposePipelineExtract), toPortMessage(p.Message))
+	if err != nil {
+		return failed(errs.Wrap(errs.CodeMessageExtractFailed, "read bill", err))
+	}
+	if bill.Biller == "" || bill.Amount <= 0 || bill.DueDate == "" ||
+		p.Message.Source == model.MessageSourceEmail && !statesAmount(plainBody(p.Message), bill.Amount) {
+		return finish(ctx, deps, j, budgetID, p.Message, model.MessageOutcomeNotTransaction,
+			"a bill without a clear amount and due date", bill)
+	}
+	if _, err := jobrunner.EnqueueNext(ctx, deps.Broker, j, model.JobTypeBillSave, model.QueuePennywise,
+		p.Message.IdempotencyKey(budgetID), model.BillSavePayload{Message: p.Message, Bill: bill}); err != nil {
+		return nil, err
+	}
+	return finish(ctx, deps, j, budgetID, p.Message, model.MessageOutcomeBill, "a bill: added to upcoming bills", bill)
 }
 
 // messageVerify handles model.JobTypeMessageVerify. It checks the extracted

@@ -28,6 +28,8 @@ type (
 const (
 	TransactionMessageType MessageType = "transaction"
 	StatementMessageType   MessageType = "statement"
+	// BillMessageType asks for a payment that hasn't been made.
+	BillMessageType MessageType = "bill"
 )
 
 type TxnVerdict struct {
@@ -78,6 +80,9 @@ type ExtractedEntities struct {
 
 type ExtractTxn interface {
 	Extract(ctx context.Context, msg Message) (ExtractedEntities, error)
+	// ExtractBill reads who asks for how much by when. A zero amount or a blank
+	// date means the message doesn't say.
+	ExtractBill(ctx context.Context, msg Message) (model.BillNotice, error)
 }
 
 type VerifyResult struct {

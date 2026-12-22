@@ -177,6 +177,7 @@ func main() {
 	)
 	budgetHandler := handler.NewBudgetHandler(budgetService)
 
+	bills := service.Bills{Repo: database.Bills, Rules: database.RecurringTransaction, Audit: database.AuditedTxn, Tx: database.DBTxn}
 	accountService := service.NewAccountService(database.Account, database.Payee, database.DBTxn)
 	accountHandler := handler.NewAccountHandler(accountService)
 
@@ -745,6 +746,19 @@ func main() {
 			accountGroup.PUT("/:id/valuations", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), valuations.Save)
 		}
 		{
+			h := handler.Bills{Service: bills}
+			group := router.Group("/api/bills")
+			group.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			group.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.List)
+			group.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Create)
+			group.GET("/suggestions", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.Suggestions)
+			group.DELETE("/suggestions/:payeeId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.DismissSuggestion)
+			group.PUT("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Update)
+			group.GET("/:id/candidates", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.Candidates)
+			group.PUT("/:id/payment/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Match)
+			group.DELETE("/:id/payment", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Unmatch)
+		}
+		{
 			expected := handler.ExpectedPayments{Service: service.ExpectedPayments{Repo: database.ExpectedPayments, Audit: database.AuditedTxn}}
 			group := router.Group("/api/expected-payments")
 			group.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
@@ -1284,6 +1298,9 @@ func main() {
 				logger.Logger(schedulerCtx).Error("recurring transactions run failed", "error", err)
 				return
 			}
+			if err := bills.Refresh(schedulerCtx, nil); err != nil {
+				logger.Logger(schedulerCtx).Error("bills refresh failed", "error", err)
+			}
 			if result.Created > 0 || result.Skipped > 0 {
 				logger.Logger(schedulerCtx).Info(
 					"recurring transactions run complete",
@@ -1339,6 +1356,7 @@ func main() {
 			Broker:     broker,
 			Messages:   messageJobService,
 			Statements: statementService,
+			Bills:      bills,
 		})
 		if err != nil {
 			workerErr <- err

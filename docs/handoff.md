@@ -16,18 +16,19 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 ## Next
 
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
-2. **Milestone 3, payments and imports.** Expected refunds are built. Upcoming bills are next.
+2. **Milestone 3, payments and imports.** Expected refunds and upcoming bills are built. Card statement payments, EMI conversions, sync status and reminders are next.
 
 ## Open
 
-- The Android screens for loans, assets, model privacy and money owed are type-checked only. Nobody has confirmed them on a device yet.
+- The Android screens for loans, assets, model privacy, money owed and bills are type-checked only. Nobody has confirmed them on a device yet.
 - The owner has not yet compared linked loan balances with the lender's figures.
 
 ## Log
 
 ### 22 December 2026, on `feature/roadmap`
 
-- **Money owed to me** (migration `00062`). A purchase can expect a refund or reimbursement, and money lent can be recorded on its own. Credits are suggested and matched only when someone confirms; partial amounts add up. Nothing here changes a balance.
+- **Upcoming bills** (migration `00063`). A recurring rule can wait for the bank's payment instead of adding a transaction. Bill emails update the same bill for that period, and the bank debit settles it. Monthly payments nobody tracks yet are suggested once. Recurring has a subscriptions filter.
+- **Money owed to me** (`7cbc8346`, migration `00062`). A purchase can expect a refund or reimbursement, and money lent can be recorded on its own. Credits are suggested and matched only when someone confirms; partial amounts add up. Nothing here changes a balance.
 - **Model privacy** (`9fdf2728`, migration `00061`). Settings → AI has privacy settings per model and task. Identifiers and credentials are always masked, in model calls and in traces. Cipher no longer logs email text.
 - **Asset values** (`63063247`, migration `00060`). Tracked assets take dated values. A change in value moves net worth, never income, spending or money to assign.
 - **Unlinking and settlement** (`8a55f5f6`, migration `00059`). A combined EMI can stop on a date, and loans can be linked again. A settled loan is zero from that date, stays readable in a collapsed group and can be reopened. A mismatch with the calculated balance is shown and saved.

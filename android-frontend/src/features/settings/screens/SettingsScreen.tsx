@@ -13,6 +13,7 @@ import {
   FileCheck2,
   Files,
   HandCoins,
+  Receipt,
   Landmark,
   ListChecks,
   LogOut,
@@ -194,6 +195,13 @@ export function SettingsScreen() {
             label="Recurring"
             description="Rent, salary, subscriptions: created when due"
             onPress={() => navigation.navigate('Recurring')}
+            divider
+          />
+          <NavRow
+            icon={<Receipt color={colors.primary} size={18} />}
+            label="Upcoming bills"
+            description="From your email and payments you track"
+            onPress={() => navigation.navigate('Bills')}
             divider
           />
           <NavRow

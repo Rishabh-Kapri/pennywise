@@ -123,7 +123,7 @@ func (s *recurringTransactionService) runDue(
 	budgetId *uuid.UUID,
 ) (*model.RecurringRunResult, error) {
 	today := time.Now().Format("2006-01-02")
-	rules, err := s.repo.GetDue(ctx, today, budgetId)
+	rules, err := s.repo.GetDue(ctx, today, budgetId, model.RecurringModeCreate)
 	if err != nil {
 		return nil, errs.Wrap(errs.CodeInternalError, "failed to load due recurring transactions", err)
 	}

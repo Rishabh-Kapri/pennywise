@@ -24,6 +24,7 @@ const STEP_LABELS = new Map([
   ['mailbox.backfill', 'Import'],
   ['statement.fetch', 'Fetch statement'],
   ['statement.import', 'Import statement'],
+  ['bill.save', 'Save bill'],
   ...MESSAGE_STEPS.map((step): [string, string] => [step.type, step.label]),
   ...STATEMENT_STEPS.map((step): [string, string] => [step.type, step.label]),
 ]);
@@ -139,6 +140,7 @@ const OUTCOMES: Record<string, { label: string; reason: string; stopped?: boolea
     label: 'Already added',
     reason: 'This matches a transaction that already exists, so nothing new was added.',
   },
+  bill: { label: 'Bill', reason: 'It asks for a payment, so it was added to Upcoming bills.' },
   statement: { label: 'Statement', reason: 'A statement email: its PDF was sent to Reconcile to be read.' },
 };
 

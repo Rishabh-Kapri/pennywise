@@ -1,0 +1,245 @@
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Plus } from 'lucide-react-native';
+import { AppText } from '../../components/AppText';
+import { CircleButton } from '../../components/Blocks';
+import { Button } from '../../components/Button';
+import { Card } from '../../components/Card';
+import { PillButton, SwitchRow, TextField } from '../../components/Form';
+import { Screen } from '../../components/Screen';
+import { StackHeader } from '../../components/StackHeader';
+import { colors, radii, spacing } from '../../theme';
+import { formatCurrency, formatDayMonthYear, todayKey } from '../../utils/date';
+import { DateField } from '../loans/screens/DateField';
+import type { ExpectedTransaction } from '../owed/useExpectedPayments';
+import { billOpen, billTotal, billWaiting, useBills, type Bill, type BillInput, type Bills, type Repeating } from './useBills';
+
+function BillForm({
+  from,
+  busy,
+  onSave,
+  onCancel
+}: {
+  from?: Bill;
+  busy: boolean;
+  onSave: (bill: BillInput) => Promise<boolean>;
+  onCancel: () => void;
+}) {
+  const [party, setParty] = useState(from?.party ?? '');
+  const [amount, setAmount] = useState(from ? String(from.amount) : '');
+  const [dueDate, setDueDate] = useState(from?.dueDate ?? '');
+  const valid = Boolean(party.trim() && dueDate) && /^\d+(\.\d{1,2})?$/.test(amount) && Number(amount) > 0;
+  const save = async () => {
+    if (await onSave({ party: party.trim(), amount: Number(amount), dueDate })) onCancel();
+  };
+  return (
+    <View style={styles.block}>
+      <TextField label="Who to pay" maxLength={100} value={party} onChangeText={setParty} />
+      <TextField label="Amount ₹" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
+      <DateField label="Due" value={dueDate} onChange={setDueDate} />
+      <Button disabled={busy || !valid} onPress={() => void save()}>
+        Save
+      </Button>
+      <Button variant="ghost" onPress={onCancel}>
+        Cancel
+      </Button>
+    </View>
+  );
+}
+
+function Payment({ bill, payment, h, onDone }: { bill: Bill; payment: ExpectedTransaction; h: Bills; onDone?: () => void }) {
+  const pay = async () => {
+    if (await h.pay(bill, payment.id)) onDone?.();
+  };
+  return (
+    <View style={[styles.row, styles.payment]}>
+      <View style={styles.grow}>
+        <AppText numberOfLines={1}>
+          {formatCurrency(-payment.amount)} to {payment.payee || 'no payee'}
+        </AppText>
+        <AppText variant="caption" muted numberOfLines={1}>
+          {formatDayMonthYear(payment.date)} · {payment.account}
+        </AppText>
+      </View>
+      <PillButton label="This paid it" tone="primary" disabled={h.busy} onPress={() => void pay()} />
+    </View>
+  );
+}
+
+function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
+  const [mode, setMode] = useState<'edit' | 'find'>();
+  const [found, setFound] = useState<ExpectedTransaction[]>();
+  const open = billOpen(bill);
+  const state = open
+    ? billWaiting(bill, todayKey())
+    : bill.status === 'dismissed'
+      ? 'Dismissed'
+      : bill.payment
+        ? `Paid ${formatDayMonthYear(bill.payment.date)}`
+        : 'Marked paid';
+  const find = () => {
+    setMode('find');
+    setFound(undefined);
+    h.candidates(bill.id).then(setFound, () => setFound([]));
+  };
+  return (
+    <Card style={styles.block}>
+      <View style={styles.row}>
+        <AppText weight="medium" style={styles.grow}>
+          {bill.party}
+        </AppText>
+        <AppText tabular>
+          {open && bill.estimated ? 'about ' : ''}
+          {formatCurrency(bill.payment ? -bill.payment.amount : bill.amount)}
+        </AppText>
+      </View>
+      <AppText variant="caption" muted>
+        {formatDayMonthYear(bill.dueDate)}
+        {bill.account ? ` · ${bill.account}` : ''}
+        {open && bill.estimated ? ' · waiting for the bill' : ''}
+      </AppText>
+      <AppText
+        variant="caption"
+        muted={bill.status !== 'unconfirmed'}
+        tone={bill.status === 'unconfirmed' ? 'danger' : undefined}
+      >
+        {state}
+      </AppText>
+      {open && mode !== 'find' && bill.suggestion ? (
+        <>
+          <AppText variant="caption" muted>
+            Could this be it? The amount or name is a little different.
+          </AppText>
+          <Payment bill={bill} payment={bill.suggestion} h={h} />
+        </>
+      ) : null}
+      {mode === 'edit' ? (
+        <BillForm from={bill} busy={h.busy} onSave={(input) => h.update(bill, input)} onCancel={() => setMode(undefined)} />
+      ) : null}
+      {mode === 'find' ? (
+        <>
+          {found?.length ? null : (
+            <AppText variant="caption" muted>
+              {found ? 'No payments around that date.' : 'Looking…'}
+            </AppText>
+          )}
+          {found?.map((p) => <Payment key={p.id} bill={bill} payment={p} h={h} onDone={() => setMode(undefined)} />)}
+          <Button variant="ghost" size="sm" onPress={() => setMode(undefined)}>
+            Close
+          </Button>
+        </>
+      ) : null}
+      {mode ? null : (
+        <View style={styles.actions}>
+          {open ? (
+            <>
+              <PillButton
+                label="Mark paid"
+                tone="primary"
+                disabled={h.busy}
+                onPress={() => void h.update(bill, { closed: 'paid' })}
+              />
+              <PillButton label="Find the payment" onPress={find} />
+              <PillButton label="Edit" onPress={() => setMode('edit')} />
+              <PillButton label="Dismiss" disabled={h.busy} onPress={() => void h.update(bill, { closed: 'dismissed' })} />
+            </>
+          ) : bill.payment ? (
+            <PillButton label="Not this payment" disabled={h.busy} onPress={() => void h.unpay(bill)} />
+          ) : (
+            <PillButton label="Reopen" disabled={h.busy} onPress={() => void h.update(bill, { closed: '' })} />
+          )}
+        </View>
+      )}
+    </Card>
+  );
+}
+
+function RepeatingCard({ r, h }: { r: Repeating; h: Bills }) {
+  const [autopay, setAutopay] = useState(false);
+  const [subscription, setSubscription] = useState(r.fixed);
+  return (
+    <Card style={styles.block}>
+      <View style={styles.row}>
+        <AppText weight="medium" style={styles.grow}>
+          {r.payee}
+        </AppText>
+        <AppText tabular>
+          {r.fixed ? '' : 'about '}
+          {formatCurrency(-r.amount)}
+        </AppText>
+      </View>
+      <AppText variant="caption" muted>
+        Paid every month from {r.account}, last on {formatDayMonthYear(r.lastDate)}.
+      </AppText>
+      <SwitchRow title="Taken automatically" value={autopay} onChange={setAutopay} />
+      <SwitchRow title="Subscription" value={subscription} onChange={setSubscription} />
+      <View style={styles.actions}>
+        <PillButton label="Track it" tone="primary" disabled={h.busy} onPress={() => void h.track(r, autopay, subscription)} />
+        <PillButton label="Don't ask again" disabled={h.busy} onPress={() => void h.dismiss(r)} />
+      </View>
+    </Card>
+  );
+}
+
+/** Bills read from email and payments being tracked, until each is paid. */
+export function BillsScreen() {
+  const h = useBills();
+  const [adding, setAdding] = useState(false);
+  const [past, setPast] = useState(false);
+  const open = h.bills?.filter(billOpen) ?? [];
+  const done = h.bills?.filter((b) => !billOpen(b)).reverse() ?? [];
+  return (
+    <Screen style={{ gap: spacing.lg }}>
+      <StackHeader
+        title="Upcoming bills"
+        right={
+          <CircleButton label="Add a bill" size={38} onPress={() => setAdding(true)}>
+            <Plus size={18} color={colors.text} />
+          </CircleButton>
+        }
+      />
+      <Card style={{ gap: spacing.xs }}>
+        <AppText variant="heading" tabular>
+          {formatCurrency(billTotal(open))}
+        </AppText>
+        <AppText variant="caption" muted>
+          Expected in the next 5 weeks. Spending is counted when the payment arrives.
+        </AppText>
+      </Card>
+      {adding ? (
+        <Card>
+          <BillForm busy={h.busy} onSave={h.add} onCancel={() => setAdding(false)} />
+        </Card>
+      ) : null}
+      {h.error ? (
+        <Button variant="ghost" onPress={h.retry}>
+          {h.error + ' Retry'}
+        </Button>
+      ) : null}
+      {h.bills && open.length === 0 && !adding ? (
+        <AppText muted>Nothing due. Bills from your email and payments you track show up here.</AppText>
+      ) : null}
+      {open.map((b) => (
+        <BillCard key={b.id} bill={b} h={h} />
+      ))}
+      {h.repeating.length ? <AppText>These look like they repeat. Track them?</AppText> : null}
+      {h.repeating.map((r) => (
+        <RepeatingCard key={r.payeeId} r={r} h={h} />
+      ))}
+      {done.length ? (
+        <Button variant="ghost" onPress={() => setPast(!past)}>
+          {past ? 'Hide settled' : `Show ${done.length} settled`}
+        </Button>
+      ) : null}
+      {past ? done.map((b) => <BillCard key={b.id} bill={b} h={h} />) : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  block: { gap: spacing.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  grow: { flex: 1, minWidth: 0 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  payment: { padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceStrong }
+});

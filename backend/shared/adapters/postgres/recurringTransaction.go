@@ -24,7 +24,7 @@ const recurringSelect = `
 		r.id, r.budget_id, r.name, r.account_id, r.payee_id, r.category_id,
 		r.amount, COALESCE(r.note, ''), r.frequency, r.interval_count,
 		r.next_date, r.end_date, r.last_run_date, r.anchor_day,
-		r.paused, r.deleted, r.created_at, r.updated_at,
+		r.mode, r.autopay, r.subscription, r.paused, r.deleted, r.created_at, r.updated_at,
 		a.name, p.name, c.name
 	FROM recurring_transactions r
 	JOIN accounts a ON a.id = r.account_id
@@ -49,6 +49,9 @@ func scanRecurring(rows pgx.Rows) (model.RecurringTransaction, error) {
 		&r.EndDate,
 		&r.LastRunDate,
 		&r.AnchorDay,
+		&r.Mode,
+		&r.Autopay,
+		&r.Subscription,
 		&r.Paused,
 		&r.Deleted,
 		&r.CreatedAt,
@@ -118,15 +121,16 @@ func (r *recurringTransactionRepo) GetDue(
 	ctx context.Context,
 	today string,
 	budgetId *uuid.UUID,
+	mode string,
 ) ([]model.RecurringTransaction, error) {
 	query := recurringSelect + `
 		WHERE r.deleted = FALSE AND r.paused = FALSE
-			AND r.next_date <= $1
+			AND r.next_date <= $1 AND r.mode = $2
 			AND (r.end_date IS NULL OR r.next_date <= r.end_date)`
-	args := []any{today}
+	args := []any{today, mode}
 	if budgetId != nil {
 		args = append(args, *budgetId)
-		query += ` AND r.budget_id = $2`
+		query += ` AND r.budget_id = $3`
 	}
 	query += ` ORDER BY r.next_date ASC`
 
@@ -157,9 +161,10 @@ func (r *recurringTransactionRepo) Create(
 		ctx,
 		`INSERT INTO recurring_transactions (
 			budget_id, name, account_id, payee_id, category_id, amount, note,
-			frequency, interval_count, next_date, end_date, paused, anchor_day
+			frequency, interval_count, next_date, end_date, paused, anchor_day, mode, autopay, subscription
 		)
-		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text, $11, $12, EXTRACT(DAY FROM $10::text::date)
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text, $11, $12, EXTRACT(DAY FROM $10::text::date),
+			COALESCE(NULLIF($13, ''), 'create'), $14, $15
 		WHERE `+recurringRefsInBudget("$1", "$3", "$4", "$5")+`
 		RETURNING id`,
 		budgetId,
@@ -174,6 +179,9 @@ func (r *recurringTransactionRepo) Create(
 		rule.NextDate,
 		rule.EndDate,
 		rule.Paused,
+		rule.Mode,
+		rule.Autopay,
+		rule.Subscription,
 	).Scan(&id)
 	if err != nil {
 		return nil, err
@@ -201,6 +209,10 @@ func (r *recurringTransactionRepo) Update(
 			next_date = $9::text,
 			end_date = $10,
 			paused = $11,
+			-- a client that doesn't know these sends no mode
+			mode = COALESCE(NULLIF($14, ''), mode),
+			autopay = CASE WHEN $14 = '' THEN autopay ELSE $15 END,
+			subscription = CASE WHEN $14 = '' THEN subscription ELSE $16 END,
 			-- a new date from a person sets the day the rule aims for
 			anchor_day = CASE WHEN next_date = $9::text THEN anchor_day ELSE EXTRACT(DAY FROM $9::text::date) END,
 			updated_at = NOW()
@@ -220,6 +232,9 @@ func (r *recurringTransactionRepo) Update(
 		rule.Paused,
 		budgetId,
 		id,
+		rule.Mode,
+		rule.Autopay,
+		rule.Subscription,
 	)
 	if err != nil {
 		return err
@@ -227,7 +242,15 @@ func (r *recurringTransactionRepo) Update(
 	if cmdTag.RowsAffected() == 0 {
 		return errNoRows
 	}
-	return nil
+	return r.dropExpected(ctx, id, false)
+}
+
+// dropExpected removes a rule's open bills that no biller has sent. After an
+// edit the next pass adds the ones still ahead again, so only those go; past
+// removes the unconfirmed ones too.
+func (r *recurringTransactionRepo) dropExpected(ctx context.Context, id uuid.UUID, past bool) error {
+	_, err := r.Executor(ctx).Exec(ctx, `DELETE FROM bills b WHERE b.rule_id=$1 AND b.billed IS NULL AND ($2 OR b.due_date>CURRENT_DATE) AND `+openBill, id, past)
+	return err
 }
 
 // MarkRun implements [repository.RecurringTransactionRepository].
@@ -281,5 +304,5 @@ func (r *recurringTransactionRepo) DeleteById(ctx context.Context, budgetId uuid
 	if cmdTag.RowsAffected() == 0 {
 		return errNoRows
 	}
-	return nil
+	return r.dropExpected(ctx, id, true)
 }
