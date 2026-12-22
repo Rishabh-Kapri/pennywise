@@ -53,3 +53,48 @@ type LoanTerm struct {
 	EffectiveOn  string
 	Amount, Rate float64
 }
+
+// LoanPrepaid is money that went to principal on the day it was paid.
+type LoanPrepaid struct {
+	Date   string
+	Amount float64
+}
+
+// LoanPosting is one payment recorded against a loan, and how much of it is
+// marked as a prepayment.
+type LoanPosting struct {
+	ID      uuid.UUID `json:"id"`
+	Version int64     `json:"version"`
+	Date    string    `json:"date"`
+	Amount  float64   `json:"amount"`
+	Prepaid float64   `json:"prepaid"`
+	// Effect is "term" (same EMI, ends sooner) or "emi" (lower EMI, same end).
+	Effect  string  `json:"effect,omitempty"`
+	EMI     float64 `json:"emi,omitempty"`
+	EMIFrom string  `json:"emiFrom,omitempty"`
+	// Suggested is how much of an unmarked payment looks extra. Never applied on its own.
+	Suggested float64 `json:"suggested"`
+}
+
+// LoanPrepayment marks a payment. A nil Amount means all of the loan's share.
+type LoanPrepayment struct {
+	AccountID uuid.UUID `json:"-"`
+	PaymentID uuid.UUID `json:"-"`
+	Version   int64     `json:"version"`
+	Amount    *float64  `json:"amount"`
+	Effect    string    `json:"effect"`
+	EMI       float64   `json:"emi"`
+	EMIFrom   string    `json:"emiFrom"`
+	// Parts splits a combined payment across its linked loans first; Revision
+	// is the one they were read at.
+	Parts    []LoanPart `json:"parts"`
+	Revision int64      `json:"revision"`
+}
+
+// LoanQuote is what a prepayment on a date starts from.
+type LoanQuote struct {
+	Balance float64 `json:"balance"`
+	EMI     float64 `json:"emi"`
+	Rate    float64 `json:"rate"`
+	NextDue string  `json:"nextDue"`
+}

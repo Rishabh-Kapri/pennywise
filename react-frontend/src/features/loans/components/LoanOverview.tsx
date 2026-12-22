@@ -1,5 +1,6 @@
 import { useLoanLinks } from '../useLoanLinks';
 import { LinkedLoans } from './LinkedLoans';
+import { Prepayments } from './Prepayments';
 import { LoanBalanceChecks, LoanTerms } from './LoanTerms';
 import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -52,7 +53,7 @@ export default function LoanOverview() {
   );
   const { history, error: historyError } = useLoanHistory(
     selectedAccount?.id,
-    `${links.revision}:${selectedAccount?.balance ?? 0}:${JSON.stringify(loanMeta)}`,
+    `${links.revision}:${selectedAccount?.balance ?? 0}:${JSON.stringify(loanMeta)}:${links.prepaidKey}`,
   );
 
   // Fetch transactions when switching to activity tab or when account changes
@@ -339,6 +340,7 @@ export default function LoanOverview() {
             </div>
           </div>
           <LoanTerms key={`terms-${selectedAccount.id}`} links={links} onEditStart={() => setShowEditForm(true)} />
+          <Prepayments key={`prepaid-${selectedAccount.id}`} links={links} />
           <LinkedLoans key={`links-${selectedAccount.id}`} links={links} />
           <LoanBalanceChecks key={`checks-${selectedAccount.id}`} links={links} />
         </>

@@ -24,4 +24,8 @@ type LoanLinksRepository interface {
 	BalanceChecks(ctx context.Context, budgetId, accountId uuid.UUID) ([]model.LoanBalanceCheck, error)
 	// SaveBalanceCheck replaces the check on its date; a nil outstanding removes it.
 	SaveBalanceCheck(ctx context.Context, op model.AuditOperation, accountId uuid.UUID, asOf string, outstanding *float64) error
+	// Postings lists the payments that count toward a loan, newest first.
+	Postings(ctx context.Context, budgetId, accountId uuid.UUID) ([]model.LoanPosting, error)
+	SavePrepayment(context.Context, model.AuditOperation, model.LoanPrepayment) error
+	RemovePrepayment(ctx context.Context, op model.AuditOperation, accountId, paymentId uuid.UUID) error
 }

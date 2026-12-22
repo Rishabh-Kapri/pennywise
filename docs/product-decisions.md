@@ -73,6 +73,12 @@ Should setup capture the first EMI due date and let the user confirm earlier pay
 - Support prepayments and record whether they reduce the remaining term or the EMI.
 - Record final settlement details when closing a loan.
 
+**Agreed on 22 December 2026**
+
+- A prepayment reduces interest from the day it was paid. Treat an unmarked extra payment as before: same EMI, shorter term. Suggest marking it, but never mark it automatically.
+- Let a loan be settled even if the lender's figure differs from Pennywise's balance. Show the difference first and keep it on the settlement record.
+- Keep settled loans readable in a collapsed group under Loans.
+
 ## 2026-12-18 — Transactions
 
 ### Agreed — Receipt-based category splits

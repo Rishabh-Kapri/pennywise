@@ -1083,6 +1083,10 @@ func main() {
 			loanMetadataGroup.POST("/links", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.Save)
 			loanMetadataGroup.GET("/:accountId/balance-checks", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), links.Checks)
 			loanMetadataGroup.PUT("/:accountId/balance-checks", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.SaveCheck)
+			loanMetadataGroup.GET("/:accountId/prepayments", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), links.Postings)
+			loanMetadataGroup.GET("/:accountId/prepayments/quote", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), links.Quote)
+			loanMetadataGroup.PUT("/:accountId/prepayments/:paymentId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.SavePrepayment)
+			loanMetadataGroup.DELETE("/:accountId/prepayments/:paymentId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.RemovePrepayment)
 			loanMetadataGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), loanMetadataHandler.List)
 			loanMetadataGroup.GET(
 				":accountId",

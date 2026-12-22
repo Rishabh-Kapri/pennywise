@@ -185,6 +185,9 @@ func amortizeLoan(loan model.LoanBalanceInput, endMonth string) map[string]float
 // goes by days, and interest before the first full period is paid on its own.
 // Without one, it accrues by calendar month after the month's payment.
 //
+// A marked prepayment reduces principal, and so interest, from the day it was made.
+// Any other payment counts on the EMI date, so a late debit costs nothing extra.
+//
 // Months before the first recorded payment assume the EMI in effect was paid, so
 // a loan that predates the app doesn't balloon. PaymentsFrom moves that point,
 // adding anything recorded earlier to the assumed EMI. After it, a missing payment or
@@ -246,11 +249,40 @@ func loanSchedule(loan model.LoanBalanceInput, endMonth string) []model.LoanMont
 
 	principal := loan.OriginalBalance
 	accrued := 0.0 // interest charged but not yet paid
+	prepaid := []prepaidPrincipal{}
+	// charge adds interest over [from, to). A month's prepayments are already off
+	// principal by then, so put each one back for the days before it was made.
+	charge := func(from, to time.Time, daysInYear float64) {
+		accrued += principal * interest(from, to, daysInYear)
+		for _, p := range prepaid {
+			until := p.day
+			if until.After(to) {
+				until = to
+			}
+			accrued += p.amount * interest(from, until, daysInYear)
+		}
+	}
 	for m := startMonth; m <= endMonth; m = addMonthsToKey(m, 1) {
 		month, _ := time.Parse("2006-01", m)
 		next := month.AddDate(0, 1, 0)
 		beforeEMI := anchored && m < firstDueMonth
 		dueDay := next.AddDate(0, 0, -1).Format(time.DateOnly)
+
+		extra, extraInterest, extraPrincipal := 0.0, 0.0, 0.0
+		for _, p := range loan.Prepayments {
+			day, err := time.Parse(time.DateOnly, p.Date)
+			if err != nil || day.Format("2006-01") != m {
+				continue
+			}
+			arrears := math.Min(p.Amount, accrued)
+			reduces := math.Min(p.Amount-arrears, principal)
+			accrued -= arrears
+			principal -= reduces
+			extra += p.Amount
+			extraInterest += arrears
+			extraPrincipal += reduces
+			prepaid = append(prepaid, prepaidPrincipal{day, reduces})
+		}
 		if anchored {
 			periodStart := monthlyDue(firstDue, addMonthsToKey(firstDueMonth, -1))
 			if beforeEMI {
@@ -261,20 +293,22 @@ func loanSchedule(loan model.LoanBalanceInput, endMonth string) []model.LoanMont
 				if to.After(periodStart) {
 					to = periodStart
 				}
-				accrued += principal * interest(from, to, 365)
+				charge(from, to, 365)
 			} else {
 				due := monthlyDue(firstDue, m)
 				dueDay = due.Format(time.DateOnly)
 				from := monthlyDue(firstDue, addMonthsToKey(m, -1))
 				if from.Before(start) {
-					accrued += principal * interest(start, due, 365)
+					charge(start, due, 365)
 				} else {
-					accrued += principal * interest(from, due, due.Sub(from).Hours()/24*12)
+					charge(from, due, due.Sub(from).Hours()/24*12)
 				}
 			}
 		}
 
-		payment := loan.Payments[m]
+		// Money beyond the principal pays interest like any other payment.
+		surplus := extra - extraInterest - extraPrincipal
+		payment := loan.Payments[m] + surplus
 		assumed := (firstPaid == "" || m < firstPaid) && (anchored || m != startMonth)
 		if assumed {
 			scheduled := termOn(dueDay).Amount
@@ -289,23 +323,29 @@ func loanSchedule(loan model.LoanBalanceInput, endMonth string) []model.LoanMont
 		accrued -= toInterest
 		principal -= toPrincipal
 		months = append(months, model.LoanMonth{
-			Month:     m,
-			Payment:   payment,
-			Interest:  toInterest,
-			Principal: toPrincipal,
-			Balance:   principal,
-			Assumed:   assumed,
+			Month:      m,
+			Payment:    payment - surplus + extra,
+			Interest:   toInterest + extraInterest,
+			Principal:  toPrincipal + extraPrincipal,
+			Balance:    principal,
+			Assumed:    assumed,
+			Prepayment: extra,
 		})
 
 		if !anchored {
 			if m == startMonth {
-				accrued += principal * interest(start, next, 365)
+				charge(start, next, 365)
 			} else {
-				accrued += principal * interest(month, next, next.Sub(month).Hours()/24*12)
+				charge(month, next, next.Sub(month).Hours()/24*12)
 			}
 		}
 	}
 	return months
+}
+
+type prepaidPrincipal struct {
+	day    time.Time
+	amount float64
 }
 
 // monthlyDue is the EMI's due date in a month: the first EMI's day, or the last
@@ -332,7 +372,7 @@ func loanBalanceOn(loan model.LoanBalanceInput, day time.Time) float64 {
 		due = *loan.FirstPayment
 	}
 	if first, err := time.Parse(time.DateOnly, due); err == nil && last.Assumed && monthlyDue(first, last.Month).After(day) {
-		return math.Max(last.Balance+last.Principal-loan.Payments[last.Month], 0)
+		return math.Max(last.Balance+last.Principal-loan.Payments[last.Month]-last.Prepayment, 0)
 	}
 	return last.Balance
 }

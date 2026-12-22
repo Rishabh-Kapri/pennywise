@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/common';
 import { formatCurrency } from '@/utils/format';
 import { isDay, isMoney, type LoanLinks, type LoanPaymentEntry } from '../useLoanLinks';
+import { PrepaymentForm } from './Prepayments';
 import styles from './LoanOverview.module.css';
 
 /** Loans that share one bank payment. Each loan's share is its own EMI on that date. */
@@ -10,6 +11,7 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
   const [entry, setEntry] = useState<LoanPaymentEntry>();
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   if (!l.ready || (!l.plan && !l.choices.length)) return null;
+  const extra = l.prepayable.find((p) => p.review && p.id === l.prepaying);
   const reviews = l.payments.filter((p) => p.review);
   const latestStart = (ids: string[]) => ids.map(l.startOf).sort().pop() ?? l.start;
   const begin = () => {
@@ -34,7 +36,7 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
     <section className={styles.links} aria-label="Combined EMI">
       <div className={styles.linkRow}>
         <strong>Combined EMI</strong>
-        {!draft && !entry && (
+        {!draft && !entry && !extra && (
           <Button size="sm" variant="secondary" onClick={begin}>
             {l.plan ? 'Start earlier' : 'Link another loan'}
           </Button>
@@ -145,6 +147,7 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
           </div>
         </div>
       )}
+      {extra && <PrepaymentForm key={extra.id} links={l} payment={extra} options={[extra]} />}
       {!!l.payments.length && (
         <details open={!!reviews.length}>
           <summary>Payments · {l.payments.length}</summary>
@@ -158,9 +161,19 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
                   ? 'Needs review'
                   : p.parts.map((x) => l.name(x.accountId) + ' ' + formatCurrency(x.amount)).join(' · ')}
               </small>
-              <Button size="sm" variant="secondary" disabled={!!entry || !!draft} onClick={() => review(p)}>
+              <Button size="sm" variant="secondary" disabled={!!entry || !!draft || !!extra} onClick={() => review(p)}>
                 {p.review ? 'Review' : 'Adjust'}
               </Button>
+              {p.review && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={!!entry || !!draft || !!extra}
+                  onClick={() => l.setPrepaying(p.id)}
+                >
+                  It's a prepayment
+                </Button>
+              )}
             </div>
           ))}
         </details>

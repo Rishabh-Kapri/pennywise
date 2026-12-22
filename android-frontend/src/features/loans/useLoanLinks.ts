@@ -16,6 +16,21 @@ type Payment = {
 };
 type Links = { revision: number; terms: LoanTerm[]; plans: Plan[]; payments: Payment[] };
 export type LoanCheck = { asOf: string; outstanding: number; calculated: number };
+export type LoanPosting = {
+  id: string;
+  version: number;
+  date: string;
+  amount: number;
+  prepaid: number;
+  effect?: 'term' | 'emi';
+  emi?: number;
+  emiFrom?: string;
+  /** How much of an unmarked payment looks extra. */
+  suggested: number;
+  /** A combined payment nobody has split yet; amount is the whole debit. */
+  review?: boolean;
+};
+export type LoanQuote = { balance: number; emi: number; rate: number; nextDue: string };
 type Details = { interestRate: number; monthlyPayment: number; loanStartDate: string };
 const path = 'loan-metadata/links';
 
@@ -30,6 +45,18 @@ export const isDay = (value: string) =>
 export const isMoney = (value: string) => /^\d+(\.\d{1,2})?$/.test(value);
 export const isRate = (value: string) => /^\d{1,3}(\.\d{1,3})?$/.test(value);
 
+/** Same rate and end date: the EMI falls in proportion to the principal. */
+export const lowerEmi = (q: LoanQuote, prepaid: number) => Math.ceil(q.emi * (1 - prepaid / q.balance));
+
+/** Months of EMIs a prepayment removes at today's EMI, or 0 when it can't be worked out. */
+export const monthsSaved = (q: LoanQuote, prepaid: number) => {
+  const r = q.rate / 1200;
+  const months = (balance: number) =>
+    r ? -Math.log(1 - (balance * r) / q.emi) / Math.log(1 + r) : balance / q.emi;
+  const saved = Math.round(months(q.balance) - months(Math.max(q.balance - prepaid, 0)));
+  return Number.isFinite(saved) ? saved : 0;
+};
+
 /**
  * A loan's dated terms, the loans that share its payment, and the lender's
  * balances to compare with. Every loan has its own terms; a link only says
@@ -42,6 +69,8 @@ export function useLoanLinks(
 ) {
   const [links, setLinks] = useState<Links>();
   const [checks, setChecks] = useState<LoanCheck[]>([]);
+  const [postings, setPostings] = useState<LoanPosting[]>([]);
+  const [prepaying, setPrepaying] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -50,11 +79,16 @@ export function useLoanLinks(
   useEffect(() => {
     if (!id) return;
     let live = true;
-    Promise.all([apiClient.get<Links>(path), apiClient.get<LoanCheck[]>(`loan-metadata/${id}/balance-checks`)])
-      .then(([value, balances]) => {
+    Promise.all([
+      apiClient.get<Links>(path),
+      apiClient.get<LoanCheck[]>(`loan-metadata/${id}/balance-checks`),
+      apiClient.get<LoanPosting[]>(`loan-metadata/${id}/prepayments`)
+    ])
+      .then(([value, balances, paid]) => {
         if (!live) return;
         setLinks(value);
         setChecks(balances);
+        setPostings(paid);
         setError('');
       })
       .catch(() => {
@@ -71,6 +105,17 @@ export function useLoanLinks(
   const plan = links?.plans.find((p) => p.parts.some((x) => x.accountId === id));
   const source = plan?.sourceId ?? id;
   const payments = plan ? (links?.payments ?? []).filter((p) => p.sourceId === source) : [];
+  // An extra payment to linked loans waits for review, so offer those here too.
+  const prepayable: LoanPosting[] = [
+    ...payments
+      .filter((p) => p.review)
+      .map((p) => {
+        const due = plan?.parts.reduce((sum, x) => sum + (termOn(x.accountId, p.date)?.amount ?? 0), 0) ?? 0;
+        const { id: key, version, date, total: amount } = p;
+        return { id: key, version, date, amount, prepaid: 0, suggested: amount > due ? amount : 0, review: true };
+      }),
+    ...postings
+  ];
   const choices = accounts.flatMap((a) =>
     a.id && metadata[a.id] && a.id !== id && !links?.plans.some((p) => p.parts.some((x) => x.accountId === a.id))
       ? [a.id]
@@ -112,6 +157,45 @@ export function useLoanLinks(
     choices,
     name,
     checks,
+    prepayable,
+    /** Changes whenever a prepayment does; history depends on it. */
+    prepaidKey: JSON.stringify(postings),
+    prepaying,
+    setPrepaying,
+    quote: (accountId: string, on: string) =>
+      apiClient.get<LoanQuote>(`loan-metadata/${accountId}/prepayments/quote?on=${on}`),
+    /**
+     * Marks `prepaid` of a payment. A combined payment under review is split first:
+     * all of it to this loan, or this loan's EMI plus the extra and the others' EMIs.
+     */
+    savePrepayment: (accountId: string, p: LoanPosting, prepaid: number, lowered?: { emi: number; from: string }) => {
+      const share = (k: string) => termOn(k, p.date)?.amount ?? 0;
+      const all = Math.round((p.amount - prepaid) * 100) === 0;
+      const parts = p.review
+        ? plan?.parts.map((x) => ({
+            accountId: x.accountId,
+            amount: all
+              ? x.accountId === accountId
+                ? p.amount
+                : 0
+              : Math.round((share(x.accountId) + (x.accountId === accountId ? prepaid : 0)) * 100) / 100,
+            rate: 0
+          }))
+        : undefined;
+      return run(() =>
+        apiClient.put(`loan-metadata/${accountId}/prepayments/${p.id}`, {
+          version: p.version,
+          revision: links?.revision,
+          amount: all ? null : prepaid,
+          effect: lowered ? 'emi' : 'term',
+          emi: lowered?.emi ?? 0,
+          emiFrom: lowered?.from ?? '',
+          parts
+        })
+      );
+    },
+    removePrepayment: (p: LoanPosting) =>
+      run(() => apiClient.delete(`loan-metadata/${id}/prepayments/${p.id}`)),
     busy,
     error,
     saveTerm: (effectiveOn: string, amount: number, rate: number) =>

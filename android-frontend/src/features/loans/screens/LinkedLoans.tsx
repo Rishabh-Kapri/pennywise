@@ -8,6 +8,7 @@ import { spacing } from '../../../theme';
 import { formatCurrency } from '../../../utils/date';
 import { isDay, isMoney, type LoanLinks, type LoanPaymentEntry } from '../useLoanLinks';
 import { DateField } from './DateField';
+import { PrepaymentForm } from './Prepayments';
 
 /** Loans that share one bank payment. Each loan's share is its own EMI on that date. */
 export function LinkedLoans({ links: l }: { links: LoanLinks }) {
@@ -16,6 +17,7 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState(false);
   if (!l.ready || (!l.plan && !l.choices.length)) return null;
+  const extra = l.prepayable.find((p) => p.review && p.id === l.prepaying);
   const reviews = l.payments.filter((p) => p.review);
   const latestStart = (ids: string[]) => ids.map(l.startOf).sort().pop() ?? l.start;
   const begin = () => {
@@ -114,6 +116,8 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
             Cancel
           </Button>
         </View>
+      ) : extra ? (
+        <PrepaymentForm key={extra.id} links={l} payment={extra} />
       ) : (
         <>
           <Button variant="secondary" onPress={begin}>
@@ -132,6 +136,11 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
               <Button size="sm" variant="secondary" onPress={() => review(p)}>
                 {p.review ? 'Review payment' : 'Adjust payment'}
               </Button>
+              {p.review ? (
+                <Button size="sm" variant="ghost" onPress={() => l.setPrepaying(p.id)}>
+                  It's a prepayment
+                </Button>
+              ) : null}
             </View>
           ))}
           {l.payments.length > reviews.length ? (

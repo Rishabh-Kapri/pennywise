@@ -77,6 +77,8 @@ const actions: Record<string, string> = {
   SET_LOAN_TERMS: 'Loan rate or EMI changed',
   LINK_LOANS: 'Loans linked',
   ALLOCATE_LOAN_PAYMENT: 'Loan payment split',
+  SET_LOAN_PREPAYMENT: 'Loan prepayment saved',
+  REMOVE_LOAN_PREPAYMENT: 'Loan prepayment removed',
   SET_LOAN_CHECK: 'Lender balance updated',
   LINK_TRANSFER: 'Transfer linked',
   SET_ATTRIBUTION: 'Attribution changed',

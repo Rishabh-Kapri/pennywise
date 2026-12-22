@@ -463,13 +463,17 @@ func (r *reportRepo) GetLoanBalanceInputs(
 			a.id, lm.loan_start_date, lm.original_balance::float8, lm.interest_rate::float8, lm.monthly_payment::float8, lm.first_payment_date, lm.payments_from,
 			p.month, COALESCE(p.amount, 0),
             (SELECT jsonb_agg(jsonb_build_object('EffectiveOn',effective_on,'Amount',amount,'Rate',rate) ORDER BY effective_on)
-             FROM loan_terms WHERE account_id=a.id AND budget_id=a.budget_id AND effective_on<$2::text::date)
+             FROM loan_terms WHERE account_id=a.id AND budget_id=a.budget_id AND effective_on<$2::text::date),
+            (SELECT jsonb_agg(jsonb_build_object('Date',date,'Amount',amount) ORDER BY date,id)
+             FROM loan_prepaid WHERE account_id=a.id AND budget_id=a.budget_id AND date<$2)
 		FROM accounts a
 		JOIN loan_metadata lm ON lm.account_id = a.id AND lm.deleted = FALSE
 		LEFT JOIN LATERAL (
-			SELECT TO_CHAR(date_trunc('month', t.date::date), 'YYYY-MM') AS month, SUM(t.amount)::float8 AS amount
-			FROM loan_postings t
+			SELECT TO_CHAR(date_trunc('month', t.date::date), 'YYYY-MM') AS month, SUM(t.amount - COALESCE(x.amount, 0))::float8 AS amount
+			FROM loan_postings t LEFT JOIN loan_prepaid x ON x.id = t.id AND x.account_id = t.account_id
 			WHERE t.account_id = a.id AND t.budget_id = a.budget_id AND t.date < $2
+				-- a payment that was only a prepayment isn't a recorded EMI for any linked loan
+				AND (t.amount <> COALESCE(x.amount, 0) OR NOT EXISTS (SELECT FROM loan_prepayments m WHERE m.payment_id = t.id))
 			GROUP BY 1
 		) p ON TRUE
 		WHERE a.budget_id = $1 AND a.deleted = FALSE`
@@ -492,7 +496,7 @@ func (r *reportRepo) GetLoanBalanceInputs(
 			amount float64
 		)
 		if err := rows.Scan(&loan.AccountID, &loan.StartDate, &loan.OriginalBalance, &loan.InterestRate,
-			&loan.MonthlyPayment, &loan.FirstPayment, &loan.PaymentsFrom, &month, &amount, &loan.Terms); err != nil {
+			&loan.MonthlyPayment, &loan.FirstPayment, &loan.PaymentsFrom, &month, &amount, &loan.Terms, &loan.Prepayments); err != nil {
 			return nil, err
 		}
 		if n := len(result); n == 0 || result[n-1].AccountID != loan.AccountID {

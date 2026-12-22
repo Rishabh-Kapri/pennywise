@@ -30,6 +30,8 @@ export interface LoanMonth {
   balance: number;
   /** No payment was recorded yet; the scheduled one stood in. */
   assumed: boolean;
+  /** The part of the payment marked as a prepayment. */
+  prepayment: number;
 }
 
 /**

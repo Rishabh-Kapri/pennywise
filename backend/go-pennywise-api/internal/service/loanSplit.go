@@ -48,14 +48,9 @@ func (s LoanLinks) Save(ctx context.Context, split model.LoanSplit) error {
 	default:
 		return ErrInvalidSplit
 	}
-	seen := map[uuid.UUID]bool{}
-	positive := false
-	for _, p := range split.Parts {
-		if seen[p.AccountID] || p.AccountID == uuid.Nil || p.Amount < 0 || p.Amount >= 1e10 || math.Round(p.Amount*100)/100 != p.Amount || p.Rate < 0 || p.Rate >= 1000 || math.Round(p.Rate*1000)/1000 != p.Rate {
-			return ErrInvalidSplit
-		}
-		seen[p.AccountID] = true
-		positive = positive || p.Amount > 0
+	seen, positive, ok := checkParts(split.Parts)
+	if !ok {
+		return ErrInvalidSplit
 	}
 	if (!positive && !single && split.Kind == "terms") || !seen[split.SourceID] {
 		return ErrInvalidSplit
@@ -71,6 +66,18 @@ func (s LoanLinks) Save(ctx context.Context, split model.LoanSplit) error {
 	}
 	op := operation(ctx, kind)
 	return s.Audit.Do(ctx, op, func(ctx context.Context) error { return s.Repo.SaveSplit(ctx, op, split) })
+}
+
+func checkParts(parts []model.LoanPart) (seen map[uuid.UUID]bool, positive, ok bool) {
+	seen = map[uuid.UUID]bool{}
+	for _, p := range parts {
+		if seen[p.AccountID] || p.AccountID == uuid.Nil || p.Amount < 0 || p.Amount >= 1e10 || math.Round(p.Amount*100)/100 != p.Amount || p.Rate < 0 || p.Rate >= 1000 || math.Round(p.Rate*1000)/1000 != p.Rate {
+			return nil, false, false
+		}
+		seen[p.AccountID] = true
+		positive = positive || p.Amount > 0
+	}
+	return seen, positive, true
 }
 
 // Checks compares each lender balance with the one calculated for that day.

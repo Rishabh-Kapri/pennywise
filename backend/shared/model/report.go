@@ -192,6 +192,7 @@ type TransferFlowRow struct {
 // are positive).
 type LoanBalanceInput struct {
 	Terms           []LoanTerm
+	Prepayments     []LoanPrepaid // marked prepayments; Payments leaves them out
 	AccountID       uuid.UUID
 	StartDate       string // loan_start_date, "YYYY-MM-DD"
 	OriginalBalance float64
@@ -222,4 +223,6 @@ type LoanMonth struct {
 	// Assumed is true when no payment was recorded yet and the scheduled
 	// payment stood in (months before tracking began).
 	Assumed bool `json:"assumed"`
+	// Prepayment is the part of Payment marked as a prepayment.
+	Prepayment float64 `json:"prepayment"`
 }

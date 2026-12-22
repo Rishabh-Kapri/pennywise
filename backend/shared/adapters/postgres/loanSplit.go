@@ -91,9 +91,9 @@ func (r *loanMetadataRepo) SaveSplit(ctx context.Context, op model.AuditOperatio
  INSERT INTO loan_split_parts(revision,account_id,amount,rate) VALUES($1,$2,$3,$4) RETURNING *)
  INSERT INTO audit_history(budget_id,operation_id,entity_type,entity_id,entity_version,action,changes)
  SELECT $5,$6,'loan_split',account_id,revision,'CREATE',
- CASE WHEN $9='terms' THEN jsonb_build_object('amount',jsonb_build_object('type','set','to',amount)) ELSE jsonb_build_object($9::text,jsonb_build_object('type','set','to',true)) END ||
+ CASE WHEN $9 IN ('terms','prepayment') THEN jsonb_build_object('amount',jsonb_build_object('type','set','to',amount)) ELSE jsonb_build_object($9::text,jsonb_build_object('type','set','to',true)) END ||
  jsonb_build_object('effective_on',jsonb_build_object('type','set','to',$7::text)) ||
- CASE WHEN $8 OR $9<>'terms' THEN '{}'::jsonb ELSE jsonb_build_object('rate',jsonb_build_object('type','set','to',rate)) END FROM part`,
+ CASE WHEN $8 OR $9 NOT IN ('terms','prepayment') THEN '{}'::jsonb ELSE jsonb_build_object('rate',jsonb_build_object('type','set','to',rate)) END FROM part`,
 			revision, p.AccountID, p.Amount, p.Rate, b, op.ID, s.EffectiveOn, s.PaymentID != nil, s.Kind)
 		if err != nil {
 			return err

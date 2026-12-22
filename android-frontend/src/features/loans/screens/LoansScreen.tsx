@@ -1,5 +1,6 @@
 import { isDay, today, useLoanLinks } from '../useLoanLinks';
 import { LinkedLoans } from './LinkedLoans';
+import { Prepayments } from './Prepayments';
 import { DateField } from './DateField';
 import { LoanBalanceChecks, LoanTerms } from './LoanTerms';
 import { useEffect, useMemo, useState } from 'react';
@@ -104,6 +105,7 @@ function PaymentSplit({ history }: { history: LoanHistory }) {
           </AppText>
           <Row sub label="Principal" value={formatCurrency(pick.principal)} />
           <Row sub label="Interest" value={formatCurrency(pick.interest)} />
+          {pick.prepayment > 0 ? <Row sub label="Prepayment, included" value={formatCurrency(pick.prepayment)} /> : null}
           <Row sub label="Balance after" value={formatCurrency(pick.balance)} />
         </View>
       ) : (
@@ -345,7 +347,7 @@ export function LoansScreen() {
         : original,
     [original, terms]
   );
-  const { history, error } = useLoanHistory(account?.id, `${links.revision}:${account?.balance ?? 0}:${JSON.stringify(loan)}`);
+  const { history, error } = useLoanHistory(account?.id, `${links.revision}:${account?.balance ?? 0}:${JSON.stringify(loan)}:${links.prepaidKey}`);
 
   // Until the amortized history loads (or if it fails), every payment counts
   // as principal, which overstates progress.
@@ -542,6 +544,7 @@ export function LoansScreen() {
             ))}
           </Card>
           <LoanTerms key={`terms-${account?.id}`} links={links} onEditStart={() => setEditing(true)} />
+          <Prepayments key={`prepaid-${account?.id}`} links={links} />
           <LinkedLoans key={`links-${account?.id}`} links={links} />
           <LoanBalanceChecks key={`checks-${account?.id}`} links={links} />
         </>

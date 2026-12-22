@@ -10,12 +10,13 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 - Build roadmap features on `feature/roadmap`, branched from `dev` at `edbfb1ea`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
 - `dev` deploys to the Railway `dev` environment on push. The latest migration is `00057`; renumber yours if `dev` adds one first.
 - The Android update for `edbfb1ea` is on the Expo `preview` channel, runtime `0.2.0`.
-- No feature work is in progress. `stash@{0}` in the owner's checkout is labelled as a paused draft of historical transfer review. That feature has since shipped, but nobody has compared the two. Ask before dropping any stash.
+- Loan prepayments (migration `00058`) are built on `feature/roadmap`, not deployed. Unlinking and settlement are next.
+- No other feature work is in progress. `stash@{0}` in the owner's checkout is labelled as a paused draft of historical transfer review. That feature has since shipped, but nobody has compared the two. Ask before dropping any stash.
 
 ## Next
 
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
-2. **Rest of linked loans.** Record whether a prepayment shortens the term or lowers the EMI, keep settlement details at closure, and allow unlinking.
+2. **Rest of linked loans.** Prepayments are built. Unlinking is next: the combined EMI stops on a chosen date, earlier splits stay, later payments go to the loan that receives them, and the loans can be linked again. Then settlement: date, principal, interest, charges, lender reference and an optional final payment. The balance is zero from that date and any link ends. A mismatch with the calculated balance is shown and saved, but doesn't block closing. Settled loans stay readable in a collapsed group and can be reopened. Closing currently needs a zero account balance, which a loan with payments never has.
 3. **Asset valuations.** Dated manual values, kept separate from deposits, withdrawals and spendable income.
 4. **Agent privacy controls.** Settings per model and task, identifier masking, and aggregate-only and no-amount modes.
 
@@ -60,10 +61,12 @@ Milestone 3 (payments and imports) follows, starting with expected refunds.
 | `loan_terms` | Each loan's rate and EMI by date. The first row comes from `loan_metadata` |
 | `loan_groups` | Which loans share a payment, and since when |
 | `linked_loan_payments`, `loan_postings` | Each loan's share of a payment |
+| `loan_prepaid` | The part of each share marked as a prepayment |
 
 - An account with a budget start date counts its opening balance once. Earlier transactions stay in history and reports but don't affect the budget. A null start date keeps the old behaviour.
 - A linked loan payment stays one transaction, on the loan that receives it. Loan splits are worked out on read, so spending and bank balances never change.
 - Loan months before the first recorded payment assume the scheduled amount. After that, a missing or unreviewed payment is never assumed. `payments_from` moves that point, so an old prepayment can be recorded without dropping the EMIs around it. With a first EMI date, interest runs from due date to due date. See `loanSchedule` in `backend/go-pennywise-api/internal/service/report.go`.
+- A marked prepayment reduces principal from the day it was paid. Other payments count on the EMI date. A lowered EMI is a `prepayment` row in `loan_splits`, and `loan_terms` uses it only while the mark and its transaction exist. Never mark payments automatically.
 - A one-off loan split belongs to one version of the transaction. Editing that transaction drops the split, and each loan's own EMI applies again.
 
 ## Working on this
