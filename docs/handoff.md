@@ -1,14 +1,15 @@
 # Handoff log
 
-Updated 22 December 2026, at `6ac9a40e` on `dev`.
+Updated 22 December 2026, at `edbfb1ea` on `dev`.
 
 Start here when picking up the work. The [roadmap](roadmap.md) sets the order and the [decision log](product-decisions.md) records why. Read the `AGENTS.md` of a directory before changing it. Update this file when something ships: add a dated entry, then correct **Next** and **Open**.
 
 ## Current state
 
 - Milestone 1 (balances and history) is done. Milestone 2 (shared finances) is in progress.
-- `6ac9a40e` is deployed to the Railway `dev` environment: API, cipher, ingest and web. The latest migration is `00056`.
-- The Android update for `6ac9a40e` is on the Expo `preview` channel, runtime `0.2.0`.
+- Build roadmap features on `feature/roadmap`, branched from `dev` at `edbfb1ea`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
+- `dev` deploys to the Railway `dev` environment on push. The latest migration is `00057`; renumber yours if `dev` adds one first.
+- The Android update for `edbfb1ea` is on the Expo `preview` channel, runtime `0.2.0`.
 - No feature work is in progress. `stash@{0}` in the owner's checkout is labelled as a paused draft of historical transfer review. That feature has since shipped, but nobody has compared the two. Ask before dropping any stash.
 
 ## Next
@@ -30,8 +31,8 @@ Milestone 3 (payments and imports) follows, starting with expected refunds.
 
 ### 22 December 2026
 
-- **Loan history** (migration `00057`). Every loan is calculated from its disbursal date with dated rate and EMI changes, on web and Android. Links now only say which loans share a payment; each share is that loan's EMI on the date. Lender balances can be compared with the calculated ones.
-- **Android date picker fix**. In `6ac9a40e` the calendar in the linked loan form opens inside its card.
+- **Loan history** (`edbfb1ea`, migration `00057`). Every loan is calculated from its disbursal date with dated rate and EMI changes, on web and Android. Links now only say which loans share a payment; each share is that loan's EMI on the date. Lender balances can be compared with the calculated ones.
+- **Android date picker fix** (`edbfb1ea`). In `6ac9a40e` the calendar in the linked loan form opens inside its card.
 - **Linked loans** (`6ac9a40e`, migration `00056`). One bank debit is split across two or more loans by configured amounts, on web and Android. Schedules are dated, so a new rate or EMI leaves earlier months alone. A debit that differs from the total is left out of every linked loan until someone reviews it.
 - **Duplicate transfer guard** (`05c005e4`). Importing one account's statement could create a second copy of a transfer already recorded in the other account. A statement import, or an entry before the account's budget start date, is now refused when the other account has an opposite amount within three days. The error says to use a regular payee, then link the pair in Settings → Sharing. A genuine second transfer of the same amount in that window is refused too.
 - **Data repair on dev.** Three duplicate credits made by that bug were removed. The original entries were kept and relinked, with audit history. The owner confirmed the corrected balance.
@@ -68,6 +69,7 @@ Milestone 3 (payments and imports) follows, starting with expected refunds.
 ## Working on this
 
 - Tests: `make check`, and `make smoke` for the browser suite on a fresh database. Database tests need `PENNYWISE_TEST_DATABASE_URL`; without it they skip silently. See [backend/shared/AGENTS.md](../backend/shared/AGENTS.md).
+- A push to `feature/roadmap` deploys nothing. Opening a PR from it into `dev` or `master` requests a private Fly preview built from a copy of dev data; see [ops/staging/README.md](../ops/staging/README.md).
 - Pushing Android changes to `dev` also means publishing a preview update. Steps are in [android-frontend/AGENTS.md](../android-frontend/AGENTS.md).
 - Commit, push or change dev data only when the owner asks. Test data repairs on a local clone first.
 - Keep account IDs, bank details and credentials out of this file.
