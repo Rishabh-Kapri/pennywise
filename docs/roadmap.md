@@ -4,15 +4,15 @@
 
 **Goal** — Two partners can run one household budget, trust the numbers and delegate routine work to an agent they control.
 
-**Current milestone** — Payments and imports. Shared finances is built on `feature/roadmap` and not deployed yet. See the [handoff log](handoff.md) for what shipped and what's next.
+**Current milestone** — Milestones 2 to 4 are built on `feature/roadmap` and not deployed yet. Agent assistance is next. See the [handoff log](handoff.md) for what shipped and what's next.
 
 | Order | Milestone | What the household gains |
 | --- | --- | --- |
 | 1 · Implemented | [Balances and history](#1-balances-and-history) | Explain a balance, verify it against a statement and undo a mistake. |
 | 2 · Built | [Shared finances](#2-shared-finances) | Track both partners' money, assets and debt in one budget. |
-| 3 · Now | [Payments and imports](#3-payments-and-imports) | See what's due, what's owed and whether the data is current. |
-| 4 | [Goals and planning](#4-goals-and-planning) | Turn real goals into monthly targets and test decisions before committing. |
-| 5 | [Agent assistance](#5-agent-assistance) | Get evidence-backed suggestions from receipts, corrections and spending patterns. |
+| 3 · Built | [Payments and imports](#3-payments-and-imports) | See what's due, what's owed and whether the data is current. |
+| 4 · Built | [Goals and planning](#4-goals-and-planning) | Turn real goals into monthly targets and test decisions before committing. |
+| 5 · Next | [Agent assistance](#5-agent-assistance) | Get evidence-backed suggestions from receipts, corrections and spending patterns. |
 | 6 | [Limited automation](#6-limited-automation) | Delegate repeatable actions within explicit limits and inspect every outcome. |
 | Later | [Investment connectors](#later--investment-connectors) | Bring investment history and holdings together when connector work starts. |
 
@@ -66,13 +66,15 @@ Use email as the primary input. Start with a refund that someone marks as expect
 - **Credit card EMI conversions.** Link the purchase, conversion credit and installments. Preserve statement entries and any money budgeted upfront. Flag missing credits for review.
 - Ask once before monitoring a newly detected recurring pattern. Filter subscriptions within recurring expenses. Deliver alerts through Android push and the in-app notification centre.
 
-**Open** — Confirm how bill emails replace estimates, how partial credits and card repayments match, and when to remind users about manual payments versus autopay. The proposed default keeps forecasts separate from posted transactions and distinguishes the statement amount due from new purchases.
+**Built with defaults, to confirm** — How bill emails replace estimates, how partial credits and card repayments match, and when to remind users about manual payments versus autopay are recorded in the [decision log](product-decisions.md). They keep forecasts separate from posted transactions and distinguish the statement amount due from new purchases.
 
 **Release check** — An expected payment, reminder, bank email and replay of the same import produce one actual payment. A missing email during a sync outage leaves the payment unconfirmed. A purchase and matching EMI conversion credit cancel out. Importing the statement twice counts each posted installment only once.
 
 [Transactions](product-decisions.md#2026-12-18--transactions) · [Bills and subscriptions](product-decisions.md#2026-12-18--bills-and-subscriptions) · [Card debt](product-decisions.md#2026-12-18--debt-management) · [Integrations](product-decisions.md#2026-12-19--integrations)
 
 ## 4. Goals and planning
+
+**Built on `feature/roadmap`.** Not deployed yet.
 
 Build calculations and editable previews first so the agent can reuse them.
 
@@ -81,7 +83,7 @@ Build calculations and editable previews first so the agent can reuse them.
 - Show the seven agreed financial health indicators with inputs and trends. Preview future months and 30-, 60- and 90-day account balances. Highlight shortfalls, minimum balances and potentially idle cash after commitments and reserves.
 - Save what-if scenarios with editable assumptions. Compare cash flow, emergency coverage and goal dates against the live plan. Keep projected income out of Ready to Assign.
 
-**Open** — Decide how to suggest reallocations when a category runs short or there is too little money to fund every target.
+**Built with these defaults, to confirm** — When a category ends short, Month review suggests one cover: Ready to Assign if it's enough, else the category that covered it most often, else the one with the most to spare. When there's too little for every goal, Goals says how much is short and leaves the choice to the household.
 
 **Release check** — A household can have enough money overall while one account runs short before payday. Show when and why. Simulating a large purchase changes the projection without writing to the live budget.
 
