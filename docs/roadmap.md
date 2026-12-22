@@ -1,10 +1,10 @@
 # Pennywise product roadmap
 
-19 December 2026 · Proposed delivery order
+19 December 2026 · Proposed delivery order · Status updated 22 December 2026
 
 **Goal** — Two partners can run one household budget, trust the numbers and delegate routine work to an agent they control.
 
-**Current milestone** — Shared finances. Ownership, attribution and person filters are implemented on feature/roadmap.
+**Current milestone** — Shared finances. Asset valuations, agent privacy controls and the rest of linked loans remain. See the [handoff log](handoff.md) for what shipped and what's next.
 
 | Order | Milestone | What the household gains |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ The [decision log](product-decisions.md) records the scope of all 15 discussions
 
 ## 1. Balances and history
 
-**Implemented on feature/roadmap**
+**Implemented and merged to dev**
 
 1. **Balance verification passed on synthetic data.** The review fixes landed on `fix/invariants` in `d45076c2`. The money integration tests passed. On a disposable database, the migration runner blocked duplicate monthly assignments and preserved both rows. After resolving the conflict, the upgrade from 39 to 42 and rollback and reapplication of 42 passed. The [upgrade test](../backend/shared/adapters/postgres/balance_migration_integration_test.go) compares monthly balances across the upgrade from 39. December stayed unchanged. January's stale ₹500 became ₹400 because a ₹100 purchase had been missed. February carried balances forward without activity. March's uncategorized ₹75 expense reduced Ready to Assign. Category totals including Ready to Assign matched on-budget accounts at each cutoff. No personal data was tested.
 2. **History and undo.** Web and Android show one operation for both sides of a move, linked transfers and grouped transaction writes. Owners and editors can preview and reverse moves, transaction creation, edits, location changes, status changes, deletions, bulk approvals and bulk deletions. The web bulk approval action now commits once. A stale preview or conflicting change blocks the entire reversal. Undo changes the ledger. It cannot recall learning jobs that already ran.
@@ -40,14 +40,14 @@ Measure read performance before adding rebuildable category snapshots. Bank chec
 
 Build on the existing owner, editor and viewer roles. Use the history from milestone 1 for household changes.
 
-- **Account start date.** New checking, savings and credit card accounts can join on any day. Count the signed opening balance once before that day’s activity. Keep earlier imports in reports and reconciliation. Linking a historical transfer across this boundary preserves the original budget impact.
-- **Priority 1 · Historical transfer review.** After adding an account or importing history, review opposite entries in Settings → Sharing. Rank matching bank references first. Let an owner or editor link two existing budget entries or keep them separate. Preserve both IDs, dates, amounts and evidence, remove income and expense categories, and undo both changes together. Never auto-link on amount alone.
-- **People and accounts implemented on feature/roadmap.** Web and Android show account ownership under Settings → Sharing. Confirming an account for the first time backfills eligible transactions for a sole owner. Transaction details allow payer and recipient corrections with audit history and undo. Categories stay shared.
-- **Reports on web and Android.** Household includes all entries. Choose a person, Joint or Unknown. Income and spending follow saved attribution. Net worth uses current account ownership across the selected period. Investment transfers and loan payments follow the investment or loan account. Joint holdings count once in Household and appear separately in Joint.
-- **Member linking.** Owners can select an existing person in Sharing on web and Android. Acceptance links their login. Leaving removes access and rejoining restores the same identity. Existing members can replace an unused automatic profile.
-- **Privacy.** Owners and editors connect their own Gmail accounts in Email sync. Retain imported emails and statements indefinitely. The connecting member controls original document sharing. Enforce the same choice in document views, exports and agent access. Apply privacy settings per model and task before external calls, including memory, tools and traces. Default to exact amounts when needed with identifiers masked. Offer aggregate-only and no-amount modes.
-- **Assets.** Use dated manual valuations for tracked assets. Separate changes in value from deposits, withdrawals and spendable income.
-- **Linked loans.** Allocate one imported debit across loans using configured rupee amounts. Keep independent principal balances and dated rate and EMI changes. Review mismatches, reconcile with lender balances and handle prepayments, term changes and closure. Allow historical corrections without duplicating the debit.
+- **Account start date (shipped).** New checking, savings and credit card accounts can join on any day. Count the signed opening balance once before that day’s activity. Keep earlier imports in reports and reconciliation. Linking a historical transfer across this boundary preserves the original budget impact.
+- **Historical transfer review (shipped).** After adding an account or importing history, review opposite entries in Settings → Sharing. Rank matching bank references first. Let an owner or editor link two existing budget entries or keep them separate. Preserve both IDs, dates, amounts and evidence, remove income and expense categories, and undo both changes together. Never auto-link on amount alone.
+- **People and accounts (shipped).** Web and Android show account ownership under Settings → Sharing. Confirming an account for the first time backfills eligible transactions for a sole owner. Transaction details allow payer and recipient corrections with audit history and undo. Categories stay shared.
+- **Reports on web and Android (shipped).** Household includes all entries. Choose a person, Joint or Unknown. Income and spending follow saved attribution. Net worth uses current account ownership across the selected period. Investment transfers and loan payments follow the investment or loan account. Joint holdings count once in Household and appear separately in Joint.
+- **Member linking (shipped).** Owners can select an existing person in Sharing on web and Android. Acceptance links their login. Leaving removes access and rejoining restores the same identity. Existing members can replace an unused automatic profile.
+- **Privacy (partly shipped).** Gmail connections, retention and document sharing are done. Per-model and per-task settings, masking and the aggregate-only and no-amount modes are not. Owners and editors connect their own Gmail accounts in Email sync. Retain imported emails and statements indefinitely. The connecting member controls original document sharing. Enforce the same choice in document views, exports and agent access. Apply privacy settings per model and task before external calls, including memory, tools and traces. Default to exact amounts when needed with identifiers masked. Offer aggregate-only and no-amount modes.
+- **Assets (not started).** Use dated manual valuations for tracked assets. Separate changes in value from deposits, withdrawals and spendable income.
+- **Linked loans (partly shipped).** Splitting one debit, dated terms, mismatch review and one-payment corrections are done. Lender balance checks, the prepayment choice between a shorter term and a lower EMI, and settlement details are not. Allocate one imported debit across loans using configured rupee amounts. Keep independent principal balances and dated rate and EMI changes. Review mismatches, reconcile with lender balances and handle prepayments, term changes and closure. Allow historical corrections without duplicating the debit.
 
 The loan work can start after milestone 1 without waiting for household reports.
 

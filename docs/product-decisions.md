@@ -53,6 +53,8 @@ The current report assumes a scheduled payment in each month after the start mon
 
 Should setup capture the first EMI due date and let the user confirm earlier payments or supply the lender's outstanding principal as of a specific date? Keep estimated payments distinct from confirmed ones.
 
+**Direction on 22 December 2026** — Calculate a loan from the first date it was payable, applying each interest rate from its own effective date. Use the lender's outstanding principal to verify the result.
+
 ### Reported gaps — Loan payments and rate changes
 
 - The bank deducts one combined EMI for two loans. The email import captures that debit, but the full amount currently goes against one loan balance.

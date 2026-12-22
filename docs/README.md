@@ -4,6 +4,7 @@ Design and architecture documents. The living, must-stay-accurate references are
 
 ## Product planning
 
+- [Handoff log](handoff.md) — what shipped, what's next and open questions for whoever picks this up
 - [Product roadmap](roadmap.md) — proposed delivery order, first milestone and release checks
 - [Decision log](product-decisions.md) — agreed product behavior, proposals and open questions
 
