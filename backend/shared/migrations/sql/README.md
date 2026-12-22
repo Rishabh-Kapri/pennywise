@@ -66,6 +66,7 @@ top to bottom with no ALTER history to replay.
 | `00057_loan_history` | Dated terms for every loan, first EMI date, lender balance checks |
 | `00058_loan_prepayments` | Prepayments counted from the day they were made, and the EMI each one lowered |
 | `00059_loan_settlement` | Links that end on a date, and loan settlements |
+| `00060_asset_valuations` | Dated values for tracked assets |
 
 ## Commands (from `backend/go-pennywise-api`)
 

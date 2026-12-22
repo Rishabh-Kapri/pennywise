@@ -17,10 +17,12 @@ type Account struct {
 	BudgetStartDate      *string    `json:"budgetStartDate,omitempty"`
 	BudgetOpeningBalance *float64   `json:"budgetOpeningBalance,omitempty"`
 	Balance              float64    `json:"balance,omitempty"`
-	Closed               bool       `json:"closed"`
-	Deleted              bool       `json:"deleted"`
-	CreatedAt            time.Time  `json:"createdAt"`
-	UpdatedAt            time.Time  `json:"updatedAt"`
+	// Value is what a valued asset is worth now; Balance is the net money moved in.
+	Value     *float64  `json:"value,omitempty"`
+	Closed    bool      `json:"closed"`
+	Deleted   bool      `json:"deleted"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 type AccountSimplified struct {

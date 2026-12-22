@@ -233,7 +233,12 @@ func (r *reportRepo) GetNetWorthByMonth(
 
 	accountClause, args = r.owned(accountClause, args, "t.account_id")
 	query := `
-		WITH months AS (
+		WITH worth AS (
+			-- money moved, plus what valuations say assets gained or lost
+			SELECT budget_id, account_id, date, amount FROM account_ledger
+			UNION ALL SELECT budget_id, account_id, date, amount FROM asset_revaluations
+		),
+		months AS (
 			SELECT generate_series($2::date, $3::date, interval '1 month') AS month
 		),
 		monthly AS (
@@ -242,7 +247,7 @@ func (r *reportRepo) GetNetWorthByMonth(
 				SUM(CASE WHEN a.type IN ('checking', 'savings', 'asset') THEN t.amount ELSE 0 END) AS asset_delta,
 				SUM(CASE WHEN a.type = 'asset' THEN t.amount ELSE 0 END) AS investment_delta,
 				SUM(CASE WHEN a.type IN ` + netWorthDebtTypes + ` THEN t.amount ELSE 0 END) AS liability_delta
-			FROM account_ledger t
+			FROM worth t
 			JOIN accounts a ON a.id = t.account_id AND a.budget_id = t.budget_id AND a.deleted = FALSE
 			WHERE t.budget_id = $1
 				AND t.date >= $4 AND t.date < $5` + accountClause + `
@@ -253,7 +258,7 @@ func (r *reportRepo) GetNetWorthByMonth(
 				COALESCE(SUM(CASE WHEN a.type IN ('checking', 'savings', 'asset') THEN t.amount END), 0) AS assets,
 				COALESCE(SUM(CASE WHEN a.type = 'asset' THEN t.amount END), 0) AS investments,
 				COALESCE(SUM(CASE WHEN a.type IN ` + netWorthDebtTypes + ` THEN t.amount END), 0) AS liabilities
-			FROM account_ledger t
+			FROM worth t
 			JOIN accounts a ON a.id = t.account_id AND a.budget_id = t.budget_id AND a.deleted = FALSE
 			WHERE t.budget_id = $1 AND t.date < $4` + accountClause + `
 		)

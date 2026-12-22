@@ -735,6 +735,9 @@ func main() {
 			accountGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), accountHandler.List)
 			accountGroup.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), accountHandler.Create)
 			accountGroup.PATCH("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), accountHandler.Update)
+			valuations := handler.AssetValuations{Service: service.AssetValuations{Repo: database.AssetValuations, Audit: database.AuditedTxn}}
+			accountGroup.GET("/:id/valuations", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), valuations.List)
+			accountGroup.PUT("/:id/valuations", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), valuations.Save)
 		}
 		{
 			userGroup := router.Group("/api/users")
