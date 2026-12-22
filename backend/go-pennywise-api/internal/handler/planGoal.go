@@ -59,3 +59,10 @@ func (h PlanGoals) Apply(c *gin.Context) {
 	}
 	planAnswer(c, gin.H{"applied": true}, h.Service.Apply(c.Request.Context(), id, in.Targets))
 }
+
+type Health struct{ Service service.Health }
+
+func (h Health) Get(c *gin.Context) {
+	health, err := h.Service.Get(c.Request.Context())
+	planAnswer(c, health, err)
+}

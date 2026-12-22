@@ -74,3 +74,14 @@ test('an emergency fund counts what is saved and sets a target only when approve
   await goal.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(page.getByText(`Safety ${name}`)).toHaveCount(0);
 });
+
+test('health shows seven indicators with what is behind each', async ({ page }) => {
+  await demo(page);
+  await page.setViewportSize({ width: 1100, height: 1500 });
+  await page.goto('/plan?tab=health');
+  const tiles = page.getByRole('list', { name: 'Financial health' });
+  await expect(tiles.locator(':scope > li')).toHaveCount(7);
+  await page.getByRole('button', { name: 'How Savings rate is worked out' }).click();
+  await expect(tiles.getByText('Income', { exact: true }).first()).toBeVisible();
+  await page.screenshot({ path: 'test-results/health.png', fullPage: true });
+});

@@ -97,3 +97,21 @@ func (r *forecastRepo) SetMinimum(ctx context.Context, b, account uuid.UUID, amo
 	}
 	return err
 }
+
+func (r *forecastRepo) HealthMonths(ctx context.Context, b uuid.UUID, fund []uuid.UUID, from, to string) ([]model.HealthMonth, error) {
+	out := []model.HealthMonth{}
+	err := r.Executor(ctx).QueryRow(ctx, `WITH months AS (SELECT to_char(m,'YYYY-MM') AS month FROM generate_series(($3||'-01')::date,($4||'-01')::date,interval '1 month') m),
+ fixed AS (
+  SELECT left(t.date,7) AS month,-sum(t.amount) AS amount FROM transactions t JOIN accounts a ON a.id=t.account_id AND NOT a.deleted AND a.type IN `+budgetAccountTypes+`
+  WHERE t.budget_id=$1 AND NOT t.deleted AND t.status<>'REJECTED' AND t.amount<0 AND t.transfer_account_id IS NULL AND left(t.date,7) BETWEEN $3 AND $4
+  AND (EXISTS (SELECT FROM recurring_transactions r WHERE r.budget_id=$1 AND r.payee_id=t.payee_id AND NOT r.deleted AND NOT r.paused AND r.amount<0)
+   OR EXISTS (SELECT FROM emi_instalments e WHERE e.transaction_id=t.id AND NOT e.refused)) GROUP BY 1
+ ), balances AS (
+  SELECT left(l.date,7) AS month,sum(l.amount) FILTER (WHERE a.type IN ('checking','savings')) AS cash,sum(l.amount) FILTER (WHERE a.type='creditCard') AS cards
+  FROM account_ledger l JOIN accounts a ON a.id=l.account_id AND NOT a.deleted AND a.type IN `+budgetAccountTypes+` WHERE l.budget_id=$1 GROUP BY 1
+ ), funds AS (SELECT month,sum(budgeted+activity) AS amount FROM category_flows WHERE budget_id=$1 AND category_id=ANY($2) GROUP BY month)
+ SELECT coalesce(jsonb_agg(jsonb_build_object('month',m.month,'fixed',coalesce((SELECT amount FROM fixed f WHERE f.month=m.month),0),
+  'cash',coalesce((SELECT sum(cash) FROM balances x WHERE x.month<=m.month),0),'cards',coalesce((SELECT sum(cards) FROM balances x WHERE x.month<=m.month),0),
+  'fund',coalesce((SELECT sum(amount) FROM funds x WHERE x.month<=m.month),0)) ORDER BY m.month),'[]') FROM months m`, b, fund, from, to).Scan(&out)
+	return out, err
+}

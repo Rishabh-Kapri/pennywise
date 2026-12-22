@@ -454,6 +454,14 @@ Access ends at once. Their mailboxes are disconnected from the budget and their 
 - Targets are suggested and set only on approval. A suggestion that differs from the current target by up to 5% (emergency fund) or 2% (loan) isn't shown.
 - When goals need more than next month's expected income leaves, the page says by how much. It doesn't choose which goal gives way.
 
+### Decided while building, 22 December 2026 — Financial health
+
+- Shares of income cover the last three full months, so one bonus or one large bill doesn't decide them. The current month is left out until it ends.
+- Savings rate is income less spending and debt payments. Card payments aren't debt payments, since the purchases already count.
+- Fixed commitments are payees with an active recurring rule, card instalments and debt payments. Past months count from before the rule was added.
+- Emergency coverage needs an emergency fund goal. Its trend compares past savings with today's expenses.
+- Goals on track has no trend, because past goal states aren't kept.
+
 ### Proposed — External integrations and consent
 
 Each member authorizes their own connection and selects the destination budget. Before connecting, show what data will be imported, who can see it and how long it will be retained. Stop future imports into that budget when permission is revoked or the member loses access. Keep existing financial records intact.

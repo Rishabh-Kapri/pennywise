@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -57,6 +58,10 @@ func TestForecastBase(t *testing.T) {
 		}
 	}
 
+	months, err := repo.HealthMonths(ctx, b, []uuid.UUID{m.categories[0]}, "2026-05", "2026-06")
+	require.NoError(t, err)
+	require.Equal(t, []model.HealthMonth{{Month: "2026-05", Cash: 142000, Fund: -9000}, {Month: "2026-06", Cash: 137000, Fund: -5000}}, months)
+
 	// A rule for the same payee or loan takes over from the guess.
 	for payee, amount := range map[uuid.UUID]float64{employer: 50000, m.transfer[m.loan]: -5000} {
 		exec(`INSERT INTO recurring_transactions(id,budget_id,name,account_id,payee_id,amount,frequency,next_date,anchor_day) VALUES($1,$2,'Rule',$3,$4,$5,'MONTHLY','2026-06-28',28)`, uuid.New(), b, m.checking, payee, amount)
@@ -65,6 +70,10 @@ func TestForecastBase(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, got.Income)
 	require.Empty(t, got.Loans)
+	exec(`UPDATE recurring_transactions SET payee_id=$2,amount=-1 WHERE budget_id=$1 AND amount<0`, b, m.payee)
+	months, err = repo.HealthMonths(ctx, b, nil, "2026-05", "2026-05")
+	require.NoError(t, err)
+	require.Equal(t, 3000., months[0].Fixed, "history counts from before the rule")
 	require.NoError(t, repo.SetMinimum(ctx, b, m.checking, 0))
 	got, err = repo.ForecastBase(ctx, b, time.Now().Format(time.DateOnly))
 	require.NoError(t, err)
