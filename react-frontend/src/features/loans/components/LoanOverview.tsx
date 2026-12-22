@@ -1,3 +1,5 @@
+import { useLoanLinks } from '../useLoanLinks';
+import { LinkedLoans } from './LinkedLoans';
 import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BankIcon as Landmark, PencilIcon, PlusIcon } from '@phosphor-icons/react';
@@ -36,11 +38,20 @@ export default function LoanOverview() {
     [loanAccounts, id],
   );
 
-  const loanMeta = selectedAccount?.id ? (allMetadata[selectedAccount.id] ?? null) : null;
+  const links = useLoanLinks(selectedAccount?.id ?? '', loanAccounts, allMetadata);
+  const original = selectedAccount?.id ? (allMetadata[selectedAccount.id] ?? null) : null;
   // refetch when a payment lands (balance) or the terms are edited
+  const terms = links.current;
+  const loanMeta = useMemo(
+    () =>
+      original && terms
+        ? { ...original, interestRate: terms.rate, monthlyPayment: terms.amount }
+        : original,
+    [original, terms],
+  );
   const { history, error: historyError } = useLoanHistory(
     selectedAccount?.id,
-    `${selectedAccount?.balance ?? 0}:${JSON.stringify(loanMeta)}`,
+    `${links.revision}:${selectedAccount?.balance ?? 0}:${JSON.stringify(loanMeta)}`,
   );
 
   // Fetch transactions when switching to activity tab or when account changes
@@ -182,6 +193,7 @@ export default function LoanOverview() {
         </div>
       )}
 
+      <LinkedLoans links={links} />
       {/* Header */}
       <div className={styles.header}>
         <h2>{selectedAccount.name}</h2>
@@ -386,7 +398,7 @@ export default function LoanOverview() {
         editData={{
           accountId: selectedAccount.id!,
           accountName: selectedAccount.name,
-          metadata: loanMeta,
+          metadata: original ?? loanMeta,
         }}
       />
     </div>

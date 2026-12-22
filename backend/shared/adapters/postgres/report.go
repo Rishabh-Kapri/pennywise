@@ -408,7 +408,7 @@ func (r *reportRepo) GetTransferFlowRows(
 			TO_CHAR(date_trunc('month', t.date::date), 'YYYY-MM') AS month,
 			ta.id, ta.name, ta.type, ta.closed,
 			COALESCE(SUM(t.amount) FILTER (WHERE t.amount > 0), 0) AS amount_in,
-			COALESCE(-SUM(t.amount) FILTER (WHERE t.amount < 0), 0) AS amount_out,
+			COALESCE(-SUM(COALESCE(-lp.amount,t.amount)) FILTER (WHERE t.amount < 0), 0) AS amount_out,
 			COUNT(*) FILTER (WHERE t.amount > 0 AND t.category_id IS NOT NULL
 				AND t.category_id IS DISTINCT FROM (b.metadata ->> 'inflowCategoryId')::uuid) AS recat_count,
 			COALESCE(SUM(t.amount) FILTER (WHERE t.amount > 0 AND t.category_id IS NOT NULL
@@ -416,7 +416,9 @@ func (r *reportRepo) GetTransferFlowRows(
 		FROM transactions t
 		JOIN budgets b ON b.id = t.budget_id
 		JOIN accounts a ON a.id = t.account_id AND a.budget_id = t.budget_id AND a.deleted = FALSE
-		JOIN accounts ta ON ta.id = t.transfer_account_id AND ta.budget_id = t.budget_id AND ta.deleted = FALSE
+		LEFT JOIN linked_loan_payments lp ON lp.budget_id=t.budget_id AND lp.id=t.transfer_transaction_id
+            AND t.amount<0 AND NOT lp.needs_review
+        JOIN accounts ta ON ta.id = coalesce(lp.account_id,t.transfer_account_id) AND ta.budget_id = t.budget_id AND ta.deleted = FALSE
 		WHERE t.budget_id = $1 AND t.deleted = FALSE AND t.status <> 'REJECTED'
 			AND t.date >= $2 AND t.date < $3
 			AND a.type IN ` + budgetAccountTypes + `
@@ -459,13 +461,15 @@ func (r *reportRepo) GetLoanBalanceInputs(
 	query := `
 		SELECT
 			a.id, lm.loan_start_date, lm.original_balance::float8, lm.interest_rate::float8, lm.monthly_payment::float8,
-			p.month, COALESCE(p.amount, 0)
+			p.month, COALESCE(p.amount, 0),
+            (SELECT jsonb_agg(jsonb_build_object('EffectiveOn',effective_on,'Amount',amount,'Rate',rate) ORDER BY effective_on)
+             FROM loan_terms WHERE account_id=a.id AND budget_id=a.budget_id AND effective_on<$2::text::date)
 		FROM accounts a
 		JOIN loan_metadata lm ON lm.account_id = a.id AND lm.deleted = FALSE
 		LEFT JOIN LATERAL (
 			SELECT TO_CHAR(date_trunc('month', t.date::date), 'YYYY-MM') AS month, SUM(t.amount)::float8 AS amount
-			FROM transactions t
-			WHERE t.account_id = a.id AND t.budget_id = a.budget_id AND t.deleted = FALSE AND t.status <> 'REJECTED' AND t.date < $2
+			FROM loan_postings t
+			WHERE t.account_id = a.id AND t.budget_id = a.budget_id AND t.date < $2
 			GROUP BY 1
 		) p ON TRUE
 		WHERE a.budget_id = $1 AND a.deleted = FALSE`
@@ -488,7 +492,7 @@ func (r *reportRepo) GetLoanBalanceInputs(
 			amount float64
 		)
 		if err := rows.Scan(&loan.AccountID, &loan.StartDate, &loan.OriginalBalance, &loan.InterestRate,
-			&loan.MonthlyPayment, &month, &amount); err != nil {
+			&loan.MonthlyPayment, &month, &amount, &loan.Terms); err != nil {
 			return nil, err
 		}
 		if n := len(result); n == 0 || result[n-1].AccountID != loan.AccountID {

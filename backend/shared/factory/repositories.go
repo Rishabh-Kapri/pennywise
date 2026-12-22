@@ -107,6 +107,7 @@ type Repositories struct {
 	GoogleProvider       repository.GoogleProviderRepository
 	InboundMessage       repository.InboundMessageRepository
 	LoanMetadata         repository.LoanMetadataRepository
+	LoanLinks            repository.LoanLinksRepository
 	MailConnection       repository.MailConnectionRepository
 	MonthlyBudget        repository.MonthlyBudgetRepository
 	Payee                repository.PayeesRepository
@@ -156,6 +157,7 @@ func newPostgresRepositories(pool *pgxpool.Pool) *Repositories {
 		GoogleProvider:       postgres.NewGoogleProviderRepository(pool),
 		InboundMessage:       postgres.NewInboundMessageRepository(pool),
 		LoanMetadata:         postgres.NewLoanMetadataRepository(pool),
+		LoanLinks:            postgres.NewLoanLinks(pool),
 		MailConnection:       postgres.NewMailConnectionRepository(pool),
 		MonthlyBudget:        postgres.NewMonthlyBudgetRepository(pool),
 		Payee:                postgres.NewPayeesRepository(pool),

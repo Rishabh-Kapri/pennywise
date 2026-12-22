@@ -387,3 +387,34 @@
     min-width: 0;
   }
 }
+
+.links {
+  display: grid;
+  gap: .8rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+.links summary { cursor: pointer; font-size: .9rem; }
+.links small { color: var(--color-text-secondary); }
+.linkRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+  font-size: .9rem;
+}
+.links details .linkRow { border-top: 1px solid var(--color-border); margin-top: .75rem; padding-top: .75rem; }
+.links input, .links select {
+  width: 10rem;
+  max-width: 100%;
+  background: var(--color-surface-secondary);
+  color: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: .55rem;
+  font: inherit;
+}

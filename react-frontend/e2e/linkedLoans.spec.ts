@@ -1,0 +1,71 @@
+import { expect, test } from '@playwright/test';
+
+// Real API + PostgreSQL. One bank debit pays two loans; a different total waits for review.
+test('one EMI is split across two linked loans', async ({ page }) => {
+  await page.goto('/login');
+  const loginResponse = page.waitForResponse((r) => r.url().endsWith('/api/auth/demo') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Try Demo' }).click();
+  const login = await (await loginResponse).json();
+  await expect(page.getByRole('button', { name: 'Select active budget' })).toHaveText('Demo Budget');
+  const auth = { Authorization: `Bearer ${login.accessToken}` };
+  const budgets = await (await page.request.get('/api/budgets', { headers: auth })).json();
+  const headers = { ...auth, 'X-Budget-ID': budgets.find((b: { name: string }) => b.name === 'Demo Budget').id };
+  const post = async (path: string, data: unknown) => {
+    const response = await page.request.post(`/api/${path}`, { headers, data });
+    expect(response.ok(), `${path}: ${await response.text()}`).toBeTruthy();
+    return response.json();
+  };
+  const accounts = async () => (await page.request.get('/api/accounts', { headers })).json();
+  const history = async (id: string) =>
+    (await (await page.request.get(`/api/reports/loans?accountIds=${id}`, { headers })).json())[0];
+
+  const now = new Date();
+  const day = (back: number) =>
+    new Date(Date.UTC(now.getFullYear(), now.getMonth() - back, 1)).toISOString().slice(0, 10);
+  const suffix = Date.now();
+  const loan = async (name: string, originalBalance: number, monthlyPayment: number) => {
+    const account = await post('accounts', { name: `${name} ${suffix}`, type: 'loan', balance: 0 });
+    await post('loan-metadata', {
+      accountId: account.id, interestRate: 12, originalBalance, monthlyPayment, loanStartDate: day(4),
+    });
+    return account.id as string;
+  };
+  const home = await loan('Home', 100000, 3000);
+  const topUp = await loan('Top-up', 50000, 2000);
+
+  const all = await accounts();
+  const checking = all.find((a: { name: string }) => a.name === 'HDFC Checking');
+  const payeeId = all.find((a: { id: string }) => a.id === home).transferPayeeId;
+  for (const [back, amount] of [[2, -5000], [1, -5100]]) {
+    await post('transactions', { date: day(back), accountId: checking.id, payeeId, amount, note: 'Combined EMI' });
+  }
+  const bank = (await accounts()).find((a: { id: string }) => a.id === checking.id).balance;
+
+  await page.goto(`/settings?section=loans&account=${home}`);
+  await page.getByRole('button', { name: 'Link another loan' }).click({ timeout: 8000 });
+  await page.getByLabel('Second loan').selectOption(topUp);
+  await expect(page.getByText('Total ₹5,000')).toBeVisible();
+  await page.screenshot({ path: 'test-results/loans-draft.png', fullPage: true });
+  await page.getByRole('button', { name: 'Save schedule' }).click();
+
+  await expect(page.getByRole('status')).toContainText('1 payment');
+  const month = async (id: string, back: number) =>
+    (await history(id)).months.find((m: { month: string }) => m.month === day(back).slice(0, 7));
+  expect((await month(home, 2)).payment).toBe(3000);
+  expect((await month(topUp, 2)).payment).toBe(2000);
+  // Assumed before the first recorded payment; never invented for the one awaiting review.
+  expect(await month(home, 3)).toMatchObject({ payment: 3000, assumed: true });
+  expect(await month(home, 1)).toMatchObject({ payment: 0, assumed: false });
+  await page.screenshot({ path: 'test-results/loans-review.png', fullPage: true });
+
+  await page.getByRole('button', { name: 'Review' }).click();
+  await expect(page.getByRole('button', { name: 'Save this payment' })).toBeDisabled();
+  await page.getByLabel(/^Amount/).first().fill('3100');
+  await page.getByRole('button', { name: 'Save this payment' }).click();
+  await expect(page.getByRole('status')).toBeHidden();
+  expect((await month(home, 1)).payment).toBe(3100);
+  expect((await month(topUp, 1)).payment).toBe(2000);
+  expect((await accounts()).find((a: { id: string }) => a.id === checking.id).balance).toBe(bank);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: 'test-results/loans-phone.png', fullPage: true });
+});

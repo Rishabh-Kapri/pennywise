@@ -1078,6 +1078,9 @@ func main() {
 		{
 			loanMetadataGroup := router.Group("/api/loan-metadata")
 			loanMetadataGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			links := handler.LoanLinks{Service: service.LoanLinks{Repo: database.LoanLinks, Audit: database.AuditedTxn}}
+			loanMetadataGroup.GET("/links", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), links.List)
+			loanMetadataGroup.POST("/links", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.Save)
 			loanMetadataGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), loanMetadataHandler.List)
 			loanMetadataGroup.GET(
 				":accountId",

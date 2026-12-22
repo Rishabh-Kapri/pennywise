@@ -194,20 +194,34 @@ func loanSchedule(loan model.LoanBalanceInput, endMonth string) []model.LoanMont
 	startMonth := start.Format("2006-01")
 
 	firstPaid := ""
+	linkedFrom := ""
+	if len(loan.Terms) > 0 {
+		linkedFrom = loan.Terms[0].EffectiveOn[:7]
+	}
 	for month, amount := range loan.Payments {
-		if month >= startMonth && amount != 0 && (firstPaid == "" || month < firstPaid) {
+		// A linked month can hold a recorded payment worth 0 to this loan: one
+		// awaiting review. It still ends the assumed history.
+		recorded := amount != 0 || (linkedFrom != "" && month >= linkedFrom)
+		if month >= startMonth && recorded && (firstPaid == "" || month < firstPaid) {
 			firstPaid = month
 		}
 	}
 
+	terms := loan.Terms
 	rate := loan.InterestRate / 100
 	principal := loan.OriginalBalance
 	accrued := 0.0 // interest charged but not yet paid
 	for m := startMonth; m <= endMonth; m = addMonthsToKey(m, 1) {
 		payment := loan.Payments[m]
+		linked := linkedFrom != "" && linkedFrom <= m
 		assumed := m != startMonth && (firstPaid == "" || m < firstPaid)
 		if assumed {
 			payment = loan.MonthlyPayment
+			for _, term := range loan.Terms {
+				if term.EffectiveOn[:7] <= m {
+					payment = term.Amount
+				}
+			}
 		}
 
 		toInterest := math.Max(math.Min(payment, accrued), 0)
@@ -223,7 +237,23 @@ func loanSchedule(loan model.LoanBalanceInput, endMonth string) []model.LoanMont
 			Assumed:   assumed,
 		})
 
-		if m == startMonth {
+		if linked {
+			// Prorate a mid-month change within the existing monthly model.
+			first, _ := time.Parse("2006-01", m)
+			days := first.AddDate(0, 1, -1).Day()
+			from, denom := 1, days*12
+			if m == startMonth {
+				from, denom = start.Day(), 365
+			}
+			for day := from; day <= days; day++ {
+				date := first.AddDate(0, 0, day-1).Format(time.DateOnly)
+				for len(terms) > 0 && terms[0].EffectiveOn <= date {
+					rate = terms[0].Rate / 100
+					terms = terms[1:]
+				}
+				accrued += principal * rate / float64(denom)
+			}
+		} else if m == startMonth {
 			daysInMonth := time.Date(start.Year(), start.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day()
 			accrued += principal * rate * float64(daysInMonth-start.Day()+1) / 365
 		} else {

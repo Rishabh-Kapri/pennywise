@@ -1,3 +1,5 @@
+import { useLoanLinks } from '../useLoanLinks';
+import { LinkedLoans } from './LinkedLoans';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Landmark, Lightbulb, Pencil, Rocket } from 'lucide-react-native';
@@ -285,8 +287,17 @@ export function LoansScreen() {
   const [editing, setEditing] = useState(false);
 
   const account = loanAccounts.find((item) => item.id === selectedId) ?? loanAccounts[0] ?? null;
-  const loan = account?.id ? metadata[account.id] ?? null : null;
-  const { history, error } = useLoanHistory(account?.id, `${account?.balance ?? 0}:${JSON.stringify(loan)}`);
+  const links = useLoanLinks(account?.id ?? '', loanAccounts, metadata);
+  const original = account?.id ? metadata[account.id] ?? null : null;
+  const terms = links.current;
+  const loan = useMemo(
+    () =>
+      original && terms
+        ? { ...original, interestRate: terms.rate, monthlyPayment: terms.amount }
+        : original,
+    [original, terms]
+  );
+  const { history, error } = useLoanHistory(account?.id, `${links.revision}:${account?.balance ?? 0}:${JSON.stringify(loan)}`);
 
   // Until the amortized history loads (or if it fails), every payment counts
   // as principal, which overstates progress.
@@ -317,6 +328,7 @@ export function LoansScreen() {
   }, [account, loan, history]);
 
   const refresh = () => {
+    links.refresh();
     dispatch(fetchAllAccounts());
     dispatch(fetchAllLoanMetadata());
   };
@@ -376,6 +388,7 @@ export function LoansScreen() {
         />
       ) : (
         <>
+          <LinkedLoans links={links} />
           <Card style={styles.heroCard}>
             <Ring percent={data.percentPaid} size={112} stroke={10} color={colors.success}>
               <AppText variant="heading" tabular>
@@ -484,7 +497,7 @@ export function LoansScreen() {
         </>
       )}
 
-      <EditLoanSheet loan={editing ? loan : null} onClose={() => setEditing(false)} />
+      <EditLoanSheet loan={editing ? original : null} onClose={() => setEditing(false)} />
     </Screen>
   );
 }

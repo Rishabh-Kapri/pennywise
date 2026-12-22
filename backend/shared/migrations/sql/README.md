@@ -62,6 +62,7 @@ top to bottom with no ALTER history to replay.
 | `00053_legacy_originals` | Assign unattributed historical statement imports and PDFs to the budget owner |
 | `00054_transfer_dismissals` | Remember independent entries until either changes |
 | `00055_account_ledger` | Dated budget openings, ledger and checkpoint anchors |
+| `00056_linked_loans` | Dated loan terms and payment allocations |
 
 ## Commands (from `backend/go-pennywise-api`)
 

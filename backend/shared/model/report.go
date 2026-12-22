@@ -191,6 +191,7 @@ type TransferFlowRow struct {
 // its terms, and the net amount booked to the account per month (payments
 // are positive).
 type LoanBalanceInput struct {
+	Terms           []LoanTerm
 	AccountID       uuid.UUID
 	StartDate       string // loan_start_date, "YYYY-MM-DD"
 	OriginalBalance float64

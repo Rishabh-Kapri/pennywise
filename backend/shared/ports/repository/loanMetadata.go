@@ -17,3 +17,8 @@ type LoanMetadataRepository interface {
 	Update(ctx context.Context, budgetId, accountId uuid.UUID, loan model.LoanMetadata) (*model.LoanMetadata, error)
 	Delete(ctx context.Context, budgetId, accountId uuid.UUID) error
 }
+
+type LoanLinksRepository interface {
+	Links(context.Context, uuid.UUID) (model.LoanLinks, error)
+	SaveSplit(context.Context, model.AuditOperation, model.LoanSplit) error
+}
