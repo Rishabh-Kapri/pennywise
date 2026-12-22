@@ -1,5 +1,6 @@
 import {
   ArrowsClockwise,
+  HandCoins,
   Files,
   FileMagnifyingGlass,
   GearSix,
@@ -34,6 +35,7 @@ const PredictionReview = lazy(
   () => import('@/features/predictionReview/components/PredictionReview'),
 );
 const LoanOverview = lazy(() => import('@/features/loans/components/LoanOverview'));
+const MoneyOwed = lazy(() => import('@/features/owed/MoneyOwed'));
 const Jobs = lazy(() => import('@/features/jobs/components/Jobs'));
 const DocumentLibrary = lazy(() => import('@/features/documents/components/DocumentLibrary'));
 const StatementReconcile = lazy(() => import('@/features/reconcile/components/StatementReconcile'));
@@ -98,6 +100,15 @@ const SECTIONS = [
     icon: ArrowsClockwise,
     description: 'Scheduled transactions that are created for you automatically.',
     keywords: 'subscription schedule repeat',
+  },
+  {
+    id: 'owed',
+    component: MoneyOwed,
+    group: 'budget',
+    label: 'Money owed to me',
+    icon: HandCoins,
+    description: 'Refunds, reimbursements and money you lent, until they arrive.',
+    keywords: 'refund reimbursement lent borrow owe expected',
   },
   {
     id: 'documents',

@@ -383,6 +383,13 @@ These are defaults chosen during the build. Change any that turn out wrong.
 
 Access ends at once. Their mailboxes are disconnected from the budget and their open invitations are revoked. Transactions, history and the emails already imported stay, still attributed to them. Original documents they shared are private again. Rejoining restores the same identity, and they connect their mailbox again themselves.
 
+### Decided while building, 22 December 2026 — Money expected back
+
+- A refund belongs to a purchase and can't be more than it cost. Reimbursements and money lent can also stand on their own.
+- A credit settles one expected payment. It's suggested when the payer and the remaining amount agree, and matched only when someone confirms.
+- A matched refund goes back to the purchase's category unless the person unticks that. For reimbursements the box starts unticked.
+- Pennywise never works out debts between partners from who paid.
+
 ### Proposed — External integrations and consent
 
 Each member authorizes their own connection and selects the destination budget. Before connecting, show what data will be imported, who can see it and how long it will be retained. Stop future imports into that budget when permission is revoked or the member loses access. Keep existing financial records intact.

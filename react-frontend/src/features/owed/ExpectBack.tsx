@@ -1,0 +1,56 @@
+import { useState } from 'react';
+import { Button } from '@/components/common';
+import { useAppDispatch } from '@/app/hooks';
+import { fetchAllTransaction } from '@/features/transactions/store/transactionSlice';
+import { formatCurrency } from '@/utils/format';
+import { ExpectedCard, ExpectedForm } from './ExpectedCard';
+import { netCost, useExpectedPayments } from './useExpectedPayments';
+import styles from './Owed.module.css';
+
+/** In a transaction's details: money expected back for it, or what it settles. */
+export function ExpectBack({ id, amount, payee }: { id: string; amount: number; payee: string }) {
+  const dispatch = useAppDispatch();
+  const h = useExpectedPayments(id, () => void dispatch(fetchAllTransaction({})));
+  const [adding, setAdding] = useState(false);
+  const cost = -amount;
+  const net = netCost(cost, h.list ?? []);
+  if (cost <= 0 && !h.list?.length) return null;
+  return (
+    <section className={styles.section} aria-label="Money back">
+      <div className={styles.row}>
+        <span className={styles.muted}>{cost > 0 ? 'Money back' : 'Settles'}</span>
+        {cost > 0 && !adding && (
+          <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
+            Expect money back
+          </Button>
+        )}
+      </div>
+      {cost > 0 && net < cost && (
+        <span>
+          {formatCurrency(net)} after {formatCurrency(cost - net)} back
+        </span>
+      )}
+      {adding && (
+        <ExpectedForm
+          from={{ party: payee, amount: cost }}
+          transactionId={id}
+          max={cost}
+          busy={h.busy}
+          onSave={h.create}
+          onCancel={() => setAdding(false)}
+        />
+      )}
+      {h.list?.map((e) => (
+        <ExpectedCard key={e.id} e={e} h={h} inTransaction={cost > 0} />
+      ))}
+      {h.error && (
+        <span role="alert">
+          {h.error}{' '}
+          <Button size="sm" variant="ghost" onClick={h.retry}>
+            Retry
+          </Button>
+        </span>
+      )}
+    </section>
+  );
+}

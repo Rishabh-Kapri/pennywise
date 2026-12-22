@@ -1,0 +1,26 @@
+.page { display: flex; flex-direction: column; gap: 1rem; color: var(--color-text); font-size: .9375rem; }
+.page .card, .section.card {
+  display: flex;
+  flex-direction: column;
+  gap: .6rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+}
+.section { display: flex; flex-direction: column; gap: .6rem; color: var(--color-text); font-size: .9rem; }
+.row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem .75rem; }
+.name { font-weight: 500; overflow-wrap: anywhere; }
+.muted { color: var(--color-text-secondary); font-size: .85rem; }
+.overdue { color: var(--color-error); font-size: .85rem; }
+.total { font-size: 1.5rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.amount { font-variant-numeric: tabular-nums; }
+.track { height: 4px; overflow: hidden; border-radius: 999px; background: var(--color-surface-secondary); }
+.track span { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); }
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; }
+.wide { grid-column: 1 / -1; }
+.suggestion { display: flex; flex-direction: column; gap: .5rem; }
+.section .suggestion, .page .suggestion { padding: .75rem; border-radius: 10px; background: var(--color-surface-secondary); }
+.check { display: flex; align-items: center; gap: .5rem; font-size: .85rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.list { display: flex; flex-direction: column; gap: .5rem; list-style: none; }

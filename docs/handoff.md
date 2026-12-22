@@ -10,24 +10,25 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 - Build roadmap features on `feature/roadmap`, branched from `dev` at `edbfb1ea`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
 - `dev` deploys to the Railway `dev` environment on push. The latest migration is `00057`; renumber yours if `dev` adds one first.
 - The Android update for `edbfb1ea` is on the Expo `preview` channel, runtime `0.2.0`.
-- Migrations `00058` to `00061` are on `feature/roadmap` only, not deployed.
+- Migrations `00058` and later are on `feature/roadmap` only, not deployed.
 - No other feature work is in progress. `stash@{0}` in the owner's checkout is labelled as a paused draft of historical transfer review. That feature has since shipped, but nobody has compared the two. Ask before dropping any stash.
 
 ## Next
 
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
-2. **Milestone 3, payments and imports.** Start with expected refunds.
+2. **Milestone 3, payments and imports.** Expected refunds are built. Upcoming bills are next.
 
 ## Open
 
-- The Android loan, asset and model privacy screens are type-checked only. Nobody has confirmed them on a device yet.
+- The Android screens for loans, assets, model privacy and money owed are type-checked only. Nobody has confirmed them on a device yet.
 - The owner has not yet compared linked loan balances with the lender's figures.
 
 ## Log
 
 ### 22 December 2026, on `feature/roadmap`
 
-- **Model privacy** (migration `00061`). Settings → AI has privacy settings per model and task. Identifiers and credentials are always masked, in model calls and in traces. Cipher no longer logs email text.
+- **Money owed to me** (migration `00062`). A purchase can expect a refund or reimbursement, and money lent can be recorded on its own. Credits are suggested and matched only when someone confirms; partial amounts add up. Nothing here changes a balance.
+- **Model privacy** (`9fdf2728`, migration `00061`). Settings → AI has privacy settings per model and task. Identifiers and credentials are always masked, in model calls and in traces. Cipher no longer logs email text.
 - **Asset values** (`63063247`, migration `00060`). Tracked assets take dated values. A change in value moves net worth, never income, spending or money to assign.
 - **Unlinking and settlement** (`8a55f5f6`, migration `00059`). A combined EMI can stop on a date, and loans can be linked again. A settled loan is zero from that date, stays readable in a collapsed group and can be reopened. A mismatch with the calculated balance is shown and saved.
 - **Prepayments** (`f52a7b47`, migration `00058`). An extra payment can be marked as shortening the loan or lowering its EMI.

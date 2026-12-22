@@ -38,6 +38,7 @@ import { JobsScreen } from './features/jobs/screens/JobsScreen';
 import { PipelinesScreen } from './features/jobs/screens/PipelinesScreen';
 import { AIScreen } from './features/ai/screens/AIScreen';
 import { SharingScreen } from './features/sharing/screens/SharingScreen';
+import { MoneyOwedScreen } from './features/owed/MoneyOwedScreen';
 import { RecurringScreen } from './features/recurring/screens/RecurringScreen';
 import { PredictionReviewScreen } from './features/predictionReview/screens/PredictionReviewScreen';
 import { MailScreen } from './features/mail/screens/MailScreen';
@@ -125,6 +126,7 @@ function AppNavigator() {
         <RootStack.Screen name="Payees" getComponent={() => PayeesScreen} />
         <RootStack.Screen name="Sharing" getComponent={() => SharingScreen} />
         <RootStack.Screen name="Recurring" getComponent={() => RecurringScreen} />
+        <RootStack.Screen name="MoneyOwed" getComponent={() => MoneyOwedScreen} />
         <RootStack.Screen name="PredictionReview" getComponent={() => PredictionReviewScreen} />
         <RootStack.Screen name="Mail" getComponent={() => MailScreen} />
         <RootStack.Screen name="Penny" getComponent={() => AgentChat} />

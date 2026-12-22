@@ -745,6 +745,18 @@ func main() {
 			accountGroup.PUT("/:id/valuations", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), valuations.Save)
 		}
 		{
+			expected := handler.ExpectedPayments{Service: service.ExpectedPayments{Repo: database.ExpectedPayments, Audit: database.AuditedTxn}}
+			group := router.Group("/api/expected-payments")
+			group.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			group.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), expected.List)
+			group.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.Create)
+			group.PUT("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.Update)
+			group.DELETE("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.Delete)
+			group.GET("/:id/candidates", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), expected.Candidates)
+			group.PUT("/:id/matches/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.Match)
+			group.DELETE("/:id/matches/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.Unmatch)
+		}
+		{
 			userGroup := router.Group("/api/users")
 			userGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
 			userGroup.GET("/search", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), userHandler.Search)
