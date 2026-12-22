@@ -9,6 +9,7 @@ import { SearchSelect } from '@/components/common/pickers/SearchSelect';
 import { apiClient, errorMessage, toast } from '@/utils';
 import { createAccount, updateAccount } from '../store/accountSlice';
 import { BudgetAccountNames, LoanAccountNames, TrackingAccountNames, type Account } from '../types/account.types';
+import LoanAccountForm from '@/features/loans/components/LoanAccountForm';
 import { BANK_BRANDS, bankLogoUrl, getBankBrand } from '../bankLogos';
 import { Button, Chip, Input } from '@/components/common';
 import styles from './AccountFormModal.module.css';
@@ -37,6 +38,7 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
   const [name, setName] = useState(account?.name ?? '');
   const [nameEdited, setNameEdited] = useState(isEdit);
   const [closed, setClosed] = useState(account?.closed ?? false);
+  const [loan, setLoan] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Statement PDF password: write-only. hasPassword says one is saved.
@@ -90,6 +92,7 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
   const bankValue = bank?.name ?? (bankId === NO_BANK ? 'No bank / other' : '');
 
   const reset = () => {
+    setLoan(false);
     setOpening('');
     setStart(todayKey());
     setType(account?.type ?? 'checking');
@@ -143,6 +146,9 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
     }
   };
 
+  // A loan needs its own details: amount borrowed, dates, rate and EMI.
+  if (loan) return <LoanAccountForm isOpen={isOpen} onClose={close} onCreated={onSaved} />;
+
   return (
     <Modal isOpen={isOpen} onClose={close}>
       <form className={styles.form} onSubmit={handleSubmit}>
@@ -170,6 +176,9 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
                   {option.name}
                 </Chip>
               ))}
+              <Chip role="radio" aria-checked={false} active={false} onClick={() => setLoan(true)}>
+                Loan or mortgage
+              </Chip>
             </div>
           )}
         </div>
