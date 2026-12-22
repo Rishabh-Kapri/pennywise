@@ -29,6 +29,8 @@ func (r *loanMetadataRepo) GetAllByBudgetId(ctx context.Context, budgetId uuid.U
 			lm.original_balance,
 			lm.monthly_payment,
 			lm.loan_start_date,
+			lm.first_payment_date,
+			lm.payments_from,
 			lm.category_id,
 			lm.created_at,
 			lm.updated_at
@@ -52,6 +54,8 @@ func (r *loanMetadataRepo) GetAllByBudgetId(ctx context.Context, budgetId uuid.U
 			&l.OriginalBalance,
 			&l.MonthlyPayment,
 			&l.LoanStartDate,
+			&l.FirstPaymentDate,
+			&l.PaymentsFrom,
 			&l.CategoryID,
 			&l.CreatedAt,
 			&l.UpdatedAt,
@@ -72,13 +76,13 @@ func (r *loanMetadataRepo) GetAllByBudgetId(ctx context.Context, budgetId uuid.U
 const loanAccountTypes = `('loan', 'mortgage', 'autoLoan', 'studentLoan', 'personalLoan', 'medicalDebt')`
 
 const loanMetadataReturning = `lm.id, lm.account_id, lm.interest_rate, lm.original_balance, lm.monthly_payment,
-	lm.loan_start_date, lm.category_id, lm.created_at, lm.updated_at`
+	lm.loan_start_date, lm.first_payment_date, lm.payments_from, lm.category_id, lm.created_at, lm.updated_at`
 
 func scanLoanMetadata(row interface{ Scan(...any) error }) (*model.LoanMetadata, error) {
 	var l model.LoanMetadata
 	if err := row.Scan(
 		&l.ID, &l.AccountID, &l.InterestRate, &l.OriginalBalance, &l.MonthlyPayment,
-		&l.LoanStartDate, &l.CategoryID, &l.CreatedAt, &l.UpdatedAt,
+		&l.LoanStartDate, &l.FirstPaymentDate, &l.PaymentsFrom, &l.CategoryID, &l.CreatedAt, &l.UpdatedAt,
 	); err != nil {
 		return nil, err
 	}
@@ -104,15 +108,15 @@ func (r *loanMetadataRepo) Create(ctx context.Context, budgetId uuid.UUID, loan 
 	return scanLoanMetadata(r.Executor(ctx).QueryRow(ctx, `
 		INSERT INTO loan_metadata AS lm (
 			account_id, interest_rate, original_balance, monthly_payment,
-			loan_start_date, category_id, created_at, updated_at
+			loan_start_date, first_payment_date, payments_from, category_id, created_at, updated_at
 		)
-		SELECT a.id, $4, $5, $6, $7, $2, NOW(), NOW()
+		SELECT a.id, $4, $5, $6, $7, $8, $9, $2, NOW(), NOW()
 		FROM accounts a
 		WHERE a.id = $3 AND a.budget_id = $1 AND a.deleted = FALSE
 		  AND a.type IN `+loanAccountTypes+` AND `+categoryInBudget+`
 		RETURNING `+loanMetadataReturning,
 		budgetId, loan.CategoryID, loan.AccountID,
-		loan.InterestRate, loan.OriginalBalance, loan.MonthlyPayment, loan.LoanStartDate,
+		loan.InterestRate, loan.OriginalBalance, loan.MonthlyPayment, loan.LoanStartDate, loan.FirstPaymentDate, loan.PaymentsFrom,
 	))
 }
 
@@ -125,6 +129,8 @@ func (r *loanMetadataRepo) Update(
 			original_balance = $5,
 			monthly_payment = $6,
 			loan_start_date = $7,
+			first_payment_date = $8,
+			payments_from = $9,
 			category_id = $2,
 			updated_at = NOW()
 		FROM accounts a
@@ -132,7 +138,7 @@ func (r *loanMetadataRepo) Update(
 		  AND `+categoryInBudget+`
 		RETURNING `+loanMetadataReturning,
 		budgetId, loan.CategoryID, accountId,
-		loan.InterestRate, loan.OriginalBalance, loan.MonthlyPayment, loan.LoanStartDate,
+		loan.InterestRate, loan.OriginalBalance, loan.MonthlyPayment, loan.LoanStartDate, loan.FirstPaymentDate, loan.PaymentsFrom,
 	))
 }
 

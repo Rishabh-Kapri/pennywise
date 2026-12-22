@@ -3,7 +3,7 @@ import { X } from '@phosphor-icons/react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { createAccount } from '@/features/accounts/store/accountSlice';
 import { selectSelectedMonth } from '@/features/budget/store/budgetSlice';
-import { getTodaysDate } from '@/utils/date.utils';
+import { isDay, today } from '../useLoanLinks';
 import { createLoanMetadata, updateLoanMetadata } from '../store/loanSlice';
 import { LoanAccountNames, type LoanAccountType } from '@/features/accounts/types/account.types';
 import { apiClient, errorMessage, toast } from '@/utils';
@@ -33,6 +33,9 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
   const [balance, setBalance] = useState('');
   const [interestRate, setInterestRate] = useState('');
   const [monthlyPayment, setMonthlyPayment] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [firstEmi, setFirstEmi] = useState('');
+  const [paymentsFrom, setPaymentsFrom] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,13 +46,21 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
       setInterestRate(editData.metadata.interestRate.toString());
       setMonthlyPayment(editData.metadata.monthlyPayment.toString());
       setBalance(editData.metadata.originalBalance.toString());
+      setStartDate(editData.metadata.loanStartDate);
+      setFirstEmi(editData.metadata.firstPaymentDate ?? '');
+      setPaymentsFrom(editData.metadata.paymentsFrom ?? '');
     } else {
       setName('');
       setBalance('');
       setInterestRate('');
       setMonthlyPayment('');
+      setStartDate('');
+      setFirstEmi('');
+      setPaymentsFrom('');
     }
-  }, [editData]);
+    // Reopening starts from the saved loan, not an abandoned edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, editData?.accountId]);
 
   if (!isOpen) return null;
 
@@ -57,7 +68,12 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
     name.trim() !== '' &&
     parseFloat(balance) > 0 &&
     parseFloat(interestRate) >= 0 &&
-    parseFloat(monthlyPayment) > 0;
+    parseFloat(monthlyPayment) > 0 &&
+    isDay(startDate) &&
+    startDate <= today() &&
+    isDay(firstEmi) &&
+    firstEmi >= startDate &&
+    (!paymentsFrom || isDay(paymentsFrom));
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -76,6 +92,9 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
               interestRate: parseFloat(interestRate),
               originalBalance: Math.abs(parseFloat(balance)),
               monthlyPayment: parseFloat(monthlyPayment),
+              loanStartDate: startDate,
+              firstPaymentDate: firstEmi,
+              paymentsFrom: paymentsFrom || null,
             },
           }),
         ).unwrap();
@@ -116,7 +135,9 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
             interestRate: parseFloat(interestRate),
             originalBalance: absBalance,
             monthlyPayment: parseFloat(monthlyPayment),
-            loanStartDate: getTodaysDate(),
+            loanStartDate: startDate,
+            firstPaymentDate: firstEmi,
+            paymentsFrom: paymentsFrom || null,
             categoryId,
           }),
         ).unwrap();
@@ -131,6 +152,9 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
         setBalance('');
         setInterestRate('');
         setMonthlyPayment('');
+        setStartDate('');
+        setFirstEmi('');
+        setPaymentsFrom('');
         onClose();
       }
     } catch (err) {
@@ -192,7 +216,7 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
           )}
 
           <div className={styles.field}>
-            <label htmlFor="loan-balance">{isEditMode ? 'Original Balance (₹)' : 'Current Balance (₹)'}</label>
+            <label htmlFor="loan-balance">Amount Borrowed (₹)</label>
             <Input
               id="loan-balance"
               type="number"
@@ -206,7 +230,30 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
 
           <div className={styles.row}>
             <div className={styles.field}>
-              <label htmlFor="loan-rate">Interest Rate (%)</label>
+              <label htmlFor="loan-start">Disbursed On</label>
+              <Input
+                id="loan-start"
+                type="date"
+                max={today()}
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+              />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="loan-first-emi">First EMI Date</label>
+              <Input
+                id="loan-first-emi"
+                type="date"
+                min={startDate}
+                value={firstEmi}
+                onChange={(e) => setFirstEmi(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className={styles.row}>
+            <div className={styles.field}>
+              <label htmlFor="loan-rate">Interest Rate at Start (%)</label>
               <Input
                 id="loan-rate"
                 type="number"
@@ -219,7 +266,7 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
             </div>
 
             <div className={styles.field}>
-              <label htmlFor="loan-payment">Monthly Payment (₹)</label>
+              <label htmlFor="loan-payment">EMI at Start (₹)</label>
               <Input
                 id="loan-payment"
                 type="number"
@@ -230,6 +277,20 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
                 onChange={(e) => setMonthlyPayment(e.target.value)}
               />
             </div>
+          </div>
+
+          <div className={styles.field}>
+            <label htmlFor="loan-tracked">EMIs Recorded From (optional)</label>
+            <Input
+              id="loan-tracked"
+              type="date"
+              value={paymentsFrom}
+              onChange={(e) => setPaymentsFrom(e.target.value)}
+            />
+            <small>
+              Enter the amounts from when the loan began, then add later rate changes to its history. Months before your
+              first recorded payment assume the EMI was paid. Set this date only if you also record an older prepayment.
+            </small>
           </div>
 
           {error && <div className={styles.error}>{error}</div>}

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react-native';
 import { AppText } from './AppText';
 import { SheetOverlay } from './Sheet';
 import { colors, radii, spacing } from '../theme';
@@ -45,12 +45,18 @@ export function Calendar({ value, onChange }: { value: string; onChange: (date: 
   return (
     <View style={styles.calendar}>
       <View style={styles.monthRow}>
+        <Pressable accessibilityLabel="Previous year" hitSlop={8} style={styles.navButton} onPress={() => shift(-12)}>
+          <ChevronsLeft size={18} color={colors.text} />
+        </Pressable>
         <Pressable accessibilityLabel="Previous month" hitSlop={8} style={styles.navButton} onPress={() => shift(-1)}>
           <ChevronLeft size={18} color={colors.text} />
         </Pressable>
         <AppText weight="semibold">{monthTitle(cursor.year, cursor.month)}</AppText>
         <Pressable accessibilityLabel="Next month" hitSlop={8} style={styles.navButton} onPress={() => shift(1)}>
           <ChevronRight size={18} color={colors.text} />
+        </Pressable>
+        <Pressable accessibilityLabel="Next year" hitSlop={8} style={styles.navButton} onPress={() => shift(12)}>
+          <ChevronsRight size={18} color={colors.text} />
         </Pressable>
       </View>
       <View style={styles.week}>

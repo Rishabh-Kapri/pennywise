@@ -197,6 +197,8 @@ type LoanBalanceInput struct {
 	OriginalBalance float64
 	InterestRate    float64 // annual, percent
 	MonthlyPayment  float64
+	FirstPayment    *string // first EMI date; nil on loans set up before it existed
+	PaymentsFrom    *string // when recorded EMIs begin; nil means the first recorded payment
 	Payments        map[string]float64
 }
 

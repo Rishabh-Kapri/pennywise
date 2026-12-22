@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 // Real API + PostgreSQL. One bank debit pays two loans; a different total waits for review.
-test('one EMI is split across two linked loans', async ({ page }) => {
+test('a dated rate change, a combined EMI and a lender check', async ({ page }) => {
   await page.goto('/login');
   const loginResponse = page.waitForResponse((r) => r.url().endsWith('/api/auth/demo') && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Try Demo' }).click();
@@ -26,7 +26,7 @@ test('one EMI is split across two linked loans', async ({ page }) => {
   const loan = async (name: string, originalBalance: number, monthlyPayment: number) => {
     const account = await post('accounts', { name: `${name} ${suffix}`, type: 'loan', balance: 0 });
     await post('loan-metadata', {
-      accountId: account.id, interestRate: 12, originalBalance, monthlyPayment, loanStartDate: day(4),
+      accountId: account.id, interestRate: 12, originalBalance, monthlyPayment, loanStartDate: day(4), firstPaymentDate: day(3),
     });
     return account.id as string;
   };
@@ -42,11 +42,24 @@ test('one EMI is split across two linked loans', async ({ page }) => {
   const bank = (await accounts()).find((a: { id: string }) => a.id === checking.id).balance;
 
   await page.goto(`/settings?section=loans&account=${home}`);
-  await page.getByRole('button', { name: 'Link another loan' }).click({ timeout: 8000 });
-  await page.getByLabel('Second loan').selectOption(topUp);
-  await expect(page.getByText('Total ₹5,000')).toBeVisible();
-  await page.screenshot({ path: 'test-results/loans-draft.png', fullPage: true });
-  await page.getByRole('button', { name: 'Save schedule' }).click();
+  const terms = page.getByRole('region', { name: 'Rate and EMI history' });
+  const before = await history(home);
+  await terms.getByRole('button', { name: 'Add a change' }).click();
+  await terms.getByLabel('Effective from').fill(day(2));
+  await terms.getByLabel('Annual rate %').fill('24');
+  await terms.getByRole('button', { name: 'Save change' }).click();
+  await expect(terms.getByText('24% ·')).toBeVisible();
+  const after = await history(home);
+  expect(after.months.slice(0, 3)).toEqual(before.months.slice(0, 3));
+  expect(after.months[3].interest).toBeGreaterThan(before.months[3].interest * 1.5);
+
+  const linked = page.getByRole('region', { name: 'Combined EMI' });
+  await linked.getByRole('button', { name: 'Link another loan' }).click();
+  await linked.getByLabel('Second loan').selectOption(topUp);
+  await expect(linked.getByText('= ₹5,000')).toBeVisible();
+  await terms.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/loans-draft.png' });
+  await linked.getByRole('button', { name: 'Link loans' }).click();
 
   await expect(page.getByRole('status')).toContainText('1 payment');
   const month = async (id: string, back: number) =>
@@ -66,6 +79,22 @@ test('one EMI is split across two linked loans', async ({ page }) => {
   expect((await month(home, 1)).payment).toBe(3100);
   expect((await month(topUp, 1)).payment).toBe(2000);
   expect((await accounts()).find((a: { id: string }) => a.id === checking.id).balance).toBe(bank);
+
+  const lender = page.getByRole('region', { name: 'Lender balance' });
+  const balance = Math.round((await month(home, 1)).balance * 100) / 100;
+  for (const [amount, result] of [[balance, 'Matches'], [balance - 500, '₹500 too high']]) {
+    await lender.getByLabel('Statement date').fill(day(1));
+    await lender.getByLabel('Principal ₹').fill(String(Math.round(Number(amount) * 100) / 100));
+    await lender.getByRole('button', { name: 'Compare' }).click();
+    await expect(lender.getByText(String(result))).toBeVisible();
+  }
+  await page.screenshot({ path: 'test-results/loans-check.png' });
+
+  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+  await page.getByLabel('First EMI Date').fill('');
+  await expect(page.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+  await page.screenshot({ path: 'test-results/loans-edit.png' });
+  await page.getByRole('button', { name: 'Cancel' }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: 'test-results/loans-phone.png', fullPage: true });
 });

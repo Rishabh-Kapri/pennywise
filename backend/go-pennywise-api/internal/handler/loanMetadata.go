@@ -70,6 +70,10 @@ func (h *loanMetadataHandler) Create(c *gin.Context) {
 	}
 
 	created, err := h.service.Create(ctx, body)
+	if errors.Is(err, service.ErrInvalidLoanDates) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	if errors.Is(err, repository.ErrNotFound) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "the account must be a loan account in this budget, and the category in this budget"})
 		return
@@ -106,6 +110,10 @@ func (h *loanMetadataHandler) Update(c *gin.Context) {
 	}
 
 	updated, err := h.service.Update(ctx, accountId, body)
+	if errors.Is(err, service.ErrInvalidLoanDates) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	if errors.Is(err, repository.ErrNotFound) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "the category must be in this budget"})
 		return

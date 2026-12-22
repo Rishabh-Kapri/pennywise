@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
@@ -35,7 +37,34 @@ func (s *loanMetadataService) GetByAccountId(ctx context.Context, accountId uuid
 	return s.repo.GetByAccountId(ctx, utils.MustBudgetID(ctx), accountId)
 }
 
+var ErrInvalidLoanDates = errors.New("enter valid dates, with the first EMI on or after the day the loan was disbursed")
+
+// checkLoanDates requires full dates once a first EMI is given. Older loans may
+// hold a month only, which the schedule still reads.
+func checkLoanDates(loan model.LoanMetadata) error {
+	if loan.PaymentsFrom != nil {
+		if _, err := time.Parse(time.DateOnly, *loan.PaymentsFrom); err != nil {
+			return ErrInvalidLoanDates
+		}
+	}
+	if loan.FirstPaymentDate == nil {
+		return nil
+	}
+	start, err := time.Parse(time.DateOnly, loan.LoanStartDate)
+	if err != nil {
+		return ErrInvalidLoanDates
+	}
+	first, err := time.Parse(time.DateOnly, *loan.FirstPaymentDate)
+	if err != nil || first.Before(start) || start.Year() < 1900 {
+		return ErrInvalidLoanDates
+	}
+	return nil
+}
+
 func (s *loanMetadataService) Create(ctx context.Context, loan model.LoanMetadata) (*model.LoanMetadata, error) {
+	if err := checkLoanDates(loan); err != nil {
+		return nil, err
+	}
 	return s.repo.Create(ctx, utils.MustBudgetID(ctx), loan)
 }
 
@@ -44,6 +73,9 @@ func (s *loanMetadataService) Update(
 	accountId uuid.UUID,
 	loan model.LoanMetadata,
 ) (*model.LoanMetadata, error) {
+	if err := checkLoanDates(loan); err != nil {
+		return nil, err
+	}
 	return s.repo.Update(ctx, utils.MustBudgetID(ctx), accountId, loan)
 }
 

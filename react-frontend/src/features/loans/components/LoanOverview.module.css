@@ -408,6 +408,8 @@
   font-size: .9rem;
 }
 .links details .linkRow { border-top: 1px solid var(--color-border); margin-top: .75rem; padding-top: .75rem; }
+.links .historyRow { border-top: 1px solid var(--color-border); padding-top: .75rem; }
+.rowActions { display: flex; align-items: center; gap: .25rem; }
 .links input, .links select {
   width: 10rem;
   max-width: 100%;

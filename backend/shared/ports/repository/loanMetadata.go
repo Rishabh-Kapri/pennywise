@@ -21,4 +21,7 @@ type LoanMetadataRepository interface {
 type LoanLinksRepository interface {
 	Links(context.Context, uuid.UUID) (model.LoanLinks, error)
 	SaveSplit(context.Context, model.AuditOperation, model.LoanSplit) error
+	BalanceChecks(ctx context.Context, budgetId, accountId uuid.UUID) ([]model.LoanBalanceCheck, error)
+	// SaveBalanceCheck replaces the check on its date; a nil outstanding removes it.
+	SaveBalanceCheck(ctx context.Context, op model.AuditOperation, accountId uuid.UUID, asOf string, outstanding *float64) error
 }

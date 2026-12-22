@@ -1,5 +1,6 @@
 import { useLoanLinks } from '../useLoanLinks';
 import { LinkedLoans } from './LinkedLoans';
+import { LoanBalanceChecks, LoanTerms } from './LoanTerms';
 import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BankIcon as Landmark, PencilIcon, PlusIcon } from '@phosphor-icons/react';
@@ -193,7 +194,6 @@ export default function LoanOverview() {
         </div>
       )}
 
-      <LinkedLoans links={links} />
       {/* Header */}
       <div className={styles.header}>
         <h2>{selectedAccount.name}</h2>
@@ -324,7 +324,7 @@ export default function LoanOverview() {
                 <span className={styles.detailValue}>{formatCurrency(loanMeta.monthlyPayment)}</span>
               </div>
               <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Original Balance</span>
+                <span className={styles.detailLabel}>Amount Borrowed</span>
                 <span className={styles.detailValue}>{formatCurrency(loanMeta.originalBalance)}</span>
               </div>
               <div className={styles.detailItem}>
@@ -338,6 +338,9 @@ export default function LoanOverview() {
               </div>
             </div>
           </div>
+          <LoanTerms key={`terms-${selectedAccount.id}`} links={links} onEditStart={() => setShowEditForm(true)} />
+          <LinkedLoans key={`links-${selectedAccount.id}`} links={links} />
+          <LoanBalanceChecks key={`checks-${selectedAccount.id}`} links={links} />
         </>
       )}
 

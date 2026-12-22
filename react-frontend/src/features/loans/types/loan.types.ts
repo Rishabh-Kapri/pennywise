@@ -6,6 +6,10 @@ export interface LoanMetadata {
   originalBalance: number;
   monthlyPayment: number; // minimum required payment
   loanStartDate: string; // ISO date string
+  /** The first EMI. Interest runs from loanStartDate, the day the loan was disbursed. */
+  firstPaymentDate?: string | null;
+  /** Recorded EMIs begin here; earlier months assume the EMI in effect. */
+  paymentsFrom?: string | null;
   categoryId?: string; // paired budget category for loan payments
 }
 

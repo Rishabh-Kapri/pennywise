@@ -175,14 +175,20 @@ func amortizeLoan(loan model.LoanBalanceInput, endMonth string) map[string]float
 	return balances
 }
 
-// loanSchedule walks a loan month by month from its start month to
-// endMonth the way lenders charge it: interest accrues on the outstanding
-// principal (pro-rated by day in the start month) and each payment first
-// clears the interest accrued so far, the rest reducing principal. Balance is
-// the principal outstanding after the month's payment, which is what a loan
-// statement shows. Months before the first booked payment assume the
-// scheduled payment was made, so a loan that predates the app doesn't
-// balloon. A missing or unparseable start date yields no months.
+// loanSchedule walks a loan month by month from its start month to endMonth.
+// Each payment first clears the interest accrued so far, the rest reducing
+// principal; Balance is the principal left after the month's payment, which is
+// what a loan statement shows. Interest uses the rate in effect on each day.
+//
+// With a first EMI date, interest runs from due date to due date the way
+// lenders charge it: a full period is a twelfth of the yearly rate, a broken one
+// goes by days, and interest before the first full period is paid on its own.
+// Without one, it accrues by calendar month after the month's payment.
+//
+// Months before the first recorded payment assume the EMI in effect was paid, so
+// a loan that predates the app doesn't balloon. PaymentsFrom moves that point,
+// adding anything recorded earlier to the assumed EMI. After it, a missing payment or
+// one awaiting review is never assumed. An unparseable start yields no months.
 func loanSchedule(loan model.LoanBalanceInput, endMonth string) []model.LoanMonth {
 	months := []model.LoanMonth{}
 	start, err := time.Parse("2006-01-02", loan.StartDate)
@@ -192,36 +198,90 @@ func loanSchedule(loan model.LoanBalanceInput, endMonth string) []model.LoanMont
 		}
 	}
 	startMonth := start.Format("2006-01")
+	startDay := start.Format(time.DateOnly)
+
+	terms := []model.LoanTerm{{EffectiveOn: startDay, Amount: loan.MonthlyPayment, Rate: loan.InterestRate}}
+	for _, term := range loan.Terms {
+		if term.EffectiveOn > startDay {
+			terms = append(terms, term)
+		}
+	}
+	termOn := func(day string) model.LoanTerm {
+		current := terms[0]
+		for _, term := range terms[1:] {
+			if term.EffectiveOn <= day {
+				current = term
+			}
+		}
+		return current
+	}
+	// interest on principal over [from, to), as a fraction of it
+	interest := func(from, to time.Time, daysInYear float64) float64 {
+		sum := 0.0
+		for day := from; day.Before(to); day = day.AddDate(0, 0, 1) {
+			sum += termOn(day.Format(time.DateOnly)).Rate / 100 / daysInYear
+		}
+		return sum
+	}
+
+	var firstDue time.Time
+	anchored := false
+	if loan.FirstPayment != nil {
+		if first, err := time.Parse(time.DateOnly, *loan.FirstPayment); err == nil && !first.Before(start) {
+			firstDue, anchored = first, true
+		}
+	}
+	firstDueMonth := firstDue.Format("2006-01")
 
 	firstPaid := ""
-	linkedFrom := ""
-	if len(loan.Terms) > 0 {
-		linkedFrom = loan.Terms[0].EffectiveOn[:7]
-	}
-	for month, amount := range loan.Payments {
-		// A linked month can hold a recorded payment worth 0 to this loan: one
-		// awaiting review. It still ends the assumed history.
-		recorded := amount != 0 || (linkedFrom != "" && month >= linkedFrom)
-		if month >= startMonth && recorded && (firstPaid == "" || month < firstPaid) {
+	for month := range loan.Payments {
+		if month >= startMonth && (firstPaid == "" || month < firstPaid) {
 			firstPaid = month
 		}
 	}
 
-	terms := loan.Terms
-	rate := loan.InterestRate / 100
+	if loan.PaymentsFrom != nil && len(*loan.PaymentsFrom) >= 7 {
+		firstPaid = (*loan.PaymentsFrom)[:7]
+	}
+
 	principal := loan.OriginalBalance
 	accrued := 0.0 // interest charged but not yet paid
 	for m := startMonth; m <= endMonth; m = addMonthsToKey(m, 1) {
-		payment := loan.Payments[m]
-		linked := linkedFrom != "" && linkedFrom <= m
-		assumed := m != startMonth && (firstPaid == "" || m < firstPaid)
-		if assumed {
-			payment = loan.MonthlyPayment
-			for _, term := range loan.Terms {
-				if term.EffectiveOn[:7] <= m {
-					payment = term.Amount
+		month, _ := time.Parse("2006-01", m)
+		next := month.AddDate(0, 1, 0)
+		beforeEMI := anchored && m < firstDueMonth
+		dueDay := next.AddDate(0, 0, -1).Format(time.DateOnly)
+		if anchored {
+			periodStart := monthlyDue(firstDue, addMonthsToKey(firstDueMonth, -1))
+			if beforeEMI {
+				from, to := month, next
+				if from.Before(start) {
+					from = start
+				}
+				if to.After(periodStart) {
+					to = periodStart
+				}
+				accrued += principal * interest(from, to, 365)
+			} else {
+				due := monthlyDue(firstDue, m)
+				dueDay = due.Format(time.DateOnly)
+				from := monthlyDue(firstDue, addMonthsToKey(m, -1))
+				if from.Before(start) {
+					accrued += principal * interest(start, due, 365)
+				} else {
+					accrued += principal * interest(from, due, due.Sub(from).Hours()/24*12)
 				}
 			}
+		}
+
+		payment := loan.Payments[m]
+		assumed := (firstPaid == "" || m < firstPaid) && (anchored || m != startMonth)
+		if assumed {
+			scheduled := termOn(dueDay).Amount
+			if beforeEMI {
+				scheduled = accrued
+			}
+			payment = math.Min(scheduled+payment, principal+accrued)
 		}
 
 		toInterest := math.Max(math.Min(payment, accrued), 0)
@@ -237,30 +297,44 @@ func loanSchedule(loan model.LoanBalanceInput, endMonth string) []model.LoanMont
 			Assumed:   assumed,
 		})
 
-		if linked {
-			// Prorate a mid-month change within the existing monthly model.
-			first, _ := time.Parse("2006-01", m)
-			days := first.AddDate(0, 1, -1).Day()
-			from, denom := 1, days*12
+		if !anchored {
 			if m == startMonth {
-				from, denom = start.Day(), 365
+				accrued += principal * interest(start, next, 365)
+			} else {
+				accrued += principal * interest(month, next, next.Sub(month).Hours()/24*12)
 			}
-			for day := from; day <= days; day++ {
-				date := first.AddDate(0, 0, day-1).Format(time.DateOnly)
-				for len(terms) > 0 && terms[0].EffectiveOn <= date {
-					rate = terms[0].Rate / 100
-					terms = terms[1:]
-				}
-				accrued += principal * rate / float64(denom)
-			}
-		} else if m == startMonth {
-			daysInMonth := time.Date(start.Year(), start.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day()
-			accrued += principal * rate * float64(daysInMonth-start.Day()+1) / 365
-		} else {
-			accrued += principal * rate / 12
 		}
 	}
 	return months
+}
+
+// monthlyDue is the EMI's due date in a month: the first EMI's day, or the last
+// day of a shorter month.
+func monthlyDue(first time.Time, month string) time.Time {
+	m, _ := time.Parse("2006-01", month)
+	last := m.AddDate(0, 1, -1)
+	if first.Day() >= last.Day() {
+		return last
+	}
+	return m.AddDate(0, 0, first.Day()-1)
+}
+
+// loanBalanceOn is the principal outstanding at the end of a day. loan must hold
+// only the payments booked up to that day.
+func loanBalanceOn(loan model.LoanBalanceInput, day time.Time) float64 {
+	months := loanSchedule(loan, day.Format("2006-01"))
+	if len(months) == 0 {
+		return loan.OriginalBalance
+	}
+	last := months[len(months)-1]
+	due := loan.StartDate
+	if loan.FirstPayment != nil {
+		due = *loan.FirstPayment
+	}
+	if first, err := time.Parse(time.DateOnly, due); err == nil && last.Assumed && monthlyDue(first, last.Month).After(day) {
+		return math.Max(last.Balance+last.Principal-loan.Payments[last.Month], 0)
+	}
+	return last.Balance
 }
 
 // normalizeMonthRange fills in defaults (endMonth = current month,

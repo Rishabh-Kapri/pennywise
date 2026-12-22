@@ -1,7 +1,9 @@
-import { useLoanLinks } from '../useLoanLinks';
+import { isDay, today, useLoanLinks } from '../useLoanLinks';
 import { LinkedLoans } from './LinkedLoans';
+import { DateField } from './DateField';
+import { LoanBalanceChecks, LoanTerms } from './LoanTerms';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Landmark, Lightbulb, Pencil, Rocket } from 'lucide-react-native';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
 import { AmountSheet } from '../../../components/AmountKeypad';
@@ -11,10 +13,11 @@ import { Card } from '../../../components/Card';
 import { BarChart, Legend, Ring } from '../../../components/charts';
 import { EmptyState } from '../../../components/EmptyState';
 import { Screen } from '../../../components/Screen';
-import { Sheet } from '../../../components/Sheet';
+import { SheetOverlay } from '../../../components/Sheet';
 import { StackHeader } from '../../../components/StackHeader';
 import { apiClient } from '../../../utils/api';
 import { formatCurrency, formatMonthShort } from '../../../utils/date';
+import { DatePickerOverlay } from '../../../components/DatePicker';
 import { chartColors, colors, radii, spacing } from '../../../theme';
 import { fetchAllAccounts } from '../../accounts/store/accountSlice';
 import { fetchAllLoanMetadata, updateLoanMetadata } from '../store/loanSlice';
@@ -212,6 +215,10 @@ function EditLoanSheet({ loan, onClose }: { loan: LoanMetadata | null; onClose: 
   const [rate, setRate] = useState('');
   const [payment, setPayment] = useState('');
   const [original, setOriginal] = useState('');
+  const [start, setStart] = useState('');
+  const [firstEmi, setFirstEmi] = useState('');
+  const [tracked, setTracked] = useState('');
+  const [picking, setPicking] = useState<'start' | 'firstEmi' | 'tracked' | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -219,19 +226,24 @@ function EditLoanSheet({ loan, onClose }: { loan: LoanMetadata | null; onClose: 
     setRate(String(loan.interestRate));
     setPayment(String(loan.monthlyPayment));
     setOriginal(String(loan.originalBalance));
+    setStart(loan.loanStartDate);
+    setFirstEmi(loan.firstPaymentDate ?? '');
+    setTracked(loan.paymentsFrom ?? '');
   }, [loan]);
 
+  const datesValid = isDay(start) && start <= today() && isDay(firstEmi) && firstEmi >= start;
   const save = async () => {
-    if (!loan) return;
+    if (!loan || !datesValid) return;
     const updates = {
       interestRate: Number(rate),
       monthlyPayment: Number(payment.replace(/,/g, '')),
       originalBalance: Number(original.replace(/,/g, ''))
     };
     if (Object.values(updates).some((value) => !Number.isFinite(value) || value < 0)) return;
+    const dates = { loanStartDate: start, firstPaymentDate: firstEmi, paymentsFrom: tracked || null };
     setSaving(true);
     try {
-      await dispatch(updateLoanMetadata({ accountId: loan.accountId, updates })).unwrap();
+      await dispatch(updateLoanMetadata({ accountId: loan.accountId, updates: { ...updates, ...dates } })).unwrap();
       onClose();
     } catch (err) {
       Alert.alert("Couldn't save the loan", err instanceof Error ? err.message : 'Please try again.');
@@ -259,22 +271,58 @@ function EditLoanSheet({ loan, onClose }: { loan: LoanMetadata | null; onClose: 
   );
 
   return (
-    <Sheet
+    <Modal
       visible={loan !== null}
-      title="Loan terms"
-      onClose={onClose}
-      footer={
-        <Button onPress={() => void save()} disabled={saving}>
-          {saving ? 'Saving…' : 'Save'}
-        </Button>
-      }
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      animationType="slide"
+      onRequestClose={() => (picking ? setPicking(null) : onClose())}
     >
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.editBody}>
-        {field('Interest rate', rate, setRate, '% a year')}
-        {field('Monthly payment (EMI)', payment, setPayment)}
-        {field('Original loan amount', original, setOriginal)}
-      </ScrollView>
-    </Sheet>
+      <SheetOverlay
+        title="Loan details"
+        onClose={onClose}
+        footer={
+          <Button onPress={() => void save()} disabled={saving || !datesValid}>
+            {saving ? 'Saving…' : 'Save'}
+          </Button>
+        }
+      >
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.editBody}>
+          {field('Amount borrowed', original, setOriginal)}
+          <DateField label="Disbursed on" value={start} onOpen={() => setPicking('start')} />
+          <DateField label="First EMI date" value={firstEmi} onOpen={() => setPicking('firstEmi')} />
+          {field('Interest rate at start', rate, setRate, '% a year')}
+          {field('EMI at start', payment, setPayment)}
+          <DateField label="EMIs recorded from (optional)" value={tracked} onOpen={() => setPicking('tracked')} placeholder="Not set" />
+          {tracked ? (
+            <Button variant="ghost" onPress={() => setTracked('')}>
+              Clear this date
+            </Button>
+          ) : null}
+          <AppText variant="caption" muted>
+            Enter the amounts from when the loan began, then add later rate changes to its history. Months before your
+            first recorded payment assume the EMI was paid. Set the last date only if you also record an older prepayment.
+          </AppText>
+          {datesValid ? null : (
+            <AppText variant="caption" tone="danger">
+              Enter both dates. The first EMI can't be before the loan was disbursed.
+            </AppText>
+          )}
+        </ScrollView>
+      </SheetOverlay>
+      {picking ? (
+        <DatePickerOverlay
+          title={picking === 'start' ? 'Disbursed on' : picking === 'firstEmi' ? 'First EMI date' : 'EMIs recorded from'}
+          value={picking === 'start' ? start : picking === 'firstEmi' ? firstEmi : tracked}
+          onSelect={(date) => {
+            (picking === 'start' ? setStart : picking === 'firstEmi' ? setFirstEmi : setTracked)(date);
+            setPicking(null);
+          }}
+          onClose={() => setPicking(null)}
+        />
+      ) : null}
+    </Modal>
   );
 }
 
@@ -388,7 +436,6 @@ export function LoansScreen() {
         />
       ) : (
         <>
-          <LinkedLoans links={links} />
           <Card style={styles.heroCard}>
             <Ring percent={data.percentPaid} size={112} stroke={10} color={colors.success}>
               <AppText variant="heading" tabular>
@@ -476,7 +523,7 @@ export function LoansScreen() {
             {[
               ['Interest rate', `${loan.interestRate}%`],
               ['Monthly payment', formatCurrency(loan.monthlyPayment)],
-              ['Original amount', formatCurrency(loan.originalBalance)],
+              ['Amount borrowed', formatCurrency(loan.originalBalance)],
               [
                 'Started',
                 loan.loanStartDate
@@ -494,6 +541,9 @@ export function LoansScreen() {
               </View>
             ))}
           </Card>
+          <LoanTerms key={`terms-${account?.id}`} links={links} onEditStart={() => setEditing(true)} />
+          <LinkedLoans key={`links-${account?.id}`} links={links} />
+          <LoanBalanceChecks key={`checks-${account?.id}`} links={links} />
         </>
       )}
 

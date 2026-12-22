@@ -1,59 +1,74 @@
+import { useState } from 'react';
 import { Button } from '@/components/common';
 import { formatCurrency } from '@/utils/format';
-import type { useLoanLinks } from '../useLoanLinks';
+import { isDay, isMoney, type LoanLinks, type LoanPaymentEntry } from '../useLoanLinks';
 import styles from './LoanOverview.module.css';
 
-export function LinkedLoans({ links: l }: { links: ReturnType<typeof useLoanLinks> }) {
-  if (!l.ready) return l.error ? <button onClick={l.refresh}>{l.error} Retry</button> : null;
+/** Loans that share one bank payment. Each loan's share is its own EMI on that date. */
+export function LinkedLoans({ links: l }: { links: LoanLinks }) {
+  const [draft, setDraft] = useState<{ ids: string[]; date: string }>();
+  const [entry, setEntry] = useState<LoanPaymentEntry>();
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  if (!l.ready || (!l.plan && !l.choices.length)) return null;
   const reviews = l.payments.filter((p) => p.review);
-  if (!l.plans.length && !l.choices.length) return <small>Add a second loan account to split a combined EMI.</small>;
+  const latestStart = (ids: string[]) => ids.map(l.startOf).sort().pop() ?? l.start;
+  const begin = () => {
+    const ids = l.plan?.parts.map((p) => p.accountId) ?? [l.id, l.choices[0]];
+    setDraft({ ids, date: l.plan?.effectiveOn ?? latestStart(ids) });
+  };
+  const share = (k: string) => (draft ? l.termOn(k, draft.date) : undefined);
+  const shared = draft?.ids.reduce((sum, k) => sum + (share(k)?.amount ?? 0), 0) ?? 0;
+  const canLink = !!draft && isDay(draft.date) && draft.ids.every(share);
+  const review = (p: LoanPaymentEntry) => {
+    setEntry(p);
+    setAmounts(
+      Object.fromEntries(
+        p.parts.map((x) => [x.accountId, String(p.review ? (l.termOn(x.accountId, p.date)?.amount ?? 0) : x.amount)]),
+      ),
+    );
+  };
+  const total = Object.values(amounts).reduce((sum, v) => sum + Math.round(Number(v) * 100), 0);
+  const canSplit = !!entry && Object.values(amounts).every(isMoney) && total === Math.round(entry.total * 100);
+
   return (
-    <section className={styles.links}>
+    <section className={styles.links} aria-label="Combined EMI">
       <div className={styles.linkRow}>
         <strong>Combined EMI</strong>
-        {!l.draft.length && (
-          <Button size="sm" variant="secondary" onClick={() => l.begin(l.plans[0])}>
-            {l.plans.length ? 'Change terms' : 'Link another loan'}
+        {!draft && !entry && (
+          <Button size="sm" variant="secondary" onClick={begin}>
+            {l.plan ? 'Start earlier' : 'Link another loan'}
           </Button>
         )}
       </div>
-      <small>Record the full transfer once to {l.name(l.source)}. The split affects principal and interest only.{l.plans.length > 0 && ' Editing a loan changes its rate and payment only before the first schedule.'}</small>
-      {l.plans.length > 0 && (
-        <details>
-          <summary>Payment schedule · {l.plans.length} {l.plans.length === 1 ? 'version' : 'versions'}</summary>
-          {l.plans.map((p) => (
-            <div className={styles.linkRow} key={p.effectiveOn}>
-              <span>From {p.effectiveOn}</span>
-              {p.parts.map((x) => (
-                <span key={x.accountId}>
-                  {l.name(x.accountId)} · {formatCurrency(x.amount)} at {x.rate}%
-                </span>
-              ))}
-              <Button size="sm" variant="secondary" onClick={() => l.begin(p)}>
-                Correct
-              </Button>
-            </div>
-          ))}
-        </details>
-      )}
+      <small>
+        {l.plan
+          ? `One payment to ${l.name(l.source)} has covered these loans since ${l.plan.effectiveOn}. Each loan's share is its EMI on that date.`
+          : `If one bank payment covers two loans, link them and record it once to ${l.name(l.id)}.`}
+      </small>
+      {!draft &&
+        l.plan?.parts.map((x) => (
+          <div key={x.accountId} className={styles.linkRow}>
+            <span>{l.name(x.accountId)}</span>
+            <span>{formatCurrency(x.amount)} a month</span>
+          </div>
+        ))}
       {!!reviews.length && (
-        <strong role="status">{reviews.length} {reviews.length === 1 ? 'payment' : 'payments'} excluded from loan balances until reviewed.</strong>
+        <strong role="status">
+          {reviews.length} {reviews.length === 1 ? 'payment' : 'payments'} excluded from loan balances until reviewed.
+        </strong>
       )}
-      {l.draft.length > 0 && (
+      {draft && (
         <div className={styles.links}>
-          <strong>{l.payment ? `Split ${formatCurrency(l.payment.total)} on ${l.date}` : 'Recurring amounts'}</strong>
-          {!l.payment && (
-            <label>
-              Effective from <input type="date" value={l.date} onChange={(e) => l.setDate(e.target.value)} />
-            </label>
-          )}
-          {l.draft.map((p, i) => (
-            <div key={i} className={styles.linkRow}>
-              {!l.plans.length && i === 1 ? (
+          <div className={styles.linkRow}>
+            {!l.plan && (
+              <label>
+                Second loan{' '}
                 <select
-                  aria-label="Second loan"
-                  value={p.accountId}
-                  onChange={(e) => l.change(i, 'accountId', e.target.value)}
+                  value={draft.ids[1]}
+                  onChange={(e) => {
+                    const ids = [l.id, e.target.value];
+                    setDraft({ ids, date: latestStart(ids) });
+                  }}
                 >
                   {l.choices.map((k) => (
                     <option key={k} value={k}>
@@ -61,43 +76,74 @@ export function LinkedLoans({ links: l }: { links: ReturnType<typeof useLoanLink
                     </option>
                   ))}
                 </select>
-              ) : (
-                <span>{l.name(p.accountId)}</span>
-              )}
-              <label>
-                Amount ₹{' '}
-                <input inputMode="decimal" value={p.amount} onChange={(e) => l.change(i, 'amount', e.target.value)} />
               </label>
-              {!l.payment && (
-                <label>
-                  Annual rate %{' '}
-                  <input inputMode="decimal" value={p.rate} onChange={(e) => l.change(i, 'rate', e.target.value)} />
-                </label>
-              )}
-            </div>
-          ))}
+            )}
+            <label>
+              First combined payment{' '}
+              <input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
+            </label>
+          </div>
           <small>
-            Total {formatCurrency(l.total)} ·{' '}
-            {l.payment
-              ? 'Must equal this payment. Future amounts stay unchanged.'
-              : l.plans.some((p) => p.effectiveOn === l.date)
-                ? 'Replaces the schedule on this date. Choose a later date to keep earlier terms.'
-                : 'Choose a date on or after both loans started.'}
+            {canLink
+              ? `On that date: ${draft.ids.map((k) => `${l.name(k)} ${formatCurrency(share(k)?.amount ?? 0)}`).join(' + ')} = ${formatCurrency(shared)}. Change a share in that loan's rate and EMI history.`
+              : 'Choose a date on or after both loans started.'}
           </small>
           <div className={styles.linkRow}>
-            <Button size="sm" variant="secondary" disabled={l.busy} onClick={l.cancel}>
+            <Button size="sm" variant="secondary" disabled={l.busy} onClick={() => setDraft(undefined)}>
               Cancel
             </Button>
-            <Button size="sm" variant="primary" disabled={l.busy || !l.valid} onClick={() => void l.save()}>
-              {l.payment ? 'Save this payment' : 'Save schedule'}
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={l.busy || !canLink}
+              onClick={async () => {
+                if (await l.link(draft.ids, draft.date)) setDraft(undefined);
+              }}
+            >
+              {l.plan ? 'Save date' : 'Link loans'}
             </Button>
           </div>
         </div>
       )}
-      {l.error && (
-        <span role="alert">
-          {l.error} <button onClick={l.refresh}>Refresh</button>
-        </span>
+      {entry && (
+        <div className={styles.links}>
+          <strong>
+            Split {formatCurrency(entry.total)} on {entry.date}
+          </strong>
+          {entry.parts.map((x) => (
+            <div key={x.accountId} className={styles.linkRow}>
+              <span>{l.name(x.accountId)}</span>
+              <label>
+                Amount ₹{' '}
+                <input
+                  inputMode="decimal"
+                  value={amounts[x.accountId] ?? ''}
+                  onChange={(e) => setAmounts({ ...amounts, [x.accountId]: e.target.value })}
+                />
+              </label>
+            </div>
+          ))}
+          <small>Total {formatCurrency(total / 100)}. It must equal this payment. Other payments stay unchanged.</small>
+          <div className={styles.linkRow}>
+            <Button size="sm" variant="secondary" disabled={l.busy} onClick={() => setEntry(undefined)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={l.busy || !canSplit}
+              onClick={async () => {
+                const parts = entry.parts.map((x) => ({
+                  accountId: x.accountId,
+                  amount: Number(amounts[x.accountId]),
+                }));
+                if (await l.allocate(entry, parts)) setEntry(undefined);
+              }}
+            >
+              Save this payment
+            </Button>
+          </div>
+        </div>
       )}
       {!!l.payments.length && (
         <details open={!!reviews.length}>
@@ -112,7 +158,7 @@ export function LinkedLoans({ links: l }: { links: ReturnType<typeof useLoanLink
                   ? 'Needs review'
                   : p.parts.map((x) => l.name(x.accountId) + ' ' + formatCurrency(x.amount)).join(' · ')}
               </small>
-              <Button size="sm" variant="secondary" disabled={!!l.draft.length} onClick={() => l.begin(undefined, p)}>
+              <Button size="sm" variant="secondary" disabled={!!entry || !!draft} onClick={() => review(p)}>
                 {p.review ? 'Review' : 'Adjust'}
               </Button>
             </div>

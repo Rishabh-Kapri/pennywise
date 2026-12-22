@@ -13,11 +13,10 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ## Next
 
-1. **Lender balance check for loans.** Record the lender's outstanding principal on a date and compare it with Pennywise's calculation for that date. Do this first: it shows whether linked loan balances are right.
-2. **Loans already in progress.** A split can't start before either loan's start date, and creating a loan in the app sets that to today. Earlier combined EMIs are therefore not split. The owner prefers to calculate a loan from the first date it was payable, with every rate change since then. That needs an editable start date, the original amount, and dated rates for single loans too: today only linked loans have them. Use the check in item 1 to verify the result.
-3. **Rest of linked loans.** Record whether a prepayment shortens the term or lowers the EMI, and keep settlement details at closure.
-4. **Asset valuations.** Dated manual values, kept separate from deposits, withdrawals and spendable income.
-5. **Agent privacy controls.** Settings per model and task, identifier masking, and aggregate-only and no-amount modes.
+1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
+2. **Rest of linked loans.** Record whether a prepayment shortens the term or lowers the EMI, keep settlement details at closure, and allow unlinking.
+3. **Asset valuations.** Dated manual values, kept separate from deposits, withdrawals and spendable income.
+4. **Agent privacy controls.** Settings per model and task, identifier masking, and aggregate-only and no-amount modes.
 
 Milestone 3 (payments and imports) follows, starting with expected refunds.
 
@@ -31,6 +30,8 @@ Milestone 3 (payments and imports) follows, starting with expected refunds.
 
 ### 22 December 2026
 
+- **Loan history** (migration `00057`). Every loan is calculated from its disbursal date with dated rate and EMI changes, on web and Android. Links now only say which loans share a payment; each share is that loan's EMI on the date. Lender balances can be compared with the calculated ones.
+- **Android date picker fix**. In `6ac9a40e` the calendar in the linked loan form opens inside its card.
 - **Linked loans** (`6ac9a40e`, migration `00056`). One bank debit is split across two or more loans by configured amounts, on web and Android. Schedules are dated, so a new rate or EMI leaves earlier months alone. A debit that differs from the total is left out of every linked loan until someone reviews it.
 - **Duplicate transfer guard** (`05c005e4`). Importing one account's statement could create a second copy of a transfer already recorded in the other account. A statement import, or an entry before the account's budget start date, is now refused when the other account has an opposite amount within three days. The error says to use a regular payee, then link the pair in Settings → Sharing. A genuine second transfer of the same amount in that window is refused too.
 - **Data repair on dev.** Three duplicate credits made by that bug were removed. The original entries were kept and relinked, with audit history. The owner confirmed the corrected balance.
@@ -55,12 +56,14 @@ Milestone 3 (payments and imports) follows, starting with expected refunds.
 | `category_flows` | Ready to Assign and category activity |
 | `category_balances_by_month` | Monthly available balances |
 | `valid_balance_checkpoints` | Statement balances that still match the ledger |
-| `linked_loan_payments`, `loan_postings`, `loan_terms` | Each loan's share of a payment, and its dated terms |
+| `loan_terms` | Each loan's rate and EMI by date. The first row comes from `loan_metadata` |
+| `loan_groups` | Which loans share a payment, and since when |
+| `linked_loan_payments`, `loan_postings` | Each loan's share of a payment |
 
 - An account with a budget start date counts its opening balance once. Earlier transactions stay in history and reports but don't affect the budget. A null start date keeps the old behaviour.
 - A linked loan payment stays one transaction, on the loan that receives it. Loan splits are worked out on read, so spending and bank balances never change.
-- Loan months before the first recorded payment assume the scheduled amount. After that, a missing or unreviewed payment is never assumed. See `loanSchedule` in `backend/go-pennywise-api/internal/service/report.go`.
-- A one-off loan split belongs to one version of the transaction. Editing that transaction drops the split, and the recurring amounts apply again.
+- Loan months before the first recorded payment assume the scheduled amount. After that, a missing or unreviewed payment is never assumed. `payments_from` moves that point, so an old prepayment can be recorded without dropping the EMIs around it. With a first EMI date, interest runs from due date to due date. See `loanSchedule` in `backend/go-pennywise-api/internal/service/report.go`.
+- A one-off loan split belongs to one version of the transaction. Editing that transaction drops the split, and each loan's own EMI applies again.
 
 ## Working on this
 

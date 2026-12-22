@@ -63,6 +63,7 @@ top to bottom with no ALTER history to replay.
 | `00054_transfer_dismissals` | Remember independent entries until either changes |
 | `00055_account_ledger` | Dated budget openings, ledger and checkpoint anchors |
 | `00056_linked_loans` | Dated loan terms and payment allocations |
+| `00057_loan_history` | Dated terms for every loan, first EMI date, lender balance checks |
 
 ## Commands (from `backend/go-pennywise-api`)
 
