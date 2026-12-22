@@ -257,3 +257,22 @@ func TestStableMask(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestCodesAndPasswords(t *testing.T) {
+	const gone = "[secret removed]"
+	for text, want := range map[string]string{
+		"482913 is your OTP for login":                                  gone + " is your OTP for login",
+		"OTP 482913 for Rs 5000 at Amazon":                              "OTP " + gone + " for Rs 5000 at Amazon",
+		"OTP for INR 5000 on card ending 6789 is 482913, valid 10 mins": "OTP for INR 5000 on card ending 6789 is " + gone + ", valid 10 mins",
+		"Your verification code: 482-913":                               "Your verification code: " + gone,
+		"CVV 123":                                                       "CVV " + gone,
+		"password: hunter":                                              "password: " + gone,
+		"Your password is required":                                     "Your password is required",
+		"Paid Rs. 1,200.50 without OTP on 2026-03-04":                   "Paid Rs. 1,200.50 without OTP on 2026-03-04",
+		"Order 482913 shipped, pay 5000":                                "Order 482913 shipped, pay 5000",
+	} {
+		if got := newAliases().identifiers(text); got != want {
+			t.Errorf("%q\n got %q\nwant %q", text, got, want)
+		}
+	}
+}

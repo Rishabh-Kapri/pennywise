@@ -30,6 +30,12 @@ var (
 	// The value after the label is the secret; the label stays.
 	labelledSecretRe = regexp.MustCompile(`(?i)\b(?:password|passwd|passcode|otp|cvv|cvc|mpin|upi pin|atm pin|api[ _-]?key|access[ _-]?token|refresh[ _-]?token|client[ _-]?secret)\b["']?\s*(?:is|:|=)\s*["']?([^\s"',;<>]{3,})`)
 
+	// Words that say a short code nearby is one to keep private.
+	codeWordRe    = regexp.MustCompile(`(?i)\b(?:otp|one[ -]time (?:password|passcode|code|pin)|verification code|security code|passcode|cvv|cvc|mpin|upi pin|atm pin)\b`)
+	codeRe        = regexp.MustCompile(`\b\d{3}[ -]\d{3}\b|\b\d{3,8}\b`)
+	moneyBeforeRe = regexp.MustCompile(`(?i)(?:₹|\$|€|£|\brs\.?|\binr|\busd)\s*$`)
+	moneyAfterRe  = regexp.MustCompile(`(?i)^(?:[.,]\d|\s*(?:rupees|inr|rs)\b)`)
+
 	addressRe = regexp.MustCompile(`[A-Za-z0-9](?:[A-Za-z0-9._%+-]*[A-Za-z0-9_%+-])?@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9-]*[A-Za-z0-9])*`)
 	panRe     = regexp.MustCompile(`\b[A-Z]{3}[ABCFGHLJPT][A-Z]\d{4}[A-Z]\b`)
 	phoneRe   = regexp.MustCompile(`(?:\+91|\b91|\b0)?[ -]?\b[6-9]\d{4}[ -]?\d{5}\b`)
@@ -165,9 +171,13 @@ func (a *aliases) identifiers(text string) string {
 		add(m[0], m[1], "[secret removed]")
 	}
 	for _, m := range labelledSecretRe.FindAllStringSubmatchIndex(text, -1) {
-		if strings.ContainsAny(text[m[2]:m[3]], "0123456789") {
+		// "password is required" isn't one; "password: hunter" is.
+		if strings.ContainsAny(text[m[2]:m[3]], "0123456789") || strings.ContainsAny(text[m[0]:m[2]], ":=") {
 			add(m[2], m[3], "[secret removed]")
 		}
+	}
+	for _, m := range codes(text) {
+		add(m[0], m[1], "[secret removed]")
 	}
 	for _, m := range addressRe.FindAllStringIndex(text, -1) {
 		value := text[m[0]:m[1]]
@@ -235,6 +245,30 @@ func (a *aliases) identifiers(text string) string {
 		}
 	}
 	return done.apply(text)
+}
+
+// codes finds one-time codes and card or UPI pins: a short number near a word
+// for one, on either side, that isn't an amount, a year or an account ending.
+func codes(text string) [][]int {
+	words := codeWordRe.FindAllStringIndex(text, -1)
+	if len(words) == 0 {
+		return nil
+	}
+	var out [][]int
+	tails := keep(text, tailRe)
+	for _, m := range codeRe.FindAllStringIndex(text, -1) {
+		near := false
+		for _, w := range words {
+			near = near || m[0] >= w[1] && m[0]-w[1] <= 90 || m[1] <= w[0] && w[0]-m[1] <= 40
+		}
+		if !near || tails.covers(m[0], m[1]) || yearRe.MatchString(text[m[0]:m[1]]) ||
+			moneyBeforeRe.MatchString(text[:m[0]]) || moneyAfterRe.MatchString(text[m[1]:]) ||
+			m[0] > 1 && (text[m[0]-1] == '.' || text[m[0]-1] == ',') && isDigit(text[m[0]-2]) {
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }
