@@ -10,7 +10,7 @@ import type { RootStackParamList } from '../../navigation/types';
 import { colors, spacing } from '../../theme';
 import { MessagesToReview } from '../jobs/components/MessagesToReview';
 import { formatAgo } from '../jobs/jobText';
-import { alertScreen } from './alertScreen';
+import { openAlert } from './alertScreen';
 import { useAlerts } from './useAlerts';
 
 /** Reminders about payments, money owed and email sync, then messages to review. */
@@ -30,7 +30,7 @@ export function AlertsScreen() {
           accessibilityRole="button"
           onPress={() => {
             markRead(a.id);
-            navigation.navigate(alertScreen(a.kind));
+            openAlert(navigation, a.kind);
           }}
         >
           <Card style={styles.row}>

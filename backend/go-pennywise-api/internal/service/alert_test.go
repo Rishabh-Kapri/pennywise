@@ -68,6 +68,14 @@ func TestCurrentAlerts(t *testing.T) {
 	assert.Equal(t, "₹600 was expected by 1 Mar.", got[0].Body)
 }
 
+func TestMonthReviewAlert(t *testing.T) {
+	got := currentAlerts(alertInput{Overspent: 2}, "2026-03-04")
+	require.Len(t, got, 1)
+	assert.Equal(t, "review:2026-02", got[0].Key)
+	assert.Equal(t, "Look over February", got[0].Title)
+	assert.Empty(t, currentAlerts(alertInput{Overspent: 2}, "2026-03-15"))
+}
+
 type tokenRepo struct {
 	repository.DevicePushTokenRepository
 	tokens []model.DevicePushToken

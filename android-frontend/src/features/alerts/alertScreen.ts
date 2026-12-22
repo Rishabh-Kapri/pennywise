@@ -1,8 +1,19 @@
-import type { Alert } from './useAlerts';
+import type { RootStackParamList } from '../../navigation/types';
 
 /** The screen that settles a reminder. Push data can hold anything. */
-export function alertScreen(kind: Alert['kind'] | string | undefined): 'Bills' | 'MoneyOwed' | 'Mail' | 'Alerts' {
-  if (kind === 'bill' || kind === 'card' || kind === 'repeat') return 'Bills';
-  if (kind === 'owed') return 'MoneyOwed';
-  return kind === 'sync' ? 'Mail' : 'Alerts';
+const SCREENS: Record<string, 'Bills' | 'MoneyOwed' | 'Mail' | 'Plan'> = {
+  bill: 'Bills',
+  card: 'Bills',
+  repeat: 'Bills',
+  owed: 'MoneyOwed',
+  sync: 'Mail',
+  review: 'Plan'
+};
+export function openAlert(
+  navigation: { navigate: (screen: 'Bills' | 'MoneyOwed' | 'Mail' | 'Alerts' | 'Plan', params?: RootStackParamList['Plan']) => void },
+  kind: unknown
+) {
+  const screen = SCREENS[String(kind)] ?? 'Alerts';
+  if (screen === 'Plan') navigation.navigate(screen, { tab: 'month' });
+  else navigation.navigate(screen);
 }

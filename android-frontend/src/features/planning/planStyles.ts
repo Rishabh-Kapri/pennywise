@@ -1,0 +1,15 @@
+import { StyleSheet } from 'react-native';
+import { colors, radii, spacing } from '../../theme';
+
+export const planStyles = StyleSheet.create({
+  block: { gap: spacing.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  grow: { flex: 1, minWidth: 0 },
+  center: { flex: 1, textAlign: 'center' },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  line: { gap: 5, paddingVertical: spacing.xs },
+  bar: { height: 8, borderRadius: 4, backgroundColor: colors.surfaceStrong },
+  barFill: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 4, backgroundColor: colors.primary },
+  barMark: { position: 'absolute', top: -3, width: 2, height: 14, marginLeft: -1, backgroundColor: colors.text },
+  detail: { gap: spacing.sm, padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceStrong }
+});

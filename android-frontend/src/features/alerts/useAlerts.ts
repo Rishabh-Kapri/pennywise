@@ -5,7 +5,7 @@ import { apiClient } from '../../utils/api';
 /** A reminder. It leaves the list by itself once its reason is gone. */
 export type Alert = {
   id: string;
-  kind: 'bill' | 'card' | 'repeat' | 'owed' | 'sync';
+  kind: 'bill' | 'card' | 'repeat' | 'owed' | 'sync' | 'review';
   title: string;
   body: string;
   read: boolean;

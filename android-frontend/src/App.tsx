@@ -47,6 +47,7 @@ import { WebSocketProvider } from './features/websocket/WebSocketProvider';
 import { AgentChat } from './features/agent/components/AgentChat';
 import { AlertsScreen } from './features/alerts/AlertsScreen';
 import { AlertTaps } from './features/alerts/AlertTaps';
+import { PlanScreen } from './features/planning/PlanScreen';
 import { registerDevicePushToken } from './features/notifications/push';
 import { setupLocationSnap } from './features/notifications/locationSnapTask';
 import { flushSmsOutbox } from './features/sms/smsForwarder';
@@ -131,6 +132,7 @@ function AppNavigator() {
         <RootStack.Screen name="Recurring" getComponent={() => RecurringScreen} />
         <RootStack.Screen name="Bills" getComponent={() => BillsScreen} />
         <RootStack.Screen name="Alerts" getComponent={() => AlertsScreen} />
+        <RootStack.Screen name="Plan" getComponent={() => PlanScreen} />
         <RootStack.Screen name="MoneyOwed" getComponent={() => MoneyOwedScreen} />
         <RootStack.Screen name="PredictionReview" getComponent={() => PredictionReviewScreen} />
         <RootStack.Screen name="Mail" getComponent={() => MailScreen} />

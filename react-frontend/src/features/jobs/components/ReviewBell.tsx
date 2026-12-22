@@ -21,11 +21,12 @@ function title(message: InboundMessage): string {
 }
 
 const ALERT_LINK: Record<Alert['kind'], string> = {
-  bill: 'bills',
-  card: 'bills',
-  repeat: 'bills',
-  owed: 'owed',
-  sync: 'mail',
+  bill: '/settings?section=bills',
+  card: '/settings?section=bills',
+  repeat: '/settings?section=bills',
+  owed: '/settings?section=owed',
+  sync: '/settings?section=mail',
+  review: '/plan?tab=month',
 };
 
 /**
@@ -93,7 +94,7 @@ export function ReviewBell() {
                     className={styles.item}
                     onClick={() => {
                       markRead(a.id);
-                      go(`/settings?section=${ALERT_LINK[a.kind]}`);
+                      go(ALERT_LINK[a.kind]);
                     }}
                   >
                     <span className={a.read ? styles.readDot : styles.dot} aria-label={a.read ? undefined : 'Unread'} />

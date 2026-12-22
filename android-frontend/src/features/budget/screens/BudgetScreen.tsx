@@ -6,6 +6,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Ellipsis, FolderPlus, TriangleAlert } from 'lucide-react-native';
 import type { RootStackParamList } from '../../../navigation/types';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
+import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { CircleButton, LetterTile } from '../../../components/Blocks';
 import { Hatch } from '../../../components/Hatch';
@@ -121,6 +122,9 @@ export function BudgetScreen() {
       <View style={styles.headerRow}>
         <AppText variant="title">Budget</AppText>
         <BudgetHistory key={budgetId} month={month} refresh={refresh} />
+        <Button size="sm" variant="ghost" onPress={() => navigation.navigate('Plan')}>
+          Plan
+        </Button>
         <View style={styles.monthStepper}>
           <Pressable accessibilityLabel="Previous month" style={({ pressed }) => [styles.stepButton, pressed && styles.pressed]} onPress={() => moveMonth(-1)}>
             <ChevronLeft size={18} color={colors.text} />

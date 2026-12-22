@@ -23,6 +23,8 @@ const (
 	alertAheadDays = 3
 	// alertGraceDays gives the bank's message time to arrive.
 	alertGraceDays = 1
+	// reviewDays is how long into a month the last one is worth reviewing.
+	reviewDays = 10
 	// Reminders are pushed in the daytime only; one found at night waits.
 	pushFromHour, pushUntilHour = 8, 21
 )
@@ -35,6 +37,7 @@ type Alerts struct {
 	Expected repository.ExpectedPaymentRepository
 	Accounts repository.AccountRepository
 	Push     PushNotificationService
+	Months   repository.MonthReviewRepository
 }
 
 type alertInput struct {
@@ -44,6 +47,8 @@ type alertInput struct {
 	Repeating []model.RecurringSuggestion
 	Gaps      []model.MailGap
 	Balances  map[uuid.UUID]float64
+	// Overspent is how many categories ended last month below zero and unreviewed.
+	Overspent int
 }
 
 func daysBetween(from, to string) int {
@@ -151,6 +156,14 @@ func currentAlerts(in alertInput, today string) []model.Alert {
 		add("repeat", "repeat:"+r.PayeeID.String(), r.Payee+" looks like a monthly payment",
 			fmt.Sprintf("About %s from %s. Track it to be told when it's due.", rupees(math.Round(-r.Amount)), r.Account))
 	}
+	if day, err := time.Parse(time.DateOnly, today); err == nil && in.Overspent > 0 && day.Day() <= reviewDays {
+		last := day.AddDate(0, 0, -day.Day())
+		what := "1 category ended below zero."
+		if in.Overspent > 1 {
+			what = fmt.Sprintf("%d categories ended below zero.", in.Overspent)
+		}
+		add("review", "review:"+last.Format("2006-01"), "Look over "+last.Format("January"), what+" Cover it, or it carries into this month.")
+	}
 	for _, g := range in.Gaps {
 		title, body := "Email sync isn't working", "Transactions may be missing. Check email sync."
 		if g.NeedsReconnect {
@@ -191,6 +204,9 @@ func (s Alerts) refresh(ctx context.Context, budget uuid.UUID) error {
 	in.Owed, err = s.Expected.ExpectedPayments(ctx, budget, nil, today)
 	failed = errors.Join(failed, err)
 	in.Gaps, err = s.Repo.MailGaps(ctx, budget)
+	failed = errors.Join(failed, err)
+	month, _ := time.Parse(time.DateOnly, today[:8]+"01")
+	in.Overspent, err = s.Months.Overspent(ctx, budget, month.AddDate(0, 0, -1).Format("2006-01"))
 	failed = errors.Join(failed, err)
 	accounts, err := s.Accounts.GetAll(ctx, budget)
 	if failed = errors.Join(failed, err); failed != nil {

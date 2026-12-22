@@ -4,7 +4,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as Notifications from 'expo-notifications';
 import { useAppSelector } from '../../app/hooks';
 import type { RootStackParamList } from '../../navigation/types';
-import { alertScreen } from './alertScreen';
+import { openAlert } from './alertScreen';
 
 /** Opens the screen behind a tapped reminder, also when the tap started the app. */
 export function AlertTaps() {
@@ -18,7 +18,7 @@ export function AlertTaps() {
     if (content.data?.type !== 'alert' || handled.current === identifier) return;
     handled.current = identifier;
     // The screens show the selected budget, so another one's reminder isn't there.
-    if (content.data.budgetId === budgetId) navigation.navigate(alertScreen(content.data.kind as string));
+    if (content.data.budgetId === budgetId) openAlert(navigation, content.data.kind);
   }, [response, budgetId, navigation]);
   return null;
 }

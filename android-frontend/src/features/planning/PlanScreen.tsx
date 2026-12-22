@@ -1,0 +1,28 @@
+import { useState } from 'react';
+import { Screen } from '../../components/Screen';
+import { StackHeader } from '../../components/StackHeader';
+import { ChoiceChips } from '../../components/Form';
+import { useRoute, type RouteProp } from '@react-navigation/native';
+import type { RootStackParamList } from '../../navigation/types';
+import { spacing } from '../../theme';
+import { SyncNotice } from '../mail/SyncNotice';
+import { MonthTab } from './MonthTab';
+
+const VIEWS = { month: MonthTab };
+export type PlanTab = keyof typeof VIEWS;
+const TABS: { value: PlanTab; label: string }[] = [{ value: 'month', label: 'Month review' }];
+
+/** Looking ahead and back. Nothing here changes the budget without a tap. */
+export function PlanScreen() {
+  const { params } = useRoute<RouteProp<RootStackParamList, 'Plan'>>();
+  const [tab, setTab] = useState<PlanTab>(params?.tab ?? TABS[0].value);
+  const View = VIEWS[tab];
+  return (
+    <Screen style={{ gap: spacing.lg }}>
+      <StackHeader title="Plan" />
+      <ChoiceChips options={TABS} value={tab} onChange={setTab} />
+      <SyncNotice />
+      <View />
+    </Screen>
+  );
+}

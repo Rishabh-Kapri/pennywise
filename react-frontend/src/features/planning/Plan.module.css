@@ -1,0 +1,64 @@
+/* Chart steps shared with Reports (validated there against both surfaces). */
+.container {
+  --pl-line: #2a78d6;
+  --pl-second: #eb6834;
+  height: 100%;
+  padding: 1.5rem;
+  overflow-y: auto;
+  color: var(--color-text);
+}
+:global(:root[data-theme='dark']) .container {
+  --pl-line: #3987e5;
+  --pl-second: #d95926;
+}
+.inner { display: flex; flex-direction: column; gap: 1.25rem; max-width: 60rem; margin: 0 auto; font-size: .9375rem; }
+.inner h1 { font-size: 1.75rem; font-weight: 500; }
+.inner h2 { font-size: 1.05rem; font-weight: 500; }
+.tabs { display: flex; gap: .25rem; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.tabs button {
+  flex: none;
+  padding: .55rem .9rem .7rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.tabs button[aria-current='page'] { border-color: var(--accent); color: var(--color-text); }
+.inner .card {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  padding: 1.1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+}
+.stepper { display: flex; align-items: center; gap: .5rem; }
+.muted { color: var(--color-text-secondary); font-size: .85rem; line-height: 1.45; }
+.bad { color: var(--color-error); font-variant-numeric: tabular-nums; }
+.row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem .75rem; }
+.name { font-weight: 500; }
+.amount { font-variant-numeric: tabular-nums; }
+.lines { display: flex; flex-direction: column; gap: .9rem; list-style: none; }
+.line { display: flex; flex-direction: column; gap: .5rem; }
+.lineButton {
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bar { position: relative; display: block; height: 8px; border-radius: 4px; background: var(--color-surface-secondary); }
+.barFill { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--pl-line); }
+.barMark { position: absolute; top: -3px; width: 2px; height: 14px; margin-left: -1px; background: var(--color-text); }
+.inner .detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; padding: .75rem; border-radius: 10px; background: var(--color-surface-secondary); font-size: .875rem; }
+.detail ul { display: flex; flex-direction: column; gap: .45rem; list-style: none; }
+.detail a { color: inherit; }
+@media (max-width: 640px) { .container { padding: 1rem; } }

@@ -111,6 +111,7 @@ type Repositories struct {
 	AssetValuations      repository.AssetValuationRepository
 	ExpectedPayments     repository.ExpectedPaymentRepository
 	Bills                repository.BillRepository
+	MonthReviews         repository.MonthReviewRepository
 	Alerts               repository.AlertRepository
 	EMIPlans             repository.EMIPlanRepository
 	SyncStatus           repository.SyncStatusRepository
@@ -167,6 +168,7 @@ func newPostgresRepositories(pool *pgxpool.Pool) *Repositories {
 		AssetValuations:      postgres.NewAssetValuationRepository(pool),
 		ExpectedPayments:     postgres.NewExpectedPaymentRepository(pool),
 		Bills:                postgres.NewBillRepository(pool),
+		MonthReviews:         postgres.NewMonthReviewRepository(pool),
 		Alerts:               postgres.NewAlertRepository(pool),
 		EMIPlans:             postgres.NewEMIPlanRepository(pool),
 		SyncStatus:           postgres.NewSyncStatusRepository(pool),

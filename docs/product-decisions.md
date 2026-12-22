@@ -427,6 +427,14 @@ Access ends at once. Their mailboxes are disconnected from the budget and their 
 - Each reminder is pushed once, between 8:00 and 21:00 India time. Three or more at once arrive as one push. Reminders have their own Android channel, so they can be muted separately.
 - No emails and no daily briefing.
 
+### Decided while building, 22 December 2026 — Month review
+
+- Overspending stays in the category's running balance. Ready to Assign never pays for it as well, so a skipped review carries the deficit exactly once.
+- A suggested cover comes from Ready to Assign if it's enough, else from the category that covered this one most often, else from the one with the most to spare. Open bills in the source category are held back first.
+- A cover is recorded in the month that was overspent, so the review and the balance now both change.
+- The reminder to review shows for the first 10 days of a month, until someone finishes it or nothing is below zero.
+- If no original plan was saved, spending is compared with the final assignments, and the page says so.
+
 ### Proposed — External integrations and consent
 
 Each member authorizes their own connection and selects the destination budget. Before connecting, show what data will be imported, who can see it and how long it will be retained. Stop future imports into that budget when permission is revoked or the member loses access. Keep existing financial records intact.

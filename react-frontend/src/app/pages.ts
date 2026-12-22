@@ -11,6 +11,7 @@ export const pages = {
   accounts: () => import('@/features/accounts/components/Accounts'),
   payees: () => import('@/features/payees/components/Payees'),
   reports: () => import('@/features/reports/components/Reports'),
+  plan: () => import('@/features/planning/Plan'),
   settings: () => import('@/features/settings/components/Settings'),
 };
 

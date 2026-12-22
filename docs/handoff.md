@@ -18,9 +18,11 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
 2. **Milestone 3, payments and imports.** Built, not deployed.
 
+3. **Milestone 4, goals and planning.** Month review is built. Balance forecasts, goals, health indicators and what-if scenarios are next.
+
 ## Open
 
-- The Android screens for loans, assets, model privacy, money owed, bills, card EMIs and notifications are type-checked only. Nobody has confirmed them on a device yet.
+- The Android screens for loans, assets, model privacy, money owed, bills, card EMIs, notifications and planning are type-checked only. Nobody has confirmed them on a device yet.
 - Reminder pushes use a new Android channel. Builds without this update won't show them.
 - The owner has not yet compared linked loan balances with the lender's figures.
 
@@ -28,7 +30,8 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ### 22 December 2026, on `feature/roadmap`
 
-- **Reminders** (migration `00066`). The bell on the web and Notifications on Android show payments that are due, late or could leave an account short, overdue money owed, new monthly payments and broken email sync. Android gets a push once per reminder. Each one ends by itself when the payment arrives.
+- **Month review** (migration `00067`). A new Plan page (web navigation, Budget → Plan on Android) compares each month's original plan, final assignments and spending, with the moves and transactions behind a category. Categories that ended below zero can be covered in one step.
+- **Reminders** (`d088c431`, migration `00066`). The bell on the web and Notifications on Android show payments that are due, late or could leave an account short, overdue money owed, new monthly payments and broken email sync. Android gets a push once per reminder. Each one ends by itself when the payment arrives.
 - **Sync status** (`56fa5a41`). Email sync shows the last check and the last import separately, and can check for mail now. Reports and Upcoming bills say when transactions may be missing. Mailboxes are also checked once a day.
 - **Card EMI conversions** (`98efc277`, migration `00065`). A card purchase can be marked as converted, with its months and instalment. When the bank's credit is confirmed it cancels the purchase and the instalments are the spending; without one, the purchase stays the spending. Instalments with no credit are flagged as a possible double count. Importing a statement again counts each instalment once.
 - **Card statement payments** (`f495f853`, migration `00064`). Upcoming bills shows what each card's newest statement asks for, what has been paid and what was spent since.

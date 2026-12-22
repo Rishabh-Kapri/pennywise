@@ -284,7 +284,7 @@ func main() {
 		database.DevicePushToken,
 		apiClient.NewExpoPushClient(config.ExpoPushURL),
 	)
-	alerts := service.Alerts{Repo: database.Alerts, Bills: bills, Expected: database.ExpectedPayments, Accounts: database.Account, Push: pushNotificationService}
+	alerts := service.Alerts{Repo: database.Alerts, Bills: bills, Expected: database.ExpectedPayments, Accounts: database.Account, Push: pushNotificationService, Months: database.MonthReviews}
 	deviceHandler := handler.NewDeviceHandler(pushNotificationService)
 	geocodeHandler := handler.NewGeocodeHandler(geocodeService)
 
@@ -1261,6 +1261,11 @@ func main() {
 				mailConnectionHandler.Disconnect,
 			)
 			mailConnectionGroup.POST("/:id/sync", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), mailConnectionHandler.Sync)
+			monthReviews := handler.MonthReviews{Service: service.MonthReviews{Repo: database.MonthReviews}}
+			planning := router.Group("/api/planning", authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			planning.GET("/months/:month", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), monthReviews.Get)
+			planning.GET("/months/:month/categories/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), monthReviews.Detail)
+			planning.PUT("/months/:month/reviewed", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), monthReviews.Reviewed)
 			alertHandler := handler.Alerts{Service: alerts}
 			alertGroup := router.Group("/api/alerts")
 			alertGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
