@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, finish } from './harness.mts';
-import { latestBuild, nativeChanges } from '../scripts/previewPlan.mjs';
+import { apkLink, latestBuild, nativeChanges } from '../scripts/previewPlan.mjs';
 
 await test('a version without a finished APK needs a build', () => {
   assert.deepEqual(latestBuild([]), { state: 'none' });
@@ -13,7 +13,12 @@ await test('a running build is waited for, even with an older APK', () => {
 
 await test('the newest finished APK is the one updates must fit', () => {
   const builds = [{ status: 'ERRORED' }, { status: 'FINISHED', gitCommitHash: 'b' }, { status: 'FINISHED', gitCommitHash: 'a' }];
-  assert.deepEqual(latestBuild(builds), { state: 'built', commit: 'b' });
+  assert.deepEqual(latestBuild(builds), { state: 'built', commit: 'b', build: builds[1] });
+});
+
+await test('the API gets the link with its version and expiry', () => {
+  const build = { appVersion: '0.3.0', expirationDate: '2027-01-19', artifacts: { buildUrl: 'b', applicationArchiveUrl: 'a' } };
+  assert.deepEqual(JSON.parse(apkLink(build)), { version: '0.3.0', url: 'a', expiresAt: '2027-01-19' });
 });
 
 await test('added, removed and changed native inputs are listed', () => {

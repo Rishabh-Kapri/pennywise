@@ -1,11 +1,22 @@
+const BUILDING = ['NEW', 'IN_QUEUE', 'IN_PROGRESS'];
+
 /**
- * What a push to dev should release, given this app version's preview builds
+ * The APK that updates for this app version must fit, given its preview builds
  * (newest first, as EAS lists them).
  */
 export function latestBuild(builds) {
-  if (builds.some((b) => ['NEW', 'IN_QUEUE', 'IN_PROGRESS'].includes(b.status))) return { state: 'building' };
+  if (builds.some((b) => BUILDING.includes(b.status))) return { state: 'building' };
   const build = builds.find((b) => b.status === 'FINISHED');
-  return build ? { state: 'built', commit: build.gitCommitHash } : { state: 'none' };
+  return build ? { state: 'built', commit: build.gitCommitHash, build } : { state: 'none' };
+}
+
+/** What the API hands the app (its ANDROID_APK variable). */
+export function apkLink(build) {
+  return JSON.stringify({
+    version: build.appVersion,
+    url: build.artifacts.applicationArchiveUrl ?? build.artifacts.buildUrl,
+    expiresAt: build.expirationDate,
+  });
 }
 
 /** Names of the native inputs (modules, plugins, config, native assets) that differ. */

@@ -10,6 +10,7 @@ on:
       - '.github/workflows/android.yml'
 permissions:
   contents: read
+  actions: read # waits for the backend deploy
 # One release at a time, never cut short. Of the pushes waiting, only the
 # newest runs, and it includes the others.
 concurrency:
@@ -34,12 +35,21 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
+      - run: npm install --global @railway/cli
       - name: Publish an update or build an APK
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          # The API hands the APK's link to the app.
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_DEV_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
+          RAILWAY_DEV_ENVIRONMENT_ID: ${{ vars.RAILWAY_DEV_ENVIRONMENT_ID }}
+          RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_GO_PENNYWISE_API_SERVICE_ID }}
         run: |
-          if [ -z "$EXPO_TOKEN" ]; then
-            echo "Missing GitHub secret: EXPO_TOKEN" >&2
-            exit 1
-          fi
+          for name in EXPO_TOKEN RAILWAY_TOKEN RAILWAY_PROJECT_ID RAILWAY_DEV_ENVIRONMENT_ID RAILWAY_SERVICE_ID; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing GitHub secret or variable: $name" >&2
+              exit 1
+            fi
+          done
           node scripts/releasePreview.mjs
