@@ -85,6 +85,11 @@
   gap: 0.75rem;
 }
 
+/* Away from Save. */
+.delete {
+  margin-right: auto;
+}
+
 @media (max-width: 600px) {
   .actions {
     flex-direction: column-reverse;

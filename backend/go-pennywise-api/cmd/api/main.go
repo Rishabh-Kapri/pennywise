@@ -743,6 +743,9 @@ func main() {
 			accountGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), accountHandler.List)
 			accountGroup.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), accountHandler.Create)
 			accountGroup.PATCH("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), accountHandler.Update)
+			removal := handler.AccountRemoval{Service: service.AccountRemoval{Repo: database.AccountRemoval, Audit: database.AuditedTxn}}
+			accountGroup.GET("/:id/usage", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), removal.Usage)
+			accountGroup.DELETE("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeDelete), removal.Delete)
 			valuations := handler.AssetValuations{Service: service.AssetValuations{Repo: database.AssetValuations, Audit: database.AuditedTxn}}
 			accountGroup.GET("/:id/valuations", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), valuations.List)
 			accountGroup.PUT("/:id/valuations", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), valuations.Save)

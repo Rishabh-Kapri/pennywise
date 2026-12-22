@@ -1,13 +1,13 @@
 # Handoff log
 
-Updated 22 December 2026, on `feature/roadmap`. `dev` is at `edbfb1ea`.
+Updated 22 December 2026, on `feature/roadmap`. `dev` is at `37296060`.
 
 Start here when picking up the work. The [roadmap](roadmap.md) sets the order and the [decision log](product-decisions.md) records why. Read the `AGENTS.md` of a directory before changing it. Update this file when something ships: add a dated entry, then correct **Next** and **Open**.
 
 ## Current state
 
 - Milestone 1 (balances and history) is done. Milestone 2 (shared finances) is built on `feature/roadmap`. Milestones 3 (payments and imports) and 4 (goals and planning) are built there too.
-- Build roadmap features on `feature/roadmap`, branched from `dev` at `edbfb1ea`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
+- Build roadmap features on `feature/roadmap`, branched from `dev` at `edbfb1ea` and merged up to `37296060`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
 - `dev` deploys to the Railway `dev` environment on push. The latest migration is `00057`; renumber yours if `dev` adds one first.
 - The Android update for `edbfb1ea` is on the Expo `preview` channel, runtime `0.2.0`.
 - Migrations `00058` and later are on `feature/roadmap` only, not deployed.
@@ -30,6 +30,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ### 22 December 2026, on `feature/roadmap`
 
+- **`dev` merged in**, up to `37296060`. Deleting an account now also lists goals to pay off that loan, and says when recorded asset values go with it. Bills that named the account lose it and stay.
 - **What-if scenarios** (`2f159322`, migration `00070`). Plan → What if compares possible costs or income with the live plan over a year: cash, shortfalls, emergency coverage and goal dates. Scenarios can be saved. Nothing in the budget changes.
 - **Financial health** (`9b0a1209`). Plan → Health shows savings rate, emergency coverage, debt payments, fixed commitments, liquid cash, yearly net worth growth and goals on track, each with its inputs and trend. There's no combined score.
 - **Goals** (`1426f301`, migration `00069`). Plan → Goals covers an emergency fund in months of expenses, paying off a loan by a date, and saving for something across several categories. Each goal suggests category targets, which are set only when approved.
@@ -49,6 +50,8 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ### 22 December 2026
 
+- **Delete an account** (`37296060`). Edit an account, then Delete account, on web and Android. It lists the transactions, transfers from other accounts, recurring transactions, statements and linked loans that use the account, and refuses to delete while any remain. An account's own setup (opening balance, loan details, statement password, payee rules for transfers to it) doesn't block it and stops applying with it. The row is only marked deleted, because dropping it would cascade into deleted transactions that history still shows. The deletion is recorded in budget history and can't be undone there.
+- **Add loan** (`4852d0a2`). The web Loans page has an Add loan button, and New account offers a loan.
 - **Loan history** (`edbfb1ea`, migration `00057`). Every loan is calculated from its disbursal date with dated rate and EMI changes, on web and Android. Links now only say which loans share a payment; each share is that loan's EMI on the date. Lender balances can be compared with the calculated ones.
 - **Android date picker fix** (`edbfb1ea`). In `6ac9a40e` the calendar in the linked loan form opens inside its card.
 - **Linked loans** (`6ac9a40e`, migration `00056`). One bank debit is split across two or more loans by configured amounts, on web and Android. Schedules are dated, so a new rate or EMI leaves earlier months alone. A debit that differs from the total is left out of every linked loan until someone reviews it.

@@ -70,6 +70,7 @@ export function changeDetails(change: Change, names: Map<string, string>, undo =
 
 const actions: Record<string, string> = {
   SET_ACCOUNT_OWNERS: 'Account ownership updated',
+  DELETE_ACCOUNT: 'Account deleted',
   UPDATE_TRANSACTION: 'Transaction edited',
   CREATE_TRANSACTION: 'Transaction added',
   DELETE_TRANSACTION: 'Transaction deleted',

@@ -5,7 +5,7 @@ import { createAccount } from '@/features/accounts/store/accountSlice';
 import { selectSelectedMonth } from '@/features/budget/store/budgetSlice';
 import { isDay, today } from '../useLoanLinks';
 import { createLoanMetadata, updateLoanMetadata } from '../store/loanSlice';
-import { LoanAccountNames, type LoanAccountType } from '@/features/accounts/types/account.types';
+import { LoanAccountNames, type Account, type LoanAccountType } from '@/features/accounts/types/account.types';
 import { apiClient, errorMessage, toast } from '@/utils';
 import { fetchAllCategoryGroups } from '@/features/category/store/categorySlice';
 import type { LoanMetadata } from '../types/loan.types';
@@ -15,6 +15,8 @@ import styles from './LoanAccountForm.module.css';
 interface LoanAccountFormProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Called with a newly created loan account. */
+  onCreated?: (account: Account) => void;
   /** When provided, the form operates in edit mode for loan metadata */
   editData?: {
     accountId: string;
@@ -23,7 +25,7 @@ interface LoanAccountFormProps {
   };
 }
 
-export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccountFormProps) {
+export default function LoanAccountForm({ isOpen, onClose, onCreated, editData }: LoanAccountFormProps) {
   const dispatch = useAppDispatch();
   const selectedMonth = useAppSelector(selectSelectedMonth);
   const isEditMode = !!editData;
@@ -156,6 +158,7 @@ export default function LoanAccountForm({ isOpen, onClose, editData }: LoanAccou
         setFirstEmi('');
         setPaymentsFrom('');
         onClose();
+        onCreated?.(account);
       }
     } catch (err) {
       const msg = errorMessage(err, 'Failed to save loan account');

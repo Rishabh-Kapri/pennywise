@@ -22,6 +22,24 @@ import styles from './LoanOverview.module.css';
 import { formatCurrency } from '@/utils/format';
 
 export default function LoanOverview() {
+  const [adding, setAdding] = useState(false);
+  const [, setSearchParams] = useSearchParams();
+  // The form sits outside the content, which changes while a loan is being created.
+  return (
+    <>
+      <LoanOverviewContent onAdd={() => setAdding(true)} />
+      <LoanAccountForm
+        isOpen={adding}
+        onClose={() => setAdding(false)}
+        onCreated={(account) =>
+          account.id && setSearchParams({ section: 'loans', account: account.id }, { replace: true })
+        }
+      />
+    </>
+  );
+}
+
+function LoanOverviewContent({ onAdd }: { onAdd: () => void }) {
   // rendered as a Settings section, so the selected loan rides on ?account=
   const [searchParams, setSearchParams] = useSearchParams();
   const id = searchParams.get('account') ?? undefined;
@@ -34,7 +52,6 @@ export default function LoanOverview() {
 
   const [activeTab, setActiveTab] = useState<'overview' | 'activity'>('overview');
   const [showSimulator, setShowSimulator] = useState(false);
-  const [showAddForm, setShowAddForm] = useState(false);
   const [showEditForm, setShowEditForm] = useState(false);
 
   // Find the selected loan account
@@ -153,19 +170,52 @@ export default function LoanOverview() {
             Track your mortgages, auto loans, student loans, and more. Add a loan to start visualizing your path to
             being debt-free.
           </p>
-          <Button variant="primary" onClick={() => setShowAddForm(true)}>
+          <Button variant="primary" onClick={onAdd}>
             <PlusIcon size={16} /> Add Loan Account
           </Button>
         </div>
-        <LoanAccountForm isOpen={showAddForm} onClose={() => setShowAddForm(false)} />
       </div>
     );
   }
+
+  // The sidebar deep-links here, but the section has to stand on its own when
+  // opened from Settings.
+  const pills = (accounts: typeof loanAccounts) => (
+    <div className={styles.accountSwitcher}>
+      {accounts.map((account) => (
+        <button
+          key={account.id}
+          type="button"
+          className={account.id === selectedAccount?.id ? styles.accountPillActive : styles.accountPill}
+          onClick={() => account.id && selectAccount(account.id)}
+        >
+          {account.name}
+        </button>
+      ))}
+    </div>
+  );
+  const switcher = (
+    <>
+      <div className={styles.switcherRow}>
+        {loanAccounts.length > 1 && openLoans.length > 0 && pills(openLoans)}
+        <Button variant="secondary" size="sm" onClick={onAdd}>
+          <PlusIcon size={16} /> Add loan
+        </Button>
+      </div>
+      {settledLoans.length > 0 && (
+        <details className={styles.settled} open={selectedAccount?.closed || undefined}>
+          <summary>Settled · {settledLoans.length}</summary>
+          {pills(settledLoans)}
+        </details>
+      )}
+    </>
+  );
 
   // No metadata for this account
   if (!loanMeta || !payoffData || !selectedAccount) {
     return (
       <div className={styles.container}>
+        {switcher}
         <div className={styles.emptyState}>
           <h2>Loan Details Missing</h2>
           <p>
@@ -183,39 +233,7 @@ export default function LoanOverview() {
 
   return (
     <div className={styles.container}>
-      {/* Account switcher — the sidebar deep-links here, but the section has
-          to stand on its own when opened from Settings */}
-      {loanAccounts.length > 1 && (
-        <div className={styles.accountSwitcher}>
-          {openLoans.map((account) => (
-            <button
-              key={account.id}
-              type="button"
-              className={account.id === selectedAccount.id ? styles.accountPillActive : styles.accountPill}
-              onClick={() => account.id && selectAccount(account.id)}
-            >
-              {account.name}
-            </button>
-          ))}
-        </div>
-      )}
-      {settledLoans.length > 0 && (
-        <details className={styles.settled} open={selectedAccount.closed || undefined}>
-          <summary>Settled · {settledLoans.length}</summary>
-          <div className={styles.accountSwitcher}>
-            {settledLoans.map((account) => (
-              <button
-                key={account.id}
-                type="button"
-                className={account.id === selectedAccount.id ? styles.accountPillActive : styles.accountPill}
-                onClick={() => account.id && selectAccount(account.id)}
-              >
-                {account.name}
-              </button>
-            ))}
-          </div>
-        </details>
-      )}
+      {switcher}
 
       {/* Header */}
       <div className={styles.header}>
