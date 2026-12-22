@@ -47,7 +47,10 @@ func (r *billRepo) Bills(ctx context.Context, b uuid.UUID, since, today, until s
   ) ORDER BY b.due_date,b.party),'[]')
  FROM bills b CROSS JOIN LATERAL (SELECT CASE WHEN NOT (`+openBill+`) THEN coalesce(b.closed,'paid')
   WHEN b.due_date<$3::text::date THEN 'unconfirmed' ELSE 'upcoming' END AS status) x
- WHERE b.budget_id=$1 AND b.due_date<=$4::text::date AND (x.status IN ('upcoming','unconfirmed') OR b.due_date>=$2::text::date)`,
+ WHERE b.budget_id=$1 AND b.due_date<=$4::text::date
+ -- A reminder about a card statement is the statement, not another bill.
+ AND NOT (b.rule_id IS NULL AND EXISTS (SELECT FROM card_dues d WHERE d.budget_id=b.budget_id AND abs(d.due_date-b.due_date)<=3 AND b.billed IN (d.total,d.minimum)))
+ AND (x.status IN ('upcoming','unconfirmed') OR b.due_date>=$2::text::date)`,
 		b, since, today, until).Scan(&out)
 	return out, err
 }
@@ -164,6 +167,34 @@ func (r *billRepo) BillCandidates(ctx context.Context, b, id uuid.UUID) ([]model
   JOIN transactions t ON t.id=x.id CROSS JOIN LATERAL (SELECT x.same,x.named,x.off) fit CROSS JOIN LATERAL (SELECT x.sure) s
   WHERE b.id=$2 AND b.budget_id=$1 ORDER BY rank LIMIT 20) t`, b, id).Scan(&out)
 	return out, err
+}
+
+func (r *billRepo) CardDues(ctx context.Context, b uuid.UUID, today string) ([]model.CardDue, error) {
+	out := []model.CardDue{}
+	err := r.Executor(ctx).QueryRow(ctx, `SELECT coalesce(jsonb_agg(jsonb_build_object('statementId',d.statement_id,'accountId',d.account_id,'card',d.name,
+  'dueDate',d.due_date,'total',d.total,'minimum',d.minimum,'paid',d.paid,'remaining',greatest(d.total-d.paid,0),'newSpending',d.new_spending,
+  'status',CASE WHEN d.confirmed OR d.paid>=d.total THEN 'paid' WHEN d.due_date<$2::text::date THEN 'unconfirmed' ELSE 'due' END,'confirmed',d.confirmed)
+  ORDER BY d.due_date,d.name),'[]') FROM card_dues d WHERE d.budget_id=$1`, b, today).Scan(&out)
+	return out, err
+}
+
+func (r *billRepo) ConfirmCardDue(ctx context.Context, op model.AuditOperation, statement, account uuid.UUID, paid bool) error {
+	db := r.Executor(ctx)
+	sql := `INSERT INTO card_due_confirmations(statement_id,account_id) SELECT statement_id,account_id FROM card_dues
+ WHERE budget_id=$1 AND statement_id=$2 AND account_id=$3 ON CONFLICT DO NOTHING`
+	if !paid {
+		sql = `DELETE FROM card_due_confirmations c USING statement_imports i WHERE i.id=c.statement_id AND i.budget_id=$1 AND c.statement_id=$2 AND c.account_id=$3`
+	}
+	tag, err := db.Exec(ctx, sql, op.BudgetID, statement, account)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return notFoundError("card statement")
+	}
+	_, err = db.Exec(ctx, `INSERT INTO audit_history(budget_id,operation_id,entity_type,entity_id,entity_version,action,changes)
+ VALUES($1,$2,'card_due',$3,1,'UPDATE',jsonb_build_object('paid',jsonb_build_object('type','set','to',$4::bool)))`, op.BudgetID, op.ID, account, paid)
+	return err
 }
 
 func (r *billRepo) Suggestions(ctx context.Context, b uuid.UUID, today string) ([]model.RecurringSuggestion, error) {

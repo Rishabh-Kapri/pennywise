@@ -153,3 +153,66 @@ func TestRecurringSuggestions(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, got)
 }
+
+func TestCardDues(t *testing.T) {
+	ctx := context.Background()
+	m := newMoneyBudget(t)
+	b, card, statement := m.budgetID, uuid.New(), uuid.New()
+	_, err := m.pool.Exec(ctx, `INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Card','creditCard')`, card, b)
+	require.NoError(t, err)
+	importStatement := func(id uuid.UUID, closed, due string, total float64) {
+		_, err := m.pool.Exec(ctx, `INSERT INTO statement_imports(id,budget_id,file_name,file_hash,status,sections) VALUES($1,$2,'s.pdf','h','ready',
+ jsonb_build_array(jsonb_build_object('accountId',$3::text,'statementDate',$4::text,'dueDate',$5::text,'totalDue',$6::numeric,'minimumDue',500,'rows','[]'::jsonb)))`,
+			id, b, card.String(), closed, due, total)
+		require.NoError(t, err)
+	}
+	add := func(date string, amount float64, transfer bool) {
+		var from *uuid.UUID
+		if transfer {
+			from = &m.checking
+		}
+		_, err := m.pool.Exec(ctx, `INSERT INTO transactions(id,budget_id,account_id,date,amount,status,transfer_account_id) VALUES(gen_random_uuid(),$1,$2,$3,$4,'APPROVED',$5)`,
+			b, card, date, amount, from)
+		require.NoError(t, err)
+	}
+	repo := NewBillRepository(m.pool)
+	due := func() model.CardDue {
+		t.Helper()
+		list, err := repo.CardDues(ctx, b, "2026-03-20")
+		require.NoError(t, err)
+		require.Len(t, list, 1)
+		return list[0]
+	}
+	add("2026-02-20", -5000, false)
+	importStatement(statement, "2026-03-01", "2026-03-18", 5000)
+	importStatement(uuid.New(), "2026-02-01", "2026-02-18", 900)
+	add("2026-03-05", -300, false)
+	add("2026-03-06", 250, false) // a refund
+	add("2026-03-10", 2000, true)
+	got := due()
+	require.Equal(t, 2000., got.Paid)
+	require.Equal(t, 3000., got.Remaining)
+	require.Equal(t, 300., got.NewSpending)
+	require.Equal(t, "unconfirmed", got.Status)
+
+	// A reminder about the statement isn't a second bill.
+	require.NoError(t, repo.SaveNotice(ctx, b, model.BillNotice{Biller: "HDFC Bank", Amount: 5000, DueDate: "2026-03-18"}))
+	bills, err := repo.Bills(ctx, b, "2026-01-01", "2026-03-20", "2026-04-20")
+	require.NoError(t, err)
+	require.Empty(t, bills)
+
+	confirm := func(paid bool) {
+		op := model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "TEST"}
+		require.NoError(t, NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error {
+			return repo.ConfirmCardDue(ctx, op, statement, card, paid)
+		}))
+	}
+	confirm(true)
+	require.Equal(t, "paid", due().Status)
+	confirm(false)
+	add("2026-03-12", 3000, true)
+	require.Equal(t, "paid", due().Status)
+	// Importing the same statement again changes nothing.
+	importStatement(uuid.New(), "2026-03-01", "2026-03-18", 5000)
+	require.Equal(t, 5000., due().Paid)
+}

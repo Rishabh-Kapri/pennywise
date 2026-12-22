@@ -18,6 +18,20 @@ export type Bill = {
   payment?: ExpectedTransaction | null;
   suggestion?: ExpectedTransaction | null;
 };
+/** What a card's newest statement asks for, apart from spending since. */
+export type CardDue = {
+  statementId: string;
+  accountId: string;
+  card: string;
+  dueDate: string;
+  total: number;
+  minimum?: number | null;
+  paid: number;
+  remaining: number;
+  newSpending: number;
+  status: 'due' | 'unconfirmed' | 'paid';
+  confirmed?: boolean;
+};
 export type BillInput = { party: string; amount: number; dueDate: string; closed?: '' | 'paid' | 'dismissed' };
 /** A payee paid every month that nothing tracks yet. */
 export type Repeating = {
@@ -35,6 +49,9 @@ export type Repeating = {
 export const billOpen = (b: Bill) => b.status === 'upcoming' || b.status === 'unconfirmed';
 export const billTotal = (bills: Bill[]) =>
   Math.round(bills.filter(billOpen).reduce((sum, b) => sum + b.amount, 0) * 100) / 100;
+/** Everything still to pay: open bills and what's left on card statements. */
+export const toPay = (bills: Bill[], cards: CardDue[]) =>
+  Math.round((billTotal(bills) + cards.reduce((sum, d) => sum + (d.status === 'paid' ? 0 : d.remaining), 0)) * 100) / 100;
 /** What an open bill is waiting for, in words. */
 export function billWaiting(b: Bill, today: string): string {
   const days = Math.round((Date.parse(b.dueDate) - Date.parse(today)) / 86400000);
@@ -46,17 +63,23 @@ export function billWaiting(b: Bill, today: string): string {
 /** Upcoming bills and payments that look like they repeat. */
 export function useBills() {
   const [bills, setBills] = useState<Bill[]>();
+  const [cards, setCards] = useState<CardDue[]>([]);
   const [repeating, setRepeating] = useState<Repeating[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let live = true;
-    Promise.all([apiClient.get<Bill[]>('bills'), apiClient.get<Repeating[]>('bills/suggestions')])
-      .then(([list, found]) => {
+    Promise.all([
+      apiClient.get<Bill[]>('bills'),
+      apiClient.get<Repeating[]>('bills/suggestions'),
+      apiClient.get<CardDue[]>('bills/cards')
+    ])
+      .then(([list, found, dues]) => {
         if (!live) return;
         setBills(list);
         setRepeating(found);
+        setCards(dues);
         setError('');
       })
       .catch(() => {
@@ -83,6 +106,7 @@ export function useBills() {
   };
   return {
     bills,
+    cards,
     repeating,
     busy,
     error,
@@ -93,6 +117,11 @@ export function useBills() {
     pay: (b: Bill, transactionId: string) => run(() => apiClient.put(`bills/${b.id}/payment/${transactionId}`, {})),
     unpay: (b: Bill) => run(() => apiClient.delete(`bills/${b.id}/payment`)),
     candidates: useCallback((id: string) => apiClient.get<ExpectedTransaction[]>(`bills/${id}/candidates`), []),
+    /** The user's word that a card statement is settled, or taking it back. */
+    settleCard: (d: CardDue, paid: boolean) => {
+      const url = `bills/${d.statementId}/cards/${d.accountId}`;
+      return run(() => (paid ? apiClient.put(url, {}) : apiClient.delete(url)));
+    },
     /** Watches for the payment from now on. */
     track: (r: Repeating, autopay: boolean, subscription: boolean) =>
       run(() =>

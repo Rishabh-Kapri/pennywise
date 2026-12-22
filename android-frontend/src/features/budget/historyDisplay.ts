@@ -86,6 +86,7 @@ const actions: Record<string, string> = {
   UPDATE_BILL: 'Bill updated',
   MATCH_BILL: 'Bill matched to a payment',
   UNMATCH_BILL: 'Bill payment unlinked',
+  CONFIRM_CARD_DUE: 'Card statement updated',
   EXPECT_PAYMENT: 'Expected money added',
   UPDATE_EXPECTED_PAYMENT: 'Expected money changed',
   REMOVE_EXPECTED_PAYMENT: 'Expected money removed',

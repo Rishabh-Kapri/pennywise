@@ -12,7 +12,7 @@ import { colors, radii, spacing } from '../../theme';
 import { formatCurrency, formatDayMonthYear, todayKey } from '../../utils/date';
 import { DateField } from '../loans/screens/DateField';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
-import { billOpen, billTotal, billWaiting, useBills, type Bill, type BillInput, type Bills, type Repeating } from './useBills';
+import { billOpen, toPay, billWaiting, useBills, type Bill, type BillInput, type Bills, type CardDue, type Repeating } from './useBills';
 
 function BillForm({
   from,
@@ -154,6 +154,52 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
   );
 }
 
+function CardDueCard({ due, h }: { due: CardDue; h: Bills }) {
+  const settled = due.status === 'paid';
+  const state = settled
+    ? due.confirmed
+      ? 'Marked paid'
+      : 'Paid'
+    : due.status === 'unconfirmed'
+      ? 'Payment not seen yet'
+      : `Due ${formatDayMonthYear(due.dueDate)}`;
+  return (
+    <Card style={styles.block}>
+      <View style={styles.row}>
+        <AppText weight="medium" style={styles.grow}>
+          {due.card} statement
+        </AppText>
+        <AppText tabular>{formatCurrency(settled ? due.total : due.remaining)}</AppText>
+      </View>
+      <AppText variant="caption" muted>
+        {formatCurrency(due.paid)} of {formatCurrency(due.total)} paid
+        {!settled && due.minimum ? ` · minimum ${formatCurrency(due.minimum)}` : ''}
+      </AppText>
+      <AppText variant="caption" muted={due.status !== 'unconfirmed'} tone={due.status === 'unconfirmed' ? 'danger' : undefined}>
+        {state}
+      </AppText>
+      <View style={styles.track}>
+        <View style={[styles.fill, { width: `${Math.min(100, (due.paid / due.total) * 100)}%` }]} />
+      </View>
+      {due.newSpending > 0 ? (
+        <AppText variant="caption" muted>
+          {formatCurrency(due.newSpending)} spent since goes on the next statement.
+        </AppText>
+      ) : null}
+      {!settled || due.confirmed ? (
+        <View style={styles.actions}>
+          <PillButton
+            label={settled ? 'Reopen' : 'Mark paid'}
+            tone={settled ? 'default' : 'primary'}
+            disabled={h.busy}
+            onPress={() => void h.settleCard(due, !settled)}
+          />
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
 function RepeatingCard({ r, h }: { r: Repeating; h: Bills }) {
   const [autopay, setAutopay] = useState(false);
   const [subscription, setSubscription] = useState(r.fixed);
@@ -200,7 +246,7 @@ export function BillsScreen() {
       />
       <Card style={{ gap: spacing.xs }}>
         <AppText variant="heading" tabular>
-          {formatCurrency(billTotal(open))}
+          {formatCurrency(toPay(open, h.cards))}
         </AppText>
         <AppText variant="caption" muted>
           Expected in the next 5 weeks. Spending is counted when the payment arrives.
@@ -216,9 +262,12 @@ export function BillsScreen() {
           {h.error + ' Retry'}
         </Button>
       ) : null}
-      {h.bills && open.length === 0 && !adding ? (
+      {h.bills && open.length === 0 && h.cards.length === 0 && !adding ? (
         <AppText muted>Nothing due. Bills from your email and payments you track show up here.</AppText>
       ) : null}
+      {h.cards.map((d) => (
+        <CardDueCard key={d.accountId} due={d} h={h} />
+      ))}
       {open.map((b) => (
         <BillCard key={b.id} bill={b} h={h} />
       ))}
@@ -241,5 +290,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   grow: { flex: 1, minWidth: 0 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  track: { height: 4, borderRadius: radii.full, backgroundColor: colors.surfaceStrong, overflow: 'hidden' },
+  fill: { height: '100%', backgroundColor: colors.primary },
   payment: { padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceStrong }
 });

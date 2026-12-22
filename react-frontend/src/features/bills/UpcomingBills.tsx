@@ -4,7 +4,8 @@ import { getTodaysDate } from '@/utils/date.utils';
 import { formatCurrency } from '@/utils/format';
 import { shortDay } from '../owed/shortDay';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
-import { billOpen, billTotal, billWaiting, useBills, type Bill, type BillInput, type Bills, type Repeating } from './useBills';
+import { billOpen, toPay, billWaiting, useBills, type Bill, type BillInput, type Bills,
+  type CardDue, type Repeating } from './useBills';
 import styles from '../owed/Owed.module.css';
 
 function BillForm({ from, busy, onSave, onCancel }: { from?: Bill; busy: boolean; onSave: (b: BillInput) => Promise<boolean>; onCancel: () => void }) {
@@ -147,6 +148,40 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
   );
 }
 
+function CardDueCard({ due, h }: { due: CardDue; h: Bills }) {
+  const settled = due.status === 'paid';
+  return (
+    <section className={`${styles.section} ${styles.card}`} aria-label={`${due.card} statement`}>
+      <div className={styles.row}>
+        <span className={styles.name}>{due.card} statement</span>
+        <span className={styles.amount}>{formatCurrency(settled ? due.total : due.remaining)}</span>
+      </div>
+      <div className={styles.row}>
+        <span className={styles.muted}>
+          {formatCurrency(due.paid)} of {formatCurrency(due.total)} paid
+          {!settled && due.minimum ? ` · minimum ${formatCurrency(due.minimum)}` : ''}
+        </span>
+        <span className={due.status === 'unconfirmed' ? styles.overdue : styles.muted}>
+          {settled ? (due.confirmed ? 'Marked paid' : 'Paid') : due.status === 'unconfirmed' ? 'Payment not seen yet' : `Due ${shortDay(due.dueDate)}`}
+        </span>
+      </div>
+      <div className={styles.track}>
+        <span style={{ width: `${Math.min(100, (due.paid / due.total) * 100)}%` }} />
+      </div>
+      {due.newSpending > 0 && (
+        <span className={styles.muted}>{formatCurrency(due.newSpending)} spent since goes on the next statement.</span>
+      )}
+      {(!settled || due.confirmed) && (
+        <div className={styles.actions}>
+          <Button size="sm" variant={settled ? 'ghost' : 'secondary'} disabled={h.busy} onClick={() => void h.settleCard(due, !settled)}>
+            {settled ? 'Reopen' : 'Mark paid'}
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function RepeatingCard({ r, h }: { r: Repeating; h: Bills }) {
   const [autopay, setAutopay] = useState(false);
   const [subscription, setSubscription] = useState(r.fixed);
@@ -191,7 +226,7 @@ export default function UpcomingBills() {
     <div className={styles.page}>
       <div className={styles.row}>
         <div>
-          <div className={styles.total}>{formatCurrency(billTotal(open))}</div>
+          <div className={styles.total}>{formatCurrency(toPay(open, h.cards))}</div>
           <div className={styles.muted}>Expected in the next 5 weeks. Spending is counted when the payment arrives.</div>
         </div>
         {!adding && (
@@ -213,9 +248,12 @@ export default function UpcomingBills() {
           </Button>
         </div>
       )}
-      {h.bills && open.length === 0 && !adding && (
+      {h.bills && open.length === 0 && h.cards.length === 0 && !adding && (
         <p className={styles.muted}>Nothing due. Bills from your email and payments you track show up here.</p>
       )}
+      {h.cards.map((d) => (
+        <CardDueCard key={d.accountId} due={d} h={h} />
+      ))}
       {open.map((b) => (
         <BillCard key={b.id} bill={b} h={h} />
       ))}

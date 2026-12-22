@@ -57,6 +57,22 @@ func (h Bills) Unmatch(c *gin.Context) {
 	}
 }
 
+func (h Bills) CardDues(c *gin.Context) {
+	list, err := h.Service.CardDues(c.Request.Context())
+	billAnswer(c, list, err)
+}
+
+// ConfirmCardDue marks a card statement settled (PUT) or not (DELETE).
+func (h Bills) ConfirmCardDue(c *gin.Context) {
+	statement, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	if account, ok := pathID(c, "accountId"); ok {
+		billAnswer(c, gin.H{"saved": true}, h.Service.ConfirmCardDue(c.Request.Context(), statement, account, c.Request.Method == "PUT"))
+	}
+}
+
 // Suggestions lists payees that are paid monthly and that nothing tracks.
 func (h Bills) Suggestions(c *gin.Context) {
 	list, err := h.Service.Suggestions(c.Request.Context())

@@ -124,6 +124,15 @@ func (s Bills) Candidates(ctx context.Context, id uuid.UUID) ([]model.ExpectedTr
 	return s.Repo.BillCandidates(ctx, utils.MustBudgetID(ctx), id)
 }
 
+func (s Bills) CardDues(ctx context.Context) ([]model.CardDue, error) {
+	return s.Repo.CardDues(ctx, utils.MustBudgetID(ctx), dayFrom(0))
+}
+
+func (s Bills) ConfirmCardDue(ctx context.Context, statement, account uuid.UUID, paid bool) error {
+	op := operation(ctx, "CONFIRM_CARD_DUE")
+	return s.Audit.Do(ctx, op, func(ctx context.Context) error { return s.Repo.ConfirmCardDue(ctx, op, statement, account, paid) })
+}
+
 func (s Bills) Suggestions(ctx context.Context) ([]model.RecurringSuggestion, error) {
 	return s.Repo.Suggestions(ctx, utils.MustBudgetID(ctx), dayFrom(0))
 }

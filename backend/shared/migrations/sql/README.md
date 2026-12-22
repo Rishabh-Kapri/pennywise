@@ -70,6 +70,7 @@ top to bottom with no ALTER history to replay.
 | `00061_llm_privacy` | What each AI model may be sent, by task |
 | `00062_expected_payments` | Money expected back, and the credits matched to it |
 | `00063_bills` | Tracked recurring payments, and one bill per period |
+| `00064_card_dues` | What each card statement asks for, and what has been paid |
 
 ## Commands (from `backend/go-pennywise-api`)
 

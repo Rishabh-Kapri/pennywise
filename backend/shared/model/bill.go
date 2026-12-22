@@ -24,6 +24,26 @@ type Bill struct {
 	Suggestion *ExpectedTransaction `json:"suggestion,omitempty"`
 }
 
+// CardDue is what a card's newest statement asks for, apart from what has
+// been spent on the card since.
+type CardDue struct {
+	StatementID uuid.UUID `json:"statementId"`
+	AccountID   uuid.UUID `json:"accountId"`
+	Card        string    `json:"card"`
+	DueDate     string    `json:"dueDate"`
+	Total       float64   `json:"total"`
+	Minimum     *float64  `json:"minimum,omitempty"`
+	Paid        float64   `json:"paid"`
+	Remaining   float64   `json:"remaining"`
+	// NewSpending is what went on the card after the statement closed. It
+	// belongs to the next one.
+	NewSpending float64 `json:"newSpending"`
+	// Status is due, unconfirmed (past due with something left) or paid.
+	Status string `json:"status"`
+	// Confirmed is true when the user said it's settled.
+	Confirmed bool `json:"confirmed,omitempty"`
+}
+
 // BillInput is what a person sets on a bill.
 type BillInput struct {
 	Party   string  `json:"party"`

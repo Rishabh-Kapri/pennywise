@@ -25,6 +25,10 @@ type BillRepository interface {
 	// ErrAuditConflict when the debit already paid another bill.
 	PayBill(ctx context.Context, op model.AuditOperation, id uuid.UUID, transaction *uuid.UUID) error
 	BillCandidates(ctx context.Context, budget, id uuid.UUID) ([]model.ExpectedTransaction, error)
+	CardDues(ctx context.Context, budget uuid.UUID, today string) ([]model.CardDue, error)
+	// ConfirmCardDue records or takes back the user's word that a statement is
+	// settled.
+	ConfirmCardDue(ctx context.Context, op model.AuditOperation, statement, account uuid.UUID, paid bool) error
 	// Suggestions finds payees paid monthly that no rule tracks and the user
 	// hasn't turned down.
 	Suggestions(ctx context.Context, budget uuid.UUID, today string) ([]model.RecurringSuggestion, error)

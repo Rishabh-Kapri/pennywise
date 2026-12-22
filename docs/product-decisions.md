@@ -399,6 +399,12 @@ Access ends at once. Their mailboxes are disconnected from the budget and their 
 - Past due without a payment reads "not seen yet", never unpaid.
 - A pattern is suggested after three monthly payments that stay within twice each other. "Don't ask again" is permanent for that payee.
 
+### Decided while building, 22 December 2026 — Card statement payments
+
+- Only a card's newest statement is tracked. An older unpaid one is already part of its balance.
+- Transfers into the card after the statement date count as payments, and so does a credit of exactly the total. Other credits are refunds and don't reduce what's due.
+- A reminder email about a card statement isn't added as a second bill.
+
 ### Proposed — External integrations and consent
 
 Each member authorizes their own connection and selects the destination budget. Before connecting, show what data will be imported, who can see it and how long it will be retained. Stop future imports into that budget when permission is revoked or the member loses access. Keep existing financial records intact.
