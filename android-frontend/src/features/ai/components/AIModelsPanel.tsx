@@ -22,6 +22,8 @@ import {
   type AIProvider,
   type AIProviderName
 } from '../llmSetup';
+import { describePrivacy, privacyTasks } from '../modelPrivacy';
+import { ModelPrivacySheet } from './ModelPrivacySheet';
 import { EMPTY_PRICES, describePricing, priceFields, pricesValid, samePricing, toPricing, type PriceFields } from '../modelPricing';
 
 interface KeyForm {
@@ -109,6 +111,7 @@ export function AIModelsPanel() {
   const [saving, setSaving] = useState(false);
   const [pickingKey, setPickingKey] = useState(false);
   const [actionsFor, setActionsFor] = useState<AIModel | null>(null);
+  const [privacyFor, setPrivacyFor] = useState<AIModel | null>(null);
   const [testing, setTesting] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, AIModelTestResult>>({});
 
@@ -404,6 +407,9 @@ export function AIModelsPanel() {
                         {describePricing(model) ? (
                           <AppText variant="caption" tone="faint" numberOfLines={1}>{describePricing(model)}</AppText>
                         ) : null}
+                        {describePrivacy(model) ? (
+                          <AppText variant="caption" tone="faint" numberOfLines={2}>{describePrivacy(model)}</AppText>
+                        ) : null}
                         {error ? (
                           <AppText variant="caption" tone="danger" numberOfLines={3}>{error}</AppText>
                         ) : null}
@@ -479,6 +485,17 @@ export function AIModelsPanel() {
             >
               Edit
             </Button>
+            {privacyTasks(actionsFor.kind).length ? (
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setPrivacyFor(actionsFor);
+                  setActionsFor(null);
+                }}
+              >
+                Privacy
+              </Button>
+            ) : null}
             <Button
               variant="danger"
               onPress={() => {
@@ -493,6 +510,17 @@ export function AIModelsPanel() {
             </Button>
           </View>
         </Sheet>
+      ) : null}
+
+      {privacyFor ? (
+        <ModelPrivacySheet
+          model={privacyFor}
+          onClose={() => setPrivacyFor(null)}
+          onSaved={() => {
+            setPrivacyFor(null);
+            void load();
+          }}
+        />
       ) : null}
 
       {keyForm ? (

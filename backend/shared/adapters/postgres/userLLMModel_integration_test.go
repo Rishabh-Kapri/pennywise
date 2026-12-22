@@ -138,6 +138,27 @@ func TestUserLLMModelRepository(t *testing.T) {
 		t.Fatalf("enable: %+v, %v", m, err)
 	}
 
+	// Privacy settings reach the service that calls the model.
+	rules := model.LLMPrivacy{model.LLMPrivacyAssistant: {Mode: model.LLMPrivacyAggregates, Notes: true}}
+	if len(gemini.Privacy) != 0 {
+		t.Fatalf("a new model has privacy settings: %+v", gemini.Privacy)
+	}
+	if _, err := models.SetPrivacy(ctx, userID, gemini.ID, rules); err != nil {
+		t.Fatal(err)
+	}
+	chat, err := models.ListUsableForBudget(ctx, budgetID, model.LLMModelChat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range chat {
+		if m.ID == gemini.ID && m.Privacy.Rule(model.LLMPrivacyAssistant) != rules[model.LLMPrivacyAssistant] {
+			t.Fatalf("privacy = %+v", m.Privacy)
+		}
+	}
+	if _, err := models.SetPrivacy(ctx, uuid.New(), gemini.ID, rules); !errors.Is(err, repository.ErrLLMModelNotFound) {
+		t.Fatalf("foreign privacy: %v", err)
+	}
+
 	// Deleting the default promotes the first remaining model of its kind.
 	if err := models.Delete(ctx, userID, haiku.ID); err != nil {
 		t.Fatal(err)

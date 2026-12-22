@@ -6,6 +6,7 @@ import (
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/telemetry"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/tools"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/privacy"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -28,7 +29,7 @@ func setSpanJSON(span trace.Span, key string, value any) {
 	span.SetAttributes(attribute.String(key, serialized))
 }
 
-func recordToolRequest(span trace.Span, toolCall sharedModel.ToolCall, tool tools.Tool) {
+func recordToolRequest(span trace.Span, session *privacy.Session, toolCall sharedModel.ToolCall, tool tools.Tool) {
 	span.SetAttributes(
 		attribute.String("langfuse.observation.type", "tool"),
 		attribute.String("gen_ai.tool.name", toolCall.Name),
@@ -36,17 +37,27 @@ func recordToolRequest(span trace.Span, toolCall sharedModel.ToolCall, tool tool
 		attribute.String("gen_ai.tool.description", tool.Definition().Description),
 		attribute.String("tool.call_id", toolCall.ID),
 	)
+	toolCall = session.ToolCall(toolCall)
 	setSpanJSON(span, "tool.arguments", toolCall.Arguments)
 	setSpanJSON(span, "langfuse.observation.input", toolCall.Arguments)
 }
 
-func recordToolResult(span trace.Span, toolResult *sharedModel.ToolResult) {
+func recordToolResult(
+	span trace.Span,
+	session *privacy.Session,
+	toolCall sharedModel.ToolCall,
+	toolResult *sharedModel.ToolResult,
+) {
+	masked := session.ToolResult(toolCall, *toolResult)
+	toolResult = &masked
 	setSpanJSON(span, "tool.result", toolResult)
 	setSpanJSON(span, "langfuse.observation.output", toolResult)
 	span.SetStatus(codes.Ok, "")
 }
 
-func recordAgentRunStart(span trace.Span, req sharedModel.ChatRequest, maxTurns int, maxToolCalls int) {
+func recordAgentRunStart(
+	span trace.Span, session *privacy.Session, req sharedModel.ChatRequest, maxTurns int, maxToolCalls int,
+) {
 	span.SetAttributes(
 		attribute.String("agent.model", req.Model),
 		attribute.Int("agent.initial_message_count", len(req.Messages)),
@@ -54,10 +65,10 @@ func recordAgentRunStart(span trace.Span, req sharedModel.ChatRequest, maxTurns 
 		attribute.Int("agent.max_turns", maxTurns),
 		attribute.Int("agent.max_tool_calls", maxToolCalls),
 	)
-	input := any(req.Messages)
+	input := ""
 	for i := len(req.Messages) - 1; i >= 0; i-- {
 		if req.Messages[i].Role == sharedModel.RoleUser {
-			input = messageContentText(req.Messages[i].Content)
+			input = session.Text(messageContentText(req.Messages[i].Content))
 			break
 		}
 	}
@@ -92,10 +103,13 @@ func recordTotalToolCalls(span trace.Span, totalToolCalls int) {
 	span.SetAttributes(attribute.Int("agent.total_tool_calls", totalToolCalls))
 }
 
-func recordAgentSuccess(span trace.Span, res *sharedModel.ChatResponse, turnCount int, totalToolCalls int) {
-	setSpanJSON(span, "agent.output", res.Message.Content)
-	setSpanJSON(span, "langfuse.observation.output", messageContentText(res.Message.Content))
-	setSpanJSON(span, "langfuse.trace.output", messageContentText(res.Message.Content))
+func recordAgentSuccess(
+	span trace.Span, session *privacy.Session, res *sharedModel.ChatResponse, turnCount int, totalToolCalls int,
+) {
+	output := session.Text(messageContentText(res.Message.Content))
+	setSpanJSON(span, "agent.output", output)
+	setSpanJSON(span, "langfuse.observation.output", output)
+	setSpanJSON(span, "langfuse.trace.output", output)
 	span.SetAttributes(
 		attribute.Int("agent.final_turn_count", turnCount),
 		attribute.Int("agent.final_tool_call_count", totalToolCalls),
@@ -103,7 +117,7 @@ func recordAgentSuccess(span trace.Span, res *sharedModel.ChatResponse, turnCoun
 	span.SetStatus(codes.Ok, "")
 }
 
-func recordAgentReasoning(span trace.Span, parts []sharedModel.MessagePart) {
+func recordAgentReasoning(span trace.Span, session *privacy.Session, parts []sharedModel.MessagePart) {
 	var sections []string
 	for _, part := range parts {
 		if part.Type == sharedModel.MessageTypeReasoning && part.Content != nil && *part.Content != "" {
@@ -113,7 +127,7 @@ func recordAgentReasoning(span trace.Span, parts []sharedModel.MessagePart) {
 	if len(sections) == 0 {
 		return
 	}
-	reasoning := strings.Join(sections, "\n\n")
+	reasoning := session.Text(strings.Join(sections, "\n\n"))
 	if len(reasoning) > agentSpanContentLimit {
 		reasoning = reasoning[:agentSpanContentLimit]
 		for !utf8.ValidString(reasoning) {

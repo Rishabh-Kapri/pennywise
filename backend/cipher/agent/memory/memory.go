@@ -717,7 +717,7 @@ func (m *memory) OnRunPersisted(ctx context.Context, data AgentRunData) error {
 		return nil
 	}
 	if len(res.Message.Content) == 0 {
-		log.Error("no message content returned but the observation llm", "res", *res)
+		log.Error("no message content returned but the observation llm", "stopReason", res.StopReason)
 		return nil
 	}
 

@@ -4,13 +4,13 @@
 
 **Goal** — Two partners can run one household budget, trust the numbers and delegate routine work to an agent they control.
 
-**Current milestone** — Shared finances. Asset valuations, agent privacy controls and the rest of linked loans remain. See the [handoff log](handoff.md) for what shipped and what's next.
+**Current milestone** — Payments and imports. Shared finances is built on `feature/roadmap` and not deployed yet. See the [handoff log](handoff.md) for what shipped and what's next.
 
 | Order | Milestone | What the household gains |
 | --- | --- | --- |
 | 1 · Implemented | [Balances and history](#1-balances-and-history) | Explain a balance, verify it against a statement and undo a mistake. |
-| 2 · Now | [Shared finances](#2-shared-finances) | Track both partners' money, assets and debt in one budget. |
-| 3 | [Payments and imports](#3-payments-and-imports) | See what's due, what's owed and whether the data is current. |
+| 2 · Built | [Shared finances](#2-shared-finances) | Track both partners' money, assets and debt in one budget. |
+| 3 · Now | [Payments and imports](#3-payments-and-imports) | See what's due, what's owed and whether the data is current. |
 | 4 | [Goals and planning](#4-goals-and-planning) | Turn real goals into monthly targets and test decisions before committing. |
 | 5 | [Agent assistance](#5-agent-assistance) | Get evidence-backed suggestions from receipts, corrections and spending patterns. |
 | 6 | [Limited automation](#6-limited-automation) | Delegate repeatable actions within explicit limits and inspect every outcome. |
@@ -45,13 +45,11 @@ Build on the existing owner, editor and viewer roles. Use the history from miles
 - **People and accounts (shipped).** Web and Android show account ownership under Settings → Sharing. Confirming an account for the first time backfills eligible transactions for a sole owner. Transaction details allow payer and recipient corrections with audit history and undo. Categories stay shared.
 - **Reports on web and Android (shipped).** Household includes all entries. Choose a person, Joint or Unknown. Income and spending follow saved attribution. Net worth uses current account ownership across the selected period. Investment transfers and loan payments follow the investment or loan account. Joint holdings count once in Household and appear separately in Joint.
 - **Member linking (shipped).** Owners can select an existing person in Sharing on web and Android. Acceptance links their login. Leaving removes access and rejoining restores the same identity. Existing members can replace an unused automatic profile.
-- **Privacy (partly shipped).** Gmail connections, retention and document sharing are done. Per-model and per-task settings, masking and the aggregate-only and no-amount modes are not. Owners and editors connect their own Gmail accounts in Email sync. Retain imported emails and statements indefinitely. The connecting member controls original document sharing. Enforce the same choice in document views, exports and agent access. Apply privacy settings per model and task before external calls, including memory, tools and traces. Default to exact amounts when needed with identifiers masked. Offer aggregate-only and no-amount modes.
-- **Assets (not started).** Use dated manual valuations for tracked assets. Separate changes in value from deposits, withdrawals and spendable income.
-- **Linked loans (partly shipped).** Splitting one debit, dated terms from the first day of every loan, mismatch review, one-payment corrections and lender balance checks are done. Marking a prepayment, with a shorter term or a lower EMI, is built on `feature/roadmap`. Unlinking and settlement details are not. Allocate one imported debit across loans using configured rupee amounts. Keep independent principal balances and dated rate and EMI changes. Review mismatches, reconcile with lender balances and handle prepayments, term changes and closure. Allow historical corrections without duplicating the debit.
+- **Privacy (built).** Gmail connections, retention and document sharing have shipped. Settings per model and task, masking, totals-only and no-amount modes are on `feature/roadmap`. Owners and editors connect their own Gmail accounts in Email sync. Retain imported emails and statements indefinitely. The connecting member controls original document sharing. Enforce the same choice in document views, exports and agent access. Apply privacy settings per model and task before external calls, including memory, tools and traces. Default to exact amounts when needed with identifiers masked. Offer aggregate-only and no-amount modes.
+- **Assets (built on `feature/roadmap`).** Use dated manual valuations for tracked assets. Separate changes in value from deposits, withdrawals and spendable income.
+- **Linked loans (shipped, with the last parts on `feature/roadmap`).** Splitting one debit, dated terms from the first day of every loan, mismatch review, one-payment corrections and lender balance checks are done. Prepayments with a shorter term or a lower EMI, unlinking and settlement are on `feature/roadmap`. Allocate one imported debit across loans using configured rupee amounts. Keep independent principal balances and dated rate and EMI changes. Review mismatches, reconcile with lender balances and handle prepayments, term changes and closure. Allow historical corrections without duplicating the debit.
 
 The loan work can start after milestone 1 without waiting for household reports.
-
-**Open** — Decide how to handle access to old history and active integrations after membership changes.
 
 **Release check** — A partner can correct a shared expense without changing who paid it. A private statement stays private. A combined EMI appears once in spending and updates two loan balances. A later rate change leaves earlier months intact.
 

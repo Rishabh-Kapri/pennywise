@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/telemetry"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/privacy"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/otelSDK"
@@ -61,6 +62,7 @@ type ObservedLLM struct {
 	Type      string // local | cloud
 	client    LLM
 	telemetry otelSDK.TelemetryProvider
+	rules     func(ctx context.Context) *privacy.Session
 }
 
 func NewObservedLLM(client LLM, tel otelSDK.TelemetryProvider, providerType string) *ObservedLLM {
@@ -71,7 +73,55 @@ func NewObservedLLM(client LLM, tel otelSDK.TelemetryProvider, providerType stri
 	}
 }
 
+// WithPrivacy sets how the client starts filtering a call. Without it a call
+// gets the default: exact amounts, identifiers masked.
+func (o *ObservedLLM) WithPrivacy(start func(ctx context.Context) *privacy.Session) *ObservedLLM {
+	o.rules = start
+	return o
+}
+
+// Privacy starts filtering for a call made under ctx.
+func (o *ObservedLLM) Privacy(ctx context.Context) *privacy.Session {
+	if o.rules == nil {
+		return privacy.NewSession(nil, sharedModel.LLMPurposeOther)
+	}
+	return o.rules(ctx)
+}
+
+// Chat masks what the model may not see, calls it, and turns the aliases in
+// its answer back. The trace gets what the model got.
 func (o *ObservedLLM) Chat(
+	ctx context.Context,
+	req sharedModel.ChatRequest,
+	conversationID *string,
+) (*sharedModel.ChatResponse, error) {
+	session := o.Privacy(ctx)
+	req, err := session.Request(req)
+	if err != nil {
+		return nil, err
+	}
+	res, err := o.chat(ctx, req, conversationID)
+	return session.Response(res), err
+}
+
+// Stream is Chat for a streamed answer.
+func (o *ObservedLLM) Stream(
+	ctx context.Context,
+	req sharedModel.ChatRequest,
+	conversationID *string,
+) <-chan sharedModel.StreamChunk {
+	session := o.Privacy(ctx)
+	req, err := session.Request(req)
+	if err != nil {
+		refused := make(chan sharedModel.StreamChunk, 1)
+		refused <- sharedModel.StreamChunk{Type: sharedModel.ChunkEventError, Text: err.Error()}
+		close(refused)
+		return refused
+	}
+	return session.Stream(ctx, o.stream(ctx, req, conversationID))
+}
+
+func (o *ObservedLLM) chat(
 	ctx context.Context,
 	req sharedModel.ChatRequest,
 	conversationID *string,
@@ -133,7 +183,7 @@ func (o *ObservedLLM) Chat(
 	return res, nil
 }
 
-func (o *ObservedLLM) Stream(
+func (o *ObservedLLM) stream(
 	ctx context.Context,
 	req sharedModel.ChatRequest,
 	conversationID *string,

@@ -368,6 +368,21 @@ Owners and editors can authorize standing rules for actions they can already per
 
 Retain imported bank emails and original statement files indefinitely. Do not automatically expire them after processing or reconciliation.
 
+### Decided while building, 22 December 2026 — Model privacy settings
+
+These are defaults chosen during the build. Change any that turn out wrong.
+
+- Settings belong to a model, in Settings → AI. There are four tasks: the assistant, reading messages, choosing categories and reading statements.
+- Reading messages and statements offers only exact amounts or not using the model, since the model can't read an amount it isn't shown. Choosing categories also offers no amounts. The assistant also offers totals only.
+- Account and card numbers, phone numbers, email addresses, PANs and payment addresses with numbers in them become aliases such as "account 1 ending 6789". Pennywise turns them back before anyone sees the answer. The last four digits stay, because matching an account needs them. Bank payment references and names stay.
+- With totals only, the assistant can't read single transactions, run its own queries or see amounts from earlier answers. It still sees the amounts in the question.
+- Notes are left out unless the owner allows them for the assistant.
+- A model that isn't allowed a task is passed over for the next one in line.
+
+### Decided while building, 22 December 2026 — When a member leaves
+
+Access ends at once. Their mailboxes are disconnected from the budget and their open invitations are revoked. Transactions, history and the emails already imported stay, still attributed to them. Original documents they shared are private again. Rejoining restores the same identity, and they connect their mailbox again themselves.
+
 ### Proposed — External integrations and consent
 
 Each member authorizes their own connection and selects the destination budget. Before connecting, show what data will be imported, who can see it and how long it will be retained. Stop future imports into that budget when permission is revoked or the member loses access. Keep existing financial records intact.

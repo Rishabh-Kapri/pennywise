@@ -1,3 +1,5 @@
+import type { ModelPrivacy } from './modelPrivacy';
+
 /** Wizard steps in order; mirrors model.OnboardingSteps on the API. */
 export const ONBOARDING_STEPS = ['welcome', 'accounts', 'bills', 'ai', 'email', 'assign', 'done'] as const;
 
@@ -63,6 +65,8 @@ export interface AIModel {
   priceOutputPerMTokMicros?: number;
   /** Decision models only. */
   endpoint?: string;
+  /** What it may be sent, by task. */
+  privacy?: ModelPrivacy;
   isDefault: boolean;
   /** A disabled model is kept but never run. */
   enabled: boolean;

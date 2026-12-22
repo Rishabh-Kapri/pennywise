@@ -37,6 +37,8 @@ import {
   toPricing,
   type PriceFields,
 } from '../modelPricing';
+import { describePrivacy, privacyTasks } from '../modelPrivacy';
+import { ModelPrivacyForm } from './ModelPrivacyForm';
 import type { AIModel, AIModelKind, AIModelPricing, AIModelTestResult, AIProvider, AIProviderName } from '../types';
 import styles from './AIProvidersPanel.module.css';
 
@@ -179,6 +181,7 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
   const [keyForm, setKeyForm] = useState<KeyForm | null>(null);
   const [modelForm, setModelForm] = useState<ModelForm | null>(null);
   const [modelError, setModelError] = useState<string | null>(null);
+  const [privacyFor, setPrivacyFor] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, AIModelTestResult>>({});
@@ -686,6 +689,7 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
                             {model.endpoint ? ` · ${model.endpoint}` : ''}
                             {describePricing(model) ? ` · ${describePricing(model)}` : ''}
                           </span>
+                          {describePrivacy(model) && <span className={styles.rowMeta}>{describePrivacy(model)}</span>}
                           {error && <span className={styles.rowError}>{error}</span>}
                         </div>
                         <div className={styles.rowStatus}>{pill}</div>
@@ -694,6 +698,17 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
                             {!model.isDefault && model.enabled && (
                               <button type="button" className={styles.textButton} onClick={() => makeDefault(model)}>
                                 Make default
+                              </button>
+                            )}
+                            {privacyTasks(kind).length > 0 && (
+                              <button
+                                type="button"
+                                className={styles.textButton}
+                                aria-label={`Privacy for ${model.slug}`}
+                                aria-expanded={privacyFor === model.id}
+                                onClick={() => setPrivacyFor(privacyFor === model.id ? null : model.id)}
+                              >
+                                Privacy
                               </button>
                             )}
                             <button type="button" className={styles.textButton} onClick={() => toggleModel(model)}>
@@ -767,6 +782,16 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
                               <Trash size={16} />
                             </button>
                           </div>
+                        )}
+                        {privacyFor === model.id && (
+                          <ModelPrivacyForm
+                            model={model}
+                            onClose={() => setPrivacyFor(null)}
+                            onSaved={() => {
+                              setPrivacyFor(null);
+                              void load();
+                            }}
+                          />
                         )}
                       </li>
                     );

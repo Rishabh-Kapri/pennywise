@@ -1,0 +1,54 @@
+package pipeline
+
+import (
+	"testing"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/google/uuid"
+)
+
+func TestModelKeptOffATask(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	off := func(task model.LLMPrivacyTask) model.LLMPrivacy {
+		return model.LLMPrivacy{task: {Mode: model.LLMPrivacyOff}}
+	}
+	first := model.UserLLMModel{ID: uuid.New(), Kind: model.LLMModelChat, Slug: "first", IsDefault: true, Privacy: off(model.LLMPrivacyCategories)}
+	second := model.UserLLMModel{ID: uuid.New(), Kind: model.LLMModelChat, Slug: "second", Privacy: off(model.LLMPrivacyStatements)}
+	models := []model.UserLLMModel{first, second}
+	slugs := func(pipeline string, step StepID, override *model.PipelineStepOverride) (out []string) {
+		p, _ := c.Pipeline(pipeline)
+		s, _ := p.Step(step)
+		for _, attempt := range Attempts(s, override, models) {
+			out = append(out, attempt.Model.Slug)
+		}
+		return out
+	}
+	yes, llm := true, "llm"
+	all := &model.PipelineStepOverride{Adapter: &llm, Fallback: &yes}
+	for _, test := range []struct {
+		pipeline string
+		step     StepID
+		want     []string
+	}{
+		{MessagePipeline, StepExtract, []string{"first", "second"}},
+		{MessagePipeline, StepPredict, []string{"second"}},
+		{StatementPipeline, StepStatementExtract, []string{"first"}},
+	} {
+		got := slugs(test.pipeline, test.step, all)
+		if len(got) != len(test.want) || got[0] != test.want[0] {
+			t.Errorf("%s %s = %v, want %v", test.pipeline, test.step, got, test.want)
+		}
+	}
+	p, _ := c.Pipeline(MessagePipeline)
+	predict, _ := p.Step(StepPredict)
+	chosen := model.PipelineStepOverride{Adapter: &llm, ModelID: &first.ID}
+	if view := Resolve(predict, &chosen, models); view.Warning != warnModelBlocked || view.Effective.Model.Slug != "second" {
+		t.Errorf("chosen but blocked: %+v %q", view.Effective.Model, view.Warning)
+	}
+	if err := ValidateOverride(predict, chosen, models); err == nil {
+		t.Error("a blocked model can be chosen")
+	}
+}

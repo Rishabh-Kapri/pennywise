@@ -25,7 +25,7 @@ func NewUserLLMModelRepository(pool *pgxpool.Pool) repository.UserLLMModelReposi
 const userLLMModelColumns = `
 	m.id, m.user_id, m.provider_id, p.provider, m.kind, m.slug, COALESCE(m.endpoint, ''),
 	m.is_default, m.enabled, m.priority, m.last_verified_at, COALESCE(m.last_error, ''),
-	m.price_per_call_micros, m.price_input_per_mtok_micros, m.price_output_per_mtok_micros,
+	m.price_per_call_micros, m.price_input_per_mtok_micros, m.price_output_per_mtok_micros, m.privacy,
 	m.created_at, m.updated_at`
 
 func scanUserLLMModel(row pgx.Row, extra ...any) (*model.UserLLMModel, error) {
@@ -33,7 +33,7 @@ func scanUserLLMModel(row pgx.Row, extra ...any) (*model.UserLLMModel, error) {
 	dest := []any{
 		&m.ID, &m.UserID, &m.ProviderID, &m.Provider, &m.Kind, &m.Slug, &m.Endpoint,
 		&m.IsDefault, &m.Enabled, &m.Priority, &m.LastVerifiedAt, &m.LastError,
-		&m.PricePerCallMicros, &m.PriceInputPerMTokMicros, &m.PriceOutputPerMTokMicros,
+		&m.PricePerCallMicros, &m.PriceInputPerMTokMicros, &m.PriceOutputPerMTokMicros, &m.Privacy,
 		&m.CreatedAt, &m.UpdatedAt,
 	}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
@@ -217,6 +217,24 @@ func (r *userLLMModelRepo) SetEnabled(
 		UPDATE user_llm_models SET enabled = $3, updated_at = now()
 		WHERE user_id = $1 AND id = $2
 	`, userID, id, enabled)
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, repository.ErrLLMModelNotFound
+	}
+	return r.Get(ctx, userID, id)
+}
+
+func (r *userLLMModelRepo) SetPrivacy(
+	ctx context.Context,
+	userID, id uuid.UUID,
+	privacy model.LLMPrivacy,
+) (*model.UserLLMModel, error) {
+	tag, err := r.Executor(ctx).Exec(ctx, `
+		UPDATE user_llm_models SET privacy = $3, updated_at = now()
+		WHERE user_id = $1 AND id = $2
+	`, userID, id, privacy)
 	if err != nil {
 		return nil, err
 	}

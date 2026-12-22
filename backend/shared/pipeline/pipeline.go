@@ -113,6 +113,8 @@ type Step struct {
 	// WhenOff says what happens without the step, shown when it's off.
 	WhenOff  string    `json:"whenOff,omitempty"`
 	Adapters []Adapter `json:"adapters"`
+	// task is what the step counts as in a model's privacy settings.
+	task model.LLMPrivacyTask
 }
 
 // Adapter returns the step's adapter with id.
@@ -259,6 +261,14 @@ func parse(schema *jsonschema.Schema, data []byte) (*Pipeline, error) {
 	// struct doesn't carry.
 	if err := json.Unmarshal(data, &p); err != nil {
 		return nil, errs.Wrap(errs.CodePipelineInvalid, "decode pipeline", err)
+	}
+	for i := range p.Steps {
+		switch {
+		case p.ID == StatementPipeline:
+			p.Steps[i].task = model.LLMPrivacyStatements
+		case p.Steps[i].ID == StepPredict:
+			p.Steps[i].task = model.LLMPrivacyCategories
+		}
 	}
 	return &p, p.validate()
 }

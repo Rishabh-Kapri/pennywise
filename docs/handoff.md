@@ -1,34 +1,36 @@
 # Handoff log
 
-Updated 22 December 2026, at `edbfb1ea` on `dev`.
+Updated 22 December 2026, on `feature/roadmap`. `dev` is at `edbfb1ea`.
 
 Start here when picking up the work. The [roadmap](roadmap.md) sets the order and the [decision log](product-decisions.md) records why. Read the `AGENTS.md` of a directory before changing it. Update this file when something ships: add a dated entry, then correct **Next** and **Open**.
 
 ## Current state
 
-- Milestone 1 (balances and history) is done. Milestone 2 (shared finances) is in progress.
+- Milestone 1 (balances and history) is done. Milestone 2 (shared finances) is built on `feature/roadmap`. Milestone 3 (payments and imports) is in progress there.
 - Build roadmap features on `feature/roadmap`, branched from `dev` at `edbfb1ea`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
 - `dev` deploys to the Railway `dev` environment on push. The latest migration is `00057`; renumber yours if `dev` adds one first.
 - The Android update for `edbfb1ea` is on the Expo `preview` channel, runtime `0.2.0`.
-- Loan prepayments (migration `00058`) are built on `feature/roadmap`, not deployed. Unlinking and settlement are next.
+- Migrations `00058` to `00061` are on `feature/roadmap` only, not deployed.
 - No other feature work is in progress. `stash@{0}` in the owner's checkout is labelled as a paused draft of historical transfer review. That feature has since shipped, but nobody has compared the two. Ask before dropping any stash.
 
 ## Next
 
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
-2. **Rest of linked loans.** Prepayments are built. Unlinking is next: the combined EMI stops on a chosen date, earlier splits stay, later payments go to the loan that receives them, and the loans can be linked again. Then settlement: date, principal, interest, charges, lender reference and an optional final payment. The balance is zero from that date and any link ends. A mismatch with the calculated balance is shown and saved, but doesn't block closing. Settled loans stay readable in a collapsed group and can be reopened. Closing currently needs a zero account balance, which a loan with payments never has.
-3. **Asset valuations.** Dated manual values, kept separate from deposits, withdrawals and spendable income.
-4. **Agent privacy controls.** Settings per model and task, identifier masking, and aggregate-only and no-amount modes.
-
-Milestone 3 (payments and imports) follows, starting with expected refunds.
+2. **Milestone 3, payments and imports.** Start with expected refunds.
 
 ## Open
 
-- What happens to old history and active integrations when a member leaves?
-- The Android loan screen is type-checked only. Nobody has confirmed it on a device yet.
+- The Android loan, asset and model privacy screens are type-checked only. Nobody has confirmed them on a device yet.
 - The owner has not yet compared linked loan balances with the lender's figures.
 
 ## Log
+
+### 22 December 2026, on `feature/roadmap`
+
+- **Model privacy** (migration `00061`). Settings → AI has privacy settings per model and task. Identifiers and credentials are always masked, in model calls and in traces. Cipher no longer logs email text.
+- **Asset values** (`63063247`, migration `00060`). Tracked assets take dated values. A change in value moves net worth, never income, spending or money to assign.
+- **Unlinking and settlement** (`8a55f5f6`, migration `00059`). A combined EMI can stop on a date, and loans can be linked again. A settled loan is zero from that date, stays readable in a collapsed group and can be reopened. A mismatch with the calculated balance is shown and saved.
+- **Prepayments** (`f52a7b47`, migration `00058`). An extra payment can be marked as shortening the loan or lowering its EMI.
 
 ### 22 December 2026
 
@@ -62,6 +64,7 @@ Milestone 3 (payments and imports) follows, starting with expected refunds.
 | `loan_groups` | Which loans share a payment, and since when |
 | `linked_loan_payments`, `loan_postings` | Each loan's share of a payment |
 | `loan_prepaid` | The part of each share marked as a prepayment |
+| `asset_revaluations` | Changes in an asset's value, apart from money moved |
 
 - An account with a budget start date counts its opening balance once. Earlier transactions stay in history and reports but don't affect the budget. A null start date keeps the old behaviour.
 - A linked loan payment stays one transaction, on the loan that receives it. Loan splits are worked out on read, so spending and bank balances never change.

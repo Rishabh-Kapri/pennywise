@@ -13,6 +13,8 @@ import (
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/decisions"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/privacy"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/resolver"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
@@ -39,7 +41,13 @@ type Resolver struct {
 
 type cachedRegistry struct {
 	fingerprint string
-	registry    llm.LLMResolver
+	// tasks holds the clients for each task: only the models whose privacy
+	// settings allow it. A task no model may do is missing.
+	tasks map[model.LLMPrivacyTask]taskClients
+}
+
+type taskClients struct {
+	registry llm.LLMResolver
 	// saved maps "provider|slug" to the owner's saved chat model, so a caller
 	// can only name a model the owner saved (and priced), never any slug.
 	saved map[string]model.UserLLMModel
@@ -61,17 +69,17 @@ func New(
 
 // Resolve returns the owner's chat client for provider. A provider the owner
 // hasn't configured (including "") falls back to their default chat model, so
-// hardcoded choices such as the memory observer's still work.
+// hardcoded choices such as the memory observer's still work. Models whose
+// privacy settings keep them off the task ctx is labelled with are passed over.
 func (r *Resolver) Resolve(ctx context.Context, provider, model string) (*llm.ObservedLLM, string, error) {
-	cached, err := r.cachedFor(ctx)
+	clients, err := r.clientsFor(ctx)
 	if err != nil {
 		return nil, "", err
 	}
-	registry := cached.registry
 	if provider != "" && model != "" {
 		// A named model must be one the owner saved. Its own client records
 		// usage against that exact model, so its price applies.
-		if row, ok := cached.saved[provider+"|"+model]; ok {
+		if row, ok := clients.saved[provider+"|"+model]; ok {
 			if client, err := r.clients.ResolveLLM(row); err == nil {
 				return client, row.Slug, nil
 			}
@@ -79,29 +87,34 @@ func (r *Resolver) Resolve(ctx context.Context, provider, model string) (*llm.Ob
 		model = "" // not saved: the provider's first saved model instead
 	}
 	if provider != "" {
-		if client, resolved, err := registry.Resolve(ctx, provider, model); err == nil {
+		if client, resolved, err := clients.registry.Resolve(ctx, provider, model); err == nil {
 			return client, resolved, nil
 		}
 	}
-	return registry.Resolve(ctx, "", "")
+	return clients.registry.Resolve(ctx, "", "")
 }
 
 func (r *Resolver) Targets(ctx context.Context) ([]llm.Target, error) {
-	registry, err := r.registryFor(ctx)
+	clients, err := r.clientsFor(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return registry.Targets(ctx)
+	return clients.registry.Targets(ctx)
 }
 
-// registryFor builds the owner's chat clients: one per key, using that key's
-// first chat model, with the default chat model's key first.
-func (r *Resolver) registryFor(ctx context.Context) (llm.LLMResolver, error) {
+// clientsFor returns the owner's chat clients for the task ctx is labelled
+// with: one per key, using that key's first chat model, with the default chat
+// model's key first.
+func (r *Resolver) clientsFor(ctx context.Context) (taskClients, error) {
 	cached, err := r.cachedFor(ctx)
 	if err != nil {
-		return nil, err
+		return taskClients{}, err
 	}
-	return cached.registry, nil
+	clients, ok := cached.tasks[llmusage.PurposeFrom(ctx, model.LLMPurposeOther).PrivacyTask()]
+	if !ok {
+		return taskClients{}, privacy.ErrNotAllowed
+	}
+	return clients, nil
 }
 
 func (r *Resolver) cachedFor(ctx context.Context) (cachedRegistry, error) {
@@ -125,14 +138,36 @@ func (r *Resolver) cachedFor(ctx context.Context) (cachedRegistry, error) {
 		return cached, nil
 	}
 
-	saved := make(map[string]model.UserLLMModel, len(rows))
-	for _, row := range rows {
-		saved[string(row.Provider)+"|"+row.Slug] = row
+	if _, ok := r.build(ctx, rows); !ok {
+		return cachedRegistry{}, ErrNotConfigured
 	}
+	built := cachedRegistry{fingerprint: fingerprint, tasks: map[model.LLMPrivacyTask]taskClients{}}
+	for _, task := range model.LLMPrivacyTasks {
+		permitted := make([]model.UserLLMModel, 0, len(rows))
+		for _, row := range rows {
+			if row.Privacy.Rule(task).Mode != model.LLMPrivacyOff {
+				permitted = append(permitted, row)
+			}
+		}
+		if clients, ok := r.build(ctx, permitted); ok {
+			built.tasks[task] = clients
+		}
+	}
+	r.mu.Lock()
+	r.cache[budgetID] = built
+	r.mu.Unlock()
+	return built, nil
+}
+
+// build makes a client per key from rows. It's false when no row gives a
+// working one.
+func (r *Resolver) build(ctx context.Context, rows []model.UserLLMModel) (taskClients, bool) {
+	saved := make(map[string]model.UserLLMModel, len(rows))
 	entries := map[string]llm.RegistryEntry{}
 	order := make([]string, 0, len(rows))
 	for _, row := range rows {
 		name := string(row.Provider)
+		saved[name+"|"+row.Slug] = row
 		if _, seen := entries[name]; seen {
 			continue // rows come default first, so the key's first model wins
 		}
@@ -147,15 +182,9 @@ func (r *Resolver) cachedFor(ctx context.Context) (cachedRegistry, error) {
 		order = append(order, name)
 	}
 	if len(order) == 0 {
-		return cachedRegistry{}, ErrNotConfigured
+		return taskClients{}, false
 	}
-	registry := llm.NewLLMRegistry(entries, order)
-
-	built := cachedRegistry{fingerprint: fingerprint, registry: registry, saved: saved}
-	r.mu.Lock()
-	r.cache[budgetID] = built
-	r.mu.Unlock()
-	return built, nil
+	return taskClients{registry: llm.NewLLMRegistry(entries, order), saved: saved}, true
 }
 
 // fingerprintOf changes whenever a model or its key is added, removed, edited
