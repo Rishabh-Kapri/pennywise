@@ -16,18 +16,19 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 ## Next
 
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
-2. **Milestone 3, payments and imports.** Expected refunds, upcoming bills and card statement payments are built. Card EMI conversions, sync status and reminders are next.
+2. **Milestone 3, payments and imports.** Expected refunds, upcoming bills, card statement payments and card EMI conversions are built. Sync status and reminders are next.
 
 ## Open
 
-- The Android screens for loans, assets, model privacy, money owed and bills are type-checked only. Nobody has confirmed them on a device yet.
+- The Android screens for loans, assets, model privacy, money owed, bills and card EMIs are type-checked only. Nobody has confirmed them on a device yet.
 - The owner has not yet compared linked loan balances with the lender's figures.
 
 ## Log
 
 ### 22 December 2026, on `feature/roadmap`
 
-- **Card statement payments** (migration `00064`). Upcoming bills shows what each card's newest statement asks for, what has been paid and what was spent since.
+- **Card EMI conversions** (migration `00065`). A card purchase can be marked as converted, with its months and instalment. When the bank's credit is confirmed it cancels the purchase and the instalments are the spending; without one, the purchase stays the spending. Instalments with no credit are flagged as a possible double count. Importing a statement again counts each instalment once.
+- **Card statement payments** (`f495f853`, migration `00064`). Upcoming bills shows what each card's newest statement asks for, what has been paid and what was spent since.
 - **Upcoming bills** (`fe55d01d`, migration `00063`). A recurring rule can wait for the bank's payment instead of adding a transaction. Bill emails update the same bill for that period, and the bank debit settles it. Monthly payments nobody tracks yet are suggested once. Recurring has a subscriptions filter.
 - **Money owed to me** (`7cbc8346`, migration `00062`). A purchase can expect a refund or reimbursement, and money lent can be recorded on its own. Credits are suggested and matched only when someone confirms; partial amounts add up. Nothing here changes a balance.
 - **Model privacy** (`9fdf2728`, migration `00061`). Settings → AI has privacy settings per model and task. Identifiers and credentials are always masked, in model calls and in traces. Cipher no longer logs email text.

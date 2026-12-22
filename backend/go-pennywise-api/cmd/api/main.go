@@ -445,6 +445,7 @@ func main() {
 		database.TransactionSource,
 		database.StatementPassword,
 		llmCredentialsBox,
+		database.EMIPlans,
 	)
 	// Imports read in-process before jobs were cut off by the restart.
 	statementService.FailInterrupted(appCtx)
@@ -760,6 +761,18 @@ func main() {
 			group.GET("/:id/candidates", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.Candidates)
 			group.PUT("/:id/payment/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Match)
 			group.DELETE("/:id/payment", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Unmatch)
+		}
+		{
+			h := handler.EMIPlans{Service: service.EMIPlans{Repo: database.EMIPlans, Audit: database.AuditedTxn}}
+			group := router.Group("/api/emi-plans")
+			group.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			group.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.List)
+			group.PUT("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Save)
+			group.DELETE("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Delete)
+			group.PUT("/:id/credit/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.SetCredit)
+			group.DELETE("/:id/credit", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.SetCredit)
+			group.PUT("/:id/instalments/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.SetInstalment)
+			group.DELETE("/:id/instalments/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.SetInstalment)
 		}
 		{
 			expected := handler.ExpectedPayments{Service: service.ExpectedPayments{Repo: database.ExpectedPayments, Audit: database.AuditedTxn}}

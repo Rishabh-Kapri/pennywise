@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, Field, Input } from '@/components/common';
 import { getTodaysDate } from '@/utils/date.utils';
 import { formatCurrency } from '@/utils/format';
+import { CardEMIList } from '../emi/CardEMI';
 import { shortDay } from '../owed/shortDay';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
 import { billOpen, toPay, billWaiting, useBills, type Bill, type BillInput, type Bills,
@@ -257,6 +258,7 @@ export default function UpcomingBills() {
       {open.map((b) => (
         <BillCard key={b.id} bill={b} h={h} />
       ))}
+      <CardEMIList />
       {h.repeating.length > 0 && <p>These look like they repeat. Track them?</p>}
       {h.repeating.map((r) => (
         <RepeatingCard key={r.payeeId} r={r} h={h} />

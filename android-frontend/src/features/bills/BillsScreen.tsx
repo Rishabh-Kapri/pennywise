@@ -10,6 +10,7 @@ import { Screen } from '../../components/Screen';
 import { StackHeader } from '../../components/StackHeader';
 import { colors, radii, spacing } from '../../theme';
 import { formatCurrency, formatDayMonthYear, todayKey } from '../../utils/date';
+import { CardEMIList } from '../emi/CardEMI';
 import { DateField } from '../loans/screens/DateField';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
 import { billOpen, toPay, billWaiting, useBills, type Bill, type BillInput, type Bills, type CardDue, type Repeating } from './useBills';
@@ -271,6 +272,7 @@ export function BillsScreen() {
       {open.map((b) => (
         <BillCard key={b.id} bill={b} h={h} />
       ))}
+      <CardEMIList />
       {h.repeating.length ? <AppText>These look like they repeat. Track them?</AppText> : null}
       {h.repeating.map((r) => (
         <RepeatingCard key={r.payeeId} r={r} h={h} />

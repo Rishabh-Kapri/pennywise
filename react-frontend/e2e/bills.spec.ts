@@ -5,7 +5,10 @@ const daysAhead = (n: number) => new Date(Date.now() + n * 86400000).toISOString
 
 test('a tracked payment waits for the bank entry and is counted once', async ({ page }) => {
   const api = await demo(page);
-  const name = `Power ${Date.now()}`;
+  // Letters only: bills with alike names and close dates count as one.
+  const word = () => Array.from({ length: 10 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('');
+  const name = word();
+  const plumber = word();
   const payee = await api.post('payees', { name });
   await page.goto('/settings?section=recurring');
   await page.getByRole('button', { name: 'New', exact: true }).click();
@@ -34,11 +37,11 @@ test('a tracked payment waits for the bank entry and is counted once', async ({ 
 
   await page.getByRole('button', { name: 'Add a bill' }).click();
   const form = page.getByRole('region', { name: 'Add a bill' });
-  await form.getByLabel('Who to pay').fill(`Plumber ${name}`);
+  await form.getByLabel('Who to pay').fill(plumber);
   await form.getByLabel('Amount ₹').fill('800');
   await form.getByLabel('Due').fill(daysAhead(-1));
   await form.getByRole('button', { name: 'Save' }).click();
-  const manual = page.getByRole('region', { name: `Plumber ${name} bill` });
+  const manual = page.getByRole('region', { name: `${plumber} bill` });
   await expect(manual.getByText('Payment not seen yet')).toBeVisible();
   await manual.getByRole('button', { name: 'Mark paid' }).click();
   await expect(manual.getByText('Marked paid')).toBeVisible();

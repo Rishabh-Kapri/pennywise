@@ -71,6 +71,7 @@ top to bottom with no ALTER history to replay.
 | `00062_expected_payments` | Money expected back, and the credits matched to it |
 | `00063_bills` | Tracked recurring payments, and one bill per period |
 | `00064_card_dues` | What each card statement asks for, and what has been paid |
+| `00065_emi_plans` | Card purchases converted to EMI: the credit and the instalments |
 
 ## Commands (from `backend/go-pennywise-api`)
 

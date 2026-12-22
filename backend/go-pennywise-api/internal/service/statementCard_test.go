@@ -143,3 +143,18 @@ func TestLinkedEMIIsMatched(t *testing.T) {
 	assert.True(t, coveredByEMI(r), "still an EMI")
 	assert.False(t, setAsideAsEMI(r), "but matched to the transaction the user linked")
 }
+
+func TestPostedEMI(t *testing.T) {
+	plans := []model.PostedEMI{{Purchase: 12000, Instalment: 2100}}
+	line := func(part string, amount float64) model.StatementRow {
+		return model.StatementRow{Amount: amount, EMI: &model.StatementEMILine{Part: part}}
+	}
+	assert.True(t, postedEMI(line(emiPartInstalment, 2100), plans))
+	assert.True(t, postedEMI(line(emiPartConversion, 12000), plans))
+	assert.True(t, postedEMI(line(emiPartPrincipal, 1950), plans))
+	assert.False(t, postedEMI(line(emiPartInstalment, 900), plans), "another EMI on the card")
+	assert.False(t, postedEMI(line(emiPartInstalment, 2100), nil), "budgeted upfront")
+	aside := line(emiPartInstalment, 2100)
+	aside.EMIOverride = new(true)
+	assert.False(t, postedEMI(aside, plans), "the user set it aside")
+}

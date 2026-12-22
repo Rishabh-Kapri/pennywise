@@ -405,6 +405,13 @@ Access ends at once. Their mailboxes are disconnected from the budget and their 
 - Transfers into the card after the statement date count as payments, and so does a credit of exactly the total. Other credits are refunds and don't reduce what's due.
 - A reminder email about a card statement isn't added as a second bill.
 
+### Decided while building, 22 December 2026 — Card EMI conversions
+
+- Until a conversion credit is confirmed, the purchase stays the spending and instalments on a statement are left out. Once confirmed, the credit cancels the purchase and the instalments count.
+- A credit is only suggested, never linked automatically, because one of the same amount can be a refund. Confirming it offers to use the purchase's category so the two cancel there too.
+- Instalments link by card, amount and month. Each month takes one, and an entry someone unlinks isn't matched again.
+- Funds assigned upfront are not moved. The remaining commitment is shown under Upcoming bills.
+
 ### Proposed — External integrations and consent
 
 Each member authorizes their own connection and selects the destination budget. Before connecting, show what data will be imported, who can see it and how long it will be retained. Stop future imports into that budget when permission is revoked or the member loses access. Keep existing financial records intact.
