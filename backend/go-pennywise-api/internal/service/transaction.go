@@ -315,6 +315,21 @@ func (s *transactionService) createCounterpartTxn(
 	account model.Account,
 	payee model.Payee,
 ) (uuid.UUID, error) {
+	// Historical statement imports can point at an entry already recorded
+	// independently. Never create another credit/debit or auto-link by amount.
+	date := string(txn.Date)
+	if ctx.Value(sourceKey{}) == "STATEMENT" || (account.BudgetStartDate != nil && date < *account.BudgetStartDate) {
+		from, to := shiftDate(date, -3), shiftDate(date, 3)
+		candidates, err := s.repo.GetAll(ctx, budgetId, &model.TransactionFilter{AccountIDs: []uuid.UUID{*payee.TransferAccountID}, StartDate: &from, EndDate: &to})
+		if err != nil {
+			return uuid.Nil, errs.Wrap(errs.CodeTransactionLookupFailed, "checking for an existing transfer", err)
+		}
+		for _, other := range candidates {
+			if other.Status != model.TransactionStatusRejected && other.Amount == -txn.Amount && other.ID != parentId {
+				return uuid.Nil, errs.New(errs.CodeInvalidArgument, "Possible existing transfer on %s. Use a regular payee, then review Historical transfers in Settings → Sharing.", other.Date)
+			}
+		}
+	}
 	counterpart := model.Transaction{
 		BudgetID:              budgetId,
 		AccountID:             payee.TransferAccountID,
