@@ -43,6 +43,7 @@ type goalFacts struct {
 	month      string
 	categories map[uuid.UUID]model.PlanCategory
 	loans      map[uuid.UUID]loanState
+	shift      *goalShift // nil for the live plan
 }
 
 func (l loanState) term(month string) model.LoanTerm {
@@ -191,6 +192,10 @@ func (f goalFacts) progress(g model.PlanGoal) model.GoalProgress {
 		budgeted += c.Budgeted
 		planned += f.planned(c)
 	}
+	if f.shift != nil {
+		planned *= f.shift.scale
+		p.Saved -= f.shift.taken[g.ID]
+	}
 	monthsLeft := float64(max(monthsApart(f.month, g.Deadline)+1, 1))
 	perMonth := func(missing float64) float64 {
 		if g.Deadline == "" {
@@ -225,6 +230,9 @@ func (f goalFacts) progress(g model.PlanGoal) model.GoalProgress {
 	case "emergency":
 		p.Spent = 0
 		p.Baseline = f.baseline(g)
+		if f.shift != nil {
+			p.Baseline = paise(p.Baseline + f.shift.extra)
+		}
 		p.Target = paise(p.Baseline * float64(g.Months))
 		if p.Baseline > 0 {
 			p.Covered = math.Round(p.Saved/p.Baseline*10) / 10
@@ -326,15 +334,19 @@ func assembleGoals(in forecastInput, facts goalFacts, goals []model.PlanGoal) mo
 			funds[f.CategoryID] = true
 		}
 	}
-	next := previewMonths(in, 1).Months[0]
-	out.Leaves = next.Income
-	for _, l := range next.Lines {
+	out.Asks, out.Leaves = paise(out.Asks), paise(incomeLeft(previewMonths(in, 1).Months[0], funds))
+	return out
+}
+
+// incomeLeft is what a month's expected income leaves for the goals' categories.
+func incomeLeft(m model.MonthPreview, funds map[uuid.UUID]bool) float64 {
+	left := m.Income
+	for _, l := range m.Lines {
 		if l.ID == nil || !funds[*l.ID] {
-			out.Leaves -= l.Needed
+			left -= l.Needed
 		}
 	}
-	out.Asks, out.Leaves = paise(out.Asks), paise(out.Leaves)
-	return out
+	return left
 }
 
 func (s PlanGoals) Options(ctx context.Context) (model.GoalOptions, error) {

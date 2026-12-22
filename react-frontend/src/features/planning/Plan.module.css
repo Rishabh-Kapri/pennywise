@@ -74,3 +74,10 @@
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: start; gap: 1rem; list-style: none; }
 .figure { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
 .inner .tiles h2 { color: var(--color-text-secondary); font-size: .9rem; }
+.assumption { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); align-items: end; gap: .75rem; padding: 0; border: 0; }
+.assumption + .assumption { padding-top: .9rem; border-top: 1px solid var(--line); }
+.scroll { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.table th, .table td { padding: .55rem .5rem; border-bottom: 1px solid var(--line); font-weight: 400; text-align: right; }
+.table th:first-child { color: var(--color-text-secondary); text-align: left; }
+.table thead th { color: var(--color-text-secondary); font-size: .85rem; }

@@ -4,6 +4,7 @@ import { ForecastTab } from './ForecastTab';
 import { GoalsTab } from './GoalsTab';
 import { HealthTab } from './HealthTab';
 import { MonthTab } from './MonthTab';
+import { ScenariosTab } from './ScenariosTab';
 import styles from './Plan.module.css';
 
 const TABS = [
@@ -11,6 +12,7 @@ const TABS = [
   { key: 'goals', label: 'Goals', view: GoalsTab },
   { key: 'health', label: 'Health', view: HealthTab },
   { key: 'month', label: 'Month review', view: MonthTab },
+  { key: 'whatif', label: 'What if', view: ScenariosTab },
 ];
 
 /** Looking ahead and back: everything here is a view, and nothing changes the budget without a click. */

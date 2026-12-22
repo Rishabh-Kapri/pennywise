@@ -462,6 +462,15 @@ Access ends at once. Their mailboxes are disconnected from the budget and their 
 - Emergency coverage needs an emergency fund goal. Its trend compares past savings with today's expenses.
 - Goals on track has no trend, because past goal states aren't kept.
 
+### Decided while building, 22 December 2026 — What-if scenarios
+
+- A scenario is a list of costs or income, one-off or monthly, each with a date and an account. Only these assumptions are saved, and the comparison always uses today's plan.
+- The comparison covers a year of cash in all accounts together, including usual day-to-day spending.
+- A one-off cost uses Ready to Assign first, then what goals have saved, starting with the emergency fund. A monthly cost uses what's left in a typical month first, then reduces what goals get.
+- New monthly costs count as expenses the emergency fund has to cover.
+- Extra income isn't given to goals on its own, so it changes cash and what's left but no goal dates.
+- The only thing a scenario can apply is adding a one-off cost to Upcoming bills, one click each. Targets and assignments stay a manual decision.
+
 ### Proposed — External integrations and consent
 
 Each member authorizes their own connection and selects the destination budget. Before connecting, show what data will be imported, who can see it and how long it will be retained. Stop future imports into that budget when permission is revoked or the member loses access. Keep existing financial records intact.

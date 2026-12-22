@@ -6,7 +6,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ## Current state
 
-- Milestone 1 (balances and history) is done. Milestone 2 (shared finances) is built on `feature/roadmap`. Milestone 3 (payments and imports) is built there too.
+- Milestone 1 (balances and history) is done. Milestone 2 (shared finances) is built on `feature/roadmap`. Milestones 3 (payments and imports) and 4 (goals and planning) are built there too.
 - Build roadmap features on `feature/roadmap`, branched from `dev` at `edbfb1ea`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
 - `dev` deploys to the Railway `dev` environment on push. The latest migration is `00057`; renumber yours if `dev` adds one first.
 - The Android update for `edbfb1ea` is on the Expo `preview` channel, runtime `0.2.0`.
@@ -17,8 +17,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
 2. **Milestone 3, payments and imports.** Built, not deployed.
-
-3. **Milestone 4, goals and planning.** Month review, forecasts, goals and health are built. What-if scenarios are next.
+3. **Milestone 4, goals and planning.** Built, not deployed.
 
 ## Open
 
@@ -30,7 +29,8 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ### 22 December 2026, on `feature/roadmap`
 
-- **Financial health.** Plan → Health shows savings rate, emergency coverage, debt payments, fixed commitments, liquid cash, yearly net worth growth and goals on track, each with its inputs and trend. There's no combined score.
+- **What-if scenarios** (migration `00070`). Plan → What if compares possible costs or income with the live plan over a year: cash, shortfalls, emergency coverage and goal dates. Scenarios can be saved. Nothing in the budget changes.
+- **Financial health** (`9b0a1209`). Plan → Health shows savings rate, emergency coverage, debt payments, fixed commitments, liquid cash, yearly net worth growth and goals on track, each with its inputs and trend. There's no combined score.
 - **Goals** (`1426f301`, migration `00069`). Plan → Goals covers an emergency fund in months of expenses, paying off a loan by a date, and saving for something across several categories. Each goal suggests category targets, which are set only when approved.
 - **Faster loan pages** (`8efe692c`). Postgres spent about 3 seconds compiling some loan queries. The app now turns that off for its connections.
 - **Forecast** (`d2c20cb8`, migration `00068`). Plan → Forecast shows each account's balance for 30, 60 or 90 days, with the date, amount and payments behind any shortfall, a transfer that would cover it, minimum balances and idle cash. Months ahead compares what the next six months need with assigned money and expected income.

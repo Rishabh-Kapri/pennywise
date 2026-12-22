@@ -119,7 +119,7 @@ func previewMonths(in forecastInput, n int) model.MonthPreviews {
 			}
 			// What was overspent is made good once, in the first month.
 			over := math.Min(carried[c.ID], 0)
-			line.Needed = paise(line.Needed - over)
+			line.Needed, line.Overspent = paise(line.Needed-over), paise(-over)
 			carried[c.ID] += math.Max(line.Needed, line.Assigned)
 			if spends {
 				carried[c.ID] = 0

@@ -46,7 +46,7 @@ export function MonthsAhead() {
                   {m.lines.map((l) => (
                     <li key={l.id ?? l.name} className={styles.row}>
                       <span>
-                        {l.name} <span className={styles.muted}>· {whyText[l.why]}</span>
+                        {l.name} <span className={styles.muted}>· {whyText[l.why]}{l.overspent ? `, plus ${formatCurrency(l.overspent)} overspent` : ''}</span>
                       </span>
                       <span className={styles.amount}>
                         {formatCurrency(l.needed)}

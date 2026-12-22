@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, Field, Input, Segmented, Select } from '@/components/common';
 import { getCurrentMonthKey, getSelectedMonthInHumanFormat } from '@/utils/date.utils';
-import { formatCurrency } from '@/utils/format';
+import { formatCurrency, formatSignedCurrency } from '@/utils/format';
 import { KINDS, draftBaseline, draftInput, draftOf, newDraft, type Goal, type GoalInput, type GoalOptions } from './goals';
 import { useResource } from './useResource';
 import styles from './Plan.module.css';
@@ -125,7 +125,7 @@ export function GoalForm({ from, busy, onSave, onCancel }: { from?: Goal; busy: 
       <CategoryChecks
         options={options.categories}
         chosen={Object.keys(d.funds)}
-        value={(c) => `${formatCurrency(c.available)} available`}
+        value={(c) => `${formatSignedCurrency(c.available)} available`}
         onToggle={(id) => (d.kind === 'loan' ? set({ funds: id in d.funds ? {} : { [id]: '' } }) : toggle(id))}
       />
       {d.kind === 'spend' && Object.keys(d.funds).length > 0 && (

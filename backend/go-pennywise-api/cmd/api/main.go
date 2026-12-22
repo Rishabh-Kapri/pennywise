@@ -1279,6 +1279,12 @@ func main() {
 			planning.POST("/goals", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), goals.Create)
 			planning.PUT("/goals/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), goals.Update)
 			planning.DELETE("/goals/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), goals.Delete)
+			scenarios := handler.Scenarios{Service: service.Scenarios{Repo: database.Scenarios, Goals: planGoals}}
+			planning.GET("/scenarios", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), scenarios.List)
+			planning.GET("/scenarios/compare", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), scenarios.Compare)
+			planning.POST("/scenarios", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), scenarios.Create)
+			planning.PUT("/scenarios/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), scenarios.Update)
+			planning.DELETE("/scenarios/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), scenarios.Delete)
 			planning.POST("/goals/:id/targets", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), goals.Apply)
 			alertHandler := handler.Alerts{Service: alerts}
 			alertGroup := router.Group("/api/alerts")

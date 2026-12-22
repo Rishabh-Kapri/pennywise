@@ -49,7 +49,7 @@ export type MonthPreview = {
   assigned: number;
   needed: number;
   toAssign: number;
-  lines: { id?: string; name: string; needed: number; assigned: number; why: 'target' | 'commitment' | 'usual' }[];
+  lines: { id?: string; name: string; needed: number; overspent?: number; assigned: number; why: 'target' | 'commitment' | 'usual' }[];
 };
 export type MonthPreviews = { readyToAssign: number; months: MonthPreview[] };
 

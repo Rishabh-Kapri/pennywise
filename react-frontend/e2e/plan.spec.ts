@@ -85,3 +85,34 @@ test('health shows seven indicators with what is behind each', async ({ page }) 
   await expect(tiles.getByText('Income', { exact: true }).first()).toBeVisible();
   await page.screenshot({ path: 'test-results/health.png', fullPage: true });
 });
+
+test('trying out a large purchase changes the projection and nothing else', async ({ page }) => {
+  const api = await demo(page);
+  const name = word();
+  // The system group's timestamps are made up on every read.
+  const state = async () =>
+    JSON.stringify([await api.get('accounts'), await api.get('category-groups'), await api.get('bills'), await api.get('planning/forecast?days=90')], (key, value) => (/^(created|updated)At$/.test(key) ? undefined : value));
+  const before = await state();
+  await page.setViewportSize({ width: 1100, height: 1600 });
+  await page.goto('/plan?tab=whatif');
+  await page.getByRole('button', { name: 'Try something' }).click();
+  await page.getByLabel('What if', { exact: true }).fill(name);
+  await page.getByLabel('Assumption', { exact: true }).fill('Down payment');
+  await page.getByLabel('Amount ₹').fill('200000');
+  await page.getByLabel('On', { exact: true }).fill(new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10));
+  await page.getByRole('button', { name: 'Add another' }).click();
+  await page.getByLabel('Assumption', { exact: true }).nth(1).fill('Car EMI');
+  await page.getByLabel('Amount ₹').nth(1).fill('15000');
+  await page.getByLabel('Kind').nth(1).selectOption('cost-monthly');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  const result = page.getByRole('region', { name: 'Comparison' });
+  await expect(result.getByRole('row', { name: /Cash in a year/ })).toBeVisible();
+  const [live, changed] = (await result.getByRole('row', { name: /Cash in a year/ }).getByRole('cell').allTextContents()).slice(-2);
+  expect(live).not.toBe(changed);
+  await page.screenshot({ path: 'test-results/whatif.png', fullPage: true });
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('button', { name: `Open ${name}` })).toBeVisible();
+  expect(await state()).toBe(before);
+  await page.getByRole('button', { name: `Delete ${name}` }).click();
+  await expect(page.getByRole('button', { name: `Open ${name}` })).toHaveCount(0);
+});

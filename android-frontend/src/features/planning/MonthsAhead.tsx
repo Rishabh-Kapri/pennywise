@@ -43,6 +43,7 @@ export function MonthsAhead() {
                 <View key={l.id ?? l.name} style={styles.row}>
                   <AppText variant="caption" style={styles.grow}>
                     {l.name} · {whyText[l.why]}
+                    {l.overspent ? `, plus ${formatCurrency(l.overspent)} overspent` : ''}
                   </AppText>
                   <AppText variant="caption" tabular>
                     {formatCurrency(l.needed)}

@@ -41,7 +41,7 @@ func (h Forecasts) SetMinimum(c *gin.Context) {
 
 func planAnswer(c *gin.Context, body any, err error) {
 	switch {
-	case errors.Is(err, service.ErrInvalidForecast), errors.Is(err, service.ErrInvalidPlanGoal):
+	case errors.Is(err, service.ErrInvalidForecast), errors.Is(err, service.ErrInvalidPlanGoal), errors.Is(err, service.ErrInvalidScenario):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, repository.ErrNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})

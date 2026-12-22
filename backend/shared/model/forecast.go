@@ -160,7 +160,9 @@ type PreviewLine struct {
 	Name     string     `json:"name"`
 	Needed   float64    `json:"needed"`
 	Assigned float64    `json:"assigned"`
-	// Why is target, commitment or usual: where Needed comes from.
+	// Overspent is the part of Needed that makes good what was overspent, once.
+	Overspent float64 `json:"overspent,omitempty"`
+	// Why is target, commitment or usual: where the rest of Needed comes from.
 	Why string `json:"why"`
 }
 

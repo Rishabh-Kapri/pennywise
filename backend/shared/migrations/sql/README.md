@@ -76,6 +76,7 @@ top to bottom with no ALTER history to replay.
 | `00067_month_reviews` | Months whose overspending someone has reviewed |
 | `00068_account_minimums` | The least to keep in an account, for forecasts |
 | `00069_plan_goals` | Goals, and the categories that hold their money |
+| `00070_plan_scenarios` | Saved what-if scenarios |
 
 ## Commands (from `backend/go-pennywise-api`)
 
