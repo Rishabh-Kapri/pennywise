@@ -375,6 +375,7 @@ These are defaults chosen during the build. Change any that turn out wrong.
 - Settings belong to a model, in Settings → AI. There are four tasks: the assistant, reading messages, choosing categories and reading statements.
 - Reading messages and statements offers only exact amounts or not using the model, since the model can't read an amount it isn't shown. Choosing categories also offers no amounts. The assistant also offers totals only.
 - Account and card numbers, phone numbers, email addresses, PANs and payment addresses with numbers in them become aliases such as "account 1 ending 6789". Pennywise turns them back before anyone sees the answer. The last four digits stay, because matching an account needs them. Bank payment references and names stay.
+- One-time codes, CVVs, PINs and passwords are removed, not replaced by an alias. A short number near one of those words counts as a code unless it's an amount, a year or an account ending.
 - With totals only, the assistant can't read single transactions, run its own queries or see amounts from earlier answers. It still sees the amounts in the question.
 - Notes are left out unless the owner allows them for the assistant.
 - A model that isn't allowed a task is passed over for the next one in line.
@@ -389,6 +390,15 @@ Access ends at once. Their mailboxes are disconnected from the budget and their 
 - A credit settles one expected payment. It's suggested when the payer and the remaining amount agree, and matched only when someone confirms.
 - A matched refund goes back to the purchase's category unless the person unticks that. For reimbursements the box starts unticked.
 - Pennywise never works out debts between partners from who paid.
+
+### Decided while building, 22 December 2026 — Following money expected back
+
+- Plain code follows it. No AI model is involved, so nothing about it goes to one.
+- A credit is asked about when it's from the same payer and between half and 110% of what's left. Smaller ones are usually cashback. The right amount from someone else is only mentioned once the payment is late.
+- "Not this one" and Unlink are remembered for that credit. It can still be picked under Find the payment.
+- A refund with no due date is raised once after 14 days of silence. Money lent and reimbursements without a due date never are.
+- While email sync is down, the text says so and doesn't suggest chasing anyone.
+- Each credit, due date and silence is raised once. It stops when the money is matched or no longer expected.
 
 ### Decided while building, 22 December 2026 — Upcoming bills
 

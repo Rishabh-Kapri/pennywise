@@ -18,11 +18,22 @@ test('a refund is expected, matched once and nets the purchase', async ({ page }
   await back.getByLabel('Due by (optional)').fill(day(1, 2));
   await back.getByRole('button', { name: 'Save' }).click();
   await expect(back.getByText(/overdue/)).toBeVisible();
+  await expect(back.getByText(/Worth checking with/)).toBeVisible();
+  await back.getByRole('button', { name: 'Wait another week' }).click();
+  await expect(back.getByText(/Checking the money that comes in until/)).toBeVisible();
+
+  // Part of it is asked about once, and "not this one" is remembered.
+  await api.post('transactions', { ...base, date: day(0), amount: 450, note: 'Something else' });
+  await page.reload();
+  await expect(back.getByText(/₹450 from .* Is it part of this\?/)).toBeVisible();
+  await back.getByRole('button', { name: 'Not this one' }).click();
+  await expect(back.getByText(/Checking the money that comes in until/)).toBeVisible();
 
   await api.post('transactions', { ...base, date: day(0), amount: 500, note: 'Refund' });
   await page.goto('/settings?section=owed');
   const card = page.getByRole('region', { name: `${name} ₹500` });
-  await expect(card.getByText('This looks like it:')).toBeVisible();
+  await expect(card.getByText(/₹500 from .* Is this it\?/)).toBeVisible();
+  expect((await api.get('alerts')).map((a: { title: string }) => a.title)).toContain(`Refund from ${name} may be here`);
   await page.screenshot({ path: 'test-results/money-owed.png', fullPage: true });
   await card.getByRole('button', { name: 'This is it' }).click();
   await expect(card).toBeHidden();

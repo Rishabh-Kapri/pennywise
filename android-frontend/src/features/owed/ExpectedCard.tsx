@@ -10,6 +10,7 @@ import { DateField } from '../loans/screens/DateField';
 import {
   isOpen,
   KINDS,
+  nextWeek,
   offersCategory,
   overdueBy,
   remaining,
@@ -76,11 +77,13 @@ function Credit({
   e,
   credit,
   h,
+  suggested,
   onDone
 }: {
   e: ExpectedPayment;
   credit: ExpectedTransaction;
   h: ExpectedPayments;
+  suggested?: boolean;
   onDone?: () => void;
 }) {
   const offer = offersCategory(e, credit);
@@ -105,6 +108,11 @@ function Credit({
       <Button size="sm" variant="secondary" disabled={h.busy} onPress={() => void match()}>
         This is it
       </Button>
+      {suggested ? (
+        <Button size="sm" variant="ghost" disabled={h.busy} onPress={() => void h.refuse(e, credit.id)}>
+          Not this one
+        </Button>
+      ) : null}
     </View>
   );
 }
@@ -171,13 +179,13 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
           <PillButton label="Unlink" disabled={h.busy} onPress={() => void h.unmatch(e, m.id)} />
         </View>
       ))}
+      {e.follow ? (
+        <AppText variant="caption" muted>
+          {e.follow.text}
+        </AppText>
+      ) : null}
       {open && e.suggestion && mode !== 'find' ? (
-        <>
-          <AppText variant="caption" muted>
-            This looks like it:
-          </AppText>
-          <Credit key={e.suggestion.id} e={e} credit={e.suggestion} h={h} />
-        </>
+        <Credit key={e.suggestion.id} e={e} credit={e.suggestion} h={h} suggested />
       ) : null}
       {mode === 'edit' ? (
         <ExpectedForm
@@ -205,6 +213,13 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
       {mode ? null : (
         <View style={styles.actions}>
           {open ? <PillButton label="Find the payment" tone="primary" onPress={find} /> : null}
+          {e.follow?.state === 'check' ? (
+            <PillButton
+              label="Wait another week"
+              disabled={h.busy}
+              onPress={() => void h.update(e, { dueDate: nextWeek(todayKey()) })}
+            />
+          ) : null}
           <PillButton label="Edit" onPress={() => setMode('edit')} />
           {e.status === 'received' ? null : (
             <PillButton

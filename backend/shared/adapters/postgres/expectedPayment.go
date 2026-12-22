@@ -50,11 +50,15 @@ func (r *expectedPaymentRepo) ExpectedPayments(ctx context.Context, b uuid.UUID,
   'transaction',(SELECT `+expectedTransactionJSON+` FROM transactions t WHERE t.id=e.transaction_id),
   'matches',(SELECT coalesce(jsonb_agg(`+expectedTransactionJSON+` ORDER BY t.date),'[]') FROM expected_payment_matches m JOIN transactions t ON t.id=m.transaction_id
    WHERE m.expected_id=e.id AND `+postedCredit+`),
-  'suggestion',CASE WHEN s.status IN ('waiting','overdue') THEN (SELECT `+expectedTransactionJSON+` FROM (`+expectedRanking+`) t
-   WHERE t.exact AND t.known ORDER BY t.date DESC LIMIT 1) END)
+  'since',(e.created_at AT TIME ZONE 'Asia/Kolkata')::date)||coalesce(best.found,'{}')
   ORDER BY array_position(ARRAY['overdue','waiting','received','closed'],s.status),e.due_date,e.created_at DESC),'[]')
  FROM e CROSS JOIN LATERAL (SELECT CASE WHEN e.received>=e.amount THEN 'received' WHEN e.closed_at IS NOT NULL THEN 'closed'
-  WHEN e.due_date<$3::text::date THEN 'overdue' ELSE 'waiting' END AS status) s`, b, transaction, today).Scan(&out)
+  WHEN e.due_date<$3::text::date THEN 'overdue' ELSE 'waiting' END AS status) s
+ LEFT JOIN LATERAL (SELECT jsonb_build_object('suggestion',`+expectedTransactionJSON+`,'why',CASE WHEN t.exact AND t.known THEN 'both' WHEN t.known THEN 'payer' ELSE 'amount' END) AS found
+  FROM (`+expectedRanking+`) t WHERE s.status IN ('waiting','overdue') AND t.id<>ALL(e.refused)
+  -- Small cashbacks from the same shop aren't a refund that came up short.
+  AND (t.exact OR t.known AND t.amount BETWEEN (e.amount-e.received)*0.5 AND (e.amount-e.received)*1.1)
+  ORDER BY t.known AND t.exact DESC NULLS LAST,t.known DESC NULLS LAST,t.date DESC,t.id LIMIT 1) best ON true`, b, transaction, today).Scan(&out)
 	return out, err
 }
 
@@ -136,7 +140,21 @@ func (r *expectedPaymentRepo) MatchExpected(ctx context.Context, op model.AuditO
 			return err
 		}
 	}
+	if _, err := db.Exec(ctx, `UPDATE expected_payments SET refused=array_remove(refused,$2) WHERE id=$1`, id, transaction); err != nil {
+		return err
+	}
 	return auditExpected(ctx, db, op, id, "UPDATE", "matched", nil, amount)
+}
+
+func (r *expectedPaymentRepo) RefuseExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID) error {
+	db := r.Executor(ctx)
+	var amount float64
+	err := db.QueryRow(ctx, `UPDATE expected_payments p SET refused=array_append(array_remove(p.refused,t.id),t.id),updated_at=now()
+ FROM transactions t WHERE p.id=$1 AND p.budget_id=$2 AND t.id=$3 AND t.budget_id=$2 RETURNING t.amount`, id, op.BudgetID, transaction).Scan(&amount)
+	if err != nil {
+		return err
+	}
+	return auditExpected(ctx, db, op, id, "UPDATE", "refused", nil, amount)
 }
 
 func (r *expectedPaymentRepo) UnmatchExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID) error {
@@ -146,6 +164,10 @@ func (r *expectedPaymentRepo) UnmatchExpected(ctx context.Context, op model.Audi
  WHERE m.transaction_id=$3 AND m.expected_id=$1 AND p.id=$1 AND p.budget_id=$2 RETURNING (SELECT amount FROM transactions WHERE id=m.transaction_id)`,
 		id, op.BudgetID, transaction).Scan(&amount)
 	if err != nil {
+		return err
+	}
+	// Or the next look would suggest it again.
+	if _, err := db.Exec(ctx, `UPDATE expected_payments SET refused=array_append(refused,$2) WHERE id=$1`, id, transaction); err != nil {
 		return err
 	}
 	return auditExpected(ctx, db, op, id, "UPDATE", "matched", amount, nil)

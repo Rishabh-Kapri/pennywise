@@ -17,9 +17,24 @@ type ExpectedPayment struct {
 	// Transaction is the purchase or payment it's about.
 	Transaction *ExpectedTransaction  `json:"transaction,omitempty"`
 	Matches     []ExpectedTransaction `json:"matches"`
-	// Suggestion is a posted credit that looks like this one. Nothing is
+	// Suggestion is a posted credit that could be this one. Nothing is
 	// matched until someone confirms it.
 	Suggestion *ExpectedTransaction `json:"suggestion,omitempty"`
+	// Why says what fits about the suggestion: both, payer (another amount
+	// from them) or amount (the right one from someone else).
+	Why string `json:"why,omitempty"`
+	// Since is the day it was first expected.
+	Since string `json:"since"`
+	// Follow is what Pennywise makes of it so far, while it's open.
+	Follow *ExpectedFollow `json:"follow,omitempty"`
+}
+
+// ExpectedFollow says where an open expected payment stands and why.
+type ExpectedFollow struct {
+	// State is watching (nothing to do), found (confirm a credit) or check
+	// (it's late or quiet, so ask the other side).
+	State string `json:"state"`
+	Text  string `json:"text"`
 }
 
 // ExpectedTransaction is a posted transaction next to an expected payment.

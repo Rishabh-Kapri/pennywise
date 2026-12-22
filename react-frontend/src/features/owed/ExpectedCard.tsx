@@ -6,6 +6,7 @@ import { shortDay } from './shortDay';
 import {
   isOpen,
   KINDS,
+  nextWeek,
   offersCategory,
   overdueBy,
   remaining,
@@ -92,7 +93,7 @@ export function ExpectedForm({
   );
 }
 
-function Credit({ e, credit, h, onDone }: { e: ExpectedPayment; credit: ExpectedTransaction; h: ExpectedPayments; onDone?: () => void }) {
+function Credit({ e, credit, h, suggested, onDone }: { e: ExpectedPayment; credit: ExpectedTransaction; h: ExpectedPayments; suggested?: boolean; onDone?: () => void }) {
   const offer = offersCategory(e, credit);
   const [useCategory, setUseCategory] = useState(e.kind === 'refund');
   return (
@@ -121,6 +122,11 @@ function Credit({ e, credit, h, onDone }: { e: ExpectedPayment; credit: Expected
         >
           This is it
         </Button>
+        {suggested && (
+          <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.refuse(e, credit.id)}>
+            Not this one
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -181,11 +187,9 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
           </Button>
         </div>
       ))}
+      {e.follow && <span className={styles.muted}>{e.follow.text}</span>}
       {open && e.suggestion && mode !== 'find' && (
-        <>
-          <span className={styles.muted}>This looks like it:</span>
-          <Credit key={e.suggestion.id} e={e} credit={e.suggestion} h={h} />
-        </>
+        <Credit key={e.suggestion.id} e={e} credit={e.suggestion} h={h} suggested />
       )}
       {mode === 'edit' && (
         <ExpectedForm
@@ -227,6 +231,16 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
           {open && (
             <Button size="sm" variant="secondary" onClick={find}>
               Find the payment
+            </Button>
+          )}
+          {e.follow?.state === 'check' && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={h.busy}
+              onClick={() => void h.update(e, { dueDate: nextWeek(getTodaysDate()) })}
+            >
+              Wait another week
             </Button>
           )}
           <Button size="sm" variant="ghost" onClick={() => setMode('edit')}>

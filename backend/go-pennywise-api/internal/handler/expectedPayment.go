@@ -75,6 +75,17 @@ func (h ExpectedPayments) Match(c *gin.Context) {
 	}
 }
 
+// Refuse says a suggested credit isn't this one.
+func (h ExpectedPayments) Refuse(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	if transaction, ok := pathID(c, "transactionId"); ok {
+		expectedAnswer(c, gin.H{"id": id}, h.Service.Refuse(c.Request.Context(), id, transaction))
+	}
+}
+
 func (h ExpectedPayments) Unmatch(c *gin.Context) {
 	id, ok := pathID(c, "id")
 	if !ok {

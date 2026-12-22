@@ -40,7 +40,7 @@ export function changeDetails(change: Change, names: Map<string, string>, undo =
       if (value == null || value === '') return '';
       if (Array.isArray(value)) return value.map((id) => names.get(id) ?? String(id).slice(0, 8)).join(', ');
       if (key.endsWith('_id')) return names.get(String(value)) ?? String(value).slice(0, 8);
-      if (typeof value === 'number' && ['amount', 'budgeted', 'value', 'matched'].includes(key)) return money(value);
+      if (typeof value === 'number' && ['amount', 'budgeted', 'value', 'matched', 'refused'].includes(key)) return money(value);
       if (typeof value === 'boolean') return value ? 'Yes' : 'No';
       if (key === 'date') return formatDayMonthYear(String(value));
       return String(value);
@@ -101,6 +101,7 @@ const actions: Record<string, string> = {
   REMOVE_EXPECTED_PAYMENT: 'Expected money removed',
   MATCH_EXPECTED_PAYMENT: 'Expected money matched',
   UNMATCH_EXPECTED_PAYMENT: 'Expected money unlinked',
+  REFUSE_EXPECTED_PAYMENT: 'Credit ruled out',
   SET_ASSET_VALUE: 'Asset value updated',
   SET_LOAN_CHECK: 'Lender balance updated',
   LINK_TRANSFER: 'Transfer linked',

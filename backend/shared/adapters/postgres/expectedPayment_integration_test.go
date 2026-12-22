@@ -71,11 +71,26 @@ func TestExpectedPayments(t *testing.T) {
 		order = append(order, c.ID)
 	}
 	require.Equal(t, []uuid.UUID{stranger, second, first}, order)
-	require.Nil(t, get(purchase).Suggestion, "the right amount from someone else isn't enough")
+	require.Equal(t, "payer", get(purchase).Why, "part of it from the shop beats the amount from a stranger")
+	require.Equal(t, first, get(purchase).Suggestion.ID)
+	refuse := func(txn uuid.UUID) {
+		t.Helper()
+		require.NoError(t, do(func(ctx context.Context, op model.AuditOperation) error { return repo.RefuseExpected(ctx, op, id, txn) }))
+	}
+	refuse(first)
+	refuse(first)
+	require.Equal(t, "amount", get(purchase).Why, "200 of 600 is too little to be it")
+	require.Equal(t, stranger, get(purchase).Suggestion.ID)
+	refuse(stranger)
+	require.Nil(t, get(purchase).Suggestion)
+	list, err = repo.ExpectedCandidates(ctx, b, id)
+	require.NoError(t, err)
+	require.Len(t, list, 3, "a refused credit can still be picked by hand")
 
 	require.NoError(t, match(id, first, true))
 	require.Equal(t, 400., get(purchase).Received)
 	require.Equal(t, second, get(purchase).Suggestion.ID, "the rest is suggested")
+	require.Equal(t, "both", get(purchase).Why)
 	var category uuid.UUID
 	var version int
 	require.NoError(t, m.pool.QueryRow(ctx, `SELECT category_id,version FROM transactions WHERE id=$1`, first).Scan(&category, &version))

@@ -91,7 +91,7 @@ Build calculations and editable previews first so the agent can reuse them.
 
 ## 5. Agent assistance
 
-Start with one responsibility that survives a chat session. **Follow an expected refund until it arrives or needs attention.** Use the existing job queue to resume checks, retain evidence and stop once resolved. This can start after privacy controls and payment tracking are in place.
+Start with one responsibility that survives a chat session. **Follow an expected refund until it arrives or needs attention.** Use the existing job queue to resume checks, retain evidence and stop once resolved. This can start after privacy controls and payment tracking are in place. **Built on `feature/roadmap`.** The hourly reminder run does the checking, without a model.
 
 - Learn preferences silently from corrections. Require approval for explicit rules. Turn a receipt into a suggested category split whose amounts sum to the original purchase. Apply only after approval. Keep one bank entry and one statement match.
 - On salary arrival, prepare an editable monthly draft using commitments, goals, spending and past reallocations. Explain recurring shortfalls separately from one-off expenses. Ask before applying changes.

@@ -18,7 +18,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
 2. **Milestone 3, payments and imports.** Built, not deployed.
 3. **Milestone 4, goals and planning.** Built, not deployed.
-4. **Milestone 5, agent assistance.** Not started. Begin with following an expected refund until it arrives.
+4. **Milestone 5, agent assistance.** Following an expected refund is built. Next is learning from corrections, receipt splits and the salary-day draft.
 
 ## Open
 
@@ -30,6 +30,8 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ### 22 December 2026, on `feature/roadmap`
 
+- **Refund follower** (migration `00071`). Money expected back is followed until it arrives. It asks about a likely credit, remembers "Not this one", raises a refund that has gone quiet, and says when email sync may be the reason. First part of milestone 5.
+- **Private codes.** One-time codes, CVVs, PINs and passwords without digits are now removed before a model call. Some wordings got through before.
 - **`dev` merged in**, up to `37296060`. Deleting an account now also lists goals to pay off that loan, and says when recorded asset values go with it. Bills that named the account lose it and stay.
 - **What-if scenarios** (`2f159322`, migration `00070`). Plan → What if compares possible costs or income with the live plan over a year: cash, shortfalls, emergency coverage and goal dates. Scenarios can be saved. Nothing in the budget changes.
 - **Financial health** (`9b0a1209`). Plan → Health shows savings rate, emergency coverage, debt payments, fixed commitments, liquid cash, yearly net worth growth and goals on track, each with its inputs and trend. There's no combined score.

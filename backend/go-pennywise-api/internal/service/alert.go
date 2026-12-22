@@ -146,11 +146,9 @@ func currentAlerts(in alertInput, today string) []model.Alert {
 		}
 	}
 	for _, e := range in.Owed {
-		if e.Status != "overdue" || e.DueDate == nil {
-			continue
+		if key, title, body, ok := expectedAlert(e, today, len(in.Gaps) > 0); ok {
+			add("owed", key, title, body)
 		}
-		add("owed", "owed:"+e.ID.String()+":"+*e.DueDate, "Still waiting on "+e.Party,
-			fmt.Sprintf("%s was expected by %s.", rupees(e.Amount-e.Received), shortDate(*e.DueDate)))
 	}
 	for _, r := range in.Repeating {
 		add("repeat", "repeat:"+r.PayeeID.String(), r.Payee+" looks like a monthly payment",

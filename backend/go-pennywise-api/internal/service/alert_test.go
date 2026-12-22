@@ -65,7 +65,7 @@ func TestCurrentAlerts(t *testing.T) {
 	owed := model.ExpectedPayment{ID: uuid.New(), Party: "Asha", Amount: 1000, Received: 400, DueDate: &due, Status: "overdue"}
 	got = currentAlerts(alertInput{Owed: []model.ExpectedPayment{owed}}, today)
 	require.Len(t, got, 1)
-	assert.Equal(t, "₹600 was expected by 1 Mar.", got[0].Body)
+	assert.Equal(t, "₹600 was expected by 1 Mar. Worth checking with Asha.", got[0].Body)
 }
 
 func TestMonthReviewAlert(t *testing.T) {

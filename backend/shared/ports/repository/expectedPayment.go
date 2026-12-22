@@ -21,5 +21,8 @@ type ExpectedPaymentRepository interface {
 	// the category of the purchase. ErrAuditConflict when the credit already
 	// settles another expected payment.
 	MatchExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID, useCategory bool) error
+	// RefuseExpected keeps a credit from being suggested for it again.
+	RefuseExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID) error
+	// UnmatchExpected takes a credit off, and refuses it too.
 	UnmatchExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID) error
 }

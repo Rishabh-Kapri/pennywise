@@ -23,8 +23,10 @@ export type ExpectedPayment = {
   /** The purchase or payment it's about. */
   transaction?: ExpectedTransaction | null;
   matches: ExpectedTransaction[];
-  /** A credit that looks right; nothing is matched until someone confirms. */
+  /** A credit that could be it; nothing is matched until someone confirms. */
   suggestion?: ExpectedTransaction | null;
+  /** Where it stands while it's open, in words. */
+  follow?: { state: 'watching' | 'found' | 'check'; text: string } | null;
 };
 export type ExpectedInput = {
   kind: ExpectedKind;
@@ -50,6 +52,8 @@ export const totalOwed = (list: ExpectedPayment[]) =>
 export const netCost = (cost: number, list: ExpectedPayment[]) =>
   Math.round((cost - list.reduce((sum, e) => sum + e.received, 0)) * 100) / 100;
 export const overdueBy = (due: string, today: string) => Math.round((Date.parse(today) - Date.parse(due)) / 86400000);
+/** A week from today, for giving it more time. */
+export const nextWeek = (today: string) => new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
 /** Whether the credit could take the purchase's category. */
 export const offersCategory = (e: ExpectedPayment, credit: ExpectedTransaction) =>
   Boolean(e.transaction?.categoryId && e.transaction.categoryId !== credit.categoryId);
@@ -117,6 +121,8 @@ export function useExpectedPayments(transactionId?: string, onCategory?: () => v
     update,
     remove: (e: ExpectedPayment) => run(() => apiClient.delete(`${path}/${e.id}`)),
     match,
+    /** Never suggest this credit for it again. */
+    refuse: (e: ExpectedPayment, credit: string) => run(() => apiClient.put(`${path}/${e.id}/refused/${credit}`, {})),
     unmatch: (e: ExpectedPayment, credit: string) => run(() => apiClient.delete(`${path}/${e.id}/matches/${credit}`)),
     candidates: useCallback((id: string) => apiClient.get<ExpectedTransaction[]>(`${path}/${id}/candidates`), []),
   };

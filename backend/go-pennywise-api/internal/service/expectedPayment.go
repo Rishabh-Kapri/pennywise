@@ -19,11 +19,18 @@ var ErrInvalidExpected = errors.New("say who owes it, an amount above 0 and a va
 // transactions that exist; it never creates one.
 type ExpectedPayments struct {
 	Repo  repository.ExpectedPaymentRepository
+	Sync  repository.AlertRepository
 	Audit repository.AuditedTxn
 }
 
 func (s ExpectedPayments) List(ctx context.Context, transaction *uuid.UUID) ([]model.ExpectedPayment, error) {
-	return s.Repo.ExpectedPayments(ctx, utils.MustBudgetID(ctx), transaction, time.Now().Format(time.DateOnly))
+	budget, today := utils.MustBudgetID(ctx), dayFrom(0)
+	list, err := s.Repo.ExpectedPayments(ctx, budget, transaction, today)
+	if err != nil {
+		return nil, err
+	}
+	gaps, err := s.Sync.MailGaps(ctx, budget)
+	return withFollow(list, today, len(gaps) > 0), err
 }
 
 func (s ExpectedPayments) Candidates(ctx context.Context, id uuid.UUID) ([]model.ExpectedTransaction, error) {
@@ -69,6 +76,12 @@ func (s ExpectedPayments) Match(ctx context.Context, id, transaction uuid.UUID, 
 	return s.Audit.Do(ctx, op, func(ctx context.Context) error {
 		return s.Repo.MatchExpected(ctx, op, id, transaction, useCategory)
 	})
+}
+
+// Refuse says a credit isn't this one, so it isn't suggested again.
+func (s ExpectedPayments) Refuse(ctx context.Context, id, transaction uuid.UUID) error {
+	op := operation(ctx, "REFUSE_EXPECTED_PAYMENT")
+	return s.Audit.Do(ctx, op, func(ctx context.Context) error { return s.Repo.RefuseExpected(ctx, op, id, transaction) })
 }
 
 func (s ExpectedPayments) Unmatch(ctx context.Context, id, transaction uuid.UUID) error {
