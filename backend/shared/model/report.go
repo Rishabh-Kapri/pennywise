@@ -194,7 +194,8 @@ type LoanBalanceInput struct {
 	Terms           []LoanTerm
 	Prepayments     []LoanPrepaid // marked prepayments; Payments leaves them out
 	AccountID       uuid.UUID
-	StartDate       string // loan_start_date, "YYYY-MM-DD"
+	StartDate       string  // loan_start_date, "YYYY-MM-DD"
+	SettledOn       *string // nothing is owed from this day
 	OriginalBalance float64
 	InterestRate    float64 // annual, percent
 	MonthlyPayment  float64

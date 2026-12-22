@@ -6,27 +6,27 @@ import { Card } from '../../../components/Card';
 import { ChoiceChips, TextField } from '../../../components/Form';
 import { spacing } from '../../../theme';
 import { formatCurrency } from '../../../utils/date';
-import { isDay, isMoney, type LoanLinks, type LoanPaymentEntry } from '../useLoanLinks';
+import { isDay, isMoney, today, type LoanLinks, type LoanPaymentEntry } from '../useLoanLinks';
 import { DateField } from './DateField';
 import { PrepaymentForm } from './Prepayments';
 
 /** Loans that share one bank payment. Each loan's share is its own EMI on that date. */
 export function LinkedLoans({ links: l }: { links: LoanLinks }) {
   const [draft, setDraft] = useState<{ ids: string[]; date: string }>();
+  const [ending, setEnding] = useState<string>();
   const [entry, setEntry] = useState<LoanPaymentEntry>();
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState(false);
-  if (!l.ready || (!l.plan && !l.choices.length)) return null;
+  if (!l.ready || (!l.plan && !l.choices.length && !l.payments.length)) return null;
   const extra = l.prepayable.find((p) => p.review && p.id === l.prepaying);
   const reviews = l.payments.filter((p) => p.review);
-  const latestStart = (ids: string[]) => ids.map(l.startOf).sort().pop() ?? l.start;
   const begin = () => {
     const ids = l.plan?.parts.map((p) => p.accountId) ?? [l.id, l.choices[0]];
-    setDraft({ ids, date: l.plan?.effectiveOn ?? latestStart(ids) });
+    setDraft({ ids, date: l.plan?.effectiveOn ?? l.linkableFrom(ids) });
   };
   const share = (k: string) => (draft ? l.termOn(k, draft.date) : undefined);
   const shared = draft?.ids.reduce((sum, k) => sum + (share(k)?.amount ?? 0), 0) ?? 0;
-  const canLink = !!draft && isDay(draft.date) && draft.ids.every(share);
+  const canLink = !!draft && isDay(draft.date) && draft.ids.every(share) && draft.date >= l.linkableFrom(draft.ids);
   const review = (p: LoanPaymentEntry) => {
     setEntry(p);
     setAmounts(
@@ -36,6 +36,10 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
     );
   };
   const total = Object.values(amounts).reduce((sum, v) => sum + Math.round(Number(v) * 100), 0);
+  const canEnd = !!ending && !!l.plan && isDay(ending) && ending >= l.plan.effectiveOn;
+  const saveEnd = async () => {
+    if (ending && (await l.unlink(ending))) setEnding(undefined);
+  };
   const canSplit = !!entry && Object.values(amounts).every(isMoney) && total === Math.round(entry.total * 100);
   const saveLink = async () => {
     if (draft && (await l.link(draft.ids, draft.date))) setDraft(undefined);
@@ -72,7 +76,7 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
             <ChoiceChips
               options={l.choices.map((k) => ({ value: k, label: l.name(k) }))}
               value={draft.ids[1]}
-              onChange={(k) => setDraft({ ids: [l.id, k], date: latestStart([l.id, k]) })}
+              onChange={(k) => setDraft({ ids: [l.id, k], date: l.linkableFrom([l.id, k]) })}
             />
           )}
           <DateField
@@ -83,7 +87,7 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
           <AppText variant="caption" muted>
             {canLink
               ? `On that date: ${draft.ids.map((k) => `${l.name(k)} ${formatCurrency(share(k)?.amount ?? 0)}`).join(' + ')} = ${formatCurrency(shared)}. Change a share in that loan's rate and EMI history.`
-              : 'Choose a date on or after both loans started.'}
+              : `Choose a date on or after ${l.linkableFrom(draft.ids)}.`}
           </AppText>
           <Button disabled={l.busy || !canLink} onPress={() => void saveLink()}>
             {l.plan ? 'Save date' : 'Link loans'}
@@ -116,13 +120,34 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
             Cancel
           </Button>
         </View>
+      ) : ending !== undefined ? (
+        <View style={{ gap: spacing.md }}>
+          <DateField label="Paid separately from" value={ending} onChange={setEnding} />
+          <AppText variant="caption" muted>
+            Earlier payments keep their split. From this day, a payment to {l.name(l.source)} counts only toward that
+            loan. You can link them again later.
+          </AppText>
+          <Button disabled={l.busy || !canEnd} onPress={() => void saveEnd()}>
+            Unlink loans
+          </Button>
+          <Button variant="ghost" disabled={l.busy} onPress={() => setEnding(undefined)}>
+            Cancel
+          </Button>
+        </View>
       ) : extra ? (
         <PrepaymentForm key={extra.id} links={l} payment={extra} />
       ) : (
         <>
-          <Button variant="secondary" onPress={begin}>
-            {l.plan ? 'Start earlier' : 'Link another loan'}
-          </Button>
+          {l.plan || l.choices.length ? (
+            <Button variant="secondary" onPress={begin}>
+              {l.plan ? 'Start earlier' : 'Link another loan'}
+            </Button>
+          ) : null}
+          {l.plan ? (
+            <Button variant="ghost" onPress={() => setEnding(today())}>
+              Stop combining
+            </Button>
+          ) : null}
           {(expanded ? l.payments : reviews).map((p) => (
             <View key={p.id} style={{ gap: spacing.sm }}>
               <AppText>

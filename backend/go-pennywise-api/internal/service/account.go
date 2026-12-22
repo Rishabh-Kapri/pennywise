@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -18,6 +19,12 @@ import (
 
 // ErrAccountNotEmpty: an account can't close while it holds money or a
 // recurring rule still posts to it.
+var (
+	ErrLoanSettled    = fmt.Errorf("%w: this loan is settled, so reopen it under Loans", ErrAccountState)
+	ErrLoanNotSettled = fmt.Errorf("%w: settle this loan under Loans to close it", ErrAccountState)
+	ErrAccountState   = errors.New("can't change this account")
+)
+
 var ErrAccountNotEmpty = errors.New("move the money out and pause or delete its recurring transactions before closing this account")
 
 type AccountService interface {
@@ -167,6 +174,12 @@ func (s *accountService) Update(ctx context.Context, id uuid.UUID, account model
 		renamedFrom = current.Name
 		updated, err = s.repo.Update(ctx, budgetId, id, account)
 		if errors.Is(err, repository.ErrInUse) {
+			if !account.Closed {
+				return ErrLoanSettled
+			}
+			if strings.Contains(strings.ToLower(current.Type), "loan") || current.Type == "mortgage" {
+				return ErrLoanNotSettled
+			}
 			return ErrAccountNotEmpty
 		}
 		if err != nil {

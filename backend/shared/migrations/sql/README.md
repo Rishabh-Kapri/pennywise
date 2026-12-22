@@ -65,6 +65,7 @@ top to bottom with no ALTER history to replay.
 | `00056_linked_loans` | Dated loan terms and payment allocations |
 | `00057_loan_history` | Dated terms for every loan, first EMI date, lender balance checks |
 | `00058_loan_prepayments` | Prepayments counted from the day they were made, and the EMI each one lowered |
+| `00059_loan_settlement` | Links that end on a date, and loan settlements |
 
 ## Commands (from `backend/go-pennywise-api`)
 

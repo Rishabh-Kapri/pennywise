@@ -27,5 +27,8 @@ type LoanLinksRepository interface {
 	// Postings lists the payments that count toward a loan, newest first.
 	Postings(ctx context.Context, budgetId, accountId uuid.UUID) ([]model.LoanPosting, error)
 	SavePrepayment(context.Context, model.AuditOperation, model.LoanPrepayment) error
+	// SaveSettlement closes the loan and ends its link; ReopenLoan undoes both.
+	SaveSettlement(context.Context, model.AuditOperation, model.LoanSettlement) error
+	ReopenLoan(ctx context.Context, op model.AuditOperation, accountId uuid.UUID) error
 	RemovePrepayment(ctx context.Context, op model.AuditOperation, accountId, paymentId uuid.UUID) error
 }

@@ -309,7 +309,8 @@ func loanSchedule(loan model.LoanBalanceInput, endMonth string) []model.LoanMont
 		// Money beyond the principal pays interest like any other payment.
 		surplus := extra - extraInterest - extraPrincipal
 		payment := loan.Payments[m] + surplus
-		assumed := (firstPaid == "" || m < firstPaid) && (anchored || m != startMonth)
+		settled := loan.SettledOn != nil && m == (*loan.SettledOn)[:7]
+		assumed := (firstPaid == "" || m < firstPaid) && (anchored || m != startMonth) && !(settled && dueDay > *loan.SettledOn)
 		if assumed {
 			scheduled := termOn(dueDay).Amount
 			if beforeEMI {
@@ -322,6 +323,10 @@ func loanSchedule(loan model.LoanBalanceInput, endMonth string) []model.LoanMont
 		toPrincipal := math.Min(payment-toInterest, principal)
 		accrued -= toInterest
 		principal -= toPrincipal
+		if settled {
+			// The lender's word: whatever Pennywise still had is gone, not repaid.
+			principal = 0
+		}
 		months = append(months, model.LoanMonth{
 			Month:      m,
 			Payment:    payment - surplus + extra,
@@ -331,6 +336,9 @@ func loanSchedule(loan model.LoanBalanceInput, endMonth string) []model.LoanMont
 			Assumed:    assumed,
 			Prepayment: extra,
 		})
+		if settled {
+			break
+		}
 
 		if !anchored {
 			if m == startMonth {
@@ -367,6 +375,9 @@ func loanBalanceOn(loan model.LoanBalanceInput, day time.Time) float64 {
 		return loan.OriginalBalance
 	}
 	last := months[len(months)-1]
+	if loan.SettledOn != nil {
+		return last.Balance
+	}
 	due := loan.StartDate
 	if loan.FirstPayment != nil {
 		due = *loan.FirstPayment

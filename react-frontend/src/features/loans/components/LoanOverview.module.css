@@ -413,6 +413,8 @@
 .links .choices input { width: auto; padding: 0; }
 .links .wide { width: 15rem; }
 .choices { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; font-size: .9rem; }
+.settled summary { cursor: pointer; font-size: .9rem; color: var(--color-text-secondary); margin-bottom: .75rem; }
+.links .notes { width: 16rem; }
 .rowActions { display: flex; align-items: center; gap: .25rem; }
 .links input, .links select {
   width: 10rem;

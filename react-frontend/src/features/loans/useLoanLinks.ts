@@ -3,7 +3,7 @@ import { apiClient } from '../../utils/api';
 
 type Part = { accountId: string; amount: number; rate?: number };
 export type LoanTerm = { accountId: string; effectiveOn: string; amount: number; rate: number; base: boolean };
-type Plan = { sourceId: string; effectiveOn: string; parts: Part[] };
+type Plan = { sourceId: string; effectiveOn: string; endedOn?: string | null; parts: Part[] };
 type Payment = {
   sourceId: string;
   id: string;
@@ -14,7 +14,24 @@ type Payment = {
   manual: boolean;
   parts: Part[];
 };
-type Links = { revision: number; terms: LoanTerm[]; plans: Plan[]; payments: Payment[] };
+export type LoanSettlement = {
+  accountId: string;
+  settledOn: string;
+  principal: number;
+  interest: number;
+  charges: number;
+  reference: string;
+  paymentId?: string;
+  /** Pennywise's balance just before that day. */
+  calculated: number;
+};
+type Links = {
+  revision: number;
+  terms: LoanTerm[];
+  plans: Plan[];
+  payments: Payment[];
+  settlements: LoanSettlement[];
+};
 export type LoanCheck = { asOf: string; outstanding: number; calculated: number };
 export type LoanPosting = {
   id: string;
@@ -29,6 +46,7 @@ export type LoanPosting = {
   suggested: number;
   /** A combined payment nobody has split yet; amount is the whole debit. */
   review?: boolean;
+  parts?: Part[];
 };
 export type LoanQuote = { balance: number; emi: number; rate: number; nextDue: string };
 type Details = { interestRate: number; monthlyPayment: number; loanStartDate: string };
@@ -102,22 +120,33 @@ export function useLoanLinks(
   const termsOf = (accountId: string) => (links?.terms ?? []).filter((t) => t.accountId === accountId);
   const termOn = (accountId: string, day: string) => termsOf(accountId).find((t) => t.effectiveOn <= day);
   const terms = termsOf(id);
-  const plan = links?.plans.find((p) => p.parts.some((x) => x.accountId === id));
+  const covers = (p: { parts: Part[] }, k: string) => p.parts.some((x) => x.accountId === k);
+  const open = (links?.plans ?? []).filter((p) => !p.endedOn);
+  const plan = open.find((p) => covers(p, id));
+  /** The earliest day a new link can start: after any earlier link of these loans. */
+  const linkableFrom = (ids: string[]) =>
+    [
+      ...ids.map(startOf),
+      ...(links?.plans ?? []).filter((p) => p.endedOn && ids.some((k) => covers(p, k))).map((p) => p.endedOn ?? ''),
+    ]
+      .sort()
+      .pop() ?? '';
   const source = plan?.sourceId ?? id;
-  const payments = plan ? (links?.payments ?? []).filter((p) => p.sourceId === source) : [];
+  // Includes payments from links that have ended.
+  const payments = (links?.payments ?? []).filter((p) => covers(p, id));
   // An extra payment to linked loans waits for review, so offer those here too.
   const prepayable: LoanPosting[] = [
     ...payments
       .filter((p) => p.review)
       .map((p) => {
-        const due = plan?.parts.reduce((sum, x) => sum + (termOn(x.accountId, p.date)?.amount ?? 0), 0) ?? 0;
-        const { id: key, version, date, total: amount } = p;
-        return { id: key, version, date, amount, prepaid: 0, suggested: amount > due ? amount : 0, review: true };
+        const due = p.parts.reduce((sum, x) => sum + (termOn(x.accountId, p.date)?.amount ?? 0), 0);
+        const { id: key, version, date, total: amount, parts } = p;
+        return { id: key, version, date, amount, prepaid: 0, suggested: amount > due ? amount : 0, review: true, parts };
       }),
     ...postings,
   ];
   const choices = accounts.flatMap((a) =>
-    a.id && metadata[a.id] && a.id !== id && !links?.plans.some((p) => p.parts.some((x) => x.accountId === a.id))
+    a.id && metadata[a.id] && a.id !== id && !open.some((p) => covers(p, a.id as string))
       ? [a.id]
       : [],
   );
@@ -151,6 +180,9 @@ export function useLoanLinks(
     termOn,
     start: startOf(id),
     startOf,
+    linkableFrom,
+    settlement: links?.settlements.find((x) => x.accountId === id),
+    settlements: links?.settlements ?? [],
     plan,
     source,
     payments,
@@ -158,8 +190,8 @@ export function useLoanLinks(
     name,
     checks,
     prepayable,
-    /** Changes whenever a prepayment does; history depends on it. */
-    prepaidKey: JSON.stringify(postings),
+    /** Changes with prepayments and settlements; history depends on it. */
+    prepaidKey: JSON.stringify([postings, links?.settlements]),
     prepaying,
     setPrepaying,
     quote: (accountId: string, on: string) =>
@@ -172,7 +204,7 @@ export function useLoanLinks(
       const share = (k: string) => termOn(k, p.date)?.amount ?? 0;
       const all = Math.round((p.amount - prepaid) * 100) === 0;
       const parts = p.review
-        ? plan?.parts.map((x) => ({
+        ? p.parts?.map((x) => ({
             accountId: x.accountId,
             amount: all
               ? x.accountId === accountId
@@ -209,6 +241,17 @@ export function useLoanLinks(
         effectiveOn,
         parts: accountIds.map((accountId) => ({ accountId, amount: 0, rate: 0 })),
       }),
+    /** `from` is the first day each loan is paid on its own. */
+    unlink: (from: string) =>
+      post({
+        kind: 'unlink',
+        sourceId: source,
+        effectiveOn: from,
+        parts: plan?.parts.map((x) => ({ accountId: x.accountId, amount: 0, rate: 0 })),
+      }),
+    settle: (s: Omit<LoanSettlement, 'accountId' | 'calculated'>) =>
+      run(() => apiClient.put(`loan-metadata/${id}/settlement`, s)),
+    reopen: () => run(() => apiClient.delete(`loan-metadata/${id}/settlement`)),
     allocate: (p: Payment, parts: Part[]) =>
       post({
         sourceId: p.sourceId,

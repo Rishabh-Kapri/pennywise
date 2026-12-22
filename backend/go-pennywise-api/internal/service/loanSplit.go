@@ -37,7 +37,7 @@ func (s LoanLinks) Save(ctx context.Context, split model.LoanSplit) error {
 		if single && split.PaymentID != nil {
 			return ErrInvalidSplit
 		}
-	case "link":
+	case "link", "unlink":
 		if single || split.PaymentID != nil {
 			return ErrInvalidSplit
 		}
@@ -61,6 +61,8 @@ func (s LoanLinks) Save(ctx context.Context, split model.LoanSplit) error {
 		kind = "ALLOCATE_LOAN_PAYMENT"
 	case split.Kind == "link":
 		kind = "LINK_LOANS"
+	case split.Kind == "unlink":
+		kind = "UNLINK_LOANS"
 	case single:
 		kind = "SET_LOAN_TERMS"
 	}

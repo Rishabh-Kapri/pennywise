@@ -1,12 +1,13 @@
 import { useLoanLinks } from '../useLoanLinks';
 import { LinkedLoans } from './LinkedLoans';
+import { SettleLoan, SettlementDetails } from './Settlement';
 import { Prepayments } from './Prepayments';
 import { LoanBalanceChecks, LoanTerms } from './LoanTerms';
 import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BankIcon as Landmark, PencilIcon, PlusIcon } from '@phosphor-icons/react';
 import { useAppSelector, useAppDispatch } from '@/app/hooks';
-import { selectLoanAccounts } from '@/features/accounts/store/accountSlice';
+import { fetchAllAccounts, selectLoanAccounts, selectSettledLoans } from '@/features/accounts/store/accountSlice';
 import { selectAllLoanMetadata } from '../store/loanSlice';
 import { fetchAllTransaction } from '@/features/transactions/store/transactionSlice';
 import type { Transaction } from '@/features/transactions/types/transaction.types';
@@ -25,7 +26,9 @@ export default function LoanOverview() {
   const [searchParams, setSearchParams] = useSearchParams();
   const id = searchParams.get('account') ?? undefined;
   const dispatch = useAppDispatch();
-  const loanAccounts = useAppSelector(selectLoanAccounts);
+  const openLoans = useAppSelector(selectLoanAccounts);
+  const settledLoans = useAppSelector(selectSettledLoans);
+  const loanAccounts = useMemo(() => [...openLoans, ...settledLoans], [openLoans, settledLoans]);
   const allMetadata = useAppSelector(selectAllLoanMetadata);
   const { transactions } = useAppSelector((state) => state.transactions);
 
@@ -174,6 +177,8 @@ export default function LoanOverview() {
     );
   }
 
+  const settled = selectedAccount.closed;
+  const refreshLoans = () => void dispatch(fetchAllAccounts());
   const circumference = 2 * Math.PI * 56; // radius = 56
 
   return (
@@ -182,7 +187,7 @@ export default function LoanOverview() {
           to stand on its own when opened from Settings */}
       {loanAccounts.length > 1 && (
         <div className={styles.accountSwitcher}>
-          {loanAccounts.map((account) => (
+          {openLoans.map((account) => (
             <button
               key={account.id}
               type="button"
@@ -194,10 +199,28 @@ export default function LoanOverview() {
           ))}
         </div>
       )}
+      {settledLoans.length > 0 && (
+        <details className={styles.settled} open={selectedAccount.closed || undefined}>
+          <summary>Settled · {settledLoans.length}</summary>
+          <div className={styles.accountSwitcher}>
+            {settledLoans.map((account) => (
+              <button
+                key={account.id}
+                type="button"
+                className={account.id === selectedAccount.id ? styles.accountPillActive : styles.accountPill}
+                onClick={() => account.id && selectAccount(account.id)}
+              >
+                {account.name}
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
 
       {/* Header */}
       <div className={styles.header}>
         <h2>{selectedAccount.name}</h2>
+        {!settled && (
         <div className={styles.headerRight}>
           <Button variant="secondary" size="sm" className={styles.growOnPhone} onClick={() => setShowEditForm(true)}>
             <PencilIcon size={16} /> Edit
@@ -206,6 +229,7 @@ export default function LoanOverview() {
             Payoff Simulator
           </Button>
         </div>
+        )}
       </div>
 
       {/* Tabs */}
@@ -286,6 +310,7 @@ export default function LoanOverview() {
             </div>
 
             {/* Insight Card */}
+            {!settled && (
             <div className={styles.insightCard}>
               <span className={styles.insightTitle}>Payoff Insight</span>
               {payoffData.exact && payoffData.nextInterest > 0 && loanMeta.monthlyPayment > 0 && (
@@ -312,6 +337,8 @@ export default function LoanOverview() {
               </div>
             </div>
 
+            )}
+
             {history && history.months.some((m) => m.payment > 0) && <LoanPaymentSplit months={history.months} />}
 
             {/* Details Row */}
@@ -329,9 +356,12 @@ export default function LoanOverview() {
                 <span className={styles.detailValue}>{formatCurrency(loanMeta.originalBalance)}</span>
               </div>
               <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Debt Free Date</span>
+                <span className={styles.detailLabel}>{settled ? 'Settled' : 'Debt Free Date'}</span>
                 <span className={styles.detailValue}>
-                  {payoffData.payoffDate.toLocaleDateString('en-IN', {
+                  {(settled && links.settlement
+                    ? new Date(links.settlement.settledOn + 'T00:00:00')
+                    : payoffData.payoffDate
+                  ).toLocaleDateString('en-IN', {
                     month: 'short',
                     year: 'numeric',
                   })}
@@ -339,10 +369,17 @@ export default function LoanOverview() {
               </div>
             </div>
           </div>
+          {settled ? (
+            <SettlementDetails links={links} onReopened={refreshLoans} />
+          ) : (
+            <>
           <LoanTerms key={`terms-${selectedAccount.id}`} links={links} onEditStart={() => setShowEditForm(true)} />
           <Prepayments key={`prepaid-${selectedAccount.id}`} links={links} />
           <LinkedLoans key={`links-${selectedAccount.id}`} links={links} />
           <LoanBalanceChecks key={`checks-${selectedAccount.id}`} links={links} />
+          <SettleLoan key={`settle-${selectedAccount.id}`} links={links} onSettled={refreshLoans} />
+            </>
+          )}
         </>
       )}
 

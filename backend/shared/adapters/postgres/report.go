@@ -461,6 +461,7 @@ func (r *reportRepo) GetLoanBalanceInputs(
 	query := `
 		SELECT
 			a.id, lm.loan_start_date, lm.original_balance::float8, lm.interest_rate::float8, lm.monthly_payment::float8, lm.first_payment_date, lm.payments_from,
+			(SELECT settled_on::text FROM loan_settlements WHERE account_id = a.id AND settled_on < $2::text::date),
 			p.month, COALESCE(p.amount, 0),
             (SELECT jsonb_agg(jsonb_build_object('EffectiveOn',effective_on,'Amount',amount,'Rate',rate) ORDER BY effective_on)
              FROM loan_terms WHERE account_id=a.id AND budget_id=a.budget_id AND effective_on<$2::text::date),
@@ -496,7 +497,7 @@ func (r *reportRepo) GetLoanBalanceInputs(
 			amount float64
 		)
 		if err := rows.Scan(&loan.AccountID, &loan.StartDate, &loan.OriginalBalance, &loan.InterestRate,
-			&loan.MonthlyPayment, &loan.FirstPayment, &loan.PaymentsFrom, &month, &amount, &loan.Terms, &loan.Prepayments); err != nil {
+			&loan.MonthlyPayment, &loan.FirstPayment, &loan.PaymentsFrom, &loan.SettledOn, &month, &amount, &loan.Terms, &loan.Prepayments); err != nil {
 			return nil, err
 		}
 		if n := len(result); n == 0 || result[n-1].AccountID != loan.AccountID {

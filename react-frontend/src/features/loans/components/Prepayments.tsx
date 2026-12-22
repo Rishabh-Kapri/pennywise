@@ -106,7 +106,7 @@ export function PrepaymentForm({
   }, [loan, p.date]);
 
   const prepaid = Number(amount);
-  const others = l.plan?.parts.reduce((sum, x) => sum + (l.termOn(x.accountId, p.date)?.amount ?? 0), 0) ?? 0;
+  const others = p.parts?.reduce((sum, x) => sum + (l.termOn(x.accountId, p.date)?.amount ?? 0), 0) ?? 0;
   // A combined payment is all prepayment, or every loan's EMI plus the extra.
   const splits = !p.review || prepaid === p.amount || Math.round((others + prepaid - p.amount) * 100) === 0;
   const validAmount = isMoney(amount) && prepaid > 0 && prepaid <= p.amount && splits;
@@ -144,7 +144,7 @@ export function PrepaymentForm({
                 setLoan(e.target.value);
               }}
             >
-              {l.plan?.parts.map((x) => (
+              {p.parts?.map((x) => (
                 <option key={x.accountId} value={x.accountId}>
                   {l.name(x.accountId)}
                 </option>

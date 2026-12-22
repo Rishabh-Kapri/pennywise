@@ -9,11 +9,13 @@ type LoanPart struct {
 }
 type LoanSplit struct {
 	// Kind is "terms" (default: rate and EMI from a date), "link" (these loans
-	// share one payment) or "removed" (drop the terms on that date).
+	// share one payment), "unlink" (they stop sharing it from that date) or
+	// "removed" (drop the terms on that date).
 	Kind           string     `json:"kind,omitempty"`
 	Revision       int64      `json:"revision"`
 	SourceID       uuid.UUID  `json:"sourceId"`
 	EffectiveOn    string     `json:"effectiveOn"`
+	EndedOn        *string    `json:"endedOn,omitempty"` // read only: the first day after a link
 	PaymentID      *uuid.UUID `json:"paymentId,omitempty"`
 	PaymentVersion int64      `json:"paymentVersion,omitempty"`
 	Parts          []LoanPart `json:"parts"`
@@ -48,6 +50,8 @@ type LoanLinks struct {
 	Terms    []LoanTermRow `json:"terms"`
 	Plans    []LoanSplit   `json:"plans"`
 	Payments []LoanPayment `json:"payments"`
+	// Settlements are the loans that are closed.
+	Settlements []LoanSettlement `json:"settlements"`
 }
 type LoanTerm struct {
 	EffectiveOn  string
@@ -97,4 +101,18 @@ type LoanQuote struct {
 	EMI     float64 `json:"emi"`
 	Rate    float64 `json:"rate"`
 	NextDue string  `json:"nextDue"`
+}
+
+// LoanSettlement closes a loan: nothing is owed from SettledOn. Principal,
+// Interest and Charges are the lender's; Calculated is Pennywise's balance just
+// before that day.
+type LoanSettlement struct {
+	AccountID  uuid.UUID  `json:"accountId"`
+	SettledOn  string     `json:"settledOn"`
+	Principal  float64    `json:"principal"`
+	Interest   float64    `json:"interest"`
+	Charges    float64    `json:"charges"`
+	Reference  string     `json:"reference"`
+	PaymentID  *uuid.UUID `json:"paymentId,omitempty"`
+	Calculated float64    `json:"calculated"`
 }

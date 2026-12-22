@@ -1087,6 +1087,8 @@ func main() {
 			loanMetadataGroup.GET("/:accountId/prepayments/quote", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), links.Quote)
 			loanMetadataGroup.PUT("/:accountId/prepayments/:paymentId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.SavePrepayment)
 			loanMetadataGroup.DELETE("/:accountId/prepayments/:paymentId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.RemovePrepayment)
+			loanMetadataGroup.PUT("/:accountId/settlement", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.Settle)
+			loanMetadataGroup.DELETE("/:accountId/settlement", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.Reopen)
 			loanMetadataGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), loanMetadataHandler.List)
 			loanMetadataGroup.GET(
 				":accountId",

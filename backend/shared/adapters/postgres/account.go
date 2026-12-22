@@ -224,6 +224,8 @@ func (r *accountRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UU
 		   closed = $4,
 		   updated_at = NOW()
 		 WHERE id = $5 AND budget_id = $6 AND deleted = FALSE
+		   -- A settled loan reopens under Loans, which restores its balance and link.
+		   AND ($4 OR NOT EXISTS (SELECT 1 FROM loan_settlements s WHERE s.account_id = a.id))
 		   -- An account closes only once it's empty and nothing recurring
 		   -- still posts to it, or its money would drop out of view.
 		   AND (NOT $4 OR a.closed OR (
@@ -234,7 +236,7 @@ func (r *accountRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UU
 		 RETURNING id, name, budget_id, transfer_payee_id, type, COALESCE(bank, ''), COALESCE(suffix, ''), closed, created_at, updated_at, budget_start_date::text,budget_opening_balance`,
 		account.Name, account.Bank, account.Suffix, account.Closed, id, budgetId,
 	).Scan(&a.ID, &a.Name, &a.BudgetID, &a.TransferPayeeID, &a.Type, &a.Bank, &a.Suffix, &a.Closed, &a.CreatedAt, &a.UpdatedAt, &a.BudgetStartDate, &a.BudgetOpeningBalance)
-	if errors.Is(err, repository.ErrNotFound) && account.Closed {
+	if errors.Is(err, repository.ErrNotFound) {
 		var exists bool
 		if qerr := r.Executor(ctx).QueryRow(ctx,
 			`SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND budget_id = $2 AND deleted = FALSE)`,

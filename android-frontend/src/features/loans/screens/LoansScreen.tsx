@@ -1,5 +1,6 @@
 import { isDay, today, useLoanLinks } from '../useLoanLinks';
 import { LinkedLoans } from './LinkedLoans';
+import { SettleLoan, SettlementDetails } from './Settlement';
 import { Prepayments } from './Prepayments';
 import { DateField } from './DateField';
 import { LoanBalanceChecks, LoanTerms } from './LoanTerms';
@@ -10,6 +11,7 @@ import { useAppDispatch, useAppSelector } from '../../../app/hooks';
 import { AmountSheet } from '../../../components/AmountKeypad';
 import { AppText } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
+import { PillButton } from '../../../components/Form';
 import { Card } from '../../../components/Card';
 import { BarChart, Legend, Ring } from '../../../components/charts';
 import { EmptyState } from '../../../components/EmptyState';
@@ -20,7 +22,7 @@ import { apiClient } from '../../../utils/api';
 import { formatCurrency, formatMonthShort } from '../../../utils/date';
 import { DatePickerOverlay } from '../../../components/DatePicker';
 import { chartColors, colors, radii, spacing } from '../../../theme';
-import { fetchAllAccounts } from '../../accounts/store/accountSlice';
+import { fetchAllAccounts, selectSettledLoans } from '../../accounts/store/accountSlice';
 import { fetchAllLoanMetadata, updateLoanMetadata } from '../store/loanSlice';
 import type { LoanHistory, LoanMetadata } from '../types';
 import { formatPayoffDuration, projectPayoff } from '../utils/payoffCalculator';
@@ -330,7 +332,10 @@ function EditLoanSheet({ loan, onClose }: { loan: LoanMetadata | null; onClose: 
 
 export function LoansScreen() {
   const dispatch = useAppDispatch();
-  const loanAccounts = useAppSelector((state) => state.accounts.loanAccounts);
+  const openLoans = useAppSelector((state) => state.accounts.loanAccounts);
+  const settledLoans = useAppSelector(selectSettledLoans);
+  const loanAccounts = useMemo(() => [...openLoans, ...settledLoans], [openLoans, settledLoans]);
+  const [showSettled, setShowSettled] = useState(false);
   const metadata = useAppSelector((state) => state.loans.loanMetadata);
   const refreshing = useAppSelector((state) => state.loans.loading === 'pending');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -392,7 +397,7 @@ export function LoansScreen() {
         title="Loans"
         subtitle={account?.name}
         right={
-          loan ? (
+          loan && !account?.closed ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Edit loan terms"
@@ -407,7 +412,7 @@ export function LoansScreen() {
 
       {loanAccounts.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
-          {loanAccounts.map((item) => {
+          {(showSettled ? loanAccounts : openLoans).map((item) => {
             const active = item.id === account?.id;
             return (
               <Pressable
@@ -422,6 +427,12 @@ export function LoansScreen() {
             );
           })}
         </ScrollView>
+      ) : null}
+      {settledLoans.length ? (
+        <PillButton
+          label={showSettled ? 'Hide settled loans' : `Settled · ${settledLoans.length}`}
+          onPress={() => setShowSettled(!showSettled)}
+        />
       ) : null}
 
       {loanAccounts.length === 0 ? (
@@ -455,8 +466,8 @@ export function LoansScreen() {
                 {formatCurrency(data.currentBalance)}
               </AppText>
               <AppText variant="caption" tone="faint">
-                Debt-free{' '}
-                {Number.isFinite(data.projection.months)
+                {account?.closed ? 'Settled' : 'Debt-free '}
+                {account?.closed ? '' : Number.isFinite(data.projection.months)
                   ? data.payoffDate.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
                   : 'never at this payment'}
               </AppText>
@@ -489,7 +500,7 @@ export function LoansScreen() {
             ) : null}
           </Card>
 
-          <Card style={styles.card}>
+          {account?.closed ? null : (<Card style={styles.card}>
             <View style={styles.titleRow}>
               <Lightbulb size={18} color={colors.warning} />
               <AppText variant="heading">Payoff insight</AppText>
@@ -515,11 +526,11 @@ export function LoansScreen() {
                 '.'
               )}
             </AppText>
-          </Card>
+          </Card>)}
 
           {history ? <PaymentSplit key={account?.id} history={history} /> : null}
 
-          <PayoffSimulator key={account?.id} balance={data.currentBalance} loan={loan} />
+          {account?.closed ? null : <PayoffSimulator key={account?.id} balance={data.currentBalance} loan={loan} />}
 
           <Card style={styles.detailsGrid}>
             {[
@@ -543,10 +554,13 @@ export function LoansScreen() {
               </View>
             ))}
           </Card>
+          {account?.closed ? <SettlementDetails links={links} onReopened={refresh} /> : (<>
           <LoanTerms key={`terms-${account?.id}`} links={links} onEditStart={() => setEditing(true)} />
           <Prepayments key={`prepaid-${account?.id}`} links={links} />
           <LinkedLoans key={`links-${account?.id}`} links={links} />
           <LoanBalanceChecks key={`checks-${account?.id}`} links={links} />
+          <SettleLoan key={`settle-${account?.id}`} links={links} onSettled={refresh} />
+          </>)}
         </>
       )}
 

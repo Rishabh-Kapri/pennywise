@@ -79,7 +79,7 @@ func (r *auditRepo) History(ctx context.Context, budget uuid.UUID, before *uuid.
  SELECT o.id,o.operation_type,o.source,o.created_at,o.actor_user_id,coalesce(nullif(g.name,''),o.actor_type),
   o.reverses_operation_id, EXISTS(SELECT FROM audit_operations u WHERE u.budget_id=$1 AND u.reverses_operation_id=o.id),
   (SELECT jsonb_agg(jsonb_build_object('entity',h.entity_type,'id',h.entity_id,'version',h.entity_version,
-     'action',h.action,'label',CASE WHEN h.entity_type IN ('loan_split','loan_balance_check','loan_prepayment') THEN (SELECT name FROM accounts WHERE budget_id=$1 AND id=h.entity_id) WHEN h.entity_type='document_sharing' THEN 'Document sharing' WHEN h.entity_type='account_owners' THEN
+     'action',h.action,'label',CASE WHEN h.entity_type IN ('loan_split','loan_balance_check','loan_prepayment','loan_settlement') THEN (SELECT name FROM accounts WHERE budget_id=$1 AND id=h.entity_id) WHEN h.entity_type='document_sharing' THEN 'Document sharing' WHEN h.entity_type='account_owners' THEN
       coalesce((SELECT name FROM accounts WHERE budget_id=$1 AND id=h.entity_id),'Account') WHEN h.entity_type='budget_people' THEN
       coalesce((SELECT name FROM budget_people WHERE budget_id=$1 AND id=h.entity_id),h.changes->'name'->>'from','Household member') WHEN h.entity_type='transfer_confirmations' THEN 'Transfer confirmation' WHEN h.entity_type='balance_checkpoints' THEN 'Statement closing balance' WHEN h.entity_type='monthly_plans' THEN 'Original plan · '||h.month WHEN h.month IS NOT NULL THEN coalesce(c.name,'Removed category')||' · '||h.month
       ELSE coalesce(p.name||' · '||t.date,'Transaction '||left(h.entity_id::text,8)) END,

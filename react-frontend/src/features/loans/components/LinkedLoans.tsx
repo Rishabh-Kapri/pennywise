@@ -1,26 +1,26 @@
 import { useState } from 'react';
 import { Button } from '@/components/common';
 import { formatCurrency } from '@/utils/format';
-import { isDay, isMoney, type LoanLinks, type LoanPaymentEntry } from '../useLoanLinks';
+import { isDay, isMoney, today, type LoanLinks, type LoanPaymentEntry } from '../useLoanLinks';
 import { PrepaymentForm } from './Prepayments';
 import styles from './LoanOverview.module.css';
 
 /** Loans that share one bank payment. Each loan's share is its own EMI on that date. */
 export function LinkedLoans({ links: l }: { links: LoanLinks }) {
   const [draft, setDraft] = useState<{ ids: string[]; date: string }>();
+  const [ending, setEnding] = useState<string>();
   const [entry, setEntry] = useState<LoanPaymentEntry>();
   const [amounts, setAmounts] = useState<Record<string, string>>({});
-  if (!l.ready || (!l.plan && !l.choices.length)) return null;
+  if (!l.ready || (!l.plan && !l.choices.length && !l.payments.length)) return null;
   const extra = l.prepayable.find((p) => p.review && p.id === l.prepaying);
   const reviews = l.payments.filter((p) => p.review);
-  const latestStart = (ids: string[]) => ids.map(l.startOf).sort().pop() ?? l.start;
   const begin = () => {
     const ids = l.plan?.parts.map((p) => p.accountId) ?? [l.id, l.choices[0]];
-    setDraft({ ids, date: l.plan?.effectiveOn ?? latestStart(ids) });
+    setDraft({ ids, date: l.plan?.effectiveOn ?? l.linkableFrom(ids) });
   };
   const share = (k: string) => (draft ? l.termOn(k, draft.date) : undefined);
   const shared = draft?.ids.reduce((sum, k) => sum + (share(k)?.amount ?? 0), 0) ?? 0;
-  const canLink = !!draft && isDay(draft.date) && draft.ids.every(share);
+  const canLink = !!draft && isDay(draft.date) && draft.ids.every(share) && draft.date >= l.linkableFrom(draft.ids);
   const review = (p: LoanPaymentEntry) => {
     setEntry(p);
     setAmounts(
@@ -30,13 +30,22 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
     );
   };
   const total = Object.values(amounts).reduce((sum, v) => sum + Math.round(Number(v) * 100), 0);
+  const canEnd = !!ending && !!l.plan && isDay(ending) && ending >= l.plan.effectiveOn;
+  const saveEnd = async () => {
+    if (ending && (await l.unlink(ending))) setEnding(undefined);
+  };
   const canSplit = !!entry && Object.values(amounts).every(isMoney) && total === Math.round(entry.total * 100);
 
   return (
     <section className={styles.links} aria-label="Combined EMI">
       <div className={styles.linkRow}>
         <strong>Combined EMI</strong>
-        {!draft && !entry && !extra && (
+        {l.plan && !draft && !entry && !extra && ending === undefined && (
+          <Button size="sm" variant="ghost" onClick={() => setEnding(today())}>
+            Stop combining
+          </Button>
+        )}
+        {(l.plan || !!l.choices.length) && !draft && !entry && !extra && ending === undefined && (
           <Button size="sm" variant="secondary" onClick={begin}>
             {l.plan ? 'Start earlier' : 'Link another loan'}
           </Button>
@@ -59,6 +68,26 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
           {reviews.length} {reviews.length === 1 ? 'payment' : 'payments'} excluded from loan balances until reviewed.
         </strong>
       )}
+      {ending !== undefined && (
+        <div className={styles.links}>
+          <label>
+            Paid separately from{' '}
+            <input type="date" value={ending} onChange={(e) => setEnding(e.target.value)} />
+          </label>
+          <small>
+            Earlier payments keep their split. From this day, a payment to {l.name(l.source)} counts only toward that
+            loan. You can link them again later.
+          </small>
+          <div className={styles.linkRow}>
+            <Button size="sm" variant="secondary" disabled={l.busy} onClick={() => setEnding(undefined)}>
+              Cancel
+            </Button>
+            <Button size="sm" variant="primary" disabled={l.busy || !canEnd} onClick={() => void saveEnd()}>
+              Unlink loans
+            </Button>
+          </div>
+        </div>
+      )}
       {draft && (
         <div className={styles.links}>
           <div className={styles.linkRow}>
@@ -69,7 +98,7 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
                   value={draft.ids[1]}
                   onChange={(e) => {
                     const ids = [l.id, e.target.value];
-                    setDraft({ ids, date: latestStart(ids) });
+                    setDraft({ ids, date: l.linkableFrom(ids) });
                   }}
                 >
                   {l.choices.map((k) => (
@@ -88,7 +117,7 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
           <small>
             {canLink
               ? `On that date: ${draft.ids.map((k) => `${l.name(k)} ${formatCurrency(share(k)?.amount ?? 0)}`).join(' + ')} = ${formatCurrency(shared)}. Change a share in that loan's rate and EMI history.`
-              : 'Choose a date on or after both loans started.'}
+              : `Choose a date on or after ${l.linkableFrom(draft.ids)}.`}
           </small>
           <div className={styles.linkRow}>
             <Button size="sm" variant="secondary" disabled={l.busy} onClick={() => setDraft(undefined)}>

@@ -160,3 +160,17 @@ func TestLowerEMIKeepsEndDate(t *testing.T) {
 	require.Greater(t, months[59].Balance, 10000.)
 	require.InDelta(t, 0, months[60].Balance, 1)
 }
+
+func TestSettledLoanOwesNothing(t *testing.T) {
+	first, settled := "2025-02-05", "2025-04-02"
+	loan := model.LoanBalanceInput{StartDate: "2025-01-05", FirstPayment: &first, SettledOn: &settled,
+		OriginalBalance: 100000, InterestRate: 12, MonthlyPayment: 5000, Payments: map[string]float64{"2025-04": 60000}}
+	months := loanSchedule(loan, "2025-12")
+	require.Len(t, months, 4)
+	require.Zero(t, months[3].Balance)
+	require.Equal(t, 60000., months[3].Payment)
+	require.Less(t, months[3].Principal, 60000., "a write-off is not a repayment")
+	require.Zero(t, loanBalanceOn(loan, time.Date(2025, 4, 3, 0, 0, 0, 0, time.UTC)))
+	loan.Payments = nil
+	require.Zero(t, loanSchedule(loan, "2025-12")[3].Payment, "no EMI is assumed after settling")
+}
