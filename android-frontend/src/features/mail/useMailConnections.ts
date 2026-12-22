@@ -98,6 +98,16 @@ export function useMailConnections(budgetId: string | undefined) {
     }
   };
 
+  /** Reads what arrived since the last check. Mail already imported isn't added again. */
+  const syncNow = async (connection: MailConnection) => {
+    try {
+      await apiClient.post(`mail-connections/${connection.id}/sync`, {});
+      Alert.alert('Checking for new mail', 'New transactions appear as they are read.');
+    } catch (err) {
+      Alert.alert("Couldn't start a sync", errorMessage(err, 'Please try again.'));
+    }
+  };
+
   const disconnect = async (connection: MailConnection) => {
     try {
       await apiClient.delete(`mail-connections/${connection.id}`);
@@ -114,6 +124,7 @@ export function useMailConnections(budgetId: string | undefined) {
     ready: Boolean(request) && Boolean(config.androidGoogleClientId),
     connect,
     setPaused,
+    syncNow,
     disconnect,
     reload: load
   };

@@ -1259,6 +1259,9 @@ func main() {
 				middleware.RouteAuthMiddleware(sharedModel.ScopeWrite),
 				mailConnectionHandler.Disconnect,
 			)
+			mailConnectionGroup.POST("/:id/sync", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), mailConnectionHandler.Sync)
+			syncStatus := handler.SyncStatus{Repo: database.SyncStatus}
+			router.GET("/api/sync-status", authMiddleware, rateLimitMiddleware, budgetMiddleware, middleware.RouteAuthMiddleware(sharedModel.ScopeRead), syncStatus.Get)
 			mailConnectionGroup.GET(
 				"/:id/backfill",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeRead),

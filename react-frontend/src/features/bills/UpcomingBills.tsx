@@ -3,6 +3,7 @@ import { Button, Field, Input } from '@/components/common';
 import { getTodaysDate } from '@/utils/date.utils';
 import { formatCurrency } from '@/utils/format';
 import { CardEMIList } from '../emi/CardEMI';
+import { SyncNotice } from '../mail/SyncNotice';
 import { shortDay } from '../owed/shortDay';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
 import { billOpen, toPay, billWaiting, useBills, type Bill, type BillInput, type Bills,
@@ -236,6 +237,7 @@ export default function UpcomingBills() {
           </Button>
         )}
       </div>
+      <SyncNotice />
       {adding && (
         <section className={`${styles.section} ${styles.card}`} aria-label="Add a bill">
           <BillForm busy={h.busy} onSave={h.add} onCancel={() => setAdding(false)} />

@@ -11,6 +11,7 @@ import { StackHeader } from '../../components/StackHeader';
 import { colors, radii, spacing } from '../../theme';
 import { formatCurrency, formatDayMonthYear, todayKey } from '../../utils/date';
 import { CardEMIList } from '../emi/CardEMI';
+import { SyncNotice } from '../mail/SyncNotice';
 import { DateField } from '../loans/screens/DateField';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
 import { billOpen, toPay, billWaiting, useBills, type Bill, type BillInput, type Bills, type CardDue, type Repeating } from './useBills';
@@ -253,6 +254,7 @@ export function BillsScreen() {
           Expected in the next 5 weeks. Spending is counted when the payment arrives.
         </AppText>
       </Card>
+      <SyncNotice />
       {adding ? (
         <Card>
           <BillForm busy={h.busy} onSave={h.add} onCancel={() => setAdding(false)} />

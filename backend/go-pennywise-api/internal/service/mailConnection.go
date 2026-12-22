@@ -31,7 +31,7 @@ type BackfillCandidate struct {
 	ReceivedAt time.Time `json:"receivedAt"`
 }
 
-// BackfillResult names the job importing the chosen emails.
+// BackfillResult names the job reading the mailbox.
 type BackfillResult struct {
 	JobID uuid.UUID `json:"jobId"`
 }
@@ -48,6 +48,8 @@ type MailConnectionService interface {
 	SetPaused(ctx context.Context, connectionID uuid.UUID, paused bool) (MailConnection, error)
 	// Disconnect removes a mailbox from the budget.
 	Disconnect(ctx context.Context, connectionID uuid.UUID) error
+	// Sync checks a mailbox for new mail now.
+	Sync(ctx context.Context, connectionID uuid.UUID) (BackfillResult, error)
 	// BackfillCandidates lists a mailbox's recent emails.
 	BackfillCandidates(ctx context.Context, connectionID uuid.UUID) ([]BackfillCandidate, error)
 	// Backfill imports the chosen candidates.
@@ -110,6 +112,13 @@ func (s *mailConnectionService) Disconnect(ctx context.Context, connectionID uui
 		return errs.New(errs.CodeMailNotConfigured, "INGEST_SERVICE_URL not set")
 	}
 	return transport.Delete(ctx, s.ingest, connectionPath(connectionID))
+}
+
+func (s *mailConnectionService) Sync(ctx context.Context, connectionID uuid.UUID) (BackfillResult, error) {
+	if s.ingest == nil {
+		return BackfillResult{}, errs.New(errs.CodeMailNotConfigured, "INGEST_SERVICE_URL not set")
+	}
+	return transport.Post[BackfillResult](ctx, s.ingest, connectionPath(connectionID)+"/sync", nil, struct{}{})
 }
 
 func (s *mailConnectionService) BackfillCandidates(
