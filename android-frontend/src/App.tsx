@@ -45,6 +45,8 @@ import { PredictionReviewScreen } from './features/predictionReview/screens/Pred
 import { MailScreen } from './features/mail/screens/MailScreen';
 import { WebSocketProvider } from './features/websocket/WebSocketProvider';
 import { AgentChat } from './features/agent/components/AgentChat';
+import { AlertsScreen } from './features/alerts/AlertsScreen';
+import { AlertTaps } from './features/alerts/AlertTaps';
 import { registerDevicePushToken } from './features/notifications/push';
 import { setupLocationSnap } from './features/notifications/locationSnapTask';
 import { flushSmsOutbox } from './features/sms/smsForwarder';
@@ -128,12 +130,14 @@ function AppNavigator() {
         <RootStack.Screen name="Sharing" getComponent={() => SharingScreen} />
         <RootStack.Screen name="Recurring" getComponent={() => RecurringScreen} />
         <RootStack.Screen name="Bills" getComponent={() => BillsScreen} />
+        <RootStack.Screen name="Alerts" getComponent={() => AlertsScreen} />
         <RootStack.Screen name="MoneyOwed" getComponent={() => MoneyOwedScreen} />
         <RootStack.Screen name="PredictionReview" getComponent={() => PredictionReviewScreen} />
         <RootStack.Screen name="Mail" getComponent={() => MailScreen} />
         <RootStack.Screen name="Penny" getComponent={() => AgentChat} />
         <RootStack.Screen name="Category" getComponent={() => CategoryScreen} />
       </RootStack.Navigator>
+      <AlertTaps />
     </>
   );
 }

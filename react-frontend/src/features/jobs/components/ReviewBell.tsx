@@ -5,6 +5,7 @@ import { Popover } from '@/components/common/Popover/Popover';
 import { formatCurrency } from '@/utils/format';
 import { formatAgo } from '../jobTime';
 import { useReviewInbox } from '../hooks/useReviewInbox';
+import { useAlerts, type Alert } from '@/features/alerts/useAlerts';
 import type { InboundMessage } from '../types/job.types';
 import styles from './ReviewBell.module.css';
 
@@ -19,14 +20,24 @@ function title(message: InboundMessage): string {
   return firstLine?.trim() || 'A bank message';
 }
 
+const ALERT_LINK: Record<Alert['kind'], string> = {
+  bill: 'bills',
+  card: 'bills',
+  repeat: 'bills',
+  owed: 'owed',
+  sync: 'mail',
+};
+
 /**
- * The navbar's notifications: bank messages the pipeline parked for a person
- * (`needs_review`). Each opens Settings → Jobs → Review, where it can be
- * created, continued, run again or dismissed.
+ * The navbar's notifications: reminders about payments, and bank messages the
+ * pipeline parked for a person (`needs_review`). A reminder opens the screen
+ * that settles it; a message opens Settings → Jobs → Review.
  */
 export function ReviewBell() {
   const navigate = useNavigate();
   const { items, count } = useReviewInbox();
+  const { alerts, unread, reload, markRead } = useAlerts();
+  const waiting = count + unread;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
 
@@ -35,7 +46,7 @@ export function ReviewBell() {
     navigate(to);
   };
 
-  const label = count === 0 ? 'Notifications' : `Notifications: ${count} to review`;
+  const label = waiting === 0 ? 'Notifications' : `Notifications: ${waiting} waiting`;
 
   return (
     <>
@@ -47,10 +58,13 @@ export function ReviewBell() {
         title={label}
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open) reload();
+          setOpen(!open);
+        }}
       >
         <Bell size={18} weight={open ? 'fill' : 'regular'} />
-        {count > 0 && <span className={styles.badge}>{count > 99 ? '99+' : count}</span>}
+        {waiting > 0 && <span className={styles.badge}>{waiting > 99 ? '99+' : waiting}</span>}
       </button>
       <Popover
         id="review-bell"
@@ -61,12 +75,45 @@ export function ReviewBell() {
         alignment="end"
         className={styles.panel}
       >
+        {alerts.length > 0 && (
+          <>
+            <div className={styles.header}>
+              <span>Reminders</span>
+              {unread > 0 && (
+                <button type="button" className={styles.markRead} onClick={() => markRead()}>
+                  Mark all read
+                </button>
+              )}
+            </div>
+            <ul className={styles.list}>
+              {alerts.map((a) => (
+                <li key={a.id}>
+                  <button
+                    type="button"
+                    className={styles.item}
+                    onClick={() => {
+                      markRead(a.id);
+                      go(`/settings?section=${ALERT_LINK[a.kind]}`);
+                    }}
+                  >
+                    <span className={a.read ? styles.readDot : styles.dot} aria-label={a.read ? undefined : 'Unread'} />
+                    <span className={styles.itemText}>
+                      <span className={styles.itemTitle}>{a.title}</span>
+                      <span className={styles.itemReason}>{a.body}</span>
+                    </span>
+                    <span className={styles.itemTime}>{formatAgo(a.createdAt)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         <div className={styles.header}>
-          <strong>To review</strong>
+          <span>To review</span>
           {count > 0 && <span className={styles.count}>{count}</span>}
         </div>
         {items.length === 0 ? (
-          <p className={styles.empty}>Nothing waiting on you. Messages the pipeline isn't sure about show up here.</p>
+          <p className={styles.empty}>No messages waiting. Messages the pipeline isn't sure about show up here.</p>
         ) : (
           <ul className={styles.list}>
             {items.map((message) => {

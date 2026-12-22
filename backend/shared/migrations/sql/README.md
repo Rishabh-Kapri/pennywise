@@ -72,6 +72,7 @@ top to bottom with no ALTER history to replay.
 | `00063_bills` | Tracked recurring payments, and one bill per period |
 | `00064_card_dues` | What each card statement asks for, and what has been paid |
 | `00065_emi_plans` | Card purchases converted to EMI: the credit and the instalments |
+| `00066_alerts` | Reminders about bills, money owed and email sync, and who has read them |
 
 ## Commands (from `backend/go-pennywise-api`)
 

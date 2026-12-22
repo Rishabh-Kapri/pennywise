@@ -57,6 +57,8 @@ The loan work can start after milestone 1 without waiting for household reports.
 
 ## 3. Payments and imports
 
+**Built on `feature/roadmap`.** Not deployed yet.
+
 Use email as the primary input. Start with a refund that someone marks as expected, then reuse the tracking for reimbursements, money lent and upcoming bills.
 
 - Show sync status, last successful check, last import and failures separately. Support reconnect, retry and historical backfill without duplicate entries. Flag incomplete data in forecasts and reports.

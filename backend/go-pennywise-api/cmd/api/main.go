@@ -284,6 +284,7 @@ func main() {
 		database.DevicePushToken,
 		apiClient.NewExpoPushClient(config.ExpoPushURL),
 	)
+	alerts := service.Alerts{Repo: database.Alerts, Bills: bills, Expected: database.ExpectedPayments, Accounts: database.Account, Push: pushNotificationService}
 	deviceHandler := handler.NewDeviceHandler(pushNotificationService)
 	geocodeHandler := handler.NewGeocodeHandler(geocodeService)
 
@@ -1260,6 +1261,12 @@ func main() {
 				mailConnectionHandler.Disconnect,
 			)
 			mailConnectionGroup.POST("/:id/sync", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), mailConnectionHandler.Sync)
+			alertHandler := handler.Alerts{Service: alerts}
+			alertGroup := router.Group("/api/alerts")
+			alertGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			alertGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), alertHandler.List)
+			alertGroup.PUT("/read", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), alertHandler.ReadAll)
+			alertGroup.PUT("/:id/read", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), alertHandler.Read)
 			syncStatus := handler.SyncStatus{Repo: database.SyncStatus}
 			router.GET("/api/sync-status", authMiddleware, rateLimitMiddleware, budgetMiddleware, middleware.RouteAuthMiddleware(sharedModel.ScopeRead), syncStatus.Get)
 			mailConnectionGroup.GET(
@@ -1319,6 +1326,9 @@ func main() {
 			}
 			if err := bills.Refresh(schedulerCtx, nil); err != nil {
 				logger.Logger(schedulerCtx).Error("bills refresh failed", "error", err)
+			}
+			if err := alerts.RefreshAll(schedulerCtx); err != nil {
+				logger.Logger(schedulerCtx).Error("reminders refresh failed", "error", err)
 			}
 			if result.Created > 0 || result.Skipped > 0 {
 				logger.Logger(schedulerCtx).Info(

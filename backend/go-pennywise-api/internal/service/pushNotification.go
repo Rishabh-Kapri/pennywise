@@ -26,6 +26,8 @@ type PushNotificationService interface {
 	// each transaction to every device of the budget's owner. The mobile app
 	// uses the data payload to attach the device's current location.
 	NotifyTransactionsCreated(ctx context.Context, budgetId uuid.UUID, txns []model.Transaction)
+	// NotifyAlerts pushes new reminders to the members who can see them.
+	NotifyAlerts(ctx context.Context, budgetId uuid.UUID, alerts []model.Alert)
 }
 
 type pushNotificationService struct {
@@ -113,4 +115,42 @@ func (s *pushNotificationService) NotifyTransactionsCreated(
 		return
 	}
 	logger.Logger(ctx).Info("sent transaction push notifications", "count", len(messages))
+}
+
+// maxAlertPushes is how many reminders arrive one by one. More at once become
+// a single push.
+const maxAlertPushes = 2
+
+func (s *pushNotificationService) NotifyAlerts(ctx context.Context, budgetId uuid.UUID, alerts []model.Alert) {
+	if len(alerts) == 0 {
+		return
+	}
+	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	tokens, err := s.repo.GetByBudgetId(sendCtx, budgetId)
+	if err != nil {
+		logger.Logger(ctx).Warn("failed to load push tokens, skipping reminders", "err", err)
+		return
+	}
+	var messages []client.ExpoPushMessage
+	for _, token := range tokens {
+		var mine []model.Alert
+		for _, a := range alerts {
+			if a.UserID == nil || *a.UserID == token.AuthUserID {
+				mine = append(mine, a)
+			}
+		}
+		if len(mine) > maxAlertPushes {
+			mine = []model.Alert{{Title: fmt.Sprintf("%d reminders", len(mine)), Body: mine[0].Title + " and more."}}
+		}
+		for _, a := range mine {
+			messages = append(messages, client.ExpoPushMessage{
+				To: token.ExpoPushToken, Title: a.Title, Body: a.Body, Priority: "high", ChannelID: "reminders",
+				Data: map[string]any{"type": "alert", "kind": a.Kind, "budgetId": budgetId.String()},
+			})
+		}
+	}
+	if err := s.expoClient.Send(sendCtx, messages); err != nil {
+		logger.Logger(ctx).Warn("failed to send reminders", "err", err)
+	}
 }

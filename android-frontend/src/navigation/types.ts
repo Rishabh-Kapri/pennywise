@@ -39,6 +39,7 @@ export type RootStackParamList = {
   Sharing: undefined;
   Recurring: undefined;
   Bills: undefined;
+  Alerts: undefined;
   MoneyOwed: undefined;
   PredictionReview: undefined;
   Mail: undefined;

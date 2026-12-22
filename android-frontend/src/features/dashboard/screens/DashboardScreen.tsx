@@ -42,6 +42,7 @@ import {
   shiftMonth,
   todayKey
 } from '../../../utils/date';
+import { AlertBell } from '../../alerts/AlertBell';
 import { MessagesToReview } from '../../jobs/components/MessagesToReview';
 import { CardWalletRow } from '../../accounts/components/CardWallet';
 import { fetchAllAccounts } from '../../accounts/store/accountSlice';
@@ -743,6 +744,7 @@ export function DashboardScreen() {
               .join(' · ')}
           </AppText>
         </View>
+        <AlertBell />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Ask Penny"

@@ -22,6 +22,8 @@ type ExpoPushMessage struct {
 	Body     string         `json:"body,omitempty"`
 	Data     map[string]any `json:"data,omitempty"`
 	Priority string         `json:"priority,omitempty"`
+	// ChannelID is the Android channel, which the user can mute on its own.
+	ChannelID string `json:"channelId,omitempty"`
 }
 
 type expoPushClient struct {

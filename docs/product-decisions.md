@@ -412,6 +412,21 @@ Access ends at once. Their mailboxes are disconnected from the budget and their 
 - Instalments link by card, amount and month. Each month takes one, and an entry someone unlinks isn't matched again.
 - Funds assigned upfront are not moved. The remaining commitment is shown under Upcoming bills.
 
+### Decided while building, 22 December 2026 — Sync status
+
+- Each mailbox is checked once a day as well as on Gmail's push, so "last checked" is never more than a day old while sync works. Two days without a check count as an outage.
+- Reports and Upcoming bills say from which date transactions may be missing. Every member sees that; only the connecting member sees which mailbox.
+- Reconnecting, retrying and importing past emails can overlap. The same message is never imported twice.
+- Mail skipped during a pause stays skipped after resuming. Import past emails brings it in, and the note about missing transactions ends when the mailbox resumes.
+
+### Decided while building, 22 December 2026 — Reminders
+
+- A manual payment and a card statement are announced 3 days ahead. An automatic payment is announced only if its account can't cover the automatic payments due in those 3 days.
+- A payment not seen by the second day after its due date reads "not seen", never unpaid. If email sync is down, the reminder says so.
+- A reminder goes away by itself when the payment matches or someone confirms it. Changing the amount rewords it without a second push.
+- Each reminder is pushed once, between 8:00 and 21:00 India time. Three or more at once arrive as one push. Reminders have their own Android channel, so they can be muted separately.
+- No emails and no daily briefing.
+
 ### Proposed — External integrations and consent
 
 Each member authorizes their own connection and selects the destination budget. Before connecting, show what data will be imported, who can see it and how long it will be retained. Stop future imports into that budget when permission is revoked or the member loses access. Keep existing financial records intact.
