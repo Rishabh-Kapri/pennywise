@@ -435,6 +435,16 @@ Access ends at once. Their mailboxes are disconnected from the budget and their 
 - The reminder to review shows for the first 10 days of a month, until someone finishes it or nothing is below zero.
 - If no original plan was saved, spending is compared with the final assignments, and the page says so.
 
+### Decided while building, 22 December 2026 — Forecasts
+
+- A forecast counts open bills, card statements, recurring rules, loan EMIs, card EMIs, money owed with a date, and payees that have paid in every month for three months. Patterns nobody has approved are named but not counted.
+- Card spending leaves the bank account when its statement is due, not when it's spent. A payment with no known account is counted on the main one and says so.
+- A payment up to 10 days late counts as leaving today. Older ones are left out with a note. Overdue money owed isn't counted at all.
+- Day-to-day spending is off by default, as a separate choice with the daily amount shown, so a warning only names real payments.
+- A suggested transfer never takes the other account below its own minimum. One account has to cover all of it.
+- Idle cash is what every account keeps above its minimum throughout, less money set aside in categories, shortfalls elsewhere and cards with no due date.
+- In the months ahead, a category asks once: for its target, its expected payments or its usual spending, whichever is most. A savings balance with no deadline asks for nothing.
+
 ### Proposed — External integrations and consent
 
 Each member authorizes their own connection and selects the destination budget. Before connecting, show what data will be imported, who can see it and how long it will be retained. Stop future imports into that budget when permission is revoked or the member loses access. Keep existing financial records intact.

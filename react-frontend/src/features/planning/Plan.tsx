@@ -1,9 +1,13 @@
 import { useSearchParams } from 'react-router-dom';
 import { SyncNotice } from '@/features/mail/SyncNotice';
+import { ForecastTab } from './ForecastTab';
 import { MonthTab } from './MonthTab';
 import styles from './Plan.module.css';
 
-const TABS = [{ key: 'month', label: 'Month review', view: MonthTab }];
+const TABS = [
+  { key: 'forecast', label: 'Forecast', view: ForecastTab },
+  { key: 'month', label: 'Month review', view: MonthTab },
+];
 
 /** Looking ahead and back: everything here is a view, and nothing changes the budget without a click. */
 export default function Plan() {

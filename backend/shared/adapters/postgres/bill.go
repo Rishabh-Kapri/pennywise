@@ -120,11 +120,12 @@ func (r *billRepo) SaveNotice(ctx context.Context, b uuid.UUID, n model.BillNoti
 func (r *billRepo) SaveBill(ctx context.Context, op model.AuditOperation, id uuid.UUID, in model.BillInput, create bool) error {
 	db := r.Executor(ctx)
 	action, sql := "UPDATE", `UPDATE bills SET party=$3,billed=CASE WHEN billed IS NULL AND estimate=$4::numeric THEN NULL ELSE $4::numeric END,
- due_date=$5::text::date,closed=nullif($6,''),updated_at=now() WHERE id=$1 AND budget_id=$2`
+ due_date=$5::text::date,closed=nullif($6,''),account_id=coalesce((SELECT id FROM accounts WHERE id=$7 AND budget_id=$2 AND NOT deleted),account_id),updated_at=now() WHERE id=$1 AND budget_id=$2`
 	if create {
-		action, sql = "CREATE", `INSERT INTO bills(id,budget_id,party,billed,due_date,period,closed) VALUES($1,$2,$3,$4::numeric,$5::text::date,$5::text::date,nullif($6,''))`
+		action, sql = "CREATE", `INSERT INTO bills(id,budget_id,party,billed,due_date,period,closed,account_id) VALUES($1,$2,$3,$4::numeric,$5::text::date,$5::text::date,nullif($6,''),
+ (SELECT id FROM accounts WHERE id=$7 AND budget_id=$2 AND NOT deleted))`
 	}
-	tag, err := db.Exec(ctx, sql, id, op.BudgetID, in.Party, in.Amount, in.DueDate, in.Closed)
+	tag, err := db.Exec(ctx, sql, id, op.BudgetID, in.Party, in.Amount, in.DueDate, in.Closed, in.AccountID)
 	if err != nil {
 		return err
 	}

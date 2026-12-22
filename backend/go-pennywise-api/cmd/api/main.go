@@ -1266,6 +1266,11 @@ func main() {
 			planning.GET("/months/:month", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), monthReviews.Get)
 			planning.GET("/months/:month/categories/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), monthReviews.Detail)
 			planning.PUT("/months/:month/reviewed", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), monthReviews.Reviewed)
+			forecasts := service.Forecasts{Repo: database.Forecasts, Bills: bills, Expected: database.ExpectedPayments, EMIs: database.EMIPlans, Accounts: database.Account}
+			forecast := handler.Forecasts{Service: forecasts}
+			planning.GET("/forecast", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), forecast.Balances)
+			planning.GET("/preview", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), forecast.Months)
+			planning.PUT("/minimums/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), forecast.SetMinimum)
 			alertHandler := handler.Alerts{Service: alerts}
 			alertGroup := router.Group("/api/alerts")
 			alertGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)

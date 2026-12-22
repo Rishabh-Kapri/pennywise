@@ -28,6 +28,7 @@ type ExpectedTransaction struct {
 	Date         string     `json:"date"`
 	Payee        string     `json:"payee"`
 	Account      string     `json:"account"`
+	AccountID    uuid.UUID  `json:"accountId"`
 	Amount       float64    `json:"amount"`
 	CategoryID   *uuid.UUID `json:"categoryId,omitempty"`
 	CategoryName string     `json:"categoryName,omitempty"`

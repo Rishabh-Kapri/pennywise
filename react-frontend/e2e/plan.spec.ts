@@ -22,3 +22,26 @@ test('last month’s overspending can be covered or left to carry over', async (
   await expect(page.getByText(/Moved from|Assigned/).first()).toBeVisible();
   await page.screenshot({ path: 'test-results/month-detail.png', fullPage: true });
 });
+
+test('an account that runs short before payday is flagged with the reason', async ({ page }) => {
+  const api = await demo(page);
+  const name = word();
+  await page.goto('/plan');
+  await page.getByRole('button', { name: 'Add a one-off payment' }).click();
+  await page.getByLabel('What for').fill(name);
+  await page.getByLabel('Amount ₹').fill('9000000');
+  await page.getByLabel('When').fill(new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10));
+  await page.getByLabel('Paid from').selectOption(api.checking.id);
+  const balance = (await api.get('accounts')).find((a: { id: string }) => a.id === api.checking.id).balance;
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const short = page.getByRole('region', { name: 'Accounts that run short' }).getByRole('listitem').filter({ hasText: api.checking.name }).first();
+  await expect(short).toContainText(/short/);
+  await short.getByRole('button', { name: 'What takes it there' }).click();
+  await expect(short.getByText(name)).toBeVisible();
+  await page.setViewportSize({ width: 1100, height: 2200 });
+  await page.screenshot({ path: 'test-results/forecast.png', fullPage: true });
+  // Planning it moved no money.
+  expect((await api.get('accounts')).find((a: { id: string }) => a.id === api.checking.id).balance).toBe(balance);
+  await page.getByRole('button', { name: `Remove ${name}` }).click();
+  await expect(page.getByText(name)).toHaveCount(0);
+});

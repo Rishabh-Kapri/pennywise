@@ -19,7 +19,7 @@ func NewExpectedPaymentRepository(pool *pgxpool.Pool) repository.ExpectedPayment
 
 // expectedTransactionJSON builds a model.ExpectedTransaction from transactions t.
 const expectedTransactionJSON = `jsonb_build_object('id',t.id,'date',t.date,
- 'payee',coalesce((SELECT name FROM payees WHERE id=t.payee_id),''),'account',(SELECT name FROM accounts WHERE id=t.account_id),
+ 'payee',coalesce((SELECT name FROM payees WHERE id=t.payee_id),''),'account',(SELECT name FROM accounts WHERE id=t.account_id),'accountId',t.account_id,
  'amount',t.amount,'categoryId',t.category_id,'categoryName',coalesce((SELECT name FROM categories WHERE id=t.category_id),''))`
 
 // postedCredit holds for a transactions row t that brought money in from

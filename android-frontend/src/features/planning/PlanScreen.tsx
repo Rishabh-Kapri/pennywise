@@ -6,11 +6,15 @@ import { useRoute, type RouteProp } from '@react-navigation/native';
 import type { RootStackParamList } from '../../navigation/types';
 import { spacing } from '../../theme';
 import { SyncNotice } from '../mail/SyncNotice';
+import { ForecastTab } from './ForecastTab';
 import { MonthTab } from './MonthTab';
 
-const VIEWS = { month: MonthTab };
+const VIEWS = { forecast: ForecastTab, month: MonthTab };
 export type PlanTab = keyof typeof VIEWS;
-const TABS: { value: PlanTab; label: string }[] = [{ value: 'month', label: 'Month review' }];
+const TABS: { value: PlanTab; label: string }[] = [
+  { value: 'forecast', label: 'Forecast' },
+  { value: 'month', label: 'Month review' }
+];
 
 /** Looking ahead and back. Nothing here changes the budget without a tap. */
 export function PlanScreen() {

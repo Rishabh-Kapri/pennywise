@@ -49,6 +49,8 @@ type BillInput struct {
 	Party   string  `json:"party"`
 	Amount  float64 `json:"amount"`
 	DueDate string  `json:"dueDate"`
+	// AccountID is the account that will pay it. Leaving it out keeps the one it has.
+	AccountID *uuid.UUID `json:"accountId"`
 	// Closed is "paid" or "dismissed" when the user settles it by hand.
 	Closed string `json:"closed"`
 }
