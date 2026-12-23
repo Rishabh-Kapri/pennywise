@@ -1,7 +1,7 @@
 import 'react-native-gesture-handler';
 import { useCallback, useEffect, useState } from 'react';
 import { Provider } from 'react-redux';
-import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import { createNavigationContainerRef, DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { store } from './app/store';
 import { LoadingStateView } from './components/LoadingStateView';
 import { colors, scheme } from './theme';
 import { FloatingTabBar } from './components/FloatingTabBar';
+import { useAutoUpdate } from './utils/autoUpdate';
 import { useReloadOnSchemeChange } from './utils/schemeReload';
 import { apiClient } from './utils/api';
 import type { AppTabParamList, AuthStackParamList, RootStackParamList } from './navigation/types';
@@ -60,6 +61,10 @@ setupLocationSnap();
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<AppTabParamList>();
+
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
+/** The root stack's top screen; undefined until there is one. */
+const currentScreen = () => (navigationRef.isReady() ? navigationRef.getRootState()?.routes.at(-1)?.name : undefined);
 
 const baseNavigationTheme = scheme === 'light' ? DefaultTheme : DarkTheme;
 const navigationTheme = {
@@ -197,6 +202,7 @@ function AppShell() {
   const filled = useAppSelector((state) => Boolean(state.dashboard.cashFlow) && state.accounts.allAccounts.length > 0);
   const finishSplash = useCallback(() => setSplashDone(true), []);
   useReloadOnSchemeChange();
+  useAutoUpdate(currentScreen);
 
   useEffect(() => {
     if (!__DEV__) return;
@@ -213,7 +219,7 @@ function AppShell() {
   return (
     <SafeAreaProvider>
       <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
-      <NavigationContainer theme={navigationTheme}>
+      <NavigationContainer ref={navigationRef} theme={navigationTheme}>
         <RootContent />
       </NavigationContainer>
       {splashDone ? null : <BootSplash ready={ready} filled={filled} onDone={finishSplash} />}

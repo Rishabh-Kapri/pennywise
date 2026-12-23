@@ -532,6 +532,8 @@ func main() {
 				deviceHandler.UnregisterPushToken,
 			)
 		}
+		router.GET("/api/app/android", authMiddleware, rateLimitMiddleware,
+			middleware.RouteAuthMiddleware(sharedModel.ScopeRead), handler.AndroidApk(config.AndroidApk, isDemoUser))
 		{
 			// No budget middleware: place lookup is not budget-scoped data.
 			geocodeGroup := router.Group("/api/geocode")

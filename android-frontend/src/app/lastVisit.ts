@@ -15,6 +15,8 @@ import type { RootState } from './store';
 const SHAPE = 1;
 /** Long enough for a burst of loads or edits to end. */
 const SAVE_DELAY_MS = 2000;
+/** The list's first page; the rest loads as it's scrolled. */
+const SAVED_TRANSACTIONS = 30;
 
 type Slices = Partial<{ [K in keyof RootState]: Partial<RootState[K]> }>;
 
@@ -40,7 +42,7 @@ function snapshot(state: RootState): LastVisit | null {
   // Until the server has confirmed the budget, the saved copy is the better one.
   if (!state.auth.isAuthenticated || !selectedBudget?.id || isRestored) return null;
   const month = getCurrentMonthKey();
-  const { accounts, categories, dashboard } = state;
+  const { accounts, categories, dashboard, transactions } = state;
   const slices: Slices = {};
   if (accounts.allAccounts.length > 0) {
     const { allAccounts, budgetAccounts, trackingAccounts, loanAccounts } = accounts;
@@ -53,6 +55,9 @@ function snapshot(state: RootState): LastVisit | null {
   if (dashboard.cashFlow?.endMonth === month && dashboard.activityStart) {
     const { activity, activityTruncated, activityStart, cashFlow, cashFlowMonth } = dashboard;
     slices.dashboard = { activity, activityTruncated, activityStart, cashFlow, cashFlowMonth };
+  }
+  if (transactions.transactions.length > 0) {
+    slices.transactions = { transactions: transactions.transactions.slice(0, SAVED_TRANSACTIONS) };
   }
   return { shape: SHAPE, budgetId: selectedBudget.id, month, slices };
 }
@@ -83,7 +88,7 @@ export function keepLastVisit(getState: () => RootState, subscribe: (listener: (
     }
     if (
       timer === undefined &&
-      (state.accounts !== saved.accounts || state.categories !== saved.categories || state.dashboard !== saved.dashboard || state.budgets !== saved.budgets)
+      (state.accounts !== saved.accounts || state.categories !== saved.categories || state.dashboard !== saved.dashboard || state.transactions !== saved.transactions || state.budgets !== saved.budgets)
     ) {
       timer = setTimeout(save, SAVE_DELAY_MS);
     }

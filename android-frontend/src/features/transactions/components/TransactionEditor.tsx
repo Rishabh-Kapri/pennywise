@@ -20,6 +20,7 @@ import { Hatch } from '../../../components/Hatch';
 import { InitialAvatar } from '../../../components/InitialAvatar';
 import { PickerOverlay, type PickerOption } from '../../../components/Picker';
 import { SheetOverlay } from '../../../components/Sheet';
+import { useHoldUpdates } from '../../../utils/autoUpdate';
 import { colors, radii, spacing } from '../../../theme';
 import { formatCurrency, formatRelativeDay, todayKey } from '../../../utils/date';
 import { evaluateAmount } from '../../../utils/expression';
@@ -187,6 +188,7 @@ export function TransactionEditor({
   /** after a save or a delete, so the caller can refresh its lists */
   onSaved: () => void;
 }) {
+  useHoldUpdates();
   const dispatch = useAppDispatch();
   const selectedBudget = useAppSelector((state) => state.budgets.selectedBudget);
   const selectedMonth = useAppSelector((state) => state.budgets.selectedMonth);

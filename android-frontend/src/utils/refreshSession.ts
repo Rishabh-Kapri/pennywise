@@ -1,5 +1,6 @@
 import { config } from '../config/env';
 import type { AuthTokens, RefreshTokenResponse } from '../features/auth/types';
+import { fetchWithTimeout } from './fetchWithTimeout';
 import { loadAuthFromStorage, saveAuthToStorage } from './storage';
 
 export class RefreshRejected extends Error {}
@@ -22,7 +23,7 @@ export async function refreshSession(userId: string, accessToken: string): Promi
 }
 
 async function rotate(userId: string, refreshToken: string): Promise<AuthTokens> {
-  const res = await fetch(`${config.apiBaseUrl}/auth/refresh`, {
+  const res = await fetchWithTimeout(`${config.apiBaseUrl}/auth/refresh`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refreshToken })
