@@ -4,7 +4,7 @@
 
 **Goal** — Two partners can run one household budget, trust the numbers and delegate routine work to an agent they control.
 
-**Current milestone** — Milestones 2 to 4 are built on `feature/roadmap` and not deployed yet. Agent assistance is next. See the [handoff log](handoff.md) for what shipped and what's next.
+**Current milestone** — Milestones 2 to 4 are on `dev`. Agent assistance is in progress on `feature/roadmap`. See the [handoff log](handoff.md) for what shipped and what's next.
 
 | Order | Milestone | What the household gains |
 | --- | --- | --- |

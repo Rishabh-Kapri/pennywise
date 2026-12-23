@@ -1,28 +1,27 @@
 # Handoff log
 
-Updated 23 December 2026, on `feature/roadmap`. `dev` is at `37296060`.
+Updated 23 December 2026, on `feature/roadmap`. `dev` is at `a6a114b3`.
 
 Start here when picking up the work. The [roadmap](roadmap.md) sets the order and the [decision log](product-decisions.md) records why. Read the `AGENTS.md` of a directory before changing it. Update this file when something ships: add a dated entry, then correct **Next** and **Open**.
 
 ## Current state
 
-- Milestone 1 (balances and history) is done. Milestone 2 (shared finances) is built on `feature/roadmap`. Milestones 3 (payments and imports) and 4 (goals and planning) are built there too.
-- Build roadmap features on `feature/roadmap`, branched from `dev` at `edbfb1ea` and merged up to `37296060`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
-- `dev` deploys to the Railway `dev` environment on push. The latest migration is `00057`; renumber yours if `dev` adds one first.
-- The Android update for `edbfb1ea` is on the Expo `preview` channel, runtime `0.2.0`.
-- Migrations `00058` and later are on `feature/roadmap` only, not deployed.
+- Milestone 1 (balances and history) is done. Milestones 2 (shared finances), 3 (payments and imports) and 4 (goals and planning) reached `dev` on 23 December 2026 in PR #78. Milestone 5 (agent assistance) is in progress.
+- Build roadmap features on `feature/roadmap`, with `dev` merged up to `a6a114b3`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
+- `dev` deploys to the Railway `dev` environment on push. The latest migration there is `00072`; renumber yours if `dev` adds one first.
+- Every push to `dev` that changes the Android app releases it to the Expo `preview` channel.
+- Migrations `00073` to `00075` (split payments, receipts, uploaded bills) are on `feature/roadmap` only, not deployed.
 - No other feature work is in progress. `stash@{0}` in the owner's checkout is labelled as a paused draft of historical transfer review. That feature has since shipped, but nobody has compared the two. Ask before dropping any stash.
 
 ## Next
 
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
-2. **Milestone 3, payments and imports.** Built, not deployed.
-3. **Milestone 4, goals and planning.** Built, not deployed.
-4. **Milestone 5, agent assistance.** Following an expected refund is built. Split payments can be entered and shown on web and Android. Money that comes back for one follows its split. A receipt attached to a payment can suggest its split, and a bill added on its own makes the transaction. Next: PDF bills from email whose amount isn't in the message. Learning from corrections and the salary-day draft follow.
+2. **Merge split payments, receipts and bill upload into `dev`.** Scan a real bill on a device first.
+3. **Milestone 5, agent assistance.** Following an expected refund is built. Split payments can be entered and shown on web and Android. Money that comes back for one follows its split. A receipt attached to a payment can suggest its split, and a bill added on its own makes the transaction. Next: PDF bills from email whose amount isn't in the message. Learning from corrections and the salary-day draft follow.
 
 ## Open
 
-- The Android screens for loans, assets, model privacy, money owed, bills, card EMIs, notifications and planning are type-checked only. Nobody has confirmed them on a device yet.
+- The Android screens for loans, assets, model privacy, money owed, bills, card EMIs, notifications, planning, splits, receipts and bill upload are type-checked only. Nobody has confirmed them on a device yet.
 - Reminder pushes use a new Android channel. Builds without this update won't show them.
 - The owner has not yet compared linked loan balances with the lender's figures.
 
@@ -34,7 +33,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
   - Tested on web with made-up bills and `qwen3.5:9b`: a sideways photo, a PDF, two photos of one bill, a match and its undo, and a picture that isn't a bill. 10 to 30 seconds each. Two real till receipts were read exactly. On deliberately rough bills (`cmd/receipt-try/samples.py`), a badly stained one had its total misread. A bill whose items don't add up to its total therefore waits for **Finish** instead of being added, unless a payment has exactly that total. **Same payment** has unit tests only; it hasn't been run with a real bank email. The Android screens haven't been seen on a device.
 - **Split from a receipt** (migration `00074`). **Suggest a split** appears on a payment with a receipt attached, on web and Android. A vision model copies the items, charges and total; a second call picks a category for each item. `shared/receipt` does the sums: delivery, tax and discounts are shared by price, and nothing is suggested when the items, the receipt's total and the payment don't agree. **Use this split** fills the split editor; nothing changes until it's saved.
   - Settings → AI has a Receipts pipeline (a model for each step) and a **Reading receipts** privacy setting, off for any model that isn't on the owner's own Ollama until they allow it. `glm-ocr` misread most test receipts; `qwen3.5:9b` read them all, so it's preferred.
-  - Tested with made-up receipts only, not yet with the owner's: `go run ./cmd/receipt-try <files>` in `backend/cipher` tries real ones. HEIC photos can't be read. The Android card hasn't been seen on a device.
+  - `go run ./cmd/receipt-try <files>` in `backend/cipher` reads real receipts without saving anything. HEIC photos can't be read. The Android card hasn't been seen on a device.
   - The self-hosted Docker image lacked `pdftoppm`, so PDF statements couldn't be read there either. Fixed.
 - **Split payments, editor and lists.** **Split** in the transaction editor on web and Android divides a payment over categories. Typing one amount gives the difference to the last other part; a changed total has to be matched before saving. Lists show "Tools + 1 more", and a category filter shows "₹4,200 of ₹6,000". The arithmetic is `features/transactions/split.ts`, the same file in both apps. The Android screens haven't been seen on a device.
 - **Money back for a split purchase.** A full refund (within a rupee, since banks round) gets the same split. An amount equal to exactly one part goes to that category. For anything else the refund card asks which category, on web and Android (`PUT /expected-payments/:id/matches/:transactionId?useCategory=true&category=`). A card EMI's conversion credit gets the purchase's split, so the two cancel in every category.
