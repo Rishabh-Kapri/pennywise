@@ -27,7 +27,7 @@ func TestLinkedLoans(t *testing.T) {
 	plan := model.LoanSplit{SourceID: m.loan, Kind: "terms", EffectiveOn: "2026-02-01", Parts: []model.LoanPart{{AccountID: m.loan, Amount: 200, Rate: 7.2}, {AccountID: other, Amount: 100, Rate: 8}}}
 	save := func() error {
 		op := model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "SET_LOAN_SPLIT"}
-		return NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return repo.SaveSplit(ctx, op, plan) })
+		return NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return second(repo.SaveSplit(ctx, op, plan)) })
 	}
 	require.NoError(t, save())
 	require.ErrorIs(t, save(), repository.ErrAuditConflict)
@@ -136,7 +136,7 @@ func TestSingleLoanHistoryAndLaterLink(t *testing.T) {
 		require.NoError(t, err)
 		s.Revision = state.Revision
 		op := model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "TEST"}
-		require.NoError(t, NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return repo.SaveSplit(ctx, op, s) }))
+		require.NoError(t, NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return second(repo.SaveSplit(ctx, op, s)) }))
 	}
 	payments := func(id uuid.UUID) model.LoanBalanceInput {
 		t.Helper()
@@ -155,3 +155,5 @@ func TestSingleLoanHistoryAndLaterLink(t *testing.T) {
 	require.Equal(t, map[string]float64{"2026-02": 100, "2026-03": 100}, payments(other).Payments)
 	require.Len(t, payments(m.loan).Terms, 2)
 }
+
+func second(_ int64, err error) error { return err }

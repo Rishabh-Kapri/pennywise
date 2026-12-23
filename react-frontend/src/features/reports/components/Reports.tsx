@@ -21,6 +21,7 @@ import SpendingReport from './SpendingReport';
 import IncomeReport from './IncomeReport';
 import InvestingReport from './InvestingReport';
 import NetworthReport from './NetworthReport';
+import { SyncNotice } from '@/features/mail/SyncNotice';
 import { useReportPeople } from '../useReportPeople';
 import { Button, Select } from '@/components/common';
 import styles from './Reports.module.css';
@@ -120,6 +121,7 @@ export default function Reports() {
           ))}
         </nav>
 
+        <SyncNotice />
         {error && <div className={styles.error}>{error}</div>}
 
         {activeTab === 'overview' && <OverviewReport />}

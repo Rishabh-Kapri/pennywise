@@ -66,6 +66,13 @@ export function formatCurrency(amount: number, options?: { signed?: boolean }): 
   return formatted;
 }
 
+/** With paise when there are any, for amounts that must match to the paisa. */
+export function formatExactCurrency(amount: number): string {
+  const cents = Math.round(Math.abs(amount) * 100);
+  const paise = cents % 100;
+  return `${amount < 0 ? '-' : ''}${formatCurrency(Math.floor(cents / 100))}${paise ? `.${String(paise).padStart(2, '0')}` : ''}`;
+}
+
 export function formatShortDate(dateString: string): string {
   const date = new Date(dateString);
   if (Number.isNaN(date.getTime())) return dateString;

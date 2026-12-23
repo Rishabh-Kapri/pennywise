@@ -92,10 +92,7 @@
 
 .fieldLabel {
   color: var(--color-text-secondary);
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 0.85rem;
 }
 
 .amountRow {
@@ -190,7 +187,7 @@
 .amountOutflow,
 .amountInflow {
   font-size: 0.98rem;
-  font-weight: 700;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
@@ -216,4 +213,11 @@
   color: var(--color-text-secondary);
   font-size: 0.95rem;
   text-align: center;
+}
+
+.checkRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
 }

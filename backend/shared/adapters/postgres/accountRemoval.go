@@ -45,8 +45,11 @@ func (r *accountRemovalRepo) Usage(ctx context.Context, budget, account uuid.UUI
   UNION ALL
   SELECT DISTINCT 5,'linkedLoans',a.id,a.name,NULL,NULL::numeric
   FROM loan_groups mine JOIN loan_groups g ON g.budget_id=$1 AND g.source_id=mine.source_id AND g.account_id<>$2
+   AND g.effective_on<coalesce(mine.ended_on,'infinity') AND mine.effective_on<coalesce(g.ended_on,'infinity')
   JOIN accounts a ON a.id=g.account_id AND NOT a.deleted
   WHERE mine.budget_id=$1 AND mine.account_id=$2
+  UNION ALL
+  SELECT 6,'goals',id,name,NULL,NULL FROM plan_goals WHERE budget_id=$1 AND loan_id=$2
  ), ranked AS (
   SELECT *,row_number() OVER (PARTITION BY kind ORDER BY date DESC NULLS LAST,id) AS n FROM uses
  ), grouped AS (
@@ -59,9 +62,10 @@ func (r *accountRemovalRepo) Usage(ctx context.Context, budget, account uuid.UUI
   coalesce(acc.budget_opening_balance,0)::float8,
   EXISTS(SELECT FROM loan_metadata WHERE account_id=$2 AND NOT coalesce(deleted,FALSE)),
   EXISTS(SELECT FROM account_statement_passwords WHERE account_id=$2),
-  (SELECT count(*) FROM payee_rules WHERE budget_id=$1 AND NOT coalesce(deleted,FALSE) AND payee_id IN (SELECT id FROM own_payees))
+  (SELECT count(*) FROM payee_rules WHERE budget_id=$1 AND NOT coalesce(deleted,FALSE) AND payee_id IN (SELECT id FROM own_payees)),
+  (SELECT count(*) FROM asset_valuations WHERE account_id=$2)
  FROM acc`, budget, account).Scan(&u.Name, &u.InUse, &u.Removes.OpeningBalance,
-		&u.Removes.LoanDetails, &u.Removes.StatementPassword, &u.Removes.PayeeRules)
+		&u.Removes.LoanDetails, &u.Removes.StatementPassword, &u.Removes.PayeeRules, &u.Removes.AssetValues)
 	if err != nil {
 		return nil, err
 	}
@@ -113,6 +117,10 @@ func (r *accountRemovalRepo) Delete(ctx context.Context, op model.AuditOperation
 		}
 	}
 	if _, err := db.Exec(ctx, `DELETE FROM account_statement_passwords WHERE account_id=$1`, account); err != nil {
+		return err
+	}
+	// The row stays, so foreign keys to it never fire. The biller still asks.
+	if _, err := db.Exec(ctx, `UPDATE bills SET account_id=NULL,updated_at=now() WHERE budget_id=$1 AND account_id=$2`, budget, account); err != nil {
 		return err
 	}
 	_, err = db.Exec(ctx, `WITH gone AS (

@@ -36,3 +36,13 @@ func emailMismatch(body string, e model.MessageEntities) string {
 	}
 	return ""
 }
+
+// statesAmount reports whether the text has the amount as one of its numbers.
+func statesAmount(body string, want float64) bool {
+	for _, token := range emailNumber.FindAllString(body, -1) {
+		if amount, err := strconv.ParseFloat(strings.ReplaceAll(token, ",", ""), 64); err == nil && amount == want {
+			return true
+		}
+	}
+	return false
+}

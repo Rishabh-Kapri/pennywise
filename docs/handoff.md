@@ -1,38 +1,71 @@
 # Handoff log
 
-Updated 22 December 2026, at `6ac9a40e` on `dev`.
+Updated 23 December 2026, on `feature/roadmap`. `dev` is at `37296060`.
 
 Start here when picking up the work. The [roadmap](roadmap.md) sets the order and the [decision log](product-decisions.md) records why. Read the `AGENTS.md` of a directory before changing it. Update this file when something ships: add a dated entry, then correct **Next** and **Open**.
 
 ## Current state
 
-- Milestone 1 (balances and history) is done. Milestone 2 (shared finances) is in progress.
-- `6ac9a40e` is deployed to the Railway `dev` environment: API, cipher, ingest and web. The latest migration is `00056`.
-- The Android update for `6ac9a40e` is on the Expo `preview` channel, runtime `0.2.0`.
-- No feature work is in progress. `stash@{0}` in the owner's checkout is labelled as a paused draft of historical transfer review. That feature has since shipped, but nobody has compared the two. Ask before dropping any stash.
+- Milestone 1 (balances and history) is done. Milestone 2 (shared finances) is built on `feature/roadmap`. Milestones 3 (payments and imports) and 4 (goals and planning) are built there too.
+- Build roadmap features on `feature/roadmap`, branched from `dev` at `edbfb1ea` and merged up to `37296060`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
+- `dev` deploys to the Railway `dev` environment on push. The latest migration is `00057`; renumber yours if `dev` adds one first.
+- The Android update for `edbfb1ea` is on the Expo `preview` channel, runtime `0.2.0`.
+- Migrations `00058` and later are on `feature/roadmap` only, not deployed.
+- No other feature work is in progress. `stash@{0}` in the owner's checkout is labelled as a paused draft of historical transfer review. That feature has since shipped, but nobody has compared the two. Ask before dropping any stash.
 
 ## Next
 
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
-2. **Rest of linked loans.** Record whether a prepayment shortens the term or lowers the EMI, keep settlement details at closure, and allow unlinking.
-3. **Asset valuations.** Dated manual values, kept separate from deposits, withdrawals and spendable income.
-4. **Agent privacy controls.** Settings per model and task, identifier masking, and aggregate-only and no-amount modes.
-
-Milestone 3 (payments and imports) follows, starting with expected refunds.
+2. **Milestone 3, payments and imports.** Built, not deployed.
+3. **Milestone 4, goals and planning.** Built, not deployed.
+4. **Milestone 5, agent assistance.** Following an expected refund is built. Next is learning from corrections, receipt splits and the salary-day draft.
 
 ## Open
 
-- What happens to old history and active integrations when a member leaves?
-- The Android loan screen is type-checked only. Nobody has confirmed it on a device yet.
+- The Android screens for loans, assets, model privacy, money owed, bills, card EMIs, notifications and planning are type-checked only. Nobody has confirmed them on a device yet.
+- Reminder pushes use a new Android channel. Builds without this update won't show them.
 - The owner has not yet compared linked loan balances with the lender's figures.
 
 ## Log
 
+### 23 December 2026, on `feature/roadmap`
+
+- **Email subjects.** Models now read an email's subject with its body, so a bill whose amount or due date is only in the subject is added.
+- **Private codes.** Codes and numbers that run straight into the next word are masked too.
+- **Refunds left out of historical transfers.** Opposite amounts with the same payee are treated as a purchase and its refund when the money left a credit card or both entries share a category. A matching bank reference still suggests them.
+- **Interest by calendar month** (migration `00072`). Some lenders charge each EMI for the calendar month before it, whatever day it's paid. A loan can now be counted that way. When a lender's balance matches only the other way of counting, "Check with your lender" says so and switches in one click. A difference under ₹10 counts as a match.
+- **Loan account number** (migration `00072`). Added when creating or editing a loan, on web and Android, and hidden on the loan page until asked for. It's kept in `loan_numbers`, which the chat agent's database role can't read.
+- **Loan page tidied.** Payments, rate history and lender checks are aligned tables with readable dates. An EMI up to 5% over the expected amount is no longer suggested as a prepayment.
+- **Loan payments to check.** Combined payments that match no EMI total are grouped by amount at the top of the loan page, on web and Android, each with a suggested split. One tap confirms them all, and a repeated amount can become the EMI from its first payment. Interest charged before the first EMI is recognised and split by principal. Suggestions come from `loanReviews` in the API and are never applied unconfirmed.
+
+### 22 December 2026, on `feature/roadmap`
+
+- **Refund follower** (migration `00071`). Money expected back is followed until it arrives. It asks about a likely credit, remembers "Not this one", raises a refund that has gone quiet, and says when email sync may be the reason. First part of milestone 5.
+- **Private codes.** One-time codes, CVVs, PINs and passwords without digits are now removed before a model call. Some wordings got through before.
+- **`dev` merged in**, up to `37296060`. Deleting an account now also lists goals to pay off that loan, and says when recorded asset values go with it. Bills that named the account lose it and stay.
+- **What-if scenarios** (`2f159322`, migration `00070`). Plan → What if compares possible costs or income with the live plan over a year: cash, shortfalls, emergency coverage and goal dates. Scenarios can be saved. Nothing in the budget changes.
+- **Financial health** (`9b0a1209`). Plan → Health shows savings rate, emergency coverage, debt payments, fixed commitments, liquid cash, yearly net worth growth and goals on track, each with its inputs and trend. There's no combined score.
+- **Goals** (`1426f301`, migration `00069`). Plan → Goals covers an emergency fund in months of expenses, paying off a loan by a date, and saving for something across several categories. Each goal suggests category targets, which are set only when approved.
+- **Faster loan pages** (`8efe692c`). Postgres spent about 3 seconds compiling some loan queries. The app now turns that off for its connections.
+- **Forecast** (`d2c20cb8`, migration `00068`). Plan → Forecast shows each account's balance for 30, 60 or 90 days, with the date, amount and payments behind any shortfall, a transfer that would cover it, minimum balances and idle cash. Months ahead compares what the next six months need with assigned money and expected income.
+- **Month review** (`08bf09bf`, migration `00067`). A new Plan page (web navigation, Budget → Plan on Android) compares each month's original plan, final assignments and spending, with the moves and transactions behind a category. Categories that ended below zero can be covered in one step.
+- **Reminders** (`d088c431`, migration `00066`). The bell on the web and Notifications on Android show payments that are due, late or could leave an account short, overdue money owed, new monthly payments and broken email sync. Android gets a push once per reminder. Each one ends by itself when the payment arrives.
+- **Sync status** (`56fa5a41`). Email sync shows the last check and the last import separately, and can check for mail now. Reports and Upcoming bills say when transactions may be missing. Mailboxes are also checked once a day.
+- **Card EMI conversions** (`98efc277`, migration `00065`). A card purchase can be marked as converted, with its months and instalment. When the bank's credit is confirmed it cancels the purchase and the instalments are the spending; without one, the purchase stays the spending. Instalments with no credit are flagged as a possible double count. Importing a statement again counts each instalment once.
+- **Card statement payments** (`f495f853`, migration `00064`). Upcoming bills shows what each card's newest statement asks for, what has been paid and what was spent since.
+- **Upcoming bills** (`fe55d01d`, migration `00063`). A recurring rule can wait for the bank's payment instead of adding a transaction. Bill emails update the same bill for that period, and the bank debit settles it. Monthly payments nobody tracks yet are suggested once. Recurring has a subscriptions filter.
+- **Money owed to me** (`7cbc8346`, migration `00062`). A purchase can expect a refund or reimbursement, and money lent can be recorded on its own. Credits are suggested and matched only when someone confirms; partial amounts add up. Nothing here changes a balance.
+- **Model privacy** (`9fdf2728`, migration `00061`). Settings → AI has privacy settings per model and task. Identifiers and credentials are always masked, in model calls and in traces. Cipher no longer logs email text.
+- **Asset values** (`63063247`, migration `00060`). Tracked assets take dated values. A change in value moves net worth, never income, spending or money to assign.
+- **Unlinking and settlement** (`8a55f5f6`, migration `00059`). A combined EMI can stop on a date, and loans can be linked again. A settled loan is zero from that date, stays readable in a collapsed group and can be reopened. A mismatch with the calculated balance is shown and saved.
+- **Prepayments** (`f52a7b47`, migration `00058`). An extra payment can be marked as shortening the loan or lowering its EMI.
+
 ### 22 December 2026
 
-- **Delete an account**. Edit an account, then Delete account, on web and Android. It lists the transactions, transfers from other accounts, recurring transactions, statements and linked loans that use the account, and refuses to delete while any remain. An account's own setup (opening balance, loan details, statement password, payee rules for transfers to it) doesn't block it and stops applying with it. The row is only marked deleted, because dropping it would cascade into deleted transactions that history still shows. The deletion is recorded in budget history and can't be undone there.
-- **Loan history** (migration `00057`). Every loan is calculated from its disbursal date with dated rate and EMI changes, on web and Android. Links now only say which loans share a payment; each share is that loan's EMI on the date. Lender balances can be compared with the calculated ones.
-- **Android date picker fix**. In `6ac9a40e` the calendar in the linked loan form opens inside its card.
+- **Delete an account** (`37296060`). Edit an account, then Delete account, on web and Android. It lists the transactions, transfers from other accounts, recurring transactions, statements and linked loans that use the account, and refuses to delete while any remain. An account's own setup (opening balance, loan details, statement password, payee rules for transfers to it) doesn't block it and stops applying with it. The row is only marked deleted, because dropping it would cascade into deleted transactions that history still shows. The deletion is recorded in budget history and can't be undone there.
+- **Add loan** (`4852d0a2`). The web Loans page has an Add loan button, and New account offers a loan.
+- **Loan history** (`edbfb1ea`, migration `00057`). Every loan is calculated from its disbursal date with dated rate and EMI changes, on web and Android. Links now only say which loans share a payment; each share is that loan's EMI on the date. Lender balances can be compared with the calculated ones.
+- **Android date picker fix** (`edbfb1ea`). In `6ac9a40e` the calendar in the linked loan form opens inside its card.
 - **Linked loans** (`6ac9a40e`, migration `00056`). One bank debit is split across two or more loans by configured amounts, on web and Android. Schedules are dated, so a new rate or EMI leaves earlier months alone. A debit that differs from the total is left out of every linked loan until someone reviews it.
 - **Duplicate transfer guard** (`05c005e4`). Importing one account's statement could create a second copy of a transfer already recorded in the other account. A statement import, or an entry before the account's budget start date, is now refused when the other account has an opposite amount within three days. The error says to use a regular payee, then link the pair in Settings → Sharing. A genuine second transfer of the same amount in that window is refused too.
 - **Data repair on dev.** Three duplicate credits made by that bug were removed. The original entries were kept and relinked, with audit history. The owner confirmed the corrected balance.
@@ -60,15 +93,20 @@ Milestone 3 (payments and imports) follows, starting with expected refunds.
 | `loan_terms` | Each loan's rate and EMI by date. The first row comes from `loan_metadata` |
 | `loan_groups` | Which loans share a payment, and since when |
 | `linked_loan_payments`, `loan_postings` | Each loan's share of a payment |
+| `loan_prepaid` | The part of each share marked as a prepayment |
+| `card_dues` | Each card's newest statement, what was paid since and new spending |
+| `asset_revaluations` | Changes in an asset's value, apart from money moved |
 
 - An account with a budget start date counts its opening balance once. Earlier transactions stay in history and reports but don't affect the budget. A null start date keeps the old behaviour.
 - A linked loan payment stays one transaction, on the loan that receives it. Loan splits are worked out on read, so spending and bank balances never change.
-- Loan months before the first recorded payment assume the scheduled amount. After that, a missing or unreviewed payment is never assumed. `payments_from` moves that point, so an old prepayment can be recorded without dropping the EMIs around it. With a first EMI date, interest runs from due date to due date. See `loanSchedule` in `backend/go-pennywise-api/internal/service/report.go`.
+- Loan months before the first recorded payment assume the scheduled amount. After that, a missing or unreviewed payment is never assumed. `payments_from` moves that point, so an old prepayment can be recorded without dropping the EMIs around it. With a first EMI date, interest runs from due date to due date. Interest before the first EMI is charged on the same day of the month, and a recorded payment within three days of interest of it is all interest, never principal. See `loanSchedule` in `backend/go-pennywise-api/internal/service/report.go`.
+- A marked prepayment reduces principal from the day it was paid. Other payments count on the EMI date. A lowered EMI is a `prepayment` row in `loan_splits`, and `loan_terms` uses it only while the mark and its transaction exist. Never mark payments automatically.
 - A one-off loan split belongs to one version of the transaction. Editing that transaction drops the split, and each loan's own EMI applies again.
 
 ## Working on this
 
 - Tests: `make check`, and `make smoke` for the browser suite on a fresh database. Database tests need `PENNYWISE_TEST_DATABASE_URL`; without it they skip silently. See [backend/shared/AGENTS.md](../backend/shared/AGENTS.md).
+- A push to `feature/roadmap` deploys nothing. Opening a PR from it into `dev` or `master` requests a private Fly preview built from a copy of dev data; see [ops/staging/README.md](../ops/staging/README.md).
 - Pushing Android changes to `dev` also means publishing a preview update. Steps are in [android-frontend/AGENTS.md](../android-frontend/AGENTS.md).
 - Commit, push or change dev data only when the owner asks. Test data repairs on a local clone first.
 - Keep account IDs, bank details and credentials out of this file.

@@ -1,4 +1,5 @@
 import { apiClient } from '../../utils/api';
+import type { ModelPrivacy } from './modelPrivacy';
 
 export type AIProviderName = 'openai' | 'anthropic' | 'openrouter' | 'ollama' | 'lumo' | 'typesafe';
 export type AIModelKind = 'chat' | 'decision' | 'embedding';
@@ -20,6 +21,8 @@ export interface AIModel {
   kind: AIModelKind;
   slug: string;
   endpoint?: string;
+  /** What it may be sent, by task. */
+  privacy?: ModelPrivacy;
   isDefault: boolean;
   enabled: boolean;
   priority: number;
@@ -155,6 +158,7 @@ export const llmApi = {
     apiClient.put<AIModel>(`ai-models/${id}`, body),
   setDefault: (id: string) => apiClient.post<AIModel>(`ai-models/${id}/default`, {}),
   setPricing: (id: string, pricing: AIModelPricing) => apiClient.put<AIModel>(`ai-models/${id}/pricing`, pricing),
+  setPrivacy: (id: string, privacy: ModelPrivacy) => apiClient.put<AIModel>(`ai-models/${id}/privacy`, { privacy }),
   setEnabled: (id: string, enabled: boolean) => apiClient.put<AIModel>(`ai-models/${id}/enabled`, { enabled }),
   reorder: (kind: AIModelKind, ids: string[]) => apiClient.put<void>('ai-models/order', { kind, ids }),
   deleteModel: (id: string) => apiClient.delete<void>(`ai-models/${id}`),

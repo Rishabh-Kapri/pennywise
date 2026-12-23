@@ -1,3 +1,4 @@
+import { AssetValues } from '../components/AssetValues';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
@@ -114,7 +115,7 @@ export function AccountScreen() {
     );
   }
 
-  const balance = account.balance ?? 0;
+  const balance = account.value ?? account.balance ?? 0;
   const subtitle = [
     accountTypeName(account.type),
     account.suffix ? `••${account.suffix}` : '',
@@ -165,7 +166,7 @@ export function AccountScreen() {
           <BankBadge name={account.name} bank={account.bank} type={account.type} size={44} />
           <View style={styles.heroText}>
             <AppText variant="caption" style={styles.onHeroMuted}>
-              Balance
+              {account.value === undefined ? 'Balance' : 'Value'}
             </AppText>
             <AppText
               variant="title"
@@ -221,6 +222,8 @@ export function AccountScreen() {
           </View>
         </View>
       ) : null}
+
+      {account.type === 'asset' ? <AssetValues account={account} onSaved={() => dispatch(fetchAllAccounts())} /> : null}
 
       {isLoan ? (
         <Pressable

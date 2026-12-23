@@ -175,6 +175,36 @@ func (f *pricingRepo) SetPricing(_ context.Context, _, _ uuid.UUID, p model.LLMM
 	return &model.UserLLMModel{LLMModelPricing: p}, nil
 }
 
+func (f *pricingRepo) SetPrivacy(_ context.Context, _, _ uuid.UUID, p model.LLMPrivacy) (*model.UserLLMModel, error) {
+	return &model.UserLLMModel{Privacy: p}, nil
+}
+
+func TestAIModelSetPrivacy(t *testing.T) {
+	ctx := context.Background()
+	svc := NewAIModelService(&pricingRepo{}, nil, func(context.Context, uuid.UUID) bool { return false })
+	for _, test := range []struct {
+		name  string
+		rules model.LLMPrivacy
+		ok    bool
+	}{
+		{"default again", model.LLMPrivacy{}, true},
+		{"totals for the assistant", model.LLMPrivacy{model.LLMPrivacyAssistant: {Mode: model.LLMPrivacyAggregates, Notes: true}}, true},
+		{"not for statements", model.LLMPrivacy{model.LLMPrivacyStatements: {Mode: model.LLMPrivacyOff}}, true},
+		{"statements need their amounts", model.LLMPrivacy{model.LLMPrivacyStatements: {Mode: model.LLMPrivacyNoAmounts}}, false},
+		{"unknown task", model.LLMPrivacy{"other": {Mode: model.LLMPrivacyExact}}, false},
+		{"no mode", model.LLMPrivacy{model.LLMPrivacyAssistant: {}}, false},
+		{"notes outside the assistant", model.LLMPrivacy{model.LLMPrivacyMessages: {Mode: model.LLMPrivacyExact, Notes: true}}, false},
+	} {
+		if _, err := svc.SetPrivacy(ctx, uuid.New(), uuid.New(), test.rules); (err == nil) != test.ok {
+			t.Errorf("%s: err = %v", test.name, err)
+		}
+	}
+	demo := NewAIModelService(&pricingRepo{}, nil, func(context.Context, uuid.UUID) bool { return true })
+	if _, err := demo.SetPrivacy(ctx, uuid.New(), uuid.New(), model.LLMPrivacy{}); !errors.Is(err, ErrAIProviderReadOnly) {
+		t.Errorf("demo: %v", err)
+	}
+}
+
 func TestAIModelSetPricing(t *testing.T) {
 	ctx := context.Background()
 	notDemo := func(context.Context, uuid.UUID) bool { return false }

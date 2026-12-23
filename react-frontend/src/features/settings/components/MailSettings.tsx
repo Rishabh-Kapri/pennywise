@@ -4,23 +4,23 @@ import { selectIsDemoUser } from '@/features/auth/store/authSlice';
 import { EmailBackfill } from '@/features/mail/EmailBackfill';
 import { GoogleSignIn } from '@/features/auth/components/GoogleSignIn';
 import { useMailConnections, type MailConnection } from '@/features/mail/useMailConnections';
+import { useSyncStatus } from '@/features/mail/useSyncStatus';
 import { CheckCircle, CircleNotch, EnvelopeSimple, PauseCircle, Warning } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { Button } from '@/components/common';
 import styles from './MailSettings.module.css';
 
-function statusText(connection: MailConnection): string {
-  if (connection.status === 'needs_reconnect') return 'Access ended. Reconnect to resume.';
-  if (connection.pausedAt) return "Paused. Mail that arrives now won't be imported.";
-  if (connection.status === 'error') return "Last sync didn't work. Reconnect to retry.";
-  if (!connection.lastSyncAt) return 'Connected, waiting for new mail';
-  const synced = new Date(connection.lastSyncAt).toLocaleString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-  return `Last synced ${synced}`;
+const when = (at: string) =>
+  new Date(at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+/** The last check and the last import are different: a quiet mailbox is still fine. */
+function statusText(connection: MailConnection, lastImportAt?: string | null): string {
+  const imported = lastImportAt ? ` · last import ${when(lastImportAt)}` : '';
+  const checked = connection.lastSyncAt ? `Last checked ${when(connection.lastSyncAt)}` : 'Not checked yet';
+  if (connection.status === 'needs_reconnect') return `Access ended. Reconnect to resume. ${checked}${imported}`;
+  if (connection.pausedAt) return `Paused. Mail that arrives now won't be imported. ${checked}${imported}`;
+  if (connection.status === 'error') return `The last check didn't work. ${checked}${imported}`;
+  return checked + imported;
 }
 
 function StatusIcon({ connection }: { connection: MailConnection }) {
@@ -31,14 +31,16 @@ function StatusIcon({ connection }: { connection: MailConnection }) {
 
 interface MailRowProps {
   connection: MailConnection;
+  lastImportAt?: string | null;
   connecting: boolean;
   readOnly: boolean;
   onReconnect: () => void;
+  onSyncNow: () => Promise<void>;
   onSetPaused: (paused: boolean) => Promise<void>;
   onDisconnect: () => Promise<void>;
 }
 
-function MailRow({ connection, connecting, readOnly, onReconnect, onSetPaused, onDisconnect }: MailRowProps) {
+function MailRow({ connection, lastImportAt, connecting, readOnly, onReconnect, onSyncNow, onSetPaused, onDisconnect }: MailRowProps) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -55,6 +57,7 @@ function MailRow({ connection, connecting, readOnly, onReconnect, onSetPaused, o
   const paused = Boolean(connection.pausedAt);
   const canReconnect = connection.status !== 'active';
   const canPause = connection.status !== 'needs_reconnect';
+  const canSync = canPause && !paused;
 
   return (
     <>
@@ -63,7 +66,7 @@ function MailRow({ connection, connecting, readOnly, onReconnect, onSetPaused, o
         <span className={styles.rowText}>
           <span className={styles.account}>{connection.account}</span>
           <span className={styles.muted}>
-            {confirming ? 'Disconnect from this budget? Imported transactions stay.' : statusText(connection)}
+            {confirming ? 'Disconnect from this budget? Imported transactions stay.' : statusText(connection, lastImportAt)}
           </span>
           {!readOnly && <DocumentSharing connectionId={connection.id} />}
         </span>
@@ -83,6 +86,11 @@ function MailRow({ connection, connecting, readOnly, onReconnect, onSetPaused, o
                 {canReconnect && (
                   <Button variant="soft" size="sm" disabled={connecting} onClick={onReconnect}>
                     Reconnect
+                  </Button>
+                )}
+                {canSync && (
+                  <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(onSyncNow)}>
+                    {connection.status === 'error' ? 'Try again' : 'Sync now'}
                   </Button>
                 )}
                 {canPause && (
@@ -127,7 +135,8 @@ export function MailSettings() {
 
 function MailSettingsContent() {
   const isDemoUser = useAppSelector(selectIsDemoUser);
-  const { connections, loadError, connecting, connect, setPaused, disconnect } = useMailConnections();
+  const { connections, loadError, connecting, connect, setPaused, syncNow, disconnect } = useMailConnections();
+  const sync = useSyncStatus();
 
   return (
     <div className={styles.page}>
@@ -148,9 +157,11 @@ function MailSettingsContent() {
             <MailRow
               key={connection.id}
               connection={connection}
+              lastImportAt={sync?.mailboxes.find((m) => m.id === connection.id)?.lastImportAt}
               connecting={connecting}
               readOnly={isDemoUser}
               onReconnect={() => connect(connection.account)}
+              onSyncNow={() => syncNow(connection)}
               onSetPaused={(paused) => setPaused(connection, paused)}
               onDisconnect={() => disconnect(connection)}
             />

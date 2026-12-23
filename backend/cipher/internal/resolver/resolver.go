@@ -4,6 +4,7 @@
 package resolver
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	llmProviders "github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm/providers"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/client"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/privacy"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/otelSDK"
@@ -59,9 +61,9 @@ func NewResolver(
 }
 
 func (r *resolver) cacheKey(m sharedModel.UserLLMModel) string {
-	// A new key, URL or endpoint is a new client. One client per model, so its
+	// A new key, URL, endpoint or privacy setting is a new client. One client per model, so its
 	// usage rows name the model (and get its price).
-	key := fmt.Sprintf("%s|%s|%s|%s|%d|%s", m.Provider, m.ProviderID, m.Endpoint, m.BaseURL, m.KeyUpdatedAt.UnixNano(), m.ID)
+	key := fmt.Sprintf("%s|%s|%s|%s|%d|%s|%v", m.Provider, m.ProviderID, m.Endpoint, m.BaseURL, m.KeyUpdatedAt.UnixNano(), m.ID, m.Privacy)
 	return base64.StdEncoding.EncodeToString([]byte(key))
 }
 
@@ -102,7 +104,10 @@ func (r *resolver) ResolveLLM(m sharedModel.UserLLMModel) (*llm.ObservedLLM, err
 		return nil, err
 	}
 
-	observed := llm.NewObservedLLM(llmusage.WrapLLM(client, usageKey(m), r.usage), r.tel, providerType)
+	observed := llm.NewObservedLLM(llmusage.WrapLLM(client, usageKey(m), r.usage), r.tel, providerType).
+		WithPrivacy(func(ctx context.Context) *privacy.Session {
+			return privacy.NewSession(m.Privacy, llmusage.PurposeFrom(ctx, sharedModel.LLMPurposeOther))
+		})
 	r.llmRegistry[key] = observed
 	return observed, nil
 }
@@ -146,7 +151,7 @@ func (r *resolver) ResolveEmbedder(m sharedModel.UserLLMModel) (client.Embedder,
 	if err != nil {
 		return nil, err
 	}
-	embedder = llmusage.WrapEmbedder(embedder, usageKey(m), r.usage)
+	embedder = maskedEmbedder{llmusage.WrapEmbedder(embedder, usageKey(m), r.usage), m.UserID}
 	r.embedderRegistry[key] = embedder
 	return embedder, nil
 }
@@ -171,7 +176,7 @@ func (r *resolver) ResolveDecisions(m sharedModel.UserLLMModel) (decisions.Decis
 	if err != nil {
 		return nil, err
 	}
-	client = llmusage.WrapDecisions(client, usageKey(m), r.usage)
+	client = maskedDecisions{llmusage.WrapDecisions(client, usageKey(m), r.usage), m.Privacy}
 	r.decisionsRegistry[key] = client
 	return client, nil
 }

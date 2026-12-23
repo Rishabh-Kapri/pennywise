@@ -64,6 +64,21 @@ top to bottom with no ALTER history to replay.
 | `00055_account_ledger` | Dated budget openings, ledger and checkpoint anchors |
 | `00056_linked_loans` | Dated loan terms and payment allocations |
 | `00057_loan_history` | Dated terms for every loan, first EMI date, lender balance checks |
+| `00058_loan_prepayments` | Prepayments counted from the day they were made, and the EMI each one lowered |
+| `00059_loan_settlement` | Links that end on a date, and loan settlements |
+| `00060_asset_valuations` | Dated values for tracked assets |
+| `00061_llm_privacy` | What each AI model may be sent, by task |
+| `00062_expected_payments` | Money expected back, and the credits matched to it |
+| `00063_bills` | Tracked recurring payments, and one bill per period |
+| `00064_card_dues` | What each card statement asks for, and what has been paid |
+| `00065_emi_plans` | Card purchases converted to EMI: the credit and the instalments |
+| `00066_alerts` | Reminders about bills, money owed and email sync, and who has read them |
+| `00067_month_reviews` | Months whose overspending someone has reviewed |
+| `00068_account_minimums` | The least to keep in an account, for forecasts |
+| `00069_plan_goals` | Goals, and the categories that hold their money |
+| `00070_plan_scenarios` | Saved what-if scenarios |
+| `00071_expected_refused` | Credits someone said aren't the money they expect |
+| `00072_loan_interest_and_number` | Whether a lender charges interest by calendar month, and loan account numbers |
 
 ## Commands (from `backend/go-pennywise-api`)
 

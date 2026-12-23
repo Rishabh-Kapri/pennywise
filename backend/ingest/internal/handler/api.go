@@ -132,6 +132,7 @@ func (h *APIHandler) Register(r gin.IRoutes) {
 	r.POST("/connections", write, manager, h.Connect)
 	r.PATCH("/connections/:id", write, manager, h.UpdateConnection)
 	r.DELETE("/connections/:id", write, manager, h.Disconnect)
+	r.POST("/connections/:id/sync", write, manager, h.SyncConnection)
 	r.GET("/connections/:id/backfill", read, manager, h.BackfillCandidates)
 	r.POST("/connections/:id/backfill", write, manager, h.Backfill)
 	r.POST("/gmail/refetch", write, h.RefetchGmail)
@@ -243,6 +244,20 @@ func (h *APIHandler) Disconnect(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+// SyncConnection queues a sync of a mailbox now. Replies 202 with the job.
+func (h *APIHandler) SyncConnection(c *gin.Context) {
+	budgetID, connectionID, ok := connectionTarget(c)
+	if !ok {
+		return
+	}
+	queued, err := h.mailbox.SyncNow(c.Request.Context(), budgetID, connectionID)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"jobId": queued.JobID})
 }
 
 // BackfillCandidates lists a mailbox's recent emails, without bodies.

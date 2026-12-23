@@ -105,10 +105,41 @@ func TestAccountRemoval(t *testing.T) {
 	require.True(t, u.Removes.LoanDetails)
 	op := model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "LINK_LOANS"}
 	require.NoError(t, NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error {
-		return NewLoanLinks(m.pool).SaveSplit(ctx, op, model.LoanSplit{SourceID: m.loan, Kind: "link", EffectiveOn: "2026-02-01",
-			Parts: []model.LoanPart{{AccountID: m.loan, Amount: 300, Rate: 7.2}, {AccountID: topUp, Amount: 100, Rate: 8}}})
+		return second(NewLoanLinks(m.pool).SaveSplit(ctx, op, model.LoanSplit{SourceID: m.loan, Kind: "link", EffectiveOn: "2026-02-01",
+			Parts: []model.LoanPart{{AccountID: m.loan, Amount: 300, Rate: 7.2}, {AccountID: topUp, Amount: 100, Rate: 8}}}))
 	}))
 	require.Equal(t, map[string]int{"linkedLoans": 1}, counts(topUp))
 	require.Equal(t, map[string]int{"linkedLoans": 1}, counts(m.loan))
 	require.ErrorIs(t, remove(b, topUp), repository.ErrInUse)
+
+	// Once the link ends, the shared months still block it.
+	op = model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "UNLINK_LOANS"}
+	var revision int64
+	require.NoError(t, m.pool.QueryRow(ctx, `SELECT max(revision) FROM loan_splits WHERE budget_id=$1`, b).Scan(&revision))
+	require.NoError(t, NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error {
+		return second(NewLoanLinks(m.pool).SaveSplit(ctx, op, model.LoanSplit{SourceID: m.loan, Kind: "unlink", EffectiveOn: "2026-05-01", Revision: revision,
+			Parts: []model.LoanPart{{AccountID: m.loan, Amount: 300, Rate: 7.2}, {AccountID: topUp, Amount: 100, Rate: 8}}}))
+	}))
+	require.Equal(t, map[string]int{"linkedLoans": 1}, counts(topUp))
+
+	// A goal to pay a loan off blocks it; a bill it would have paid doesn't.
+	car := uuid.New()
+	exec(`INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Car','loan')`, car, b)
+	exec(`INSERT INTO plan_goals(budget_id,name,kind,deadline,loan_id,start_month) VALUES($1,'Clear the car','loan','2030-01',$2,'2026-01')`, b, car)
+	exec(`INSERT INTO bills(budget_id,party,billed,due_date,period,account_id) VALUES($1,'Power',500,'2026-03-01','2026-03-01',$2)`, b, car)
+	require.Equal(t, map[string]int{"goals": 1}, counts(car))
+	require.ErrorIs(t, remove(b, car), repository.ErrInUse)
+	exec(`DELETE FROM plan_goals WHERE budget_id=$1`, b)
+	require.NoError(t, remove(b, car))
+	var unnamed bool
+	require.NoError(t, m.pool.QueryRow(ctx, `SELECT account_id IS NULL FROM bills WHERE budget_id=$1`, b).Scan(&unnamed))
+	require.True(t, unnamed)
+
+	gold := uuid.New()
+	exec(`INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Gold','asset')`, gold, b)
+	exec(`INSERT INTO asset_valuations(account_id,budget_id,as_of,value) VALUES($1,$2,'2026-02-01',900)`, gold, b)
+	u, err = repo.Usage(ctx, b, gold)
+	require.NoError(t, err)
+	require.True(t, u.CanDelete)
+	require.Equal(t, 1, u.Removes.AssetValues)
 }

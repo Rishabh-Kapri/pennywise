@@ -1,3 +1,5 @@
+import { CardEMI } from '../../emi/CardEMI';
+import { ExpectBack } from '../../owed/ExpectBack';
 import { Payer } from '../../sharing/Household';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -194,6 +196,12 @@ export function TransactionDetails({ txn }: { txn: Transaction }) {
   return (
     <>
       {!hasTransfer && txn.id && <Payer key={txn.id + String(txn.version)} id={txn.id} />}
+      {txn.id && !hasTransfer && accounts.some((a) => a.id === txn.accountId && a.type === 'creditCard') && (
+        <CardEMI key={`emi-${txn.id}-${txn.version}`} id={txn.id} canConvert={(txn.amount ?? 0) < 0} />
+      )}
+      {txn.id && (
+        <ExpectBack key={`back-${txn.id}-${txn.version}`} id={txn.id} amount={txn.amount ?? 0} payee={txn.payeeName ?? ''} />
+      )}
       {hasTransfer && txn.id && <TransferConfirmation key={txn.id} id={txn.id} />}
       {facts.length ? <View style={styles.facts}>{facts}</View> : null}
 

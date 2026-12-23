@@ -26,7 +26,7 @@ type Use = {
 type Usage = {
   canDelete: boolean;
   inUse: Use[];
-  removes: { openingBalance: number; loanDetails: boolean; statementPassword: boolean; payeeRules: number };
+  removes: { openingBalance: number; loanDetails: boolean; statementPassword: boolean; payeeRules: number; assetValues: number };
 };
 
 const kinds: Record<string, { title: string; hint: string }> = {
@@ -34,7 +34,8 @@ const kinds: Record<string, { title: string; hint: string }> = {
   transfers: { title: 'Transfers from other accounts', hint: 'Delete them or choose another payee.' },
   recurring: { title: 'Recurring transactions', hint: 'Delete them, even if they are paused.' },
   statements: { title: 'Statements', hint: 'Delete them, or match them to another account.' },
-  linkedLoans: { title: 'Linked loans', hint: 'They share one EMI with this loan.' }
+  linkedLoans: { title: 'Linked loans', hint: 'They share an EMI with this loan, or did.' },
+  goals: { title: 'Goals', hint: 'Delete them, or choose another loan to pay off.' }
 };
 
 /** Shows what uses an account, and deletes it once nothing does. The web's DeleteAccount. */
@@ -73,6 +74,7 @@ export function DeleteAccountOverlay({
     if (kind === 'recurring') navigation.navigate('Recurring');
     else if (kind === 'statements') navigation.navigate('Reconcile', { accountId: id });
     else if (kind === 'linkedLoans') navigation.navigate('Loans');
+    else if (kind === 'goals') navigation.navigate('Plan', { tab: 'goals' });
     else navigation.navigate('Main', { screen: 'Transactions', params: kind === 'transactions' ? { accountId: id } : undefined });
   };
 
@@ -103,6 +105,7 @@ export function DeleteAccountOverlay({
         removes.openingBalance !== 0 &&
           `Its opening balance. Ready to Assign changes by ${removes.openingBalance < 0 ? '+' : ''}${formatCurrency(-removes.openingBalance)}.`,
         removes.loanDetails && 'Its loan details, rate and EMI history. Its budget category stays.',
+        removes.assetValues > 0 && 'Its recorded values, which leave net worth and its history.',
         removes.statementPassword && 'Its saved statement password.',
         removes.payeeRules > 0 &&
           `${removes.payeeRules} payee ${removes.payeeRules === 1 ? 'rule' : 'rules'} that file transactions as a transfer to it.`

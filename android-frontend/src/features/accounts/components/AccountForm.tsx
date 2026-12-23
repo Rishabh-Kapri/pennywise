@@ -1,4 +1,5 @@
 import { DateField } from '../../loans/screens/DateField';
+import { isLoanNumber } from '../../loans/useLoanLinks';
 import { DatePickerOverlay } from '../../../components/DatePicker';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, ToastAndroid, View } from 'react-native';
@@ -81,6 +82,7 @@ export function AccountForm({
   const [loanPayment, setLoanPayment] = useState('');
   const [loanStart, setLoanStart] = useState('');
   const [firstEmi, setFirstEmi] = useState('');
+  const [loanNumber, setLoanNumber] = useState('');
   const [pickingLoan, setPickingLoan] = useState<'start' | 'firstEmi' | null>(null);
   const [pickingBank, setPickingBank] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -114,7 +116,8 @@ export function AccountForm({
       Number(loanPayment) > 0 &&
       loanStart !== '' &&
       loanStart <= todayKey() &&
-      firstEmi >= loanStart);
+      firstEmi >= loanStart &&
+      isLoanNumber(loanNumber));
   const [pickingStart, setPickingStart] = useState(false);
   const [start, setStart] = useState(todayKey);
   const [opening, setOpening] = useState('');
@@ -156,6 +159,7 @@ export function AccountForm({
       monthlyPayment: Number(loanPayment),
       loanStartDate: loanStart,
       firstPaymentDate: firstEmi,
+      accountNumber: loanNumber.trim(),
       categoryId
     });
     dispatch(fetchAllLoanMetadata());
@@ -232,7 +236,7 @@ export function AccountForm({
         >
           {isEdit ? null : (
             <View style={styles.field}>
-              <AppText variant="label" tone="faint">
+              <AppText variant="caption" muted>
                 Type
               </AppText>
               <ChoiceChips options={typeOptions} value={type} onChange={setType} />
@@ -240,7 +244,7 @@ export function AccountForm({
           )}
 
           <View style={styles.field}>
-            <AppText variant="label" tone="faint">
+            <AppText variant="caption" muted>
               Bank
             </AppText>
             <Pressable
@@ -307,14 +311,21 @@ export function AccountForm({
           {loan ? (
             <>
               <TextField
-                label="Amount borrowed"
+                label="Loan account number (optional)"
+                value={loanNumber}
+                maxLength={40}
+                autoComplete="off"
+                onChangeText={setLoanNumber}
+              />
+              <TextField
+                label="Amount borrowed ₹"
                 value={loanBalance}
                 placeholder="500000"
                 keyboardType="decimal-pad"
                 onChangeText={setLoanBalance}
               />
               <DateField label="Disbursed on" value={loanStart} onOpen={() => setPickingLoan('start')} />
-              <DateField label="First EMI date" value={firstEmi} onOpen={() => setPickingLoan('firstEmi')} />
+              <DateField label="First EMI on" value={firstEmi} onOpen={() => setPickingLoan('firstEmi')} />
               <View style={styles.row}>
                 <View style={styles.grow}>
                   <TextField
@@ -327,7 +338,7 @@ export function AccountForm({
                 </View>
                 <View style={styles.grow}>
                   <TextField
-                    label="EMI at start"
+                    label="EMI at start ₹"
                     value={loanPayment}
                     placeholder="12000"
                     keyboardType="decimal-pad"

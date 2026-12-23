@@ -17,7 +17,16 @@ import (
 // cipher's own. These convert at the boundary.
 
 func toPortMessage(m model.ReceivedMessage) ports.Message {
-	return ports.Message{Body: plainBody(m), Source: m.Source, Sender: m.Sender}
+	return ports.Message{Body: plainBody(m), Subject: subjectLine(m), Source: m.Source, Sender: m.Sender}
+}
+
+// maxSubject is more than any real subject needs.
+const maxSubject = 300
+
+// subjectLine is the subject on one line, so it can't pass for the body.
+func subjectLine(m model.ReceivedMessage) string {
+	line := []rune(strings.Join(strings.Fields(m.Subject), " "))
+	return string(line[:min(len(line), maxSubject)])
 }
 
 // plainBody turns an email's HTML into text, so models don't read (or get

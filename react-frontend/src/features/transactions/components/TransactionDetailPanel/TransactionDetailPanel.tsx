@@ -1,3 +1,5 @@
+import { CardEMI } from '@/features/emi/CardEMI';
+import { ExpectBack } from '@/features/owed/ExpectBack';
 import { Payer } from '@/features/sharing/components/Household';
 import {
   CaretRightIcon,
@@ -717,6 +719,17 @@ function TransactionView({
       </dl>
 
       {!hasLinkedTransfer && txn.id && <Payer key={txn.id + String(txn.version)} id={txn.id} />}
+      {txn.id && !hasLinkedTransfer && allAccounts.some((a) => a.id === txn.accountId && a.type === 'creditCard') && (
+        <CardEMI key={`emi-${txn.id}-${txn.version}`} id={txn.id} canConvert={Number(txn.outflow) > 0} />
+      )}
+      {txn.id && (
+        <ExpectBack
+          key={`back-${txn.id}-${txn.version}`}
+          id={txn.id}
+          amount={(Number(txn.inflow) || 0) - (Number(txn.outflow) || 0)}
+          payee={txn.payeeName ?? ''}
+        />
+      )}
       {hasLinkedTransfer && txn.id && <TransferConfirmation key={txn.id} id={txn.id} />}
 
       <section className={styles.section}>

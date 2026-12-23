@@ -274,6 +274,11 @@ func (r *payeeRepo) merge(
 		WHERE payee_id = ANY($2) AND budget_id = $3`); err != nil {
 		return nil, err
 	}
+	if _, err = repoint(`
+		UPDATE bills SET payee_id = $1, updated_at = NOW()
+		WHERE payee_id = ANY($2) AND budget_id = $3`); err != nil {
+		return nil, err
+	}
 	if result.Embeddings, err = repoint(`
 		UPDATE transaction_embeddings SET payee_id = $1, updated_at = NOW()
 		WHERE payee_id = ANY($2) AND budget_id = $3`); err != nil {

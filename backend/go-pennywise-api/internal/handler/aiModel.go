@@ -25,6 +25,7 @@ type AIModelHandler interface {
 	Test(c *gin.Context)
 	SetEnabled(c *gin.Context)
 	SetPricing(c *gin.Context)
+	SetPrivacy(c *gin.Context)
 	Reorder(c *gin.Context)
 }
 
@@ -165,6 +166,25 @@ func (h *aiModelHandler) SetPricing(c *gin.Context) {
 		return
 	}
 	m, err := h.service.SetPricing(c.Request.Context(), userID, id, body)
+	if err != nil {
+		c.JSON(aiModelErrorStatus(err), gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, m)
+}
+
+// SetPrivacy replaces what the model may be sent for each task.
+func (h *aiModelHandler) SetPrivacy(c *gin.Context) {
+	userID, id, ok := userAndID(c)
+	if !ok {
+		return
+	}
+	var body model.SetUserLLMModelPrivacyRequest
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	m, err := h.service.SetPrivacy(c.Request.Context(), userID, id, body.Privacy)
 	if err != nil {
 		c.JSON(aiModelErrorStatus(err), gin.H{"error": err.Error()})
 		return

@@ -177,6 +177,7 @@ func main() {
 	)
 	budgetHandler := handler.NewBudgetHandler(budgetService)
 
+	bills := service.Bills{Repo: database.Bills, Rules: database.RecurringTransaction, Audit: database.AuditedTxn, Tx: database.DBTxn}
 	accountService := service.NewAccountService(database.Account, database.Payee, database.DBTxn)
 	accountHandler := handler.NewAccountHandler(accountService)
 
@@ -283,6 +284,7 @@ func main() {
 		database.DevicePushToken,
 		apiClient.NewExpoPushClient(config.ExpoPushURL),
 	)
+	alerts := service.Alerts{Repo: database.Alerts, Bills: bills, Expected: database.ExpectedPayments, Accounts: database.Account, Push: pushNotificationService, Months: database.MonthReviews}
 	deviceHandler := handler.NewDeviceHandler(pushNotificationService)
 	geocodeHandler := handler.NewGeocodeHandler(geocodeService)
 
@@ -444,6 +446,7 @@ func main() {
 		database.TransactionSource,
 		database.StatementPassword,
 		llmCredentialsBox,
+		database.EMIPlans,
 	)
 	// Imports read in-process before jobs were cut off by the restart.
 	statementService.FailInterrupted(appCtx)
@@ -710,6 +713,11 @@ func main() {
 				middleware.RouteAuthMiddleware(sharedModel.ScopeWrite),
 				aiModelHandler.SetPricing,
 			)
+			aiModelGroup.PUT(
+				"/:id/privacy",
+				middleware.RouteAuthMiddleware(sharedModel.ScopeWrite),
+				aiModelHandler.SetPrivacy,
+			)
 			aiModelGroup.POST(
 				"/:id/default",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeWrite),
@@ -738,6 +746,50 @@ func main() {
 			removal := handler.AccountRemoval{Service: service.AccountRemoval{Repo: database.AccountRemoval, Audit: database.AuditedTxn}}
 			accountGroup.GET("/:id/usage", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), removal.Usage)
 			accountGroup.DELETE("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeDelete), removal.Delete)
+			valuations := handler.AssetValuations{Service: service.AssetValuations{Repo: database.AssetValuations, Audit: database.AuditedTxn}}
+			accountGroup.GET("/:id/valuations", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), valuations.List)
+			accountGroup.PUT("/:id/valuations", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), valuations.Save)
+		}
+		{
+			h := handler.Bills{Service: bills}
+			group := router.Group("/api/bills")
+			group.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			group.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.List)
+			group.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Create)
+			group.GET("/cards", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.CardDues)
+			group.PUT("/:id/cards/:accountId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.ConfirmCardDue)
+			group.DELETE("/:id/cards/:accountId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.ConfirmCardDue)
+			group.GET("/suggestions", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.Suggestions)
+			group.DELETE("/suggestions/:payeeId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.DismissSuggestion)
+			group.PUT("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Update)
+			group.GET("/:id/candidates", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.Candidates)
+			group.PUT("/:id/payment/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Match)
+			group.DELETE("/:id/payment", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Unmatch)
+		}
+		{
+			h := handler.EMIPlans{Service: service.EMIPlans{Repo: database.EMIPlans, Audit: database.AuditedTxn}}
+			group := router.Group("/api/emi-plans")
+			group.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			group.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.List)
+			group.PUT("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Save)
+			group.DELETE("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Delete)
+			group.PUT("/:id/credit/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.SetCredit)
+			group.DELETE("/:id/credit", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.SetCredit)
+			group.PUT("/:id/instalments/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.SetInstalment)
+			group.DELETE("/:id/instalments/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.SetInstalment)
+		}
+		{
+			expected := handler.ExpectedPayments{Service: service.ExpectedPayments{Repo: database.ExpectedPayments, Sync: database.Alerts, Audit: database.AuditedTxn}}
+			group := router.Group("/api/expected-payments")
+			group.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			group.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), expected.List)
+			group.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.Create)
+			group.PUT("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.Update)
+			group.DELETE("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.Delete)
+			group.GET("/:id/candidates", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), expected.Candidates)
+			group.PUT("/:id/refused/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.Refuse)
+			group.PUT("/:id/matches/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.Match)
+			group.DELETE("/:id/matches/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.Unmatch)
 		}
 		{
 			userGroup := router.Group("/api/users")
@@ -1084,8 +1136,15 @@ func main() {
 			links := handler.LoanLinks{Service: service.LoanLinks{Repo: database.LoanLinks, Audit: database.AuditedTxn, Report: database.Report}}
 			loanMetadataGroup.GET("/links", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), links.List)
 			loanMetadataGroup.POST("/links", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.Save)
+			loanMetadataGroup.POST("/links/review", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.Review)
 			loanMetadataGroup.GET("/:accountId/balance-checks", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), links.Checks)
 			loanMetadataGroup.PUT("/:accountId/balance-checks", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.SaveCheck)
+			loanMetadataGroup.GET("/:accountId/prepayments", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), links.Postings)
+			loanMetadataGroup.GET("/:accountId/prepayments/quote", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), links.Quote)
+			loanMetadataGroup.PUT("/:accountId/prepayments/:paymentId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.SavePrepayment)
+			loanMetadataGroup.DELETE("/:accountId/prepayments/:paymentId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.RemovePrepayment)
+			loanMetadataGroup.PUT("/:accountId/settlement", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.Settle)
+			loanMetadataGroup.DELETE("/:accountId/settlement", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.Reopen)
 			loanMetadataGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), loanMetadataHandler.List)
 			loanMetadataGroup.GET(
 				":accountId",
@@ -1206,6 +1265,40 @@ func main() {
 				middleware.RouteAuthMiddleware(sharedModel.ScopeWrite),
 				mailConnectionHandler.Disconnect,
 			)
+			mailConnectionGroup.POST("/:id/sync", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), mailConnectionHandler.Sync)
+			monthReviews := handler.MonthReviews{Service: service.MonthReviews{Repo: database.MonthReviews}}
+			planning := router.Group("/api/planning", authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			planning.GET("/months/:month", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), monthReviews.Get)
+			planning.GET("/months/:month/categories/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), monthReviews.Detail)
+			planning.PUT("/months/:month/reviewed", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), monthReviews.Reviewed)
+			forecasts := service.Forecasts{Repo: database.Forecasts, Bills: bills, Expected: database.ExpectedPayments, EMIs: database.EMIPlans, Accounts: database.Account}
+			forecast := handler.Forecasts{Service: forecasts}
+			planning.GET("/forecast", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), forecast.Balances)
+			planning.GET("/preview", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), forecast.Months)
+			planning.PUT("/minimums/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), forecast.SetMinimum)
+			planGoals := service.PlanGoals{Repo: database.PlanGoals, Forecasts: forecasts, Reports: database.Report, Loans: database.LoanMetadata, Targets: database.CategoryGoal, Audit: database.AuditedTxn}
+			goals := handler.PlanGoals{Service: planGoals}
+			planning.GET("/health", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), handler.Health{Service: service.Health{Goals: planGoals, Reports: reportService}}.Get)
+			planning.GET("/goals", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), goals.List)
+			planning.GET("/goals/options", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), goals.Options)
+			planning.POST("/goals", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), goals.Create)
+			planning.PUT("/goals/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), goals.Update)
+			planning.DELETE("/goals/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), goals.Delete)
+			scenarios := handler.Scenarios{Service: service.Scenarios{Repo: database.Scenarios, Goals: planGoals}}
+			planning.GET("/scenarios", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), scenarios.List)
+			planning.GET("/scenarios/compare", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), scenarios.Compare)
+			planning.POST("/scenarios", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), scenarios.Create)
+			planning.PUT("/scenarios/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), scenarios.Update)
+			planning.DELETE("/scenarios/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), scenarios.Delete)
+			planning.POST("/goals/:id/targets", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), goals.Apply)
+			alertHandler := handler.Alerts{Service: alerts}
+			alertGroup := router.Group("/api/alerts")
+			alertGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			alertGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), alertHandler.List)
+			alertGroup.PUT("/read", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), alertHandler.ReadAll)
+			alertGroup.PUT("/:id/read", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), alertHandler.Read)
+			syncStatus := handler.SyncStatus{Repo: database.SyncStatus}
+			router.GET("/api/sync-status", authMiddleware, rateLimitMiddleware, budgetMiddleware, middleware.RouteAuthMiddleware(sharedModel.ScopeRead), syncStatus.Get)
 			mailConnectionGroup.GET(
 				"/:id/backfill",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeRead),
@@ -1260,6 +1353,12 @@ func main() {
 			if err != nil {
 				logger.Logger(schedulerCtx).Error("recurring transactions run failed", "error", err)
 				return
+			}
+			if err := bills.Refresh(schedulerCtx, nil); err != nil {
+				logger.Logger(schedulerCtx).Error("bills refresh failed", "error", err)
+			}
+			if err := alerts.RefreshAll(schedulerCtx); err != nil {
+				logger.Logger(schedulerCtx).Error("reminders refresh failed", "error", err)
 			}
 			if result.Created > 0 || result.Skipped > 0 {
 				logger.Logger(schedulerCtx).Info(
@@ -1316,6 +1415,7 @@ func main() {
 			Broker:     broker,
 			Messages:   messageJobService,
 			Statements: statementService,
+			Bills:      bills,
 		})
 		if err != nil {
 			workerErr <- err

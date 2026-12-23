@@ -72,9 +72,29 @@ type CatalogView struct {
 }
 
 const (
-	warnAdapterGone = "The way of running this step you chose is no longer offered, so it uses the default."
-	warnModelGone   = "The model you chose for this step was disabled or removed, so it uses your default."
+	warnAdapterGone  = "The way of running this step you chose is no longer offered, so it uses the default."
+	warnModelBlocked = "The privacy settings of the model you chose don't allow this step, so it uses your default."
+	warnModelGone    = "The model you chose for this step was disabled or removed, so it uses your default."
 )
+
+// Task is what the step counts as in a model's privacy settings.
+func (s Step) Task() model.LLMPrivacyTask {
+	if s.task == "" {
+		return model.LLMPrivacyMessages
+	}
+	return s.task
+}
+
+// allowed returns the models whose privacy settings let them do step.
+func allowed(step Step, models []model.UserLLMModel) []model.UserLLMModel {
+	out := make([]model.UserLLMModel, 0, len(models))
+	for _, m := range models {
+		if m.Privacy.Rule(step.Task()).Mode != model.LLMPrivacyOff {
+			out = append(out, m)
+		}
+	}
+	return out
+}
 
 func warnNoModel(kind model.LLMModelKind) string {
 	return fmt.Sprintf("This step needs a %s model, and none is set up. Add one in Settings → AI.", kind)
@@ -139,6 +159,8 @@ func DefaultOf(models []model.UserLLMModel, kind model.LLMModelKind) (model.User
 func Resolve(step Step, override *model.PipelineStepOverride, models []model.UserLLMModel) StepView {
 	view := StepView{Step: step, Effective: Choice{Adapter: step.DefaultAdapter, Enabled: Enabled(step, override)}}
 	var warnings []string
+	all := models
+	models = allowed(step, all)
 
 	if override != nil {
 		view.Override = &OverrideView{
@@ -166,6 +188,8 @@ func Resolve(step Step, override *model.PipelineStepOverride, models []model.Use
 		if override != nil && override.ModelID != nil {
 			if m, ok := findModel(models, *override.ModelID); ok && m.Kind == adapter.ModelKind {
 				view.Effective.Model = refOf(m)
+			} else if _, blocked := findModel(all, *override.ModelID); blocked && !ok {
+				warnings = append(warnings, warnModelBlocked)
 			} else {
 				warnings = append(warnings, warnModelGone)
 			}
@@ -210,6 +234,7 @@ type Attempt struct {
 // none of that kind.
 func Attempts(step Step, override *model.PipelineStepOverride, models []model.UserLLMModel) []Attempt {
 	view := Resolve(step, override, models)
+	models = allowed(step, models)
 	adapter, ok := step.Adapter(view.Effective.Adapter)
 	if !ok {
 		return nil
@@ -334,6 +359,9 @@ func ValidateOverride(step Step, o model.PipelineStepOverride, models []model.Us
 				m.Slug,
 				m.Kind,
 			)
+		}
+		if m.Privacy.Rule(step.Task()).Mode == model.LLMPrivacyOff {
+			return invalid("%s's privacy settings don't allow this step", m.Slug)
 		}
 	}
 	return nil

@@ -12,7 +12,7 @@ import (
 // Only expose a match flag, never original message text or bank references.
 const transferPairs = `
 WITH entries AS MATERIALIZED (
- SELECT t.id,t.version,t.account_id,t.date,t.amount,a.name account,a.transfer_payee_id,
+ SELECT t.id,t.version,t.account_id,t.date,t.amount,t.payee_id,t.category_id,a.type,a.name account,a.transfer_payee_id,
  coalesce(p.name,'') payee,coalesce(c.name,'') category,
  (SELECT min(s.occurred_at) FROM transaction_sources s WHERE s.budget_id=t.budget_id AND s.transaction_id=t.id) posted,
  ARRAY(SELECT DISTINCT upper(trim(s.ref)) FROM transaction_sources s
@@ -40,6 +40,10 @@ WITH entries AS MATERIALIZED (
  FROM entries d JOIN entries c ON d.amount=-c.amount AND d.account_id<>c.account_id
  WHERE d.amount<0 AND abs(d.date::date-c.date::date)<=3
  AND (cardinality(d.refs)=0 OR cardinality(c.refs)=0 OR d.refs && c.refs)
+ -- The same payee on both sides is a purchase and its refund, unless the bank
+ -- reference matches. A payee alone isn't enough: it can be the owner's own name.
+ AND (d.refs && c.refs OR d.payee_id IS DISTINCT FROM c.payee_id OR d.payee_id IS NULL
+  OR (d.type<>'creditCard' AND (d.category_id IS NULL OR d.category_id IS DISTINCT FROM c.category_id)))
  AND NOT EXISTS (SELECT FROM transfer_dismissals v WHERE v.budget_id=$1 AND v.debit_id=d.id AND v.credit_id=c.id
  AND v.debit_version=d.version AND v.credit_version=c.version)
 )`

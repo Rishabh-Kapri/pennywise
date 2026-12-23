@@ -16,7 +16,7 @@ type AccountUsage struct {
 
 // AccountUse is one kind of record that uses the account, newest few first.
 type AccountUse struct {
-	// Kind is transactions, transfers, recurring, statements or linkedLoans.
+	// Kind is transactions, transfers, recurring, statements, linkedLoans or goals.
 	Kind  string           `json:"kind"`
 	Count int              `json:"count"`
 	Items []AccountUseItem `json:"items"`
@@ -35,4 +35,6 @@ type AccountSetup struct {
 	LoanDetails       bool    `json:"loanDetails"`
 	StatementPassword bool    `json:"statementPassword"`
 	PayeeRules        int     `json:"payeeRules"`
+	// AssetValues is how many dated values leave net worth with it.
+	AssetValues int `json:"assetValues"`
 }

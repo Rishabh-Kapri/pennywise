@@ -74,6 +74,11 @@ export default function LoanPaymentSplit({ months }: { months: LoanMonth[] }) {
                     <span className={styles.swatch} style={{ background: INTEREST_COLOR }} />
                     Interest <strong>{formatCurrency(m.interest)}</strong>
                   </div>
+                  {m.prepayment > 0 && (
+                    <div className={styles.tooltipRow}>
+                      Includes a prepayment of <strong>{formatCurrency(m.prepayment)}</strong>
+                    </div>
+                  )}
                   <div className={styles.tooltipFooter}>Balance after: {formatCurrency(m.balance)}</div>
                 </div>
               );

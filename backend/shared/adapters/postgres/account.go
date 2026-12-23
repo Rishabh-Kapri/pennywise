@@ -35,7 +35,9 @@ func (r *accountRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.A
 		  accounts.created_at,
 		  accounts.updated_at,
 		  account_balance_at(accounts.budget_id,accounts.id,'infinity') as balance,
-                accounts.budget_start_date::text, accounts.budget_opening_balance
+                accounts.budget_start_date::text, accounts.budget_opening_balance,
+		  account_balance_at(accounts.budget_id,accounts.id,'infinity')
+		    + (SELECT SUM(g.amount) FROM asset_revaluations g WHERE g.account_id = accounts.id)
 		FROM accounts
 		WHERE budget_id = $1 AND deleted = FALSE
 		`, budgetId,
@@ -59,7 +61,7 @@ func (r *accountRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.A
 			&a.Closed,
 			&a.CreatedAt,
 			&a.UpdatedAt,
-			&a.Balance, &a.BudgetStartDate, &a.BudgetOpeningBalance,
+			&a.Balance, &a.BudgetStartDate, &a.BudgetOpeningBalance, &a.Value,
 		)
 		if err != nil {
 			errorMsg := errors.New("Error while parsing account rows: ")
@@ -224,17 +226,20 @@ func (r *accountRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UU
 		   closed = $4,
 		   updated_at = NOW()
 		 WHERE id = $5 AND budget_id = $6 AND deleted = FALSE
+		   -- A settled loan reopens under Loans, which restores its balance and link.
+		   AND ($4 OR NOT EXISTS (SELECT 1 FROM loan_settlements s WHERE s.account_id = a.id))
 		   -- An account closes only once it's empty and nothing recurring
 		   -- still posts to it, or its money would drop out of view.
 		   AND (NOT $4 OR a.closed OR (
-		     account_balance_at(a.budget_id,a.id,'infinity') = 0
+		     account_balance_at(a.budget_id,a.id,'infinity')
+		       + COALESCE((SELECT SUM(g.amount) FROM asset_revaluations g WHERE g.account_id = a.id), 0) = 0
 		     AND NOT EXISTS (SELECT 1 FROM recurring_transactions r
 		                     WHERE r.budget_id = a.budget_id AND r.deleted = FALSE AND r.paused = FALSE
 		                       AND (r.account_id = a.id OR r.payee_id = a.transfer_payee_id))))
 		 RETURNING id, name, budget_id, transfer_payee_id, type, COALESCE(bank, ''), COALESCE(suffix, ''), closed, created_at, updated_at, budget_start_date::text,budget_opening_balance`,
 		account.Name, account.Bank, account.Suffix, account.Closed, id, budgetId,
 	).Scan(&a.ID, &a.Name, &a.BudgetID, &a.TransferPayeeID, &a.Type, &a.Bank, &a.Suffix, &a.Closed, &a.CreatedAt, &a.UpdatedAt, &a.BudgetStartDate, &a.BudgetOpeningBalance)
-	if errors.Is(err, repository.ErrNotFound) && account.Closed {
+	if errors.Is(err, repository.ErrNotFound) {
 		var exists bool
 		if qerr := r.Executor(ctx).QueryRow(ctx,
 			`SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND budget_id = $2 AND deleted = FALSE)`,

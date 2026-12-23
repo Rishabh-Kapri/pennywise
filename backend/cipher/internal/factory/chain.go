@@ -89,6 +89,12 @@ func (c extractChain) Extract(ctx context.Context, msg ports.Message) (ports.Ext
 	})
 }
 
+func (c extractChain) ExtractBill(ctx context.Context, msg ports.Message) (sharedModel.BillNotice, error) {
+	return firstSuccess(ctx, pipeline.StepExtract, c.links, func(link ports.ExtractTxn) (sharedModel.BillNotice, error) {
+		return link.ExtractBill(ctx, msg)
+	})
+}
+
 type verifyChain struct {
 	links []chainLink[ports.Verifier]
 }

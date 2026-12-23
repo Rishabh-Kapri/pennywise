@@ -109,6 +109,16 @@ type Repositories struct {
 	InboundMessage       repository.InboundMessageRepository
 	LoanMetadata         repository.LoanMetadataRepository
 	LoanLinks            repository.LoanLinksRepository
+	AssetValuations      repository.AssetValuationRepository
+	ExpectedPayments     repository.ExpectedPaymentRepository
+	Bills                repository.BillRepository
+	MonthReviews         repository.MonthReviewRepository
+	Forecasts            repository.ForecastRepository
+	PlanGoals            repository.PlanGoalRepository
+	Scenarios            repository.ScenarioRepository
+	Alerts               repository.AlertRepository
+	EMIPlans             repository.EMIPlanRepository
+	SyncStatus           repository.SyncStatusRepository
 	MailConnection       repository.MailConnectionRepository
 	MonthlyBudget        repository.MonthlyBudgetRepository
 	Payee                repository.PayeesRepository
@@ -160,6 +170,16 @@ func newPostgresRepositories(pool *pgxpool.Pool) *Repositories {
 		InboundMessage:       postgres.NewInboundMessageRepository(pool),
 		LoanMetadata:         postgres.NewLoanMetadataRepository(pool),
 		LoanLinks:            postgres.NewLoanLinks(pool),
+		AssetValuations:      postgres.NewAssetValuationRepository(pool),
+		ExpectedPayments:     postgres.NewExpectedPaymentRepository(pool),
+		Bills:                postgres.NewBillRepository(pool),
+		MonthReviews:         postgres.NewMonthReviewRepository(pool),
+		Forecasts:            postgres.NewForecastRepository(pool),
+		PlanGoals:            postgres.NewPlanGoalRepository(pool),
+		Scenarios:            postgres.NewScenarioRepository(pool),
+		Alerts:               postgres.NewAlertRepository(pool),
+		EMIPlans:             postgres.NewEMIPlanRepository(pool),
+		SyncStatus:           postgres.NewSyncStatusRepository(pool),
 		MailConnection:       postgres.NewMailConnectionRepository(pool),
 		MonthlyBudget:        postgres.NewMonthlyBudgetRepository(pool),
 		Payee:                postgres.NewPayeesRepository(pool),

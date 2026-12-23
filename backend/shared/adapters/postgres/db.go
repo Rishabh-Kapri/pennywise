@@ -4,6 +4,7 @@ import (
 	"context"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -17,6 +18,12 @@ func ConnectWithURL(ctx context.Context, databaseURL string) (*pgxpool.Pool, err
 		return nil, errs.Wrap(errs.CodeInvalidArgument, "invalid database URL", err)
 	}
 	config.ConnConfig.Tracer = dbTracer{}
+	// Queries over the loan views take milliseconds to run and seconds to
+	// compile, and nothing here runs long enough to earn that back.
+	config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, "SET jit=off")
+		return err
+	}
 
 	dbpool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {

@@ -49,6 +49,10 @@ func withEarlierChoice(deps WorkerDeps, h jobrunner.HandlerFunc) jobrunner.Handl
 				statement = true
 				continue
 			}
+			if c.Type == model.JobTypeBillSave {
+				// The bill was read but its report wasn't queued yet.
+				continue
+			}
 			logger.Logger(ctx).Info("an earlier attempt already queued the next step",
 				"next_type", c.Type, "next_job_id", c.ID)
 			return jobrunner.EncodeResult(model.MessageStepResult{NextJobType: c.Type, NextJobID: &c.ID})

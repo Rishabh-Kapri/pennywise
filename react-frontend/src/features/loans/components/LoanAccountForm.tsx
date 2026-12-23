@@ -1,15 +1,15 @@
 import { useState, useEffect, type FormEvent } from 'react';
-import { X } from '@phosphor-icons/react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { createAccount } from '@/features/accounts/store/accountSlice';
 import { selectSelectedMonth } from '@/features/budget/store/budgetSlice';
-import { isDay, today } from '../useLoanLinks';
+import { isDay, isLoanNumber, today } from '../useLoanLinks';
 import { createLoanMetadata, updateLoanMetadata } from '../store/loanSlice';
 import { LoanAccountNames, type Account, type LoanAccountType } from '@/features/accounts/types/account.types';
 import { apiClient, errorMessage, toast } from '@/utils';
 import { fetchAllCategoryGroups } from '@/features/category/store/categorySlice';
 import type { LoanMetadata } from '../types/loan.types';
-import { Button, Input, Select } from '@/components/common';
+import { Button, Field, Input, Select } from '@/components/common';
+import { Modal } from '@/components/common/Modal/Modal';
 import styles from './LoanAccountForm.module.css';
 
 interface LoanAccountFormProps {
@@ -38,6 +38,8 @@ export default function LoanAccountForm({ isOpen, onClose, onCreated, editData }
   const [startDate, setStartDate] = useState('');
   const [firstEmi, setFirstEmi] = useState('');
   const [paymentsFrom, setPaymentsFrom] = useState('');
+  const [number, setNumber] = useState('');
+  const [byMonth, setByMonth] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,6 +53,8 @@ export default function LoanAccountForm({ isOpen, onClose, onCreated, editData }
       setStartDate(editData.metadata.loanStartDate);
       setFirstEmi(editData.metadata.firstPaymentDate ?? '');
       setPaymentsFrom(editData.metadata.paymentsFrom ?? '');
+      setNumber(editData.metadata.accountNumber ?? '');
+      setByMonth(editData.metadata.interestByMonth ?? false);
     } else {
       setName('');
       setBalance('');
@@ -59,6 +63,8 @@ export default function LoanAccountForm({ isOpen, onClose, onCreated, editData }
       setStartDate('');
       setFirstEmi('');
       setPaymentsFrom('');
+      setNumber('');
+      setByMonth(false);
     }
     // Reopening starts from the saved loan, not an abandoned edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -75,7 +81,8 @@ export default function LoanAccountForm({ isOpen, onClose, onCreated, editData }
     startDate <= today() &&
     isDay(firstEmi) &&
     firstEmi >= startDate &&
-    (!paymentsFrom || isDay(paymentsFrom));
+    (!paymentsFrom || isDay(paymentsFrom)) &&
+    isLoanNumber(number);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -97,6 +104,8 @@ export default function LoanAccountForm({ isOpen, onClose, onCreated, editData }
               loanStartDate: startDate,
               firstPaymentDate: firstEmi,
               paymentsFrom: paymentsFrom || null,
+              accountNumber: number.trim(),
+              interestByMonth: byMonth,
             },
           }),
         ).unwrap();
@@ -140,6 +149,8 @@ export default function LoanAccountForm({ isOpen, onClose, onCreated, editData }
             loanStartDate: startDate,
             firstPaymentDate: firstEmi,
             paymentsFrom: paymentsFrom || null,
+            accountNumber: number.trim(),
+            interestByMonth: byMonth,
             categoryId,
           }),
         ).unwrap();
@@ -157,6 +168,8 @@ export default function LoanAccountForm({ isOpen, onClose, onCreated, editData }
         setStartDate('');
         setFirstEmi('');
         setPaymentsFrom('');
+        setNumber('');
+        setByMonth(false);
         onClose();
         onCreated?.(account);
       }
@@ -170,144 +183,124 @@ export default function LoanAccountForm({ isOpen, onClose, onCreated, editData }
   };
 
   return (
-    <div className={styles.overlay} onClick={onClose}>
-      <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-        <div className={styles.header}>
-          <h2>{isEditMode ? 'Edit Loan Details' : 'Add Loan Account'}</h2>
-          <Button variant="ghost" size="sm" iconOnly onClick={onClose}>
-            <X size={20} />
-          </Button>
-        </div>
-
-        <form className={styles.form} onSubmit={handleSubmit}>
+    <Modal isOpen={isOpen} onClose={onClose}>
+      <h2 className={styles.title}>{isEditMode ? 'Edit loan details' : 'Add a loan'}</h2>
+      <form className={styles.form} onSubmit={handleSubmit}>
+        <div className={styles.row}>
+          <Field label={isEditMode ? 'Account' : 'Name'}>
+            {(id) => (
+              <Input
+                id={id}
+                placeholder="e.g. Home loan"
+                value={name}
+                disabled={isEditMode}
+                autoFocus={!isEditMode}
+                onChange={(e) => setName(e.target.value)}
+              />
+            )}
+          </Field>
           {!isEditMode && (
-            <>
-              <div className={styles.field}>
-                <label htmlFor="loan-name">Account Name</label>
-                <Input
-                  id="loan-name"
-                  type="text"
-                  placeholder="e.g. Home Mortgage, Car Loan"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  autoFocus
-                />
-              </div>
-
-              <div className={styles.field}>
-                <label htmlFor="loan-type">Loan Type</label>
-                <Select
-                  id="loan-type"
-                  value={loanType}
-                  onChange={(e) => setLoanType(e.target.value as LoanAccountType)}
-                >
+            <Field label="Type">
+              {(id) => (
+                <Select id={id} value={loanType} onChange={(e) => setLoanType(e.target.value as LoanAccountType)}>
                   {LoanAccountNames.map((lt) => (
                     <option key={lt.value} value={lt.value}>
                       {lt.name}
                     </option>
                   ))}
                 </Select>
-              </div>
-            </>
+              )}
+            </Field>
           )}
+        </div>
 
-          {isEditMode && (
-            <div className={styles.field}>
-              <label>Account</label>
-              <Input type="text" value={name} disabled />
-            </div>
+        <Field label="Loan account number (optional)" hint="As on your loan statement. The assistant can't see it.">
+          {(id) => (
+            <Input id={id} maxLength={40} autoComplete="off" value={number} onChange={(e) => setNumber(e.target.value)} />
           )}
+        </Field>
 
-          <div className={styles.field}>
-            <label htmlFor="loan-balance">Amount Borrowed (₹)</label>
-            <Input
-              id="loan-balance"
-              type="number"
-              placeholder="0.00"
-              min="0"
-              step="0.01"
-              value={balance}
-              onChange={(e) => setBalance(e.target.value)}
-            />
+        <section className={styles.group}>
+          <div>
+            <h3>When it began</h3>
+            <p className={styles.hint}>Use the original figures. You can add later rate and EMI changes to its history.</p>
           </div>
-
+          <Field label="Amount borrowed (₹)">
+            {(id) => (
+              <Input id={id} type="number" placeholder="0" min="0" step="0.01" value={balance} onChange={(e) => setBalance(e.target.value)} />
+            )}
+          </Field>
           <div className={styles.row}>
-            <div className={styles.field}>
-              <label htmlFor="loan-start">Disbursed On</label>
-              <Input
-                id="loan-start"
-                type="date"
-                max={today()}
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-              />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="loan-first-emi">First EMI Date</label>
-              <Input
-                id="loan-first-emi"
-                type="date"
-                min={startDate}
-                value={firstEmi}
-                onChange={(e) => setFirstEmi(e.target.value)}
-              />
-            </div>
+            <Field label="Interest rate (%)">
+              {(id) => (
+                <Input
+                  id={id}
+                  type="number"
+                  placeholder="8.5"
+                  min="0"
+                  step="0.01"
+                  value={interestRate}
+                  onChange={(e) => setInterestRate(e.target.value)}
+                />
+              )}
+            </Field>
+            <Field label="EMI (₹)">
+              {(id) => (
+                <Input
+                  id={id}
+                  type="number"
+                  placeholder="0"
+                  min="0"
+                  step="0.01"
+                  value={monthlyPayment}
+                  onChange={(e) => setMonthlyPayment(e.target.value)}
+                />
+              )}
+            </Field>
           </div>
-
           <div className={styles.row}>
-            <div className={styles.field}>
-              <label htmlFor="loan-rate">Interest Rate at Start (%)</label>
-              <Input
-                id="loan-rate"
-                type="number"
-                placeholder="6.0"
-                min="0"
-                step="0.01"
-                value={interestRate}
-                onChange={(e) => setInterestRate(e.target.value)}
-              />
-            </div>
-
-            <div className={styles.field}>
-              <label htmlFor="loan-payment">EMI at Start (₹)</label>
-              <Input
-                id="loan-payment"
-                type="number"
-                placeholder="0.00"
-                min="0"
-                step="0.01"
-                value={monthlyPayment}
-                onChange={(e) => setMonthlyPayment(e.target.value)}
-              />
-            </div>
+            <Field label="Disbursed on">
+              {(id) => <Input id={id} type="date" max={today()} value={startDate} onChange={(e) => setStartDate(e.target.value)} />}
+            </Field>
+            <Field label="First EMI on">
+              {(id) => <Input id={id} type="date" min={startDate} value={firstEmi} onChange={(e) => setFirstEmi(e.target.value)} />}
+            </Field>
           </div>
+          <Field
+            label="Interest is counted"
+            hint="Not sure? Compare a balance under Check with your lender, and Pennywise suggests the one that matches."
+          >
+            {(id) => (
+              <Select id={id} value={byMonth ? 'month' : 'due'} onChange={(e) => setByMonth(e.target.value === 'month')}>
+                <option value="due">From one EMI date to the next</option>
+                <option value="month">By calendar month</option>
+              </Select>
+            )}
+          </Field>
+        </section>
 
-          <div className={styles.field}>
-            <label htmlFor="loan-tracked">EMIs Recorded From (optional)</label>
-            <Input
-              id="loan-tracked"
-              type="date"
-              value={paymentsFrom}
-              onChange={(e) => setPaymentsFrom(e.target.value)}
-            />
-            <small>
-              Enter the amounts from when the loan began, then add later rate changes to its history. Months before your
-              first recorded payment assume the EMI was paid. Set this date only if you also record an older prepayment.
-            </small>
+        <Field
+          label="EMIs recorded from (optional)"
+          hint="Months before your first recorded payment assume the EMI was paid. Set this only if you also record an older prepayment."
+        >
+          {(id) => <Input id={id} type="date" value={paymentsFrom} onChange={(e) => setPaymentsFrom(e.target.value)} />}
+        </Field>
+
+        {error && (
+          <div className={styles.error} role="alert">
+            {error}
           </div>
+        )}
 
-          {error && <div className={styles.error}>{error}</div>}
-
-          <div className={styles.actions}>
-            <Button variant="secondary" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button variant="primary" type="submit" disabled={!isValid || submitting}>
-              {submitting ? (isEditMode ? 'Saving...' : 'Creating...') : isEditMode ? 'Save Changes' : 'Create Loan'}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className={styles.actions}>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" type="submit" disabled={!isValid || submitting}>
+            {submitting ? 'Saving…' : isEditMode ? 'Save changes' : 'Add loan'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }

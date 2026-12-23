@@ -22,7 +22,7 @@ interface Use {
 interface Usage {
   canDelete: boolean;
   inUse: Use[];
-  removes: { openingBalance: number; loanDetails: boolean; statementPassword: boolean; payeeRules: number };
+  removes: { openingBalance: number; loanDetails: boolean; statementPassword: boolean; payeeRules: number; assetValues: number };
 }
 
 const day = (date: string) =>
@@ -40,7 +40,9 @@ function describe(kind: string, accountId: string) {
     case 'statements':
       return { title: 'Statements', hint: 'Delete them, or match them to another account.', to: '/settings?section=reconcile' };
     case 'linkedLoans':
-      return { title: 'Linked loans', hint: 'They share one EMI with this loan.', to: `/settings?section=loans&account=${accountId}` };
+      return { title: 'Linked loans', hint: 'They share an EMI with this loan, or did.', to: `/settings?section=loans&account=${accountId}` };
+    case 'goals':
+      return { title: 'Goals', hint: 'Delete them, or choose another loan to pay off.', to: '/plan?tab=goals' };
     default:
       return { title: kind, hint: '', to: '/accounts' };
   }
@@ -93,6 +95,7 @@ export function DeleteAccount({ account, onBack, onClose }: { account: Account; 
         removes.openingBalance !== 0 &&
           `Its opening balance. Ready to Assign changes by ${removes.openingBalance < 0 ? '+' : ''}${formatBudgetAmount(-removes.openingBalance)}.`,
         removes.loanDetails && 'Its loan details, rate and EMI history. Its budget category stays.',
+        removes.assetValues > 0 && 'Its recorded values, which leave net worth and its history.',
         removes.statementPassword && 'Its saved statement password.',
         removes.payeeRules > 0 &&
           `${removes.payeeRules} payee ${removes.payeeRules === 1 ? 'rule' : 'rules'} that file transactions as a transfer to it.`,

@@ -15,6 +15,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/memory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/tools"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/privacy"
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/redis/go-redis/v9"
@@ -204,8 +205,18 @@ func WithRunMemoryEnabled(value bool) AgentRunOption {
 	}
 }
 
+// tracePrivacy filters the run's own spans the way the model's calls are.
+func (a *Agent) tracePrivacy(ctx context.Context, req sharedModel.ChatRequest) *privacy.Session {
+	client, _, err := a.llmResolver.Resolve(ctx, req.Provider, req.Model)
+	if err != nil {
+		return privacy.Strict()
+	}
+	return client.Privacy(llmusage.WithPurpose(ctx, sharedModel.LLMPurposeAgentTurn))
+}
+
 func (a *Agent) executeTool(
 	ctx context.Context,
+	session *privacy.Session,
 	toolCall sharedModel.ToolCall,
 ) (*tools.Tool, *sharedModel.ToolResult, error) {
 	ctx, span := a.telemetry.TraceStartWithScope(ctx, otelSDK.AgentScope, "execute_tool "+toolCall.Name)
@@ -216,7 +227,7 @@ func (a *Agent) executeTool(
 		setSpanError(span, err)
 		return nil, nil, errs.Wrap(errs.CodeToolNotFound, "tool not found", err)
 	}
-	recordToolRequest(span, toolCall, tool)
+	recordToolRequest(span, session, toolCall, tool)
 
 	started := time.Now()
 	toolResult, err := tool.Execute(ctx, toolCall)
@@ -227,7 +238,7 @@ func (a *Agent) executeTool(
 		return &tool, nil, errs.Wrap(errs.CodeToolExecuteFail, "tool execution failed", err)
 	}
 
-	recordToolResult(span, toolResult)
+	recordToolResult(span, session, toolCall, toolResult)
 	return &tool, toolResult, nil
 }
 
@@ -689,6 +700,8 @@ func (a *Agent) Run(
 		span.SetAttributes(attribute.String("langfuse.user.id", userID.String()))
 	}
 
+	session := a.tracePrivacy(ctx, req)
+
 	// agent metadata
 	enabledTools := make([]string, 0)
 	maxTokensUsed := req.MaxTokens
@@ -702,7 +715,7 @@ func (a *Agent) Run(
 
 	defer func() {
 		defer span.End()
-		recordAgentReasoning(span, messageParts)
+		recordAgentReasoning(span, session, messageParts)
 		if err == nil && req.Stream {
 			budgetID, budgetErr := utils.BudgetIDFromContext(ctx)
 			userID, userErr := utils.UserIDFromContext(ctx)
@@ -788,7 +801,7 @@ func (a *Agent) Run(
 		})
 	}
 	req.Messages = messages
-	recordAgentRunStart(span, req, a.maxTurns, a.maxToolCalls)
+	recordAgentRunStart(span, session, req, a.maxTurns, a.maxToolCalls)
 
 	promptVersion = PromptVersion(runOpts.systemPrompt, req.Tools)
 	ctx = llmusage.WithPromptVersion(ctx, promptVersion)
@@ -818,7 +831,7 @@ func (a *Agent) Run(
 		finalRes := stepResultToChatResponse(req.Model, finalStep)
 		finalRes.Message.Sequence = assistantSequence
 		finalRes.StopReason = sharedModel.StopReasonEndTurn
-		recordAgentSuccess(span, finalRes, turnCount, totalToolCalls)
+		recordAgentSuccess(span, session, finalRes, turnCount, totalToolCalls)
 		return finalRes, nil
 	}
 
@@ -895,7 +908,7 @@ func (a *Agent) Run(
 					defer toolWg.Done()
 
 					started := time.Now()
-					tool, toolResult, execErr := a.executeTool(ctx, call)
+					tool, toolResult, execErr := a.executeTool(ctx, session, call)
 					if execErr != nil {
 						// Hand the failure back to the model instead of dropping it, so it
 						// can correct a bad query rather than losing the whole run.
@@ -1024,7 +1037,7 @@ func (a *Agent) Run(
 			res.Message.Sequence = assistantSequence
 			log.Info("StopReasonEndTurn", "res", *res)
 			log.Info("llm response done: run loop is closing", "res", res)
-			recordAgentSuccess(span, res, turnCount, totalToolCalls)
+			recordAgentSuccess(span, session, res, turnCount, totalToolCalls)
 			return res, nil
 
 		case sharedModel.StopReasonMaxTokens:
@@ -1048,7 +1061,7 @@ func (a *Agent) Run(
 
 			truncatedRes := stepResultToChatResponse(req.Model, stepResult)
 			truncatedRes.Message.Sequence = assistantSequence
-			recordAgentSuccess(span, truncatedRes, turnCount, totalToolCalls)
+			recordAgentSuccess(span, session, truncatedRes, turnCount, totalToolCalls)
 			return truncatedRes, nil
 
 		case sharedModel.StopReasonError:

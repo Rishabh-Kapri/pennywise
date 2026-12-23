@@ -24,7 +24,6 @@ import (
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 
-	"go.opentelemetry.io/otel/attribute"
 	oteltrace "go.opentelemetry.io/otel/trace"
 
 	"github.com/google/uuid"
@@ -447,11 +446,9 @@ type summaryResponse struct {
 
 func (s *predictionService) SummarizeEmailText(ctx context.Context, text string) (string, error) {
 	log := logger.Logger(ctx)
-	log.Info("SummarizeEmailText started", "text", text)
+	log.Info("SummarizeEmailText started")
 
 	text = htmlTags.ReplaceAllString(text, "")
-
-	log.Info("SummarizeEmailText before prompt", "text", text)
 
 	chatRes, err := s.chatWithFallback(ctx, "predict:summarize", func(model string) sharedModel.ChatRequest {
 		return sharedModel.ChatRequest{
@@ -487,7 +484,7 @@ func (s *predictionService) SummarizeEmailText(ctx context.Context, text string)
 	}
 	if len(chatRes.Message.Content) == 0 {
 		// Non-transaction emails legitimately summarize to nothing.
-		log.Warn("empty summarization response", "text", text)
+		log.Warn("empty summarization response")
 		return "", nil
 	}
 
@@ -496,7 +493,7 @@ func (s *predictionService) SummarizeEmailText(ctx context.Context, text string)
 		return "", err
 	}
 
-	log.Info("SummarizeEmailText completed", "summary", res.Summary)
+	log.Info("SummarizeEmailText completed")
 
 	return res.Summary, nil
 }
@@ -512,9 +509,6 @@ func (s *predictionService) ExtractEmailData(
 	defer span.End()
 
 	span.SetName("ExtractEmailData")
-	span.SetAttributes(
-		attribute.String("emailText", req.EmailHtml),
-	)
 
 	text, err := emailtext.Plain(req.EmailHtml)
 	if err != nil {
@@ -557,7 +551,7 @@ func (s *predictionService) ExtractEmailData(
 		// The model replies with nothing for some non-transaction emails despite
 		// the prompt; treat it as a skip so the batch survives — retrying at
 		// temperature 0 would deterministically fail again.
-		log.Warn("empty extraction response, treating email as non-transaction", "emailText", text)
+		log.Warn("empty extraction response, treating email as non-transaction")
 		return &sharedModel.ExtractedEmailResponse{
 			EmailText: text,
 			Skipped:   true,
@@ -574,23 +568,18 @@ func (s *predictionService) ExtractEmailData(
 
 	extracted.EmailText = text
 
-	log.Info("email extraction", "extracted", extracted)
+	log.Info("email extraction done", "skipped", extracted.Skipped)
 	return &extracted, nil
 }
 
 func (s *predictionService) Predict(ctx context.Context, req PredictRequest) (*PredictResponse, error) {
 	log := logger.Logger(ctx)
-	log.Info("Predict", "request received", req)
 	budgetId := utils.MustBudgetID(ctx)
 
 	ctx, span := s.tracer.Start(ctx, "predict")
 	defer span.End()
 
 	span.SetName("Predict")
-	span.SetAttributes(
-		attribute.String("emailText", req.EmailText),
-		attribute.Float64("amount", req.Amount),
-	)
 
 	extractedEmail := sharedModel.ExtractedEmailResponse{}
 
@@ -616,8 +605,6 @@ func (s *predictionService) Predict(ctx context.Context, req PredictRequest) (*P
 		extractedEmail.EmailText = extracted.EmailText
 	}
 
-	log.Info("email extraction", "extracted", extractedEmail)
-
 	accountStr := utils.CleanAccountString(extractedEmail.AccountCard)
 	account, err := s.accountRepo.GetBySuffix(ctx, budgetId, accountStr)
 	if errors.Is(err, repository.ErrNotFound) {
@@ -633,7 +620,6 @@ func (s *predictionService) Predict(ctx context.Context, req PredictRequest) (*P
 	}
 
 	keys := MatchKeysFor(extractedEmail.Merchant, req.Amount)
-	log.Info("cleaned email text", "text", keys.EmbeddingText)
 
 	// Step 2: Search for payee specific rules
 	predictResponse, err := s.handlePayeeRules(ctx, budgetId, keys.MatchString)

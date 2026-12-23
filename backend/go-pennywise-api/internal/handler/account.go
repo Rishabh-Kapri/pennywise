@@ -79,7 +79,7 @@ func (h *accountHandler) Update(c *gin.Context) {
 		return
 	}
 	updated, err := h.service.Update(ctx, id, body)
-	if errors.Is(err, service.ErrAccountNotEmpty) {
+	if errors.Is(err, service.ErrAccountNotEmpty) || errors.Is(err, service.ErrAccountState) {
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 		return
 	}

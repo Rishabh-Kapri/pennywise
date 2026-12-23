@@ -16,6 +16,7 @@ type MailConnectionHandler interface {
 	Connect(c *gin.Context)
 	Update(c *gin.Context)
 	Disconnect(c *gin.Context)
+	Sync(c *gin.Context)
 	BackfillCandidates(c *gin.Context)
 	Backfill(c *gin.Context)
 }
@@ -97,6 +98,19 @@ func (h *mailConnectionHandler) Disconnect(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+func (h *mailConnectionHandler) Sync(c *gin.Context) {
+	connectionID, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	queued, err := h.service.Sync(c.Request.Context(), connectionID)
+	if err != nil {
+		writeMailConnectionError(c, err)
+		return
+	}
+	c.JSON(http.StatusAccepted, queued)
 }
 
 type backfillRequest struct {

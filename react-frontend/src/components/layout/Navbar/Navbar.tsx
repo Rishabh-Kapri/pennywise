@@ -2,6 +2,7 @@ import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { NavLink } from 'react-router-dom';
 import {
   ChartPie,
+  Compass,
   Wallet as WalletCards,
   List as Menu,
   X,
@@ -41,6 +42,7 @@ const NAV_ITEMS: {
   { path: '/budget', key: 'budget', label: 'Budget', icon: <WalletCards size={16} strokeWidth={1.75} />, exact: false, inBottomBar: true },
   { path: '/accounts', key: 'accounts', label: 'Accounts', icon: <Bank size={16} strokeWidth={1.75} />, exact: true },
   { path: '/payees', key: 'payees', label: 'Payees', icon: <UsersRound size={16} strokeWidth={1.75} />, exact: false, inBottomBar: true },
+  { path: '/plan', key: 'plan', label: 'Plan', icon: <Compass size={16} strokeWidth={1.75} />, exact: true },
   { path: '/reports', key: 'reports', label: 'Reports', icon: <ChartBar size={16} strokeWidth={1.75} />, exact: false },
 ];
 

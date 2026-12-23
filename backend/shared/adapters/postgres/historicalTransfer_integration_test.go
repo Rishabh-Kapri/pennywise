@@ -22,6 +22,7 @@ func TestHistoricalTransfer(t *testing.T) {
 	debit := mustCreate(t, txns, newTxn(s, "2026-01-31", -10000))
 	income := newTxn(s, "2026-02-01", 10000)
 	income.AccountID = &s.account2ID
+	income.CategoryID = nil
 	credit := mustCreate(t, txns, income)
 	income.Date = "2026-02-09"
 	mustCreate(t, txns, income)
@@ -82,4 +83,22 @@ func TestHistoricalTransfer(t *testing.T) {
 	require.Equal(t, p.Credit.Payee, pairs[0].Credit.Payee)
 	require.NoError(t, r.ResolveTransfer(ctx, b, pairs[0], true))
 	require.Empty(t, list())
+
+	// A purchase refunded to another account isn't a transfer.
+	purchase := mustCreate(t, txns, newTxn(s, "2026-03-13", -2084))
+	refund := newTxn(s, "2026-03-13", 2084)
+	refund.AccountID = &s.account2ID
+	back := mustCreate(t, txns, refund)
+	require.Empty(t, list(), "same payee and category")
+	_, err = db.Exec(ctx, `UPDATE transactions SET category_id=NULL WHERE id=$1`, back.ID)
+	require.NoError(t, err)
+	require.Len(t, list(), 1, "the same payee alone can be the owner's own name")
+	_, err = db.Exec(ctx, `UPDATE accounts SET type='creditCard' WHERE id=$1`, s.accountID)
+	require.NoError(t, err)
+	require.Empty(t, list(), "a card purchase refunded elsewhere")
+	for _, id := range []uuid.UUID{purchase.ID, back.ID} {
+		_, err = db.Exec(ctx, `INSERT INTO transaction_sources(budget_id,transaction_id,kind,raw_text,ref) VALUES($1,$2,'SMS','hidden','99887766')`, b, id)
+		require.NoError(t, err)
+	}
+	require.Len(t, list(), 1, "a matching reference is still suggested")
 }

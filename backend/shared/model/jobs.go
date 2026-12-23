@@ -79,4 +79,9 @@ const (
 	// Queued on [QueuePennywise] by statement.extract; payload
 	// StatementSavePayload.
 	JobTypeStatementSave = "statement.save"
+
+	// JobTypeBillSave: put a bill read from a message on the budget's upcoming
+	// bills. Queued on [QueuePennywise] by message.extract; payload
+	// BillSavePayload. Nothing follows it.
+	JobTypeBillSave = "bill.save"
 )

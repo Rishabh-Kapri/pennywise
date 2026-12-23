@@ -70,7 +70,7 @@ func (h *loanMetadataHandler) Create(c *gin.Context) {
 	}
 
 	created, err := h.service.Create(ctx, body)
-	if errors.Is(err, service.ErrInvalidLoanDates) {
+	if errors.Is(err, service.ErrInvalidLoanDates) || errors.Is(err, service.ErrInvalidLoanNumber) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -110,7 +110,7 @@ func (h *loanMetadataHandler) Update(c *gin.Context) {
 	}
 
 	updated, err := h.service.Update(ctx, accountId, body)
-	if errors.Is(err, service.ErrInvalidLoanDates) {
+	if errors.Is(err, service.ErrInvalidLoanDates) || errors.Is(err, service.ErrInvalidLoanNumber) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}

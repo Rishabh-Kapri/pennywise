@@ -1,0 +1,129 @@
+package postgres
+
+import (
+	"context"
+	"testing"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+)
+
+func TestExpectedPayments(t *testing.T) {
+	ctx := context.Background()
+	m := newMoneyBudget(t)
+	b := m.budgetID
+	repo := NewExpectedPaymentRepository(m.pool)
+	do := func(fn func(context.Context, model.AuditOperation) error) error {
+		op := model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "TEST"}
+		return NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return fn(ctx, op) })
+	}
+	shop, other, food := uuid.New(), uuid.New(), uuid.New()
+	_, err := m.pool.Exec(ctx, `INSERT INTO payees(id,budget_id,name) VALUES($1,$3,'Amazon'),($2,$3,'Someone else')`, shop, other, b)
+	require.NoError(t, err)
+	_, err = m.pool.Exec(ctx, `INSERT INTO categories(id,budget_id,name,category_group_id) SELECT $1,$2,'Shopping',category_group_id FROM categories WHERE budget_id=$2 AND category_group_id IS NOT NULL LIMIT 1`, food, b)
+	require.NoError(t, err)
+	add := func(date string, amount float64, payee uuid.UUID, category *uuid.UUID) uuid.UUID {
+		id := uuid.New()
+		_, err := m.pool.Exec(ctx, `INSERT INTO transactions(id,budget_id,account_id,date,amount,status,payee_id,category_id) VALUES($1,$2,$3,$4,$5,'APPROVED',$6,$7)`,
+			id, b, m.checking, date, amount, payee, category)
+		require.NoError(t, err)
+		return id
+	}
+	create := func(in model.ExpectedPaymentInput) (uuid.UUID, error) {
+		id := uuid.New()
+		return id, do(func(ctx context.Context, op model.AuditOperation) error {
+			return repo.SaveExpected(ctx, op, id, in, true)
+		})
+	}
+	match := func(id, txn uuid.UUID, useCategory bool) error {
+		return do(func(ctx context.Context, op model.AuditOperation) error {
+			return repo.MatchExpected(ctx, op, id, txn, useCategory)
+		})
+	}
+	get := func(txn uuid.UUID) model.ExpectedPayment {
+		t.Helper()
+		list, err := repo.ExpectedPayments(ctx, b, &txn, "2026-03-20")
+		require.NoError(t, err)
+		require.Len(t, list, 1)
+		return list[0]
+	}
+	purchase := add("2026-03-01", -1000, shop, &food)
+	early := add("2026-02-01", 600, shop, nil)
+	refund := model.ExpectedPaymentInput{Kind: "refund", Party: "Amazon", Amount: 1000.01, TransactionID: &purchase}
+	_, err = create(refund)
+	require.ErrorIs(t, err, repository.ErrNotFound, "a refund can't exceed the purchase")
+	due := "2026-03-15"
+	refund.Amount, refund.DueDate = 600, &due
+	id, err := create(refund)
+	require.NoError(t, err)
+	require.Equal(t, "overdue", get(purchase).Status)
+	require.Nil(t, get(purchase).Suggestion, "a credit from before the purchase isn't its refund")
+
+	first := add("2026-03-05", 400, shop, nil)
+	second := add("2026-03-09", 200, shop, nil)
+	stranger := add("2026-03-10", 600, other, nil)
+	list, err := repo.ExpectedCandidates(ctx, b, id)
+	require.NoError(t, err)
+	order := []uuid.UUID{}
+	for _, c := range list {
+		order = append(order, c.ID)
+	}
+	require.Equal(t, []uuid.UUID{stranger, second, first}, order)
+	require.Equal(t, "payer", get(purchase).Why, "part of it from the shop beats the amount from a stranger")
+	require.Equal(t, first, get(purchase).Suggestion.ID)
+	refuse := func(txn uuid.UUID) {
+		t.Helper()
+		require.NoError(t, do(func(ctx context.Context, op model.AuditOperation) error { return repo.RefuseExpected(ctx, op, id, txn) }))
+	}
+	refuse(first)
+	refuse(first)
+	require.Equal(t, "amount", get(purchase).Why, "200 of 600 is too little to be it")
+	require.Equal(t, stranger, get(purchase).Suggestion.ID)
+	refuse(stranger)
+	require.Nil(t, get(purchase).Suggestion)
+	list, err = repo.ExpectedCandidates(ctx, b, id)
+	require.NoError(t, err)
+	require.Len(t, list, 3, "a refused credit can still be picked by hand")
+
+	require.NoError(t, match(id, first, true))
+	require.Equal(t, 400., get(purchase).Received)
+	require.Equal(t, second, get(purchase).Suggestion.ID, "the rest is suggested")
+	require.Equal(t, "both", get(purchase).Why)
+	var category uuid.UUID
+	var version int
+	require.NoError(t, m.pool.QueryRow(ctx, `SELECT category_id,version FROM transactions WHERE id=$1`, first).Scan(&category, &version))
+	require.Equal(t, food, category)
+	require.Equal(t, 2, version)
+	require.NoError(t, match(id, second, false))
+	require.Equal(t, "received", get(second).Status)
+
+	lent, err := create(model.ExpectedPaymentInput{Kind: "lent", Party: "Asha", Amount: 600})
+	require.NoError(t, err)
+	require.ErrorIs(t, match(lent, first, false), repository.ErrAuditConflict, "a credit counts once")
+	require.ErrorIs(t, match(lent, purchase, false), repository.ErrNotFound, "money that left can't settle it")
+	require.NoError(t, match(lent, early, false))
+	_, err = m.pool.Exec(ctx, `UPDATE transactions SET deleted=true WHERE id IN ($1,$2)`, second, early)
+	require.NoError(t, err)
+	require.Equal(t, 400., get(purchase).Received, "a deleted credit stops counting")
+
+	refund.Closed = true
+	require.NoError(t, do(func(ctx context.Context, op model.AuditOperation) error {
+		return repo.SaveExpected(ctx, op, id, refund, false)
+	}))
+	require.Equal(t, "closed", get(purchase).Status)
+	require.NoError(t, do(func(ctx context.Context, op model.AuditOperation) error {
+		return repo.UnmatchExpected(ctx, op, id, first)
+	}))
+	require.Zero(t, get(purchase).Received)
+	stray := model.AuditOperation{ID: uuid.New(), BudgetID: uuid.New(), Kind: "TEST"}
+	require.Error(t, repo.DeleteExpected(ctx, stray, id), "another budget can't remove it")
+	require.NoError(t, do(func(ctx context.Context, op model.AuditOperation) error { return repo.DeleteExpected(ctx, op, id) }))
+	var flows int
+	require.NoError(t, m.pool.QueryRow(ctx, `SELECT count(*) FROM expected_payments WHERE budget_id=$1`, b).Scan(&flows))
+	require.Equal(t, 1, flows)
+	history, err := NewAudit(m.pool).History(ctx, b, nil)
+	require.NoError(t, err)
+	require.Equal(t, "Amazon", history[0].Changes[0].Label)
+}

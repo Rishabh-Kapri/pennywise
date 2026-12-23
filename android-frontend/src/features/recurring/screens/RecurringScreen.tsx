@@ -51,6 +51,11 @@ const DIRECTIONS = [
   { value: 'inflow', label: 'Inflow' }
 ] as const;
 
+const MODES = [
+  { value: 'create', label: 'Add the transaction' },
+  { value: 'track', label: 'Wait for the payment' }
+] as const;
+
 interface FormState {
   name: string;
   accountId: string | null;
@@ -64,6 +69,9 @@ interface FormState {
   nextDate: string;
   endDate: string;
   paused: boolean;
+  mode: 'create' | 'track';
+  autopay: boolean;
+  subscription: boolean;
 }
 
 function emptyForm(): FormState {
@@ -79,7 +87,10 @@ function emptyForm(): FormState {
     intervalCount: '1',
     nextDate: todayKey(),
     endDate: '',
-    paused: false
+    paused: false,
+    mode: 'create',
+    autopay: false,
+    subscription: false
   };
 }
 
@@ -96,7 +107,10 @@ function toForm(rule: RecurringTransaction): FormState {
     intervalCount: String(rule.intervalCount),
     nextDate: rule.nextDate.slice(0, 10),
     endDate: rule.endDate?.slice(0, 10) ?? '',
-    paused: rule.paused
+    paused: rule.paused,
+    mode: rule.mode,
+    autopay: rule.autopay,
+    subscription: rule.subscription
   };
 }
 
@@ -113,7 +127,10 @@ function toDraft(form: FormState): RecurringTransactionDraft {
     intervalCount: Math.max(1, Math.floor(Number(form.intervalCount)) || 1),
     nextDate: form.nextDate,
     endDate: form.endDate || null,
-    paused: form.paused
+    paused: form.paused,
+    mode: form.direction === 'inflow' ? 'create' : form.mode,
+    autopay: form.autopay,
+    subscription: form.subscription
   };
 }
 
@@ -253,6 +270,26 @@ function RuleEditor({
             onFocus={() => setKeypadOpen(false)}
           />
 
+          {form.direction === 'outflow' ? (
+            <>
+              <View style={styles.repeatBlock}>
+                <AppText variant="label" tone="faint">
+                  When it's due
+                </AppText>
+                <ChoiceChips options={MODES} value={form.mode} onChange={(mode) => update({ mode })} />
+                <AppText variant="caption" muted>
+                  {form.mode === 'track'
+                    ? 'Use this when the bank payment already reaches Pennywise. It shows in Upcoming bills and is counted once.'
+                    : 'Pennywise adds the transaction itself on that day.'}
+                </AppText>
+              </View>
+              {form.mode === 'track' ? (
+                <SwitchRow title="Taken automatically" value={form.autopay} onChange={(autopay) => update({ autopay })} />
+              ) : null}
+              <SwitchRow title="Subscription" value={form.subscription} onChange={(subscription) => update({ subscription })} />
+            </>
+          ) : null}
+
           <SwitchRow
             title="Paused"
             detail="A paused rule creates nothing until you resume it."
@@ -331,7 +368,7 @@ function RuleRow({
   onEdit: () => void;
 }) {
   const dispatch = useAppDispatch();
-  const due = !rule.paused && rule.nextDate.slice(0, 10) <= today;
+  const due = rule.mode !== 'track' && !rule.paused && rule.nextDate.slice(0, 10) <= today;
 
   const togglePaused = () =>
     void dispatch(updateRecurringTransaction({ id: rule.id, draft: toDraft({ ...toForm(rule), paused: !rule.paused }) }));
@@ -362,7 +399,7 @@ function RuleRow({
             {rule.endDate ? ` · until ${formatShortDate(rule.endDate)}` : ''}
           </AppText>
           <AppText variant="caption" tone="faint" numberOfLines={1}>
-            {[rule.payeeName ?? 'No payee', rule.categoryName ?? 'Uncategorized', rule.accountName].filter(Boolean).join(' · ')}
+            {[rule.payeeName ?? 'No payee', rule.categoryName ?? 'Uncategorized', rule.accountName, rule.mode === 'track' ? 'waits for the payment' : null].filter(Boolean).join(' · ')}
           </AppText>
         </View>
         <AppText weight="semibold" tabular tone={rule.amount > 0 ? 'success' : undefined}>
@@ -404,6 +441,7 @@ export function RecurringScreen() {
   const error = useAppSelector(selectRecurringError);
   const lastRun = useAppSelector(selectRecurringLastRun);
   const [editor, setEditor] = useState<{ form: FormState; id: string | null } | null>(null);
+  const [filter, setFilter] = useState<'all' | 'subscriptions'>('all');
   const [running, setRunning] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -413,10 +451,16 @@ export function RecurringScreen() {
 
   const today = todayKey();
   const dueCount = useMemo(
-    () => rules.filter((rule) => !rule.paused && rule.nextDate.slice(0, 10) <= today).length,
+    () => rules.filter((rule) => rule.mode !== 'track' && !rule.paused && rule.nextDate.slice(0, 10) <= today).length,
     [rules, today]
   );
-  const sorted = useMemo(() => [...rules].sort((a, b) => a.nextDate.localeCompare(b.nextDate)), [rules]);
+  const sorted = useMemo(
+    () =>
+      rules
+        .filter((rule) => filter === 'all' || rule.subscription)
+        .sort((a, b) => a.nextDate.localeCompare(b.nextDate)),
+    [rules, filter]
+  );
 
   const runDue = async () => {
     setRunning(true);
@@ -437,7 +481,7 @@ export function RecurringScreen() {
     >
       <StackHeader
         title="Recurring"
-        subtitle="Created for you when they come due"
+        subtitle="Payments that repeat"
         right={
           <CircleButton label="New recurring transaction" size={38} onPress={() => setEditor({ form: emptyForm(), id: null })}>
             <Plus size={18} color={colors.text} />
@@ -458,6 +502,17 @@ export function RecurringScreen() {
       </Card>
 
       {error ? <ErrorNote>{error}</ErrorNote> : null}
+
+      {rules.some((rule) => rule.subscription) ? (
+        <ChoiceChips
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'subscriptions', label: 'Subscriptions' }
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
+      ) : null}
 
       {loading === LoadingState.PENDING && rules.length === 0 ? (
         <Card>

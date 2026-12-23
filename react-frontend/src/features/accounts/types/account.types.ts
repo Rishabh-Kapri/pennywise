@@ -11,6 +11,8 @@ export interface Account {
   suffix?: string;
   closed: boolean;
   balance?: number;
+  /** What a valued asset is worth now; balance is the net money moved in. */
+  value?: number;
   budgetStartDate?: string;
   budgetOpeningBalance?: number;
   transferPayeeId?: string; // id of this account's payee

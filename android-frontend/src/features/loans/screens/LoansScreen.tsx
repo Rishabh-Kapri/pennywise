@@ -1,5 +1,8 @@
-import { isDay, today, useLoanLinks } from '../useLoanLinks';
+import { isDay, isLoanNumber, today, useLoanLinks } from '../useLoanLinks';
 import { LinkedLoans } from './LinkedLoans';
+import { LoanReviews } from './LoanReviews';
+import { SettleLoan, SettlementDetails } from './Settlement';
+import { Prepayments } from './Prepayments';
 import { DateField } from './DateField';
 import { LoanBalanceChecks, LoanTerms } from './LoanTerms';
 import { useEffect, useMemo, useState } from 'react';
@@ -9,6 +12,7 @@ import { useAppDispatch, useAppSelector } from '../../../app/hooks';
 import { AmountSheet } from '../../../components/AmountKeypad';
 import { AppText } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
+import { ChoiceChips, PillButton, TextField } from '../../../components/Form';
 import { Card } from '../../../components/Card';
 import { BarChart, Legend, Ring } from '../../../components/charts';
 import { EmptyState } from '../../../components/EmptyState';
@@ -19,7 +23,7 @@ import { apiClient } from '../../../utils/api';
 import { formatCurrency, formatMonthShort } from '../../../utils/date';
 import { DatePickerOverlay } from '../../../components/DatePicker';
 import { chartColors, colors, radii, spacing } from '../../../theme';
-import { fetchAllAccounts } from '../../accounts/store/accountSlice';
+import { fetchAllAccounts, selectSettledLoans } from '../../accounts/store/accountSlice';
 import { fetchAllLoanMetadata, updateLoanMetadata } from '../store/loanSlice';
 import type { LoanHistory, LoanMetadata } from '../types';
 import { formatPayoffDuration, projectPayoff } from '../utils/payoffCalculator';
@@ -104,6 +108,7 @@ function PaymentSplit({ history }: { history: LoanHistory }) {
           </AppText>
           <Row sub label="Principal" value={formatCurrency(pick.principal)} />
           <Row sub label="Interest" value={formatCurrency(pick.interest)} />
+          {pick.prepayment > 0 ? <Row sub label="Prepayment, included" value={formatCurrency(pick.prepayment)} /> : null}
           <Row sub label="Balance after" value={formatCurrency(pick.balance)} />
         </View>
       ) : (
@@ -210,6 +215,12 @@ function PayoffSimulator({ balance, loan }: { balance: number; loan: LoanMetadat
   );
 }
 
+type InterestCycle = 'due' | 'month';
+const interestCycles: { value: InterestCycle; label: string }[] = [
+  { value: 'due', label: 'Between EMI dates' },
+  { value: 'month', label: 'By calendar month' }
+];
+
 function EditLoanSheet({ loan, onClose }: { loan: LoanMetadata | null; onClose: () => void }) {
   const dispatch = useAppDispatch();
   const [rate, setRate] = useState('');
@@ -218,6 +229,8 @@ function EditLoanSheet({ loan, onClose }: { loan: LoanMetadata | null; onClose: 
   const [start, setStart] = useState('');
   const [firstEmi, setFirstEmi] = useState('');
   const [tracked, setTracked] = useState('');
+  const [number, setNumber] = useState('');
+  const [cycle, setCycle] = useState<InterestCycle>('due');
   const [picking, setPicking] = useState<'start' | 'firstEmi' | 'tracked' | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -229,11 +242,13 @@ function EditLoanSheet({ loan, onClose }: { loan: LoanMetadata | null; onClose: 
     setStart(loan.loanStartDate);
     setFirstEmi(loan.firstPaymentDate ?? '');
     setTracked(loan.paymentsFrom ?? '');
+    setNumber(loan.accountNumber ?? '');
+    setCycle(loan.interestByMonth ? 'month' : 'due');
   }, [loan]);
 
   const datesValid = isDay(start) && start <= today() && isDay(firstEmi) && firstEmi >= start;
   const save = async () => {
-    if (!loan || !datesValid) return;
+    if (!loan || !datesValid || !isLoanNumber(number)) return;
     const updates = {
       interestRate: Number(rate),
       monthlyPayment: Number(payment.replace(/,/g, '')),
@@ -241,9 +256,10 @@ function EditLoanSheet({ loan, onClose }: { loan: LoanMetadata | null; onClose: 
     };
     if (Object.values(updates).some((value) => !Number.isFinite(value) || value < 0)) return;
     const dates = { loanStartDate: start, firstPaymentDate: firstEmi, paymentsFrom: tracked || null };
+    const rest = { accountNumber: number.trim(), interestByMonth: cycle === 'month' };
     setSaving(true);
     try {
-      await dispatch(updateLoanMetadata({ accountId: loan.accountId, updates: { ...updates, ...dates } })).unwrap();
+      await dispatch(updateLoanMetadata({ accountId: loan.accountId, updates: { ...updates, ...dates, ...rest } })).unwrap();
       onClose();
     } catch (err) {
       Alert.alert("Couldn't save the loan", err instanceof Error ? err.message : 'Please try again.');
@@ -254,7 +270,7 @@ function EditLoanSheet({ loan, onClose }: { loan: LoanMetadata | null; onClose: 
 
   const field = (label: string, value: string, set: (text: string) => void, suffix?: string) => (
     <View style={styles.editField}>
-      <AppText variant="label" tone="faint">
+      <AppText variant="caption" muted>
         {label}
       </AppText>
       <View style={styles.editInputRow}>
@@ -283,7 +299,7 @@ function EditLoanSheet({ loan, onClose }: { loan: LoanMetadata | null; onClose: 
         title="Loan details"
         onClose={onClose}
         footer={
-          <Button onPress={() => void save()} disabled={saving || !datesValid}>
+          <Button onPress={() => void save()} disabled={saving || !datesValid || !isLoanNumber(number)}>
             {saving ? 'Saving…' : 'Save'}
           </Button>
         }
@@ -291,9 +307,22 @@ function EditLoanSheet({ loan, onClose }: { loan: LoanMetadata | null; onClose: 
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.editBody}>
           {field('Amount borrowed', original, setOriginal)}
           <DateField label="Disbursed on" value={start} onOpen={() => setPicking('start')} />
-          <DateField label="First EMI date" value={firstEmi} onOpen={() => setPicking('firstEmi')} />
+          <DateField label="First EMI on" value={firstEmi} onOpen={() => setPicking('firstEmi')} />
           {field('Interest rate at start', rate, setRate, '% a year')}
           {field('EMI at start', payment, setPayment)}
+          <TextField
+            label="Loan account number (optional)"
+            value={number}
+            maxLength={40}
+            autoComplete="off"
+            onChangeText={setNumber}
+          />
+          <View style={styles.editField}>
+            <AppText variant="caption" muted>
+              Interest is counted
+            </AppText>
+            <ChoiceChips options={interestCycles} value={cycle} onChange={setCycle} />
+          </View>
           <DateField label="EMIs recorded from (optional)" value={tracked} onOpen={() => setPicking('tracked')} placeholder="Not set" />
           {tracked ? (
             <Button variant="ghost" onPress={() => setTracked('')}>
@@ -313,7 +342,7 @@ function EditLoanSheet({ loan, onClose }: { loan: LoanMetadata | null; onClose: 
       </SheetOverlay>
       {picking ? (
         <DatePickerOverlay
-          title={picking === 'start' ? 'Disbursed on' : picking === 'firstEmi' ? 'First EMI date' : 'EMIs recorded from'}
+          title={picking === 'start' ? 'Disbursed on' : picking === 'firstEmi' ? 'First EMI on' : 'EMIs recorded from'}
           value={picking === 'start' ? start : picking === 'firstEmi' ? firstEmi : tracked}
           onSelect={(date) => {
             (picking === 'start' ? setStart : picking === 'firstEmi' ? setFirstEmi : setTracked)(date);
@@ -328,11 +357,15 @@ function EditLoanSheet({ loan, onClose }: { loan: LoanMetadata | null; onClose: 
 
 export function LoansScreen() {
   const dispatch = useAppDispatch();
-  const loanAccounts = useAppSelector((state) => state.accounts.loanAccounts);
+  const openLoans = useAppSelector((state) => state.accounts.loanAccounts);
+  const settledLoans = useAppSelector(selectSettledLoans);
+  const loanAccounts = useMemo(() => [...openLoans, ...settledLoans], [openLoans, settledLoans]);
+  const [showSettled, setShowSettled] = useState(false);
   const metadata = useAppSelector((state) => state.loans.loanMetadata);
   const refreshing = useAppSelector((state) => state.loans.loading === 'pending');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [showNumber, setShowNumber] = useState(false);
 
   const account = loanAccounts.find((item) => item.id === selectedId) ?? loanAccounts[0] ?? null;
   const links = useLoanLinks(account?.id ?? '', loanAccounts, metadata);
@@ -345,7 +378,7 @@ export function LoansScreen() {
         : original,
     [original, terms]
   );
-  const { history, error } = useLoanHistory(account?.id, `${links.revision}:${account?.balance ?? 0}:${JSON.stringify(loan)}`);
+  const { history, error } = useLoanHistory(account?.id, `${links.revision}:${account?.balance ?? 0}:${JSON.stringify(loan)}:${links.prepaidKey}`);
 
   // Until the amortized history loads (or if it fails), every payment counts
   // as principal, which overstates progress.
@@ -390,7 +423,7 @@ export function LoansScreen() {
         title="Loans"
         subtitle={account?.name}
         right={
-          loan ? (
+          loan && !account?.closed ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Edit loan terms"
@@ -405,13 +438,16 @@ export function LoansScreen() {
 
       {loanAccounts.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
-          {loanAccounts.map((item) => {
+          {(showSettled ? loanAccounts : openLoans).map((item) => {
             const active = item.id === account?.id;
             return (
               <Pressable
                 key={item.id ?? item.name}
                 style={[styles.pill, active && styles.pillActive]}
-                onPress={() => item.id && setSelectedId(item.id)}
+                onPress={() => {
+                  if (item.id) setSelectedId(item.id);
+                  setShowNumber(false);
+                }}
               >
                 <AppText variant="caption" weight="semibold" style={active ? styles.pillActiveText : styles.pillText}>
                   {item.name}
@@ -420,6 +456,12 @@ export function LoansScreen() {
             );
           })}
         </ScrollView>
+      ) : null}
+      {settledLoans.length ? (
+        <PillButton
+          label={showSettled ? 'Hide settled loans' : `Settled · ${settledLoans.length}`}
+          onPress={() => setShowSettled(!showSettled)}
+        />
       ) : null}
 
       {loanAccounts.length === 0 ? (
@@ -436,6 +478,7 @@ export function LoansScreen() {
         />
       ) : (
         <>
+          {account?.closed ? null : <LoanReviews key={`reviews-${account?.id}`} links={links} />}
           <Card style={styles.heroCard}>
             <Ring percent={data.percentPaid} size={112} stroke={10} color={colors.success}>
               <AppText variant="heading" tabular>
@@ -453,8 +496,8 @@ export function LoansScreen() {
                 {formatCurrency(data.currentBalance)}
               </AppText>
               <AppText variant="caption" tone="faint">
-                Debt-free{' '}
-                {Number.isFinite(data.projection.months)
+                {account?.closed ? 'Settled' : 'Debt-free '}
+                {account?.closed ? '' : Number.isFinite(data.projection.months)
                   ? data.payoffDate.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
                   : 'never at this payment'}
               </AppText>
@@ -487,7 +530,7 @@ export function LoansScreen() {
             ) : null}
           </Card>
 
-          <Card style={styles.card}>
+          {account?.closed ? null : (<Card style={styles.card}>
             <View style={styles.titleRow}>
               <Lightbulb size={18} color={colors.warning} />
               <AppText variant="heading">Payoff insight</AppText>
@@ -513,11 +556,27 @@ export function LoansScreen() {
                 '.'
               )}
             </AppText>
-          </Card>
+          </Card>)}
 
           {history ? <PaymentSplit key={account?.id} history={history} /> : null}
 
-          <PayoffSimulator key={account?.id} balance={data.currentBalance} loan={loan} />
+          {account?.closed ? null : <PayoffSimulator key={account?.id} balance={data.currentBalance} loan={loan} />}
+
+          {original?.accountNumber ? (
+            <Card>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={showNumber ? 'Hide the loan account number' : 'Show the loan account number'}
+                style={styles.row}
+                onPress={() => setShowNumber(!showNumber)}
+              >
+                <AppText muted>Loan account</AppText>
+                <AppText tabular>
+                  {showNumber ? original.accountNumber : `•••• ${original.accountNumber.slice(-4)}`}
+                </AppText>
+              </Pressable>
+            </Card>
+          ) : null}
 
           <Card style={styles.detailsGrid}>
             {[
@@ -532,7 +591,7 @@ export function LoansScreen() {
               ]
             ].map(([label, value]) => (
               <View key={label} style={styles.detailCell}>
-                <AppText variant="label" tone="faint">
+                <AppText variant="caption" muted>
                   {label}
                 </AppText>
                 <AppText weight="semibold" tabular>
@@ -541,9 +600,13 @@ export function LoansScreen() {
               </View>
             ))}
           </Card>
+          {account?.closed ? <SettlementDetails links={links} onReopened={refresh} /> : (<>
           <LoanTerms key={`terms-${account?.id}`} links={links} onEditStart={() => setEditing(true)} />
+          <Prepayments key={`prepaid-${account?.id}`} links={links} />
           <LinkedLoans key={`links-${account?.id}`} links={links} />
           <LoanBalanceChecks key={`checks-${account?.id}`} links={links} />
+          <SettleLoan key={`settle-${account?.id}`} links={links} onSettled={refresh} />
+          </>)}
         </>
       )}
 

@@ -25,6 +25,7 @@ type Deps struct {
 	Messages service.MessageJobService
 	// Statements saves what cipher's statement.extract read.
 	Statements service.StatementService
+	Bills      service.Bills
 }
 
 // Setup builds the worker on the broker main already opened, registers its
@@ -50,6 +51,7 @@ func Setup(ctx context.Context, deps Deps) error {
 	w.RegisterJobHandler(model.JobTypePipelineReport, pipelineReport(deps))
 	w.RegisterJobHandler(model.JobTypeTransactionLearn, transactionLearn(deps))
 	w.RegisterJobHandler(model.JobTypeStatementSave, statementSave(deps))
+	w.RegisterJobHandler(model.JobTypeBillSave, billSave(deps))
 	w.RegisterJobHandler(model.JobTypeStatementImport, statementImport(deps))
 
 	if err := w.Run(ctx); err != nil {
@@ -337,6 +339,22 @@ func statementImport(deps Deps) jobrunner.HandlerFunc {
 			return nil, err
 		}
 		return jobrunner.EncodeResult(map[string]any{"importId": imp.ID})
+	}
+}
+
+// billSave handles model.JobTypeBillSave, queued by cipher for a bill it read.
+// Repeating it is safe: a notice updates the bill of its period.
+func billSave(deps Deps) jobrunner.HandlerFunc {
+	return func(ctx context.Context, j *job.Job) (json.RawMessage, error) {
+		ctx, budgetID, err := jobrunner.BudgetContext(ctx, j)
+		if err != nil {
+			return nil, err
+		}
+		p, err := jobrunner.DecodePayload[model.BillSavePayload](j)
+		if err != nil {
+			return nil, err
+		}
+		return nil, deps.Bills.SaveNotice(ctx, budgetID, p.Bill)
 	}
 }
 
