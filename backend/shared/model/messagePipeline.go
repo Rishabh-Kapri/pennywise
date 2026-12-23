@@ -19,6 +19,8 @@ import (
 //	                                                              ▼       │
 //	                              pipeline.report ◄── transaction.create ◄┘
 //
+// A bill or payment reminder goes from message.extract to bill.save instead.
+//
 // Any step that ends the message early goes straight to pipeline.report. Check
 // and verify can also park it there for a person (needs_review); continuing
 // queues the step after the one that parked.
@@ -40,6 +42,9 @@ const (
 	// MessageOutcomeStatement: the message was a statement; its PDFs went to
 	// statement.fetch instead of becoming a transaction.
 	MessageOutcomeStatement MessageOutcome = "statement"
+	// MessageOutcomeBill: the message asked for a payment. It went to upcoming
+	// bills (bill.save) and no transaction was made.
+	MessageOutcomeBill MessageOutcome = "bill"
 )
 
 // MessagePredictionSource is the step that produced a prediction.
@@ -58,6 +63,7 @@ type InboundMessageType string
 const (
 	TransactionMessageType InboundMessageType = "transaction"
 	StatementMessageType   InboundMessageType = "statement"
+	BillMessageType        InboundMessageType = "bill"
 )
 
 // MessageVerdict is the answer of the "is it a transaction" step.

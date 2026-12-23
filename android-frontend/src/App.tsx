@@ -38,11 +38,16 @@ import { JobsScreen } from './features/jobs/screens/JobsScreen';
 import { PipelinesScreen } from './features/jobs/screens/PipelinesScreen';
 import { AIScreen } from './features/ai/screens/AIScreen';
 import { SharingScreen } from './features/sharing/screens/SharingScreen';
+import { BillsScreen } from './features/bills/BillsScreen';
+import { MoneyOwedScreen } from './features/owed/MoneyOwedScreen';
 import { RecurringScreen } from './features/recurring/screens/RecurringScreen';
 import { PredictionReviewScreen } from './features/predictionReview/screens/PredictionReviewScreen';
 import { MailScreen } from './features/mail/screens/MailScreen';
 import { WebSocketProvider } from './features/websocket/WebSocketProvider';
 import { AgentChat } from './features/agent/components/AgentChat';
+import { AlertsScreen } from './features/alerts/AlertsScreen';
+import { AlertTaps } from './features/alerts/AlertTaps';
+import { PlanScreen } from './features/planning/PlanScreen';
 import { registerDevicePushToken } from './features/notifications/push';
 import { setupLocationSnap } from './features/notifications/locationSnapTask';
 import { flushSmsOutbox } from './features/sms/smsForwarder';
@@ -125,11 +130,16 @@ function AppNavigator() {
         <RootStack.Screen name="Payees" getComponent={() => PayeesScreen} />
         <RootStack.Screen name="Sharing" getComponent={() => SharingScreen} />
         <RootStack.Screen name="Recurring" getComponent={() => RecurringScreen} />
+        <RootStack.Screen name="Bills" getComponent={() => BillsScreen} />
+        <RootStack.Screen name="Alerts" getComponent={() => AlertsScreen} />
+        <RootStack.Screen name="Plan" getComponent={() => PlanScreen} />
+        <RootStack.Screen name="MoneyOwed" getComponent={() => MoneyOwedScreen} />
         <RootStack.Screen name="PredictionReview" getComponent={() => PredictionReviewScreen} />
         <RootStack.Screen name="Mail" getComponent={() => MailScreen} />
         <RootStack.Screen name="Penny" getComponent={() => AgentChat} />
         <RootStack.Screen name="Category" getComponent={() => CategoryScreen} />
       </RootStack.Navigator>
+      <AlertTaps />
     </>
   );
 }

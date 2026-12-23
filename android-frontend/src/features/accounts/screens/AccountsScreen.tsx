@@ -26,7 +26,7 @@ import {
 type Group = { key: string; name: string; accounts: Account[] };
 
 function AccountRow({ account, onPress }: { account: Account; onPress: () => void }) {
-  const balance = account.balance ?? 0;
+  const balance = account.value ?? account.balance ?? 0;
   const detail = [
     accountTypeName(account.type),
     account.suffix ? `••${account.suffix}` : '',
@@ -88,7 +88,7 @@ export function AccountsScreen() {
     () =>
       accounts.reduce(
         (sum, account) => {
-          const balance = account.balance ?? 0;
+          const balance = account.value ?? account.balance ?? 0;
           return {
             assets: sum.assets + Math.max(balance, 0),
             debts: sum.debts + Math.min(balance, 0),
@@ -145,7 +145,7 @@ export function AccountsScreen() {
           <CardWalletRow title="Credit cards" onOpen={(id) => navigation.navigate('Account', { id })} />
 
           {groups.map((group) => {
-            const total = group.accounts.reduce((sum, account) => sum + (account.balance ?? 0), 0);
+            const total = group.accounts.reduce((sum, account) => sum + (account.value ?? account.balance ?? 0), 0);
             return (
               <View key={group.key} style={styles.group}>
                 <View style={styles.groupHead}>

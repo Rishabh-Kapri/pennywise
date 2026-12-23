@@ -10,9 +10,9 @@ import (
 type RecurringTransactionRepository interface {
 	GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.RecurringTransaction, error)
 	GetById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) (*model.RecurringTransaction, error)
-	// GetDue returns rules ready to fire on or before today, across every
+	// GetDue returns rules of a mode ready to fire on or before today, across every
 	// budget, so the background scheduler can run a single scan.
-	GetDue(ctx context.Context, today string, budgetId *uuid.UUID) ([]model.RecurringTransaction, error)
+	GetDue(ctx context.Context, today string, budgetId *uuid.UUID, mode string) ([]model.RecurringTransaction, error)
 	// Create and Update return ErrNotFound when the account, payee or category
 	// isn't a live one of the budget, or a category is set on a tracking account.
 	Create(ctx context.Context, budgetId uuid.UUID, rule model.RecurringTransaction) (*model.RecurringTransaction, error)

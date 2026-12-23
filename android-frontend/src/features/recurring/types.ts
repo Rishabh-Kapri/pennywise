@@ -18,6 +18,10 @@ export interface RecurringTransaction {
   endDate?: string | null;
   lastRunDate?: string | null;
   paused: boolean;
+  /** create books a transaction when due; track waits for the bank's own entry. */
+  mode: 'create' | 'track';
+  autopay: boolean;
+  subscription: boolean;
   deleted: boolean;
   createdAt?: string;
   updatedAt?: string;

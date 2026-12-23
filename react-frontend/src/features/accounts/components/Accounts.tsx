@@ -19,10 +19,14 @@ import { LoadingState } from '@/utils';
 import { Button, Pill } from '@/components/common';
 import styles from './Accounts.module.css';
 import { BankLogo } from './BankLogo/BankLogo';
+import { AssetValues } from './AssetValues';
 import { AccountFormModal } from './AccountFormModal';
 
 const accountTypeNames = [...BudgetAccountNames, ...TrackingAccountNames, ...LoanAccountNames];
 const budgetAccountTypes = new Set<string>(BudgetAccountNames.map((type) => type.value));
+
+/** An asset counts at its latest value, everything else at its balance. */
+const worth = (account: Account) => account.value ?? account.balance ?? 0;
 
 function typeName(type: Account['type']) {
   return accountTypeNames.find((item) => item.value === type)?.name ?? type;
@@ -67,7 +71,7 @@ export default function Accounts() {
     () =>
       accounts.reduce(
         (sum, account) => {
-          const balance = account.balance ?? 0;
+          const balance = worth(account);
           return {
             assets: sum.assets + Math.max(balance, 0),
             debts: sum.debts + Math.min(balance, 0),
@@ -98,7 +102,7 @@ export default function Accounts() {
     if (budgetId && selectedAccountId && !requestedAccountId) saveOpeningAccount(budgetId, selectedAccountId);
   }, [budgetId, selectedAccountId, requestedAccountId]);
 
-  const selectedBalance = selectedAccount?.balance ?? 0;
+  const selectedBalance = selectedAccount ? worth(selectedAccount) : 0;
 
   return (
     <section className={styles.page}>
@@ -140,7 +144,7 @@ export default function Accounts() {
           <nav ref={accountListRef} className={styles.accountList} aria-label="Accounts">
             {accountGroups.map((group) => {
               const expanded = expandedGroups[group.type] ?? group.type !== 'hidden';
-              const balance = group.accounts.reduce((sum, account) => sum + (account.balance ?? 0), 0);
+              const balance = group.accounts.reduce((sum, account) => sum + worth(account), 0);
               return (
                 <section
                   key={group.type}
@@ -179,8 +183,8 @@ export default function Accounts() {
                             <span className={styles.accountName}>{account.name}</span>
                             <small>{typeName(account.type)}{account.suffix ? ` · ••${account.suffix}` : ''}{account.closed ? ' · Hidden' : ''}</small>
                           </span>
-                          <span className={`${styles.accountBalance} ${(account.balance ?? 0) < 0 ? styles.negative : ''}`}>
-                            {formatBudgetAmount(account.balance ?? 0)}
+                          <span className={`${styles.accountBalance} ${worth(account) < 0 ? styles.negative : ''}`}>
+                            {formatBudgetAmount(worth(account))}
                           </span>
                         </button>
                       );
@@ -217,7 +221,7 @@ export default function Accounts() {
                   </Button>
                 </div>
                 <div className={styles.headerBalance}>
-                  <span className={styles.eyebrow}>Balance</span>
+                  <span className={styles.eyebrow}>{selectedAccount.value === undefined ? 'Balance' : 'Value'}</span>
                   <strong className={`${styles.heroAmount} ${selectedBalance < 0 ? styles.negative : ''}`}>
                     {formatBudgetAmount(selectedBalance)}
                   </strong>
@@ -238,6 +242,9 @@ export default function Accounts() {
                 </nav>
               )}
 
+              {selectedAccount.type === 'asset' && (
+                <AssetValues key={selectedAccount.id} account={selectedAccount} onSaved={() => dispatch(fetchAllAccounts())} />
+              )}
               <div className={styles.transactions}>
                 {selectedAccount.type === 'creditCard' && showStatements
                   ? <Statements key={`${selectedBudget?.id}:${selectedAccount.id}`} accountId={selectedAccount.id!} accountName={selectedAccount.name} />

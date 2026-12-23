@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/privacy"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/resolver"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/otelSDK"
@@ -147,6 +149,29 @@ func TestResolver(t *testing.T) {
 		// not the model asked for.
 		if _, m, err := r.Resolve(ctx, "lumo", "lumo-max"); err != nil || m != "google/gemini-2.5-flash" {
 			t.Fatalf("fallback: model %q, err %v", m, err)
+		}
+	})
+
+	t.Run("a model kept off a task is passed over", func(t *testing.T) {
+		repo := &fakeRepo{}
+		r, box := newTestResolver(t, repo)
+		off := model.LLMPrivacy{model.LLMPrivacyAssistant: {Mode: model.LLMPrivacyOff}}
+		repo.rows = []model.UserLLMModel{
+			{ID: uuid.New(), Kind: model.LLMModelChat, Provider: model.LLMProviderOpenAI, Slug: "cloud",
+				APIKeyEncrypted: sealed(t, box, "k"), Privacy: off},
+			{ID: uuid.New(), Kind: model.LLMModelChat, Provider: model.LLMProviderAnthropic, Slug: "allowed",
+				APIKeyEncrypted: sealed(t, box, "k")},
+		}
+		if _, m, err := r.Resolve(ctx, "openai", "cloud"); err != nil || m != "allowed" {
+			t.Fatalf("assistant got %q, err %v", m, err)
+		}
+		reading := llmusage.WithPurpose(ctx, model.LLMPurposePipelineExtract)
+		if _, m, err := r.Resolve(reading, "", ""); err != nil || m != "cloud" {
+			t.Fatalf("reading got %q, err %v", m, err)
+		}
+		repo.rows = repo.rows[:1]
+		if _, _, err := r.Resolve(ctx, "", ""); !errors.Is(err, privacy.ErrNotAllowed) {
+			t.Fatalf("err = %v", err)
 		}
 	})
 

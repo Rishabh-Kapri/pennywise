@@ -47,8 +47,11 @@ func (d *adapter) Check(ctx context.Context, msg ports.Message) (ports.TxnVerdic
 				"statement": new(
 					"A direct bank or card issuer message reporting a statement for partticular account or card.",
 				),
+				"bill": new(
+					"A bill, invoice, premium, subscription renewal or loan EMI reminder that asks for a payment, or says one will be taken automatically, on a later or recent date. Nothing has been paid yet. Not a card or account statement.",
+				),
 				"none": new(
-					"When message is none of transaction or statement",
+					"When message is none of transaction, statement or bill",
 				),
 			},
 		},
@@ -80,7 +83,7 @@ func (d *adapter) Check(ctx context.Context, msg ports.Message) (ports.TxnVerdic
 	}
 	req := sharedModel.DecisionRequest{
 		State: sharedModel.State{
-			Query: msg.Body,
+			Query: msg.Text(),
 		},
 		Model:     d.model,
 		Questions: questions,
@@ -164,7 +167,7 @@ func (d *adapter) Verify(
 	req := sharedModel.DecisionRequest{
 		State: sharedModel.State{Query: fmt.Sprintf(
 			"Message:\n%s\n\nExtracted details:\nAccount: %s\nMerchant: %s\nAmount: %.2f\nDate: %s",
-			msg.Body, entities.Account, entities.Merchant, entities.Amount, entities.Timestamp.Format("2006-01-02"),
+			msg.Text(), entities.Account, entities.Merchant, entities.Amount, entities.Timestamp.Format("2006-01-02"),
 		)},
 		Model:     d.model,
 		Questions: verifyQuestions(refs, vpas, accounts),

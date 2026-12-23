@@ -1,0 +1,26 @@
+.card {
+  display: grid;
+  gap: .75rem;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  font-size: .9rem;
+}
+.card strong { font-weight: 600; }
+.card small { color: var(--color-text-secondary); }
+.row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+.entry { border-top: 1px solid var(--color-border); padding-top: .75rem; }
+.card input {
+  width: 10rem;
+  max-width: 100%;
+  background: var(--color-surface-secondary);
+  color: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: .55rem;
+  font: inherit;
+}
+.more { justify-self: start; color: var(--color-text-secondary); font-size: .85rem; }

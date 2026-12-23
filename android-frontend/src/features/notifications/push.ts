@@ -38,6 +38,11 @@ async function getExpoPushToken(): Promise<string | null> {
       name: 'Transactions',
       importance: Notifications.AndroidImportance.HIGH
     });
+    // Its own channel, so reminders can be muted in Android's settings alone.
+    await Notifications.setNotificationChannelAsync('reminders', {
+      name: 'Reminders',
+      importance: Notifications.AndroidImportance.DEFAULT
+    });
   }
 
   const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;

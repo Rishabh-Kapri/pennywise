@@ -108,8 +108,10 @@ type UserLLMModel struct {
 	LastVerifiedAt *time.Time `json:"lastVerifiedAt,omitempty"`
 	LastError      string     `json:"lastError,omitempty"`
 	LLMModelPricing
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	// Privacy is what the model may be sent, by task.
+	Privacy   LLMPrivacy `json:"privacy"`
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
 
 	// The key's settings, only filled for cipher, which calls the model.
 	APIKeyEncrypted []byte    `json:"-"`

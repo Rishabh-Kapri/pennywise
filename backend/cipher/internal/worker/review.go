@@ -120,6 +120,8 @@ func failureReason(step pipeline.StepID, attempts int, err error) string {
 	switch {
 	case errs.HasCode(err, errs.CodeAIProviderNotConfigured):
 		why = "No AI model is set up for it."
+	case errs.HasCode(err, errs.CodeAIModelNotAllowed):
+		why = "The model's privacy settings don't allow it."
 	case errors.Is(err, context.DeadlineExceeded):
 		why = "The model took too long to answer."
 	case strings.Contains(err.Error(), "token limit"):

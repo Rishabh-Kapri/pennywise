@@ -52,6 +52,7 @@ for d in cipher go-pennywise-api go-gmail workflows ingest; do (cd $d && GOWORK=
 - Services never import `adapters/` or pgx. They take `repository.*` ports; `main` gets them from `factory.ConnectDB`.
 - Atomicity: wrap the work in `DBTxn.Do(ctx, func(ctx) error {...})`. The transaction travels in that ctx; every repository call made with it joins, and a nested `Do` joins too. Never start goroutines with that ctx.
 - Not found: check `errors.Is(err, repository.ErrNotFound)`, never `== pgx.ErrNoRows` (adapter errors are wrapped). In the adapter, use `r.Executor(ctx)` (maps no-rows), `errNoRows` for explicit lookups and `notFoundError("Tag")` for a write that matched no row. Never `errors.New("... not found")`: services match on `ErrNotFound`.
+- Connections run with `jit = off` (`adapters/postgres/db.go`). Compiling the loan views took seconds for milliseconds of work; don't turn it back on.
 - A row loop ends with `rows.Err()`; without it a dropped connection returns a short list as if it were complete.
 - A repository method that issues several statements wraps them in `r.InTx(ctx, ...)` (see `payeeRepo.Merge`).
 - `transactions.status` may be NULL on legacy rows: always read through `scannedStatus` (`adapters/postgres/transaction.go`), which maps NULL/empty to `MANUAL`. Do not scan it into a plain string.

@@ -1,3 +1,4 @@
+import type { ModelPrivacy } from './modelPrivacy';
 import { apiClient } from '@/utils';
 import type {
   AIModel,
@@ -43,6 +44,10 @@ export const setAIModelEnabled = (id: string, enabled: boolean) =>
 /** Replaces the model's prices; the server reprices its past calls that had no provider cost. */
 export const setAIModelPricing = (id: string, pricing: AIModelPricing) =>
   apiClient.put<AIModel, AIModelPricing>(`ai-models/${id}/pricing`, pricing);
+
+/** Replaces what the model may be sent for every task. */
+export const setAIModelPrivacy = (id: string, privacy: ModelPrivacy) =>
+  apiClient.put<AIModel, { privacy: ModelPrivacy }>(`ai-models/${id}/privacy`, { privacy });
 
 /** ids must list every model of the kind, in the order they should run. */
 export const reorderAIModels = (kind: AIModelKind, ids: string[]) =>

@@ -1,10 +1,15 @@
 import { useLoanLinks } from '../useLoanLinks';
 import { LinkedLoans } from './LinkedLoans';
+import { LoanReviews } from './LoanReviews';
+import { Stat, StatRow } from '@/features/reports/components/ReportParts';
+import { SettleLoan, SettlementDetails } from './Settlement';
+import { Prepayments } from './Prepayments';
+import { LoanBalanceChecks, LoanTerms } from './LoanTerms';
 import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BankIcon as Landmark, PencilIcon, PlusIcon } from '@phosphor-icons/react';
 import { useAppSelector, useAppDispatch } from '@/app/hooks';
-import { selectLoanAccounts } from '@/features/accounts/store/accountSlice';
+import { fetchAllAccounts, selectLoanAccounts, selectSettledLoans } from '@/features/accounts/store/accountSlice';
 import { selectAllLoanMetadata } from '../store/loanSlice';
 import { fetchAllTransaction } from '@/features/transactions/store/transactionSlice';
 import type { Transaction } from '@/features/transactions/types/transaction.types';
@@ -19,17 +24,49 @@ import styles from './LoanOverview.module.css';
 import { formatCurrency } from '@/utils/format';
 
 export default function LoanOverview() {
+  const [adding, setAdding] = useState(false);
+  const [, setSearchParams] = useSearchParams();
+  // The form sits outside the content, which changes while a loan is being created.
+  return (
+    <>
+      <LoanOverviewContent onAdd={() => setAdding(true)} />
+      <LoanAccountForm
+        isOpen={adding}
+        onClose={() => setAdding(false)}
+        onCreated={(account) =>
+          account.id && setSearchParams({ section: 'loans', account: account.id }, { replace: true })
+        }
+      />
+    </>
+  );
+}
+
+/** Hidden until asked for, so it doesn't show in a screenshot or over a shoulder. */
+function LoanNumber({ number }: { number: string }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <p className={styles.number}>
+      Loan account {shown ? number : `•••• ${number.slice(-4)}`}
+      <Button variant="link" size="sm" onClick={() => setShown(!shown)}>
+        {shown ? 'Hide' : 'Show'}
+      </Button>
+    </p>
+  );
+}
+
+function LoanOverviewContent({ onAdd }: { onAdd: () => void }) {
   // rendered as a Settings section, so the selected loan rides on ?account=
   const [searchParams, setSearchParams] = useSearchParams();
   const id = searchParams.get('account') ?? undefined;
   const dispatch = useAppDispatch();
-  const loanAccounts = useAppSelector(selectLoanAccounts);
+  const openLoans = useAppSelector(selectLoanAccounts);
+  const settledLoans = useAppSelector(selectSettledLoans);
+  const loanAccounts = useMemo(() => [...openLoans, ...settledLoans], [openLoans, settledLoans]);
   const allMetadata = useAppSelector(selectAllLoanMetadata);
   const { transactions } = useAppSelector((state) => state.transactions);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'activity'>('overview');
   const [showSimulator, setShowSimulator] = useState(false);
-  const [showAddForm, setShowAddForm] = useState(false);
   const [showEditForm, setShowEditForm] = useState(false);
 
   // Find the selected loan account
@@ -51,7 +88,7 @@ export default function LoanOverview() {
   );
   const { history, error: historyError } = useLoanHistory(
     selectedAccount?.id,
-    `${links.revision}:${selectedAccount?.balance ?? 0}:${JSON.stringify(loanMeta)}`,
+    `${links.revision}:${selectedAccount?.balance ?? 0}:${JSON.stringify(loanMeta)}:${links.prepaidKey}`,
   );
 
   // Fetch transactions when switching to activity tab or when account changes
@@ -143,26 +180,58 @@ export default function LoanOverview() {
       <div className={styles.container}>
         <div className={styles.emptyState}>
           <Landmark size={48} />
-          <h2>No Loan Accounts Yet</h2>
+          <h2>No loans yet</h2>
           <p>
-            Track your mortgages, auto loans, student loans, and more. Add a loan to start visualizing your path to
-            being debt-free.
+            Add a loan to see what is left, how each payment is split and when it ends.
           </p>
-          <Button variant="primary" onClick={() => setShowAddForm(true)}>
-            <PlusIcon size={16} /> Add Loan Account
+          <Button variant="primary" onClick={onAdd}>
+            <PlusIcon size={16} /> Add a loan
           </Button>
         </div>
-        <LoanAccountForm isOpen={showAddForm} onClose={() => setShowAddForm(false)} />
       </div>
     );
   }
+
+  // The sidebar deep-links here, but the section has to stand on its own when
+  // opened from Settings.
+  const pills = (accounts: typeof loanAccounts) => (
+    <div className={styles.accountSwitcher}>
+      {accounts.map((account) => (
+        <button
+          key={account.id}
+          type="button"
+          className={account.id === selectedAccount?.id ? styles.accountPillActive : styles.accountPill}
+          onClick={() => account.id && selectAccount(account.id)}
+        >
+          {account.name}
+        </button>
+      ))}
+    </div>
+  );
+  const switcher = (
+    <>
+      <div className={styles.switcherRow}>
+        {loanAccounts.length > 1 && openLoans.length > 0 && pills(openLoans)}
+        <Button variant="secondary" size="sm" onClick={onAdd}>
+          <PlusIcon size={16} /> Add a loan
+        </Button>
+      </div>
+      {settledLoans.length > 0 && (
+        <details className={styles.settled} open={selectedAccount?.closed || undefined}>
+          <summary>Settled · {settledLoans.length}</summary>
+          {pills(settledLoans)}
+        </details>
+      )}
+    </>
+  );
 
   // No metadata for this account
   if (!loanMeta || !payoffData || !selectedAccount) {
     return (
       <div className={styles.container}>
+        {switcher}
         <div className={styles.emptyState}>
-          <h2>Loan Details Missing</h2>
+          <h2>Loan details missing</h2>
           <p>
             This loan account doesn&apos;t have interest rate or payment information yet. Please re-create it with the
             loan form.
@@ -172,39 +241,29 @@ export default function LoanOverview() {
     );
   }
 
-  const circumference = 2 * Math.PI * 56; // radius = 56
+  const settled = selectedAccount.closed;
+  const refreshLoans = () => void dispatch(fetchAllAccounts());
 
   return (
     <div className={styles.container}>
-      {/* Account switcher — the sidebar deep-links here, but the section has
-          to stand on its own when opened from Settings */}
-      {loanAccounts.length > 1 && (
-        <div className={styles.accountSwitcher}>
-          {loanAccounts.map((account) => (
-            <button
-              key={account.id}
-              type="button"
-              className={account.id === selectedAccount.id ? styles.accountPillActive : styles.accountPill}
-              onClick={() => account.id && selectAccount(account.id)}
-            >
-              {account.name}
-            </button>
-          ))}
-        </div>
-      )}
+      {switcher}
 
-      <LinkedLoans links={links} />
       {/* Header */}
       <div className={styles.header}>
-        <h2>{selectedAccount.name}</h2>
+        <div>
+          <h2>{selectedAccount.name}</h2>
+          {original?.accountNumber && <LoanNumber key={selectedAccount.id} number={original.accountNumber} />}
+        </div>
+        {!settled && (
         <div className={styles.headerRight}>
           <Button variant="secondary" size="sm" className={styles.growOnPhone} onClick={() => setShowEditForm(true)}>
             <PencilIcon size={16} /> Edit
           </Button>
           <Button variant="primary" className={styles.growOnPhone} onClick={() => setShowSimulator(true)}>
-            Payoff Simulator
+            Try paying more
           </Button>
         </div>
+        )}
       </div>
 
       {/* Tabs */}
@@ -225,119 +284,76 @@ export default function LoanOverview() {
 
       {activeTab === 'overview' && (
         <>
-          <div className={styles.overviewGrid}>
-            {/* Progress Ring */}
-            <div className={styles.progressCard}>
-              <div className={styles.progressRing}>
-                <svg viewBox="0 0 128 128">
-                  <circle className={styles.progressBg} cx="64" cy="64" r="56" />
-                  <circle
-                    className={styles.progressFill}
-                    cx="64"
-                    cy="64"
-                    r="56"
-                    strokeDasharray={circumference}
-                    strokeDashoffset={circumference - (circumference * payoffData.percentPaid) / 100}
-                  />
-                </svg>
-                <span className={styles.progressPercent}>{payoffData.percentPaid}%</span>
-              </div>
-              <span className={styles.progressLabel}>Principal repaid</span>
+          {!settled && <LoanReviews key={`reviews-${selectedAccount.id}`} links={links} />}
+          <StatRow>
+            <Stat
+              label="Left to repay"
+              value={payoffData.currentBalance}
+              detail={`${payoffData.percentPaid}% of ${formatCurrency(loanMeta.originalBalance)} repaid`}
+            />
+            <Stat
+              label="Paid so far"
+              value={payoffData.principalPaid + payoffData.interestPaid}
+              detail={`${formatCurrency(payoffData.principalPaid)} principal, ${formatCurrency(payoffData.interestPaid)} interest`}
+            />
+            {!settled && (
+              <>
+                <Stat
+                  label="Interest still to pay"
+                  value={payoffData.remainingInterest}
+                  detail={`${formatCurrency(payoffData.lifetimeInterest)} over the whole loan`}
+                />
+                <Stat
+                  label="EMI"
+                  value={loanMeta.monthlyPayment}
+                  detail={`${loanMeta.interestRate}% a year, ${formatCurrency(payoffData.nextInterest)} of the next one is interest`}
+                />
+              </>
+            )}
+          </StatRow>
+          <div className={styles.progress}>
+            <div
+              className={styles.track}
+              role="progressbar"
+              aria-label="Principal repaid"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={payoffData.percentPaid}
+            >
+              <i style={{ width: `${payoffData.percentPaid}%` }} />
             </div>
-
-            {/* Balance Card */}
-            <div className={styles.balanceCard}>
-              <div className={styles.balanceRow}>
-                <span className={styles.balanceLabel}>Principal Outstanding</span>
-                <span className={`${styles.balanceValue} ${styles.balanceNegative}`}>
-                  {formatCurrency(payoffData.currentBalance)}
-                </span>
-              </div>
-              <div className={styles.balanceRow}>
-                <span className={styles.balanceLabel}>Paid So Far</span>
-                <span className={styles.balanceValue}>
-                  {formatCurrency(payoffData.principalPaid + payoffData.interestPaid)}
-                </span>
-              </div>
-              <div className={styles.balanceSubRow}>
-                <span>Principal</span>
-                <span className={styles.balancePositive}>{formatCurrency(payoffData.principalPaid)}</span>
-              </div>
-              <div className={styles.balanceSubRow}>
-                <span>Interest</span>
-                <span>{formatCurrency(payoffData.interestPaid)}</span>
-              </div>
-              <div className={styles.balanceRow}>
-                <span className={styles.balanceLabel}>Interest Still to Pay (projected)</span>
-                <span className={styles.balanceValue}>{formatCurrency(payoffData.remainingInterest)}</span>
-              </div>
-              <div className={styles.balanceRow}>
-                <span className={styles.balanceLabel}>Total Interest Over the Loan</span>
-                <span className={styles.balanceValue}>{formatCurrency(payoffData.lifetimeInterest)}</span>
-              </div>
-              {!payoffData.exact && (
-                <span className={styles.balanceNote}>
-                  {historyError
-                    ? "Couldn't load the payment history, so every payment is counted as principal for now."
-                    : 'Loading the payment history…'}
-                </span>
-              )}
-            </div>
-
-            {/* Insight Card */}
-            <div className={styles.insightCard}>
-              <span className={styles.insightTitle}>Payoff Insight</span>
-              {payoffData.exact && payoffData.nextInterest > 0 && loanMeta.monthlyPayment > 0 && (
-                <p className={styles.insightBody}>
-                  Right now <span className={styles.insightHighlight}>{formatCurrency(payoffData.nextInterest)}</span>{' '}
-                  of each {formatCurrency(loanMeta.monthlyPayment)} payment (
-                  {Math.round(Math.min(payoffData.nextInterest / loanMeta.monthlyPayment, 1) * 100)}%) goes to interest;
-                  only the rest brings the balance down. That share shrinks as the principal does, which is why extra
-                  payments early on save the most.
-                </p>
-              )}
-              <p className={styles.insightBody}>
-                At your current monthly payment of{' '}
-                <span className={styles.insightHighlight}>{formatCurrency(loanMeta.monthlyPayment)}</span>, you&apos;ll
-                pay off this loan in{' '}
-                <span className={styles.insightHighlight}>{formatPayoffDuration(payoffData.payoffMonths)}</span>, with{' '}
-                <span className={styles.insightHighlight}>{formatCurrency(payoffData.remainingInterest)}</span> more in
-                interest.
-              </p>
-              <div className={styles.insightActions}>
-                <Button variant="primary" className={styles.growOnPhone} onClick={() => setShowSimulator(true)}>
-                  Open Payoff Simulator
-                </Button>
-              </div>
-            </div>
-
-            {history && history.months.some((m) => m.payment > 0) && <LoanPaymentSplit months={history.months} />}
-
-            {/* Details Row */}
-            <div className={styles.detailsCard}>
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Interest Rate</span>
-                <span className={styles.detailValue}>{loanMeta.interestRate}%</span>
-              </div>
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Monthly Payment</span>
-                <span className={styles.detailValue}>{formatCurrency(loanMeta.monthlyPayment)}</span>
-              </div>
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Original Balance</span>
-                <span className={styles.detailValue}>{formatCurrency(loanMeta.originalBalance)}</span>
-              </div>
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Debt Free Date</span>
-                <span className={styles.detailValue}>
-                  {payoffData.payoffDate.toLocaleDateString('en-IN', {
-                    month: 'short',
-                    year: 'numeric',
-                  })}
-                </span>
-              </div>
-            </div>
+            <p className={styles.muted}>
+              {!payoffData.exact
+                ? historyError
+                  ? "Couldn't load the payment history, so every payment is counted as principal for now."
+                  : 'Loading the payment history…'
+                : settled
+                  ? 'This loan is settled.'
+                  : `At this EMI the loan ends in ${payoffData.payoffDate.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}, ${formatPayoffDuration(payoffData.payoffMonths)} from now.`}
+            </p>
           </div>
+          {history && history.months.some((m) => m.payment > 0) && <LoanPaymentSplit months={history.months} />}
+          {settled ? (
+            <SettlementDetails links={links} onReopened={refreshLoans} />
+          ) : (
+            <>
+              <LinkedLoans key={`links-${selectedAccount.id}`} links={links} />
+              <div className={styles.columns}>
+                <div className={styles.column}>
+                  <LoanTerms
+                    key={`terms-${selectedAccount.id}`}
+                    links={links}
+                    onEditStart={() => setShowEditForm(true)}
+                  />
+                  <Prepayments key={`prepaid-${selectedAccount.id}`} links={links} />
+                </div>
+                <div className={styles.column}>
+                  <LoanBalanceChecks key={`checks-${selectedAccount.id}`} links={links} />
+                  <SettleLoan key={`settle-${selectedAccount.id}`} links={links} onSettled={refreshLoans} />
+                </div>
+              </div>
+            </>
+          )}
         </>
       )}
 
@@ -383,13 +399,15 @@ export default function LoanOverview() {
       )}
 
       {/* Payoff Simulator Modal */}
-      <PayoffSimulator
-        isOpen={showSimulator}
-        onClose={() => setShowSimulator(false)}
-        currentBalance={payoffData.currentBalance}
-        interestRate={loanMeta.interestRate}
-        minimumPayment={loanMeta.monthlyPayment}
-      />
+      {showSimulator && (
+        <PayoffSimulator
+          isOpen
+          onClose={() => setShowSimulator(false)}
+          currentBalance={payoffData.currentBalance}
+          interestRate={loanMeta.interestRate}
+          minimumPayment={loanMeta.monthlyPayment}
+        />
+      )}
 
       {/* Edit Loan Modal */}
       <LoanAccountForm

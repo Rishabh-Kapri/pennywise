@@ -22,6 +22,7 @@ const Accounts = lazyPage('accounts');
 const Transaction = lazyPage('transactions');
 const Payees = lazyPage('payees');
 const Reports = lazyPage('reports');
+const Plan = lazyPage('plan');
 
 /** /loans/:id kept working after loans moved into Settings. */
 function LoansRedirect() {
@@ -74,6 +75,7 @@ function App() {
             <Route path="/accounts" element={<Accounts />} />
             <Route path="/loans/:id?" element={<LoansRedirect />} />
             <Route path="/payees" element={<Payees />} />
+            <Route path="/plan" element={<Plan />} />
             <Route path="/reports" element={<Reports />} />
             {/* These all live in Settings now; keep the old paths working */}
             <Route path="/activity" element={<Navigate to="/settings?section=jobs" replace />} />

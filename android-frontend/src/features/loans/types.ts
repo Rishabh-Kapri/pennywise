@@ -6,6 +6,14 @@ export interface LoanMetadata {
   originalBalance: number;
   monthlyPayment: number;
   loanStartDate: string;
+  /** The first EMI. Interest runs from loanStartDate, the day the loan was disbursed. */
+  firstPaymentDate?: string | null;
+  /** Recorded EMIs begin here; earlier months assume the EMI in effect. */
+  paymentsFrom?: string | null;
+  /** Each EMI pays for the calendar month before it, not for the days since the last EMI. */
+  interestByMonth?: boolean;
+  /** The lender's number for the loan. */
+  accountNumber?: string;
   categoryId?: string;
 }
 
@@ -26,6 +34,8 @@ export interface LoanMonth {
   balance: number;
   /** No payment was recorded yet; the scheduled one stood in. */
   assumed: boolean;
+  /** The part of the payment marked as a prepayment. */
+  prepayment: number;
 }
 
 /**

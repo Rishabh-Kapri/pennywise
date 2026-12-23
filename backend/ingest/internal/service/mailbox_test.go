@@ -125,8 +125,10 @@ func (p *connectProvider) Watch(context.Context, model.MailConnection) (string, 
 func TestConnect(t *testing.T) {
 	ctx := context.Background()
 	budget := uuid.New()
+	var queue *fakeBroker
 	connect := func(p *connectProvider, conns *connectConns) (*model.MailConnection, error) {
-		s := NewMailboxService(MailboxDeps{Connections: conns, Providers: oneProvider{p}})
+		queue = &fakeBroker{byKey: map[string]uuid.UUID{}}
+		s := NewMailboxService(MailboxDeps{Queue: queue, Connections: conns, Providers: oneProvider{p}})
 		return s.Connect(ctx, budget, "gmail", ports.ConsentGrant{Code: "code"})
 	}
 
@@ -138,6 +140,9 @@ func TestConnect(t *testing.T) {
 		}
 		if string(conns.saved) != "sealed" || conns.cursor != "42" || conn.Cursor != "42" || conn.Account != "me@gmail.com" {
 			t.Fatalf("%+v %+v", conns, conn)
+		}
+		if len(queue.calls) != 1 || queue.calls[0].Type != model.JobTypeMailboxChanged {
+			t.Fatalf("mail missed before connecting isn't fetched: %+v", queue.calls)
 		}
 	})
 
@@ -563,11 +568,12 @@ func TestRenewWatch(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 	active := func() *model.MailConnection {
-		return &model.MailConnection{ID: uuid.New(), Provider: "gmail", BudgetIDs: []uuid.UUID{uuid.New()}, Cursor: "stored"}
+		return &model.MailConnection{ID: uuid.New(), Provider: "gmail", Account: "me@gmail.com", BudgetIDs: []uuid.UUID{uuid.New()}, Cursor: "stored"}
 	}
+	queue := &fakeBroker{byKey: map[string]uuid.UUID{}}
 	run := func(conns *renewConns, p *renewProvider, schedules *fakeSchedules) (WatchRenewal, error) {
 		return NewMailboxService(MailboxDeps{
-			Connections: conns, Providers: oneProvider{p}, Schedules: schedules,
+			Queue: queue, Connections: conns, Providers: oneProvider{p}, Schedules: schedules,
 		}).RenewWatch(ctx, uuid.New())
 	}
 
@@ -576,6 +582,9 @@ func TestRenewWatch(t *testing.T) {
 		res, err := run(conns, &renewProvider{}, &fakeSchedules{})
 		if err != nil || !res.Renewed || conns.savedCur != "stored" || !conns.savedUntil.Equal(time.Unix(1000, 0)) {
 			t.Fatalf("%+v, %v, saved %q", res, err, conns.savedCur)
+		}
+		if len(queue.calls) != 1 || queue.calls[0].Type != model.JobTypeMailboxChanged {
+			t.Fatalf("no daily check: %+v", queue.calls)
 		}
 	})
 

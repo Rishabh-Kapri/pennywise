@@ -151,6 +151,8 @@ type statementService struct {
 	passwords repository.StatementPasswordRepository
 	box       *utils.SecretBox
 	dbTxn     repository.DBTxn
+	// emis tells which EMI lines are booked as they post. Nil sets them all aside.
+	emis repository.EMIPlanRepository
 }
 
 func NewStatementService(
@@ -167,6 +169,7 @@ func NewStatementService(
 	sources repository.TransactionSourceRepository,
 	passwords repository.StatementPasswordRepository,
 	box *utils.SecretBox,
+	emis repository.EMIPlanRepository,
 ) StatementService {
 	return &statementService{
 		dbTxn:              dbTxn,
@@ -182,6 +185,7 @@ func NewStatementService(
 		sources:            sources,
 		passwords:          passwords,
 		box:                box,
+		emis:               emis,
 	}
 }
 
@@ -961,15 +965,23 @@ func (s *statementService) reconcileImport(
 			SetAside:           []model.StatementLedgerTxn{},
 			Covered:            []model.StatementRow{},
 		}
+		var posted []model.PostedEMI
+		if s.emis != nil && section.AccountID != nil {
+			var err error
+			if posted, err = s.emis.PostedEMIs(ctx, budgetID, *section.AccountID); err != nil {
+				return nil, err
+			}
+		}
 		// EMI instalments are set aside before matching: the purchase they
-		// pay off is already in the budget. One the user linked is matched.
+		// pay off is already in the budget. One the user linked is matched, and
+		// so are those of a purchase its conversion credit cancelled.
 		matchable := make([]model.StatementRow, 0, len(section.Rows))
 		for _, r := range section.Rows {
 			// Classified again so imports saved under older rules read the
 			// same as new ones; it's only text matching.
 			classifyStatementRow(&r, section.Kind == model.StatementKindCard)
 			stripEMIOffer(&r)
-			if setAsideAsEMI(r) {
+			if setAsideAsEMI(r) && !postedEMI(r, posted) {
 				rec.Covered = append(rec.Covered, r)
 			} else {
 				matchable = append(matchable, r)

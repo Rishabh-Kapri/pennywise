@@ -1,5 +1,7 @@
 import {
   ArrowsClockwise,
+  HandCoins,
+  Receipt,
   Files,
   FileMagnifyingGlass,
   GearSix,
@@ -34,6 +36,8 @@ const PredictionReview = lazy(
   () => import('@/features/predictionReview/components/PredictionReview'),
 );
 const LoanOverview = lazy(() => import('@/features/loans/components/LoanOverview'));
+const UpcomingBills = lazy(() => import('@/features/bills/UpcomingBills'));
+const MoneyOwed = lazy(() => import('@/features/owed/MoneyOwed'));
 const Jobs = lazy(() => import('@/features/jobs/components/Jobs'));
 const DocumentLibrary = lazy(() => import('@/features/documents/components/DocumentLibrary'));
 const StatementReconcile = lazy(() => import('@/features/reconcile/components/StatementReconcile'));
@@ -98,6 +102,24 @@ const SECTIONS = [
     icon: ArrowsClockwise,
     description: 'Scheduled transactions that are created for you automatically.',
     keywords: 'subscription schedule repeat',
+  },
+  {
+    id: 'bills',
+    component: UpcomingBills,
+    group: 'budget',
+    label: 'Upcoming bills',
+    icon: Receipt,
+    description: 'Bills from your email and payments you track, until each one is paid.',
+    keywords: 'bill due payment autopay reminder upcoming emi rent electricity',
+  },
+  {
+    id: 'owed',
+    component: MoneyOwed,
+    group: 'budget',
+    label: 'Money owed to me',
+    icon: HandCoins,
+    description: 'Refunds, reimbursements and money you lent, until they arrive.',
+    keywords: 'refund reimbursement lent borrow owe expected',
   },
   {
     id: 'documents',

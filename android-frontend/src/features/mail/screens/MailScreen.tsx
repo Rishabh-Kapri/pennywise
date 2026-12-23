@@ -15,20 +15,20 @@ import { colors, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
 import { errorMessage } from '../../../utils/errors';
 import { BACKFILL_DAYS, type BackfillCandidate, type MailConnection } from '../types';
+import { useSyncStatus } from '../useSyncStatus';
 import { useMailConnections } from '../useMailConnections';
 
-function statusText(connection: MailConnection): string {
-  if (connection.status === 'needs_reconnect') return 'Access ended. Reconnect to resume.';
-  if (connection.pausedAt) return "Paused. Mail that arrives now won't be imported.";
-  if (connection.status === 'error') return "Last sync didn't work. Reconnect to retry.";
-  if (!connection.lastSyncAt) return 'Connected, waiting for new mail';
-  const synced = new Date(connection.lastSyncAt).toLocaleString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit'
-  });
-  return `Last synced ${synced}`;
+const when = (at: string) =>
+  new Date(at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+/** The last check and the last import are different: a quiet mailbox is still fine. */
+function statusText(connection: MailConnection, lastImportAt?: string | null): string {
+  const imported = lastImportAt ? ` · last import ${when(lastImportAt)}` : '';
+  const checked = connection.lastSyncAt ? `Last checked ${when(connection.lastSyncAt)}` : 'Not checked yet';
+  if (connection.status === 'needs_reconnect') return `Access ended. Reconnect to resume. ${checked}${imported}`;
+  if (connection.pausedAt) return `Paused. Mail that arrives now won't be imported. ${checked}${imported}`;
+  if (connection.status === 'error') return `The last check didn't work. ${checked}${imported}`;
+  return checked + imported;
 }
 
 function StatusIcon({ connection }: { connection: MailConnection }) {
@@ -180,17 +180,21 @@ function BackfillSheet({ connection, onClose }: { connection: MailConnection; on
 
 function MailRow({
   connection,
+  lastImportAt,
   connecting,
   divider,
   onReconnect,
+  onSyncNow,
   onImport,
   onSetPaused,
   onDisconnect
 }: {
   connection: MailConnection;
+  lastImportAt?: string | null;
   connecting: boolean;
   divider: boolean;
   onReconnect: () => void;
+  onSyncNow: () => Promise<void>;
   onImport: () => void;
   onSetPaused: (paused: boolean) => Promise<void>;
   onDisconnect: () => Promise<void>;
@@ -224,13 +228,20 @@ function MailRow({
             {connection.account}
           </AppText>
           <AppText variant="caption" muted>
-            {statusText(connection)}
+            {statusText(connection, lastImportAt)}
           </AppText>
         </View>
       </View>
       <DocumentSharing connectionId={connection.id} />
       <View style={styles.actions}>
         {canReconnect ? <PillButton label="Reconnect" tone="primary" disabled={connecting} onPress={onReconnect} /> : null}
+        {canPause && !paused ? (
+          <PillButton
+            label={connection.status === 'error' ? 'Try again' : 'Sync now'}
+            disabled={busy}
+            onPress={() => void run(onSyncNow)}
+          />
+        ) : null}
         {canPause ? <PillButton label="Import past emails" onPress={onImport} /> : null}
         {canPause ? (
           <PillButton label={paused ? 'Resume' : 'Pause'} disabled={busy} onPress={() => void run(() => onSetPaused(!paused))} />
@@ -244,7 +255,8 @@ function MailRow({
 /** Settings → Email sync: the Gmail accounts Pennywise reads bank alerts from. */
 export function MailScreen() {
   const budgetId = useAppSelector((state) => state.budgets.selectedBudget?.id);
-  const { connections, loadError, connecting, ready, connect, setPaused, disconnect, reload } = useMailConnections(budgetId);
+  const { connections, loadError, connecting, ready, connect, setPaused, syncNow, disconnect, reload } = useMailConnections(budgetId);
+  const sync = useSyncStatus();
   const [importing, setImporting] = useState<MailConnection | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -284,9 +296,11 @@ export function MailScreen() {
             <MailRow
               key={connection.id}
               connection={connection}
+              lastImportAt={sync?.mailboxes.find((m) => m.id === connection.id)?.lastImportAt}
               connecting={connecting}
               divider={index > 0}
               onReconnect={connect}
+              onSyncNow={() => syncNow(connection)}
               onImport={() => setImporting(connection)}
               onSetPaused={(paused) => setPaused(connection, paused)}
               onDisconnect={() => disconnect(connection)}

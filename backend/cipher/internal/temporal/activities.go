@@ -144,7 +144,7 @@ func (a *PredictionActivity) ParseEmailData(
 		}
 
 		if extracted.Amount == 0 || extracted.AccountCard == "" || extracted.Date == "" {
-			log.Info("email not a transaction", "email", emailData.Body, "extracted", *extracted)
+			log.Info("email not a transaction")
 			continue
 		}
 
@@ -240,7 +240,7 @@ func (a *PredictionActivity) ParseEmail(
 	}
 
 	if extracted.Skipped || extracted.Amount == 0 || extracted.AccountCard == "" || extracted.Date == "" {
-		log.Info("email not a transaction", "extracted", *extracted)
+		log.Info("email not a transaction")
 		return sharedModel.ParseEmailResult{
 			Skipped:    true,
 			SkipReason: "not a transaction email",

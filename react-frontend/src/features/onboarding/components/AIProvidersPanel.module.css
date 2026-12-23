@@ -571,3 +571,18 @@
     margin-left: 0;
   }
 }
+
+/* Sits under its model, across the whole row. */
+.privacy {
+  flex-basis: 100%;
+}
+
+.panel .privacyIntro {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+}
+
+.row:has(> .privacy) {
+  flex-wrap: wrap;
+}

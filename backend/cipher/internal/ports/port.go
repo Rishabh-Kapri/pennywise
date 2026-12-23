@@ -13,9 +13,19 @@ import (
 type Message struct {
 	// Body is the text to read (an email's HTML already turned into text).
 	Body string `json:"body"`
+	// Subject is an email's subject on one line, or blank.
+	Subject string `json:"subject,omitempty"`
 	// Source is model.ReceivedMessage.Source: email, sms or api.
 	Source string `json:"source"`
 	Sender string `json:"sender"` // bank email address, SMS sender, ...
+}
+
+// Text is what a model reads: the body, under its subject when it has one.
+func (m Message) Text() string {
+	if m.Subject == "" {
+		return m.Body
+	}
+	return "Subject: " + m.Subject + "\n\n" + m.Body
 }
 
 type (
@@ -28,6 +38,8 @@ type (
 const (
 	TransactionMessageType MessageType = "transaction"
 	StatementMessageType   MessageType = "statement"
+	// BillMessageType asks for a payment that hasn't been made.
+	BillMessageType MessageType = "bill"
 )
 
 type TxnVerdict struct {
@@ -78,6 +90,9 @@ type ExtractedEntities struct {
 
 type ExtractTxn interface {
 	Extract(ctx context.Context, msg Message) (ExtractedEntities, error)
+	// ExtractBill reads who asks for how much by when. A zero amount or a blank
+	// date means the message doesn't say.
+	ExtractBill(ctx context.Context, msg Message) (model.BillNotice, error)
 }
 
 type VerifyResult struct {

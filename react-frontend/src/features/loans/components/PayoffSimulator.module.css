@@ -1,137 +1,18 @@
-.overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
-}
+.modal { max-width: 720px; }
 
-.modal {
-  background: var(--color-surface);
-  border-radius: 1rem;
-  padding: 2rem;
-  width: 100%;
-  max-width: 720px;
-  max-height: 90vh;
-  overflow-y: auto;
-  box-shadow: var(--shadow-lg);
-  animation: slideUp 0.25s ease;
-}
+.header { display: flex; align-items: center; justify-content: space-between; }
+.header h2 { margin: 0; color: var(--color-text); font-size: 1.25rem; font-weight: 650; }
 
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
+.inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); align-items: start; gap: 1rem; }
 
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 1.5rem;
-}
-
-.header h2 {
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--color-text);
-}
-
-.inputs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.field label {
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--color-text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.staticField {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.staticField label {
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--color-text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.staticValue {
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--color-text);
-  padding: 0.625rem 0;
-}
-
-/* Savings Summary */
-.savingsGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-}
-
-.savingsCard {
-  background: var(--color-surface-secondary);
-  border-radius: 0.75rem;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.savingsLabel {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--color-text-secondary);
-}
-
-.savingsValue {
-  font-size: 1.35rem;
-  font-weight: 700;
-  color: var(--color-budget-positive);
-}
-
-.savingsNeutral {
-  font-size: 1.35rem;
-  font-weight: 700;
-  color: var(--color-text);
-}
+.savingsValue, .savingsNeutral { color: var(--color-text); font-size: 1.35rem; font-weight: 650; }
+.savingsValue { color: var(--color-budget-positive); }
 
 /* Breakdown */
 .breakdown {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   gap: 1rem;
-  margin-bottom: 1.5rem;
   padding: 1rem;
   background: var(--color-surface-secondary);
   border-radius: 0.75rem;
@@ -144,9 +25,7 @@
 }
 
 .breakdownLabel {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 0.875rem;
   color: var(--color-text-secondary);
 }
 
@@ -162,7 +41,7 @@
 }
 
 .chartTitle {
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   font-weight: 600;
   color: var(--color-text);
   margin-bottom: 0.75rem;
@@ -179,7 +58,7 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   color: var(--color-text-secondary);
 }
 
@@ -203,16 +82,4 @@
 .legendSolid {
   composes: legendLine;
   background: var(--color-primary);
-}
-
-@media (max-width: 600px) {
-  .inputs {
-    grid-template-columns: 1fr;
-  }
-  .savingsGrid {
-    grid-template-columns: 1fr;
-  }
-  .breakdown {
-    grid-template-columns: 1fr;
-  }
 }

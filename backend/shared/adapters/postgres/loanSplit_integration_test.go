@@ -24,10 +24,10 @@ func TestLinkedLoans(t *testing.T) {
 	m.transferPair(t, m.checking, m.loan, &m.categories[0], "2026-03-01", -310)
 	repo := NewLoanLinks(m.pool)
 	report := NewReportRepository(m.pool)
-	plan := model.LoanSplit{SourceID: m.loan, EffectiveOn: "2026-02-01", Parts: []model.LoanPart{{AccountID: m.loan, Amount: 200, Rate: 7.2}, {AccountID: other, Amount: 100, Rate: 8}}}
+	plan := model.LoanSplit{SourceID: m.loan, Kind: "terms", EffectiveOn: "2026-02-01", Parts: []model.LoanPart{{AccountID: m.loan, Amount: 200, Rate: 7.2}, {AccountID: other, Amount: 100, Rate: 8}}}
 	save := func() error {
 		op := model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "SET_LOAN_SPLIT"}
-		return NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return repo.SaveSplit(ctx, op, plan) })
+		return NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return second(repo.SaveSplit(ctx, op, plan)) })
 	}
 	require.NoError(t, save())
 	require.ErrorIs(t, save(), repository.ErrAuditConflict)
@@ -45,7 +45,7 @@ func TestLinkedLoans(t *testing.T) {
 		require.Len(t, result, 1)
 		require.Equal(t, feb, result[0].Payments["2026-02"])
 		require.Equal(t, mar, result[0].Payments["2026-03"])
-		require.Equal(t, "2026-02-01", result[0].Terms[0].EffectiveOn)
+		require.Equal(t, "2026-01-01", result[0].Terms[0].EffectiveOn)
 	}
 	check(m.loan, 200, 0)
 	check(other, 100, 0)
@@ -72,14 +72,88 @@ func TestLinkedLoans(t *testing.T) {
 	// Closing one linked loan must leave the other's terms editable.
 	_, err = m.pool.Exec(ctx, `UPDATE accounts SET closed=TRUE WHERE id=$1`, other)
 	require.NoError(t, err)
-	state, err = repo.Links(ctx, b)
-	require.NoError(t, err)
-	closing := model.LoanSplit{Revision: state.Revision, SourceID: m.loan, EffectiveOn: "2026-05-01",
-		Parts: []model.LoanPart{{AccountID: m.loan, Amount: 200, Rate: 7.5}, {AccountID: other, Amount: 0, Rate: 8}}}
-	plan = closing
-	require.NoError(t, save())
 	_, err = m.pool.Exec(ctx, `UPDATE transactions SET version=version+1 WHERE id=$1`, missed.ID)
 	require.NoError(t, err)
 	check(m.loan, 200, 0)
 	check(other, 100, 0)
+
+	// Each loan's own history decides its share; one change moves the total.
+	term := func(kind, date string, account uuid.UUID, amount, rate float64) error {
+		state, err := repo.Links(ctx, b)
+		require.NoError(t, err)
+		plan = model.LoanSplit{Kind: kind, Revision: state.Revision, SourceID: account, EffectiveOn: date, Parts: []model.LoanPart{{AccountID: account, Amount: amount, Rate: rate}}}
+		return save()
+	}
+	require.NoError(t, term("terms", "2026-03-01", m.loan, 210, 7.5))
+	check(m.loan, 200, 210)
+	check(other, 100, 100)
+	require.NoError(t, term("removed", "2026-03-01", m.loan, 0, 0))
+	check(m.loan, 200, 0)
+
+	// Terms on the first day belong to the loan itself, and can't be removed.
+	require.NoError(t, term("terms", "2026-01-01", other, 120, 8.1))
+	loan, err := NewLoanMetadataRepository(m.pool).GetByAccountId(ctx, b, other)
+	require.NoError(t, err)
+	require.Equal(t, 120., loan.MonthlyPayment)
+	require.ErrorIs(t, term("removed", "2026-01-01", other, 0, 0), repository.ErrAuditConflict)
+	require.ErrorIs(t, term("terms", "2025-12-31", other, 1, 1), repository.ErrAuditConflict)
+
+	owed := 4500.
+	saveCheck := func(budget uuid.UUID, amount *float64) error {
+		op := model.AuditOperation{ID: uuid.New(), BudgetID: budget, Kind: "SET_LOAN_CHECK"}
+		return NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error {
+			return repo.SaveBalanceCheck(ctx, op, m.loan, "2026-03-31", amount)
+		})
+	}
+	require.NoError(t, saveCheck(b, &owed))
+	checks, err := repo.BalanceChecks(ctx, b, m.loan)
+	require.NoError(t, err)
+	require.Equal(t, []model.LoanBalanceCheck{{AsOf: "2026-03-31", Outstanding: 4500}}, checks)
+	checks, err = repo.BalanceChecks(ctx, uuid.New(), m.loan)
+	require.NoError(t, err)
+	require.Empty(t, checks)
+	require.NoError(t, saveCheck(b, nil))
+	require.ErrorIs(t, saveCheck(b, nil), repository.ErrNotFound)
 }
+
+func TestSingleLoanHistoryAndLaterLink(t *testing.T) {
+	ctx := context.Background()
+	m := newMoneyBudget(t)
+	b, other := m.budgetID, uuid.New()
+	_, err := m.pool.Exec(ctx, `INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Top up','loan')`, other, b)
+	require.NoError(t, err)
+	_, err = m.pool.Exec(ctx, `INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date)
+ VALUES ($1,7,5000,200,'2024-01-01'),($2,8,2000,100,'2026-02-01')`, m.loan, other)
+	require.NoError(t, err)
+	repo := NewLoanLinks(m.pool)
+	report := NewReportRepository(m.pool)
+	m.transferPair(t, m.checking, m.loan, &m.categories[0], "2026-01-05", -200)
+	m.transferPair(t, m.checking, m.loan, &m.categories[0], "2026-02-05", -300)
+	m.transferPair(t, m.checking, m.loan, &m.categories[0], "2026-03-05", -350)
+	save := func(s model.LoanSplit) {
+		t.Helper()
+		state, err := repo.Links(ctx, b)
+		require.NoError(t, err)
+		s.Revision = state.Revision
+		op := model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "TEST"}
+		require.NoError(t, NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return second(repo.SaveSplit(ctx, op, s)) }))
+	}
+	payments := func(id uuid.UUID) model.LoanBalanceInput {
+		t.Helper()
+		result, err := report.GetLoanBalanceInputs(ctx, b, "2026-04-01", []uuid.UUID{id})
+		require.NoError(t, err)
+		require.Len(t, result, 1)
+		return result[0]
+	}
+	// A dated rate change on a single loan never sends its payments to review.
+	save(model.LoanSplit{Kind: "terms", SourceID: m.loan, EffectiveOn: "2026-03-01", Parts: []model.LoanPart{{AccountID: m.loan, Amount: 250, Rate: 8.5}}})
+	require.Equal(t, map[string]float64{"2026-01": 200, "2026-02": 300, "2026-03": 350}, payments(m.loan).Payments)
+
+	// The top-up joins later. The March change made before linking still applies.
+	save(model.LoanSplit{Kind: "link", SourceID: m.loan, EffectiveOn: "2026-02-01", Parts: []model.LoanPart{{AccountID: m.loan}, {AccountID: other}}})
+	require.Equal(t, map[string]float64{"2026-01": 200, "2026-02": 200, "2026-03": 250}, payments(m.loan).Payments)
+	require.Equal(t, map[string]float64{"2026-02": 100, "2026-03": 100}, payments(other).Payments)
+	require.Len(t, payments(m.loan).Terms, 2)
+}
+
+func second(_ int64, err error) error { return err }

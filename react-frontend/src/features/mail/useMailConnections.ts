@@ -115,6 +115,16 @@ export function useMailConnections() {
     }
   };
 
+  /** Reads what arrived since the last check. Mail already imported isn't added again. */
+  const syncNow = async (connection: MailConnection) => {
+    try {
+      await apiClient.post(`mail-connections/${connection.id}/sync`, {});
+      toast.success('Checking for new mail', { description: 'New transactions appear as they are read.' });
+    } catch (err) {
+      toast.error("Couldn't start a sync", { description: errorMessage(err, 'Please try again.') });
+    }
+  };
+
   const disconnect = async (connection: MailConnection) => {
     try {
       await apiClient.delete(`mail-connections/${connection.id}`);
@@ -125,5 +135,5 @@ export function useMailConnections() {
     }
   };
 
-  return { connections, loadError, connecting, connect, setPaused, disconnect };
+  return { connections, loadError, connecting, connect, setPaused, syncNow, disconnect };
 }

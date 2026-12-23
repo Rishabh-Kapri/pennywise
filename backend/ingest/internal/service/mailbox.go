@@ -89,6 +89,10 @@ type MailboxService interface {
 	// provider:account:cursor.
 	Changed(ctx context.Context, n model.MailboxChanged) (job.EnqueueResult, error)
 
+	// SyncNow queues a sync of one of budgetID's mailboxes, from where the last
+	// one ended.
+	SyncNow(ctx context.Context, budgetID, connectionID uuid.UUID) (job.EnqueueResult, error)
+
 	// Connect attaches the mailbox behind a consent grant to budgetID and starts
 	// watching it from now. Connecting it again replaces its credentials and
 	// restarts the watch without skipping pending deliveries.
@@ -291,7 +295,24 @@ func (s *mailboxService) Connect(
 	if err := s.ensureWatchSchedule(ctx, conn.ID); err != nil {
 		return nil, err
 	}
+	// Mail missed while access was gone comes in now, not with the next push.
+	if _, err := s.check(ctx, conn, "connect-"+uuid.NewString()); err != nil {
+		logger.Logger(ctx).Warn("queue sync after connecting failed", "connection_id", conn.ID, "err", err)
+	}
 	return conn, nil
+}
+
+// check queues a sync no push asked for. key separates it from other ones.
+func (s *mailboxService) check(ctx context.Context, conn *model.MailConnection, key string) (job.EnqueueResult, error) {
+	return s.Changed(ctx, model.MailboxChanged{Provider: conn.Provider, Account: conn.Account, Cursor: key})
+}
+
+func (s *mailboxService) SyncNow(ctx context.Context, budgetID, connectionID uuid.UUID) (job.EnqueueResult, error) {
+	conn, err := s.connectionFor(ctx, budgetID, connectionID)
+	if err != nil {
+		return job.EnqueueResult{}, err
+	}
+	return s.check(ctx, conn, "manual-"+uuid.NewString())
 }
 
 // ensureWatchSchedule creates the mailbox's renewal schedule, or turns it back
@@ -367,6 +388,10 @@ func (s *mailboxService) RenewWatch(ctx context.Context, connectionID uuid.UUID)
 		cursor = conn.Cursor
 	}
 	if err := s.deps.Connections.SaveWatch(ctx, conn.ID, cursor, expiresAt, nil); err != nil {
+		return WatchRenewal{}, err
+	}
+	// A push can get lost, and a quiet mailbox gets none, so look once a day.
+	if _, err := s.check(ctx, conn, "daily-"+time.Now().UTC().Format(time.DateOnly)); err != nil {
 		return WatchRenewal{}, err
 	}
 	return WatchRenewal{Renewed: true}, nil
@@ -466,11 +491,7 @@ func (s *mailboxService) Test(
 	if err := requireBudget(ctx, conn, budgetID); err != nil {
 		return job.EnqueueResult{}, err
 	}
-	return s.Changed(ctx, model.MailboxChanged{
-		Provider: conn.Provider,
-		Account:  conn.Account,
-		Cursor:   "test-" + uuid.NewString(),
-	})
+	return s.check(ctx, conn, "test-"+uuid.NewString())
 }
 
 // connectionFor returns a connection budgetID may use. Another budget's mailbox

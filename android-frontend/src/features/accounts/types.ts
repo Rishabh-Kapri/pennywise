@@ -9,6 +9,8 @@ export interface Account {
   bank?: string;
   closed: boolean;
   balance?: number;
+  /** What a valued asset is worth now; balance is the net money moved in. */
+  value?: number;
   budgetStartDate?: string;
   budgetOpeningBalance?: number;
   suffix?: string;

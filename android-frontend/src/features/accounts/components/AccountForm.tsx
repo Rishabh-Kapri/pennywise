@@ -1,3 +1,5 @@
+import { DateField } from '../../loans/screens/DateField';
+import { isLoanNumber } from '../../loans/useLoanLinks';
 import { DatePickerOverlay } from '../../../components/DatePicker';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, ToastAndroid, View } from 'react-native';
@@ -26,6 +28,7 @@ import {
   type AccountType
 } from '../types';
 import { BankBadge } from './BankBadge';
+import { DeleteAccountOverlay } from './DeleteAccountOverlay';
 
 const TYPE_OPTIONS = [...BudgetAccountNames, ...TrackingAccountNames, ...LoanAccountNames].map((item) => ({
   value: item.value as AccountType,
@@ -53,11 +56,13 @@ const isAmount = (text: string) => /^\d+(\.\d{0,2})?$/.test(text.trim());
 export function AccountForm({
   account,
   onClose,
-  onSaved
+  onSaved,
+  onDeleted
 }: {
   account?: Account;
   onClose: () => void;
   onSaved?: (account: Account) => void;
+  onDeleted?: () => void;
 }) {
   const dispatch = useAppDispatch();
   const selectedMonth = useAppSelector((state) => state.budgets.selectedMonth);
@@ -75,8 +80,13 @@ export function AccountForm({
   const [loanBalance, setLoanBalance] = useState('');
   const [loanRate, setLoanRate] = useState('');
   const [loanPayment, setLoanPayment] = useState('');
+  const [loanStart, setLoanStart] = useState('');
+  const [firstEmi, setFirstEmi] = useState('');
+  const [loanNumber, setLoanNumber] = useState('');
+  const [pickingLoan, setPickingLoan] = useState<'start' | 'firstEmi' | null>(null);
   const [pickingBank, setPickingBank] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -103,7 +113,11 @@ export function AccountForm({
       Number(loanBalance) > 0 &&
       isAmount(loanRate) &&
       isAmount(loanPayment) &&
-      Number(loanPayment) > 0);
+      Number(loanPayment) > 0 &&
+      loanStart !== '' &&
+      loanStart <= todayKey() &&
+      firstEmi >= loanStart &&
+      isLoanNumber(loanNumber));
   const [pickingStart, setPickingStart] = useState(false);
   const [start, setStart] = useState(todayKey);
   const [opening, setOpening] = useState('');
@@ -143,7 +157,9 @@ export function AccountForm({
       interestRate: Number(loanRate),
       originalBalance: balance,
       monthlyPayment: Number(loanPayment),
-      loanStartDate: todayKey(),
+      loanStartDate: loanStart,
+      firstPaymentDate: firstEmi,
+      accountNumber: loanNumber.trim(),
       categoryId
     });
     dispatch(fetchAllLoanMetadata());
@@ -220,7 +236,7 @@ export function AccountForm({
         >
           {isEdit ? null : (
             <View style={styles.field}>
-              <AppText variant="label" tone="faint">
+              <AppText variant="caption" muted>
                 Type
               </AppText>
               <ChoiceChips options={typeOptions} value={type} onChange={setType} />
@@ -228,7 +244,7 @@ export function AccountForm({
           )}
 
           <View style={styles.field}>
-            <AppText variant="label" tone="faint">
+            <AppText variant="caption" muted>
               Bank
             </AppText>
             <Pressable
@@ -295,16 +311,25 @@ export function AccountForm({
           {loan ? (
             <>
               <TextField
-                label="Balance owed"
+                label="Loan account number (optional)"
+                value={loanNumber}
+                maxLength={40}
+                autoComplete="off"
+                onChangeText={setLoanNumber}
+              />
+              <TextField
+                label="Amount borrowed ₹"
                 value={loanBalance}
                 placeholder="500000"
                 keyboardType="decimal-pad"
                 onChangeText={setLoanBalance}
               />
+              <DateField label="Disbursed on" value={loanStart} onOpen={() => setPickingLoan('start')} />
+              <DateField label="First EMI on" value={firstEmi} onOpen={() => setPickingLoan('firstEmi')} />
               <View style={styles.row}>
                 <View style={styles.grow}>
                   <TextField
-                    label="Interest rate (% a year)"
+                    label="Rate at start (% a year)"
                     value={loanRate}
                     placeholder="9.5"
                     keyboardType="decimal-pad"
@@ -313,7 +338,7 @@ export function AccountForm({
                 </View>
                 <View style={styles.grow}>
                   <TextField
-                    label="Monthly payment"
+                    label="EMI at start ₹"
                     value={loanPayment}
                     placeholder="12000"
                     keyboardType="decimal-pad"
@@ -322,7 +347,7 @@ export function AccountForm({
                 </View>
               </View>
               <AppText variant="caption" muted>
-                A “{shownName.trim() || 'Loan'}: Loan” category group is added to the budget for the payments.
+                A “{shownName.trim() || 'Loan'}: Loan” category group is added to the budget for the payments. Add later rate changes from the Loans screen.
               </AppText>
             </>
           ) : null}
@@ -355,8 +380,25 @@ export function AccountForm({
           ) : null}
 
           {error ? <ErrorNote>{error}</ErrorNote> : null}
+          {isEdit ? (
+            <Button variant="danger" disabled={saving} onPress={() => setDeleting(true)}>
+              Delete account
+            </Button>
+          ) : null}
         </ScrollView>
       </SheetOverlay>
+
+      {deleting && account ? (
+        <DeleteAccountOverlay
+          account={account}
+          onBack={() => setDeleting(false)}
+          onClose={onClose}
+          onDeleted={() => {
+            onClose();
+            onDeleted?.();
+          }}
+        />
+      ) : null}
 
       {pickingBank ? (
         <PickerOverlay
@@ -369,6 +411,17 @@ export function AccountForm({
           }}
           onClose={() => setPickingBank(false)}
           searchPlaceholder="Search banks"
+        />
+      ) : null}
+      {pickingLoan ? (
+        <DatePickerOverlay
+          title={pickingLoan === 'start' ? 'Disbursed on' : 'First EMI date'}
+          value={pickingLoan === 'start' ? loanStart : firstEmi}
+          onSelect={(date) => {
+            (pickingLoan === 'start' ? setLoanStart : setFirstEmi)(date);
+            setPickingLoan(null);
+          }}
+          onClose={() => setPickingLoan(null)}
         />
       ) : null}
       {pickingStart ? (

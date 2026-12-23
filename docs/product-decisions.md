@@ -73,6 +73,12 @@ Should setup capture the first EMI due date and let the user confirm earlier pay
 - Support prepayments and record whether they reduce the remaining term or the EMI.
 - Record final settlement details when closing a loan.
 
+**Agreed on 22 December 2026**
+
+- A prepayment reduces interest from the day it was paid. Treat an unmarked extra payment as before: same EMI, shorter term. Suggest marking it, but never mark it automatically.
+- Let a loan be settled even if the lender's figure differs from Pennywise's balance. Show the difference first and keep it on the settlement record.
+- Keep settled loans readable in a collapsed group under Loans.
+
 ## 2026-12-18 — Transactions
 
 ### Agreed — Receipt-based category splits
@@ -361,6 +367,119 @@ Owners and editors can authorize standing rules for actions they can already per
 ### Agreed — Retention of source material
 
 Retain imported bank emails and original statement files indefinitely. Do not automatically expire them after processing or reconciliation.
+
+### Decided while building, 22 December 2026 — Model privacy settings
+
+These are defaults chosen during the build. Change any that turn out wrong.
+
+- Settings belong to a model, in Settings → AI. There are four tasks: the assistant, reading messages, choosing categories and reading statements.
+- Reading messages and statements offers only exact amounts or not using the model, since the model can't read an amount it isn't shown. Choosing categories also offers no amounts. The assistant also offers totals only.
+- Account and card numbers, phone numbers, email addresses, PANs and payment addresses with numbers in them become aliases such as "account 1 ending 6789". Pennywise turns them back before anyone sees the answer. The last four digits stay, because matching an account needs them. Bank payment references and names stay.
+- One-time codes, CVVs, PINs and passwords are removed, not replaced by an alias. A short number near one of those words counts as a code unless it's an amount, a year or an account ending.
+- With totals only, the assistant can't read single transactions, run its own queries or see amounts from earlier answers. It still sees the amounts in the question.
+- Notes are left out unless the owner allows them for the assistant.
+- A model that isn't allowed a task is passed over for the next one in line.
+
+### Decided while building, 22 December 2026 — When a member leaves
+
+Access ends at once. Their mailboxes are disconnected from the budget and their open invitations are revoked. Transactions, history and the emails already imported stay, still attributed to them. Original documents they shared are private again. Rejoining restores the same identity, and they connect their mailbox again themselves.
+
+### Decided while building, 22 December 2026 — Money expected back
+
+- A refund belongs to a purchase and can't be more than it cost. Reimbursements and money lent can also stand on their own.
+- A credit settles one expected payment. It's suggested when the payer and the remaining amount agree, and matched only when someone confirms.
+- A matched refund goes back to the purchase's category unless the person unticks that. For reimbursements the box starts unticked.
+- Pennywise never works out debts between partners from who paid.
+
+### Decided while building, 22 December 2026 — Following money expected back
+
+- Plain code follows it. No AI model is involved, so nothing about it goes to one.
+- A credit is asked about when it's from the same payer and between half and 110% of what's left. Smaller ones are usually cashback. The right amount from someone else is only mentioned once the payment is late.
+- "Not this one" and Unlink are remembered for that credit. It can still be picked under Find the payment.
+- A refund with no due date is raised once after 14 days of silence. Money lent and reimbursements without a due date never are.
+- While email sync is down, the text says so and doesn't suggest chasing anyone.
+- Each credit, due date and silence is raised once. It stops when the money is matched or no longer expected.
+
+### Decided while building, 22 December 2026 — Upcoming bills
+
+- A recurring rule either adds the transaction itself or waits for the bank's. Waiting suits anything whose alerts already reach Pennywise, and is what a suggested pattern uses.
+- An estimate is the average of the last three payments, or the rule's amount. The bill's own amount and date replace it.
+- A bill email goes to the bill from the same biller due within 12 days. It never reopens a paid one. A bill that doesn't state an amount and a due date is ignored, and so is one from a sender that can't be verified.
+- A debit settles a bill by itself when the payee and billed amount agree, or when it's within 25% of an estimate for the same payee. Anything else is suggested. A payment someone unlinks isn't matched to that bill again.
+- Past due without a payment reads "not seen yet", never unpaid.
+- A pattern is suggested after three monthly payments that stay within twice each other. "Don't ask again" is permanent for that payee.
+
+### Decided while building, 22 December 2026 — Card statement payments
+
+- Only a card's newest statement is tracked. An older unpaid one is already part of its balance.
+- Transfers into the card after the statement date count as payments, and so does a credit of exactly the total. Other credits are refunds and don't reduce what's due.
+- A reminder email about a card statement isn't added as a second bill.
+
+### Decided while building, 22 December 2026 — Card EMI conversions
+
+- Until a conversion credit is confirmed, the purchase stays the spending and instalments on a statement are left out. Once confirmed, the credit cancels the purchase and the instalments count.
+- A credit is only suggested, never linked automatically, because one of the same amount can be a refund. Confirming it offers to use the purchase's category so the two cancel there too.
+- Instalments link by card, amount and month. Each month takes one, and an entry someone unlinks isn't matched again.
+- Funds assigned upfront are not moved. The remaining commitment is shown under Upcoming bills.
+
+### Decided while building, 22 December 2026 — Sync status
+
+- Each mailbox is checked once a day as well as on Gmail's push, so "last checked" is never more than a day old while sync works. Two days without a check count as an outage.
+- Reports and Upcoming bills say from which date transactions may be missing. Every member sees that; only the connecting member sees which mailbox.
+- Reconnecting, retrying and importing past emails can overlap. The same message is never imported twice.
+- Mail skipped during a pause stays skipped after resuming. Import past emails brings it in, and the note about missing transactions ends when the mailbox resumes.
+
+### Decided while building, 22 December 2026 — Reminders
+
+- A manual payment and a card statement are announced 3 days ahead. An automatic payment is announced only if its account can't cover the automatic payments due in those 3 days.
+- A payment not seen by the second day after its due date reads "not seen", never unpaid. If email sync is down, the reminder says so.
+- A reminder goes away by itself when the payment matches or someone confirms it. Changing the amount rewords it without a second push.
+- Each reminder is pushed once, between 8:00 and 21:00 India time. Three or more at once arrive as one push. Reminders have their own Android channel, so they can be muted separately.
+- No emails and no daily briefing.
+
+### Decided while building, 22 December 2026 — Month review
+
+- Overspending stays in the category's running balance. Ready to Assign never pays for it as well, so a skipped review carries the deficit exactly once.
+- A suggested cover comes from Ready to Assign if it's enough, else from the category that covered this one most often, else from the one with the most to spare. Open bills in the source category are held back first.
+- A cover is recorded in the month that was overspent, so the review and the balance now both change.
+- The reminder to review shows for the first 10 days of a month, until someone finishes it or nothing is below zero.
+- If no original plan was saved, spending is compared with the final assignments, and the page says so.
+
+### Decided while building, 22 December 2026 — Forecasts
+
+- A forecast counts open bills, card statements, recurring rules, loan EMIs, card EMIs, money owed with a date, and payees that have paid in every month for three months. Patterns nobody has approved are named but not counted.
+- Card spending leaves the bank account when its statement is due, not when it's spent. A payment with no known account is counted on the main one and says so.
+- A payment up to 10 days late counts as leaving today. Older ones are left out with a note. Overdue money owed isn't counted at all.
+- Day-to-day spending is off by default, as a separate choice with the daily amount shown, so a warning only names real payments.
+- A suggested transfer never takes the other account below its own minimum. One account has to cover all of it.
+- Idle cash is what every account keeps above its minimum throughout, less money set aside in categories, shortfalls elsewhere and cards with no due date.
+- In the months ahead, a category asks once: for its target, its expected payments or its usual spending, whichever is most. A savings balance with no deadline asks for nothing.
+
+### Decided while building, 22 December 2026 — Goals
+
+- An emergency fund covers either usual spending or chosen essentials, averaged over the last three months. Loan EMIs are always included, once.
+- The money for a goal stays in ordinary categories. A category can hold the money of one goal only.
+- What those categories already hold counts first. A deadline is optional; without one, no month asks for anything.
+- A loan goal asks only for what's needed on top of the EMI. If the loan's own category holds both, its target becomes the EMI plus the extra. Agreed rate and EMI changes are counted.
+- Targets are suggested and set only on approval. A suggestion that differs from the current target by up to 5% (emergency fund) or 2% (loan) isn't shown.
+- When goals need more than next month's expected income leaves, the page says by how much. It doesn't choose which goal gives way.
+
+### Decided while building, 22 December 2026 — Financial health
+
+- Shares of income cover the last three full months, so one bonus or one large bill doesn't decide them. The current month is left out until it ends.
+- Savings rate is income less spending and debt payments. Card payments aren't debt payments, since the purchases already count.
+- Fixed commitments are payees with an active recurring rule, card instalments and debt payments. Past months count from before the rule was added.
+- Emergency coverage needs an emergency fund goal. Its trend compares past savings with today's expenses.
+- Goals on track has no trend, because past goal states aren't kept.
+
+### Decided while building, 22 December 2026 — What-if scenarios
+
+- A scenario is a list of costs or income, one-off or monthly, each with a date and an account. Only these assumptions are saved, and the comparison always uses today's plan.
+- The comparison covers a year of cash in all accounts together, including usual day-to-day spending.
+- A one-off cost uses Ready to Assign first, then what goals have saved, starting with the emergency fund. A monthly cost uses what's left in a typical month first, then reduces what goals get.
+- New monthly costs count as expenses the emergency fund has to cover.
+- Extra income isn't given to goals on its own, so it changes cash and what's left but no goal dates.
+- The only thing a scenario can apply is adding a one-off cost to Upcoming bills, one click each. Targets and assignments stay a manual decision.
 
 ### Proposed — External integrations and consent
 

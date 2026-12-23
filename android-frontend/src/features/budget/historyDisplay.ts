@@ -40,7 +40,7 @@ export function changeDetails(change: Change, names: Map<string, string>, undo =
       if (value == null || value === '') return '';
       if (Array.isArray(value)) return value.map((id) => names.get(id) ?? String(id).slice(0, 8)).join(', ');
       if (key.endsWith('_id')) return names.get(String(value)) ?? String(value).slice(0, 8);
-      if (typeof value === 'number' && ['amount', 'budgeted'].includes(key)) return money(value);
+      if (typeof value === 'number' && ['amount', 'budgeted', 'value', 'matched', 'refused'].includes(key)) return money(value);
       if (typeof value === 'boolean') return value ? 'Yes' : 'No';
       if (key === 'date') return formatDayMonthYear(String(value));
       return String(value);
@@ -70,10 +70,40 @@ export function changeDetails(change: Change, names: Map<string, string>, undo =
 
 const actions: Record<string, string> = {
   SET_ACCOUNT_OWNERS: 'Account ownership updated',
+  DELETE_ACCOUNT: 'Account deleted',
   UPDATE_TRANSACTION: 'Transaction edited',
   CREATE_TRANSACTION: 'Transaction added',
   DELETE_TRANSACTION: 'Transaction deleted',
   MOVE_MONEY: 'Money moved',
+  SET_LOAN_TERMS: 'Loan rate or EMI changed',
+  LINK_LOANS: 'Loans linked',
+  ALLOCATE_LOAN_PAYMENT: 'Loan payment split',
+  SET_LOAN_PREPAYMENT: 'Loan prepayment saved',
+  REMOVE_LOAN_PREPAYMENT: 'Loan prepayment removed',
+  UNLINK_LOANS: 'Loans unlinked',
+  SETTLE_LOAN: 'Loan settled',
+  REOPEN_LOAN: 'Loan reopened',
+  SAVE_EMI: 'Card EMI saved',
+  REMOVE_EMI: 'Card EMI removed',
+  SET_EMI_CREDIT: 'Card EMI credit changed',
+  SET_EMI_INSTALMENT: 'Card EMI instalment changed',
+  ADD_GOAL: 'Goal added',
+  UPDATE_GOAL: 'Goal changed',
+  DELETE_GOAL: 'Goal removed',
+  APPLY_GOAL: 'Goal targets set',
+  ADD_BILL: 'Bill added',
+  UPDATE_BILL: 'Bill updated',
+  MATCH_BILL: 'Bill matched to a payment',
+  UNMATCH_BILL: 'Bill payment unlinked',
+  CONFIRM_CARD_DUE: 'Card statement updated',
+  EXPECT_PAYMENT: 'Expected money added',
+  UPDATE_EXPECTED_PAYMENT: 'Expected money changed',
+  REMOVE_EXPECTED_PAYMENT: 'Expected money removed',
+  MATCH_EXPECTED_PAYMENT: 'Expected money matched',
+  UNMATCH_EXPECTED_PAYMENT: 'Expected money unlinked',
+  REFUSE_EXPECTED_PAYMENT: 'Credit ruled out',
+  SET_ASSET_VALUE: 'Asset value updated',
+  SET_LOAN_CHECK: 'Lender balance updated',
   LINK_TRANSFER: 'Transfer linked',
   SET_ATTRIBUTION: 'Attribution changed',
   UPDATE_STATUS: 'Status updated',

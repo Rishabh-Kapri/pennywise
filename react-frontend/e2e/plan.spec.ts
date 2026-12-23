@@ -1,0 +1,118 @@
+import { expect, test } from '@playwright/test';
+import { day, demo } from './support';
+
+const word = () => Array.from({ length: 10 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('');
+
+test('last month’s overspending can be covered or left to carry over', async ({ page }) => {
+  const api = await demo(page);
+  const name = word();
+  const group = (await api.get('category-groups')).find((g: { isSystem: boolean }) => !g.isSystem);
+  await api.post('categories', { name, categoryGroupId: group.id });
+  const category = (await api.get('categories')).find((c: { name: string }) => c.name === name);
+  const payee = await api.post('payees', { name });
+  await api.post('transactions', { accountId: api.checking.id, payeeId: payee.id, date: day(1, 12), amount: -700, categoryId: category.id, note: '' });
+  await page.goto('/plan?tab=month');
+  const row = page.getByRole('region', { name: 'Ended below zero' }).getByRole('listitem').filter({ hasText: name });
+  await expect(row).toBeVisible();
+  await page.screenshot({ path: 'test-results/month-review.png', fullPage: true });
+  await row.getByRole('button', { name: 'Cover' }).click();
+  await expect(row).toBeHidden();
+  const line = page.getByRole('button', { name: new RegExp(name) });
+  await line.click();
+  await expect(page.getByText(/Moved from|Assigned/).first()).toBeVisible();
+  await page.screenshot({ path: 'test-results/month-detail.png', fullPage: true });
+});
+
+test('an account that runs short before payday is flagged with the reason', async ({ page }) => {
+  const api = await demo(page);
+  const name = word();
+  await page.goto('/plan');
+  await page.getByRole('button', { name: 'Add a one-off payment' }).click();
+  await page.getByLabel('What for').fill(name);
+  await page.getByLabel('Amount ₹').fill('9000000');
+  await page.getByLabel('When').fill(new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10));
+  await page.getByLabel('Paid from').selectOption(api.checking.id);
+  const balance = (await api.get('accounts')).find((a: { id: string }) => a.id === api.checking.id).balance;
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const short = page.getByRole('region', { name: 'Accounts that run short' }).getByRole('listitem').filter({ hasText: api.checking.name }).first();
+  await expect(short).toContainText(/short/);
+  await short.getByRole('button', { name: 'What takes it there' }).click();
+  await expect(short.getByText(name)).toBeVisible();
+  await page.setViewportSize({ width: 1100, height: 2200 });
+  await page.screenshot({ path: 'test-results/forecast.png', fullPage: true });
+  // Planning it moved no money.
+  expect((await api.get('accounts')).find((a: { id: string }) => a.id === api.checking.id).balance).toBe(balance);
+  await page.getByRole('button', { name: `Remove ${name}` }).click();
+  await expect(page.getByText(name)).toHaveCount(0);
+});
+
+test('an emergency fund counts what is saved and sets a target only when approved', async ({ page }) => {
+  const api = await demo(page);
+  const name = word();
+  const group = (await api.get('category-groups')).find((g: { isSystem: boolean }) => !g.isSystem);
+  await api.post('categories', { name, categoryGroupId: group.id });
+  await page.goto('/plan?tab=goals');
+  await page.getByRole('button', { name: 'Add a goal' }).click();
+  await page.getByLabel('Name', { exact: true }).fill(`Safety ${name}`);
+  await page.getByLabel('Months to cover').fill('6');
+  const year = new Date().getFullYear() + 2;
+  await page.getByLabel('By (optional)').fill(`${year}-06`);
+  await page.getByRole('checkbox', { name: new RegExp(name) }).check();
+  await page.setViewportSize({ width: 1100, height: 1400 });
+  await page.screenshot({ path: 'test-results/goal-form.png', fullPage: true });
+  await page.getByRole('button', { name: 'Save goal' }).click();
+  const goal = page.getByRole('list', { name: 'Goals' }).getByRole('listitem').filter({ hasText: `Safety ${name}` }).first();
+  await expect(goal).toContainText('0 of 6 months covered');
+  await expect(goal).toContainText('Behind');
+  const target = async () => (await api.get(`category-groups?month=${year}-01`)).flatMap((g: { categories: { name: string; goal?: { target: number } }[] }) => g.categories).find((c: { name: string }) => c.name === name)?.goal;
+  expect(await target()).toBeFalsy();
+  await page.screenshot({ path: 'test-results/goals.png', fullPage: true });
+  await goal.getByRole('button', { name: 'Set this target' }).click();
+  await expect(goal).toContainText('On track');
+  expect((await target())!.target).toBeGreaterThan(0);
+  await goal.getByRole('button', { name: `Remove Safety ${name}` }).click();
+  await goal.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(page.getByText(`Safety ${name}`)).toHaveCount(0);
+});
+
+test('health shows seven indicators with what is behind each', async ({ page }) => {
+  await demo(page);
+  await page.setViewportSize({ width: 1100, height: 1500 });
+  await page.goto('/plan?tab=health');
+  const tiles = page.getByRole('list', { name: 'Financial health' });
+  await expect(tiles.locator(':scope > li')).toHaveCount(7);
+  await page.getByRole('button', { name: 'How Savings rate is worked out' }).click();
+  await expect(tiles.getByText('Income', { exact: true }).first()).toBeVisible();
+  await page.screenshot({ path: 'test-results/health.png', fullPage: true });
+});
+
+test('trying out a large purchase changes the projection and nothing else', async ({ page }) => {
+  const api = await demo(page);
+  const name = word();
+  // The system group's timestamps are made up on every read.
+  const state = async () =>
+    JSON.stringify([await api.get('accounts'), await api.get('category-groups'), await api.get('bills'), await api.get('planning/forecast?days=90')], (key, value) => (/^(created|updated)At$/.test(key) ? undefined : value));
+  const before = await state();
+  await page.setViewportSize({ width: 1100, height: 1600 });
+  await page.goto('/plan?tab=whatif');
+  await page.getByRole('button', { name: 'Try something' }).click();
+  await page.getByLabel('What if', { exact: true }).fill(name);
+  await page.getByLabel('Assumption', { exact: true }).fill('Down payment');
+  await page.getByLabel('Amount ₹').fill('200000');
+  await page.getByLabel('On', { exact: true }).fill(new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10));
+  await page.getByRole('button', { name: 'Add another' }).click();
+  await page.getByLabel('Assumption', { exact: true }).nth(1).fill('Car EMI');
+  await page.getByLabel('Amount ₹').nth(1).fill('15000');
+  await page.getByLabel('Kind').nth(1).selectOption('cost-monthly');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  const result = page.getByRole('region', { name: 'Next to your plan' });
+  await expect(result.getByRole('row', { name: /Cash in a year/ })).toBeVisible();
+  const [live, changed] = (await result.getByRole('row', { name: /Cash in a year/ }).getByRole('cell').allTextContents()).slice(-2);
+  expect(live).not.toBe(changed);
+  await page.screenshot({ path: 'test-results/whatif.png', fullPage: true });
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('button', { name: `Open ${name}` })).toBeVisible();
+  expect(await state()).toBe(before);
+  await page.getByRole('button', { name: `Delete ${name}` }).click();
+  await expect(page.getByRole('button', { name: `Open ${name}` })).toHaveCount(0);
+});

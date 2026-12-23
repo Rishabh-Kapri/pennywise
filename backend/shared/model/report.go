@@ -192,11 +192,16 @@ type TransferFlowRow struct {
 // are positive).
 type LoanBalanceInput struct {
 	Terms           []LoanTerm
+	Prepayments     []LoanPrepaid // marked prepayments; Payments leaves them out
 	AccountID       uuid.UUID
-	StartDate       string // loan_start_date, "YYYY-MM-DD"
+	StartDate       string  // loan_start_date, "YYYY-MM-DD"
+	SettledOn       *string // nothing is owed from this day
 	OriginalBalance float64
 	InterestRate    float64 // annual, percent
 	MonthlyPayment  float64
+	FirstPayment    *string // first EMI date; nil on loans set up before it existed
+	InterestByMonth bool    // each EMI pays for the calendar month before it
+	PaymentsFrom    *string // when recorded EMIs begin; nil means the first recorded payment
 	Payments        map[string]float64
 }
 
@@ -220,4 +225,6 @@ type LoanMonth struct {
 	// Assumed is true when no payment was recorded yet and the scheduled
 	// payment stood in (months before tracking began).
 	Assumed bool `json:"assumed"`
+	// Prepayment is the part of Payment marked as a prepayment.
+	Prepayment float64 `json:"prepayment"`
 }

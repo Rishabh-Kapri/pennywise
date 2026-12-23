@@ -38,6 +38,8 @@ type AIModelService interface {
 	// SetPricing replaces what the user says the model costs and reprices its
 	// past calls that had no provider cost.
 	SetPricing(ctx context.Context, userID, id uuid.UUID, pricing model.LLMModelPricing) (*model.UserLLMModel, error)
+	// SetPrivacy replaces what the model may be sent for each task.
+	SetPrivacy(ctx context.Context, userID, id uuid.UUID, privacy model.LLMPrivacy) (*model.UserLLMModel, error)
 	// SetEnabled switches one model on or off without deleting it.
 	SetEnabled(ctx context.Context, userID, id uuid.UUID, enabled bool) (*model.UserLLMModel, error)
 	// Reorder sets the order of the kind's models. ids must list all of them.
@@ -166,6 +168,20 @@ func (s *aiModelService) SetPricing(
 		return nil, fmt.Errorf("%w: prices can't be negative", ErrInvalidAIModel)
 	}
 	return s.repo.SetPricing(ctx, userID, id, pricing)
+}
+
+func (s *aiModelService) SetPrivacy(
+	ctx context.Context,
+	userID, id uuid.UUID,
+	privacy model.LLMPrivacy,
+) (*model.UserLLMModel, error) {
+	if s.isDemoUser(ctx, userID) {
+		return nil, ErrAIProviderReadOnly
+	}
+	if !privacy.Valid() {
+		return nil, fmt.Errorf("%w: that privacy setting doesn't work for that task", ErrInvalidAIModel)
+	}
+	return s.repo.SetPrivacy(ctx, userID, id, privacy)
 }
 
 func (s *aiModelService) Reorder(

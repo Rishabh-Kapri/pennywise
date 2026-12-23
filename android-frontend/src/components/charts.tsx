@@ -191,12 +191,15 @@ export function LineChart({
   points,
   series,
   height = 200,
+  format = formatCompactCurrency,
   selected,
   onSelect
 }: {
   points: LinePoint[];
   series: ChartSeries[];
   height?: number;
+  /** Writes the axis values; rupees unless told otherwise. */
+  format?: (value: number) => string;
   selected?: number | null;
   onSelect?: (index: number) => void;
 }) {
@@ -220,7 +223,7 @@ export function LineChart({
         <View style={[styles.axis, { height }]}>
           {ticks.map((tick) => (
             <AppText key={tick} variant="caption" tone="faint" tabular style={[styles.tick, { top: y(tick) - 8 }]}>
-              {formatCompactCurrency(tick)}
+              {format(tick)}
             </AppText>
           ))}
         </View>

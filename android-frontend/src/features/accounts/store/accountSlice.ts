@@ -1,4 +1,4 @@
-import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { apiClient } from '../../../utils/api';
 import { LoadingState } from '../../../utils/constants';
 import type { RootState } from '../../../app/store';
@@ -111,3 +111,11 @@ export const selectAccountInfoFromId = (state: RootState, id?: string) => {
 };
 
 export const selectLoanAccounts = (state: RootState) => state.accounts.loanAccounts;
+
+export const selectSettledLoans = createSelector(
+  (state: RootState) => state.accounts.allAccounts,
+  (accounts) =>
+    accounts.filter(
+      (account) => account.closed && Object.values(LoanAccountType).includes(account.type as LoanAccountType)
+    )
+);

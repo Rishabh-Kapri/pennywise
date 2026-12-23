@@ -78,7 +78,9 @@ const (
 	CodeLLMNotConfigured Code = "AGENT_LLM_NOT_CONFIGURED"
 	// CodeAIProviderNotConfigured: the budget owner has no enabled AI provider
 	// (user_llm_providers). Not retryable until they add one.
-	CodeAIProviderNotConfigured       Code = "AI_PROVIDER_NOT_CONFIGURED"
+	CodeAIProviderNotConfigured Code = "AI_PROVIDER_NOT_CONFIGURED"
+	// CodeAIModelNotAllowed: the model's privacy settings keep it off the task.
+	CodeAIModelNotAllowed             Code = "AI_MODEL_NOT_ALLOWED"
 	CodeAgentRunNotFound              Code = "AGENT_RUN_NOT_FOUND"
 	CodeAgentRunLookupFailed          Code = "AGENT_RUN_LOOKUP_FAILED"
 	CodeAgentRunCreateFailed          Code = "AGENT_RUN_CREATE_FAILED"

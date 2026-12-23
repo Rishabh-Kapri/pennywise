@@ -1,3 +1,4 @@
+import type { PlanTab } from '../features/planning/PlanScreen';
 import type { NavigatorScreenParams } from '@react-navigation/native';
 
 export type AuthStackParamList = {
@@ -38,6 +39,10 @@ export type RootStackParamList = {
   Payees: undefined;
   Sharing: undefined;
   Recurring: undefined;
+  Bills: undefined;
+  Alerts: undefined;
+  Plan: { tab?: PlanTab } | undefined;
+  MoneyOwed: undefined;
   PredictionReview: undefined;
   Mail: undefined;
   Penny: undefined;

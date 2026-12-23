@@ -3,6 +3,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-n
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
+import { SyncNotice } from '../../mail/SyncNotice';
 import { useReportPeople } from '../useReportPeople';
 import { ChoiceChips, PillButton } from '../../../components/Form';
 import { AppText } from '../../../components/AppText';
@@ -115,6 +116,7 @@ export function ReportsScreen() {
         })}
       </ScrollView>
 
+      <SyncNotice />
       {error ? (
         <AppText variant="caption" tone="danger">
           {error}

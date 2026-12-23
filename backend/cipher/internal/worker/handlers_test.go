@@ -102,10 +102,17 @@ func (f fakeVerifier) Verify(context.Context, ports.Message, ports.ExtractedEnti
 	return ports.VerifyResult{Valid: f.valid}, f.err
 }
 
-type fakeExtractor struct{ err error }
+type fakeExtractor struct {
+	err  error
+	bill model.BillNotice
+}
 
 func (f fakeExtractor) Extract(context.Context, ports.Message) (ports.ExtractedEntities, error) {
 	return ports.ExtractedEntities{Merchant: "Cafe", Amount: 120, Timestamp: time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)}, f.err
+}
+
+func (f fakeExtractor) ExtractBill(context.Context, ports.Message) (model.BillNotice, error) {
+	return f.bill, f.err
 }
 
 type fakeMemory struct {
@@ -774,6 +781,65 @@ func TestStatementEmailStepOff(t *testing.T) {
 	}
 }
 
+func TestBillGoesToUpcomingBills(t *testing.T) {
+	msg := testMessage
+	msg.Source, msg.SenderVerified = "email", new(true)
+	msg.Subject = "Pay Rs. 1,200 by 28 December"
+	msg.Body = "Your electricity bill of Rs. 1,840.50 is due on 28-12-2026."
+	bill := model.BillNotice{Biller: "Tata Power", Amount: 1840.5, DueDate: "2026-12-28"}
+	for name, tc := range map[string]struct {
+		bill    model.BillNotice
+		outcome model.MessageOutcome
+	}{
+		"a clear bill":               {bill, model.MessageOutcomeBill},
+		"an amount in the subject":   {model.BillNotice{Biller: "Tata Power", Amount: 1200, DueDate: "2026-12-28"}, model.MessageOutcomeBill},
+		"no due date":                {model.BillNotice{Biller: "Tata Power", Amount: 1840.5}, model.MessageOutcomeNotTransaction},
+		"an amount it doesn't state": {model.BillNotice{Biller: "Tata Power", Amount: 999, DueDate: "2026-12-28"}, model.MessageOutcomeNotTransaction},
+	} {
+		t.Run(name, func(t *testing.T) {
+			broker := &fakeBroker{}
+			deps := WorkerDeps{Broker: broker, Pipeline: fakePipeline{
+				checker:   &fakeChecker{verdict: ports.TxnVerdict{MessageType: ports.BillMessageType}},
+				extractor: fakeExtractor{bill: tc.bill},
+			}}
+			j, _ := newJob(t, msg)
+			if _, err := messageReceived(deps)(context.Background(), j); err != nil {
+				t.Fatal(err)
+			}
+			if len(broker.got) != 1 || broker.got[0].jobType != model.JobTypeMessageExtract {
+				t.Fatalf("check queued %+v", broker.got)
+			}
+			var p model.MessageExtractPayload
+			if err := json.Unmarshal(broker.got[0].payload, &p); err != nil {
+				t.Fatal(err)
+			}
+			broker.got = nil
+			j, _ = newJob(t, p)
+			if _, err := messageExtract(deps)(context.Background(), j); err != nil {
+				t.Fatal(err)
+			}
+			last := broker.got[len(broker.got)-1]
+			if got := decodeReport(t, last.payload).Outcome; got != tc.outcome {
+				t.Errorf("outcome = %s, want %s", got, tc.outcome)
+			}
+			if saved := broker.got[0].jobType == model.JobTypeBillSave; saved != (tc.outcome == model.MessageOutcomeBill) {
+				t.Errorf("queued %+v", broker.got)
+			}
+		})
+	}
+	msg.SenderVerified = new(false)
+	broker := &fakeBroker{}
+	j, _ := newJob(t, msg)
+	if _, err := messageReceived(WorkerDeps{Broker: broker, Pipeline: fakePipeline{
+		checker: &fakeChecker{verdict: ports.TxnVerdict{MessageType: ports.BillMessageType}},
+	}})(context.Background(), j); err != nil {
+		t.Fatal(err)
+	}
+	if broker.got[0].jobType != model.JobTypePipelineReport {
+		t.Errorf("an unverified sender's bill was read: %+v", broker.got)
+	}
+}
+
 func TestStatementNoticeWithoutPDF(t *testing.T) {
 	msg := testMessage
 	msg.Source = "email"
@@ -1019,5 +1085,15 @@ func TestEmailEvidenceBeforeBooking(t *testing.T) {
 				t.Fatal("expected manual review with draft")
 			}
 		}
+	}
+}
+
+func TestModelsReadTheSubject(t *testing.T) {
+	msg := toPortMessage(model.ReceivedMessage{Source: "email", Subject: " Bill due\n 15 Jan ", Body: "<p>Rs. 450</p>"})
+	if msg.Text() != "Subject: Bill due 15 Jan\n\nRs. 450" || msg.Body != "Rs. 450" {
+		t.Fatalf("got %q, body %q", msg.Text(), msg.Body)
+	}
+	if sms := toPortMessage(model.ReceivedMessage{Source: "sms", Body: "Rs. 450 debited"}); sms.Text() != sms.Body {
+		t.Fatalf("a message without a subject changed: %q", sms.Text())
 	}
 }
