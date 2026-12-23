@@ -9,9 +9,8 @@ import { fetchLatestApk, isExpired, isNewer, type LatestApk } from '../latestApk
 const EXPIRED = 'The download link has expired. Ask for a new build.';
 
 /**
- * Manual OTA updates. The app never checks on its own
- * (`updates.checkAutomatically: 'NEVER'` in app.config.ts), so this is the
- * only way a published update reaches the device. Updates stop reaching an APK
+ * Checks for an OTA update now. Preview builds also take them on their own
+ * (`utils/autoUpdate.ts`); on other channels this is the only way. Updates stop reaching an APK
  * once a newer one has other native code, so it also says when to install that.
  */
 export function AppUpdates() {
@@ -99,7 +98,11 @@ export function AppUpdates() {
       </View>
       <View style={[styles.action, styles.divider]}>
         <AppText variant="caption" muted>
-          {Updates.isEnabled ? 'Updates install only when you ask.' : 'Updates are off in development.'}
+          {!Updates.isEnabled
+            ? 'Updates are off in development.'
+            : Updates.channel === 'preview'
+              ? 'Updates install on their own. Check here to get one now.'
+              : 'Updates install only when you ask.'}
         </AppText>
         <Button size="sm" variant="secondary" disabled={busy || !Updates.isEnabled} onPress={() => void check()}>
           {busy ? 'Checking…' : 'Check for updates'}

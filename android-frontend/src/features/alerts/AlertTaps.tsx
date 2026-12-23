@@ -17,6 +17,8 @@ export function AlertTaps() {
     const { identifier, content } = response.notification.request;
     if (content.data?.type !== 'alert' || handled.current === identifier) return;
     handled.current = identifier;
+    // kept across a restart otherwise, which would open it again
+    Notifications.clearLastNotificationResponse();
     // The screens show the selected budget, so another one's reminder isn't there.
     if (content.data.budgetId === budgetId) openAlert(navigation, content.data.kind);
   }, [response, budgetId, navigation]);
