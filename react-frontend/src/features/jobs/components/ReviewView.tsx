@@ -1,5 +1,6 @@
 import { ArrowRight, ArrowsClockwise, CaretDown, CaretRight, ChatCenteredText, Code, EnvelopeSimple } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAppSelector } from '@/app/hooks';
 import { selectIsDemoUser } from '@/features/auth/store/authSlice';
 import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
@@ -11,7 +12,7 @@ import { formatCurrency } from '@/utils/format';
 import { formatAgo } from '../jobTime';
 import { useReviewInbox } from '../hooks/useReviewInbox';
 import { fetchPipelines } from '../pipelineApi';
-import { REVIEW_LIMIT, continueMessage, createFromReview, dismissMessage, rerunMessages } from '../reviewApi';
+import { REVIEW_LIMIT, continueMessage, createFromReview, dismissMessage, rerunMessages, samePayment } from '../reviewApi';
 import {
   REASON_LABELS,
   choosableAccounts,
@@ -25,7 +26,7 @@ import {
 import type { InboundMessage, RerunStep } from '../types/job.types';
 import type { PipelineStep } from '../types/pipeline.types';
 import { MessageReviewPanel } from './MessageReviewPanel';
-import { Button, Input, Select } from '@/components/common';
+import { Button, Input, Select, buttonClassName } from '@/components/common';
 import styles from './Jobs.module.css';
 import view from './ReviewView.module.css';
 
@@ -330,9 +331,24 @@ function ReviewItem({ message, open, onToggle, selected, onSelect, busy, run, st
             <div className={view.side}>
               {canCreate && form ? (
                 <>
+                  {review?.reason === 'possible_duplicate' && review.duplicateOf && (
+                    <div className={styles.actions}>
+                      <Button
+                        variant="primary"
+                        disabled={busy}
+                        onClick={() =>
+                          void run(() => samePayment(message.id), 'Linked to the payment you have', "Couldn't link it")
+                        }>
+                        Same payment
+                      </Button>
+                      <Link className={buttonClassName({ variant: 'secondary' })} to={`/transactions/${review.duplicateOf}`}>
+                        View it
+                      </Link>
+                    </div>
+                  )}
                   <ReviewFormFields form={form} onChange={setForm} />
                   <div className={styles.actions}>
-                    <Button variant="primary" disabled={busy} onClick={create}>
+                    <Button variant={review?.duplicateOf ? 'secondary' : 'primary'} disabled={busy} onClick={create}>
                       Create transaction
                     </Button>
                     {canContinue && (

@@ -26,6 +26,9 @@ export const createFromReview = (message: InboundMessage, choice: ReviewChoice) 
 /** Carries on with what the pipeline had, past the step that parked it. */
 export const continueMessage = (message: InboundMessage) => post<{ status: string }>(`messages/${message.id}/continue`, {});
 
+/** It is the payment it was matched to: recorded there, nothing added. */
+export const samePayment = (message: InboundMessage) => post<{ status: string }>(`messages/${message.id}/same`, {});
+
 /** Not a transaction: it leaves Review for good. */
 export const dismissMessage = (message: InboundMessage) => post<{ status: string }>(`messages/${message.id}/dismiss`, {});
 

@@ -213,6 +213,17 @@
   overflow-y: auto;
 }
 
+.bills {
+  flex-shrink: 0;
+  max-height: 40%;
+  margin-bottom: 0.75rem;
+  overflow-y: auto;
+}
+
+.bills:empty {
+  display: none;
+}
+
 /* the open filter fields sit in a soft tray under the toolbar */
 .filterCard {
   padding: 0.35rem 0.85rem 0.6rem;

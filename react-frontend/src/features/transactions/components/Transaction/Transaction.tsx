@@ -35,11 +35,15 @@ import { VirtualList } from '@/components/common/VirtualList/VirtualList';
 import { TransactionRow } from '@/features/transactions/components/TransactionRow/TransactionRow';
 import { TransactionDetailPanel } from '@/features/transactions/components/TransactionDetailPanel/TransactionDetailPanel';
 import { fetchAllAccounts } from '@/features/accounts/store/accountSlice';
+import { fetchAllPayees } from '@/features/payees/store/payeeSlice';
 import { runJobAction } from '@/features/jobs/store/jobSlice';
 import { ActiveFilterChips } from '@/features/transactions/components/TransactionFilterPanel/ActiveFilterChips';
 import { TransactionFilterPanel } from '@/features/transactions/components/TransactionFilterPanel/TransactionFilterPanel';
 import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
 import { TransactionMobile } from '@/features/transactions/components/TransactionMobile/TransactionMobile';
+import { AddBill } from '@/features/transactions/components/Bills/AddBill';
+import { BillList } from '@/features/transactions/components/Bills/BillList';
+import { useBills } from '@/features/transactions/components/Bills/useBills';
 import { TransactionHeader, type MobileFilter } from '@/features/transactions/components/TransactionHeader/TransactionHeader';
 import {
   approvedByEdit,
@@ -363,6 +367,14 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
     },
     [selectedTxn, handleAutoSave],
   );
+
+  const [addingBill, setAddingBill] = useState(false);
+  const bills = useBills(selectedBudgetId, () => {
+    dispatch(fetchAllTransaction(listArgs));
+    dispatch(fetchPendingApprovalCount(paramId));
+    dispatch(fetchAllAccounts());
+    dispatch(fetchAllPayees());
+  });
 
   const addTransaction = useCallback(() => {
     dismissJobIdRef.current = null;
@@ -737,6 +749,7 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
           name={accountName}
           balance={accountBal}
           onTxnAdd={addTransaction}
+          onBillAdd={() => setAddingBill(true)}
           searchTerm={searchTerm}
           onSearchChange={setSearchTerm}
           mobileFilter={mobileFilter}
@@ -765,6 +778,10 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
         )}
         <ActiveFilterChips filters={filters} onChange={setFilters} hideAccounts={Boolean(paramId)} />
       </div>
+      <div className={styles.bills}>
+        <BillList bills={bills} />
+      </div>
+      {addingBill && <AddBill accountId={paramId} onAdd={bills.add} onClose={() => setAddingBill(false)} />}
       {loading === LoadingState.PENDING && transactions.length === 0 && <TransactionSkeleton />}
       {error && <div className={styles.errorBanner}>{error}</div>}
       {loading === LoadingState.SUCCESS && filteredTransactions.length === 0 && (

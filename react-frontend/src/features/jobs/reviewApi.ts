@@ -12,6 +12,10 @@ export const createFromReview = (messageId: string, choice: ReviewChoice) =>
 export const continueMessage = (messageId: string) =>
   apiClient.post<{ status: string }, Record<string, never>>(`messages/${messageId}/continue`, {});
 
+/** It is the payment it was matched to: recorded there, nothing added. */
+export const samePayment = (messageId: string) =>
+  apiClient.post<{ status: string }, Record<string, never>>(`messages/${messageId}/same`, {});
+
 /** Not a transaction: it leaves Review for good. */
 export const dismissMessage = (messageId: string) =>
   apiClient.post<{ status: string }, Record<string, never>>(`messages/${messageId}/dismiss`, {});

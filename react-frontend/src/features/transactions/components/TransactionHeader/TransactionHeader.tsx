@@ -5,6 +5,7 @@ import {
   CalendarDotsIcon as CalendarDays,
   FunnelSimpleIcon as Funnel,
   PlusIcon as Plus,
+  ReceiptIcon as Receipt,
   MagnifyingGlassIcon as Search,
 } from '@phosphor-icons/react';
 import { Button } from '@/components/common';
@@ -17,6 +18,7 @@ export interface TransactionHeaderProps {
   name: string;
   balance: number;
   onTxnAdd: () => void;
+  onBillAdd: () => void;
   searchTerm: string;
   onSearchChange: (v: string) => void;
   mobileFilter: MobileFilter;
@@ -33,6 +35,7 @@ export function TransactionHeader({
   name,
   balance,
   onTxnAdd,
+  onBillAdd,
   searchTerm,
   onSearchChange,
   mobileFilter,
@@ -58,6 +61,10 @@ export function TransactionHeader({
         <Button variant="primary" size="lg" className={styles.addButton} onClick={onTxnAdd}>
           <Plus size={16} weight="bold" />
           <span>Add Expense</span>
+        </Button>
+        <Button variant="secondary" size="lg" className={styles.billButton} onClick={onBillAdd}>
+          <Receipt size={16} />
+          <span>Upload bill</span>
         </Button>
         <div className={styles.trailingActions}>
           {pendingApproval && (pendingApproval.count > 0 || pendingApproval.active) && (
