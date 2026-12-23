@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -43,7 +44,8 @@ type websocketService struct {
 }
 
 // NewWebsocketService accepts upgrades from browsers on allowedOrigins (the
-// CORS list) and from clients that send no Origin, such as the Android app.
+// CORS list), from clients that send no Origin, and from the Android app: React
+// Native fills in the API's own address, which no browser page is served from.
 // A page on any other site can't open a socket with a token it got hold of.
 func NewWebsocketService(hub websocket.ConnectionHub, allowedOrigins []string) WebsocketService {
 	allowed := make(map[string]bool, len(allowedOrigins))
@@ -55,7 +57,11 @@ func NewWebsocketService(hub websocket.ConnectionHub, allowedOrigins []string) W
 		upgrader: ws.Upgrader{
 			CheckOrigin: func(r *http.Request) bool {
 				origin := r.Header.Get("Origin")
-				return origin == "" || allowed[origin]
+				if origin == "" || allowed[origin] {
+					return true
+				}
+				u, err := url.Parse(origin)
+				return err == nil && strings.EqualFold(u.Host, r.Host)
 			},
 		},
 	}

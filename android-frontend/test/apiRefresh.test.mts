@@ -104,4 +104,25 @@ await test('a late response cannot recreate a signed-out session', async () => {
   assert.equal(await AsyncStorage.getItem(AUTH_KEY), null);
 });
 
+await test('a refresh that never answers gives up, and the next call can refresh', async () => {
+  await AsyncStorage.setItem(AUTH_KEY, JSON.stringify(session));
+  const realSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = ((fn: () => void) => realSetTimeout(fn, 5)) as never;
+  try {
+    globalThis.fetch = ((url: string, init: RequestInit) =>
+      url.endsWith('/auth/refresh')
+        ? new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new Error('Aborted'))))
+        : Promise.resolve(json(401, {}))) as never;
+    await assert.rejects(() => apiClient.get('things'), /too long/);
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+  }
+  assert.notEqual(await AsyncStorage.getItem(AUTH_KEY), null);
+  globalThis.fetch = (async (url: string, init: any) =>
+    url.endsWith('/auth/refresh')
+      ? json(200, { accessToken: 'fresh', refreshToken: 'rotated', expiresIn: 900 })
+      : json(init.headers.Authorization === 'Bearer fresh' ? 200 : 401, { ok: true })) as never;
+  assert.deepEqual(await apiClient.get('things'), { ok: true });
+});
+
 finish();

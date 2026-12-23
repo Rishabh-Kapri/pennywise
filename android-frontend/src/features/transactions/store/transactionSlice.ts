@@ -164,6 +164,11 @@ const transactionSlice = createSlice({
         state.total = action.payload.total;
       })
       .addCase(fetchAllTransactions.rejected, (state, action) => {
+        // a failed next page leaves the list as it is; scrolling to the end asks again
+        if (action.meta.arg?.cursor) {
+          state.loadingMore = LoadingState.ERROR;
+          return;
+        }
         state.loading = LoadingState.ERROR;
         state.error = action.error.message ?? 'Failed to load transactions';
       })
