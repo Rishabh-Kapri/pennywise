@@ -30,6 +30,35 @@ type LoanPayment struct {
 	Manual   bool       `json:"manual"`
 	Parts    []LoanPart `json:"parts"`
 }
+type LoanPaymentRef struct {
+	ID      uuid.UUID `json:"id"`
+	Version int64     `json:"version"`
+	Date    string    `json:"date"`
+}
+
+// LoanReview is payments of the same amount with one suggested split. Nothing is
+// applied until someone confirms it.
+type LoanReview struct {
+	SourceID uuid.UUID `json:"sourceId"`
+	Total    float64   `json:"total"`
+	// Reason says why Parts is suggested: "interest" (charged before the first
+	// EMI), "rounding", "single" (one loan's EMI), "earlier" (split this way
+	// before) or "" for a guess.
+	Reason   string           `json:"reason"`
+	Parts    []LoanPart       `json:"parts"`
+	Payments []LoanPaymentRef `json:"payments"` // oldest first
+	// CanContinue: the split can become each loan's EMI from the first payment on.
+	CanContinue bool `json:"canContinue"`
+}
+
+// LoanDecision is a confirmed review. With Continue, the parts become each
+// loan's EMI from the first payment's date instead of a one-off split.
+type LoanDecision struct {
+	SourceID uuid.UUID        `json:"sourceId"`
+	Parts    []LoanPart       `json:"parts"`
+	Payments []LoanPaymentRef `json:"payments"`
+	Continue bool             `json:"continue"`
+}
 type LoanTermRow struct {
 	AccountID   uuid.UUID `json:"accountId"`
 	EffectiveOn string    `json:"effectiveOn"`
@@ -44,12 +73,17 @@ type LoanBalanceCheck struct {
 	AsOf        string  `json:"asOf"`
 	Outstanding float64 `json:"outstanding"`
 	Calculated  float64 `json:"calculated"`
+	// OtherCycle is Calculated with interest counted the other way; see
+	// LoanMetadata.InterestByMonth.
+	OtherCycle float64 `json:"otherCycle"`
 }
 type LoanLinks struct {
 	Revision int64         `json:"revision"`
 	Terms    []LoanTermRow `json:"terms"`
 	Plans    []LoanSplit   `json:"plans"`
 	Payments []LoanPayment `json:"payments"`
+	// Reviews are the payments that match no EMI total, grouped by what they need.
+	Reviews []LoanReview `json:"reviews"`
 	// Settlements are the loans that are closed.
 	Settlements []LoanSettlement `json:"settlements"`
 }

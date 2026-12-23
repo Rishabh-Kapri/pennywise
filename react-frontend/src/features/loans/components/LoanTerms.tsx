@@ -1,16 +1,28 @@
 import { useState } from 'react';
-import { Button } from '@/components/common';
-import { formatCurrency } from '@/utils/format';
-import { isDay, isMoney, isRate, today, type LoanLinks, type LoanTerm } from '../useLoanLinks';
+import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
+import { Button, Field, Input } from '@/components/common';
+import { Card } from '@/components/common/Card/Card';
+import { useAppDispatch } from '@/app/hooks';
+import { toast } from '@/utils';
+import { formatBudgetAmount, formatCurrency } from '@/utils/format';
+import { day } from '../day';
+import { updateLoanMetadata } from '../store/loanSlice';
+import {
+  checkMatches,
+  isDay,
+  isMoney,
+  isRate,
+  otherCycleFits,
+  today,
+  type LoanLinks,
+  type LoanTerm,
+} from '../useLoanLinks';
 import styles from './LoanOverview.module.css';
-
-const day = (value: string) =>
-  new Date(value + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Rate and EMI from the loan's first day. */
 export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditStart: () => void }) {
   const [draft, setDraft] = useState<{ date: string; rate: string; amount: string; existing: boolean }>();
-  if (!l.ready) return l.error ? <button onClick={l.refresh}>{l.error} Retry</button> : null;
+  if (!l.ready) return l.error ? <Button onClick={l.refresh}>{l.error} Retry</Button> : null;
   const begin = (t?: LoanTerm) =>
     setDraft({
       date: t?.effectiveOn ?? today(),
@@ -24,94 +36,134 @@ export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditS
     if (draft && valid && (await l.saveTerm(draft.date, Number(draft.amount), Number(draft.rate)))) setDraft(undefined);
   };
   return (
-    <section className={styles.links} aria-label="Rate and EMI history">
-      <div className={styles.linkRow}>
-        <strong>Rate and EMI history</strong>
-        {!draft && (
+    <Card
+      title="Rate and EMI history"
+      actions={
+        !draft && (
           <Button size="sm" variant="secondary" onClick={() => begin()}>
             Add a change
           </Button>
-        )}
-      </div>
+        )
+      }
+    >
       {draft && (
-        <div className={styles.links}>
-          <div className={styles.linkRow}>
-            {draft.existing ? (
-              <span>From {day(draft.date)}</span>
-            ) : (
-              <label>
-                Effective from{' '}
-                <input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
-              </label>
-            )}
-            <label>
-              Annual rate %{' '}
-              <input
-                inputMode="decimal"
-                value={draft.rate}
-                onChange={(e) => setDraft({ ...draft, rate: e.target.value })}
-              />
-            </label>
-            <label>
-              EMI ₹{' '}
-              <input
-                inputMode="decimal"
-                value={draft.amount}
-                onChange={(e) => setDraft({ ...draft, amount: e.target.value })}
-              />
-            </label>
+        <div className={styles.box}>
+          <div className={styles.fields}>
+            <Field label="Effective from">
+              {(id) => (
+                <Input
+                  id={id}
+                  type="date"
+                  value={draft.date}
+                  disabled={draft.existing}
+                  onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label="Annual rate %">
+              {(id) => (
+                <Input
+                  id={id}
+                  inputMode="decimal"
+                  value={draft.rate}
+                  onChange={(e) => setDraft({ ...draft, rate: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label="EMI ₹">
+              {(id) => (
+                <Input
+                  id={id}
+                  inputMode="decimal"
+                  value={draft.amount}
+                  onChange={(e) => setDraft({ ...draft, amount: e.target.value })}
+                />
+              )}
+            </Field>
           </div>
-          <small>
+          <p className={styles.muted}>
             {draft.date <= l.start
-              ? `Choose a date after the loan started on ${l.start}. Use Edit for the first rate.`
+              ? `Choose a date after the loan started on ${day(l.start)}. Use Edit for the first rate.`
               : replaces
                 ? 'This replaces the change already on this date.'
                 : 'Earlier months keep their rate. If the lender changed only the rate, leave the EMI as it is.'}
-          </small>
-          <div className={styles.linkRow}>
-            <Button size="sm" variant="secondary" disabled={l.busy} onClick={() => setDraft(undefined)}>
-              Cancel
-            </Button>
+          </p>
+          <div className={styles.formActions}>
             <Button size="sm" variant="primary" disabled={l.busy || !valid} onClick={() => void save()}>
               Save change
+            </Button>
+            <Button size="sm" variant="ghost" disabled={l.busy} onClick={() => setDraft(undefined)}>
+              Cancel
             </Button>
           </div>
         </div>
       )}
-      {l.terms.map((t) => (
-        <div key={t.effectiveOn} className={`${styles.linkRow} ${styles.historyRow}`}>
-          <span>
-            {day(t.effectiveOn)}
-            {t.base ? ' · start' : t.effectiveOn > today() ? ' · upcoming' : ''}
-          </span>
-          <span>
-            {t.rate}% · {formatCurrency(t.amount)}
-          </span>
-          <span className={styles.rowActions}>
-            <Button size="sm" variant="ghost" disabled={l.busy} onClick={() => (t.base ? onEditStart() : begin(t))}>
-              Edit
-            </Button>
-            {!t.base && (
-              <Button size="sm" variant="ghost" disabled={l.busy} onClick={() => void l.removeTerm(t.effectiveOn)}>
-                Remove
-              </Button>
-            )}
-          </span>
-        </div>
-      ))}
+      <table className={styles.table}>
+        <thead>
+          <tr>
+            <th>From</th>
+            <th className={styles.num}>Rate</th>
+            <th className={styles.num}>EMI</th>
+            <th aria-label="Actions" />
+          </tr>
+        </thead>
+        <tbody>
+          {l.terms.map((t) => (
+            <tr key={t.effectiveOn}>
+              <td>
+                {day(t.effectiveOn)}
+                {(t.base || t.effectiveOn > today()) && (
+                  <span className={styles.sub}>{t.base ? 'Start of the loan' : 'Upcoming'}</span>
+                )}
+              </td>
+              <td className={styles.num}>{t.rate}%</td>
+              <td className={styles.num}>{formatBudgetAmount(t.amount)}</td>
+              <td className={styles.tools}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconOnly
+                  aria-label="Edit"
+                  disabled={l.busy}
+                  onClick={() => (t.base ? onEditStart() : begin(t))}
+                >
+                  <PencilSimpleIcon size={16} />
+                </Button>
+                {!t.base && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconOnly
+                    aria-label="Remove"
+                    disabled={l.busy}
+                    onClick={() => void l.removeTerm(t.effectiveOn)}
+                  >
+                    <TrashIcon size={16} />
+                  </Button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       {l.error && (
-        <span role="alert">
-          {l.error} <button onClick={l.refresh}>Refresh</button>
-        </span>
+        <p role="alert" className={styles.bad}>
+          {l.error}{' '}
+          <Button variant="link" onClick={l.refresh}>
+            Refresh
+          </Button>
+        </p>
       )}
-    </section>
+    </Card>
   );
 }
 
 /** The lender's outstanding principal next to the calculated one. */
 export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
+  const dispatch = useAppDispatch();
   const [date, setDate] = useState('');
   const [amount, setAmount] = useState('');
+  const [switching, setSwitching] = useState(false);
   if (!l.ready) return null;
   const valid = isDay(date) && date >= l.start && date <= today() && isMoney(amount);
   const save = async () => {
@@ -120,42 +172,114 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
       setAmount('');
     }
   };
+  const fits = l.checks.some(otherCycleFits);
+  // Loans paid with one debit have the same lender.
+  const loans = l.plan?.parts.map((x) => x.accountId) ?? [l.id];
+  const switchCycle = async () => {
+    setSwitching(true);
+    try {
+      for (const accountId of loans)
+        await dispatch(updateLoanMetadata({ accountId, updates: { interestByMonth: !l.interestByMonth } })).unwrap();
+    } catch {
+      toast.error("Couldn't change how interest is counted");
+    } finally {
+      setSwitching(false);
+    }
+  };
   return (
-    <section className={styles.links} aria-label="Lender balance">
-      <strong>Check with your lender</strong>
-      <small>Enter the principal outstanding from a loan statement. This never changes your loan.</small>
-      <div className={styles.linkRow}>
-        <label>
-          Statement date{' '}
-          <input type="date" value={date} min={l.start} max={today()} onChange={(e) => setDate(e.target.value)} />
-        </label>
-        <label>
-          Principal ₹ <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        </label>
-        <Button size="sm" variant="secondary" disabled={l.busy || !valid} onClick={() => void save()}>
+    <Card title="Check with your lender">
+      <p className={styles.muted}>
+        Enter the principal outstanding from a loan statement. Comparing never changes your loan.
+      </p>
+      <form
+        className={styles.compare}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <Field label="Statement date">
+          {(id) => (
+            <Input
+              id={id}
+              type="date"
+              value={date}
+              min={l.start}
+              max={today()}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Principal ₹">
+          {(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />}
+        </Field>
+        <Button type="submit" variant="secondary" disabled={l.busy || !valid}>
           Compare
         </Button>
-      </div>
-      {l.checks.map((c) => {
-        const gap = c.calculated - c.outstanding;
-        return (
-          <div key={c.asOf} className={`${styles.linkRow} ${styles.historyRow}`}>
-            <span>{day(c.asOf)}</span>
-            <span>
-              Lender {formatCurrency(c.outstanding)} · Pennywise {formatCurrency(c.calculated)}
-            </span>
-            <span className={styles.rowActions}>
-              {Math.abs(gap) < 1 ? 'Matches' : `${formatCurrency(Math.abs(gap))} ${gap > 0 ? 'too high' : 'too low'}`}
-              <Button size="sm" variant="ghost" disabled={l.busy} onClick={() => void l.saveCheck(c.asOf, null)}>
-                Remove
-              </Button>
-            </span>
-          </div>
-        );
-      })}
-      {l.checks.some((c) => Math.abs(c.calculated - c.outstanding) >= 1) && (
-        <small>A gap usually means a missing rate change or prepayment, or a wrong start date or amount.</small>
+      </form>
+      {l.checks.length > 0 && (
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th className={styles.num}>Lender</th>
+              <th className={styles.num}>Pennywise</th>
+              <th aria-label="Actions" />
+            </tr>
+          </thead>
+          <tbody>
+            {l.checks.map((c) => {
+              const gap = c.calculated - c.outstanding;
+              const ok = checkMatches(gap);
+              return (
+                <tr key={c.asOf}>
+                  <td>
+                    {day(c.asOf)}
+                    <span className={ok ? styles.good : styles.warn}>
+                      {ok ? 'Matches' : `${formatCurrency(Math.abs(gap))} ${gap > 0 ? 'too high' : 'too low'}`}
+                    </span>
+                  </td>
+                  <td className={styles.num}>{formatCurrency(c.outstanding)}</td>
+                  <td className={styles.num}>{formatCurrency(c.calculated)}</td>
+                  <td className={styles.tools}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      iconOnly
+                      aria-label="Remove"
+                      disabled={l.busy}
+                      onClick={() => void l.saveCheck(c.asOf, null)}
+                    >
+                      <TrashIcon size={16} />
+                    </Button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       )}
-    </section>
+      {fits ? (
+        <div className={styles.box}>
+          <p>
+            {l.interestByMonth
+              ? 'Your lender seems to count interest from one EMI date to the next. Counting it that way matches.'
+              : 'Your lender seems to charge interest for each calendar month, whatever day the EMI is paid. Counting it that way matches.'}
+          </p>
+          <div className={styles.formActions}>
+            <Button size="sm" variant="primary" disabled={switching} onClick={() => void switchCycle()}>
+              Count it that way
+            </Button>
+            {loans.length > 1 && <span className={styles.muted}>For {loans.map(l.name).join(' and ')}</span>}
+          </div>
+        </div>
+      ) : (
+        l.checks.some((c) => !checkMatches(c.calculated - c.outstanding)) && (
+          <p className={styles.muted}>
+            A gap usually means a missing rate change or prepayment, or a wrong start date or amount.
+          </p>
+        )
+      )}
+    </Card>
   );
 }

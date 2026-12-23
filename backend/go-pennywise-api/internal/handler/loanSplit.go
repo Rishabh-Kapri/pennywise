@@ -38,6 +38,29 @@ func (h LoanLinks) Save(c *gin.Context) {
 	}
 }
 
+// Review saves the confirmed splits of payments that matched no EMI total.
+func (h LoanLinks) Review(c *gin.Context) {
+	var body struct {
+		Revision  int64                `json:"revision"`
+		Decisions []model.LoanDecision `json:"decisions"`
+	}
+	if c.ShouldBindJSON(&body) != nil {
+		c.JSON(400, gin.H{"error": "Invalid loan split"})
+		return
+	}
+	err := h.Service.Review(c.Request.Context(), body.Revision, body.Decisions)
+	switch {
+	case errors.Is(err, service.ErrInvalidSplit):
+		c.JSON(400, gin.H{"error": "Each split must add up to its payment."})
+	case errors.Is(err, repository.ErrAuditConflict):
+		c.JSON(409, gin.H{"error": "These payments changed. Refresh and try again."})
+	case err != nil:
+		c.JSON(500, gin.H{"error": "Could not save the splits"})
+	default:
+		c.JSON(200, gin.H{"saved": true})
+	}
+}
+
 func (h LoanLinks) Checks(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("accountId"))
 	if err != nil {

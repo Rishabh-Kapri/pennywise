@@ -48,7 +48,7 @@ test('a dated rate change, a combined EMI and a lender check', async ({ page }) 
   await terms.getByLabel('Effective from').fill(day(2));
   await terms.getByLabel('Annual rate %').fill('24');
   await terms.getByRole('button', { name: 'Save change' }).click();
-  await expect(terms.getByText('24% ·')).toBeVisible();
+  await expect(terms.getByText('24%')).toBeVisible();
   const after = await history(home);
   expect(after.months.slice(0, 3)).toEqual(before.months.slice(0, 3));
   expect(after.months[3].interest).toBeGreaterThan(before.months[3].interest * 1.5);
@@ -71,16 +71,20 @@ test('a dated rate change, a combined EMI and a lender check', async ({ page }) 
   expect(await month(home, 1)).toMatchObject({ payment: 0, assumed: false });
   await page.screenshot({ path: 'test-results/loans-review.png', fullPage: true });
 
-  await page.getByRole('button', { name: 'Review' }).click();
-  await expect(page.getByRole('button', { name: 'Save this payment' })).toBeDisabled();
-  await page.getByLabel(/^Amount/).first().fill('3100');
-  await page.getByRole('button', { name: 'Save this payment' }).click();
-  await expect(page.getByRole('status')).toBeHidden();
+  const review = page.getByRole('region', { name: 'Payments to check' });
+  // One odd payment is a one-off unless told otherwise.
+  await expect(review.getByRole('checkbox')).not.toBeChecked();
+  await expect(review.getByLabel(/^Home/)).toHaveValue('3100');
+  await review.getByLabel(/^Home/).fill('');
+  await expect(review.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+  await review.getByLabel(/^Home/).fill('3100');
+  await review.getByRole('button', { name: 'Confirm' }).click();
+  await expect(review).toBeHidden();
   expect((await month(home, 1)).payment).toBe(3100);
   expect((await month(topUp, 1)).payment).toBe(2000);
   expect((await accounts()).find((a: { id: string }) => a.id === checking.id).balance).toBe(bank);
 
-  const lender = page.getByRole('region', { name: 'Lender balance' });
+  const lender = page.getByRole('region', { name: 'Check with your lender' });
   const balance = Math.round((await month(home, 1)).balance * 100) / 100;
   for (const [amount, result] of [[balance, 'Matches'], [balance - 500, '₹500 too high']]) {
     await lender.getByLabel('Statement date').fill(day(1));
@@ -91,8 +95,8 @@ test('a dated rate change, a combined EMI and a lender check', async ({ page }) 
   await page.screenshot({ path: 'test-results/loans-check.png' });
 
   await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
-  await page.getByLabel('First EMI Date').fill('');
-  await expect(page.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+  await page.getByLabel('First EMI on').fill('');
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   await page.screenshot({ path: 'test-results/loans-edit.png' });
   await page.getByRole('button', { name: 'Cancel' }).click();
   await page.setViewportSize({ width: 390, height: 844 });

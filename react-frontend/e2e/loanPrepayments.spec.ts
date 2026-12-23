@@ -66,7 +66,7 @@ test('a prepayment shortens the loan or lowers its EMI', async ({ page }) => {
   await section.getByRole('button', { name: 'Save prepayment' }).click();
   await expect(section.getByText(/EMI ₹2,350 from/)).toBeVisible();
   const terms = page.getByRole('region', { name: 'Rate and EMI history' });
-  await expect(terms.getByText('12% · ₹2,350')).toBeVisible();
+  await expect(terms.getByRole('cell', { name: '₹2,350' })).toBeVisible();
 
   // Linked: the whole debit prepays the other loan.
   await post('loan-metadata/links', {
@@ -76,17 +76,17 @@ test('a prepayment shortens the loan or lowers its EMI', async ({ page }) => {
   await pay(day(1), 4350);
   await pay(day(1, 3), 10000);
   await page.reload();
-  const linked = page.getByRole('region', { name: 'Combined EMI' });
-  await linked.getByRole('button', { name: "It's a prepayment" }).click();
-  await linked.getByRole('combobox', { name: /^Loan/ }).selectOption(topUp);
+  await page.getByRole('button', { name: "It's a prepayment" }).click();
+  const marking = page.getByRole('region', { name: 'Mark a prepayment' });
+  await marking.getByRole('combobox', { name: /^Loan/ }).selectOption(topUp);
   await page.screenshot({ path: 'test-results/prepayment-linked.png' });
-  await linked.getByRole('button', { name: 'Save prepayment' }).click();
+  await marking.getByRole('button', { name: 'Save prepayment' }).click();
   await expect(page.getByRole('status')).toBeHidden();
   expect(await month(topUp, 1)).toMatchObject({ payment: 12000, prepayment: 10000 });
   expect(await month(home, 1)).toMatchObject({ payment: 2350, prepayment: 0 });
 
   await section.getByRole('button', { name: 'Unmark' }).click();
-  await expect(terms.getByText('12% · ₹2,350')).toBeHidden();
+  await expect(terms.getByRole('cell', { name: '₹2,350' })).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 });
   await section.scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/prepayment-phone.png' });

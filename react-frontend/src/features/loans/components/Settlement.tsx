@@ -2,10 +2,9 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/common';
 import { formatCurrency } from '@/utils/format';
 import { isDay, isMoney, today, type LoanLinks, type LoanQuote } from '../useLoanLinks';
+import { Card } from '@/components/common/Card/Card';
+import { day } from '../day';
 import styles from './LoanOverview.module.css';
-
-const day = (value: string) =>
-  new Date(value + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 const difference = (calculated: number, lender: number) => {
   const gap = calculated - lender;
@@ -62,15 +61,17 @@ export function SettleLoan({ links: l, onSettled }: { links: LoanLinks; onSettle
     </label>
   );
   return (
-    <section className={styles.links} aria-label="Settlement">
-      <div className={styles.linkRow}>
-        <strong>Settle this loan</strong>
-        {!open && (
+    <Card
+      title="Settle this loan"
+      className={styles.links}
+      actions={
+        !open && (
           <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
             Settle
           </Button>
-        )}
-      </div>
+        )
+      }
+    >
       <small>Close the loan once your lender confirms it's paid off. Its history stays, and you can reopen it.</small>
       {open && (
         <>
@@ -127,7 +128,7 @@ export function SettleLoan({ links: l, onSettled }: { links: LoanLinks; onSettle
           {l.error && <span role="alert">{l.error}</span>}
         </>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -135,8 +136,7 @@ export function SettlementDetails({ links: l, onReopened }: { links: LoanLinks; 
   const s = l.settlement;
   if (!l.ready) return null;
   return (
-    <section className={styles.links} aria-label="Settlement">
-      <strong>{s ? `Settled on ${day(s.settledOn)}` : 'Closed'}</strong>
+    <Card title={s ? `Settled on ${day(s.settledOn)}` : 'Closed'} className={styles.links}>
       {!s && <small>This loan was closed without settlement details. Reopen it from Accounts.</small>}
       {s && (
         <>
@@ -170,6 +170,6 @@ export function SettlementDetails({ links: l, onReopened }: { links: LoanLinks; 
         </>
       )}
       {l.error && <span role="alert">{l.error}</span>}
-    </section>
+    </Card>
   );
 }

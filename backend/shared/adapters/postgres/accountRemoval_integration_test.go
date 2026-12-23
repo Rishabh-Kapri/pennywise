@@ -105,8 +105,8 @@ func TestAccountRemoval(t *testing.T) {
 	require.True(t, u.Removes.LoanDetails)
 	op := model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "LINK_LOANS"}
 	require.NoError(t, NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error {
-		return NewLoanLinks(m.pool).SaveSplit(ctx, op, model.LoanSplit{SourceID: m.loan, Kind: "link", EffectiveOn: "2026-02-01",
-			Parts: []model.LoanPart{{AccountID: m.loan, Amount: 300, Rate: 7.2}, {AccountID: topUp, Amount: 100, Rate: 8}}})
+		return second(NewLoanLinks(m.pool).SaveSplit(ctx, op, model.LoanSplit{SourceID: m.loan, Kind: "link", EffectiveOn: "2026-02-01",
+			Parts: []model.LoanPart{{AccountID: m.loan, Amount: 300, Rate: 7.2}, {AccountID: topUp, Amount: 100, Rate: 8}}}))
 	}))
 	require.Equal(t, map[string]int{"linkedLoans": 1}, counts(topUp))
 	require.Equal(t, map[string]int{"linkedLoans": 1}, counts(m.loan))
@@ -117,8 +117,8 @@ func TestAccountRemoval(t *testing.T) {
 	var revision int64
 	require.NoError(t, m.pool.QueryRow(ctx, `SELECT max(revision) FROM loan_splits WHERE budget_id=$1`, b).Scan(&revision))
 	require.NoError(t, NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error {
-		return NewLoanLinks(m.pool).SaveSplit(ctx, op, model.LoanSplit{SourceID: m.loan, Kind: "unlink", EffectiveOn: "2026-05-01", Revision: revision,
-			Parts: []model.LoanPart{{AccountID: m.loan, Amount: 300, Rate: 7.2}, {AccountID: topUp, Amount: 100, Rate: 8}}})
+		return second(NewLoanLinks(m.pool).SaveSplit(ctx, op, model.LoanSplit{SourceID: m.loan, Kind: "unlink", EffectiveOn: "2026-05-01", Revision: revision,
+			Parts: []model.LoanPart{{AccountID: m.loan, Amount: 300, Rate: 7.2}, {AccountID: topUp, Amount: 100, Rate: 8}}}))
 	}))
 	require.Equal(t, map[string]int{"linkedLoans": 1}, counts(topUp))
 

@@ -1136,6 +1136,7 @@ func main() {
 			links := handler.LoanLinks{Service: service.LoanLinks{Repo: database.LoanLinks, Audit: database.AuditedTxn, Report: database.Report}}
 			loanMetadataGroup.GET("/links", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), links.List)
 			loanMetadataGroup.POST("/links", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.Save)
+			loanMetadataGroup.POST("/links/review", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.Review)
 			loanMetadataGroup.GET("/:accountId/balance-checks", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), links.Checks)
 			loanMetadataGroup.PUT("/:accountId/balance-checks", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), links.SaveCheck)
 			loanMetadataGroup.GET("/:accountId/prepayments", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), links.Postings)

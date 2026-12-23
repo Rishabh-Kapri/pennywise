@@ -32,7 +32,7 @@ func TestUnlinkAndSettleLoans(t *testing.T) {
 	}
 	split := func(kind, date string) error {
 		s := model.LoanSplit{Kind: kind, Revision: links().Revision, SourceID: m.loan, EffectiveOn: date, Parts: []model.LoanPart{{AccountID: m.loan}, {AccountID: other}}}
-		return audited(func(ctx context.Context, op model.AuditOperation) error { return repo.SaveSplit(ctx, op, s) })
+		return audited(func(ctx context.Context, op model.AuditOperation) error { return second(repo.SaveSplit(ctx, op, s)) })
 	}
 	input := func(account uuid.UUID) model.LoanBalanceInput {
 		t.Helper()

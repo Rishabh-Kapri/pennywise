@@ -47,7 +47,7 @@ func (r *loanMetadataRepo) SaveSettlement(ctx context.Context, op model.AuditOpe
 		for _, member := range members {
 			split.Parts = append(split.Parts, model.LoanPart{AccountID: member})
 		}
-		if err = r.SaveSplit(ctx, op, split); err != nil {
+		if _, err = r.SaveSplit(ctx, op, split); err != nil {
 			return err
 		}
 		err = db.QueryRow(ctx, `SELECT max(revision) FROM loan_splits WHERE budget_id=$1`, b).Scan(&unlink)

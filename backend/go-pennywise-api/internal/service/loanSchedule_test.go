@@ -174,3 +174,67 @@ func TestSettledLoanOwesNothing(t *testing.T) {
 	loan.Payments = nil
 	require.Zero(t, loanSchedule(loan, "2025-12")[3].Payment, "no EMI is assumed after settling")
 }
+
+// Disbursed on 22 February, so the lender takes 16 days of interest on 10 March.
+func TestRecordedInterestBeforeFirstEMI(t *testing.T) {
+	first := "2025-04-10"
+	loan := model.LoanBalanceInput{StartDate: "2025-02-22", FirstPayment: &first, OriginalBalance: 1000000, InterestRate: 9, MonthlyPayment: 12000}
+	interest := 1000000 * 0.09 * 16 / 365
+	assumed := loanSchedule(loan, "2025-04")
+	require.Zero(t, assumed[0].Payment, "nothing is charged in February")
+	require.InDelta(t, interest, assumed[1].Payment, 0.01)
+
+	// Recorded, even counting a day more than we do, it is all interest.
+	for _, paid := range []float64{interest, 1000000 * 0.09 * 17 / 365} {
+		loan.Payments = map[string]float64{"2025-03": paid, "2025-04": 12000}
+		months := loanSchedule(loan, "2025-04")
+		require.InDelta(t, paid, months[1].Interest, 0.01)
+		require.Equal(t, 1000000., months[1].Balance)
+		require.InDelta(t, 1000000*1.0075-12000, months[2].Balance, 0.01)
+	}
+
+	// The same payment when the first EMI date names that day instead.
+	early := "2025-03-10"
+	loan.FirstPayment = &early
+	months := loanSchedule(loan, "2025-04")
+	require.Equal(t, 1000000., months[1].Balance)
+	require.InDelta(t, 1000000*1.0075-12000, months[2].Balance, 0.01)
+
+	// Added to the first EMI: only the EMI's own part reduces principal.
+	loan.FirstPayment = &first
+	loan.Payments = map[string]float64{"2025-04": 12000 + interest}
+	months = loanSchedule(loan, "2025-04")
+	require.Zero(t, months[1].Payment)
+	require.InDelta(t, 7500+interest, months[2].Interest, 0.01)
+	require.InDelta(t, 1000000*1.0075-12000, months[2].Balance, 0.01)
+
+	// A real shortfall stays owed.
+	loan.Payments = map[string]float64{"2025-03": 1000, "2025-04": 12000}
+	require.Greater(t, loanSchedule(loan, "2025-04")[2].Balance, 1000000*1.0075-12000+2000)
+}
+
+// The lender charges each calendar month on the balance after that month's EMI,
+// and nine days for a loan disbursed on the 23rd.
+func TestInterestByCalendarMonth(t *testing.T) {
+	first := "2026-02-05"
+	loan := model.LoanBalanceInput{StartDate: "2026-01-23", FirstPayment: &first, InterestByMonth: true,
+		OriginalBalance: 1000000, InterestRate: 7.2, MonthlyPayment: 9000,
+		Terms:    []model.LoanTerm{{EffectiveOn: "2026-06-01", Amount: 9000, Rate: 8.4}},
+		Payments: map[string]float64{"2026-02": 1775}}
+	for m := 3; m <= 8; m++ {
+		loan.Payments[addMonthsToKey("2026-01", m-1)] = 9000
+	}
+	months := loanSchedule(loan, "2026-08")
+	require.InDelta(t, 1775, months[1].Interest, 0.01)
+	balance := 1000000.0
+	for i := 2; i < len(months); i++ {
+		rate := 0.006
+		if months[i].Month >= "2026-07" { // pays for June
+			rate = 0.007
+		}
+		balance += balance*rate - 9000
+		require.InDelta(t, balance, months[i].Balance, 0.01, months[i].Month)
+	}
+	loan.InterestByMonth = false
+	require.Greater(t, loanSchedule(loan, "2026-08")[7].Balance, balance+700, "four more days were owed")
+}

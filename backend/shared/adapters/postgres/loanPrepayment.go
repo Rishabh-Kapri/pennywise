@@ -28,7 +28,7 @@ func (r *loanMetadataRepo) Postings(ctx context.Context, b, account uuid.UUID) (
  'prepaid',coalesce(d.amount,0),'effect',coalesce(m.effect,''),'emi',coalesce(l.amount,0),'emiFrom',coalesce(s.effective_on::text,''),
  'suggested',CASE WHEN m.payment_id IS NOT NULL OR p.due IS NULL OR p.due<=0 THEN 0
   WHEN p.emi_paid AND abs(p.amount-p.due)>p.due*0.01 THEN p.amount
-  WHEN p.amount>p.due*1.01 THEN p.amount-p.due ELSE 0 END) ORDER BY p.date DESC,p.id),'[]')
+  WHEN p.amount>p.due*1.05 THEN p.amount-p.due ELSE 0 END) ORDER BY p.date DESC,p.id),'[]')
  FROM seen p LEFT JOIN loan_prepayments m ON m.payment_id=p.id AND m.account_id=$2
  LEFT JOIN loan_prepaid d ON d.id=p.id AND d.account_id=$2
  LEFT JOIN loan_splits s ON s.revision=m.emi_revision
@@ -55,7 +55,7 @@ func (r *loanMetadataRepo) SavePrepayment(ctx context.Context, op model.AuditOpe
 		return err
 	}
 	if len(p.Parts) > 0 {
-		if err = r.SaveSplit(ctx, op, model.LoanSplit{Kind: "terms", Revision: p.Revision, SourceID: source,
+		if _, err = r.SaveSplit(ctx, op, model.LoanSplit{Kind: "terms", Revision: p.Revision, SourceID: source,
 			EffectiveOn: date, PaymentID: &p.PaymentID, PaymentVersion: p.Version, Parts: p.Parts}); err != nil {
 			return err
 		}
@@ -94,7 +94,7 @@ func (r *loanMetadataRepo) SavePrepayment(ctx context.Context, op model.AuditOpe
 	if err != nil {
 		return err
 	}
-	if err = r.SaveSplit(ctx, op, split); err != nil {
+	if _, err = r.SaveSplit(ctx, op, split); err != nil {
 		return err
 	}
 	_, err = db.Exec(ctx, `UPDATE loan_prepayments SET emi_revision=(SELECT max(revision) FROM loan_splits WHERE budget_id=$3)

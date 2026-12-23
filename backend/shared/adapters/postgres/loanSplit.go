@@ -35,11 +35,12 @@ func (r *loanMetadataRepo) Links(ctx context.Context, b uuid.UUID) (model.LoanLi
 
 // SaveSplit runs inside the audited transaction. Serialize group membership
 // changes and reject stale forms, including concurrent links via a different source.
-func (r *loanMetadataRepo) SaveSplit(ctx context.Context, op model.AuditOperation, s model.LoanSplit) error {
+// It returns the new revision, so several can be saved in one transaction.
+func (r *loanMetadataRepo) SaveSplit(ctx context.Context, op model.AuditOperation, s model.LoanSplit) (int64, error) {
 	db := r.Executor(ctx)
 	b := op.BudgetID
 	if _, err := db.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('loans:'||$1::uuid::text,0))`, b); err != nil {
-		return err
+		return 0, err
 	}
 	ids := make([]uuid.UUID, 0, len(s.Parts))
 	for _, p := range s.Parts {
@@ -67,10 +68,10 @@ func (r *loanMetadataRepo) SaveSplit(ctx context.Context, op model.AuditOperatio
  AND (SELECT count(*) FROM loan_groups WHERE source_id=$3 AND budget_id=$1 AND ended_on IS NULL) IN (0,cardinality($2)) END`,
 		b, ids, s.SourceID, s.EffectiveOn, s.Revision, s.Kind, s.PaymentID != nil).Scan(&ok)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if !ok {
-		return repository.ErrAuditConflict
+		return 0, repository.ErrAuditConflict
 	}
 	if s.PaymentID != nil {
 		var cents int64
@@ -81,17 +82,17 @@ func (r *loanMetadataRepo) SaveSplit(ctx context.Context, op model.AuditOperatio
  AND t.date=$5 AND NOT t.deleted AND t.status<>'REJECTED' AND t.amount>0 AND t.amount*100=$6::bigint FOR UPDATE)`,
 			b, s.PaymentID, s.PaymentVersion, s.SourceID, s.EffectiveOn, cents).Scan(&ok)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if !ok {
-			return repository.ErrAuditConflict
+			return 0, repository.ErrAuditConflict
 		}
 	}
 	var revision int64
 	err = db.QueryRow(ctx, `INSERT INTO loan_splits(budget_id,source_id,operation_id,effective_on,payment_id,payment_version,kind)
  VALUES($1,$2,$3,$4::text::date,$5,nullif($6::bigint,0),$7) RETURNING revision`, b, s.SourceID, op.ID, s.EffectiveOn, s.PaymentID, s.PaymentVersion, s.Kind).Scan(&revision)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	for _, p := range s.Parts {
 		_, err = db.Exec(ctx, `WITH part AS (
@@ -103,17 +104,17 @@ func (r *loanMetadataRepo) SaveSplit(ctx context.Context, op model.AuditOperatio
  CASE WHEN $8 OR $9 NOT IN ('terms','prepayment') THEN '{}'::jsonb ELSE jsonb_build_object('rate',jsonb_build_object('type','set','to',rate)) END FROM part`,
 			revision, p.AccountID, p.Amount, p.Rate, b, op.ID, s.EffectiveOn, s.PaymentID != nil, s.Kind)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if s.PaymentID == nil && s.Kind == "terms" {
 			// The first day's terms are the loan's own.
 			if _, err = db.Exec(ctx, `UPDATE loan_metadata SET monthly_payment=$2,interest_rate=$3,updated_at=now()
  WHERE account_id=$1 AND loan_start_date=$4`, p.AccountID, p.Amount, p.Rate, s.EffectiveOn); err != nil {
-				return err
+				return 0, err
 			}
 		}
 	}
-	return nil
+	return revision, nil
 }
 
 func (r *loanMetadataRepo) BalanceChecks(ctx context.Context, b, account uuid.UUID) ([]model.LoanBalanceCheck, error) {

@@ -24,7 +24,7 @@ export function DateField({
   const [open, setOpen] = useState(false);
   return (
     <View style={styles.field}>
-      <AppText variant="label" tone="faint">
+      <AppText variant="caption" muted>
         {label}
       </AppText>
       <Pressable

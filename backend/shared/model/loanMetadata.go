@@ -17,8 +17,13 @@ type LoanMetadata struct {
 	FirstPaymentDate *string `json:"firstPaymentDate,omitempty"`
 	// PaymentsFrom is when recorded EMIs begin. Earlier months assume the EMI and
 	// add anything recorded to it, such as an old prepayment.
-	PaymentsFrom *string    `json:"paymentsFrom,omitempty"`
-	CategoryID   *uuid.UUID `json:"categoryId,omitempty"`
-	CreatedAt    time.Time  `json:"createdAt"`
-	UpdatedAt    time.Time  `json:"updatedAt"`
+	PaymentsFrom *string `json:"paymentsFrom,omitempty"`
+	// InterestByMonth means each EMI pays for the calendar month before it, not
+	// for the days since the last EMI.
+	InterestByMonth bool `json:"interestByMonth"`
+	// AccountNumber is the lender's number for the loan. Never send it to a model.
+	AccountNumber string     `json:"accountNumber,omitempty"`
+	CategoryID    *uuid.UUID `json:"categoryId,omitempty"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	UpdatedAt     time.Time  `json:"updatedAt"`
 }

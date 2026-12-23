@@ -18,7 +18,36 @@ type LoanLinks struct {
 }
 
 func (s LoanLinks) List(ctx context.Context) (model.LoanLinks, error) {
-	return s.Repo.Links(ctx, utils.MustBudgetID(ctx))
+	b := utils.MustBudgetID(ctx)
+	links, err := s.Repo.Links(ctx, b)
+	if err != nil {
+		return links, err
+	}
+	links.Reviews = []model.LoanReview{}
+	seen := map[uuid.UUID]bool{}
+	ids := []uuid.UUID{}
+	last := ""
+	for _, p := range links.Payments {
+		if !p.Review {
+			continue
+		}
+		last = max(last, p.Date)
+		for _, x := range p.Parts {
+			if !seen[x.AccountID] {
+				seen[x.AccountID] = true
+				ids = append(ids, x.AccountID)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return links, nil
+	}
+	loans, err := s.Report.GetLoanBalanceInputs(ctx, b, last, ids)
+	if err != nil {
+		return links, err
+	}
+	links.Reviews = loanReviews(links, loans)
+	return links, nil
 }
 
 var ErrInvalidSplit = errors.New("check the effective date, loan amounts and rates")
@@ -67,7 +96,10 @@ func (s LoanLinks) Save(ctx context.Context, split model.LoanSplit) error {
 		kind = "SET_LOAN_TERMS"
 	}
 	op := operation(ctx, kind)
-	return s.Audit.Do(ctx, op, func(ctx context.Context) error { return s.Repo.SaveSplit(ctx, op, split) })
+	return s.Audit.Do(ctx, op, func(ctx context.Context) error {
+		_, err := s.Repo.SaveSplit(ctx, op, split)
+		return err
+	})
 }
 
 func checkParts(parts []model.LoanPart) (seen map[uuid.UUID]bool, positive, ok bool) {
@@ -100,6 +132,8 @@ func (s LoanLinks) Checks(ctx context.Context, account uuid.UUID) ([]model.LoanB
 		}
 		if len(loans) == 1 {
 			checks[i].Calculated = math.Round(loanBalanceOn(loans[0], day)*100) / 100
+			loans[0].InterestByMonth = !loans[0].InterestByMonth
+			checks[i].OtherCycle = math.Round(loanBalanceOn(loans[0], day)*100) / 100
 		}
 	}
 	return checks, nil

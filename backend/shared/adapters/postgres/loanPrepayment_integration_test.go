@@ -93,8 +93,8 @@ func TestLoanPrepayments(t *testing.T) {
 	state, err := repo.Links(ctx, b)
 	require.NoError(t, err)
 	require.NoError(t, audited(func(ctx context.Context, op model.AuditOperation) error {
-		return repo.SaveSplit(ctx, op, model.LoanSplit{Kind: "terms", Revision: state.Revision, SourceID: m.loan, EffectiveOn: "2026-04-01",
-			Parts: []model.LoanPart{{AccountID: m.loan, Amount: 310, Rate: 8.5}}})
+		return second(repo.SaveSplit(ctx, op, model.LoanSplit{Kind: "terms", Revision: state.Revision, SourceID: m.loan, EffectiveOn: "2026-04-01",
+			Parts: []model.LoanPart{{AccountID: m.loan, Amount: 310, Rate: 8.5}}}))
 	}))
 	require.NoError(t, save(model.LoanPrepayment{AccountID: m.loan, PaymentID: march.ID, Version: march.Version, Amount: &part, Effect: "emi", EMI: 260, EMIFrom: "2026-04-01"}))
 	require.Equal(t, model.LoanTerm{EffectiveOn: "2026-04-01", Amount: 260, Rate: 8.5}, input(m.loan).Terms[1])
@@ -123,7 +123,7 @@ func TestLinkedLoanPrepayment(t *testing.T) {
 		return NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return work(ctx, op) })
 	}
 	require.NoError(t, audited(func(ctx context.Context, op model.AuditOperation) error {
-		return repo.SaveSplit(ctx, op, model.LoanSplit{Kind: "link", SourceID: m.loan, EffectiveOn: "2026-01-01", Parts: []model.LoanPart{{AccountID: m.loan}, {AccountID: other}}})
+		return second(repo.SaveSplit(ctx, op, model.LoanSplit{Kind: "link", SourceID: m.loan, EffectiveOn: "2026-01-01", Parts: []model.LoanPart{{AccountID: m.loan}, {AccountID: other}}}))
 	}))
 	m.transferPair(t, m.checking, m.loan, &m.categories[0], "2026-02-10", -7000)
 	state, err := repo.Links(ctx, b)

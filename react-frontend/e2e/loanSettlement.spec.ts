@@ -38,7 +38,7 @@ test('linked loans separate, then one is settled and reopened', async ({ page })
   expect((await month(home, 1)).payment).toBe(3000);
 
   await page.goto(`/settings?section=loans&account=${topUp}`);
-  const section = page.getByRole('region', { name: 'Settlement' });
+  const section = page.getByRole('region', { name: /^Settle/ });
   await section.getByRole('button', { name: 'Settle' }).click();
   await section.getByLabel('Settled on').fill(day(1, 10));
   await section.getByLabel('Principal ₹').fill('15000');

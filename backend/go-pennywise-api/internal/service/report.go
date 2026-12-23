@@ -248,7 +248,8 @@ func loanSchedule(loan model.LoanBalanceInput, endMonth string) []model.LoanMont
 	}
 
 	principal := loan.OriginalBalance
-	accrued := 0.0 // interest charged but not yet paid
+	accrued := 0.0         // interest charged but not yet paid
+	assumedInterest := 0.0 // of that, assumed paid before the first EMI
 	prepaid := []prepaidPrincipal{}
 	// charge adds interest over [from, to). A month's prepayments are already off
 	// principal by then, so put each one back for the days before it was made.
@@ -284,24 +285,21 @@ func loanSchedule(loan model.LoanBalanceInput, endMonth string) []model.LoanMont
 			prepaid = append(prepaid, prepaidPrincipal{day, reduces})
 		}
 		if anchored {
-			periodStart := monthlyDue(firstDue, addMonthsToKey(firstDueMonth, -1))
 			if beforeEMI {
-				from, to := month, next
+				// Interest alone, charged on the same day of the month as the EMI will be.
+				from, to := interestPeriod(loan, firstDue, m)
 				if from.Before(start) {
 					from = start
-				}
-				if to.After(periodStart) {
-					to = periodStart
 				}
 				charge(from, to, 365)
 			} else {
 				due := monthlyDue(firstDue, m)
 				dueDay = due.Format(time.DateOnly)
-				from := monthlyDue(firstDue, addMonthsToKey(m, -1))
+				from, to := interestPeriod(loan, firstDue, m)
 				if from.Before(start) {
-					charge(start, due, 365)
+					charge(start, to, 365)
 				} else {
-					charge(from, due, due.Sub(from).Hours()/24*12)
+					charge(from, to, to.Sub(from).Hours()/24*12)
 				}
 			}
 		}
@@ -319,6 +317,26 @@ func loanSchedule(loan model.LoanBalanceInput, endMonth string) []model.LoanMont
 			payment = math.Min(scheduled+payment, principal+accrued)
 		}
 
+		if beforeEMI && assumed {
+			assumedInterest += payment
+		}
+		if _, recorded := loan.Payments[m]; recorded && anchored && !assumed && m <= firstDueMonth {
+			emi, slack := termOn(dueDay).Amount, interestSlack(principal, termOn(startDay).Rate)
+			switch {
+			case payment < emi && math.Abs(payment-accrued) <= slack:
+				// The lender counted a day or two differently. None of it is principal.
+				accrued = payment
+			case m == firstDueMonth && assumedInterest > 0 && math.Abs(payment-emi-assumedInterest) <= slack:
+				// The interest before the first EMI came with it, not in the months it was assumed.
+				for i := range months {
+					if months[i].Assumed {
+						months[i].Payment -= months[i].Interest
+						months[i].Interest = 0
+					}
+				}
+				accrued += payment - emi
+			}
+		}
 		toInterest := math.Max(math.Min(payment, accrued), 0)
 		toPrincipal := math.Min(payment-toInterest, principal)
 		accrued -= toInterest
@@ -349,6 +367,22 @@ func loanSchedule(loan model.LoanBalanceInput, endMonth string) []model.LoanMont
 		}
 	}
 	return months
+}
+
+// interestPeriod is the days the payment due in a month pays interest for: since
+// the last EMI date, or the calendar month before.
+func interestPeriod(loan model.LoanBalanceInput, firstDue time.Time, m string) (from, to time.Time) {
+	if loan.InterestByMonth {
+		to, _ = time.Parse("2006-01", m)
+		return to.AddDate(0, -1, 0), to
+	}
+	return monthlyDue(firstDue, addMonthsToKey(m, -1)), monthlyDue(firstDue, m)
+}
+
+// interestSlack is how far a lender's interest before the first EMI may be from
+// ours: three days of it. Lenders differ on which days count.
+func interestSlack(principal, rate float64) float64 {
+	return principal*rate/100/365*3 + 1
 }
 
 type prepaidPrincipal struct {

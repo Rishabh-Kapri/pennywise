@@ -78,6 +78,7 @@ top to bottom with no ALTER history to replay.
 | `00069_plan_goals` | Goals, and the categories that hold their money |
 | `00070_plan_scenarios` | Saved what-if scenarios |
 | `00071_expected_refused` | Credits someone said aren't the money they expect |
+| `00072_loan_interest_and_number` | Whether a lender charges interest by calendar month, and loan account numbers |
 
 ## Commands (from `backend/go-pennywise-api`)
 

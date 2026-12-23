@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
 import { Button } from '@/components/common';
-import { formatCurrency } from '@/utils/format';
+import { formatBudgetAmount, formatCurrency } from '@/utils/format';
 import {
   isDay,
   isMoney,
@@ -10,10 +11,9 @@ import {
   type LoanPosting,
   type LoanQuote,
 } from '../useLoanLinks';
+import { Card } from '@/components/common/Card/Card';
+import { day } from '../day';
 import styles from './LoanOverview.module.css';
-
-const day = (value: string) =>
-  new Date(value + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Extra payments to principal, and whether each shortens the loan or lowers its EMI. */
 export function Prepayments({ links: l }: { links: LoanLinks }) {
@@ -25,55 +25,79 @@ export function Prepayments({ links: l }: { links: LoanLinks }) {
   const suggested = payments.filter((p) => !p.prepaid && p.suggested > 0);
   const unmarked = payments.filter((p) => !p.prepaid);
   return (
-    <section className={styles.links} aria-label="Prepayments">
-      <div className={styles.linkRow}>
-        <strong>Prepayments</strong>
-        {!open && !!unmarked.length && (
+    <Card
+      title="Prepayments"
+      actions={
+        !open &&
+        !!unmarked.length && (
           <Button size="sm" variant="secondary" onClick={() => l.setPrepaying((suggested[0] ?? unmarked[0]).id)}>
             Mark a payment
           </Button>
-        )}
-      </div>
-      <small>
+        )
+      }
+    >
+      <p className={styles.muted}>
         {payments.length
           ? 'A prepayment reduces principal from the day you paid it. Unmarked payments count on the EMI date.'
           : `Record the payment as a transfer to ${l.name(l.id)} first, then mark it here.`}
-      </small>
+      </p>
       {open && <PrepaymentForm key={open.id} links={l} payment={open} options={open.prepaid ? [open] : unmarked} />}
-      {!open &&
-        marked.map((p) => (
-          <div key={p.id} className={`${styles.linkRow} ${styles.historyRow}`}>
-            <span>
-              {day(p.date)} · {formatCurrency(p.prepaid)}
-            </span>
-            <span>
-              {p.effect === 'emi' && p.emiFrom
-                ? `EMI ${formatCurrency(p.emi ?? 0)} from ${day(p.emiFrom)}`
-                : 'Shorter term'}
-            </span>
-            <span className={styles.rowActions}>
-              <Button size="sm" variant="ghost" disabled={l.busy} onClick={() => l.setPrepaying(p.id)}>
-                Edit
-              </Button>
-              <Button size="sm" variant="ghost" disabled={l.busy} onClick={() => void l.removePrepayment(p)}>
-                Unmark
-              </Button>
-            </span>
-          </div>
-        ))}
-      {!open &&
-        suggested.map((p) => (
-          <div key={p.id} className={`${styles.linkRow} ${styles.historyRow}`}>
-            <span>
-              {day(p.date)} · {formatCurrency(p.amount)}
-            </span>
-            <small>Looks like an extra payment</small>
-            <Button size="sm" variant="ghost" onClick={() => l.setPrepaying(p.id)}>
-              Check
-            </Button>
-          </div>
-        ))}
-    </section>
+      {!open && marked.length + suggested.length > 0 && (
+        <table className={styles.table}>
+          <tbody>
+            {marked.map((p) => (
+              <tr key={p.id}>
+                <td>
+                  {day(p.date)}
+                  <span className={styles.sub}>
+                    {p.effect === 'emi' && p.emiFrom
+                      ? `EMI ${formatBudgetAmount(p.emi ?? 0)} from ${day(p.emiFrom)}`
+                      : 'Shorter term'}
+                  </span>
+                </td>
+                <td className={styles.num}>{formatBudgetAmount(p.prepaid)}</td>
+                <td className={styles.tools}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconOnly
+                    aria-label="Edit"
+                    disabled={l.busy}
+                    onClick={() => l.setPrepaying(p.id)}
+                  >
+                    <PencilSimpleIcon size={16} />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconOnly
+                    aria-label="Unmark"
+                    disabled={l.busy}
+                    onClick={() => void l.removePrepayment(p)}
+                  >
+                    <TrashIcon size={16} />
+                  </Button>
+                </td>
+              </tr>
+            ))}
+            {suggested.map((p) => (
+              <tr key={p.id}>
+                <td>
+                  {day(p.date)}
+                  <span className={styles.sub}>Looks like an extra payment</span>
+                </td>
+                <td className={styles.num}>{formatBudgetAmount(p.amount)}</td>
+                <td className={styles.tools}>
+                  <Button size="sm" variant="ghost" onClick={() => l.setPrepaying(p.id)}>
+                    Check
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
   );
 }
 
@@ -122,11 +146,16 @@ export function PrepaymentForm({
     if (await l.savePrepayment(loan, p, prepaid, lowered)) l.setPrepaying('');
   };
   return (
-    <div className={styles.links}>
+    <div className={`${styles.links} ${styles.box}`}>
       <div className={styles.linkRow}>
         <label>
           Payment{' '}
-          <select className={styles.wide} value={p.id} disabled={options.length < 2} onChange={(e) => l.setPrepaying(e.target.value)}>
+          <select
+            className={styles.wide}
+            value={p.id}
+            disabled={options.length < 2}
+            onChange={(e) => l.setPrepaying(e.target.value)}
+          >
             {options.map((o) => (
               <option key={o.id} value={o.id}>
                 {day(o.date)} · {formatCurrency(o.amount)}
@@ -209,12 +238,12 @@ export function PrepaymentForm({
           </small>
         )
       )}
-      <div className={styles.linkRow}>
-        <Button size="sm" variant="secondary" disabled={l.busy} onClick={() => l.setPrepaying('')}>
-          Cancel
-        </Button>
+      <div className={styles.formActions}>
         <Button size="sm" variant="primary" disabled={l.busy || !valid} onClick={() => void save()}>
           Save prepayment
+        </Button>
+        <Button size="sm" variant="ghost" disabled={l.busy} onClick={() => l.setPrepaying('')}>
+          Cancel
         </Button>
       </div>
       {l.error && <span role="alert">{l.error}</span>}

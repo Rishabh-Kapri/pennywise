@@ -56,10 +56,8 @@
 
 .label {
   color: var(--color-text-secondary);
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   font-weight: 500;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
 .types {
@@ -100,8 +98,9 @@
   }
 }
 
-.hint {
+.hint,
+.field small {
   color: var(--color-text-secondary);
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   line-height: 1.4;
 }

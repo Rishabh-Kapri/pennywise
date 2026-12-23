@@ -1,6 +1,6 @@
 # Handoff log
 
-Updated 22 December 2026, on `feature/roadmap`. `dev` is at `37296060`.
+Updated 23 December 2026, on `feature/roadmap`. `dev` is at `37296060`.
 
 Start here when picking up the work. The [roadmap](roadmap.md) sets the order and the [decision log](product-decisions.md) records why. Read the `AGENTS.md` of a directory before changing it. Update this file when something ships: add a dated entry, then correct **Next** and **Open**.
 
@@ -27,6 +27,13 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 - The owner has not yet compared linked loan balances with the lender's figures.
 
 ## Log
+
+### 23 December 2026, on `feature/roadmap`
+
+- **Interest by calendar month** (migration `00072`). Some lenders charge each EMI for the calendar month before it, whatever day it's paid. A loan can now be counted that way. When a lender's balance matches only the other way of counting, "Check with your lender" says so and switches in one click. A difference under ₹10 counts as a match.
+- **Loan account number** (migration `00072`). Added when creating or editing a loan, on web and Android, and hidden on the loan page until asked for. It's kept in `loan_numbers`, which the chat agent's database role can't read.
+- **Loan page tidied.** Payments, rate history and lender checks are aligned tables with readable dates. An EMI up to 5% over the expected amount is no longer suggested as a prepayment.
+- **Loan payments to check.** Combined payments that match no EMI total are grouped by amount at the top of the loan page, on web and Android, each with a suggested split. One tap confirms them all, and a repeated amount can become the EMI from its first payment. Interest charged before the first EMI is recognised and split by principal. Suggestions come from `loanReviews` in the API and are never applied unconfirmed.
 
 ### 22 December 2026, on `feature/roadmap`
 
@@ -89,7 +96,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 - An account with a budget start date counts its opening balance once. Earlier transactions stay in history and reports but don't affect the budget. A null start date keeps the old behaviour.
 - A linked loan payment stays one transaction, on the loan that receives it. Loan splits are worked out on read, so spending and bank balances never change.
-- Loan months before the first recorded payment assume the scheduled amount. After that, a missing or unreviewed payment is never assumed. `payments_from` moves that point, so an old prepayment can be recorded without dropping the EMIs around it. With a first EMI date, interest runs from due date to due date. See `loanSchedule` in `backend/go-pennywise-api/internal/service/report.go`.
+- Loan months before the first recorded payment assume the scheduled amount. After that, a missing or unreviewed payment is never assumed. `payments_from` moves that point, so an old prepayment can be recorded without dropping the EMIs around it. With a first EMI date, interest runs from due date to due date. Interest before the first EMI is charged on the same day of the month, and a recorded payment within three days of interest of it is all interest, never principal. See `loanSchedule` in `backend/go-pennywise-api/internal/service/report.go`.
 - A marked prepayment reduces principal from the day it was paid. Other payments count on the EMI date. A lowered EMI is a `prepayment` row in `loan_splits`, and `loan_terms` uses it only while the mark and its transaction exist. Never mark payments automatically.
 - A one-off loan split belongs to one version of the transaction. Editing that transaction drops the split, and each loan's own EMI applies again.
 

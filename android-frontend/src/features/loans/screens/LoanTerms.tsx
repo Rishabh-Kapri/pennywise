@@ -1,13 +1,26 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
+import { Pencil, Trash2 } from 'lucide-react-native';
+import { useAppDispatch } from '../../../app/hooks';
 import { AppText } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
-import { PillButton, TextField } from '../../../components/Form';
+import { TextField } from '../../../components/Form';
 import { spacing } from '../../../theme';
-import { formatCurrency } from '../../../utils/date';
-import { isDay, isMoney, isRate, today, type LoanLinks, type LoanTerm } from '../useLoanLinks';
+import { formatCurrency, formatDayMonthYear, formatExactCurrency } from '../../../utils/date';
+import { updateLoanMetadata } from '../store/loanSlice';
+import {
+  checkMatches,
+  isDay,
+  isMoney,
+  isRate,
+  otherCycleFits,
+  today,
+  type LoanLinks,
+  type LoanTerm
+} from '../useLoanLinks';
 import { DateField } from './DateField';
+import { IconAction } from './IconAction';
 
 /** Rate and EMI from the loan's first day. */
 export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditStart: () => void }) {
@@ -36,7 +49,7 @@ export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditS
       {draft ? (
         <View style={styles.card}>
           {draft.existing ? (
-            <AppText>From {draft.date}</AppText>
+            <AppText>From {formatDayMonthYear(draft.date)}</AppText>
           ) : (
             <DateField label="Effective from" value={draft.date} onChange={(date) => setDraft({ ...draft, date })} />
           )}
@@ -54,7 +67,7 @@ export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditS
           />
           <AppText variant="caption" muted>
             {draft.date <= l.start
-              ? `Choose a date after the loan started on ${l.start}. Use Edit for the first rate.`
+              ? `Choose a date after the loan started on ${formatDayMonthYear(l.start)}. Use Edit for the first rate.`
               : replaces
                 ? 'This replaces the change already on this date.'
                 : 'Earlier months keep their rate. If the lender changed only the rate, leave the EMI as it is.'}
@@ -74,17 +87,22 @@ export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditS
       {l.terms.map((t) => (
         <View key={t.effectiveOn} style={styles.row}>
           <View style={styles.grow}>
-            <AppText tabular>
-              {t.rate}% · {formatCurrency(t.amount)}
-            </AppText>
-            <AppText variant="caption" muted>
-              From {t.effectiveOn}
-              {t.base ? ' · start' : t.effectiveOn > today() ? ' · upcoming' : ''}
+            <AppText>{formatDayMonthYear(t.effectiveOn)}</AppText>
+            {t.base || t.effectiveOn > today() ? (
+              <AppText variant="caption" muted>
+                {t.base ? 'Start of the loan' : 'Upcoming'}
+              </AppText>
+            ) : null}
+          </View>
+          <View style={styles.figures}>
+            <AppText tabular>{formatExactCurrency(t.amount)}</AppText>
+            <AppText variant="caption" muted tabular>
+              {t.rate}%
             </AppText>
           </View>
-          <PillButton label="Edit" disabled={l.busy} onPress={() => (t.base ? onEditStart() : begin(t))} />
+          <IconAction icon={Pencil} label="Edit" disabled={l.busy} onPress={() => (t.base ? onEditStart() : begin(t))} />
           {t.base ? null : (
-            <PillButton label="Remove" tone="danger" disabled={l.busy} onPress={() => void l.removeTerm(t.effectiveOn)} />
+            <IconAction icon={Trash2} label="Remove" disabled={l.busy} onPress={() => void l.removeTerm(t.effectiveOn)} />
           )}
         </View>
       ))}
@@ -99,6 +117,8 @@ export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditS
 
 /** The lender's outstanding principal next to the calculated one. */
 export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
+  const dispatch = useAppDispatch();
+  const [switching, setSwitching] = useState(false);
   const [date, setDate] = useState('');
   const [amount, setAmount] = useState('');
   if (!l.ready) return null;
@@ -107,6 +127,19 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
     if (dated && isMoney(amount) && (await l.saveCheck(date, Number(amount)))) {
       setDate('');
       setAmount('');
+    }
+  };
+  // Loans paid with one debit have the same lender.
+  const loans = l.plan?.parts.map((x) => x.accountId) ?? [l.id];
+  const switchCycle = async () => {
+    setSwitching(true);
+    try {
+      for (const accountId of loans)
+        await dispatch(updateLoanMetadata({ accountId, updates: { interestByMonth: !l.interestByMonth } })).unwrap();
+    } catch {
+      Alert.alert("Couldn't change how interest is counted", 'Please try again.');
+    } finally {
+      setSwitching(false);
     }
   };
   return (
@@ -118,7 +151,7 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
       <DateField label="Statement date" value={date} onChange={setDate} />
       {date && !dated ? (
         <AppText variant="caption" tone="danger">
-          Choose a date between {l.start} and today.
+          Choose a date between {formatDayMonthYear(l.start)} and today.
         </AppText>
       ) : null}
       <TextField label="Principal ₹" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
@@ -130,20 +163,40 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
         return (
           <View key={c.asOf} style={styles.row}>
             <View style={styles.grow}>
-              <AppText weight="semibold">
-                {Math.abs(gap) < 1
-                  ? 'Matches'
-                  : `${formatCurrency(Math.abs(gap))} ${gap > 0 ? 'too high' : 'too low'}`}
-              </AppText>
-              <AppText variant="caption" muted>
-                {c.asOf} · Lender {formatCurrency(c.outstanding)} · Pennywise {formatCurrency(c.calculated)}
+              <AppText>{formatDayMonthYear(c.asOf)}</AppText>
+              <AppText variant="caption" tone={checkMatches(gap) ? 'success' : 'danger'}>
+                {checkMatches(gap) ? 'Matches' : `${formatCurrency(Math.abs(gap))} ${gap > 0 ? 'too high' : 'too low'}`}
               </AppText>
             </View>
-            <PillButton label="Remove" tone="danger" disabled={l.busy} onPress={() => void l.saveCheck(c.asOf, null)} />
+            <View style={styles.figures}>
+              <AppText variant="caption" tabular>
+                Lender {formatCurrency(c.outstanding)}
+              </AppText>
+              <AppText variant="caption" muted tabular>
+                Pennywise {formatCurrency(c.calculated)}
+              </AppText>
+            </View>
+            <IconAction icon={Trash2} label="Remove" disabled={l.busy} onPress={() => void l.saveCheck(c.asOf, null)} />
           </View>
         );
       })}
-      {l.checks.some((c) => Math.abs(c.calculated - c.outstanding) >= 1) ? (
+      {l.checks.some(otherCycleFits) ? (
+        <>
+          <AppText>
+            {l.interestByMonth
+              ? 'Your lender seems to count interest from one EMI date to the next. Counting it that way matches.'
+              : 'Your lender seems to charge interest for each calendar month, whatever day the EMI is paid. Counting it that way matches.'}
+          </AppText>
+          <Button disabled={switching} onPress={() => void switchCycle()}>
+            Count it that way
+          </Button>
+          {loans.length > 1 ? (
+            <AppText variant="caption" muted>
+              For {loans.map(l.name).join(' and ')}
+            </AppText>
+          ) : null}
+        </>
+      ) : l.checks.some((c) => !checkMatches(c.calculated - c.outstanding)) ? (
         <AppText variant="caption" muted>
           A gap usually means a missing rate change or prepayment, or a wrong start date or amount.
         </AppText>
@@ -155,5 +208,6 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
 const styles = StyleSheet.create({
   card: { gap: spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  grow: { flex: 1, minWidth: 0, gap: 2 }
+  grow: { flex: 1, minWidth: 0, gap: 2 },
+  figures: { alignItems: 'flex-end', gap: 2 }
 });

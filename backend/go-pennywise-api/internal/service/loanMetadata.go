@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -37,6 +39,10 @@ func (s *loanMetadataService) GetByAccountId(ctx context.Context, accountId uuid
 	return s.repo.GetByAccountId(ctx, utils.MustBudgetID(ctx), accountId)
 }
 
+var ErrInvalidLoanNumber = errors.New("a loan account number can have up to 40 letters, digits, spaces, dashes and slashes")
+
+var loanNumber = regexp.MustCompile(`^[A-Za-z0-9 /-]{0,40}$`)
+
 var ErrInvalidLoanDates = errors.New("enter valid dates, with the first EMI on or after the day the loan was disbursed")
 
 // checkLoanDates requires full dates once a first EMI is given. Older loans may
@@ -65,6 +71,10 @@ func (s *loanMetadataService) Create(ctx context.Context, loan model.LoanMetadat
 	if err := checkLoanDates(loan); err != nil {
 		return nil, err
 	}
+	loan.AccountNumber = strings.TrimSpace(loan.AccountNumber)
+	if !loanNumber.MatchString(loan.AccountNumber) {
+		return nil, ErrInvalidLoanNumber
+	}
 	return s.repo.Create(ctx, utils.MustBudgetID(ctx), loan)
 }
 
@@ -75,6 +85,10 @@ func (s *loanMetadataService) Update(
 ) (*model.LoanMetadata, error) {
 	if err := checkLoanDates(loan); err != nil {
 		return nil, err
+	}
+	loan.AccountNumber = strings.TrimSpace(loan.AccountNumber)
+	if !loanNumber.MatchString(loan.AccountNumber) {
+		return nil, ErrInvalidLoanNumber
 	}
 	return s.repo.Update(ctx, utils.MustBudgetID(ctx), accountId, loan)
 }

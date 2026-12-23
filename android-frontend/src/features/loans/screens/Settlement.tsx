@@ -5,7 +5,7 @@ import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { ChoiceChips, TextField } from '../../../components/Form';
 import { spacing } from '../../../theme';
-import { formatCurrency } from '../../../utils/date';
+import { formatCurrency, formatDayMonthYear } from '../../../utils/date';
 import { isDay, isMoney, today, type LoanLinks, type LoanQuote } from '../useLoanLinks';
 import { DateField } from './DateField';
 
@@ -81,7 +81,7 @@ export function SettleLoan({ links: l, onSettled }: { links: LoanLinks; onSettle
               <ChoiceChips
                 options={[
                   { value: '', label: 'None' },
-                  ...payments.map((p) => ({ value: p.id, label: `${p.date} · ${formatCurrency(p.amount)}` }))
+                  ...payments.map((p) => ({ value: p.id, label: `${formatDayMonthYear(p.date)} · ${formatCurrency(p.amount)}` }))
                 ]}
                 value={payment}
                 onChange={setPayment}
@@ -120,7 +120,7 @@ export function SettlementDetails({ links: l, onReopened }: { links: LoanLinks; 
   };
   return (
     <Card style={styles.card}>
-      <AppText variant="heading">{s ? `Settled on ${s.settledOn}` : 'Closed'}</AppText>
+      <AppText variant="heading">{s ? `Settled on ${formatDayMonthYear(s.settledOn)}` : 'Closed'}</AppText>
       {s ? (
         <>
           {[

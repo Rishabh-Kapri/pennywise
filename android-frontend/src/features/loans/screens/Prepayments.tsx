@@ -5,7 +5,7 @@ import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { ChoiceChips, PillButton, TextField } from '../../../components/Form';
 import { spacing } from '../../../theme';
-import { formatCurrency } from '../../../utils/date';
+import { formatCurrency, formatDayMonthYear } from '../../../utils/date';
 import {
   isDay,
   isMoney,
@@ -48,7 +48,7 @@ export function Prepayments({ links: l }: { links: LoanLinks }) {
               <View style={styles.grow}>
                 <AppText tabular>{formatCurrency(p.prepaid)}</AppText>
                 <AppText variant="caption" muted>
-                  {p.date} ·{' '}
+                  {formatDayMonthYear(p.date)} ·{' '}
                   {p.effect === 'emi' && p.emiFrom
                     ? `EMI ${formatCurrency(p.emi ?? 0)} from ${p.emiFrom}`
                     : 'Shorter term'}
@@ -63,7 +63,7 @@ export function Prepayments({ links: l }: { links: LoanLinks }) {
               <View style={styles.grow}>
                 <AppText tabular>{formatCurrency(p.amount)}</AppText>
                 <AppText variant="caption" muted>
-                  {p.date}
+                  {formatDayMonthYear(p.date)}
                   {p.suggested > 0 ? ' · Looks like an extra payment' : ''}
                 </AppText>
               </View>
@@ -124,7 +124,7 @@ export function PrepaymentForm({ links: l, payment: p }: { links: LoanLinks; pay
   return (
     <View style={styles.card}>
       <AppText>
-        {p.date} · {formatCurrency(p.amount)}
+        {formatDayMonthYear(p.date)} · {formatCurrency(p.amount)}
       </AppText>
       {p.review && p.parts ? (
         <ChoiceChips
