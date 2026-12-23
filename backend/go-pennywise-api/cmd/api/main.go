@@ -460,6 +460,13 @@ func main() {
 	}}
 
 	websocketService := service.NewWebsocketService(websocketHub, allowedOrigins)
+	receiptUploads := service.ReceiptUploads{
+		Uploads: database.ReceiptUpload, Reads: database.ReceiptRead, Accounts: database.Account,
+		TransactionRepo: database.Transaction, Transactions: transactionService, Payees: payeeService,
+		Documents: documentService, Store: documentStore, Access: documentAccess,
+		Broker: broker, Websocket: websocketService, DBTxn: database.DBTxn,
+	}
+	receiptUploadHandler := handler.ReceiptUploadHandler{Uploads: receiptUploads}
 	websocketHandler := handler.NewWebsocketHandler(websocketService)
 	// go websocketHub.HandleBroadcastMessages() // run once
 	if !config.PrivatePreview {
@@ -964,6 +971,17 @@ func main() {
 			)
 		}
 		{
+			receiptGroup := router.Group("/api/receipts")
+			receiptGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware, access.Load)
+			receiptGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), receiptUploadHandler.List)
+			receiptGroup.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), receiptUploadHandler.Add)
+			receiptGroup.GET("/:id/file", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), receiptUploadHandler.File)
+			receiptGroup.POST("/:id/finish", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), receiptUploadHandler.Finish)
+			receiptGroup.POST("/:id/separate", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), receiptUploadHandler.Separate)
+			receiptGroup.POST("/:id/read", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), receiptUploadHandler.Again)
+			receiptGroup.DELETE("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), receiptUploadHandler.Clear)
+		}
+		{
 			documentGroup := router.Group("/api/documents")
 			documentGroup.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware, access.Load)
 			documentGroup.GET(
@@ -1357,6 +1375,7 @@ func main() {
 			messageGroup.POST("/rerun", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.Rerun)
 			messageGroup.POST("/:id/create", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.CreateFromReview)
 			messageGroup.POST("/:id/continue", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.ContinueMessage)
+			messageGroup.POST("/:id/same", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.SamePayment)
 			messageGroup.POST("/:id/dismiss", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), jobHandler.DismissMessage)
 		}
 	}
@@ -1441,6 +1460,7 @@ func main() {
 			Messages:   messageJobService,
 			Statements: statementService,
 			Bills:      bills,
+			Receipts:   receiptUploads,
 		})
 		if err != nil {
 			workerErr <- err

@@ -277,7 +277,9 @@ func (r *transactionDocumentRepo) DeleteById(ctx context.Context, budgetId uuid.
 			updated_at = NOW()
 		 WHERE budget_id = $1 AND id = $2 AND deleted = FALSE`+visibleDocument(3)+` RETURNING id),
 		 unread AS (DELETE FROM receipt_reads USING gone
-		 WHERE receipt_reads.budget_id = $1 AND receipt_reads.document_ids @> ARRAY[gone.id])
+		 WHERE receipt_reads.budget_id = $1 AND receipt_reads.document_ids @> ARRAY[gone.id]),
+		 forgotten AS (DELETE FROM receipt_uploads USING gone
+		 WHERE receipt_uploads.budget_id = $1 AND receipt_uploads.document_id = gone.id)
 		 SELECT id FROM gone`,
 		budgetId, id, utils.OriginalReaders(ctx),
 	)

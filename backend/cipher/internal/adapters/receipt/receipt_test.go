@@ -12,12 +12,13 @@ import (
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/photo"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
 // photo is a JPEG that is dark in its top left corner, with an EXIF note.
-func photo(t *testing.T, w, h, orientation int, order binary.AppendByteOrder) []byte {
+func shot(t *testing.T, w, h, orientation int, order binary.AppendByteOrder) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for y := range h {
@@ -54,7 +55,7 @@ func TestPagesTurnsPhotosUpright(t *testing.T) {
 		5: {false, false}, 6: {true, false}, 7: {true, true}, 8: {false, true}}
 	for orientation, corner := range want {
 		for _, order := range []binary.AppendByteOrder{binary.LittleEndian, binary.BigEndian} {
-			pages, err := Pages(context.Background(), [][]byte{photo(t, 80, 40, orientation, order)})
+			pages, err := Pages(context.Background(), [][]byte{shot(t, 80, 40, orientation, order)})
 			require.NoError(t, err)
 			img, err := jpeg.Decode(bytes.NewReader(pages[0]))
 			require.NoError(t, err)
@@ -78,14 +79,14 @@ func TestPagesTurnsPhotosUpright(t *testing.T) {
 }
 
 func TestPagesShrinksAndRefuses(t *testing.T) {
-	pages, err := Pages(context.Background(), [][]byte{photo(t, 3000, 2000, 1, binary.LittleEndian)})
+	pages, err := Pages(context.Background(), [][]byte{shot(t, 3000, 2000, 1, binary.LittleEndian)})
 	require.NoError(t, err)
 	size, err := jpeg.DecodeConfig(bytes.NewReader(pages[0]))
 	require.NoError(t, err)
 	require.LessOrEqual(t, size.Width*size.Height, maxPixels)
 	require.InDelta(t, 1.5, float64(size.Width)/float64(size.Height), 0.01)
 
-	small := photo(t, 8, 8, 1, binary.LittleEndian)
+	small := shot(t, 8, 8, 1, binary.LittleEndian)
 	_, err = Pages(context.Background(), [][]byte{small, small, small, small, small, small, small, small, small})
 	require.ErrorContains(t, err, "at most 8")
 	_, err = Pages(context.Background(), [][]byte{[]byte("\x00\x00\x00\x18ftypheic")})
@@ -93,7 +94,7 @@ func TestPagesShrinksAndRefuses(t *testing.T) {
 	// Notes that point outside the file don't matter.
 	broken := bytes.Clone(small)
 	copy(broken[16:], []byte{0xFF, 0xFF, 0xFF, 0xFF})
-	require.Equal(t, 1, orientation(broken))
+	require.Equal(t, 1, photo.Orientation(broken))
 }
 
 type fakeLLM struct {

@@ -135,6 +135,9 @@ type TransactionCreatePayload struct {
 	// AllowDuplicate is a person saying this isn't the payment it looked like,
 	// so the match on another channel's message is skipped.
 	AllowDuplicate bool `json:"allowDuplicate,omitempty"`
+	// SameAs is a person saying it is this transaction, so the message is
+	// recorded on it and nothing is added.
+	SameAs *uuid.UUID `json:"sameAs,omitempty"`
 	// AllowForeignCurrency is a person saying to add the amount as it is,
 	// though the message gave it in another currency.
 	AllowForeignCurrency bool `json:"allowForeignCurrency,omitempty"`

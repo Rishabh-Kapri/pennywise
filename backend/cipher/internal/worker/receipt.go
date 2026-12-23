@@ -25,6 +25,12 @@ type ReceiptDeps struct {
 	// File fetches a document of the transaction's reading. The API gives only
 	// what the person who asked can open.
 	File func(ctx context.Context, transactionID, documentID uuid.UUID) ([]byte, error)
+
+	// Uploads are bills added on their own (payload UploadID), UploadFile
+	// fetches one, and Broker queues receipt.save once it is read.
+	Uploads    repository.ReceiptUploadRepository
+	UploadFile func(ctx context.Context, id uuid.UUID) ([]byte, error)
+	Broker     job.Broker
 }
 
 // receiptRead handles model.JobTypeReceiptRead: it reads the documents, picks
@@ -41,20 +47,70 @@ func receiptRead(deps ReceiptDeps) jobrunner.HandlerFunc {
 		if err != nil {
 			return nil, err
 		}
+		saveNext := func() error {
+			_, err := jobrunner.EnqueueNext(ctx, deps.Broker, j, model.JobTypeReceiptSave, model.QueuePennywise,
+				model.JobTypeReceiptSave+":"+j.ID.String(), model.ReceiptSavePayload{UploadID: *p.UploadID})
+			return err
+		}
+		if p.UploadID != nil {
+			// An earlier attempt may have read it and only failed to queue this.
+			u, err := deps.Uploads.Get(ctx, budgetID, *p.UploadID)
+			if errors.Is(err, repository.ErrNotFound) {
+				return nil, nil // discarded
+			}
+			if err != nil {
+				return nil, err
+			}
+			if u.Receipt != nil && u.JobID != nil && *u.JobID == j.ID {
+				return nil, saveNext()
+			}
+		}
 		receipt, err := readReceipt(withJobProgress(ctx), deps, budgetID, p)
 		if err != nil {
 			if ctx.Err() == nil {
-				if saveErr := deps.Reads.Finish(ctx, budgetID, p.TransactionID, j.ID, nil, receiptProblem(err)); saveErr != nil {
+				if _, saveErr := deps.finish(ctx, budgetID, j.ID, p, nil, receiptProblem(err)); saveErr != nil {
 					logger.Logger(ctx).Warn("couldn't save why the receipt wasn't read", "error", saveErr)
 				}
 			}
 			return nil, err
 		}
-		if err := deps.Reads.Finish(ctx, budgetID, p.TransactionID, j.ID, &receipt, ""); err != nil {
+		kept, err := deps.finish(ctx, budgetID, j.ID, p, &receipt, "")
+		if err != nil {
 			return nil, err
+		}
+		if p.UploadID != nil && kept {
+			if err := saveNext(); err != nil {
+				return nil, err
+			}
 		}
 		return jobrunner.EncodeResult(map[string]any{"items": len(receipt.Items)})
 	}
+}
+
+// finish saves the reading where it was asked for. It is false when that no
+// longer wants it.
+func (deps ReceiptDeps) finish(
+	ctx context.Context, budgetID, jobID uuid.UUID, p model.ReceiptReadPayload, r *model.Receipt, problem string,
+) (bool, error) {
+	if p.UploadID != nil {
+		return deps.Uploads.Finish(ctx, budgetID, *p.UploadID, jobID, r, problem)
+	}
+	return true, deps.Reads.Finish(ctx, budgetID, p.TransactionID, jobID, r, problem)
+}
+
+func (deps ReceiptDeps) files(ctx context.Context, p model.ReceiptReadPayload) ([][]byte, error) {
+	if p.UploadID != nil {
+		file, err := deps.UploadFile(ctx, *p.UploadID)
+		return [][]byte{file}, err
+	}
+	files := make([][]byte, len(p.DocumentIDs))
+	for i, id := range p.DocumentIDs {
+		var err error
+		if files[i], err = deps.File(ctx, p.TransactionID, id); err != nil {
+			return nil, err
+		}
+	}
+	return files, nil
 }
 
 func readReceipt(ctx context.Context, deps ReceiptDeps, budgetID uuid.UUID, p model.ReceiptReadPayload) (model.Receipt, error) {
@@ -67,11 +123,9 @@ func readReceipt(ctx context.Context, deps ReceiptDeps, budgetID uuid.UUID, p mo
 	if err != nil {
 		return model.Receipt{}, err
 	}
-	files := make([][]byte, len(p.DocumentIDs))
-	for i, id := range p.DocumentIDs {
-		if files[i], err = deps.File(ctx, p.TransactionID, id); err != nil {
-			return model.Receipt{}, err
-		}
+	files, err := deps.files(ctx, p)
+	if err != nil {
+		return model.Receipt{}, err
 	}
 	pages, err := receiptAdapter.Pages(ctx, files)
 	if err != nil {

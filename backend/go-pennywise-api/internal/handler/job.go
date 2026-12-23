@@ -31,6 +31,7 @@ type JobHandler interface {
 	// By message (inbound_messages id), for Review.
 	CreateFromReview(c *gin.Context)
 	ContinueMessage(c *gin.Context)
+	SamePayment(c *gin.Context)
 	DismissMessage(c *gin.Context)
 	Rerun(c *gin.Context)
 }

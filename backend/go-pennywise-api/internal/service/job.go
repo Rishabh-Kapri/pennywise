@@ -149,6 +149,9 @@ type JobService interface {
 	// a choice that doesn't fit the budget, CodeJobNotFound for a message it
 	// can't see, CodeJobInvalidState unless the message is parked with a draft.
 	CreateFromReview(ctx context.Context, messageID uuid.UUID, choice ReviewChoice) error
+	// SamePayment says a message parked as a possible duplicate is the payment
+	// it was matched to: it is recorded there and adds nothing.
+	SamePayment(ctx context.Context, messageID uuid.UUID) error
 	// ContinueMessage and DismissMessage are Continue and Dismiss by the
 	// message's inbound_messages id.
 	ContinueMessage(ctx context.Context, messageID uuid.UUID) error

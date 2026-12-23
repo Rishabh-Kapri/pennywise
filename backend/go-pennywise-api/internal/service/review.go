@@ -88,6 +88,45 @@ func (s *jobService) CreateFromReview(ctx context.Context, messageID uuid.UUID, 
 		return err
 	}
 
+	return s.createParked(ctx, budgetID, messageID, func(p *model.TransactionCreatePayload, review model.MessageReview) error {
+		p.Prediction = model.MessagePrediction{
+			PayeeName: choice.PayeeName, Confidence: 1, Source: model.MessagePredictionPerson,
+		}
+		p.CategoryID, p.AccountID = &choice.CategoryID, &choice.AccountID
+		p.Verdict.Type = choice.Direction
+		p.Entities.Amount = choice.Amount
+		p.Entities.Date = onDay(p.Entities.Date, day)
+		// The person saw the warning and added it anyway.
+		p.AllowDuplicate = review.Reason == model.ReviewReasonPossibleDuplicate
+		return nil
+	})
+}
+
+// SamePayment implements [JobService].
+func (s *jobService) SamePayment(ctx context.Context, messageID uuid.UUID) error {
+	if s.store == nil || s.broker == nil {
+		return errs.New(errs.CodeJobInvalidState, "review isn't available")
+	}
+	budgetID, err := utils.BudgetIDFromContext(ctx)
+	if err != nil {
+		return err
+	}
+	return s.createParked(ctx, budgetID, messageID, func(p *model.TransactionCreatePayload, review model.MessageReview) error {
+		if review.Reason != model.ReviewReasonPossibleDuplicate || review.DuplicateOf == nil {
+			return errs.New(errs.CodeJobInvalidState, "this message wasn't matched to a payment")
+		}
+		p.SameAs = review.DuplicateOf
+		return nil
+	})
+}
+
+// createParked queues transaction.create for a parked message, after change
+// puts a person's answer into what was read.
+func (s *jobService) createParked(
+	ctx context.Context,
+	budgetID, messageID uuid.UUID,
+	change func(*model.TransactionCreatePayload, model.MessageReview) error,
+) error {
 	row, chain, err := s.reviewedMessage(ctx, budgetID, messageID)
 	if err != nil {
 		return err
@@ -104,15 +143,9 @@ func (s *jobService) CreateFromReview(ctx context.Context, messageID uuid.UUID, 
 	}
 
 	p := *row.Review.Draft
-	p.Prediction = model.MessagePrediction{
-		PayeeName: choice.PayeeName, Confidence: 1, Source: model.MessagePredictionPerson,
+	if err := change(&p, *row.Review); err != nil {
+		return err
 	}
-	p.CategoryID, p.AccountID = &choice.CategoryID, &choice.AccountID
-	p.Verdict.Type = choice.Direction
-	p.Entities.Amount = choice.Amount
-	p.Entities.Date = onDay(p.Entities.Date, day)
-	// The person saw the warning and added it anyway.
-	p.AllowDuplicate = row.Review.Reason == model.ReviewReasonPossibleDuplicate
 	p.Message.RunID = "review:" + row.ReportJobID.String()
 	payload, err := json.Marshal(p)
 	if err != nil {

@@ -150,6 +150,18 @@ func (s *messageJobService) CreateTransaction(
 		if err := s.deps.TransactionRepo.LockForDedupe(ctx, budgetID, account.ID, amount); err != nil {
 			return err
 		}
+		if p.SameAs != nil {
+			// A person said so in Review. If it was deleted since, the message
+			// is treated like any other.
+			same, err := s.deps.TransactionRepo.GetById(ctx, budgetID, *p.SameAs)
+			if err != nil && !errors.Is(err, repository.ErrNotFound) {
+				return errs.Wrap(errs.CodeTransactionLookupFailed, "get the payment chosen in Review", err)
+			}
+			if err == nil && !same.Deleted {
+				txn, matched = same, true
+				return s.recordSource(ctx, budgetID, txn.ID, p)
+			}
+		}
 		if hash != textHash {
 			// A transaction saved before refs were read has only the text hash,
 			// and importing that email again must still find it.

@@ -18,7 +18,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
 2. **Milestone 3, payments and imports.** Built, not deployed.
 3. **Milestone 4, goals and planning.** Built, not deployed.
-4. **Milestone 5, agent assistance.** Following an expected refund is built. Split payments can be entered and shown on web and Android. Money that comes back for one follows its split. A receipt attached to a payment can suggest its split. Next: PDF bills from email whose amount isn't in the message. Learning from corrections and the salary-day draft follow.
+4. **Milestone 5, agent assistance.** Following an expected refund is built. Split payments can be entered and shown on web and Android. Money that comes back for one follows its split. A receipt attached to a payment can suggest its split, and a bill added on its own makes the transaction. Next: PDF bills from email whose amount isn't in the message. Learning from corrections and the salary-day draft follow.
 
 ## Open
 
@@ -30,6 +30,8 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ### 23 December 2026, on `feature/roadmap`
 
+- **Add a bill on its own** (migration `00075`). **Upload bill** on web, **Bill** (scan, photos or PDF) on Android. `POST /api/receipts` stores up to 8 pages, `receipt.read` reads them and `receipt.save` adds a transaction waiting for approval, or attaches the bill to the one payment it matches. Anything unclear waits in the list above the transactions with **Finish**. Review has **Same payment** for a bank message that arrives after the bill.
+  - Tested on web with made-up bills and `qwen3.5:9b`: a sideways photo, a PDF, two photos of one bill, a match and its undo, and a picture that isn't a bill. 10 to 30 seconds each. Two real till receipts were read exactly. On deliberately rough bills (`cmd/receipt-try/samples.py`), a badly stained one had its total misread. A bill whose items don't add up to its total therefore waits for **Finish** instead of being added, unless a payment has exactly that total. **Same payment** has unit tests only; it hasn't been run with a real bank email. The Android screens haven't been seen on a device.
 - **Split from a receipt** (migration `00074`). **Suggest a split** appears on a payment with a receipt attached, on web and Android. A vision model copies the items, charges and total; a second call picks a category for each item. `shared/receipt` does the sums: delivery, tax and discounts are shared by price, and nothing is suggested when the items, the receipt's total and the payment don't agree. **Use this split** fills the split editor; nothing changes until it's saved.
   - Settings → AI has a Receipts pipeline (a model for each step) and a **Reading receipts** privacy setting, off for any model that isn't on the owner's own Ollama until they allow it. `glm-ocr` misread most test receipts; `qwen3.5:9b` read them all, so it's preferred.
   - Tested with made-up receipts only, not yet with the owner's: `go run ./cmd/receipt-try <files>` in `backend/cipher` tries real ones. HEIC photos can't be read. The Android card hasn't been seen on a device.

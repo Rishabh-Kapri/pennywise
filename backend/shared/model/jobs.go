@@ -86,6 +86,11 @@ const (
 	// isn't kept in another job.
 	JobTypeReceiptRead = "receipt.read"
 
+	// JobTypeReceiptSave: turn a bill added on its own into a transaction, or
+	// attach it to the payment it belongs to. Queued on [QueuePennywise] by
+	// receipt.read; payload ReceiptSavePayload. Nothing follows it.
+	JobTypeReceiptSave = "receipt.save"
+
 	// JobTypeBillSave: put a bill read from a message on the budget's upcoming
 	// bills. Queued on [QueuePennywise] by message.extract; payload
 	// BillSavePayload. Nothing follows it.

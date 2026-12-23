@@ -94,3 +94,54 @@ func TestReceiptRead(t *testing.T) {
 		}
 	}
 }
+
+type fakeUploads struct {
+	repository.ReceiptUploadRepository
+	upload  model.ReceiptUpload
+	settled bool
+}
+
+func (f *fakeUploads) Get(context.Context, uuid.UUID, uuid.UUID) (*model.ReceiptUpload, error) {
+	return &f.upload, nil
+}
+func (f *fakeUploads) Finish(_ context.Context, _, _, jobID uuid.UUID, r *model.Receipt, problem string) (bool, error) {
+	if f.settled {
+		return false, nil
+	}
+	f.upload.JobID, f.upload.Receipt, f.upload.Problem = &jobID, r, problem
+	return true, nil
+}
+
+// A bill added on its own is read the same way, then handed to the API to settle.
+func TestReceiptReadUpload(t *testing.T) {
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	budget, id := uuid.New(), uuid.New()
+	payload, _ := json.Marshal(model.ReceiptReadPayload{UploadID: &id})
+	j := &job.Job{ID: uuid.New(), BudgetID: &budget, Payload: payload}
+	fetched := 0
+	run := func(f *fakeReceipts, uploads *fakeUploads) (*fakeBroker, error) {
+		broker := &fakeBroker{}
+		_, err := receiptRead(ReceiptDeps{Pipeline: f, Categories: f, Uploads: uploads, Broker: broker,
+			UploadFile: func(context.Context, uuid.UUID) ([]byte, error) { fetched++; return picture.Bytes(), nil },
+		})(context.Background(), j)
+		return broker, err
+	}
+
+	uploads, f := &fakeUploads{}, &fakeReceipts{category: uuid.New()}
+	for attempt := range 2 { // the second finds it read, and only hands it over
+		broker, err := run(f, uploads)
+		if err != nil || uploads.upload.Receipt == nil || fetched != 1 || len(broker.got) != 1 || broker.got[0].jobType != model.JobTypeReceiptSave {
+			t.Fatalf("attempt %d: %+v, fetched %d, queued %+v, %v", attempt, uploads.upload, fetched, broker.got, err)
+		}
+	}
+	if broker, err := run(f, &fakeUploads{settled: true}); err != nil || len(broker.got) != 0 {
+		t.Errorf("one a person settled was handed over: %+v, %v", broker.got, err)
+	}
+	failed := &fakeUploads{}
+	if broker, err := run(&fakeReceipts{readErr: errors.New("x")}, failed); err == nil || failed.upload.Problem == "" || len(broker.got) != 0 {
+		t.Errorf("a failure: %+v, queued %+v, %v", failed.upload, broker.got, err)
+	}
+}

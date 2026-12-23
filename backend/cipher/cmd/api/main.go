@@ -4,8 +4,8 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"errors"
+	"fmt"
 	"net/http"
 	"os/signal"
 	"syscall"
@@ -348,6 +348,11 @@ func main() {
 					return transport.GetBytes(ctx, pennywiseHttpTransport,
 						fmt.Sprintf("/api/transactions/%s/receipt/files/%s", transactionID, documentID))
 				},
+				Uploads: database.ReceiptUpload,
+				UploadFile: func(ctx context.Context, id uuid.UUID) ([]byte, error) {
+					return transport.GetBytes(ctx, pennywiseHttpTransport, fmt.Sprintf("/api/receipts/%s/file", id))
+				},
+				Broker: broker,
 			},
 
 			StatementPasswords: database.StatementPassword,

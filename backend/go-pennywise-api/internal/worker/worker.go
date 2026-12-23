@@ -26,6 +26,8 @@ type Deps struct {
 	// Statements saves what cipher's statement.extract read.
 	Statements service.StatementService
 	Bills      service.Bills
+	// Receipts settles bills added on their own, once cipher has read them.
+	Receipts service.ReceiptUploads
 }
 
 // Setup builds the worker on the broker main already opened, registers its
@@ -52,6 +54,7 @@ func Setup(ctx context.Context, deps Deps) error {
 	w.RegisterJobHandler(model.JobTypeTransactionLearn, transactionLearn(deps))
 	w.RegisterJobHandler(model.JobTypeStatementSave, statementSave(deps))
 	w.RegisterJobHandler(model.JobTypeBillSave, billSave(deps))
+	w.RegisterJobHandler(model.JobTypeReceiptSave, receiptSave(deps))
 	w.RegisterJobHandler(model.JobTypeStatementImport, statementImport(deps))
 
 	if err := w.Run(ctx); err != nil {
@@ -376,5 +379,21 @@ func statementSave(deps Deps) jobrunner.HandlerFunc {
 			return nil, err
 		}
 		return nil, nil
+	}
+}
+
+// receiptSave handles model.JobTypeReceiptSave, queued by cipher for a bill it
+// read. The service makes repeating it safe.
+func receiptSave(deps Deps) jobrunner.HandlerFunc {
+	return func(ctx context.Context, j *job.Job) (json.RawMessage, error) {
+		ctx, _, err := jobrunner.BudgetContext(ctx, j)
+		if err != nil {
+			return nil, err
+		}
+		p, err := jobrunner.DecodePayload[model.ReceiptSavePayload](j)
+		if err != nil {
+			return nil, err
+		}
+		return nil, deps.Receipts.Save(ctx, p.UploadID)
 	}
 }

@@ -6,7 +6,6 @@ package receipt
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"image"
 	"image/draw"
 	"image/jpeg"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/statementpdf"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/photo"
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
@@ -106,88 +106,8 @@ func upright(file []byte) ([]byte, error) {
 	xdraw.CatmullRom.Scale(small, small.Bounds(), src, src.Bounds(), xdraw.Over, nil)
 
 	var out bytes.Buffer
-	if err := jpeg.Encode(&out, turn(small, orientation(file)), &jpeg.Options{Quality: 88}); err != nil {
+	if err := jpeg.Encode(&out, photo.Turn(small, photo.Orientation(file)), &jpeg.Options{Quality: 88}); err != nil {
 		return nil, errs.Wrap(errs.CodeInternalError, "could not prepare page", err)
 	}
 	return out.Bytes(), nil
-}
-
-// turn undoes an EXIF orientation: 1 is upright, 2 to 8 are the other ways a
-// picture can be turned and mirrored.
-func turn(src *image.RGBA, orientation int) *image.RGBA {
-	if orientation < 2 || orientation > 8 {
-		return src
-	}
-	w, h := src.Rect.Dx(), src.Rect.Dy()
-	dst := image.NewRGBA(image.Rect(0, 0, w, h))
-	if orientation >= 5 {
-		dst = image.NewRGBA(image.Rect(0, 0, h, w))
-	}
-	for y := range h {
-		for x := range w {
-			dx, dy := x, y
-			switch orientation {
-			case 2:
-				dx = w - 1 - x
-			case 3:
-				dx, dy = w-1-x, h-1-y
-			case 4:
-				dy = h - 1 - y
-			case 5:
-				dx, dy = y, x
-			case 6:
-				dx, dy = h-1-y, x
-			case 7:
-				dx, dy = h-1-y, w-1-x
-			case 8:
-				dx, dy = y, w-1-x
-			}
-			dst.SetRGBA(dx, dy, src.RGBAAt(x, y))
-		}
-	}
-	return dst
-}
-
-// orientation reads a JPEG's EXIF orientation tag, 1 when it has none.
-func orientation(file []byte) int {
-	if len(file) < 4 || file[0] != 0xFF || file[1] != 0xD8 {
-		return 1
-	}
-	for at := 2; at+4 <= len(file) && file[at] == 0xFF; {
-		marker, size := file[at+1], int(binary.BigEndian.Uint16(file[at+2:]))
-		end := at + 2 + size
-		if size < 2 || end > len(file) || marker == 0xDA { // picture data starts
-			return 1
-		}
-		if body := file[at+4 : end]; marker == 0xE1 && bytes.HasPrefix(body, []byte("Exif\x00\x00")) {
-			return tiffOrientation(body[6:])
-		}
-		at = end
-	}
-	return 1
-}
-
-func tiffOrientation(tiff []byte) int {
-	if len(tiff) < 8 {
-		return 1
-	}
-	var order binary.ByteOrder = binary.LittleEndian
-	if tiff[0] == 'M' {
-		order = binary.BigEndian
-	}
-	at := int(order.Uint32(tiff[4:]))
-	if at < 8 || at+2 > len(tiff) {
-		return 1
-	}
-	count := int(order.Uint16(tiff[at:]))
-	for i := range count {
-		entry := at + 2 + i*12
-		if entry+12 > len(tiff) {
-			return 1
-		}
-		if order.Uint16(tiff[entry:]) == 0x0112 {
-			return int(order.Uint16(tiff[entry+8:]))
-		}
-	}
-	return 1
 }
