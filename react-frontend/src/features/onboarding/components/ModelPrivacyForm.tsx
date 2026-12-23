@@ -15,7 +15,7 @@ interface ModelPrivacyFormProps {
 export function ModelPrivacyForm({ model, onSaved, onClose }: ModelPrivacyFormProps) {
   const [privacy, setPrivacy] = useState<ModelPrivacy>(model.privacy ?? {});
   const [saving, setSaving] = useState(false);
-  const assistant = privacyRule(privacy, 'assistant');
+  const assistant = privacyRule(model, privacy, 'assistant');
 
   const save = async () => {
     setSaving(true);
@@ -45,9 +45,9 @@ export function ModelPrivacyForm({ model, onSaved, onClose }: ModelPrivacyFormPr
             <span>{label}</span>
             <select
               className={styles.input}
-              value={privacyRule(privacy, task).mode}
+              value={privacyRule(model, privacy, task).mode}
               onChange={(event) =>
-                setPrivacy({ ...privacy, [task]: { ...privacyRule(privacy, task), mode: event.target.value as PrivacyMode } })
+                setPrivacy({ ...privacy, [task]: { ...privacyRule(model, privacy, task), mode: event.target.value as PrivacyMode } })
               }
             >
               {modes.map((mode) => (

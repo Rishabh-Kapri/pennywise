@@ -2,12 +2,10 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { PlusIcon, XIcon } from '@phosphor-icons/react';
 import { useAppSelector } from '@/app/hooks';
 import { Button, Input } from '@/components/common';
-import { BudgetAccountNames } from '@/features/accounts/types/account.types';
 import { CategoryDropdown } from '@/features/category/components/CategoryDropdown';
 import { evaluateAmount } from '@/utils/expression';
 import {
   isSplit,
-  mainCategory,
   removePart,
   setPartAmount,
   splitProblem,
@@ -16,10 +14,8 @@ import {
   type CategoryPart,
 } from '../../split';
 import type { Transaction } from '../../types/transaction.types';
-import { transactionNet } from '../../utils/amount';
+import { useSplit, type SplitHandlers } from './useSplit';
 import styles from './SplitEditor.module.css';
-
-const budgetAccounts = new Set<string>(BudgetAccountNames.map(({ value }) => value));
 
 /** One part's amount. Keeps what was typed, so "12." and sums like 450+120 survive while typing. */
 function PartAmount({ label, amount, onChange }: { label: string; amount: number; onChange: (amount: number) => void }) {
@@ -111,32 +107,15 @@ export function CategoryField({
   variant,
   onChange,
   onCategory,
-}: {
+}: SplitHandlers & {
   txn: Transaction;
   variant: 'form' | 'inline';
-  onChange: (key: 'categoryParts', parts: CategoryPart[]) => void;
-  onCategory: (id: string, name: string) => void;
 }) {
-  const categories = useAppSelector((state) => state.categories.allCategories);
   const inflowId = useAppSelector((state) => state.budgets.selectedBudget?.metadata?.inflowCategoryId);
-  const account = useAppSelector((state) => state.accounts.allAccounts.find((a) => a.id === txn.accountId));
-  const payee = useAppSelector((state) => state.payees.allPayees.find((p) => p.id === txn.payeeId));
-  const total = transactionNet(txn);
-
-  // The payment is filed under its largest part; with one row left that row is its category.
-  const change = (parts: CategoryPart[]) => {
-    const id = mainCategory(parts.length ? parts : (txn.categoryParts ?? []).filter((part) => part.categoryId));
-    onChange('categoryParts', isSplit(parts) ? parts : []);
-    onCategory(id, categories.find((c) => c.id === id)?.name ?? '');
-  };
+  const { total, canSplit, change } = useSplit(txn, { onChange, onCategory });
 
   if (isSplit(txn.categoryParts)) return <SplitEditor total={total} parts={txn.categoryParts} onChange={change} />;
 
-  const canSplit =
-    total !== 0 &&
-    !txn.transferAccountId &&
-    !payee?.transferAccountId &&
-    (!account || budgetAccounts.has(account.type));
   return (
     <div className={`${styles.single} ${variant === 'form' ? styles.singleForm : ''}`}>
       <CategoryDropdown value={txn.categoryName ?? ''} onClick={onCategory} variant={variant} />

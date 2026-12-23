@@ -89,6 +89,8 @@ Only apply a split after approval and when the amounts add up to the bank transa
 
 A receipt is always added to an existing transaction, so there is no inbox of receipts waiting for a payment. A local model reads the photo by default, because names and numbers can't be masked in a picture. The AI privacy settings can allow a cloud model to read it.
 
+Reading starts when the user asks, not when a file is attached, since not every attachment is a receipt. Everything attached to the payment is read together, as pages of one receipt. When the amounts don't agree, show what was read and why, and suggest nothing. Someone who can't open an attachment isn't shown what was read from it, and deleting it deletes the reading.
+
 **Example.** A ₹2,000 supermarket debit covers ₹1,500 of groceries and ₹500 of household supplies. The household spent ₹2,000 in total.
 
 ### Agreed — Expected refunds

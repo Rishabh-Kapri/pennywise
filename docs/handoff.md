@@ -18,7 +18,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
 2. **Milestone 3, payments and imports.** Built, not deployed.
 3. **Milestone 4, goals and planning.** Built, not deployed.
-4. **Milestone 5, agent assistance.** Following an expected refund is built. Split payments can be entered and shown on web and Android. Money that comes back for one follows its split. Next: receipt scanning. Learning from corrections and the salary-day draft follow.
+4. **Milestone 5, agent assistance.** Following an expected refund is built. Split payments can be entered and shown on web and Android. Money that comes back for one follows its split. A receipt attached to a payment can suggest its split. Next: PDF bills from email whose amount isn't in the message. Learning from corrections and the salary-day draft follow.
 
 ## Open
 
@@ -30,6 +30,10 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ### 23 December 2026, on `feature/roadmap`
 
+- **Split from a receipt** (migration `00074`). **Suggest a split** appears on a payment with a receipt attached, on web and Android. A vision model copies the items, charges and total; a second call picks a category for each item. `shared/receipt` does the sums: delivery, tax and discounts are shared by price, and nothing is suggested when the items, the receipt's total and the payment don't agree. **Use this split** fills the split editor; nothing changes until it's saved.
+  - Settings → AI has a Receipts pipeline (a model for each step) and a **Reading receipts** privacy setting, off for any model that isn't on the owner's own Ollama until they allow it. `glm-ocr` misread most test receipts; `qwen3.5:9b` read them all, so it's preferred.
+  - Tested with made-up receipts only, not yet with the owner's: `go run ./cmd/receipt-try <files>` in `backend/cipher` tries real ones. HEIC photos can't be read. The Android card hasn't been seen on a device.
+  - The self-hosted Docker image lacked `pdftoppm`, so PDF statements couldn't be read there either. Fixed.
 - **Split payments, editor and lists.** **Split** in the transaction editor on web and Android divides a payment over categories. Typing one amount gives the difference to the last other part; a changed total has to be matched before saving. Lists show "Tools + 1 more", and a category filter shows "₹4,200 of ₹6,000". The arithmetic is `features/transactions/split.ts`, the same file in both apps. The Android screens haven't been seen on a device.
 - **Money back for a split purchase.** A full refund (within a rupee, since banks round) gets the same split. An amount equal to exactly one part goes to that category. For anything else the refund card asks which category, on web and Android (`PUT /expected-payments/:id/matches/:transactionId?useCategory=true&category=`). A card EMI's conversion credit gets the purchase's split, so the two cancel in every category.
 - **Split payments, storage and totals** (migration `00073`). A transaction can hold `category_parts` that add up to its amount, checked by the database. The budget, reports, Plan pages and chat count each part through the `transaction_lines` view. Account balances still read whole transactions. The API accepts splits.

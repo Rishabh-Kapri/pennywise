@@ -54,7 +54,7 @@ export function mainCategory(parts: readonly CategoryPart[]): string {
   return main?.categoryId ?? '';
 }
 
-const rupees = (amount: number) =>
+export const rupees = (amount: number) =>
   `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: amount % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /** What keeps a split from being saved, in words, or null when it's ready. */

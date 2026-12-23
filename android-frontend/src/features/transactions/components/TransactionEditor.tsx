@@ -634,7 +634,21 @@ export function TransactionEditor({
             onDraftChange={(location) => update({ location })}
           />
 
-          {draft.id ? <TransactionAttachments transactionId={draft.id} /> : null}
+          {draft.id ? (
+            <TransactionAttachments
+              transactionId={draft.id}
+              split={
+                canSplit && draft.direction === 'outflow'
+                  ? {
+                      current: draft,
+                      nameOf: (id) => categoryOptions.find((option) => option.id === id)?.label,
+                      onUse: (parts) =>
+                        update({ categoryParts: isSplit(parts) ? parts : [], categoryId: mainCategory(parts) || null })
+                    }
+                  : undefined
+              }
+            />
+          ) : null}
           {draft.id ? <PredictionSection key={draft.id} transactionId={draft.id} /> : null}
         </ScrollView>
       </SheetOverlay>

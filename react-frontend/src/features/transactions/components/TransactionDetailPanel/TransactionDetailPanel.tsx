@@ -759,7 +759,7 @@ function TransactionView({
         />
       </section>
 
-      <TransactionDocumentsSection txn={txn} />
+      <TransactionDocumentsSection txn={txn} onChange={onChange} onCategory={onSelectChange('categoryId', 'categoryName')} />
 
       <TransactionLocationSection txn={txn} />
 

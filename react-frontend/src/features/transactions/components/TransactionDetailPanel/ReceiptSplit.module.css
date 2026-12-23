@@ -1,0 +1,86 @@
+.start {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+}
+
+.header,
+.part,
+.item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.header {
+  align-items: center;
+}
+
+.title {
+  color: var(--color-text);
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.parts,
+.items {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.parts {
+  gap: 0.75rem;
+}
+
+.items {
+  gap: 0.2rem;
+}
+
+.part {
+  color: var(--color-text);
+  font-size: 0.95rem;
+}
+
+.item,
+.note {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.item > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.number {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.note,
+.problem {
+  margin: 0;
+}
+
+.problem {
+  color: var(--color-text);
+  font-size: 0.9rem;
+}
+
+.use {
+  align-self: flex-start;
+}

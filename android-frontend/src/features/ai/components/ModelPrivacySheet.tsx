@@ -11,7 +11,7 @@ import { PRIVACY_INTRO, PRIVACY_MODES, privacyRule, privacyTasks, type ModelPriv
 export function ModelPrivacySheet({ model, onSaved, onClose }: { model: AIModel; onSaved: () => void; onClose: () => void }) {
   const [privacy, setPrivacy] = useState<ModelPrivacy>(model.privacy ?? {});
   const [saving, setSaving] = useState(false);
-  const assistant = privacyRule(privacy, 'assistant');
+  const assistant = privacyRule(model, privacy, 'assistant');
 
   const save = async () => {
     setSaving(true);
@@ -44,14 +44,14 @@ export function ModelPrivacySheet({ model, onSaved, onClose }: { model: AIModel;
             <AppText variant="caption" muted>{hint}</AppText>
             <View style={styles.modes} accessibilityRole="radiogroup" accessibilityLabel={label}>
               {modes.map((mode) => {
-                const on = privacyRule(privacy, task).mode === mode;
+                const on = privacyRule(model, privacy, task).mode === mode;
                 return (
                   <Pressable
                     key={mode}
                     accessibilityRole="radio"
                     accessibilityState={{ checked: on }}
                     style={[styles.mode, on && styles.modeOn]}
-                    onPress={() => setPrivacy({ ...privacy, [task]: { ...privacyRule(privacy, task), mode } })}
+                    onPress={() => setPrivacy({ ...privacy, [task]: { ...privacyRule(model, privacy, task), mode } })}
                   >
                     <AppText variant="caption" weight="medium" tone={on ? 'primary' : 'muted'}>{PRIVACY_MODES[mode]}</AppText>
                   </Pressable>

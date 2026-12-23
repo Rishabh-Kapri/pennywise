@@ -25,6 +25,7 @@ const STEP_LABELS = new Map([
   ['statement.fetch', 'Fetch statement'],
   ['statement.import', 'Import statement'],
   ['bill.save', 'Save bill'],
+  ['receipt.read', 'Read receipt'],
   ...MESSAGE_STEPS.map((step): [string, string] => [step.type, step.label]),
   ...STATEMENT_STEPS.map((step): [string, string] => [step.type, step.label]),
 ]);

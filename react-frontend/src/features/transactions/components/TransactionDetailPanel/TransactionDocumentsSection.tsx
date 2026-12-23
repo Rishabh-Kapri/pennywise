@@ -6,6 +6,8 @@ import type { Transaction } from '../../types/transaction.types';
 import { Button } from '@/components/common';
 import styles from './TransactionDetailPanel.module.css';
 import { formatFileSize } from '@/utils/format';
+import { ReceiptSplit } from './ReceiptSplit';
+import type { SplitHandlers } from './useSplit';
 
 function DocumentTile({
   doc,
@@ -46,7 +48,7 @@ function DocumentTile({
   );
 }
 
-export function TransactionDocumentsSection({ txn }: { txn: Transaction }) {
+export function TransactionDocumentsSection({ txn, ...split }: SplitHandlers & { txn: Transaction }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const {
@@ -118,6 +120,9 @@ export function TransactionDocumentsSection({ txn }: { txn: Transaction }) {
           Combine images to PDF
         </Button>
       </div>
+
+      {/* a new or deleted document changes what was read, so it starts over */}
+      {documents.length > 0 && <ReceiptSplit key={documents.map((doc) => doc.id).join()} txn={txn} {...split} />}
 
       {isLoading && documents.length === 0 && <span className={styles.emptyValue}>Loading documents…</span>}
       {error && <span className={styles.errorText}>{error}</span>}
