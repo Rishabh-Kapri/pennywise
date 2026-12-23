@@ -31,16 +31,18 @@ var (
 	labelledSecretRe = regexp.MustCompile(`(?i)\b(?:password|passwd|passcode|otp|cvv|cvc|mpin|upi pin|atm pin|api[ _-]?key|access[ _-]?token|refresh[ _-]?token|client[ _-]?secret)\b["']?\s*(?:is|:|=)\s*["']?([^\s"',;<>]{3,})`)
 
 	// Words that say a short code nearby is one to keep private.
-	codeWordRe    = regexp.MustCompile(`(?i)\b(?:otp|one[ -]time (?:password|passcode|code|pin)|verification code|security code|passcode|cvv|cvc|mpin|upi pin|atm pin)\b`)
-	codeRe        = regexp.MustCompile(`\b\d{3}[ -]\d{3}\b|\b\d{3,8}\b`)
+	codeWordRe = regexp.MustCompile(`(?i)\b(?:otp|cvv|cvc|mpin)(?:\b|\d)|\b(?:one[ -]time (?:password|passcode|code|pin)|(?:verification|security|confirmation|authentication|sign[ -]?in|log[ -]?in) code|passcode|upi pin|atm pin)|\benter (?:this|the) code`)
+	// An email's lines are joined without a space (emailtext.Plain), so a number
+	// can touch the next word: nothing here may count on a word boundary.
+	codeRe        = regexp.MustCompile(`\d{3}[ -]\d{3}|\d+`)
 	moneyBeforeRe = regexp.MustCompile(`(?i)(?:₹|\$|€|£|\brs\.?|\binr|\busd)\s*$`)
 	moneyAfterRe  = regexp.MustCompile(`(?i)^(?:[.,]\d|\s*(?:rupees|inr|rs)\b)`)
 
 	addressRe = regexp.MustCompile(`[A-Za-z0-9](?:[A-Za-z0-9._%+-]*[A-Za-z0-9_%+-])?@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9-]*[A-Za-z0-9])*`)
-	panRe     = regexp.MustCompile(`\b[A-Z]{3}[ABCFGHLJPT][A-Z]\d{4}[A-Z]\b`)
-	phoneRe   = regexp.MustCompile(`(?:\+91|\b91|\b0)?[ -]?\b[6-9]\d{4}[ -]?\d{5}\b`)
+	panRe     = regexp.MustCompile(`\b[A-Z]{3}[ABCFGHLJPT][A-Z]\d{4}[A-Z]`)
+	phoneRe   = regexp.MustCompile(`(?:\+91|\b91|\b0)?[ -]?[6-9]\d{4}[ -]?\d{5}`)
 	// Any long number, in one run or in a card's groups of four.
-	numberRe = regexp.MustCompile(`\b\d{4}(?:[ -]\d{4}){2,3}(?:[ -]\d{1,3})?\b|\d{6,}`)
+	numberRe = regexp.MustCompile(`\d{4}(?:[ -]\d{4}){2,3}(?:[ -]\d{1,3})?|\d{6,}`)
 	// A number this close after one of these words is an account or card.
 	accountWordRe = regexp.MustCompile(`(?i)(?:a/c|\bacct?\b|\baccounts?|\bcard|\bcust(?:omer)?\s*id|\bcrn|\bfolio|\baadhaar|\baadhar|\bloan|\biban)[^0-9\n]{0,24}$`)
 	refWordRe     = regexp.MustCompile(`(?i)(?:\bref(?:erence)?|\brrn|\butr|\btransaction|\btxn|\bupi|\bimps|\bneft|\border|\binvoice)[^0-9\n]{0,28}$`)
@@ -236,7 +238,7 @@ func (a *aliases) identifiers(text string) string {
 		}
 	}
 	for _, m := range phoneRe.FindAllStringIndex(text, -1) {
-		if m[0] > 0 && isDigit(text[m[0]-1]) {
+		if touchesDigit(text, m[0], m[1]) {
 			continue
 		}
 		if !done.covers(m[0], m[1]) {
@@ -257,9 +259,13 @@ func codes(text string) [][]int {
 	var out [][]int
 	tails := keep(text, tailRe)
 	for _, m := range codeRe.FindAllStringIndex(text, -1) {
+		if n := len(digitsOf(text[m[0]:m[1]])); n < 3 || n > 8 || touchesDigit(text, m[0], m[1]) {
+			continue
+		}
 		near := false
 		for _, w := range words {
-			near = near || m[0] >= w[1] && m[0]-w[1] <= 90 || m[1] <= w[0] && w[0]-m[1] <= 40
+			// "OTP482913" gives the word the code's first digit.
+			near = near || m[0] >= w[1]-1 && m[0]-w[1] <= 90 || m[1] <= w[0] && w[0]-m[1] <= 40
 		}
 		if !near || tails.covers(m[0], m[1]) || yearRe.MatchString(text[m[0]:m[1]]) ||
 			moneyBeforeRe.MatchString(text[:m[0]]) || moneyAfterRe.MatchString(text[m[1]:]) ||
@@ -269,6 +275,11 @@ func codes(text string) [][]int {
 		out = append(out, m)
 	}
 	return out
+}
+
+// touchesDigit reports whether text[start:end] is part of a longer number.
+func touchesDigit(text string, start, end int) bool {
+	return start > 0 && isDigit(text[start-1]) || end < len(text) && isDigit(text[end])
 }
 
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }

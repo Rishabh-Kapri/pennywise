@@ -265,11 +265,17 @@ func TestCodesAndPasswords(t *testing.T) {
 		"OTP 482913 for Rs 5000 at Amazon":                              "OTP " + gone + " for Rs 5000 at Amazon",
 		"OTP for INR 5000 on card ending 6789 is 482913, valid 10 mins": "OTP for INR 5000 on card ending 6789 is " + gone + ", valid 10 mins",
 		"Your verification code: 482-913":                               "Your verification code: " + gone,
-		"CVV 123":                                                       "CVV " + gone,
-		"password: hunter":                                              "password: " + gone,
-		"Your password is required":                                     "Your password is required",
-		"Paid Rs. 1,200.50 without OTP on 2026-03-04":                   "Paid Rs. 1,200.50 without OTP on 2026-03-04",
-		"Order 482913 shipped, pay 5000":                                "Order 482913 shipped, pay 5000",
+		// Lines of an email joined together.
+		"Enter this code to continue to Expo:482913This code expires in 10 minutes": "Enter this code to continue to Expo:" + gone + "This code expires in 10 minutes",
+		"Your OTP482913Do not share":                  "Your OTP" + gone + "Do not share",
+		"PAN ABCPE1234FDate":                          "PAN [PAN 1]Date",
+		"Call 98765 43210Thanks":                      "Call [phone 1]Thanks",
+		"Card 4111 1111 1111 1111Valid":               "Card [card 1 ending 1111]Valid",
+		"CVV 123":                                     "CVV " + gone,
+		"password: hunter":                            "password: " + gone,
+		"Your password is required":                   "Your password is required",
+		"Paid Rs. 1,200.50 without OTP on 2026-03-04": "Paid Rs. 1,200.50 without OTP on 2026-03-04",
+		"Order 482913 shipped, pay 5000":              "Order 482913 shipped, pay 5000",
 	} {
 		if got := newAliases().identifiers(text); got != want {
 			t.Errorf("%q\n got %q\nwant %q", text, got, want)
