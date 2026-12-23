@@ -30,6 +30,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ### 23 December 2026, on `feature/roadmap`
 
+- **Refunds left out of historical transfers.** Opposite amounts with the same payee are treated as a purchase and its refund when the money left a credit card or both entries share a category. A matching bank reference still suggests them.
 - **Interest by calendar month** (migration `00072`). Some lenders charge each EMI for the calendar month before it, whatever day it's paid. A loan can now be counted that way. When a lender's balance matches only the other way of counting, "Check with your lender" says so and switches in one click. A difference under ₹10 counts as a match.
 - **Loan account number** (migration `00072`). Added when creating or editing a loan, on web and Android, and hidden on the loan page until asked for. It's kept in `loan_numbers`, which the chat agent's database role can't read.
 - **Loan page tidied.** Payments, rate history and lender checks are aligned tables with readable dates. An EMI up to 5% over the expected amount is no longer suggested as a prepayment.
