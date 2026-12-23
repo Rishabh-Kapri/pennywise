@@ -8,6 +8,12 @@ pg_copy_tool() {
   fi
 }
 
+restore_sections() {
+  local db="$1" dump="$2"; shift 2
+  PGPASSWORD="$(pg_password)" pg_copy_tool pg_restore --exit-on-error --no-owner --no-acl "$@" \
+    -h localhost -p "$PG_LOCAL_PORT" -U postgres -d "$db" < "$dump"
+}
+
 private_clone() (
   set -euo pipefail
   local load="${DB_NAME}_load" dump table
@@ -25,8 +31,17 @@ private_clone() (
   pg_copy_tool pg_dump --dbname "$DEV_DATABASE_URL" --format=custom --no-owner --no-acl "${excludes[@]}" > "$dump"
   drop_db "$load"
   psql_staging postgres -c "CREATE DATABASE \"$load\""
-  PGPASSWORD="$(pg_password)" pg_copy_tool pg_restore --exit-on-error --no-owner --no-acl \
-    -h localhost -p "$PG_LOCAL_PORT" -U postgres -d "$load" < "$dump"
+  restore_sections "$load" "$dump" --section=pre-data --section=data
+  # Loan splits point at the operation that saved them. Stand in for those
+  # before the foreign keys are added, without copying any history.
+  psql_staging "$load" <<'SQL'
+SELECT to_regclass('public.loan_splits') IS NOT NULL AS has_splits \gset
+\if :has_splits
+INSERT INTO public.audit_operations (id,budget_id,operation_type,actor_type,source)
+SELECT DISTINCT operation_id,budget_id,'PREVIEW_COPY','SYSTEM','SYSTEM' FROM public.loan_splits;
+\endif
+SQL
+  restore_sections "$load" "$dump" --section=post-data
   PREVIEW_SOURCE_EMAIL="$PREVIEW_SOURCE_EMAIL" psql_staging "$load" -f "$REPO_ROOT/scripts/staging/private-demo.sql"
   migrate_db "$load"
   # Rename both databases in one transaction. A failed restore or migration

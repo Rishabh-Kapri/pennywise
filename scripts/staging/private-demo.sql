@@ -24,6 +24,16 @@ BEGIN
     END IF;
 END $$;
 
+-- Loans keep their accounts from being deleted with the budget.
+SELECT to_regclass('public.loan_splits') IS NOT NULL AS has_splits \gset
+\if :has_splits
+DELETE FROM loan_splits s WHERE NOT EXISTS (
+    SELECT FROM budget_members m JOIN target t ON t.id=m.user_id WHERE m.budget_id=s.budget_id
+);
+\endif
+DELETE FROM loan_metadata l USING accounts a WHERE a.id=l.account_id AND NOT EXISTS (
+    SELECT FROM budget_members m JOIN target t ON t.id=m.user_id WHERE m.budget_id=a.budget_id
+);
 DELETE FROM budgets b WHERE NOT EXISTS (
     SELECT FROM budget_members m JOIN target t ON t.id=m.user_id WHERE m.budget_id=b.id
 );
