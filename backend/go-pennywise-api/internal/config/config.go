@@ -44,6 +44,8 @@ type Config struct {
 	DocumentStorage      string
 	UploadsDir           string
 	ExpoPushURL          string
+	// AndroidApk is the newest preview APK's link as JSON (see handler.AndroidApk).
+	AndroidApk string
 	// LLMCredentialsKey seals user AI provider keys (base64, 32 bytes). Cipher
 	// needs the same value to open them.
 	LLMCredentialsKey string
@@ -101,6 +103,7 @@ func Load() Config {
 
 		// Expo push endpoint (empty = the public https://exp.host one)
 		ExpoPushURL: os.Getenv("EXPO_PUSH_URL"),
+		AndroidApk:  os.Getenv("ANDROID_APK"),
 
 		LLMCredentialsKey: os.Getenv("LLM_CREDENTIALS_KEY"),
 	}

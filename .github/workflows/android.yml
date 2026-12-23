@@ -1,0 +1,55 @@
+name: Android preview release
+# A push to dev goes to the preview channel as an OTA update, or as a new APK
+# when `version` in app.config.ts was raised. See scripts/releasePreview.mjs.
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'android-frontend/**'
+      - '!android-frontend/**/*.md'
+      - '.github/workflows/android.yml'
+permissions:
+  contents: read
+  actions: read # waits for the backend deploy
+# One release at a time, never cut short. Of the pushes waiting, only the
+# newest runs, and it includes the others.
+concurrency:
+  group: android-preview-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180 # a new APK waits in the EAS queue
+    defaults:
+      run:
+        working-directory: android-frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the last APK's commit is compared with this one
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: android-frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm install --global @railway/cli
+      - name: Publish an update or build an APK
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          # The API hands the APK's link to the app.
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_DEV_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
+          RAILWAY_DEV_ENVIRONMENT_ID: ${{ vars.RAILWAY_DEV_ENVIRONMENT_ID }}
+          RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_GO_PENNYWISE_API_SERVICE_ID }}
+        run: |
+          for name in EXPO_TOKEN RAILWAY_TOKEN RAILWAY_PROJECT_ID RAILWAY_DEV_ENVIRONMENT_ID RAILWAY_SERVICE_ID; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing GitHub secret or variable: $name" >&2
+              exit 1
+            fi
+          done
+          node scripts/releasePreview.mjs
