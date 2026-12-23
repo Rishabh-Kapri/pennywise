@@ -51,7 +51,7 @@ export function TransactionsScreen() {
   const dispatch = useAppDispatch();
   const navigation = useNavigation();
   const route = useRoute<RouteProp<AppTabParamList, 'Transactions'>>();
-  const { transactions, nextCursor, loadingMore, loading } = useAppSelector((state) => state.transactions);
+  const { transactions, nextCursor, loadingMore, loading, error } = useAppSelector((state) => state.transactions);
   const tags = useAppSelector((state) => state.tags.tags);
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState<TransactionFilters>(() =>
@@ -120,10 +120,15 @@ export function TransactionsScreen() {
   const filterCount = countActiveFilters(filters);
 
   const { reload } = pages;
-  const refreshLists = useCallback(() => {
-    dispatch(fetchAllTransactions());
-    if (filtered) void reload();
-  }, [dispatch, filtered, reload]);
+  const refreshLists = useCallback(
+    () => Promise.all([dispatch(fetchAllTransactions()), filtered ? reload() : undefined]),
+    [dispatch, filtered, reload]
+  );
+  const [pulling, setPulling] = useState(false);
+  const onPull = useCallback(() => {
+    setPulling(true);
+    void refreshLists().finally(() => setPulling(false));
+  }, [refreshLists]);
 
   const openDraft = useCallback((next: TxnDraft) => {
     setEditorKey((key) => key + 1);
@@ -151,7 +156,9 @@ export function TransactionsScreen() {
   const onQuickChip = (id: (typeof quickChips)[number]['id']) =>
     setFilters((current) => ({ ...current, pendingOnly: id === 'review' ? !current.pendingOnly : false }));
 
-  const isListLoading = filtered ? pages.isLoading : loading === 'pending';
+  // 'idle' is the moment before the first load starts
+  const isListLoading = filtered ? pages.isLoading : loading === 'pending' || loading === 'idle';
+  const loadError = filtered ? pages.error : loading === 'error' ? error : null;
 
   return (
     <Screen scroll={false} style={styles.screen}>
@@ -280,7 +287,7 @@ export function TransactionsScreen() {
         initialNumToRender={10}
         windowSize={9}
         refreshControl={
-          <RefreshControl refreshing={isListLoading && shown.length > 0} onRefresh={refreshLists} tintColor={colors.primary} />
+          <RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.primary} />
         }
         renderSectionHeader={({ section }) => (
           <View style={styles.dayHeader}>
@@ -295,18 +302,27 @@ export function TransactionsScreen() {
             ) : null}
           </View>
         )}
+        ListHeaderComponent={
+          loadError && shown.length > 0 ? (
+            <Pressable accessibilityRole="button" style={styles.loadError} onPress={onPull}>
+              <AppText variant="caption" tone="faint">
+                {`Couldn't refresh: ${loadError}. Tap to try again.`}
+              </AppText>
+            </Pressable>
+          ) : null
+        }
         ListEmptyComponent={
-          filtered && pages.isLoading ? (
+          isListLoading && source.length === 0 ? (
             <View style={styles.scopedLoading}>
               <ActivityIndicator color={colors.primary} />
             </View>
           ) : (
             <EmptyState
               icon={<ReceiptText size={26} color={colors.primary} />}
-              title={filtered || search ? 'Nothing matches' : 'No transactions yet'}
+              title={loadError ? "Couldn't load transactions" : filtered || search ? 'Nothing matches' : 'No transactions yet'}
               body={
-                filtered && pages.error
-                  ? pages.error
+                loadError
+                  ? `${loadError}. Pull down to try again.`
                   : filters.pendingOnly && filterCount === 1
                     ? 'Every imported transaction has been reviewed.'
                     : filtered
@@ -346,7 +362,7 @@ export function TransactionsScreen() {
           onClose={() => setDraft(null)}
           onSaved={() => {
             setDraft(null);
-            refreshLists();
+            void refreshLists();
           }}
         />
       ) : null}
@@ -495,6 +511,10 @@ const styles = StyleSheet.create({
     flex: 1,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderLight
+  },
+  loadError: {
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.xs
   },
   scopedLoading: {
     paddingVertical: spacing.xxl

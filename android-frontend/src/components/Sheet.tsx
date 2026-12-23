@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Keyboard, Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
+import { useHoldUpdates } from '../utils/autoUpdate';
 import { AppText } from './AppText';
 import { colors, radii, spacing } from '../theme';
 
@@ -46,6 +47,7 @@ type SheetProps = {
  * (nested Modals misbehave on Android); use `Sheet` when there is none.
  */
 export function SheetOverlay({ title, subtitle, onClose, children, footer, headerRight, size = 'auto' }: SheetProps) {
+  useHoldUpdates();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
   const { height: windowHeight } = useWindowDimensions();

@@ -1,4 +1,5 @@
-import type { Middleware } from '@reduxjs/toolkit';
+import { isAnyOf, type Middleware } from '@reduxjs/toolkit';
+import { AppState } from 'react-native';
 import { fetchAllAccounts } from '../features/accounts/store/accountSlice';
 import { hydrateAuth } from '../features/auth/store/authSlice';
 import { fetchAllBudgets, setSelectedBudget, setSelectedMonth } from '../features/budget/store/budgetSlice';
@@ -53,6 +54,66 @@ export const dataFetchMiddleware: Middleware = (store) => (next) => (action) => 
   }
 
   return result;
+};
+
+/** Waits before each new try at a load that failed; after the last, the user has to pull or come back. */
+const RETRY_DELAYS_MS = [3_000, 10_000, 30_000];
+/** Away for longer than this, the figures are loaded again on return. */
+const STALE_AFTER_MS = 60_000;
+
+const loadFailed = isAnyOf(
+  fetchAllBudgets.rejected,
+  fetchAllAccounts.rejected,
+  fetchAllTransactions.rejected,
+  fetchAllCategoryGroups.rejected
+);
+
+/**
+ * Loads the budget again after a failed load and when the app comes back.
+ * Android keeps the app alive for hours, so without this one bad start left it
+ * empty every time it was opened.
+ */
+export const reloadMiddleware: Middleware = (store) => {
+  const dispatch = store.dispatch as AppDispatch;
+  let failed = false;
+  let retries = 0;
+  let leftAt: number | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const reload = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    failed = false;
+    const { auth, budgets } = store.getState() as RootState;
+    if (!auth.isAuthenticated) return;
+    // also loads the budget's data, unless the selection was only restored
+    if (!budgets.selectedBudget || budgets.isRestored) dispatch(fetchAllBudgets());
+    if (budgets.selectedBudget) loadBudgetData(dispatch, budgets);
+  };
+
+  AppState.addEventListener('change', (status) => {
+    if (status === 'background') {
+      leftAt = Date.now();
+      clearTimeout(timer);
+      timer = undefined;
+    } else if (status === 'active' && leftAt !== null) {
+      const stale = Date.now() - leftAt > STALE_AFTER_MS;
+      leftAt = null;
+      retries = 0;
+      if (failed || stale) reload();
+    }
+  });
+
+  return (next) => (action) => {
+    const result = next(action);
+    if (loadFailed(action)) {
+      failed = true;
+      if (timer === undefined && leftAt === null && retries < RETRY_DELAYS_MS.length) {
+        timer = setTimeout(reload, RETRY_DELAYS_MS[retries++]);
+      }
+    }
+    return result;
+  };
 };
 
 /**

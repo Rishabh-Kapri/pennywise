@@ -21,6 +21,7 @@ import {
   budgetUpdateMiddleware,
   dataFetchMiddleware,
   dateChangeMiddleware,
+  reloadMiddleware,
   widgetRefreshMiddleware
 } from './middlewares';
 
@@ -50,6 +51,7 @@ export const store = configureStore({
       serializableCheck: false
     }).concat([
       dataFetchMiddleware,
+      reloadMiddleware,
       dateChangeMiddleware,
       budgetUpdateMiddleware,
       budgetPersistenceMiddleware,

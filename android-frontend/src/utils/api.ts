@@ -1,5 +1,6 @@
 import type { RootState } from '../app/store';
 import { config } from '../config/env';
+import { fetchWithTimeout } from './fetchWithTimeout';
 import { refreshSession, RefreshRejected } from './refreshSession';
 
 type AppDispatch = (action: unknown) => unknown;
@@ -159,7 +160,8 @@ class ApiClient {
       }
       const headers = this.getHeaders(endpoint, options) as Record<string, string>;
       headers.Authorization = `Bearer ${newAccessToken}`;
-      const retryRes = await fetch(`${this.baseUrl}/${endpoint}`, {
+      const send = method === 'GET' ? fetchWithTimeout : fetch;
+      const retryRes = await send(`${this.baseUrl}/${endpoint}`, {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body)
@@ -170,7 +172,7 @@ class ApiClient {
   }
 
   async get<T>(endpoint: string): Promise<T> {
-    const res = await fetch(`${this.baseUrl}/${endpoint}`, {
+    const res = await fetchWithTimeout(`${this.baseUrl}/${endpoint}`, {
       method: 'GET',
       headers: this.getHeaders(endpoint)
     });
