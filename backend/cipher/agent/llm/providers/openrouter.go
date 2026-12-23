@@ -51,6 +51,8 @@ type openRouterInputItem struct {
 type openRouterContentBlock struct {
 	Type string `json:"type"`
 	Text string `json:"text,omitempty"`
+	// ImageURL is a picture as a data URL, for an input_image block.
+	ImageURL string `json:"image_url,omitempty"`
 	// CacheControl is passed through to the underlying provider. Anthropic models
 	// served via OpenRouter honour it as a prompt-cache breakpoint; providers that
 	// cache automatically ignore it. Either way the stable-prefix work is what
@@ -207,6 +209,9 @@ func toOpenRouterInput(messages []sharedModel.AgentMessage) []openRouterInputIte
 				item.ID = openRouterHistoryID("msg", i, "")
 				item.Status = "completed"
 				item.Content = toOpenRouterContent(msg.Content, "output_text")
+			}
+			for _, image := range msg.Images {
+				item.Content = append(item.Content, openRouterContentBlock{Type: "input_image", ImageURL: imageURL(image)})
 			}
 			out = append(out, item)
 		}

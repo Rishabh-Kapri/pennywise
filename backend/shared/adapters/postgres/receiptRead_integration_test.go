@@ -1,0 +1,58 @@
+package postgres
+
+import (
+	"context"
+	"testing"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+)
+
+func TestReceiptRead(t *testing.T) {
+	pool, txns, s := setup(t)
+	ctx := context.Background()
+	reads, docs := NewReceiptReadRepository(pool), NewTransactionDocumentRepository(pool)
+	txn := mustCreate(t, txns, newTxn(s, "2026-12-14", -950))
+	doc, err := docs.Create(ctx, model.TransactionDocument{
+		BudgetID: s.budgetID, TransactionID: txn.ID, FileName: "r.jpg", MimeType: "image/jpeg", SizeBytes: 1, StoragePath: "r",
+	})
+	require.NoError(t, err)
+
+	got, err := reads.Get(ctx, s.budgetID, txn.ID)
+	require.NoError(t, err)
+	require.Nil(t, got)
+
+	first, second := uuid.New(), uuid.New()
+	asked := model.ReceiptRead{TransactionID: txn.ID, DocumentIDs: []uuid.UUID{doc.ID}, RequestedBy: newLoginUser(t, pool, "Asker", uuid.NewString()+"@example.org")}
+	require.NoError(t, reads.Start(ctx, s.budgetID, asked, first))
+	require.NoError(t, reads.Finish(ctx, s.budgetID, txn.ID, first, nil, "couldn't read it"))
+	got, err = reads.Get(ctx, s.budgetID, txn.ID)
+	require.NoError(t, err)
+	require.Equal(t, "couldn't read it", got.Error)
+
+	// Asked again: the older job's late answer is dropped, the newer one's kept.
+	require.NoError(t, reads.Start(ctx, s.budgetID, asked, second))
+	require.NoError(t, reads.Finish(ctx, s.budgetID, txn.ID, first, &model.Receipt{Total: 1}, ""))
+	got, err = reads.Get(ctx, s.budgetID, txn.ID)
+	require.NoError(t, err)
+	require.Nil(t, got.Receipt)
+	require.Empty(t, got.Error)
+	receipt := &model.Receipt{Shop: "Shop", Total: 950, Items: []model.ReceiptItem{{Name: "milk", Amount: 950, CategoryID: &s.categoryID}}}
+	require.NoError(t, reads.Finish(ctx, s.budgetID, txn.ID, second, receipt, ""))
+	got, err = reads.Get(ctx, s.budgetID, txn.ID)
+	require.NoError(t, err)
+	require.Equal(t, receipt, got.Receipt)
+	require.Equal(t, asked.DocumentIDs, got.DocumentIDs)
+	require.Equal(t, asked.RequestedBy, got.RequestedBy)
+
+	// Another budget can't see it, and deleting the file deletes what was read off it.
+	other, err := reads.Get(ctx, uuid.New(), txn.ID)
+	require.NoError(t, err)
+	require.Nil(t, other)
+	require.NoError(t, docs.DeleteById(ctx, s.budgetID, doc.ID))
+	got, err = reads.Get(ctx, s.budgetID, txn.ID)
+	require.NoError(t, err)
+	require.Nil(t, got)
+	require.Error(t, docs.DeleteById(ctx, s.budgetID, doc.ID))
+}

@@ -15,11 +15,15 @@ const (
 	LLMPrivacyCategories LLMPrivacyTask = "categories"
 	// LLMPrivacyStatements is reading statements.
 	LLMPrivacyStatements LLMPrivacyTask = "statements"
+	// LLMPrivacyReceipts is reading receipts and placing their items. Nothing
+	// in a picture can be masked, so it's off for a cloud model until its
+	// owner allows it: ask [UserLLMModel.PrivacyRule], not [LLMPrivacy.Rule].
+	LLMPrivacyReceipts LLMPrivacyTask = "receipts"
 )
 
 // LLMPrivacyTasks lists every task.
 var LLMPrivacyTasks = []LLMPrivacyTask{
-	LLMPrivacyAssistant, LLMPrivacyMessages, LLMPrivacyCategories, LLMPrivacyStatements,
+	LLMPrivacyAssistant, LLMPrivacyMessages, LLMPrivacyCategories, LLMPrivacyStatements, LLMPrivacyReceipts,
 }
 
 // LLMPrivacyMode is how much financial detail a model may be sent.
@@ -54,6 +58,7 @@ var llmPrivacyModes = map[LLMPrivacyTask][]LLMPrivacyMode{
 	LLMPrivacyMessages:   {LLMPrivacyExact, LLMPrivacyOff},
 	LLMPrivacyCategories: {LLMPrivacyExact, LLMPrivacyNoAmounts, LLMPrivacyOff},
 	LLMPrivacyStatements: {LLMPrivacyExact, LLMPrivacyOff},
+	LLMPrivacyReceipts:   {LLMPrivacyExact, LLMPrivacyOff},
 }
 
 // Valid reports that every task is known and its mode is one it can work with.
@@ -78,6 +83,21 @@ func (p LLMPrivacy) Rule(task LLMPrivacyTask) LLMPrivacyRule {
 	return LLMPrivacyRule{Mode: LLMPrivacyExact}
 }
 
+// Local reports whether the model runs on the owner's own server. Ollama also
+// passes calls on to its cloud, for models named "...cloud".
+func (m UserLLMModel) Local() bool {
+	return m.Provider == LLMProviderOllama && !strings.HasSuffix(m.Slug, "cloud") && !strings.Contains(m.BaseURL, "ollama.com")
+}
+
+// PrivacyRule returns the model's rule for a task, with the default that suits
+// where the model runs.
+func (m UserLLMModel) PrivacyRule(task LLMPrivacyTask) LLMPrivacyRule {
+	if _, set := m.Privacy[task]; !set && task == LLMPrivacyReceipts && !m.Local() {
+		return LLMPrivacyRule{Mode: LLMPrivacyOff}
+	}
+	return m.Privacy.Rule(task)
+}
+
 // PrivacyTask is the task a call's purpose belongs to. An unlabelled call is
 // held to the assistant's rule.
 func (p LLMUsagePurpose) PrivacyTask() LLMPrivacyTask {
@@ -86,6 +106,8 @@ func (p LLMUsagePurpose) PrivacyTask() LLMPrivacyTask {
 		return LLMPrivacyCategories
 	case strings.HasPrefix(purpose, "statement_"):
 		return LLMPrivacyStatements
+	case strings.HasPrefix(purpose, "receipt_"):
+		return LLMPrivacyReceipts
 	case p == LLMPurposeDecision, strings.HasPrefix(purpose, "pipeline_"), strings.HasPrefix(purpose, "parse_"):
 		return LLMPrivacyMessages
 	}

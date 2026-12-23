@@ -80,6 +80,7 @@ top to bottom with no ALTER history to replay.
 | `00071_expected_refused` | Credits someone said aren't the money they expect |
 | `00072_loan_interest_and_number` | Whether a lender charges interest by calendar month, and loan account numbers |
 | `00073_category_splits` | One payment split over several categories, and `transaction_lines` |
+| `00074_receipt_reads` | What was read off a payment's receipts, for suggesting a split |
 
 ## Commands (from `backend/go-pennywise-api`)
 

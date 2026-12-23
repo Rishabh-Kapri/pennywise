@@ -28,6 +28,7 @@ type content struct {
 	Input     json.RawMessage `json:"input,omitempty"`
 	ToolUseID string          `json:"tool_use_id,omitempty"`
 	Content   []content       `json:"content,omitempty"`
+	Source    *imageSource    `json:"source,omitempty"`
 	IsError   bool            `json:"is_error,omitempty"`
 	// CacheControl marks a prompt-cache breakpoint. Everything from the start of
 	// the request up to and including this block is cached; anything after it is
@@ -155,6 +156,21 @@ func NewAnthropicClientWithKey(apiKey string) (llm.LLM, error) {
 			transport.WithPropagateInternalHeaders(false),
 		),
 	}, nil
+}
+
+// imageSource is a picture in a message.
+type imageSource struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
+}
+
+func toAnthropicImages(images []string) []content {
+	out := make([]content, 0, len(images))
+	for _, image := range images {
+		out = append(out, content{Type: "image", Source: &imageSource{Type: "base64", MediaType: imageType(image), Data: image}})
+	}
+	return out
 }
 
 func toAnthropicContent(blocks []sharedModel.ContentBlock) []content {
@@ -300,7 +316,7 @@ func (c *anthropicClient) toAnthropicReq(req sharedModel.ChatRequest) anthropicR
 			continue
 		}
 
-		msgContent := toAnthropicContent(msg.Content)
+		msgContent := append(toAnthropicImages(msg.Images), toAnthropicContent(msg.Content)...)
 		for _, toolCall := range msg.ToolCalls {
 			msgContent = append(msgContent, toAnthropicToolUse(toolCall))
 		}

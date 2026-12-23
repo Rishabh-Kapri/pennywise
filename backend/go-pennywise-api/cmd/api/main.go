@@ -452,6 +452,13 @@ func main() {
 	statementService.FailInterrupted(appCtx)
 	statementHandler := handler.NewStatementHandler(statementService)
 
+	documentAccess := service.NewDocumentAccessPolicy(database.DocumentSharing, database.MailConnection, database.AuditedTxn)
+	receiptHandler := handler.ReceiptHandler{Receipts: service.Receipts{
+		Documents: database.TransactionDocument, Files: documentService, Access: documentAccess,
+		Transactions: database.Transaction, Reads: database.ReceiptRead,
+		Broker: broker, DBTxn: database.DBTxn,
+	}}
+
 	websocketService := service.NewWebsocketService(websocketHub, allowedOrigins)
 	websocketHandler := handler.NewWebsocketHandler(websocketService)
 	// go websocketHub.HandleBroadcastMessages() // run once
@@ -477,7 +484,7 @@ func main() {
 	)...)
 	rateLimitMiddleware := middleware.RateLimitMiddleware(service.NewRateLimitService(redisClient))
 	budgetMiddleware := sharedMiddleware.BudgetIdMiddleware(database.BudgetMember)
-	access := handler.DocumentAccess{Policy: service.NewDocumentAccessPolicy(database.DocumentSharing, database.MailConnection, database.AuditedTxn)}
+	access := handler.DocumentAccess{Policy: documentAccess}
 	preferences := router.Group("/api/document-sharing", authMiddleware, rateLimitMiddleware, budgetMiddleware, access.Load)
 	preferences.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), access.Preference)
 	preferences.PUT("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), access.Preference)
@@ -933,6 +940,22 @@ func main() {
 				":id/documents",
 				middleware.RouteAuthMiddleware(sharedModel.ScopeRead),
 				access.Load, documentHandler.ListByTransaction,
+			)
+			transactionGroup.POST(
+				":id/receipt",
+				middleware.RouteAuthMiddleware(sharedModel.ScopeWrite),
+				access.Load, receiptHandler.Read,
+			)
+			transactionGroup.GET(
+				":id/receipt",
+				middleware.RouteAuthMiddleware(sharedModel.ScopeRead),
+				access.Load, receiptHandler.View,
+			)
+			// for cipher only; see service.Receipts.File
+			transactionGroup.GET(
+				":id/receipt/files/:docId",
+				middleware.RouteAuthMiddleware(sharedModel.ScopeRead),
+				receiptHandler.File,
 			)
 			transactionGroup.GET(
 				":id/sources",

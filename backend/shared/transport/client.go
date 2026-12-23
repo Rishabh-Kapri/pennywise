@@ -125,6 +125,12 @@ func Get[T any](ctx context.Context, c *Client, path string) (T, error) {
 	return result, nil
 }
 
+// GetBytes returns a response body as it is, for files.
+func GetBytes(ctx context.Context, c *Client, path string) ([]byte, error) {
+	res, err := c.transport.Send(ctx, &Request{Method: "GET", Path: path, MergedHeaders: c.getMergedHeader(ctx, nil)})
+	return res.Body, err
+}
+
 func Post[T any](ctx context.Context, c *Client, path string, headers map[string][]string, data any) (T, error) {
 	// log := logger.Logger(ctx)
 	// log.Info("transport.Post", "service", c.serviceName, "path", path, "data", data)

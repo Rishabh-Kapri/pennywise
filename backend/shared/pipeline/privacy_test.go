@@ -42,6 +42,26 @@ func TestModelKeptOffATask(t *testing.T) {
 			t.Errorf("%s %s = %v, want %v", test.pipeline, test.step, got, test.want)
 		}
 	}
+
+	// Receipts stay on the owner's server unless they allow another model.
+	cloud := model.UserLLMModel{ID: uuid.New(), Kind: model.LLMModelChat, Provider: model.LLMProviderOpenAI, Slug: "cloud", IsDefault: true}
+	proxied := model.UserLLMModel{ID: uuid.New(), Kind: model.LLMModelChat, Provider: model.LLMProviderOllama, Slug: "big:120b-cloud"}
+	home := model.UserLLMModel{ID: uuid.New(), Kind: model.LLMModelChat, Provider: model.LLMProviderOllama, Slug: "home"}
+	receipts, _ := c.Pipeline(ReceiptPipeline)
+	for _, step := range receipts.Steps {
+		if got := Attempts(step, nil, []model.UserLLMModel{cloud, proxied, home}); len(got) != 1 || got[0].Model.Slug != "home" {
+			t.Errorf("receipt %s = %+v, want home", step.ID, got)
+		}
+		if got := Attempts(step, nil, []model.UserLLMModel{cloud, proxied}); got != nil {
+			t.Errorf("receipt %s ran on %s without being allowed", step.ID, got[0].Model.Slug)
+		}
+		allowed := cloud
+		allowed.Privacy = model.LLMPrivacy{model.LLMPrivacyReceipts: {Mode: model.LLMPrivacyExact}}
+		if got := Attempts(step, nil, []model.UserLLMModel{allowed}); len(got) != 1 {
+			t.Errorf("receipt %s = %+v, want the allowed model", step.ID, got)
+		}
+	}
+
 	p, _ := c.Pipeline(MessagePipeline)
 	predict, _ := p.Step(StepPredict)
 	chosen := model.PipelineStepOverride{Adapter: &llm, ModelID: &first.ID}

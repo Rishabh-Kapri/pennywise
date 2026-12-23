@@ -38,6 +38,7 @@ const schemaURL = "https://pennywise.cloud/schemas/pipeline.schema.json"
 const (
 	MessagePipeline   = "message"
 	StatementPipeline = "statement"
+	ReceiptPipeline   = "receipt"
 )
 
 type StepID string
@@ -62,6 +63,12 @@ const (
 	StepStatementExtract  StepID = "extract"
 	StepStatementFallback StepID = "fallback"
 	StepStatementSave     StepID = "save"
+)
+
+// Steps of the receipt pipeline.
+const (
+	StepReceiptRead       StepID = "read"
+	StepReceiptCategorize StepID = "categorize"
 )
 
 // Adapter is one way of running a step.
@@ -266,6 +273,8 @@ func parse(schema *jsonschema.Schema, data []byte) (*Pipeline, error) {
 		switch {
 		case p.ID == StatementPipeline:
 			p.Steps[i].task = model.LLMPrivacyStatements
+		case p.ID == ReceiptPipeline:
+			p.Steps[i].task = model.LLMPrivacyReceipts
 		case p.Steps[i].ID == StepPredict:
 			p.Steps[i].task = model.LLMPrivacyCategories
 		}

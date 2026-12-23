@@ -271,10 +271,14 @@ func (r *transactionDocumentRepo) Create(
 func (r *transactionDocumentRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {
 	cmdTag, err := r.Executor(ctx).Exec(
 		ctx,
-		`UPDATE transaction_documents SET
+		// what was read off it goes too
+		`WITH gone AS (UPDATE transaction_documents SET
 			deleted = TRUE,
 			updated_at = NOW()
-		 WHERE budget_id = $1 AND id = $2 AND deleted = FALSE`+visibleDocument(3),
+		 WHERE budget_id = $1 AND id = $2 AND deleted = FALSE`+visibleDocument(3)+` RETURNING id),
+		 unread AS (DELETE FROM receipt_reads USING gone
+		 WHERE receipt_reads.budget_id = $1 AND receipt_reads.document_ids @> ARRAY[gone.id])
+		 SELECT id FROM gone`,
 		budgetId, id, utils.OriginalReaders(ctx),
 	)
 	if err != nil {

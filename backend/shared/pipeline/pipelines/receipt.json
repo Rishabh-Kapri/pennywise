@@ -1,0 +1,43 @@
+{
+  "$schema": "../pipeline.schema.json",
+  "id": "receipt",
+  "label": "Receipts",
+  "description": "Reads a receipt attached to a payment and suggests how to split it. Nothing changes until you save.",
+  "version": 1,
+  "steps": [
+    {
+      "id": "read",
+      "label": "Read receipt",
+      "description": "Copies the items, charges and total from the photo or PDF. Needs a model that can see pictures.",
+      "defaultAdapter": "llm",
+      "adapters": [
+        {
+          "id": "llm",
+          "label": "Your AI",
+          "description": "Sends each page to your AI as a picture. Names and numbers in a picture can't be hidden, so only a model on your own server is used unless you allow another in its privacy settings.",
+          "usesModel": true,
+          "modelKind": "chat",
+          "maxTokens": 8192,
+          "preferredModels": [{ "provider": "ollama", "slug": "qwen3.5:9b" }]
+        }
+      ]
+    },
+    {
+      "id": "categorize",
+      "label": "Choose categories",
+      "description": "Picks one of your categories for each item, from their names and descriptions.",
+      "defaultAdapter": "llm",
+      "adapters": [
+        {
+          "id": "llm",
+          "label": "Your AI",
+          "description": "Sends the shop, the item names and your categories to your AI.",
+          "usesModel": true,
+          "modelKind": "chat",
+          "maxTokens": 8192,
+          "preferredModels": [{ "provider": "ollama", "slug": "qwen3.5:9b" }]
+        }
+      ]
+    }
+  ]
+}

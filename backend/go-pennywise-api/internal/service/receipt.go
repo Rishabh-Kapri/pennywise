@@ -1,0 +1,141 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"math"
+	"slices"
+	"time"
+
+	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/receipt"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
+	"github.com/google/uuid"
+)
+
+// receiptWait is how long a reading may take before it counts as lost, so a
+// worker that stopped can't leave a receipt being read for good.
+const receiptWait = 10 * time.Minute
+
+// Receipts reads the receipts attached to a payment and suggests a split. It
+// never changes the payment: the user saves the split like any other.
+type Receipts struct {
+	Documents    repository.TransactionDocumentRepository
+	Files        DocumentService
+	Access       *DocumentAccessPolicy
+	Transactions repository.TransactionRepository
+	Reads        repository.ReceiptReadRepository
+	Broker       job.Broker
+	DBTxn        repository.DBTxn
+}
+
+// Read starts reading every document on the transaction the user can open,
+// together: they may be pages of one receipt.
+func (s Receipts) Read(ctx context.Context, transactionID uuid.UUID) (model.ReceiptView, error) {
+	budgetID := utils.MustBudgetID(ctx)
+	if s.Broker == nil {
+		return model.ReceiptView{}, errs.New(errs.CodeJobEnqueueFailed, "reading receipts needs the job queue (JOB_DRIVER)")
+	}
+	txn, err := s.Transactions.GetById(ctx, budgetID, transactionID)
+	if err != nil {
+		return model.ReceiptView{}, errs.Wrap(errs.CodeTransactionLookupFailed, "transaction not found", err)
+	}
+	if txn.Amount >= 0 || txn.TransferAccountID != nil {
+		return model.ReceiptView{}, errs.New(errs.CodeInvalidArgument, "Only a payment can be split from a receipt.")
+	}
+	documents, err := s.Documents.GetByTransactionId(ctx, budgetID, transactionID)
+	if err != nil {
+		return model.ReceiptView{}, err
+	}
+	if len(documents) == 0 {
+		return model.ReceiptView{}, errs.New(errs.CodeInvalidArgument, "Attach a receipt first.")
+	}
+	if view, err := s.View(ctx, transactionID); err != nil || view.Status == model.ReceiptReading {
+		return view, err
+	}
+	payload := model.ReceiptReadPayload{TransactionID: transactionID}
+	for _, d := range documents {
+		payload.DocumentIDs = append(payload.DocumentIDs, d.ID)
+	}
+	user, err := utils.UserIDFromContext(ctx)
+	if err != nil {
+		return model.ReceiptView{}, err
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return model.ReceiptView{}, err
+	}
+	// Together, so the job can't finish before there is a reading to fill.
+	err = s.DBTxn.Do(ctx, func(ctx context.Context) error {
+		queued, err := s.Broker.Enqueue(ctx, model.JobTypeReceiptRead, body, job.WithQueue(model.QueueCipher), job.WithBudgetID(&budgetID))
+		if err != nil {
+			return errs.Wrap(errs.CodeJobEnqueueFailed, "error queueing "+model.JobTypeReceiptRead, err)
+		}
+		return s.Reads.Start(ctx, budgetID, model.ReceiptRead{
+			TransactionID: transactionID, DocumentIDs: payload.DocumentIDs, RequestedBy: user,
+		}, queued.JobID)
+	})
+	return model.ReceiptView{Status: model.ReceiptReading}, err
+}
+
+// View returns the transaction's reading as a split of what the payment is
+// now. Someone who can't open every document it was read from is told of none.
+func (s Receipts) View(ctx context.Context, transactionID uuid.UUID) (model.ReceiptView, error) {
+	budgetID, none := utils.MustBudgetID(ctx), model.ReceiptView{Status: model.ReceiptNotRead}
+	read, err := s.Reads.Get(ctx, budgetID, transactionID)
+	if err != nil || read == nil {
+		return none, err
+	}
+	documents, err := s.Documents.GetByTransactionId(ctx, budgetID, transactionID)
+	if err != nil {
+		return none, err
+	}
+	open := map[uuid.UUID]bool{}
+	for _, d := range documents {
+		open[d.ID] = true
+	}
+	for _, id := range read.DocumentIDs {
+		if !open[id] {
+			return none, nil
+		}
+	}
+	switch {
+	case read.Receipt != nil:
+		txn, err := s.Transactions.GetById(ctx, budgetID, transactionID)
+		if err != nil {
+			return none, errs.Wrap(errs.CodeTransactionLookupFailed, "transaction not found", err)
+		}
+		suggestion := receipt.Suggest(*read.Receipt, math.Abs(txn.Amount))
+		return model.ReceiptView{Status: model.ReceiptReady, Suggestion: &suggestion}, nil
+	case read.Error != "":
+		return model.ReceiptView{Status: model.ReceiptFailed, Error: read.Error}, nil
+	case time.Since(read.RequestedAt) > receiptWait:
+		return model.ReceiptView{Status: model.ReceiptFailed, Error: "Reading the receipt took too long. Try again."}, nil
+	}
+	return model.ReceiptView{Status: model.ReceiptReading}, nil
+}
+
+// File opens one document of a reading that is under way, for the service
+// doing it. Services can't open users' files otherwise: this gives only what
+// the person who asked can still open, and only until the reading is done.
+func (s Receipts) File(ctx context.Context, transactionID, documentID uuid.UUID) (*model.TransactionDocument, io.ReadSeekCloser, error) {
+	missing := errs.New(errs.CodeTransactionLookupFailed, "no such document to read")
+	if !utils.VerifiedInternalFromContext(ctx) {
+		return nil, nil, missing
+	}
+	read, err := s.Reads.Get(ctx, utils.MustBudgetID(ctx), transactionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if read == nil || read.Receipt != nil || !slices.Contains(read.DocumentIDs, documentID) {
+		return nil, nil, missing
+	}
+	if ctx, err = s.Access.As(ctx, read.RequestedBy); err != nil {
+		return nil, nil, err
+	}
+	return s.Files.Content(ctx, documentID)
+}
