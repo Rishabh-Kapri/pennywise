@@ -668,6 +668,16 @@
   white-space: nowrap;
 }
 
+/* a narrow column shortens the name, never the count */
+.splitName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.splitMore {
+  flex: none;
+}
+
 .amountCell {
   display: flex;
   align-items: center;
@@ -678,6 +688,18 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: var(--color-text);
+}
+
+/* a split payment under a category filter: its share, with the whole under it */
+.shareCell {
+  flex-wrap: wrap;
+}
+
+.wholeAmount {
+  flex-basis: 100%;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 450;
 }
 
 .amountInflow {

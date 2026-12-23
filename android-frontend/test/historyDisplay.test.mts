@@ -56,4 +56,18 @@ await test('undo explicitly identifies fields to clear and preserves paise', asy
   assert.deepEqual(row.fields, ['Clear note', 'Clear tags', 'Amount · −₹15.25']);
 });
 
+await test('a split reads as categories and amounts', async () => {
+  const parts = [
+    { categoryId: 'a', amount: -4200 },
+    { categoryId: 'b', amount: -1800 },
+  ];
+  const named = new Map([['a', 'Tools'], ['b', 'Groceries']]);
+  assert.deepEqual(changeDetails({ label: 'Shop', fields: { category_parts: set(null, parts) } }, named).fields, [
+    'Split · Tools ₹4,200, Groceries ₹1,800',
+  ]);
+  assert.deepEqual(changeDetails({ label: 'Shop', fields: { category_parts: set(parts, null) } }, named).fields, [
+    'Split removed · Tools ₹4,200, Groceries ₹1,800',
+  ]);
+});
+
 finish();

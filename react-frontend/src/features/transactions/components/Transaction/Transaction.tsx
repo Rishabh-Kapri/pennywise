@@ -52,6 +52,8 @@ import {
   getTransactionRowHeight,
   groupTransactions,
 } from './transaction.helpers';
+import { isSplit, splitProblem } from '../../split';
+import { transactionNet } from '../../utils/amount';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useFilteredTotals } from '../../hooks/useFilteredTotals';
 import { useTransactionFacets } from '../../hooks/useTransactionFacets';
@@ -168,7 +170,8 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
   // The filter fields stay folded behind the toolbar's Filters button until asked for.
   const [filtersOpen, setFiltersOpen] = useState(() => hasActiveFilters(initialFilters));
   const [stickyHeader, setStickyHeader] = useState<StickyHeaderState>(null);
-  const cols = useMemo(() => getTransactionColumns(paramId), [paramId]);
+  const cols = useMemo(() => getTransactionColumns(paramId, filters.categoryIds), [paramId, filters.categoryIds]);
+  const categories = useAppSelector((state) => state.categories.allCategories);
   const isMobile = useIsMobile();
 
   const resetSelectedTxn = useCallback(() => {
@@ -380,6 +383,11 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
       toast.warning('Pick an account', { description: 'Every transaction belongs to an account.' });
       return;
     }
+    const problem = splitProblem(transactionNet(selectedTxn), selectedTxn.categoryParts);
+    if (problem) {
+      toast.warning('Finish the split first', { description: problem });
+      return;
+    }
     try {
       if (isAddingNew) {
         const payload = buildTransactionPayload(selectedTxn);
@@ -455,17 +463,24 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
 
   const filteredTransactions = useMemo(() => {
     const search = searchTerm.trim().toLowerCase();
+    const matching = new Set(
+      search ? categories.filter((c) => c.name.toLowerCase().includes(search)).map((c) => c.id) : undefined,
+    );
     const scopedTransactions = transactions.filter((transaction) =>
       (!paramId || transaction.accountId === paramId) &&
       // Drops a row as soon as it's approved, without reloading the list.
       (!filters.pendingOnly || transaction.status === TransactionStatus.UNAPPROVED) &&
       (!search || [transaction.payeeName, transaction.categoryName, transaction.note, transaction.accountName]
-        .some((value) => value?.toLowerCase().includes(search))),
+        .some((value) => value?.toLowerCase().includes(search)) ||
+        (isSplit(transaction.categoryParts) && transaction.categoryParts.some((part) => matching.has(part.categoryId)))),
     );
     return filterTransactions(scopedTransactions, mobileFilter);
-  }, [transactions, mobileFilter, paramId, searchTerm, filters.pendingOnly]);
+  }, [transactions, mobileFilter, paramId, searchTerm, filters.pendingOnly, categories]);
 
-  const listItems = useMemo(() => groupTransactions(filteredTransactions), [filteredTransactions]);
+  const listItems = useMemo(
+    () => groupTransactions(filteredTransactions, filters.categoryIds),
+    [filteredTransactions, filters.categoryIds],
+  );
 
   // Only rows on screen count, so a delete can't reach one a search has hidden.
   const visibleIds = useMemo(
@@ -769,6 +784,7 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
               transactions={filteredTransactions}
               selectedTransactionId={selectedTxn?.id}
               showAccountName={!paramId}
+              categoryIds={filters.categoryIds}
               onSelectTransaction={handleTxnSelect}
             />
           ) : (

@@ -1,0 +1,77 @@
+.single {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.single > :first-child {
+  min-width: 0;
+}
+
+.singleForm > :first-child {
+  flex: 1;
+}
+
+.split {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+  text-align: left;
+}
+
+.parts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem 2rem;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.amount {
+  position: relative;
+  color: var(--color-text-secondary);
+  font-size: 0.92rem;
+}
+
+.amount > span {
+  position: absolute;
+  top: 50%;
+  left: 0.75rem;
+  transform: translateY(-50%);
+}
+
+.amount input {
+  padding-left: 1.6rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.hint,
+.off {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+  font-weight: 450;
+  white-space: normal;
+}
+
+.off {
+  color: var(--color-error);
+}
+
+.actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}

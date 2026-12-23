@@ -6,6 +6,7 @@ import { TransactionStatus, type Transaction } from '@/features/transactions/typ
 import { getTodaysDate } from '@/utils/date.utils';
 import { selectDashboardActivity, selectNeedsReviewCount } from '../../store/dashboardSlice';
 import { formatRelativeDay } from '../../utils';
+import { categoryLabel } from '@/features/transactions/split';
 import { transactionNet } from '@/features/transactions/utils/amount';
 import { formatSignedCurrency } from '@/utils/format';
 import { Card } from '@/components/common/Card/Card';
@@ -48,7 +49,7 @@ function describe(txn: Transaction, inflowCategoryId: string | undefined, accoun
     kind: txn.categoryId ? 'spend' : 'uncategorized',
     Icon: null,
     title,
-    detail: txn.categoryName || 'Uncategorized',
+    detail: categoryLabel(txn.categoryName, txn.categoryParts) || 'Uncategorized',
   } as const;
 }
 

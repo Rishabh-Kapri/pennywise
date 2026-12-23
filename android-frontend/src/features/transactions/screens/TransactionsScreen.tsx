@@ -18,6 +18,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { formatCurrency, formatRelativeDay, formatSignedCurrency } from '../../../utils/date';
 import { colors, radii, spacing, tabBarClearance } from '../../../theme';
 import type { AppTabParamList } from '../../../navigation/types';
+import { amountIn } from '../amount';
 import type { Transaction } from '../types';
 import { TransactionStatus } from '../types';
 import { TransactionEditor, createDraft, type TxnDraft } from '../components/TransactionEditor';
@@ -84,21 +85,26 @@ export function TransactionsScreen() {
   const pages = useTransactionPages(query);
   const source = filtered ? pages.items : transactions;
 
+  const categoryGroups = useAppSelector((state) => state.categories.allCategoryGroups);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const matching = new Set(
+      q ? categoryGroups.flatMap((g) => g.categories.filter((c) => c.name.toLowerCase().includes(q)).map((c) => c.id)) : undefined
+    );
     return source.filter((txn) => {
       if (!q) return true;
+      if (txn.categoryParts?.some((part) => matching.has(part.categoryId))) return true;
       return [txn.payeeName, txn.accountName, txn.categoryName ?? '', txn.note ?? ''].some((value) =>
         (value ?? '').toLowerCase().includes(q)
       );
     });
-  }, [search, source]);
+  }, [search, source, categoryGroups]);
 
   const sections = useMemo(() => {
     const grouped: { title: string; total: number; data: Transaction[] }[] = [];
     for (const txn of shown) {
       const last = grouped[grouped.length - 1];
-      const net = txn.transferAccountId ? 0 : (txn.inflow ?? 0) - (txn.outflow ?? 0);
+      const net = txn.transferAccountId ? 0 : amountIn(txn, filters.categoryIds).net;
       if (last && last.title === txn.date) {
         last.data.push(txn);
         last.total += net;
@@ -107,7 +113,7 @@ export function TransactionsScreen() {
       }
     }
     return grouped;
-  }, [shown]);
+  }, [shown, filters.categoryIds]);
 
   // every match, summed by the server; null until it answers
   const totals = filtered ? pages.totals : null;
@@ -325,7 +331,7 @@ export function TransactionsScreen() {
           if (filtered) void pages.loadMore();
           else if (nextCursor && loadingMore !== 'pending') dispatch(fetchAllTransactions({ cursor: nextCursor }));
         }}
-        renderItem={({ item }) => <TransactionRow txn={item} tags={tags} onPress={openTxn} onApprove={approveTxn} />}
+        renderItem={({ item }) => <TransactionRow txn={item} tags={tags} categoryIds={filters.categoryIds} onPress={openTxn} onApprove={approveTxn} />}
       />
 
       {filtersOpen ? (

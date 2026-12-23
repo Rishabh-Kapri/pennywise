@@ -3,9 +3,11 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ArrowLeftRight, Check } from 'lucide-react-native';
 import { AppText } from '../../../components/AppText';
 import { InitialAvatar } from '../../../components/InitialAvatar';
-import { formatSignedCurrency } from '../../../utils/date';
+import { formatCurrency, formatSignedCurrency } from '../../../utils/date';
 import { colors, radii, spacing } from '../../../theme';
 import type { Tag } from '../../tags/types';
+import { amountIn } from '../amount';
+import { categoryLabel } from '../split';
 import type { Transaction } from '../types';
 import { TransactionStatus } from '../types';
 
@@ -48,15 +50,18 @@ function statusText(status?: TransactionStatus): { label: string; tone: 'success
 export const TransactionRow = memo(function TransactionRow({
   txn,
   tags,
+  categoryIds,
   onPress,
   onApprove
 }: {
   txn: Transaction;
   tags: Tag[];
+  /** The category filter: a split payment shows its share of these. */
+  categoryIds?: string[];
   onPress: (txn: Transaction) => void;
   onApprove: (txn: Transaction) => void;
 }) {
-  const amount = (txn.inflow ?? 0) - (txn.outflow ?? 0);
+  const { net: amount, whole } = amountIn(txn, categoryIds);
   const transfer = Boolean(txn.transferAccountId);
   const unapproved = txn.status === TransactionStatus.UNAPPROVED;
   const uncategorized = !txn.categoryId && !transfer;
@@ -78,13 +83,20 @@ export const TransactionRow = memo(function TransactionRow({
           </AppText>
           <TagChips tagIds={txn.tagIds ?? []} tags={tags} />
         </View>
-        <AppText weight="bold" tone={amount > 0 && !transfer ? 'success' : 'default'} tabular>
-          {formatSignedCurrency(amount, !transfer)}
-        </AppText>
+        <View style={styles.txnAmount}>
+          <AppText weight="bold" tone={amount > 0 && !transfer ? 'success' : 'default'} tabular>
+            {formatSignedCurrency(amount, !transfer)}
+          </AppText>
+          {whole !== undefined ? (
+            <AppText variant="caption" muted tabular>
+              {`of ${formatCurrency(Math.abs(whole))}`}
+            </AppText>
+          ) : null}
+        </View>
       </View>
       <View style={styles.txnFoot}>
         <AppText variant="caption" muted numberOfLines={1} style={[styles.txnMain, uncategorized && styles.warnText]}>
-          {transfer ? 'Transfer' : txn.categoryName ?? 'Uncategorized'}
+          {transfer ? 'Transfer' : categoryLabel(txn.categoryName, txn.categoryParts) || 'Uncategorized'}
         </AppText>
         {unapproved ? (
           <Pressable
@@ -141,6 +153,9 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     gap: 1
+  },
+  txnAmount: {
+    alignItems: 'flex-end'
   },
   txnFoot: {
     flexDirection: 'row',
