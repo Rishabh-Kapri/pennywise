@@ -70,8 +70,10 @@ function EMICard({ plan, h }: { plan: EMIPlan; h: EMIPlans }) {
         <>
           <span className={styles.muted}>Is this the bank’s EMI credit? It could also be a refund.</span>
           <label className={styles.check}>
-            <input type="checkbox" checked={useCategory} onChange={(e) => setUseCategory(e.target.checked)} /> Use the
-            purchase’s category, so the two cancel out
+            <input type="checkbox" checked={useCategory} onChange={(e) => setUseCategory(e.target.checked)} />
+            {plan.purchase.categoryParts
+              ? 'Split it like the purchase, so the two cancel out'
+              : 'Use the purchase’s category, so the two cancel out'}
           </label>
           {plan.creditCandidates.map((c) => (
             <div key={c.id} className={`${styles.suggestion} ${styles.row}`}>

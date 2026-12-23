@@ -85,7 +85,7 @@ Should setup capture the first EMI due date and let the user confirm earlier pay
 
 Keep one category by default. When the user provides a receipt, the agent reads the items, groups them by budget category and suggests the amounts. Let the user accept the suggestion or keep the original category. The transaction editor has a **Split** option too, so a payment can be split without a receipt; there is no separate split form. (Changed 23 December 2026. Before, only a receipt could split a payment.)
 
-Only apply a split after approval and when the amounts add up to the bank transaction. Keep one payer, one account entry and one statement match. Count only the allocated amounts in category totals. When money comes back for a split payment, a full refund gets the same split and an amount equal to exactly one part gets that part's category. For any other amount, ask.
+Only apply a split after approval and when the amounts add up to the bank transaction. Keep one payer, one account entry and one statement match. Count only the allocated amounts in category totals. When money comes back for a split payment, a full refund (within a rupee) gets the same split and an amount equal to exactly one part gets that part's category. For any other amount, ask.
 
 A receipt is always added to an existing transaction, so there is no inbox of receipts waiting for a payment. A local model reads the photo by default, because names and numbers can't be masked in a picture. The AI privacy settings can allow a cloud model to read it.
 

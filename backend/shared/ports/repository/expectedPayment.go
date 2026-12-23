@@ -18,9 +18,10 @@ type ExpectedPaymentRepository interface {
 	SaveExpected(ctx context.Context, op model.AuditOperation, id uuid.UUID, in model.ExpectedPaymentInput, create bool) error
 	DeleteExpected(ctx context.Context, op model.AuditOperation, id uuid.UUID) error
 	// MatchExpected links a posted credit. useCategory also gives the credit
-	// the category of the purchase. ErrAuditConflict when the credit already
+	// the category of the purchase; part picks one of a split purchase's
+	// categories when the amount doesn't say which. ErrAuditConflict when the credit already
 	// settles another expected payment.
-	MatchExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID, useCategory bool) error
+	MatchExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID, useCategory bool, part *uuid.UUID) error
 	// RefuseExpected keeps a credit from being suggested for it again.
 	RefuseExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID) error
 	// UnmatchExpected takes a credit off, and refuses it too.

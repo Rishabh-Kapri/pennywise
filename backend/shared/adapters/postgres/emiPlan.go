@@ -29,12 +29,12 @@ func (r *emiPlanRepo) EMIPlans(ctx context.Context, b uuid.UUID, transaction *uu
   WHERE e.budget_id=$1 AND ($2::uuid IS NULL OR $2 IN (e.purchase_id,e.credit_id) OR EXISTS (SELECT FROM emi_instalments WHERE plan_id=e.id AND transaction_id=$2 AND NOT refused))
  )
  SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'months',e.months,'instalment',e.instalment,'firstDate',e.first_date,'total',e.total,
-  'purchase',(SELECT `+expectedTransactionJSON+` FROM transactions t WHERE t.id=e.purchase_id),
-  'credit',(SELECT `+expectedTransactionJSON+` FROM transactions t WHERE t.id=e.credit),
+  'purchase',(SELECT `+splitTransactionJSON+` FROM transactions t WHERE t.id=e.purchase_id),
+  'credit',(SELECT `+splitTransactionJSON+` FROM transactions t WHERE t.id=e.credit),
   'status',x.status,'paid',x.paid,'remaining',greatest(e.total-x.paid,0),
-  'instalments',(SELECT coalesce(jsonb_agg(`+expectedTransactionJSON+` ORDER BY t.date),'[]') FROM emi_instalments i JOIN transactions t ON t.id=i.transaction_id
+  'instalments',(SELECT coalesce(jsonb_agg(`+splitTransactionJSON+` ORDER BY t.date),'[]') FROM emi_instalments i JOIN transactions t ON t.id=i.transaction_id
    WHERE i.plan_id=e.id AND NOT i.refused AND `+livePayment+`),
-  'creditCandidates',CASE WHEN e.credit IS NOT NULL THEN '[]' ELSE (SELECT coalesce(jsonb_agg(`+expectedTransactionJSON+` ORDER BY t.date),'[]') FROM transactions t
+  'creditCandidates',CASE WHEN e.credit IS NOT NULL THEN '[]' ELSE (SELECT coalesce(jsonb_agg(`+splitTransactionJSON+` ORDER BY t.date),'[]') FROM transactions t
    WHERE t.budget_id=e.budget_id AND t.account_id=e.account_id AND `+postedCredit+` AND abs(t.amount::numeric(14,2)-e.cost)<1
    AND t.date::date BETWEEN e.bought::date AND e.bought::date+90 AND NOT EXISTS (SELECT FROM emi_plans o WHERE o.credit_id=t.id)
    AND NOT EXISTS (SELECT FROM expected_payment_matches m WHERE m.transaction_id=t.id)) END
@@ -84,7 +84,7 @@ func (r *emiPlanRepo) SetCredit(ctx context.Context, op model.AuditOperation, id
 		return err
 	}
 	_, err = r.Executor(ctx).Exec(ctx, `UPDATE transactions t SET category_id=copied.category_id,category_parts=copied.parts,version=t.version+1,updated_at=now()
- FROM emi_plans e JOIN transactions source ON source.id=e.purchase_id JOIN transactions credit ON credit.id=e.credit_id `+copiedCategory+`
+ FROM emi_plans e JOIN transactions source ON source.id=e.purchase_id JOIN transactions credit ON credit.id=e.credit_id `+copiedCategory("NULL::uuid")+`
  WHERE e.id=$1 AND t.id=credit.id AND (t.category_id,t.category_parts) IS DISTINCT FROM (copied.category_id,copied.parts)`, id)
 	return err
 }

@@ -67,3 +67,51 @@ test('a payment is split over categories, counted by part and joined again', asy
   await expect(row.getByText(first.name, { exact: true })).toBeVisible();
   expect(await parts()).toBeUndefined();
 });
+
+test('money back for a split purchase goes to the part it was for', async ({ page }) => {
+  const api = await demo(page);
+  const name = `Depot ${Date.now()}`;
+  const payee = await api.post('payees', { name });
+  const card = (await api.get('accounts')).find((a: { type: string }) => a.type === 'creditCard');
+  const [first, second] = (await api.get('categories')).filter((c: { isSystem?: boolean; hidden?: boolean }) => !c.isSystem && !c.hidden);
+  const total = 20000 + (Date.now() % 9000);
+  const add = async (amount: number, more = {}) => {
+    const made = await api.post('transactions', { accountId: card.id, payeeId: payee.id, date: day(1, amount < 0 ? 3 : 5), amount, note: '', ...more });
+    return (made.id ?? made[0].id) as string;
+  };
+  const purchase = await add(-total, {
+    categoryId: first.id,
+    categoryParts: [
+      { categoryId: first.id, amount: 5000 - total },
+      { categoryId: second.id, amount: -5000 },
+    ],
+  });
+  const read = async (id: string) => (await api.get(`transactions/normalized?id=${id}`)).data[0];
+  await api.post('expected-payments', { kind: 'refund', party: name, amount: 9200, dueDate: null, note: '', transactionId: purchase });
+
+  // 4,600 fits no part, so it asks; 5,000 is exactly one of them.
+  const some = await add(4600);
+  await page.goto(`/transactions/${purchase}`);
+  const back = page.getByRole('region', { name: 'Money back' });
+  await back.getByLabel('Put it back in').selectOption(second.name);
+  await back.screenshot({ path: 'test-results/split-refund.png' });
+  await back.getByRole('button', { name: 'This is it' }).click();
+  await expect(back.getByLabel('Put it back in')).toBeHidden();
+  expect(await read(some)).toMatchObject({ categoryId: second.id });
+  const rest = await add(5000);
+  await page.reload();
+  await expect(back.getByLabel(`Put it back in ${second.name}`)).toBeChecked();
+  await back.getByRole('button', { name: 'This is it' }).click();
+  await expect(back.getByText('Received', { exact: true })).toBeVisible();
+  expect(await read(rest)).toMatchObject({ categoryId: second.id });
+
+  // The credit for a conversion to EMI cancels every part, paise included.
+  await api.put('emi-plans', { purchaseId: purchase, months: 6, instalment: 4000, firstDate: day(0, 5) });
+  const credit = await add(total - 0.4);
+  await page.reload();
+  const emi = page.getByRole('region', { name: 'Card EMI' });
+  await expect(emi.getByLabel('Split it like the purchase, so the two cancel out')).toBeChecked();
+  await emi.getByRole('button', { name: 'This is the credit' }).click();
+  await expect(emi.getByText(/The credit cancels the purchase/)).toBeVisible();
+  expect((await read(credit)).categoryParts.map((p: { amount: number }) => p.amount)).toEqual([total - 5000.4, 5000]);
+});

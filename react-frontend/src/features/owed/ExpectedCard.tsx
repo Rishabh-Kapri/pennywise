@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { useAppSelector } from '@/app/hooks';
 import { Button, Field, Input, Select } from '@/components/common';
 import { getTodaysDate } from '@/utils/date.utils';
 import { formatCurrency } from '@/utils/format';
+import { describeParts } from '../transactions/split';
 import { shortDay } from './shortDay';
 import {
   isOpen,
@@ -96,6 +98,10 @@ export function ExpectedForm({
 function Credit({ e, credit, h, suggested, onDone }: { e: ExpectedPayment; credit: ExpectedTransaction; h: ExpectedPayments; suggested?: boolean; onDone?: () => void }) {
   const offer = offersCategory(e, credit);
   const [useCategory, setUseCategory] = useState(e.kind === 'refund');
+  const [part, setPart] = useState('');
+  const categories = useAppSelector((state) => state.categories.allCategories);
+  const nameOf = (id: string) => categories.find((c) => c.id === id)?.name;
+  const parts = e.transaction?.categoryParts ?? [];
   return (
     <div className={styles.suggestion}>
       <div className={styles.row}>
@@ -107,10 +113,26 @@ function Credit({ e, credit, h, suggested, onDone }: { e: ExpectedPayment; credi
         </span>
         <span className={styles.amount}>+{formatCurrency(credit.amount)}</span>
       </div>
-      {offer && (
+      {offer === 'ask' && (
+        <Field label="Put it back in">
+          {(id) => (
+            <Select id={id} value={part} onChange={(x) => setPart(x.target.value)}>
+              <option value="">Keep its own category</option>
+              {parts.map((p) => (
+                <option key={p.categoryId} value={p.categoryId}>
+                  {nameOf(p.categoryId) ?? 'Category'}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
+      {offer && offer !== 'ask' && (
         <label className={styles.check}>
           <input type="checkbox" checked={useCategory} onChange={(x) => setUseCategory(x.target.checked)} />
-          Put it back in {e.transaction?.categoryName}
+          {offer === 'split'
+            ? `Split it like the purchase: ${describeParts(parts, nameOf)}`
+            : `Put it back in ${nameOf(offer.categoryId) ?? e.transaction?.categoryName}`}
         </label>
       )}
       <div className={styles.actions}>
@@ -118,7 +140,7 @@ function Credit({ e, credit, h, suggested, onDone }: { e: ExpectedPayment; credi
           size="sm"
           variant="secondary"
           disabled={h.busy}
-          onClick={() => void h.match(e, credit.id, offer && useCategory).then((done) => done && onDone?.())}
+          onClick={() => void h.match(e, credit.id, offer === 'ask' ? Boolean(part) : Boolean(offer) && useCategory, offer === 'ask' ? part : '').then((done) => done && onDone?.())}
         >
           This is it
         </Button>

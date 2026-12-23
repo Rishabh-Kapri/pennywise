@@ -87,3 +87,24 @@ export function shareIn(parts: Parts, categoryIds: readonly string[]): number | 
 /** "Tools ₹4,200, Groceries ₹1,800" */
 export const describeParts = (parts: readonly CategoryPart[], nameOf: (id: string) => string | undefined) =>
   parts.map((part) => `${nameOf(part.categoryId) ?? 'Category'} ${rupees(paise(part.amount) / 100)}`).join(', ');
+
+interface Filed {
+  amount: number;
+  categoryId?: string | null;
+  categoryParts?: CategoryPart[] | null;
+}
+
+/**
+ * Where money that came back for a purchase belongs: the same split for all of
+ * it (banks round, so within a rupee), one category, or 'ask' when a split
+ * purchase doesn't say which part it was. Null when there is nothing to move.
+ */
+export function refundInto(purchase: Filed, credit: Filed): { categoryId: string } | 'split' | 'ask' | null {
+  if (!purchase.categoryId) return null;
+  const into = (categoryId: string) =>
+    categoryId === credit.categoryId && !isSplit(credit.categoryParts) ? null : { categoryId };
+  if (!isSplit(purchase.categoryParts)) return into(purchase.categoryId);
+  if (Math.abs(paise(purchase.amount) - paise(credit.amount)) < 100) return isSplit(credit.categoryParts) ? null : 'split';
+  const same = purchase.categoryParts.filter((part) => paise(part.amount) === paise(credit.amount));
+  return same.length === 1 ? into(same[0].categoryId) : 'ask';
+}

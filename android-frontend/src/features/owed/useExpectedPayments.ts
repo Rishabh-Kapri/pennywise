@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiClient } from '../../utils/api';
+import { refundInto, type CategoryPart } from '../transactions/split';
 
 export type ExpectedKind = 'refund' | 'reimbursement' | 'lent';
 export type ExpectedTransaction = {
@@ -10,6 +11,8 @@ export type ExpectedTransaction = {
   amount: number;
   categoryId?: string | null;
   categoryName?: string;
+  /** Set when it's split; categoryId is then the largest part. */
+  categoryParts?: CategoryPart[];
 };
 export type ExpectedPayment = {
   id: string;
@@ -54,9 +57,9 @@ export const netCost = (cost: number, list: ExpectedPayment[]) =>
 export const overdueBy = (due: string, today: string) => Math.round((Date.parse(today) - Date.parse(due)) / 86400000);
 /** A week from today, for giving it more time. */
 export const nextWeek = (today: string) => new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
-/** Whether the credit could take the purchase's category. */
+/** Where the credit could go, given what it's for. */
 export const offersCategory = (e: ExpectedPayment, credit: ExpectedTransaction) =>
-  Boolean(e.transaction?.categoryId && e.transaction.categoryId !== credit.categoryId);
+  e.transaction ? refundInto(e.transaction, credit) : null;
 
 /** Money expected back, for the whole budget or one transaction. */
 export function useExpectedPayments(transactionId?: string, onCategory?: () => void) {
@@ -107,8 +110,9 @@ export function useExpectedPayments(transactionId?: string, onCategory?: () => v
         ...change
       })
     );
-  const match = async (e: ExpectedPayment, credit: string, useCategory: boolean) => {
-    const done = await run(() => apiClient.put(`${path}/${e.id}/matches/${credit}?useCategory=${useCategory}`, {}));
+  /** part names one of a split purchase's categories, when the amount doesn't say which. */
+  const match = async (e: ExpectedPayment, credit: string, useCategory: boolean, part = '') => {
+    const done = await run(() => apiClient.put(`${path}/${e.id}/matches/${credit}?useCategory=${useCategory}${part && `&category=${part}`}`, {}));
     if (done && useCategory) onCategory?.();
     return done;
   };

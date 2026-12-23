@@ -189,6 +189,8 @@ func TestSplitRefundCategory(t *testing.T) {
 	purchase.CategoryParts = model.CategoryParts{{CategoryID: s.categoryID, Amount: -4200}, {CategoryID: s.category2, Amount: -1800}}
 	paid := mustCreate(t, repo, purchase)
 
+	var choose *uuid.UUID
+	var refused error
 	refund := func(amount float64) *model.Transaction {
 		t.Helper()
 		in := newTxn(s, "2026-03-12", amount)
@@ -196,12 +198,15 @@ func TestSplitRefundCategory(t *testing.T) {
 		credit := mustCreate(t, repo, in)
 		op := model.AuditOperation{ID: uuid.New(), BudgetID: s.budgetID, Kind: "EXPECTED"}
 		id := uuid.New()
-		require.NoError(t, a.Do(ctx, op, func(ctx context.Context) error {
+		refused = a.Do(ctx, op, func(ctx context.Context) error {
 			if _, err := a.Executor(ctx).Exec(ctx, `INSERT INTO expected_payments(id,budget_id,kind,party,amount,transaction_id) VALUES($1,$2,'refund','Shop',$3,$4)`, id, s.budgetID, amount, paid.ID); err != nil {
 				return err
 			}
-			return expected.MatchExpected(ctx, op, id, credit.ID, true)
-		}))
+			return expected.MatchExpected(ctx, op, id, credit.ID, true, choose)
+		})
+		if choose == nil {
+			require.NoError(t, refused)
+		}
 		out, err := repo.GetById(ctx, s.budgetID, credit.ID)
 		require.NoError(t, err)
 		return out
@@ -212,6 +217,35 @@ func TestSplitRefundCategory(t *testing.T) {
 	require.Nil(t, part.CategoryParts)
 	require.Equal(t, s.category2, *part.CategoryID)
 	require.Nil(t, refund(1000).CategoryID, "it fits no part, so a person says")
+	rounded := refund(5999.60)
+	require.Equal(t, model.CategoryParts{{CategoryID: s.categoryID, Amount: 4199.60}, {CategoryID: s.category2, Amount: 1800}}, rounded.CategoryParts)
+
+	choose = &s.category2
+	chosen := refund(1000)
+	require.NoError(t, refused)
+	require.Equal(t, s.category2, *chosen.CategoryID)
+	require.Nil(t, chosen.CategoryParts)
+	stranger := uuid.New()
+	choose = &stranger
+	require.Nil(t, refund(1000).CategoryID)
+	require.ErrorIs(t, refused, repository.ErrNotFound, "only one of the purchase's categories can be chosen")
+
+	// The credit a bank posts for an EMI conversion cancels every part.
+	in := newTxn(s, "2026-03-11", 6000.40)
+	in.CategoryID = nil
+	credit, plan := mustCreate(t, repo, in), uuid.New()
+	_, err := pool.Exec(ctx, `INSERT INTO emi_plans(id,budget_id,purchase_id,months,instalment,first_date) VALUES($1,$2,$3,6,1050,'2026-04-10')`, plan, s.budgetID, paid.ID)
+	require.NoError(t, err)
+	op := model.AuditOperation{ID: uuid.New(), BudgetID: s.budgetID, Kind: "EMI"}
+	require.NoError(t, a.Do(ctx, op, func(ctx context.Context) error {
+		return NewEMIPlanRepository(pool).SetCredit(ctx, op, plan, &credit.ID, true)
+	}))
+	saved, err := repo.GetById(ctx, s.budgetID, credit.ID)
+	require.NoError(t, err)
+	require.Equal(t, model.CategoryParts{{CategoryID: s.categoryID, Amount: 4200.40}, {CategoryID: s.category2, Amount: 1800}}, saved.CategoryParts)
+	plans, err := NewEMIPlanRepository(pool).EMIPlans(ctx, s.budgetID, &paid.ID, "2026-04-01")
+	require.NoError(t, err)
+	require.Equal(t, purchase.CategoryParts, plans[0].Purchase.CategoryParts)
 }
 
 func TestSplitKeepsLearnedCategory(t *testing.T) {

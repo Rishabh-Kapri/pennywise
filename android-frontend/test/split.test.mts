@@ -6,6 +6,7 @@ import {
   describeParts,
   isSplit,
   mainCategory,
+  refundInto,
   removePart,
   setPartAmount,
   shareIn,
@@ -82,6 +83,18 @@ await test('labels, shares and the main category', async () => {
   assert.equal(shareIn(parts, []), null);
   assert.equal(shareIn(null, ['a']), null);
   assert.equal(describeParts(parts, (id) => (id === 'a' ? 'Groceries' : undefined)), 'Groceries ₹1,800, Category ₹4,200');
+});
+
+await test('money back goes where the purchase was, and asks only when it has to', async () => {
+  const purchase = { amount: -6000, categoryId: 'a', categoryParts: named(-4200, -1800) };
+  assert.equal(refundInto(purchase, { amount: 6000 }), 'split');
+  assert.equal(refundInto(purchase, { amount: 5999.6 }), 'split');
+  assert.deepEqual(refundInto(purchase, { amount: 1800 }), { categoryId: 'b' });
+  assert.equal(refundInto(purchase, { amount: 1800, categoryId: 'b' }), null);
+  assert.equal(refundInto(purchase, { amount: 500 }), 'ask');
+  assert.equal(refundInto({ ...purchase, categoryParts: named(-3000, -3000) }, { amount: 3000 }), 'ask');
+  assert.deepEqual(refundInto({ amount: -900, categoryId: 'a' }, { amount: 100 }), { categoryId: 'a' });
+  assert.equal(refundInto({ amount: -900 }, { amount: 900 }), null);
 });
 
 await test('the web carries the same file', async () => {
