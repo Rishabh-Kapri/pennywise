@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -288,6 +289,53 @@ func (s *transactionService) checkCategory(ctx context.Context, budgetId uuid.UU
 	return nil
 }
 
+// keepSplit carries found's split into an edit that didn't mention it, such as
+// one from an app that doesn't know about splits. An edit the split no longer
+// fits is refused: guessing would file money under the wrong category.
+func keepSplit(found, txn *model.Transaction) error {
+	if txn.CategoryID == nil || *txn.CategoryID != *found.CategoryID ||
+		math.Round(txn.Amount*100) != math.Round(found.Amount*100) {
+		return errs.New(errs.CodeInvalidArgument,
+			"this payment is split over several categories; change or remove the split along with its amount or category")
+	}
+	txn.CategoryParts = found.CategoryParts
+	return nil
+}
+
+// applySplit checks txn's category parts and sets its category to the largest.
+func (s *transactionService) applySplit(
+	ctx context.Context, budgetID uuid.UUID, txn *model.Transaction, account model.Account, payee model.Payee,
+) error {
+	if len(txn.CategoryParts) == 0 {
+		txn.CategoryParts = nil
+		return nil
+	}
+	if payee.TransferAccountID != nil {
+		return errs.New(errs.CodeInvalidArgument, "a transfer can't be split; remove the split first")
+	}
+	if !isBudgetAccount(account.Type) {
+		return errs.New(errs.CodeInvalidArgument, "category is not allowed on tracking accounts")
+	}
+	parts, main, err := txn.CategoryParts.Split(txn.Amount)
+	if err != nil {
+		return err
+	}
+	for _, part := range parts {
+		category, err := s.categoryRepo.GetByIdSimplified(ctx, budgetID, part.CategoryID)
+		if errors.Is(err, repository.ErrNotFound) {
+			return errs.New(errs.CodeInvalidArgument, "category %v is not in this budget", part.CategoryID)
+		}
+		if err != nil {
+			return errs.Wrap(errs.CodeCategoryLookupFailed, "error getting category", err)
+		}
+		if category.IsSystem {
+			return errs.New(errs.CodeInvalidArgument, "income can't be part of a split")
+		}
+	}
+	txn.CategoryParts, txn.CategoryID = parts, &main
+	return nil
+}
+
 // deleteOtherHalf deletes the other half of a transfer, and its prediction.
 // A half that is already gone is left alone.
 func (s *transactionService) deleteOtherHalf(ctx context.Context, budgetId, id uuid.UUID) error {
@@ -377,7 +425,8 @@ func transactionMappingChanged(oldTxn, newTxn *model.Transaction) bool {
 	categoryChanged := (oldTxn.CategoryID == nil) != (newTxn.CategoryID == nil) ||
 		(oldTxn.CategoryID != nil && newTxn.CategoryID != nil && *oldTxn.CategoryID != *newTxn.CategoryID)
 
-	return payeeChanged || categoryChanged
+	// A split doesn't say which one category the payee belongs to.
+	return payeeChanged || categoryChanged && len(newTxn.CategoryParts) == 0
 }
 
 // queueAliasConfirm queues a job to tell the lookup step what the user decided
@@ -387,11 +436,16 @@ func (s *transactionService) queueAliasConfirm(ctx context.Context, budgetId uui
 	if s.jobBroker == nil || txn.PayeeID == nil {
 		return
 	}
+	category := txn.CategoryID
+	if len(txn.CategoryParts) > 0 {
+		category = nil // several categories teach none
+	}
 	payload, err := json.Marshal(model.TransactionLearnPayload{
 		TransactionID: txn.ID,
 		PayeeID:       *txn.PayeeID,
-		CategoryID:    txn.CategoryID,
+		CategoryID:    category,
 		Confirmed:     true,
+		Split:         len(txn.CategoryParts) > 0,
 	})
 	if err == nil {
 		_, err = s.jobBroker.Enqueue(ctx, model.JobTypeTransactionLearn, payload,
@@ -920,6 +974,9 @@ func (s *transactionService) createInTx(
 	if err != nil {
 		return nil, err
 	}
+	if err := s.applySplit(ctx, budgetID, &txn, *account, *payee); err != nil {
+		return nil, err
+	}
 	if err := s.checkCategory(ctx, budgetID, txn.CategoryID); err != nil {
 		return nil, err
 	}
@@ -1104,6 +1161,11 @@ func (s *transactionService) Update(
 		if foundTxn.Status == model.TransactionStatusUnapproved {
 			toUpdate.Status = model.TransactionStatusApproved
 		}
+		if toUpdate.CategoryParts == nil && len(foundTxn.CategoryParts) > 0 {
+			if err := keepSplit(foundTxn, &toUpdate); err != nil {
+				return err
+			}
+		}
 		same := foundTxn.Compare(&toUpdate)
 		if same {
 			logger.Logger(txCtx).Info("transaction is the same as the existing transaction, skipping update")
@@ -1113,6 +1175,9 @@ func (s *transactionService) Update(
 		// fetch updated txn account and payee
 		budget, account, payee, transferAccount, err := s.loadDependencies(txCtx, budgetId, toUpdate)
 		if err != nil {
+			return err
+		}
+		if err := s.applySplit(txCtx, budgetId, &toUpdate, *account, *payee); err != nil {
 			return err
 		}
 		if err := s.checkCategory(txCtx, budgetId, toUpdate.CategoryID); err != nil {

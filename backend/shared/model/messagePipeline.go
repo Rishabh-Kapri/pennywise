@@ -261,6 +261,9 @@ type CounterpartyAliasConfirm struct {
 	Merchant   string
 	PayeeID    uuid.UUID
 	CategoryID *uuid.UUID
+	// Split: the payment covered several categories, so the payee's known
+	// category stands.
+	Split bool
 }
 
 // CounterpartyAliasLearn is one sighting of a lookup key.
@@ -409,6 +412,8 @@ type TransactionLearnPayload struct {
 	Source *MessageSource `json:"source,omitempty"`
 	// Confirmed: this came from the user, so it replaces what the alias says.
 	Confirmed bool `json:"confirmed,omitempty"`
+	// Split: the payment covered several categories, so it teaches none.
+	Split bool `json:"split,omitempty"`
 }
 
 // IdempotencyKey identifies msg within a budget. Every pipeline job for the

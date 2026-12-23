@@ -85,7 +85,7 @@ func (t GetBudgetInfoTool) budgetNamesQuery(
 	base := func(columns ...string) sq.SelectBuilder {
 		return sq.
 			Select(columns...).
-			From("transactions t").
+			From("transaction_lines t").
 			Where(sq.Eq{"t.budget_id": budgetID}).
 			Where(sq.GtOrEq{"t.date": start}).
 			Where(sq.LtOrEq{"t.date": end}).

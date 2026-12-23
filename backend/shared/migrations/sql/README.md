@@ -79,6 +79,7 @@ top to bottom with no ALTER history to replay.
 | `00070_plan_scenarios` | Saved what-if scenarios |
 | `00071_expected_refused` | Credits someone said aren't the money they expect |
 | `00072_loan_interest_and_number` | Whether a lender charges interest by calendar month, and loan account numbers |
+| `00073_category_splits` | One payment split over several categories, and `transaction_lines` |
 
 ## Commands (from `backend/go-pennywise-api`)
 

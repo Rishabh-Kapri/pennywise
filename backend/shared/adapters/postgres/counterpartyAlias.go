@@ -55,10 +55,11 @@ func (r *counterpartyAliasRepo) Confirm(ctx context.Context, in model.Counterpar
 		VALUES ($1, $2, $3, $4, $5, 'MANUAL', now())
 		ON CONFLICT (budget_id, channel, merchant) DO UPDATE SET
 			payee_id = EXCLUDED.payee_id,
-			category_id = EXCLUDED.category_id,
+			category_id = CASE WHEN $6 AND counterparty_aliases.payee_id = EXCLUDED.payee_id
+				THEN counterparty_aliases.category_id ELSE EXCLUDED.category_id END,
 			source = 'MANUAL',
 			updated_at = now()
-	`, in.BudgetID, in.Channel, in.Merchant, in.PayeeID, in.CategoryID)
+	`, in.BudgetID, in.Channel, in.Merchant, in.PayeeID, in.CategoryID, in.Split)
 	return err
 }
 

@@ -500,6 +500,7 @@ func (s *messageJobService) confirmAlias(
 		Merchant:   key.Merchant,
 		PayeeID:    p.PayeeID,
 		CategoryID: p.CategoryID,
+		Split:      p.Split,
 	}); err != nil {
 		return err
 	}

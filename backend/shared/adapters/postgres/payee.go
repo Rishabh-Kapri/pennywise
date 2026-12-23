@@ -188,7 +188,7 @@ func (r *payeeRepo) GetStats(ctx context.Context, budgetId uuid.UUID) ([]model.P
 		         SUM(amount) FILTER (WHERE amount > 0) AS inflow,
 		         -SUM(amount) FILTER (WHERE amount < 0) AS outflow,
 		         MAX(date) AS last_used,
-		         mode() WITHIN GROUP (ORDER BY category_id) AS top_category_id
+		         mode() WITHIN GROUP (ORDER BY category_id) FILTER (WHERE category_parts IS NULL) AS top_category_id
 		  FROM transactions
 		  WHERE budget_id = $1 AND deleted = FALSE AND status <> 'REJECTED' AND payee_id IS NOT NULL
 		  GROUP BY payee_id

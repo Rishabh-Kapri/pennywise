@@ -83,9 +83,9 @@ func (r *emiPlanRepo) SetCredit(ctx context.Context, op model.AuditOperation, id
 	if err != nil || credit == nil || !useCategory {
 		return err
 	}
-	_, err = r.Executor(ctx).Exec(ctx, `UPDATE transactions t SET category_id=s.category_id,version=t.version+1,updated_at=now()
- FROM emi_plans e JOIN transactions s ON s.id=e.purchase_id WHERE e.id=$1 AND t.id=e.credit_id AND s.category_id IS NOT NULL
- AND t.category_id IS DISTINCT FROM s.category_id`, id)
+	_, err = r.Executor(ctx).Exec(ctx, `UPDATE transactions t SET category_id=copied.category_id,category_parts=copied.parts,version=t.version+1,updated_at=now()
+ FROM emi_plans e JOIN transactions source ON source.id=e.purchase_id JOIN transactions credit ON credit.id=e.credit_id `+copiedCategory+`
+ WHERE e.id=$1 AND t.id=credit.id AND (t.category_id,t.category_parts) IS DISTINCT FROM (copied.category_id,copied.parts)`, id)
 	return err
 }
 

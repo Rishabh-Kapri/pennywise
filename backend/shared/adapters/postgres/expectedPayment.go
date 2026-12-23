@@ -26,6 +26,19 @@ const expectedTransactionJSON = `jsonb_build_object('id',t.id,'date',t.date,
 // outside the user's own accounts.
 const postedCredit = `t.amount>0 AND NOT t.deleted AND t.status<>'REJECTED' AND t.transfer_account_id IS NULL`
 
+// copiedCategory is what credit takes from source, the payment it gives back.
+// All of a split payment gives back the same split. An amount equal to exactly
+// one part gives back that part; any other amount says nothing, so no row.
+const copiedCategory = `CROSS JOIN LATERAL (
+ SELECT source.category_id,NULL::jsonb AS parts WHERE source.category_id IS NOT NULL AND source.category_parts IS NULL
+ UNION ALL
+ SELECT source.category_id,(SELECT jsonb_agg(jsonb_build_object('categoryId',p->'categoryId','amount',-(p->>'amount')::numeric)) FROM jsonb_array_elements(source.category_parts) p)
+ WHERE source.category_parts IS NOT NULL AND credit.amount=-source.amount
+ UNION ALL
+ SELECT min(p->>'categoryId')::uuid,NULL FROM jsonb_array_elements(source.category_parts) p
+ WHERE credit.amount<>-source.amount AND credit.amount=-(p->>'amount')::numeric HAVING count(*)=1
+) copied`
+
 // expectedRanking orders the credits t that could settle e, best first. likely
 // is an exact amount from the same payee or someone with the same name.
 const expectedRanking = `SELECT t.*,round(t.amount::numeric,2)=e.amount-e.received AS exact,
@@ -133,9 +146,9 @@ func (r *expectedPaymentRepo) MatchExpected(ctx context.Context, op model.AuditO
 	}
 	if useCategory {
 		// Only where a category counts: a tracking account takes none.
-		if _, err := db.Exec(ctx, `UPDATE transactions t SET category_id=source.category_id,version=t.version+1,updated_at=now()
- FROM expected_payments p JOIN transactions source ON source.id=p.transaction_id
- WHERE p.id=$1 AND t.id=$2 AND source.category_id IS NOT NULL AND t.category_id IS DISTINCT FROM source.category_id
+		if _, err := db.Exec(ctx, `UPDATE transactions t SET category_id=copied.category_id,category_parts=copied.parts,version=t.version+1,updated_at=now()
+ FROM expected_payments p JOIN transactions source ON source.id=p.transaction_id JOIN transactions credit ON credit.id=$2 `+copiedCategory+`
+ WHERE p.id=$1 AND t.id=credit.id AND (t.category_id,t.category_parts) IS DISTINCT FROM (copied.category_id,copied.parts)
  AND EXISTS (SELECT FROM accounts a WHERE a.id=t.account_id AND a.type IN ('checking','savings','creditCard'))`, id, transaction); err != nil {
 			return err
 		}

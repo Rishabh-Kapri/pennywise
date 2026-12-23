@@ -388,7 +388,7 @@ func (r *categoryRepo) GetDescriptionContext(
 	rows, err := db.Query(
 		ctx,
 		`SELECT p.name
-		FROM transactions t
+		FROM transaction_lines t
 		JOIN payees p ON p.id = t.payee_id AND p.budget_id = t.budget_id
 		WHERE t.budget_id = $1
 		  AND t.category_id = $2
