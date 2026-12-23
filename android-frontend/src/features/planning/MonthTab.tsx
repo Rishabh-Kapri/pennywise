@@ -6,8 +6,9 @@ import { AppText } from '../../components/AppText';
 import { CircleButton } from '../../components/Blocks';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { Legend, Stat } from '../../components/charts';
 import { ErrorNote, PillButton } from '../../components/Form';
-import { colors } from '../../theme';
+import { chartColors, colors } from '../../theme';
 import { apiClient } from '../../utils/api';
 import { formatCurrency, formatDayMonth, getCurrentMonthKey, getSelectedMonthInHumanFormat, shiftMonth, todayKey } from '../../utils/date';
 import { fetchAllCategoryGroups, fetchInflowAmount } from '../category/store/categorySlice';
@@ -70,7 +71,8 @@ function PlanLine({ review, line, max }: { review: MonthReview; line: MonthLine;
         <AppText tabular>{formatCurrency(line.spent)}</AppText>
       </View>
       <View style={styles.bar}>
-        <View style={[styles.barFill, { width: width(line.spent) }]} />
+        {over >= 1 ? <View style={[styles.barFill, { width: width(line.spent), backgroundColor: chartColors.oneOff }]} /> : null}
+        <View style={[styles.barFill, { width: width(Math.min(line.spent, plan)) }]} />
         {plan > 0 ? <View style={[styles.barMark, { left: width(plan) }]} /> : null}
       </View>
       <AppText variant="caption" muted>
@@ -115,6 +117,16 @@ export function MonthTab() {
       </View>
       {h.error ? <ErrorNote>{h.error}</ErrorNote> : null}
       {!r && !h.error ? <AppText muted>Loading…</AppText> : null}
+      {r && totals && lines.length ? (
+        <View style={styles.stats}>
+          <Stat label="Planned" value={formatCurrency(totals.planned)} detail={r.hasPlan ? 'In the original plan' : 'Assigned. No original plan was saved'} />
+          <Stat
+            label="Spent"
+            value={formatCurrency(totals.spent)}
+            detail={r.hasPlan ? `${formatCurrency(totals.final)} assigned in the end` : undefined}
+          />
+        </View>
+      ) : null}
       {over.length ? (
         <Card style={styles.block}>
           <AppText variant="heading">Ended below zero</AppText>
@@ -153,10 +165,14 @@ export function MonthTab() {
       {r && totals && lines.length ? (
         <Card style={styles.block}>
           <AppText variant="heading">Plan and spending</AppText>
+          <Legend
+            items={[
+              { label: 'Within plan', color: colors.primary },
+              { label: 'Over plan', color: chartColors.oneOff }
+            ]}
+          />
           <AppText variant="caption" muted>
-            {formatCurrency(totals.spent)} spent of {formatCurrency(totals.planned)}{' '}
-            {r.hasPlan ? 'in the original plan' : 'assigned. No original plan was saved for this month'}
-            {r.hasPlan ? ` · ${formatCurrency(totals.final)} assigned in the end` : ''}. The mark on each bar is the plan.
+            The mark on each bar is the plan.
           </AppText>
           {lines.map((l) => (
             <PlanLine key={l.id} review={r} line={l} max={max} />

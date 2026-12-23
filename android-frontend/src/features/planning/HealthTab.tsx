@@ -32,7 +32,7 @@ function IndicatorCard({ i }: { i: Indicator }) {
           </AppText>
         ) : null}
       </Pressable>
-      {open && points.length > 1 ? (
+      {points.length > 1 && points.some((p) => p.value !== points[0].value) ? (
         <>
           <AppText variant="caption" muted tabular>
             {picked ? `${formatMonthShort(picked.month)} · ${say(picked.value)}` : 'Tap the chart to see a month'}

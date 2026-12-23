@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { CaretLeft, CaretRight } from '@phosphor-icons/react';
 import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/common';
+import { Card } from '@/components/common/Card/Card';
 import { fetchAllCategoryGroups, fetchInflowAmount } from '@/features/category/store/categorySlice';
 import { apiClient } from '@/utils/api';
 import { addMonths, getCurrentMonthKey, getLocaleDate, getSelectedMonthInHumanFormat } from '@/utils/date.utils';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
 import { shortDay } from '../owed/shortDay';
+import { Stat } from '../reports/components/ReportParts';
 import {
   changeText,
   comparedLines,
@@ -61,7 +63,7 @@ function PlanLine({ review, line, max }: { review: MonthReview; line: MonthLine;
   const over = line.spent - plan;
   const width = (value: number) => `${Math.min(100, (Math.max(value, 0) / max) * 100)}%`;
   return (
-    <li className={styles.line}>
+    <li>
       <button type="button" className={styles.lineButton} aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className={styles.row}>
           <span className={styles.name}>{line.name}</span>
@@ -70,7 +72,8 @@ function PlanLine({ review, line, max }: { review: MonthReview; line: MonthLine;
           </span>
         </span>
         <span className={styles.bar} title={`${formatCurrency(line.spent)} spent, ${formatCurrency(plan)} planned`}>
-          <span className={styles.barFill} style={{ width: width(line.spent) }} />
+          {over >= 1 && <span className={styles.barFill} style={{ width: width(line.spent), background: 'var(--pl-second)' }} />}
+          <span className={styles.barFill} style={{ width: width(Math.min(line.spent, plan)) }} />
           {plan > 0 && <span className={styles.barMark} style={{ left: width(plan) }} />}
         </span>
         <span className={styles.muted}>
@@ -119,32 +122,52 @@ export function MonthTab() {
           <CaretRight size={16} />
         </Button>
       </div>
-      {h.error && <p role="alert">{h.error}</p>}
+      {h.error && (
+        <p role="alert" className={styles.error}>
+          {h.error}
+        </p>
+      )}
       {!r && !h.error && <p className={styles.muted}>Loading…</p>}
+      {r && totals && lines.length > 0 && (
+        <div className={styles.stats}>
+          <Stat
+            label="Planned"
+            value={totals.planned}
+            detail={r.hasPlan ? `${formatCurrency(totals.final)} assigned in the end` : 'What was assigned. No original plan was saved'}
+          />
+          <Stat label="Spent" value={totals.spent} detail={totals.planned > 0 ? `${Math.round((totals.spent / totals.planned) * 100)}% of the plan` : undefined} />
+          <Stat
+            label={totals.spent > totals.planned ? 'Over plan' : 'Under plan'}
+            value={Math.abs(totals.spent - totals.planned)}
+            detail={`${over.length} ${over.length === 1 ? 'category' : 'categories'} ended below zero`}
+          />
+        </div>
+      )}
       {over.length > 0 && (
-        <section className={styles.card} aria-label="Overspent categories">
-          <h2>Ended below zero</h2>
+        <Card title="Ended below zero">
           <p className={styles.muted}>
-            Cover these, or leave them. What’s left carries into the same category next month and isn’t taken from Ready
-            to Assign as well.
+            Cover these, or leave them. What’s left carries into the same category next month and isn’t taken from Ready to
+            Assign as well.
           </p>
-          <ul className={styles.lines}>
+          <ul className={styles.list}>
             {over.map((l) => (
               <li key={l.id} className={styles.row}>
-                <span>
-                  {l.name} <span className={styles.bad}>{formatSignedCurrency(l.closing)}</span>
-                  <br />
+                <span className={styles.stack}>
+                  <span className={styles.name}>{l.name}</span>
                   <span className={styles.muted}>
                     {l.cover
                       ? `${formatCurrency(l.cover.amount)} from ${l.cover.name} would leave it ${formatCurrency(l.cover.leaves)}`
                       : 'No category has money to spare.'}
                   </span>
                 </span>
-                {l.cover && (
-                  <Button size="sm" variant="secondary" disabled={h.busy} onClick={() => void cover(l)}>
-                    Cover
-                  </Button>
-                )}
+                <span className={styles.end}>
+                  <span className={styles.bad}>{formatSignedCurrency(l.closing)}</span>
+                  {l.cover && (
+                    <Button size="sm" variant="soft" disabled={h.busy} onClick={() => void cover(l)}>
+                      Cover
+                    </Button>
+                  )}
+                </span>
               </li>
             ))}
           </ul>
@@ -152,7 +175,7 @@ export function MonthTab() {
             <div>
               <Button
                 size="sm"
-                variant="ghost"
+                variant="secondary"
                 disabled={h.busy || !!r?.reviewedAt}
                 onClick={() => void h.run(() => apiClient.put(`planning/months/${month}/reviewed`, {}))}
               >
@@ -160,22 +183,30 @@ export function MonthTab() {
               </Button>
             </div>
           )}
-        </section>
+        </Card>
       )}
-      {r && totals && lines.length > 0 && (
-        <section className={styles.card} aria-label="Plan and spending">
-          <h2>Plan and spending</h2>
-          <p className={styles.muted}>
-            {formatCurrency(totals.spent)} spent of {formatCurrency(totals.planned)}{' '}
-            {r.hasPlan ? 'in the original plan' : 'assigned. No original plan was saved for this month'}
-            {r.hasPlan && ` · ${formatCurrency(totals.final)} assigned in the end`}. The mark on each bar is the plan.
-          </p>
-          <ul className={styles.lines}>
+      {r && lines.length > 0 && (
+        <Card title="Plan and spending">
+          <div className={styles.legend}>
+            <span>
+              <i style={{ background: 'var(--pl-line)' }} />
+              Within plan
+            </span>
+            <span>
+              <i style={{ background: 'var(--pl-second)' }} />
+              Over plan
+            </span>
+            <span>
+              <i className={styles.mark} style={{ background: 'var(--color-text)' }} />
+              The plan
+            </span>
+          </div>
+          <ul className={styles.list}>
             {lines.map((l) => (
               <PlanLine key={l.id} review={r} line={l} max={max} />
             ))}
           </ul>
-        </section>
+        </Card>
       )}
       {r && lines.length === 0 && <p className={styles.muted}>Nothing was assigned or spent in this month.</p>}
     </>

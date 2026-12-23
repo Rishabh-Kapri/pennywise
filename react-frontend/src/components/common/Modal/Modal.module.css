@@ -20,6 +20,8 @@
   padding: 1.5rem;
   width: 100%;
   max-width: 480px;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
   animation: slideUp 0.2s ease-out;
   margin: 1rem;

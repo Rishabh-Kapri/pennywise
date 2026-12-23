@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Button, Field, Input, Segmented, Select } from '@/components/common';
+import { Card } from '@/components/common/Card/Card';
 import { apiClient } from '@/utils/api';
-import { getTodaysDate } from '@/utils/date.utils';
+import { addDays, getTodaysDate } from '@/utils/date.utils';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
 import { shortDay } from '../owed/shortDay';
+import { Stat } from '../reports/components/ReportParts';
 import { BalanceChart } from './BalanceChart';
 import {
   ALL,
@@ -28,14 +30,14 @@ export function ItemRow({ item, onRemove }: { item: PlanItem; onRemove?: () => v
   const note = itemNote(item);
   return (
     <li className={styles.row}>
-      <span>
-        {item.name}{' '}
+      <span className={styles.stack}>
+        <span>{item.name}</span>
         <span className={styles.muted}>
-          · {shortDay(item.date)}
+          {shortDay(item.date)}
           {note && ` · ${note}`}
         </span>
       </span>
-      <span className={styles.actions}>
+      <span className={styles.end}>
         <span className={styles.amount}>{formatSignedCurrency(item.amount, true)}</span>
         {onRemove && item.billId && (
           <Button size="sm" variant="ghost" aria-label={`Remove ${item.name}`} onClick={onRemove}>
@@ -51,12 +53,12 @@ function Warning({ account }: { account: AccountForecast }) {
   const short = account.short!;
   const [open, setOpen] = useState(false);
   return (
-    <li className={styles.line}>
+    <li>
       <div className={styles.row}>
-        <span className={styles.name}>
+        <span className={styles.headline}>
           {account.name} {short.date === getTodaysDate() ? 'is short now' : `runs short on ${shortDay(short.date)}`}
         </span>
-        <span className={styles.bad}>{formatSignedCurrency(short.balance)}</span>
+        <span className={`${styles.headline} ${styles.bad}`}>{formatSignedCurrency(short.balance)}</span>
       </div>
       <p className={styles.muted}>
         It needs {formatCurrency(short.amount)} more to stay {account.minimum > 0 ? `above ${formatCurrency(account.minimum)}` : 'above zero'}
@@ -67,7 +69,7 @@ function Warning({ account }: { account: AccountForecast }) {
       </p>
       {short.items.length > 0 && (
         <div>
-          <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Button variant="link" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? 'Hide payments' : 'What takes it there'}
           </Button>
         </div>
@@ -89,7 +91,7 @@ function Minimum({ account, busy, onSave }: { account: AccountForecast; busy: bo
   const [value, setValue] = useState<string>();
   if (value === undefined)
     return (
-      <Button size="sm" variant="ghost" onClick={() => setValue(account.minimum ? String(account.minimum) : '')}>
+      <Button size="sm" variant="secondary" onClick={() => setValue(account.minimum ? String(account.minimum) : '')}>
         {account.minimum > 0 ? `Keeps ${formatCurrency(account.minimum)}` : 'Set a minimum'}
       </Button>
     );
@@ -103,6 +105,7 @@ function Minimum({ account, busy, onSave }: { account: AccountForecast; busy: bo
     >
       <Input
         size="sm"
+        className={styles.minimum}
         autoFocus
         inputMode="decimal"
         aria-label={`Minimum balance of ${account.name}`}
@@ -110,7 +113,7 @@ function Minimum({ account, busy, onSave }: { account: AccountForecast; busy: bo
         value={value}
         onChange={(e) => setValue(e.target.value)}
       />
-      <Button type="submit" size="sm" disabled={busy || (!!value && !money(value))}>
+      <Button type="submit" size="sm" variant="primary" disabled={busy || (!!value && !money(value))}>
         Save
       </Button>
     </form>
@@ -146,10 +149,10 @@ function PlanPayment({ f, busy, onSave, onCancel }: { f: Forecast; busy: boolean
         )}
       </Field>
       <div className={styles.actions}>
-        <Button type="submit" size="sm" disabled={busy || !valid}>
+        <Button type="submit" variant="primary" disabled={busy || !valid}>
           Add
         </Button>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
+        <Button variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
       </div>
@@ -173,9 +176,12 @@ export function ForecastTab() {
   const picked = f.accounts.find((a) => a.id === account);
   const short = f.accounts.filter((a) => a.short);
   const items = itemsOf(f, account);
+  const balances = balancesOf(f, account);
+  const lowest = Math.min(...balances);
+  const moved = (sign: number) => items.reduce((sum, i) => (i.amount * sign > 0 ? sum + Math.abs(i.amount) : sum), 0);
   return (
     <>
-      <div className={styles.row}>
+      <div className={styles.toolbar}>
         <Segmented label="How far ahead" options={RANGES} value={range} onChange={setRange} />
         <Select size="sm" aria-label="Account" value={account} onChange={(e) => setChosen(e.target.value)}>
           <option value={ALL}>All accounts together</option>
@@ -187,83 +193,87 @@ export function ForecastTab() {
         </Select>
       </div>
       {h.error && (
-        <p role="alert" className={styles.bad}>
+        <p role="alert" className={styles.error}>
           {h.error}
         </p>
       )}
       {short.length > 0 && (
-        <section className={styles.card} aria-label="Accounts that run short">
-          <ul className={styles.lines}>
+        <section className={styles.alert} aria-label="Accounts that run short">
+          <ul className={styles.list}>
             {short.map((a) => (
               <Warning key={a.id} account={a} />
             ))}
           </ul>
         </section>
       )}
-      <section className={styles.card} aria-label="Balance forecast">
-        <div className={styles.row}>
-          <h2>{picked?.name ?? 'All accounts'}</h2>
-          {picked && (
-            <span className={styles.muted}>
-              Lowest {formatSignedCurrency(picked.lowest)} on {shortDay(picked.lowestOn)}
-            </span>
-          )}
-        </div>
-        <BalanceChart from={f.from} balances={balancesOf(f, account)} minimum={picked?.minimum} items={items} />
+      <div className={styles.stats}>
+        <Stat label="Now" value={balances[0] ?? 0} detail={picked?.name ?? 'All accounts together'} />
+        <Stat label="At its lowest" value={lowest} detail={`On ${shortDay(addDays(f.from, balances.indexOf(lowest)))}`} />
+        <Stat label="Coming in" value={moved(1)} detail={`Next ${range} days`} />
+        <Stat label="Going out" value={moved(-1)} detail={`Next ${range} days, known so far`} />
+      </div>
+      <Card title="Balance ahead">
+        <BalanceChart from={f.from} balances={balances} minimum={picked?.minimum} items={items} />
         {f.everydayPerDay > 0 && (
           <label className={styles.check}>
             <input type="checkbox" checked={everyday} onChange={(e) => setEveryday(e.target.checked)} />
             Allow for usual day-to-day spending, about {formatCurrency(f.everydayPerDay)} a day
           </label>
         )}
-        {f.notes.map((n) => (
-          <p key={n} className={styles.muted}>
-            {n}
-          </p>
-        ))}
-      </section>
-      <section className={styles.card} aria-label="Expected movements">
-        <div className={styles.row}>
-          <h2>Expected</h2>
-          {!adding && (
-            <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
-              Add a one-off payment
-            </Button>
+        {f.notes.length > 0 && (
+          <div>
+            {f.notes.map((n) => (
+              <p key={n} className={styles.muted}>
+                {n}
+              </p>
+            ))}
+          </div>
+        )}
+      </Card>
+      <div className={styles.columns}>
+        <Card
+          title="Expected"
+          actions={
+            !adding && (
+              <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
+                Add a one-off payment
+              </Button>
+            )
+          }
+        >
+          {adding && <PlanPayment f={f} busy={h.busy} onSave={(b) => h.run(() => apiClient.post('bills', b))} onCancel={() => setAdding(false)} />}
+          {items.length > 0 && (
+            <ul className={styles.list}>
+              {items.map((i, n) => (
+                <ItemRow
+                  key={n}
+                  item={i}
+                  onRemove={() =>
+                    void h.run(() => apiClient.put(`bills/${i.billId}`, { party: i.name, amount: -i.amount, dueDate: i.date, closed: 'dismissed' }))
+                  }
+                />
+              ))}
+            </ul>
           )}
-        </div>
-        {adding && <PlanPayment f={f} busy={h.busy} onSave={(b) => h.run(() => apiClient.post('bills', b))} onCancel={() => setAdding(false)} />}
-        <ul className={styles.list}>
-          {items.map((i, n) => (
-            <ItemRow
-              key={n}
-              item={i}
-              onRemove={() =>
-                void h.run(() => apiClient.put(`bills/${i.billId}`, { party: i.name, amount: -i.amount, dueDate: i.date, closed: 'dismissed' }))
-              }
-            />
-          ))}
-        </ul>
-        {!items.length && <p className={styles.muted}>Nothing is expected in this time.</p>}
-      </section>
-      <section className={styles.card} aria-label="Accounts">
-        <h2>Accounts</h2>
-        <ul className={styles.list}>
-          {f.accounts.map((a) => (
-            <li key={a.id} className={styles.row}>
-              <span>
-                {a.name}{' '}
-                <span className={styles.muted}>
-                  · {formatSignedCurrency(a.balance)} now, {formatSignedCurrency(a.lowest)} at its lowest
+          {!items.length && <p className={styles.muted}>Nothing is expected in this time.</p>}
+        </Card>
+        <Card title="Accounts">
+          <ul className={styles.list}>
+            {f.accounts.map((a) => (
+              <li key={a.id} className={styles.row}>
+                <span className={styles.stack}>
+                  <span>{a.name}</span>
+                  <span className={styles.muted}>
+                    {formatSignedCurrency(a.balance)} now, {formatSignedCurrency(a.lowest)} at its lowest
+                  </span>
                 </span>
-              </span>
-              <Minimum account={a} busy={h.busy} onSave={(amount) => h.run(() => apiClient.put(`planning/minimums/${a.id}`, { amount }))} />
-            </li>
-          ))}
-        </ul>
-        <p className={styles.muted}>
-          {idleText(f, range, formatCurrency)}
-        </p>
-      </section>
+                <Minimum account={a} busy={h.busy} onSave={(amount) => h.run(() => apiClient.put(`planning/minimums/${a.id}`, { amount }))} />
+              </li>
+            ))}
+          </ul>
+          <p className={styles.muted}>{idleText(f, range, formatCurrency)}</p>
+        </Card>
+      </div>
       <MonthsAhead />
     </>
   );

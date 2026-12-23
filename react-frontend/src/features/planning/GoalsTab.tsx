@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAppDispatch } from '@/app/hooks';
 import { Button, Pill } from '@/components/common';
+import { Card } from '@/components/common/Card/Card';
 import { fetchAllCategoryGroups } from '@/features/category/store/categorySlice';
 import { apiClient } from '@/utils/api';
 import { getCurrentMonthKey, getSelectedMonthInHumanFormat } from '@/utils/date.utils';
@@ -22,76 +23,83 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
   };
   if (mode === 'edit')
     return (
-      <li className={styles.card}>
-        <GoalForm from={g} busy={h.busy} onSave={(input) => h.run(() => apiClient.put(`planning/goals/${g.id}`, input))} onCancel={() => setMode(undefined)} />
+      <li>
+        <Card title={`Edit ${g.name}`}>
+          <GoalForm
+            from={g}
+            busy={h.busy}
+            onSave={(input) => h.run(() => apiClient.put(`planning/goals/${g.id}`, input))}
+            onCancel={() => setMode(undefined)}
+          />
+        </Card>
       </li>
     );
   return (
-    <li className={styles.card}>
-      <div className={styles.row}>
-        <h2>{g.name}</h2>
-        <Pill tone={g.done || g.onTrack ? 'success' : 'warning'}>{goalStatus(g)}</Pill>
-      </div>
-      <p>{goalHeadline(g, say)}</p>
-      {g.kind !== 'loan' && (
-        <span
-          className={styles.bar}
-          role="img"
-          aria-label={g.kind === 'spend' ? `${formatCurrency(g.spent)} spent and ${formatCurrency(g.saved)} available of ${formatCurrency(g.target)}` : `${formatCurrency(g.saved)} of ${formatCurrency(g.target)}`}
-        >
-          <span className={styles.barFill} style={{ width: share(g.spent + g.saved) }} />
-          {g.spent > 0 && <span className={styles.barFill} style={{ width: share(g.spent), background: 'var(--pl-second)' }} />}
-        </span>
-      )}
-      {g.kind === 'spend' && g.spent > 0 && (
-        <div className={styles.legend}>
-          <span>
-            <i style={{ background: 'var(--pl-second)' }} />
-            Spent
+    <li>
+      <Card title={g.name} actions={<Pill tone={g.done || g.onTrack ? 'success' : 'warning'}>{goalStatus(g)}</Pill>}>
+        <p className={styles.headline}>{goalHeadline(g, say)}</p>
+        {g.kind !== 'loan' && (
+          <span
+            className={styles.bar}
+            role="img"
+            aria-label={
+              g.kind === 'spend'
+                ? `${formatCurrency(g.spent)} spent and ${formatCurrency(g.saved)} available of ${formatCurrency(g.target)}`
+                : `${formatCurrency(g.saved)} of ${formatCurrency(g.target)}`
+            }
+          >
+            <span className={styles.barFill} style={{ width: share(g.spent + g.saved) }} />
+            {g.spent > 0 && <span className={styles.barFill} style={{ width: share(g.spent), background: 'var(--pl-second)' }} />}
           </span>
-          <span>
-            <i style={{ background: 'var(--pl-line)' }} />
-            Still available
-          </span>
-        </div>
-      )}
-      <p className={styles.muted}>{goalDetail(g, say)}</p>
-      {g.changes.length > 0 && !g.done && (
-        <div className={styles.detail}>
-          <ul>
-            {g.changes.map((c) => (
-              <li key={c.categoryId}>
-                {c.name}: {targetText(c.from, say)} → {targetText(c.to, say)}
-              </li>
-            ))}
-          </ul>
-          <div className={styles.actions}>
-            <Button size="sm" disabled={h.busy} onClick={() => void approve()}>
+        )}
+        {g.kind === 'spend' && g.spent > 0 && (
+          <div className={styles.legend}>
+            <span>
+              <i style={{ background: 'var(--pl-second)' }} />
+              Spent
+            </span>
+            <span>
+              <i style={{ background: 'var(--pl-line)' }} />
+              Still available
+            </span>
+          </div>
+        )}
+        <p className={styles.muted}>{goalDetail(g, say)}</p>
+        {g.changes.length > 0 && !g.done && (
+          <div className={styles.suggestion}>
+            <ul>
+              {g.changes.map((c) => (
+                <li key={c.categoryId}>
+                  {c.name}: {targetText(c.from, say)} → {targetText(c.to, say)}
+                </li>
+              ))}
+            </ul>
+            <Button size="sm" variant="primary" disabled={h.busy} onClick={() => void approve()}>
               {g.changes.length > 1 ? 'Set these targets' : 'Set this target'}
             </Button>
           </div>
-        </div>
-      )}
-      {mode === 'remove' ? (
-        <div className={styles.actions}>
-          <span>Remove this goal? Its categories, money and targets stay.</span>
-          <Button size="sm" variant="danger" disabled={h.busy} onClick={() => void h.run(() => apiClient.delete(`planning/goals/${g.id}`))}>
-            Remove
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setMode(undefined)}>
-            Keep
-          </Button>
-        </div>
-      ) : (
-        <div className={styles.actions}>
-          <Button size="sm" variant="ghost" aria-label={`Edit ${g.name}`} onClick={() => setMode('edit')}>
-            Edit
-          </Button>
-          <Button size="sm" variant="ghost" aria-label={`Remove ${g.name}`} onClick={() => setMode('remove')}>
-            Remove
-          </Button>
-        </div>
-      )}
+        )}
+        {mode === 'remove' ? (
+          <div className={`${styles.actions} ${styles.foot}`}>
+            <span>Remove this goal? Its categories, money and targets stay.</span>
+            <Button size="sm" variant="danger" disabled={h.busy} onClick={() => void h.run(() => apiClient.delete(`planning/goals/${g.id}`))}>
+              Remove
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setMode(undefined)}>
+              Keep
+            </Button>
+          </div>
+        ) : (
+          <div className={`${styles.actions} ${styles.foot}`}>
+            <Button size="sm" variant="secondary" aria-label={`Edit ${g.name}`} onClick={() => setMode('edit')}>
+              Edit
+            </Button>
+            <Button size="sm" variant="ghost" aria-label={`Remove ${g.name}`} onClick={() => setMode('remove')}>
+              Remove
+            </Button>
+          </div>
+        )}
+      </Card>
     </li>
   );
 }
@@ -103,30 +111,34 @@ export function GoalsTab() {
   const data = h.data;
   return (
     <>
-      <div className={styles.row}>
-        <p className={styles.muted}>{data ? goalsShort(data, formatCurrency) || 'A goal suggests category targets. Nothing changes until you approve them.' : 'Loading…'}</p>
+      <div className={styles.toolbar}>
+        <p className={styles.muted}>
+          {data ? goalsShort(data, formatCurrency) || 'A goal suggests category targets. Nothing changes until you approve them.' : 'Loading…'}
+        </p>
         {!adding && (
-          <Button size="sm" onClick={() => setAdding(true)}>
+          <Button variant="primary" onClick={() => setAdding(true)}>
             Add a goal
           </Button>
         )}
       </div>
       {h.error && (
-        <p role="alert" className={styles.bad}>
+        <p role="alert" className={styles.error}>
           {h.error}
         </p>
       )}
       {adding && (
-        <section className={styles.card} aria-label="New goal">
+        <Card title="New goal">
           <GoalForm busy={h.busy} onSave={(g) => h.run(() => apiClient.post('planning/goals', g))} onCancel={() => setAdding(false)} />
-        </section>
+        </Card>
       )}
-      <ul className={styles.block} aria-label="Goals">
+      <ul className={styles.cards} aria-label="Goals">
         {data?.goals.map((g) => (
           <GoalCard key={g.id} g={g} h={h} />
         ))}
       </ul>
-      {data && !data.goals.length && !adding && <p className={styles.muted}>No goals yet. Start with how many months of expenses you’d like to have covered.</p>}
+      {data && !data.goals.length && !adding && (
+        <p className={styles.muted}>No goals yet. Start with how many months of expenses you’d like to have covered.</p>
+      )}
     </>
   );
 }

@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { AppText } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { LineChart, Segmented } from '../../components/charts';
+import { LineChart, Segmented, Stat } from '../../components/charts';
 import { DateField } from '../../features/loans/screens/DateField';
 import { ChoiceChips, ErrorNote, PillButton, SwitchRow, TextField } from '../../components/Form';
 import { colors } from '../../theme';
@@ -172,6 +172,8 @@ export function ForecastTab() {
   const short = f.accounts.filter((a) => a.short);
   const items = itemsOf(f, account);
   const balances = balancesOf(f, account);
+  const lowest = Math.min(...balances);
+  const moved = (sign: number) => items.reduce((sum, i) => (i.amount * sign > 0 ? sum + Math.abs(i.amount) : sum), 0);
   const date = day === null || day >= balances.length ? null : addDays(f.from, day);
   return (
     <>
@@ -189,14 +191,18 @@ export function ForecastTab() {
           ))}
         </Card>
       ) : null}
+      <View style={styles.stats}>
+        <Stat label="Now" value={formatCurrency(balances[0] ?? 0)} />
+        <Stat label="At its lowest" value={formatCurrency(lowest)} detail={`On ${formatDayMonth(addDays(f.from, balances.indexOf(lowest)))}`} />
+        <Stat label="Coming in" value={formatCurrency(moved(1))} detail={`Next ${range} days`} />
+        <Stat label="Going out" value={formatCurrency(moved(-1))} detail="Known so far" />
+      </View>
       <Card style={styles.block}>
         <AppText variant="heading">{picked?.name ?? 'All accounts'}</AppText>
         <AppText variant="caption" muted tabular>
           {date
             ? `${formatDayMonth(date)} · ${formatCurrency(balances[day!])}`
-            : picked
-              ? `Lowest ${formatCurrency(picked.lowest)} on ${formatDayMonth(picked.lowestOn)}`
-              : 'Tap the chart to see a day'}
+            : 'Tap the chart to see a day'}
         </AppText>
         <LineChart
           points={balances.map((balance, i) => {

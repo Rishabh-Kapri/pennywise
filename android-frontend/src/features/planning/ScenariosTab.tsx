@@ -182,12 +182,19 @@ export function ScenariosTab() {
         Try something
       </Button>
       {h.error ? <ErrorNote>{h.error}</ErrorNote> : null}
+      {h.data && !h.data.length ? <AppText muted>Nothing saved yet. Try a big purchase, a new EMI or a change in income.</AppText> : null}
       {h.data?.map((s) => (
         <Card key={s.id} style={styles.block}>
-          <AppText>{s.name}</AppText>
-          <AppText variant="caption" muted>
-            {s.items.map((i) => `${i.name} ${formatCurrency(i.amount, { signed: true })}${i.monthly ? ' a month' : ''}`).join(' · ')}
-          </AppText>
+          <AppText variant="heading">{s.name}</AppText>
+          {s.items.map((i, n) => (
+            <View key={n} style={styles.row}>
+              <AppText style={styles.grow}>{i.name}</AppText>
+              <AppText tabular>
+                {formatCurrency(i.amount, { signed: true })}
+                {i.monthly ? ' a month' : ''}
+              </AppText>
+            </View>
+          ))}
           <View style={styles.row}>
             <PillButton label="Open" onPress={() => setOpen(s)} />
             <PillButton label="Delete" disabled={h.busy} onPress={() => void h.run(() => apiClient.delete(`planning/scenarios/${s.id}`))} />

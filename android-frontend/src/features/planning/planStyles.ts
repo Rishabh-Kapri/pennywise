@@ -7,6 +7,7 @@ export const planStyles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   center: { flex: 1, textAlign: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   line: { gap: 5, paddingVertical: spacing.xs },
   bar: { height: 8, borderRadius: 4, backgroundColor: colors.surfaceStrong },
   barFill: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 4, backgroundColor: colors.primary },

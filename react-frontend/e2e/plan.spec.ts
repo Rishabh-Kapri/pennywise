@@ -12,7 +12,7 @@ test('last month’s overspending can be covered or left to carry over', async (
   const payee = await api.post('payees', { name });
   await api.post('transactions', { accountId: api.checking.id, payeeId: payee.id, date: day(1, 12), amount: -700, categoryId: category.id, note: '' });
   await page.goto('/plan?tab=month');
-  const row = page.getByRole('region', { name: 'Overspent categories' }).getByRole('listitem').filter({ hasText: name });
+  const row = page.getByRole('region', { name: 'Ended below zero' }).getByRole('listitem').filter({ hasText: name });
   await expect(row).toBeVisible();
   await page.screenshot({ path: 'test-results/month-review.png', fullPage: true });
   await row.getByRole('button', { name: 'Cover' }).click();
@@ -105,7 +105,7 @@ test('trying out a large purchase changes the projection and nothing else', asyn
   await page.getByLabel('Amount ₹').nth(1).fill('15000');
   await page.getByLabel('Kind').nth(1).selectOption('cost-monthly');
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
-  const result = page.getByRole('region', { name: 'Comparison' });
+  const result = page.getByRole('region', { name: 'Next to your plan' });
   await expect(result.getByRole('row', { name: /Cash in a year/ })).toBeVisible();
   const [live, changed] = (await result.getByRole('row', { name: /Cash in a year/ }).getByRole('cell').allTextContents()).slice(-2);
   expect(live).not.toBe(changed);

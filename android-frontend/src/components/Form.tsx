@@ -8,7 +8,7 @@ export function TextField({ label, ...props }: TextInputProps & { label?: string
   return (
     <View style={styles.field}>
       {label ? (
-        <AppText variant="label" tone="faint">
+        <AppText variant="caption" muted>
           {label}
         </AppText>
       ) : null}

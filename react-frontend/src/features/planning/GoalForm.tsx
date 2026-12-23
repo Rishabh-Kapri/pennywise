@@ -32,7 +32,17 @@ function CategoryChecks({
 }
 
 /** Sets a goal up, asking only what changes its target. */
-export function GoalForm({ from, busy, onSave, onCancel }: { from?: Goal; busy: boolean; onSave: (g: GoalInput) => Promise<boolean>; onCancel: () => void }) {
+export function GoalForm({
+  from,
+  busy,
+  onSave,
+  onCancel,
+}: {
+  from?: Goal;
+  busy: boolean;
+  onSave: (g: GoalInput) => Promise<boolean>;
+  onCancel: () => void;
+}) {
   const { data: options, error } = useResource<GoalOptions>('planning/goals/options');
   const [d, setD] = useState(() => (from ? draftOf(from) : newDraft('emergency')));
   const set = (change: Partial<typeof d>) => setD({ ...d, ...change });
@@ -55,7 +65,11 @@ export function GoalForm({ from, busy, onSave, onCancel }: { from?: Goal; busy: 
         if (input) void onSave(input).then((ok) => ok && onCancel());
       }}
     >
-      {!from && <Segmented label="Kind of goal" options={KINDS} value={d.kind} onChange={(kind) => setD({ ...newDraft(kind), name: d.name })} />}
+      {!from && (
+        <div className={styles.scrollX}>
+          <Segmented size="md" label="Kind of goal" options={KINDS} value={d.kind} onChange={(kind) => setD({ ...newDraft(kind), name: d.name })} />
+        </div>
+      )}
       <div className={styles.form}>
         <Field label="Name">{(id) => <Input id={id} maxLength={100} value={d.name} onChange={(e) => set({ name: e.target.value })} />}</Field>
         {d.kind === 'emergency' && (
@@ -83,15 +97,17 @@ export function GoalForm({ from, busy, onSave, onCancel }: { from?: Goal; busy: 
       </div>
       {d.kind === 'emergency' && (
         <>
-          <Segmented
-            label="Expenses to cover"
-            options={[
-              { value: 'usual', label: `Usual spending · ${formatCurrency(usual)} a month` },
-              { value: 'essentials', label: 'Only essentials' },
-            ]}
-            value={d.scope}
-            onChange={(scope) => set({ scope })}
-          />
+          <div className={styles.scrollX}>
+            <Segmented
+              label="Expenses to cover"
+              options={[
+                { value: 'usual', label: `Usual spending · ${formatCurrency(usual)} a month` },
+                { value: 'essentials', label: 'Only essentials' },
+              ]}
+              value={d.scope}
+              onChange={(scope) => set({ scope })}
+            />
+          </div>
           {d.scope === 'essentials' && (
             <CategoryChecks
               options={options.categories.filter((c) => c.usual > 0 || d.expenses.includes(c.id))}
@@ -109,11 +125,14 @@ export function GoalForm({ from, busy, onSave, onCancel }: { from?: Goal; busy: 
       )}
       {loan && (
         <p className={styles.muted}>
-          {formatCurrency(loan.balance)} left. {loan.payoff ? `With the EMI alone it ends in ${getSelectedMonthInHumanFormat(loan.payoff)}.` : 'The EMI doesn’t cover its interest.'}
+          {formatCurrency(loan.balance)} left.{' '}
+          {loan.payoff ? `With the EMI alone it ends in ${getSelectedMonthInHumanFormat(loan.payoff)}.` : 'The EMI doesn’t cover its interest.'}
         </p>
       )}
       <div>
-        <p>{d.kind === 'loan' ? 'Where the extra payments are set aside' : d.kind === 'spend' ? 'What it’s made of' : 'Where the money is kept'}</p>
+        <p className={styles.name}>
+          {d.kind === 'loan' ? 'Where the extra payments are set aside' : d.kind === 'spend' ? 'What it’s made of' : 'Where the money is kept'}
+        </p>
         <p className={styles.muted}>
           {d.kind === 'spend'
             ? 'Choose the categories and how much each needs.'
@@ -142,10 +161,10 @@ export function GoalForm({ from, busy, onSave, onCancel }: { from?: Goal; busy: 
         </div>
       )}
       <div className={styles.actions}>
-        <Button type="submit" size="sm" disabled={busy || !input}>
+        <Button type="submit" variant="primary" disabled={busy || !input}>
           Save goal
         </Button>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
+        <Button variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
       </div>
