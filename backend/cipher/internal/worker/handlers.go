@@ -232,7 +232,7 @@ func extractBill(
 		return failed(errs.Wrap(errs.CodeMessageExtractFailed, "read bill", err))
 	}
 	if bill.Biller == "" || bill.Amount <= 0 || bill.DueDate == "" ||
-		p.Message.Source == model.MessageSourceEmail && !statesAmount(plainBody(p.Message), bill.Amount) {
+		p.Message.Source == model.MessageSourceEmail && !statesAmount(toPortMessage(p.Message).Text(), bill.Amount) {
 		return finish(ctx, deps, j, budgetID, p.Message, model.MessageOutcomeNotTransaction,
 			"a bill without a clear amount and due date", bill)
 	}

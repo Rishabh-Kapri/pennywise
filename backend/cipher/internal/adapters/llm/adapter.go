@@ -113,7 +113,7 @@ func replyText(res *sharedModel.ChatResponse, model string, failCode errs.Code) 
 
 // Check implements [ports.CheckTransaction]
 func (a *adapter) Check(ctx context.Context, msg ports.Message) (ports.TxnVerdict, error) {
-	text, usage, err := a.ask(ctx, errs.CodeMessageCheckFailed, checkTransactionPrompt, msg.Body)
+	text, usage, err := a.ask(ctx, errs.CodeMessageCheckFailed, checkTransactionPrompt, msg.Text())
 	if err != nil {
 		return ports.TxnVerdict{}, err
 	}
@@ -209,7 +209,7 @@ func toEntities(e extraction) (ports.ExtractedEntities, error) {
 
 // Extract implements [ports.ExtractTxn].
 func (a *adapter) Extract(ctx context.Context, msg ports.Message) (ports.ExtractedEntities, error) {
-	text, usage, err := a.ask(ctx, errs.CodeMessageExtractFailed, extractionPrompt, msg.Body)
+	text, usage, err := a.ask(ctx, errs.CodeMessageExtractFailed, extractionPrompt, msg.Text())
 	if err != nil {
 		return ports.ExtractedEntities{}, err
 	}
@@ -227,7 +227,7 @@ func (a *adapter) Extract(ctx context.Context, msg ports.Message) (ports.Extract
 
 // ExtractBill implements [ports.ExtractTxn].
 func (a *adapter) ExtractBill(ctx context.Context, msg ports.Message) (sharedModel.BillNotice, error) {
-	text, _, err := a.ask(ctx, errs.CodeMessageExtractFailed, billPrompt, msg.Body)
+	text, _, err := a.ask(ctx, errs.CodeMessageExtractFailed, billPrompt, msg.Text())
 	if err != nil {
 		return sharedModel.BillNotice{}, err
 	}
@@ -284,7 +284,7 @@ func (a *adapter) Predict(
 	}
 	system := strings.ReplaceAll(predictionPrompt, "{categories}", categorymatch.PromptList(categories))
 	user := fmt.Sprintf("Merchant: %s\nAmount: %.2f\nAccount: %s\n\n%s",
-		entities.Merchant, entities.Amount, entities.Account, msg.Body)
+		entities.Merchant, entities.Amount, entities.Account, msg.Text())
 	history := a.loadHistory(ctx, budgetID, categories, entities)
 	user += history.prompt()
 

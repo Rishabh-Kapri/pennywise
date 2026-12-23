@@ -13,9 +13,19 @@ import (
 type Message struct {
 	// Body is the text to read (an email's HTML already turned into text).
 	Body string `json:"body"`
+	// Subject is an email's subject on one line, or blank.
+	Subject string `json:"subject,omitempty"`
 	// Source is model.ReceivedMessage.Source: email, sms or api.
 	Source string `json:"source"`
 	Sender string `json:"sender"` // bank email address, SMS sender, ...
+}
+
+// Text is what a model reads: the body, under its subject when it has one.
+func (m Message) Text() string {
+	if m.Subject == "" {
+		return m.Body
+	}
+	return "Subject: " + m.Subject + "\n\n" + m.Body
 }
 
 type (

@@ -784,6 +784,7 @@ func TestStatementEmailStepOff(t *testing.T) {
 func TestBillGoesToUpcomingBills(t *testing.T) {
 	msg := testMessage
 	msg.Source, msg.SenderVerified = "email", new(true)
+	msg.Subject = "Pay Rs. 1,200 by 28 December"
 	msg.Body = "Your electricity bill of Rs. 1,840.50 is due on 28-12-2026."
 	bill := model.BillNotice{Biller: "Tata Power", Amount: 1840.5, DueDate: "2026-12-28"}
 	for name, tc := range map[string]struct {
@@ -791,6 +792,7 @@ func TestBillGoesToUpcomingBills(t *testing.T) {
 		outcome model.MessageOutcome
 	}{
 		"a clear bill":               {bill, model.MessageOutcomeBill},
+		"an amount in the subject":   {model.BillNotice{Biller: "Tata Power", Amount: 1200, DueDate: "2026-12-28"}, model.MessageOutcomeBill},
 		"no due date":                {model.BillNotice{Biller: "Tata Power", Amount: 1840.5}, model.MessageOutcomeNotTransaction},
 		"an amount it doesn't state": {model.BillNotice{Biller: "Tata Power", Amount: 999, DueDate: "2026-12-28"}, model.MessageOutcomeNotTransaction},
 	} {
@@ -1083,5 +1085,15 @@ func TestEmailEvidenceBeforeBooking(t *testing.T) {
 				t.Fatal("expected manual review with draft")
 			}
 		}
+	}
+}
+
+func TestModelsReadTheSubject(t *testing.T) {
+	msg := toPortMessage(model.ReceivedMessage{Source: "email", Subject: " Bill due\n 15 Jan ", Body: "<p>Rs. 450</p>"})
+	if msg.Text() != "Subject: Bill due 15 Jan\n\nRs. 450" || msg.Body != "Rs. 450" {
+		t.Fatalf("got %q, body %q", msg.Text(), msg.Body)
+	}
+	if sms := toPortMessage(model.ReceivedMessage{Source: "sms", Body: "Rs. 450 debited"}); sms.Text() != sms.Body {
+		t.Fatalf("a message without a subject changed: %q", sms.Text())
 	}
 }

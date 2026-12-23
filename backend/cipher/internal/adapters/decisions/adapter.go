@@ -83,7 +83,7 @@ func (d *adapter) Check(ctx context.Context, msg ports.Message) (ports.TxnVerdic
 	}
 	req := sharedModel.DecisionRequest{
 		State: sharedModel.State{
-			Query: msg.Body,
+			Query: msg.Text(),
 		},
 		Model:     d.model,
 		Questions: questions,
@@ -167,7 +167,7 @@ func (d *adapter) Verify(
 	req := sharedModel.DecisionRequest{
 		State: sharedModel.State{Query: fmt.Sprintf(
 			"Message:\n%s\n\nExtracted details:\nAccount: %s\nMerchant: %s\nAmount: %.2f\nDate: %s",
-			msg.Body, entities.Account, entities.Merchant, entities.Amount, entities.Timestamp.Format("2006-01-02"),
+			msg.Text(), entities.Account, entities.Merchant, entities.Amount, entities.Timestamp.Format("2006-01-02"),
 		)},
 		Model:     d.model,
 		Questions: verifyQuestions(refs, vpas, accounts),
