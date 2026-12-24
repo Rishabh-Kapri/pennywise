@@ -4,9 +4,10 @@ import { config } from '../../config/env';
 import { headlessApi, NotAuthenticatedError } from '../../utils/headlessApi';
 
 /**
- * Forwards bank SMS to the ingest service: live ones from the headless task that
- * `modules/sms-receiver` starts (task `SmsReceived`), and inbox imports from
- * Settings. Runs headlessly, so it may only use headlessApi.
+ * Forwards bank SMS to the ingest service as they arrive, from the headless task
+ * that `modules/sms-receiver` starts (task `SmsReceived`). Runs headlessly, so it
+ * may only use headlessApi. Past messages picked by the user go through
+ * `smsImport.ts` instead.
  *
  * Every message goes into an AsyncStorage outbox first, then the outbox is
  * drained. A message stays in the outbox until ingest accepts it, the user is
@@ -42,7 +43,7 @@ export function isLikelyBankSender(sender: string): boolean {
   return /[a-z]/i.test(sender);
 }
 
-function toPayload(message: SmsMessage, source: SmsSource): SmsPayload | null {
+export function toPayload(message: SmsMessage, source: SmsSource): SmsPayload | null {
   const sender = message.sender ?? '';
   const body = message.body ?? '';
   if (!body || !isLikelyBankSender(sender)) return null;
@@ -67,14 +68,21 @@ export async function smsRoute(): Promise<SmsRoute | null> {
   return route?.userId === user.id && route.budgetId && route.deviceId ? route : null;
 }
 
+/** This installation's label. Only a label: the server derives identity from the session. */
+export async function installationId(): Promise<string> {
+  const saved = await AsyncStorage.getItem(INSTALL_KEY);
+  if (saved) return saved;
+  const id = newItemId();
+  await AsyncStorage.setItem(INSTALL_KEY, id);
+  return id;
+}
+
 export async function configureSms(budgetId: string | null, userId: string) {
   if ((await loadAuthFromStorage()).user?.id !== userId) throw new Error('Account changed');
   await AsyncStorage.removeItem(ROUTE_KEY);
   await mutateOutbox(() => ({ items: [], result: undefined }));
   if (!budgetId) return;
-  // Installation label only. The server derives identity from the session.
-  const deviceId = (await AsyncStorage.getItem(INSTALL_KEY)) || newItemId();
-  await AsyncStorage.setItem(INSTALL_KEY, deviceId);
+  const deviceId = await installationId();
   await AsyncStorage.setItem(ROUTE_KEY, JSON.stringify({ userId, budgetId, deviceId }));
 }
 

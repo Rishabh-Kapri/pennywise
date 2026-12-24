@@ -27,6 +27,10 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ## Log
 
+### 24 December 2026, on `dev`
+
+- **Import past SMS (Android).** Settings → SMS → **Import past messages** lists the phone's messages from the last 7 days to a year, narrowed to likely payments and bills. Only the ticked ones are sent, and live SMS sync can stay off. Messages Pennywise already has aren't added twice. The screen hasn't been seen on a device.
+
 ### 23 December 2026, on `feature/roadmap`
 
 - **Add a bill on its own** (migration `00075`). **Upload bill** on web, **Bill** (scan, photos or PDF) on Android. `POST /api/receipts` stores up to 8 pages, `receipt.read` reads them and `receipt.save` adds a transaction waiting for approval, or attaches the bill to the one payment it matches. Anything unclear waits in the list above the transactions with **Finish**. Review has **Same payment** for a bank message that arrives after the bill.
