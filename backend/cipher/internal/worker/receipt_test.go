@@ -1,12 +1,9 @@
 package worker
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"image"
-	"image/png"
 	"strings"
 	"testing"
 
@@ -55,15 +52,23 @@ func (f *fakeReceipts) Finish(_ context.Context, _, _, jobID uuid.UUID, r *model
 	return nil
 }
 
-func TestReceiptRead(t *testing.T) {
-	var picture bytes.Buffer
-	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
-		t.Fatal(err)
+// fakePages takes only "photo" for a picture.
+type fakePages struct{}
+
+func (fakePages) Pages(_ context.Context, files [][]byte) ([][]byte, error) {
+	for _, file := range files {
+		if string(file) != "photo" {
+			return nil, errs.New(errs.CodeInvalidArgument, "Not a photo.")
+		}
 	}
+	return files, nil
+}
+
+func TestReceiptRead(t *testing.T) {
 	budget, txn := uuid.New(), uuid.New()
 	payload, _ := json.Marshal(model.ReceiptReadPayload{TransactionID: txn, DocumentIDs: []uuid.UUID{uuid.New()}})
 	run := func(f *fakeReceipts, file []byte) (json.RawMessage, error) {
-		return receiptRead(ReceiptDeps{Pipeline: f, Categories: f, Reads: f, File: func(_ context.Context, id, _ uuid.UUID) ([]byte, error) {
+		return receiptRead(ReceiptDeps{Pipeline: f, Pages: fakePages{}, Categories: f, Reads: f, File: func(_ context.Context, id, _ uuid.UUID) ([]byte, error) {
 			if id != txn {
 				t.Errorf("fetched for %s, want %s", id, txn)
 			}
@@ -72,7 +77,7 @@ func TestReceiptRead(t *testing.T) {
 	}
 
 	f := &fakeReceipts{category: uuid.New()}
-	result, err := run(f, picture.Bytes())
+	result, err := run(f, []byte("photo"))
 	if err != nil || f.saved == nil || *f.saved.Items[0].CategoryID != f.category || f.problem != "" || f.job == uuid.Nil {
 		t.Fatalf("saved %+v %q, %v", f.saved, f.problem, err)
 	}
@@ -85,9 +90,9 @@ func TestReceiptRead(t *testing.T) {
 		file []byte
 		want string
 	}{
-		"no model":    {&fakeReceipts{noModel: errs.New(errs.CodeAIProviderNotConfigured, "x")}, picture.Bytes(), "No AI model is set up"},
-		"not a photo": {&fakeReceipts{}, []byte("hello"), "This kind of photo"},
-		"model fails": {&fakeReceipts{readErr: errors.New("dial tcp 10.0.0.1: refused")}, picture.Bytes(), "The receipt couldn't be read."},
+		"no model":    {&fakeReceipts{noModel: errs.New(errs.CodeAIProviderNotConfigured, "x")}, []byte("photo"), "No AI model is set up"},
+		"not a photo": {&fakeReceipts{}, []byte("hello"), "Not a photo."},
+		"model fails": {&fakeReceipts{readErr: errors.New("dial tcp 10.0.0.1: refused")}, []byte("photo"), "The receipt couldn't be read."},
 	} {
 		if _, err := run(test.f, test.file); err == nil || test.f.saved != nil || !strings.HasPrefix(test.f.problem, test.want) {
 			t.Errorf("%s: saved %+v %q, %v", name, test.f.saved, test.f.problem, err)
@@ -114,18 +119,14 @@ func (f *fakeUploads) Finish(_ context.Context, _, _, jobID uuid.UUID, r *model.
 
 // A bill added on its own is read the same way, then handed to the API to settle.
 func TestReceiptReadUpload(t *testing.T) {
-	var picture bytes.Buffer
-	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
-		t.Fatal(err)
-	}
 	budget, id := uuid.New(), uuid.New()
 	payload, _ := json.Marshal(model.ReceiptReadPayload{UploadID: &id})
 	j := &job.Job{ID: uuid.New(), BudgetID: &budget, Payload: payload}
 	fetched := 0
 	run := func(f *fakeReceipts, uploads *fakeUploads) (*fakeBroker, error) {
 		broker := &fakeBroker{}
-		_, err := receiptRead(ReceiptDeps{Pipeline: f, Categories: f, Uploads: uploads, Broker: broker,
-			UploadFile: func(context.Context, uuid.UUID) ([]byte, error) { fetched++; return picture.Bytes(), nil },
+		_, err := receiptRead(ReceiptDeps{Pipeline: f, Pages: fakePages{}, Categories: f, Uploads: uploads, Broker: broker,
+			UploadFile: func(context.Context, uuid.UUID) ([]byte, error) { fetched++; return []byte("photo"), nil },
 		})(context.Background(), j)
 		return broker, err
 	}

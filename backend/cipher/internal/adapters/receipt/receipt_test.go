@@ -55,7 +55,7 @@ func TestPagesTurnsPhotosUpright(t *testing.T) {
 		5: {false, false}, 6: {true, false}, 7: {true, true}, 8: {false, true}}
 	for orientation, corner := range want {
 		for _, order := range []binary.AppendByteOrder{binary.LittleEndian, binary.BigEndian} {
-			pages, err := Pages(context.Background(), [][]byte{shot(t, 80, 40, orientation, order)})
+			pages, err := Renderer{}.Pages(context.Background(), [][]byte{shot(t, 80, 40, orientation, order)})
 			require.NoError(t, err)
 			img, err := jpeg.Decode(bytes.NewReader(pages[0]))
 			require.NoError(t, err)
@@ -79,7 +79,7 @@ func TestPagesTurnsPhotosUpright(t *testing.T) {
 }
 
 func TestPagesShrinksAndRefuses(t *testing.T) {
-	pages, err := Pages(context.Background(), [][]byte{shot(t, 3000, 2000, 1, binary.LittleEndian)})
+	pages, err := Renderer{}.Pages(context.Background(), [][]byte{shot(t, 3000, 2000, 1, binary.LittleEndian)})
 	require.NoError(t, err)
 	size, err := jpeg.DecodeConfig(bytes.NewReader(pages[0]))
 	require.NoError(t, err)
@@ -87,9 +87,9 @@ func TestPagesShrinksAndRefuses(t *testing.T) {
 	require.InDelta(t, 1.5, float64(size.Width)/float64(size.Height), 0.01)
 
 	small := shot(t, 8, 8, 1, binary.LittleEndian)
-	_, err = Pages(context.Background(), [][]byte{small, small, small, small, small, small, small, small, small})
+	_, err = Renderer{}.Pages(context.Background(), [][]byte{small, small, small, small, small, small, small, small, small})
 	require.ErrorContains(t, err, "at most 8")
-	_, err = Pages(context.Background(), [][]byte{[]byte("\x00\x00\x00\x18ftypheic")})
+	_, err = Renderer{}.Pages(context.Background(), [][]byte{[]byte("\x00\x00\x00\x18ftypheic")})
 	require.ErrorContains(t, err, "JPEG, PNG or PDF")
 	// Notes that point outside the file don't matter.
 	broken := bytes.Clone(small)

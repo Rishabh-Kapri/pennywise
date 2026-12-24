@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 
-	receiptAdapter "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/receipt"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/factory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/jobrunner"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
@@ -20,6 +20,7 @@ import (
 // ReceiptDeps are what receipt.read runs with.
 type ReceiptDeps struct {
 	Pipeline   factory.ReceiptPipeline
+	Pages      ports.ReceiptPages
 	Categories repository.CategoryRepository
 	Reads      repository.ReceiptReadRepository
 	// File fetches a document of the transaction's reading. The API gives only
@@ -127,7 +128,7 @@ func readReceipt(ctx context.Context, deps ReceiptDeps, budgetID uuid.UUID, p mo
 	if err != nil {
 		return model.Receipt{}, err
 	}
-	pages, err := receiptAdapter.Pages(ctx, files)
+	pages, err := deps.Pages.Pages(ctx, files)
 	if err != nil {
 		return model.Receipt{}, err
 	}

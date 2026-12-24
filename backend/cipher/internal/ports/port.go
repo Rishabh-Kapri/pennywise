@@ -142,6 +142,12 @@ type PredictTxn interface {
 	Predict(ctx context.Context, msg Message, entities ExtractedEntities) (PredictionResult, error)
 }
 
+// ReceiptPages turns attached photos and PDFs into the pages ReceiptReader
+// reads. Its CodeInvalidArgument errors are shown to the user.
+type ReceiptPages interface {
+	Pages(ctx context.Context, files [][]byte) ([][]byte, error)
+}
+
 // ReceiptReader copies what a receipt prints. pages are JPEGs, upright and in order.
 type ReceiptReader interface {
 	ReadReceipt(ctx context.Context, pages [][]byte) (model.Receipt, error)
