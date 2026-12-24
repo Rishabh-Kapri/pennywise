@@ -1,23 +1,16 @@
 import SmsReceiver from '../../../modules/sms-receiver';
-import { forwardSms, type ForwardResult } from './smsForwarder';
+import { importable, type InboxSms } from './smsImport';
 import { ensureReadSmsPermission } from './smsPermission';
 
-/** How far back an import reaches. Every import covers the full window again. */
-export const SMS_IMPORT_DAYS = 30;
-const IMPORT_LIMIT = 500;
+/** The most messages read from the inbox at once, personal ones included. */
+export const SMS_READ_LIMIT = 3000;
 
-export type ImportResult = (ForwardResult & { scanned: number }) | { denied: true };
+export type Inbox = { denied: true } | { denied: false; messages: InboxSms[]; /** Older ones were left out. */ cut: boolean };
 
-/**
- * Forwards bank SMS from the last {@link SMS_IMPORT_DAYS} days of the inbox.
- * Re-importing resends them, as do messages also caught live; the ingest side
- * dedupes on sender + receivedAt.
- */
-export async function importRecentSms(): Promise<ImportResult> {
-  if (!SmsReceiver) throw new Error('This build has no SMS support. Install a newer APK.');
+/** Reads the last `days` days of the inbox. Nothing leaves the phone. */
+export async function readInbox(days: number): Promise<Inbox> {
+  if (!SmsReceiver) throw new Error('This version of the app can’t read messages. Install the latest APK.');
   if (!(await ensureReadSmsPermission())) return { denied: true };
-
-  const since = Date.now() - SMS_IMPORT_DAYS * 24 * 60 * 60 * 1000;
-  const messages = await SmsReceiver.getInboxMessages(since, IMPORT_LIMIT);
-  return { scanned: messages.length, ...(await forwardSms(messages, 'inbox')) };
+  const read = await SmsReceiver.getInboxMessages(Date.now() - days * 24 * 60 * 60 * 1000, SMS_READ_LIMIT);
+  return { denied: false, messages: importable(read), cut: read.length >= SMS_READ_LIMIT };
 }

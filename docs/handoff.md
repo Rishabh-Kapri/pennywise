@@ -30,6 +30,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 - **Split payments, receipts and bill upload reached `dev`** in PR #82, with migrations `00073` to `00075`. The owner tried the bills screen after the merge and it works.
 - **Receipt pages behind a port**, on `feature/roadmap`. The `receipt.read` job turned files into pages by calling the adapter directly. It now goes through `ports.ReceiptPages`, like the model steps. Nothing changes for users.
+- **Import past SMS (Android).** Settings → SMS → **Import past messages** lists the phone's messages from the last 7 days to a year, narrowed to likely payments and bills. Only the ticked ones are sent, and live SMS sync can stay off. Messages Pennywise already has aren't added twice. The screen hasn't been seen on a device.
 
 ### 23 December 2026
 
