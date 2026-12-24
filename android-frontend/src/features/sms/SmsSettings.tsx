@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Card } from '../../components/Card';
 import { AppText } from '../../components/AppText';
-import { SwitchRow } from '../../components/Form';
+import { PillButton, SwitchRow } from '../../components/Form';
+import type { RootStackParamList } from '../../navigation/types';
+import { spacing } from '../../theme';
 import { DocumentSharing } from '../sharing/DocumentSharing';
 import { configureSms, smsRoute } from './smsForwarder';
 import { ensureSmsPermission } from './smsPermission';
 
 export function SmsSettings({ budget, userId }: { userId: string; budget: { id: string; name: string; role?: string } }) {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [destination, setDestination] = useState<string | null>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -45,7 +50,16 @@ export function SmsSettings({ budget, userId }: { userId: string; budget: { id: 
         detail={enabled ? 'Sending to ' + budget.name : destination ? 'Syncing to another budget. Enable to switch to ' + budget.name : 'Send bank alerts to ' + budget.name}
         onChange={confirm} />
       {error ? <AppText variant="caption">{error}</AppText> : null}
+      {writable ? (
+        <View style={styles.actions}>
+          <PillButton label="Import past messages" onPress={() => navigation.navigate('SmsImport')} />
+        </View>
+      ) : null}
     </Card>
     {writable && <DocumentSharing sms />}
   </>;
 }
+
+const styles = StyleSheet.create({
+  actions: { flexDirection: 'row', paddingTop: spacing.md }
+});

@@ -1,13 +1,13 @@
 # Handoff log
 
-Updated 24 December 2026, on `feature/roadmap`. `dev` is at `a5f5bb3a`.
+Updated 24 December 2026, on `feature/roadmap`. `dev` is at `dbaaf36d`.
 
 Start here when picking up the work. The [roadmap](roadmap.md) sets the order and the [decision log](product-decisions.md) records why. Read the `AGENTS.md` of a directory before changing it. Update this file when something ships: add a dated entry, then correct **Next** and **Open**.
 
 ## Current state
 
 - Milestone 1 (balances and history) is done. Milestones 2 (shared finances), 3 (payments and imports) and 4 (goals and planning) reached `dev` on 23 December 2026 in PR #78. Split payments, receipts and bill upload followed on 24 December in PR #82. Milestone 5 (agent assistance) is in progress.
-- Build roadmap features on `feature/roadmap`, with `dev` merged up to `a5f5bb3a`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
+- Build roadmap features on `feature/roadmap`, with `dev` merged up to `dbaaf36d`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
 - `dev` deploys to the Railway `dev` environment on push. The latest migration there is `00075`; renumber yours if `dev` adds one first.
 - Every push to `dev` that changes the Android app releases it to the Expo `preview` channel.
 - No other feature work is in progress. `stash@{0}` in the owner's checkout is labelled as a paused draft of historical transfer review. That feature has since shipped, but nobody has compared the two. Ask before dropping any stash.
@@ -20,7 +20,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ## Open
 
-- The Android screens for loans, assets, model privacy, money owed, bills, card EMIs, notifications, planning, splits, receipts and bill upload are type-checked only. Nobody has confirmed them on a device yet.
+- The Android screens for loans, assets, model privacy, money owed, bills, card EMIs, notifications, planning, splits, receipts, bill upload and past SMS import are type-checked only. Nobody has confirmed them on a device yet.
 - Reminder pushes use a new Android channel. Builds without this update won't show them.
 - The owner has not yet compared linked loan balances with the lender's figures.
 
@@ -30,6 +30,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 - **Split payments, receipts and bill upload reached `dev`** in PR #82, with migrations `00073` to `00075`. The owner tried the bills screen after the merge and it works.
 - **Receipt pages behind a port**, on `feature/roadmap`. The `receipt.read` job turned files into pages by calling the adapter directly. It now goes through `ports.ReceiptPages`, like the model steps. Nothing changes for users.
+- **Import past SMS (Android), on `dev`.** Settings → SMS → **Import past messages** lists the phone's messages from the last 7 days to a year, narrowed to likely payments and bills. Only the ticked ones are sent, and live SMS sync can stay off. Messages Pennywise already has aren't added twice. The screen hasn't been seen on a device.
 
 ### 23 December 2026
 
