@@ -1,0 +1,473 @@
+/* The home page's working samples. They sit in the page's theme, not the film's. */
+.panel {
+  margin-top: 64px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card-bg);
+}
+.panel button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.panel small {
+  font-size: 15px;
+}
+
+/* Capture */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  list-style: none;
+  border-bottom: 1px solid var(--line);
+}
+.steps li + li {
+  border-left: 1px solid var(--line);
+}
+.steps button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 0 24px;
+  color: var(--muted);
+  transition: background 0.15s;
+}
+.steps button span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--raised-bg);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.steps button[data-done] {
+  color: var(--text);
+}
+.steps button[data-done] span {
+  background: color-mix(in srgb, var(--accent) 30%, var(--card-bg));
+}
+.steps button:hover,
+.steps button[aria-pressed='true'] {
+  background: var(--raised-bg);
+}
+.panel button:focus-visible {
+  outline-offset: -3px;
+}
+.note {
+  padding: 28px 32px 0;
+  color: var(--muted);
+  font-size: 17px;
+}
+.split {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 32px;
+  padding: 28px 32px 32px;
+}
+.email {
+  padding: 28px;
+  border-radius: 12px;
+  background: var(--raised-bg);
+  font-size: 19px;
+  line-height: 1.75;
+}
+.from {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  font-size: 16px;
+}
+.from span {
+  color: var(--muted);
+}
+.email mark {
+  padding: 2px;
+  margin-inline: -2px;
+  border-radius: 4px;
+  box-decoration-break: clone;
+  background: transparent;
+  color: inherit;
+  transition: background 0.3s;
+}
+.email mark[data-on] {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.fields > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 16px;
+}
+.fields dt {
+  color: var(--muted);
+}
+.fields dd {
+  color: var(--muted);
+}
+.fields [data-on] dd {
+  color: var(--text);
+}
+.result {
+  padding-top: 18px;
+  color: var(--muted);
+  font-size: 16px;
+}
+.result[data-on] {
+  color: var(--color-success);
+}
+
+/* Ask Penny */
+.ask {
+  display: grid;
+  grid-template-columns: 0.8fr 1.2fr;
+}
+.questions {
+  display: flex;
+  flex-direction: column;
+  padding: 28px 24px;
+  border-right: 1px solid var(--line);
+}
+.questions > p {
+  padding: 0 14px 12px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.questions button {
+  padding: 14px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 17px;
+  transition: background 0.15s;
+}
+.questions button:hover {
+  color: var(--text);
+}
+.questions button[aria-pressed='true'] {
+  background: var(--raised-bg);
+  color: var(--text);
+}
+.questions small {
+  margin-top: auto;
+  padding: 24px 14px 0;
+  color: var(--muted);
+}
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 440px;
+  padding: 32px;
+}
+.mine {
+  align-self: end;
+  max-width: 85%;
+  padding: 13px 18px;
+  border-radius: 16px 6px 16px 16px;
+  background: var(--brand);
+  color: #ffffff;
+  font-size: 17px;
+}
+.penny {
+  display: grid;
+  gap: 10px;
+  max-width: 520px;
+  padding: 18px;
+  border-radius: 6px 16px 16px 16px;
+  background: var(--raised-bg);
+}
+.looked {
+  display: flex;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-bg);
+  font-size: 16px;
+}
+.looked svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--accent);
+}
+.looked small {
+  display: block;
+  color: var(--muted);
+}
+.answer {
+  padding: 6px 2px 2px;
+  font-size: 17px;
+  line-height: 1.6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .penny > * {
+    animation: appear 0.35s ease-out both;
+  }
+  .penny > :nth-child(2) {
+    animation-delay: 0.18s;
+  }
+  .penny > :nth-child(3) {
+    animation-delay: 0.36s;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Privacy */
+.sees {
+  display: flex;
+  flex-direction: column;
+  min-height: 320px;
+  padding: 28px 32px;
+}
+.sees > p {
+  padding-bottom: 12px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.sees .fields > div {
+  padding: 17px 0;
+  font-size: 17px;
+}
+.sees small {
+  margin-top: auto;
+  padding-top: 24px;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+/* Follow-up */
+.watch {
+  list-style: none;
+}
+.watch li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 20px;
+  min-height: 88px;
+  padding: 18px 32px;
+}
+.watch li + li {
+  border-top: 1px solid var(--line);
+}
+.watch li:first-child {
+  background: var(--raised-bg);
+}
+.watch svg {
+  color: var(--accent);
+}
+.watch p {
+  font-size: 18px;
+}
+.watch small {
+  color: var(--muted);
+  font-size: 16px;
+}
+.when {
+  color: var(--muted);
+  font-size: 16px;
+}
+.when[data-tone='late'] {
+  color: var(--color-warning);
+}
+.choices {
+  display: flex;
+  gap: 8px;
+}
+.panel .choice {
+  flex: none;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card-bg);
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.panel .choice:hover {
+  background: var(--raised-bg);
+}
+.panel .choice[data-main] {
+  border-color: transparent;
+  background: var(--brand);
+  color: #ffffff;
+}
+
+/* Planning */
+.warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px 32px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--color-error) 11%, var(--card-bg));
+  transition: background 0.3s;
+}
+.warning[data-ok] {
+  background: color-mix(in srgb, var(--color-success) 10%, var(--card-bg));
+}
+.warning p {
+  font-size: 19px;
+}
+.warning small {
+  color: var(--muted);
+  font-size: 16px;
+}
+.chart {
+  position: relative;
+  margin: 40px 32px 0;
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  height: 340px;
+}
+.chart path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.chart .grid {
+  stroke: var(--line);
+}
+.chart .zero {
+  stroke: var(--muted);
+  stroke-dasharray: 4 5;
+}
+.chart .area {
+  fill: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+.chart .balance {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.mark {
+  position: absolute;
+  transform: translate(-50%, 14px);
+  color: var(--muted);
+  font-size: 16px;
+  white-space: nowrap;
+}
+.mark b {
+  color: var(--text);
+  font-weight: 500;
+}
+.mark[data-tone='late'] b {
+  color: color-mix(in srgb, var(--color-error) 70%, var(--text));
+}
+.mark i {
+  position: absolute;
+  left: 50%;
+  top: -19px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border: 2px solid var(--card-bg);
+  border-radius: 50%;
+  background: var(--accent);
+}
+.mark[data-tone='late'] i {
+  background: var(--color-error);
+}
+.mark[data-side='right'] {
+  padding-left: 14px;
+  transform: translateY(-30%);
+}
+.axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 32px 32px 0;
+  padding: 14px 0 24px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 15px;
+}
+
+@media (max-width: 960px) {
+  .panel {
+    margin-top: 40px;
+  }
+  .split,
+  .ask {
+    grid-template-columns: 1fr;
+  }
+  .questions {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .steps button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    padding: 12px 4px;
+  }
+}
+@media (max-width: 640px) {
+  .steps button {
+    font-size: 14px;
+  }
+  .note,
+  .split,
+  .chat,
+  .warning,
+  .watch li {
+    padding-inline: 20px;
+  }
+  .split {
+    gap: 20px;
+    padding-block: 20px 24px;
+  }
+  .email {
+    padding: 20px;
+    font-size: 17px;
+  }
+  .questions {
+    padding: 20px 8px;
+  }
+  .chat {
+    min-height: 520px;
+    padding-block: 24px;
+  }
+  .warning {
+    flex-direction: column;
+    align-items: start;
+  }
+  .watch li {
+    grid-template-columns: auto 1fr;
+    gap: 4px 14px;
+    align-items: start;
+  }
+  .watch li > :last-child {
+    grid-column: 2;
+    justify-self: start;
+    margin-top: 6px;
+  }
+  .chart,
+  .axis {
+    margin-inline: 20px;
+  }
+  .chart svg {
+    height: 240px;
+  }
+  .mark {
+    font-size: 14px;
+  }
+  .mark[data-side='right'] b {
+    display: block;
+  }
+}

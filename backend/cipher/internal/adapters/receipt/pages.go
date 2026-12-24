@@ -30,9 +30,12 @@ const (
 	maxSourcePixels = 80_000_000
 )
 
+// Renderer implements ports.ReceiptPages.
+type Renderer struct{}
+
 // Pages turns attached files into upright pictures of a size a model reads
 // well, in order. A PDF gives one a page. Its errors are written for the user.
-func Pages(ctx context.Context, files [][]byte) ([][]byte, error) {
+func (Renderer) Pages(ctx context.Context, files [][]byte) ([][]byte, error) {
 	var pages [][]byte
 	for _, file := range files {
 		if bytes.HasPrefix(file, []byte("%PDF-")) {

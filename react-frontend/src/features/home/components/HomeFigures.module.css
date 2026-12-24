@@ -1,0 +1,33 @@
+.figure {
+  fill: none;
+  stroke: color-mix(in srgb, var(--muted) 62%, var(--page-bg));
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.paper {
+  fill: var(--page-bg);
+}
+.lit {
+  fill: color-mix(in srgb, var(--accent) 14%, var(--page-bg));
+  stroke: var(--accent);
+}
+.strong {
+  stroke: var(--text);
+}
+.bar {
+  fill: var(--accent);
+  stroke: none;
+}
+.faint {
+  fill: var(--track-bg);
+  stroke: none;
+}
+.dot {
+  fill: var(--accent);
+  stroke: none;
+}
+.dashed {
+  stroke: var(--accent);
+  stroke-dasharray: 2 6;
+}

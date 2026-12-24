@@ -14,6 +14,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/memory"
 	agent "github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/runtime"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/tools"
+	receiptAdapter "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/receipt"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agentrun"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/config"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/factory"
@@ -342,6 +343,7 @@ func main() {
 			StatementImport:   statementImport,
 			Receipts: worker.ReceiptDeps{
 				Pipeline:   receiptPipeline,
+				Pages:      receiptAdapter.Renderer{},
 				Categories: database.Category,
 				Reads:      database.ReceiptRead,
 				File: func(ctx context.Context, transactionID, documentID uuid.UUID) ([]byte, error) {

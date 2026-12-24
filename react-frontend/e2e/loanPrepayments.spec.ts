@@ -81,6 +81,8 @@ test('a prepayment shortens the loan or lowers its EMI', async ({ page }) => {
   await marking.getByRole('combobox', { name: /^Loan/ }).selectOption(topUp);
   await page.screenshot({ path: 'test-results/prepayment-linked.png' });
   await marking.getByRole('button', { name: 'Save prepayment' }).click();
+  // The form closes once the save has gone through.
+  await expect(marking).toBeHidden();
   await expect(page.getByRole('status')).toBeHidden();
   expect(await month(topUp, 1)).toMatchObject({ payment: 12000, prepayment: 10000 });
   expect(await month(home, 1)).toMatchObject({ payment: 2350, prepayment: 0 });

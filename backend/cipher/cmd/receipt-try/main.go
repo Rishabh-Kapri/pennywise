@@ -109,7 +109,7 @@ func try(m reader, paths []string, categories []model.CategorySimplified, names 
 			return err
 		}
 	}
-	pages, err := receiptAdapter.Pages(ctx, files)
+	pages, err := receiptAdapter.Renderer{}.Pages(ctx, files)
 	if err != nil {
 		return err
 	}

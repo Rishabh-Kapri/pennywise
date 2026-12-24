@@ -18,6 +18,8 @@ React 19 + Vite + Redux Toolkit web client for Pennywise.
 - `src/utils/` — `api.ts` (`apiClient`), `format.ts` (every money, count, points and file-size format), `date.utils.ts`, `errorText.ts`, `toast.utils.ts`; `src/config/env.ts` — every `import.meta.env` read
 - `src/styles/` — `index.css` (imports `heroui.css`: Tailwind v4 plus only the HeroUI component CSS in use), `theme.css` (app palette; `--brand-deep`/`--brand`/`--brand-soft` are the accent blues in both themes and match the icon (`public/logo-mark.svg`: sky `--brand`, lines `--brand-soft`), so change the theme and `docs/logo` together; text on an accent background uses `--on-accent`; also maps HeroUI v3's tokens such as `--overlay`, `--surface`, `--border` onto it)
 
+- `src/features/home/` — the public site: the home page and one page per feature (`/features/:id`). The words, and the order in the menu, cards and footer, are in `features.ts`; `SiteShell` is the shared header and footer, `FeatureScenes` the tilted opening of each page. `/login` and `/signup` (`features/auth/components/Login`) use its page styles, `Brand` and `Horizon`. Its claims and sample figures describe real behaviour, so update them when that changes.
+
 ## Conventions
 - Redux Toolkit slices per feature in `features/*/store/`, wired in `src/app/store.ts`.
 - Use `useAppDispatch` / `useAppSelector` from `src/app/hooks.ts`, not the raw react-redux hooks.
