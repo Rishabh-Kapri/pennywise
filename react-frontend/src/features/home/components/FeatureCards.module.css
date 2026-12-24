@@ -1,0 +1,152 @@
+.cards {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 16px;
+  margin-top: 56px;
+  padding-bottom: 120px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  grid-column: span 2;
+  padding: 0 28px 28px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card-bg);
+  transition: border-color 0.2s;
+}
+.card:nth-child(-n + 2) {
+  grid-column: span 3;
+}
+.card:hover {
+  border-color: color-mix(in srgb, var(--text) 32%, transparent);
+}
+.card h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.card h3 svg {
+  color: var(--muted);
+  transition: transform 0.2s;
+}
+.card:hover h3 svg {
+  transform: translateX(4px);
+}
+.card > p {
+  max-width: 460px;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.card > p span {
+  color: var(--text);
+}
+.glimpse {
+  display: grid;
+  align-items: center;
+  height: 264px;
+  margin: 0 -28px 24px;
+  padding: 28px;
+  border-bottom: 1px solid var(--line);
+  font-size: 16px;
+  line-height: 1.55;
+}
+.stack {
+  display: grid;
+  gap: 10px;
+}
+.sheet,
+.row {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised-bg);
+}
+.sheet mark {
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  color: inherit;
+  box-decoration-break: clone;
+}
+.sheet b,
+.row b {
+  font-weight: 500;
+}
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--muted);
+}
+.row span:first-child {
+  color: var(--text);
+}
+.row[data-lit] {
+  border-color: color-mix(in srgb, var(--sage) 55%, transparent);
+}
+.row[data-lit] b {
+  color: var(--sage);
+}
+.mine {
+  justify-self: end;
+  padding: 11px 16px;
+  border-radius: 14px 5px 14px 14px;
+  background: var(--brand);
+  color: #ffffff;
+}
+.chart {
+  width: 100%;
+  fill: none;
+}
+.area {
+  fill: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.zero {
+  stroke: var(--muted);
+  stroke-dasharray: 4 5;
+}
+.line {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.chart circle {
+  fill: var(--color-error);
+  stroke: var(--card-bg);
+  stroke-width: 2;
+}
+@media (max-width: 1080px) {
+  .card,
+  .card:nth-child(-n + 2) {
+    grid-column: span 3;
+  }
+  .card:last-child {
+    grid-column: span 6;
+  }
+}
+@media (max-width: 720px) {
+  .cards {
+    margin-top: 36px;
+    padding-bottom: 72px;
+  }
+  .card,
+  .card:nth-child(-n + 2),
+  .card:last-child {
+    grid-column: span 6;
+    padding: 0 20px 24px;
+  }
+  .glimpse {
+    height: auto;
+    min-height: 220px;
+    margin-inline: -20px;
+    padding: 24px 20px;
+  }
+}

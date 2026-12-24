@@ -11,6 +11,7 @@ import { lazyPage } from './pages';
 const Layout = lazyPage('layout');
 const Login = lazyPage('login');
 const Homepage = lazyPage('home');
+const FeaturePage = lazyPage('features');
 const LegalPage = lazy(() => import('@/features/home/components/LegalPage'));
 const Dashboard = lazyPage('dashboard');
 const Budget = lazyPage('budget');
@@ -44,6 +45,7 @@ function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<HomeRoute />} />
+          <Route path="/features/:id" element={<FeaturePage />} />
           <Route path="/terms" element={<LegalPage />} />
           <Route path="/privacy" element={<LegalPage />} />
 

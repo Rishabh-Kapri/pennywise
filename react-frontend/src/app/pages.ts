@@ -5,6 +5,7 @@ export const pages = {
   layout: () => import('@/components/layout/Layout/Layout'),
   login: () => import('@/features/auth/components/Login'),
   home: () => import('@/features/home/components/Homepage'),
+  features: () => import('@/features/home/components/FeaturePage'),
   dashboard: () => import('@/features/dashboard/components/Dashboard/Dashboard'),
   transactions: () => import('@/features/transactions/components/Transaction/Transaction'),
   budget: () => import('@/features/budget/components/Budget'),
@@ -50,7 +51,7 @@ const load = (page: Page): Promise<unknown> => component(page).catch(() => undef
 export function preloadCurrentPage(signedIn: boolean): Promise<unknown> {
   const path = window.location.pathname.split('/')[1];
   if (!signedIn) {
-    return load(path === '' ? 'home' : 'login');
+    return load(path === '' ? 'home' : path === 'features' ? 'features' : 'login');
   }
   return Promise.all([load('layout'), load(path in pages && path !== 'layout' ? (path as Page) : 'dashboard')]);
 }

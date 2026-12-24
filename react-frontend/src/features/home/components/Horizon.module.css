@@ -1,0 +1,70 @@
+.horizon {
+  display: block;
+  width: 100%;
+  margin-top: 72px;
+  overflow: visible;
+}
+.sun {
+  fill: var(--brand);
+}
+.edge {
+  fill: var(--line);
+}
+.line {
+  fill: var(--brand-soft);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* The soft blue is too faint on a light page. */
+:global([data-home-theme='light']) .line {
+  fill: color-mix(in srgb, var(--brand) 55%, var(--page-bg));
+}
+/* Told when to rise, instead of following the scroll. */
+.horizon[data-risen] .sun {
+  transform: translateY(96px);
+  transition: transform 1.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.horizon[data-risen] .line {
+  transform: scaleX(0.6);
+  transition: transform 1.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.horizon[data-risen='true'] :is(.sun, .line) {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .horizon[data-risen] :is(.sun, .line) {
+    transition: none;
+  }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .horizon:not([data-risen]) :is(.sun, .line) {
+      animation: linear both;
+      animation-timeline: view();
+    }
+    .horizon:not([data-risen]) .sun {
+      animation-name: rise;
+      animation-range: entry 10% entry 90%;
+    }
+    .horizon:not([data-risen]) .line {
+      animation-name: open;
+      animation-range: entry 0% entry 100%;
+    }
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(150px);
+  }
+}
+@keyframes open {
+  from {
+    transform: scaleX(0.1);
+  }
+}
+@media (max-width: 640px) {
+  .horizon {
+    width: 190%;
+    margin-left: -45%;
+  }
+}

@@ -18,8 +18,6 @@
   --closing-bg: #eef0f3;
   --sage: #1f7a55;
   --sand: #9a6200;
-  --photo-opacity: 1;
-  --hero-overlay: linear-gradient(90deg, #f3f4f6f5, #f3f4f6c9 35%, #f3f4f610 65%);
   --mobile-overlay: linear-gradient(180deg, #f3f4f6fa 0%, #f3f4f6f2 53%, #f3f4f600 83%);
   --text: #15191e;
   --muted: #5b636e;
@@ -109,8 +107,6 @@
   --closing-bg: var(--color-surface-secondary);
   --sage: var(--color-success);
   --sand: var(--color-warning);
-  --photo-opacity: 0.65;
-  --hero-overlay: linear-gradient(90deg, #1f1f1eff, #1f1f1ef0 30%, #1f1f1e45 70%);
   --mobile-overlay: linear-gradient(180deg, #1f1f1eff 0%, #1f1f1ef2 53%, #1f1f1e20 83%);
   --skeleton-base: rgba(255, 255, 255, 0.1);
   --skeleton-highlight: rgba(255, 255, 255, 0.05);
