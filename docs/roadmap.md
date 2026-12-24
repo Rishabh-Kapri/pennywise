@@ -4,7 +4,7 @@
 
 **Goal** — Two partners can run one household budget, trust the numbers and delegate routine work to an agent they control.
 
-**Current milestone** — Milestones 2 to 4 are on `dev`. Agent assistance is in progress on `feature/roadmap`. See the [handoff log](handoff.md) for what shipped and what's next.
+**Current milestone** — Milestones 2 to 4 are on `dev`. Agent assistance is in progress; following refunds, split payments and bills are on `dev` too. See the [handoff log](handoff.md) for what shipped and what's next.
 
 | Order | Milestone | What the household gains |
 | --- | --- | --- |
@@ -45,9 +45,9 @@ Build on the existing owner, editor and viewer roles. Use the history from miles
 - **People and accounts (shipped).** Web and Android show account ownership under Settings → Sharing. Confirming an account for the first time backfills eligible transactions for a sole owner. Transaction details allow payer and recipient corrections with audit history and undo. Categories stay shared.
 - **Reports on web and Android (shipped).** Household includes all entries. Choose a person, Joint or Unknown. Income and spending follow saved attribution. Net worth uses current account ownership across the selected period. Investment transfers and loan payments follow the investment or loan account. Joint holdings count once in Household and appear separately in Joint.
 - **Member linking (shipped).** Owners can select an existing person in Sharing on web and Android. Acceptance links their login. Leaving removes access and rejoining restores the same identity. Existing members can replace an unused automatic profile.
-- **Privacy (built).** Gmail connections, retention and document sharing have shipped. Settings per model and task, masking, totals-only and no-amount modes are on `feature/roadmap`. Owners and editors connect their own Gmail accounts in Email sync. Retain imported emails and statements indefinitely. The connecting member controls original document sharing. Enforce the same choice in document views, exports and agent access. Apply privacy settings per model and task before external calls, including memory, tools and traces. Default to exact amounts when needed with identifiers masked. Offer aggregate-only and no-amount modes.
-- **Assets (built on `feature/roadmap`).** Use dated manual valuations for tracked assets. Separate changes in value from deposits, withdrawals and spendable income.
-- **Linked loans (shipped, with the last parts on `feature/roadmap`).** Splitting one debit, dated terms from the first day of every loan, mismatch review, one-payment corrections and lender balance checks are done. Prepayments with a shorter term or a lower EMI, unlinking and settlement are on `feature/roadmap`. Allocate one imported debit across loans using configured rupee amounts. Keep independent principal balances and dated rate and EMI changes. Review mismatches, reconcile with lender balances and handle prepayments, term changes and closure. Allow historical corrections without duplicating the debit.
+- **Privacy (built).** Gmail connections, retention and document sharing have shipped. Settings per model and task, masking, totals-only and no-amount modes are on `dev`. Owners and editors connect their own Gmail accounts in Email sync. Retain imported emails and statements indefinitely. The connecting member controls original document sharing. Enforce the same choice in document views, exports and agent access. Apply privacy settings per model and task before external calls, including memory, tools and traces. Default to exact amounts when needed with identifiers masked. Offer aggregate-only and no-amount modes.
+- **Assets (built, on `dev`).** Use dated manual valuations for tracked assets. Separate changes in value from deposits, withdrawals and spendable income.
+- **Linked loans (built, on `dev`).** Splitting one debit, dated terms from the first day of every loan, mismatch review, one-payment corrections and lender balance checks are done. Prepayments with a shorter term or a lower EMI, unlinking and settlement are on `dev`. Allocate one imported debit across loans using configured rupee amounts. Keep independent principal balances and dated rate and EMI changes. Review mismatches, reconcile with lender balances and handle prepayments, term changes and closure. Allow historical corrections without duplicating the debit.
 
 The loan work can start after milestone 1 without waiting for household reports.
 
@@ -57,7 +57,7 @@ The loan work can start after milestone 1 without waiting for household reports.
 
 ## 3. Payments and imports
 
-**Built on `feature/roadmap`.** Not deployed yet.
+**Built and merged to `dev`.**
 
 Use email as the primary input. Start with a refund that someone marks as expected, then reuse the tracking for reimbursements, money lent and upcoming bills.
 
@@ -74,7 +74,7 @@ Use email as the primary input. Start with a refund that someone marks as expect
 
 ## 4. Goals and planning
 
-**Built on `feature/roadmap`.** Not deployed yet.
+**Built and merged to `dev`.**
 
 Build calculations and editable previews first so the agent can reuse them.
 
@@ -91,7 +91,7 @@ Build calculations and editable previews first so the agent can reuse them.
 
 ## 5. Agent assistance
 
-Start with one responsibility that survives a chat session. **Follow an expected refund until it arrives or needs attention.** Use the existing job queue to resume checks, retain evidence and stop once resolved. This can start after privacy controls and payment tracking are in place. **Built on `feature/roadmap`.** The hourly reminder run does the checking, without a model.
+Start with one responsibility that survives a chat session. **Follow an expected refund until it arrives or needs attention.** Use the existing job queue to resume checks, retain evidence and stop once resolved. This can start after privacy controls and payment tracking are in place. **Built and merged to `dev`.** The hourly reminder run does the checking, without a model.
 
 - Learn preferences silently from corrections. Require approval for explicit rules. Turn a receipt into a suggested category split whose amounts sum to the original purchase. Apply only after approval. Keep one bank entry and one statement match.
 - On salary arrival, prepare an editable monthly draft using commitments, goals, spending and past reallocations. Explain recurring shortfalls separately from one-off expenses. Ask before applying changes.

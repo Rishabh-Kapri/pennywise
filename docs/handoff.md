@@ -1,22 +1,21 @@
 # Handoff log
 
-Updated 23 December 2026, on `feature/roadmap`. `dev` is at `a6a114b3`.
+Updated 24 December 2026, on `feature/roadmap`. `dev` is at `a5f5bb3a`.
 
 Start here when picking up the work. The [roadmap](roadmap.md) sets the order and the [decision log](product-decisions.md) records why. Read the `AGENTS.md` of a directory before changing it. Update this file when something ships: add a dated entry, then correct **Next** and **Open**.
 
 ## Current state
 
-- Milestone 1 (balances and history) is done. Milestones 2 (shared finances), 3 (payments and imports) and 4 (goals and planning) reached `dev` on 23 December 2026 in PR #78. Milestone 5 (agent assistance) is in progress.
-- Build roadmap features on `feature/roadmap`, with `dev` merged up to `a6a114b3`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
-- `dev` deploys to the Railway `dev` environment on push. The latest migration there is `00072`; renumber yours if `dev` adds one first.
+- Milestone 1 (balances and history) is done. Milestones 2 (shared finances), 3 (payments and imports) and 4 (goals and planning) reached `dev` on 23 December 2026 in PR #78. Split payments, receipts and bill upload followed on 24 December in PR #82. Milestone 5 (agent assistance) is in progress.
+- Build roadmap features on `feature/roadmap`, with `dev` merged up to `a5f5bb3a`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
+- `dev` deploys to the Railway `dev` environment on push. The latest migration there is `00075`; renumber yours if `dev` adds one first.
 - Every push to `dev` that changes the Android app releases it to the Expo `preview` channel.
-- Migrations `00073` to `00075` (split payments, receipts, uploaded bills) are on `feature/roadmap` only, not deployed.
 - No other feature work is in progress. `stash@{0}` in the owner's checkout is labelled as a paused draft of historical transfer review. That feature has since shipped, but nobody has compared the two. Ask before dropping any stash.
 
 ## Next
 
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
-2. **Merge split payments, receipts and bill upload into `dev`.** Scan a real bill on a device first.
+2. **Try Same payment with a real bank email.** Add a bill before the bank's message arrives, then join the two in Review.
 3. **Milestone 5, agent assistance.** Following an expected refund is built. Split payments can be entered and shown on web and Android. Money that comes back for one follows its split. A receipt attached to a payment can suggest its split, and a bill added on its own makes the transaction. Next: PDF bills from email whose amount isn't in the message. Learning from corrections and the salary-day draft follow.
 
 ## Open
@@ -27,7 +26,12 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ## Log
 
-### 23 December 2026, on `feature/roadmap`
+### 24 December 2026
+
+- **Split payments, receipts and bill upload reached `dev`** in PR #82, with migrations `00073` to `00075`. The owner tried the bills screen after the merge and it works.
+- **Receipt pages behind a port**, on `feature/roadmap`. The `receipt.read` job turned files into pages by calling the adapter directly. It now goes through `ports.ReceiptPages`, like the model steps. Nothing changes for users.
+
+### 23 December 2026
 
 - **Add a bill on its own** (migration `00075`). **Upload bill** on web, **Bill** (scan, photos or PDF) on Android. `POST /api/receipts` stores up to 8 pages, `receipt.read` reads them and `receipt.save` adds a transaction waiting for approval, or attaches the bill to the one payment it matches. Anything unclear waits in the list above the transactions with **Finish**. Review has **Same payment** for a bank message that arrives after the bill.
   - Tested on web with made-up bills and `qwen3.5:9b`: a sideways photo, a PDF, two photos of one bill, a match and its undo, and a picture that isn't a bill. 10 to 30 seconds each. Two real till receipts were read exactly. On deliberately rough bills (`cmd/receipt-try/samples.py`), a badly stained one had its total misread. A bill whose items don't add up to its total therefore waits for **Finish** instead of being added, unless a payment has exactly that total. **Same payment** has unit tests only; it hasn't been run with a real bank email. The Android screens haven't been seen on a device.
@@ -46,7 +50,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 - **Loan page tidied.** Payments, rate history and lender checks are aligned tables with readable dates. An EMI up to 5% over the expected amount is no longer suggested as a prepayment.
 - **Loan payments to check.** Combined payments that match no EMI total are grouped by amount at the top of the loan page, on web and Android, each with a suggested split. One tap confirms them all, and a repeated amount can become the EMI from its first payment. Interest charged before the first EMI is recognised and split by principal. Suggestions come from `loanReviews` in the API and are never applied unconfirmed.
 
-### 22 December 2026, on `feature/roadmap`
+### 22 December 2026
 
 - **Refund follower** (migration `00071`). Money expected back is followed until it arrives. It asks about a likely credit, remembers "Not this one", raises a refund that has gone quiet, and says when email sync may be the reason. First part of milestone 5.
 - **Private codes.** One-time codes, CVVs, PINs and passwords without digits are now removed before a model call. Some wordings got through before.
