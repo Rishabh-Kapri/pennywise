@@ -92,6 +92,8 @@ func (s *predictionReviewService) Review(
 		}
 		if req.CategoryID != nil {
 			txn.CategoryID = req.CategoryID
+			// One category can't correct a split: Update refuses if they differ.
+			txn.CategoryParts = nil
 		}
 
 		// Update owns the correction side effects: it marks the cipher

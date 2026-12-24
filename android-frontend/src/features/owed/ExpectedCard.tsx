@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAppSelector } from '../../app/hooks';
 import { Alert, StyleSheet, View } from 'react-native';
 import { AppText } from '../../components/AppText';
 import { Button } from '../../components/Button';
@@ -7,6 +8,7 @@ import { ChoiceChips, PillButton, SwitchRow, TextField } from '../../components/
 import { colors, radii, spacing } from '../../theme';
 import { formatCurrency, formatDayMonthYear, todayKey } from '../../utils/date';
 import { DateField } from '../loans/screens/DateField';
+import { describeParts } from '../transactions/split';
 import {
   isOpen,
   KINDS,
@@ -88,8 +90,13 @@ function Credit({
 }) {
   const offer = offersCategory(e, credit);
   const [useCategory, setUseCategory] = useState(e.kind === 'refund');
+  const [part, setPart] = useState('');
+  const groups = useAppSelector((state) => state.categories.allCategoryGroups);
+  const nameOf = (id: string) => groups.flatMap((g) => g.categories).find((c) => c.id === id)?.name;
+  const parts = e.transaction?.categoryParts ?? [];
   const match = async () => {
-    if (await h.match(e, credit.id, offer && useCategory)) onDone?.();
+    const asked = offer === 'ask';
+    if (await h.match(e, credit.id, asked ? Boolean(part) : Boolean(offer) && useCategory, asked ? part : '')) onDone?.();
   };
   return (
     <View style={styles.credit}>
@@ -102,8 +109,30 @@ function Credit({
         </View>
         <AppText tabular>+{formatCurrency(credit.amount)}</AppText>
       </View>
-      {offer ? (
-        <SwitchRow title={`Put it back in ${e.transaction?.categoryName}`} value={useCategory} onChange={setUseCategory} />
+      {offer === 'ask' ? (
+        <>
+          <AppText variant="caption" muted>
+            Put it back in
+          </AppText>
+          <ChoiceChips
+            options={[
+              { value: '', label: 'Keep its own category' },
+              ...parts.map((p) => ({ value: p.categoryId, label: nameOf(p.categoryId) ?? 'Category' }))
+            ]}
+            value={part}
+            onChange={setPart}
+          />
+        </>
+      ) : offer ? (
+        <SwitchRow
+          title={
+            offer === 'split'
+              ? `Split it like the purchase: ${describeParts(parts, nameOf)}`
+              : `Put it back in ${nameOf(offer.categoryId) ?? e.transaction?.categoryName}`
+          }
+          value={useCategory}
+          onChange={setUseCategory}
+        />
       ) : null}
       <Button size="sm" variant="secondary" disabled={h.busy} onPress={() => void match()}>
         This is it

@@ -56,6 +56,8 @@ const PURPOSES: Record<string, string> = {
   pipeline_predict: 'Message predict',
   statement_extract: 'Statement reading',
   statement_fallback: 'Statement re-read',
+  receipt_read: 'Receipt reading',
+  receipt_categorize: 'Receipt categories',
   embedding: 'Embeddings',
   decision: 'Decisions',
   model_test: 'Model tests',

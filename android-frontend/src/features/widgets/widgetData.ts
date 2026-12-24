@@ -1,5 +1,6 @@
 import { headlessApi, hasStoredSession, NotAuthenticatedError } from '../../utils/headlessApi';
 import { getCurrentMonthKey } from '../../utils/date';
+import { categoryLabel, type CategoryPart } from '../transactions/split';
 
 /**
  * Data loaders for the read-only widgets. Each returns a discriminated state so
@@ -237,6 +238,7 @@ type NormalizedTransaction = {
   date: string;
   payeeName: string;
   categoryName?: string | null;
+  categoryParts?: CategoryPart[] | null;
   accountName: string;
   inflow: number | null;
   outflow: number | null;
@@ -266,7 +268,7 @@ export async function loadRecentState(): Promise<RecentWidgetState> {
       transactions: rows.slice(0, RECENT_LIMIT).map((txn, index) => ({
         id: txn.id ?? `${txn.date}-${index}`,
         payee: txn.payeeName || 'Unknown payee',
-        detail: txn.categoryName || txn.accountName || '',
+        detail: categoryLabel(txn.categoryName, txn.categoryParts) || txn.accountName || '',
         amount: (txn.inflow ?? 0) || -(txn.outflow ?? 0)
       }))
     };

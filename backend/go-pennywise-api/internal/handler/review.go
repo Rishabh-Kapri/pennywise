@@ -41,6 +41,19 @@ func (h *jobHandler) ContinueMessage(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "queued"})
 }
 
+// SamePayment is POST /api/messages/:id/same.
+func (h *jobHandler) SamePayment(c *gin.Context) {
+	id, ok := parseMessageID(c)
+	if !ok {
+		return
+	}
+	if err := h.service.SamePayment(c.Request.Context(), id); err != nil {
+		writeReviewError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "queued"})
+}
+
 // DismissMessage is POST /api/messages/:id/dismiss.
 func (h *jobHandler) DismissMessage(c *gin.Context) {
 	id, ok := parseMessageID(c)

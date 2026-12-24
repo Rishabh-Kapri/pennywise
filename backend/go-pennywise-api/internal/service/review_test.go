@@ -342,3 +342,31 @@ func TestRerunRefetchGmail(t *testing.T) {
 		t.Fatalf("duplicate: %+v %v", res, err)
 	}
 }
+
+// "Same payment" is offered only for a message matched to one, and records it
+// there instead of making a transaction.
+func TestSamePayment(t *testing.T) {
+	f := newParkedAtPredict(t)
+	if err := f.svc.SamePayment(f.ctx(), f.messageID); !errs.HasCode(err, errs.CodeJobInvalidState) || f.broker.jobType != "" {
+		t.Fatalf("no match: err = %v, queued %q", err, f.broker.jobType)
+	}
+
+	payment := uuid.New()
+	for _, row := range f.messages.rows {
+		row.Review.Reason, row.Review.DuplicateOf = model.ReviewReasonPossibleDuplicate, &payment
+	}
+	if err := f.svc.SamePayment(f.ctx(), f.messageID); err != nil {
+		t.Fatal(err)
+	}
+	var p model.TransactionCreatePayload
+	if err := json.Unmarshal(f.broker.payload, &p); err != nil {
+		t.Fatal(err)
+	}
+	if f.broker.jobType != model.JobTypeTransactionCreate || p.SameAs == nil || *p.SameAs != payment {
+		t.Fatalf("queued %s, same as %v", f.broker.jobType, p.SameAs)
+	}
+	f.broker.jobType = ""
+	if err := f.svc.SamePayment(f.ctx(), f.messageID); err == nil || f.broker.jobType != "" {
+		t.Fatalf("second click: err = %v, queued %q", err, f.broker.jobType)
+	}
+}

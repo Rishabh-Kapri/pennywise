@@ -38,6 +38,7 @@ func (f *fakeJobService) CreateFromReview(context.Context, uuid.UUID, service.Re
 	return f.err
 }
 func (f *fakeJobService) ContinueMessage(context.Context, uuid.UUID) error { return f.err }
+func (f *fakeJobService) SamePayment(context.Context, uuid.UUID) error     { return f.err }
 func (f *fakeJobService) DismissMessage(context.Context, uuid.UUID) error  { return f.err }
 func (f *fakeJobService) Rerun(context.Context, service.RerunInput) (service.RerunResult, error) {
 	return service.RerunResult{Queued: 1, Skipped: []service.RerunSkip{}}, f.err

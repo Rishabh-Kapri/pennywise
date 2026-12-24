@@ -1,8 +1,10 @@
 import { parseAmount } from '@/utils/expression';
 import { formatDate, getTodaysDate } from '@/utils/date.utils';
 import type { TransactionColumns } from '@/features/transactions/types/transaction.types';
-import { allAccountTxnCols, specificAccountTxnCols } from '@/features/transactions/components/TransactionColumns/TransactionColumns';
+import { transactionColumns } from '@/features/transactions/components/TransactionColumns/TransactionColumns';
 import type { MobileFilter } from '@/features/transactions/components/TransactionHeader/TransactionHeader';
+import { amountIn } from '../../utils/amount';
+import { signedParts } from '../../split';
 import {
   TransactionStatus,
   type ListItem,
@@ -32,8 +34,8 @@ function isThisWeek(txn: Transaction) {
   return txnDate >= startOfWeek && txnDate < endOfWeek;
 }
 
-export function getTransactionColumns(accountId: string): TransactionColumns[] {
-  return accountId ? specificAccountTxnCols : allAccountTxnCols;
+export function getTransactionColumns(accountId: string, categoryIds: string[]): TransactionColumns[] {
+  return transactionColumns(Boolean(accountId), categoryIds);
 }
 
 export function getTransactionRowHeight(isMobile: boolean, item?: ListItem) {
@@ -41,7 +43,8 @@ export function getTransactionRowHeight(isMobile: boolean, item?: ListItem) {
   return item?.type === 'header' ? HEADER_ROW_HEIGHT : TXN_ROW_HEIGHT;
 }
 
-export function groupTransactions(txns: Transaction[]): ListItem[] {
+/** Rows under their month. With a category filter on, a split payment counts for its share. */
+export function groupTransactions(txns: Transaction[], categoryIds: string[] = []): ListItem[] {
   const groups = new Map<string, { label: string; txns: Transaction[] }>();
 
   for (const txn of txns) {
@@ -60,11 +63,14 @@ export function groupTransactions(txns: Transaction[]): ListItem[] {
 
   for (const [key, group] of groups) {
     const stats = group.txns.reduce<MonthGroupStats>(
-      (acc, transaction) => ({
-        count: acc.count + 1,
-        totalInflow: acc.totalInflow + (transaction.inflow ?? 0),
-        totalOutflow: acc.totalOutflow + (transaction.outflow ?? 0),
-      }),
+      (acc, transaction) => {
+        const { net } = amountIn(transaction, categoryIds);
+        return {
+          count: acc.count + 1,
+          totalInflow: acc.totalInflow + Math.max(net, 0),
+          totalOutflow: acc.totalOutflow + Math.max(-net, 0),
+        };
+      },
       { count: 0, totalInflow: 0, totalOutflow: 0 },
     );
 
@@ -93,6 +99,7 @@ export function buildTransactionPayload(txn: Transaction): TransactionDTO {
   // form inputs can leave strings behind; the API wants a number
   const outflow = Number(txn.outflow) || 0;
   const inflow = Number(txn.inflow) || 0;
+  const amount = outflow ? -Math.abs(outflow) : Math.abs(inflow);
   return {
     id: txn.id || undefined,
     budgetId: txn.budgetId,
@@ -100,7 +107,8 @@ export function buildTransactionPayload(txn: Transaction): TransactionDTO {
     payeeId: txn.payeeId,
     categoryId: txn.categoryId === '' ? null : txn.categoryId,
     date: txn.date,
-    amount: outflow ? -Math.abs(outflow) : Math.abs(inflow),
+    amount,
+    categoryParts: txn.categoryParts ? signedParts(amount, txn.categoryParts) : undefined,
     note: txn.note ?? '',
     status: txn.status ?? TransactionStatus.MANUAL,
     tagIds: txn.tagIds ?? [],

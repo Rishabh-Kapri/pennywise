@@ -101,14 +101,14 @@ func (r *auditRepo) RestoreTransactions(ctx context.Context, budget uuid.UUID, s
 		// Explicit column list keeps history from changing identity, ownership,
 		// dedupe keys or unrelated ingestion metadata.
 		tag, err := db.Exec(ctx, `UPDATE transactions t SET
- (amount,date,category_id,account_id,payee_id,note,status,tag_ids,deleted,transfer_account_id,transfer_transaction_id,
+ (amount,date,category_id,category_parts,account_id,payee_id,note,status,tag_ids,deleted,transfer_account_id,transfer_transaction_id,
  location_lat,location_lng,location_name,location_source,person_id,attribution_type,attribution_source)=
- (SELECT amount,date,category_id,account_id,payee_id,note,status,tag_ids,deleted,transfer_account_id,transfer_transaction_id,
+ (SELECT amount,date,category_id,category_parts,account_id,payee_id,note,status,tag_ids,deleted,transfer_account_id,transfer_transaction_id,
  location_lat,location_lng,location_name,location_source,person_id,attribution_type,attribution_source FROM jsonb_populate_record(t,$4::jsonb)),
  version=t.version+1,updated_at=now()
  WHERE t.budget_id=$1 AND t.id=$2 AND t.version=$3`, budget, s.Key(), s.Version, patch)
 		var pg *pgconn.PgError
-		if errors.As(err, &pg) && (pg.Code == "23505" || pg.Code == "23503") {
+		if errors.As(err, &pg) && (pg.Code == "23505" || pg.Code == "23503" || pg.Code == "23514") {
 			return repository.ErrAuditConflict
 		}
 		if err != nil {
@@ -132,6 +132,7 @@ func (r *auditRepo) RestoreTransactions(ctx context.Context, budget uuid.UUID, s
  a.id IS NULL OR (t.payee_id IS NOT NULL AND p.id IS NULL)
  OR (t.category_id IS NOT NULL AND (c.id IS NULL OR a.type NOT IN ('savings','checking','creditCard')
  OR dest.type IN ('savings','checking','creditCard') OR (t.amount<0 AND t.category_id=(b.metadata->>'inflowCategoryId')::uuid)))
+ OR EXISTS(SELECT FROM jsonb_array_elements(t.category_parts) part WHERE NOT EXISTS(SELECT FROM categories WHERE budget_id=$1 AND id=(part->>'categoryId')::uuid AND NOT deleted))
  OR EXISTS(SELECT FROM unnest(t.tag_ids) tag WHERE NOT EXISTS(SELECT FROM tags WHERE budget_id=$1 AND id=tag AND NOT deleted))
  OR p.transfer_account_id IS DISTINCT FROM t.transfer_account_id
  OR (t.transfer_account_id IS NULL)<>(t.transfer_transaction_id IS NULL)

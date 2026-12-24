@@ -50,6 +50,7 @@ func knownAdapters() map[string]stepAdapters {
 	return map[string]stepAdapters{
 		pipeline.MessagePipeline:   messageKnownAdapters(),
 		pipeline.StatementPipeline: statementKnownAdapters(),
+		pipeline.ReceiptPipeline:   receiptKnownAdapters(),
 	}
 }
 

@@ -40,6 +40,10 @@ type DocumentService interface {
 	Upload(ctx context.Context, transactionId uuid.UUID, fileName string, body io.Reader) (*model.TransactionDocument, error)
 	// UploadScan assembles captured pages into a single PDF stored as one document.
 	UploadScan(ctx context.Context, transactionId uuid.UUID, pages []ScanPage) (*model.TransactionDocument, error)
+	// Attach makes a file already in the store a document of the transaction.
+	// Detach undoes it, leaving the file.
+	Attach(ctx context.Context, transactionId uuid.UUID, storagePath, mimeType string, size int64) (*model.TransactionDocument, error)
+	Detach(ctx context.Context, id uuid.UUID) error
 	ListByTransaction(ctx context.Context, transactionId uuid.UUID) ([]model.TransactionDocument, error)
 	// List returns a filtered page of every document in the budget.
 	List(ctx context.Context, filter model.DocumentFilter) (model.DocumentLibraryResponse, error)
@@ -293,6 +297,25 @@ func (s *documentService) UploadScan(
 		return nil, errs.Wrap(errs.CodeInternalError, "error saving document record", err)
 	}
 	return doc, nil
+}
+
+func (s *documentService) Attach(
+	ctx context.Context, transactionId uuid.UUID, storagePath, mimeType string, size int64,
+) (*model.TransactionDocument, error) {
+	budgetId := utils.MustBudgetID(ctx)
+	txn, err := s.txnRepo.GetById(ctx, budgetId, transactionId)
+	if err != nil {
+		return nil, errs.Wrap(errs.CodeTransactionLookupFailed, "transaction not found", err)
+	}
+	name := s.documentBaseName(ctx, budgetId, txn, s.nextDocumentIndex(ctx, budgetId, transactionId))
+	return s.repo.Create(ctx, model.TransactionDocument{
+		BudgetID: budgetId, TransactionID: transactionId, FileName: name + path.Ext(storagePath),
+		MimeType: mimeType, SizeBytes: size, StoragePath: storagePath,
+	})
+}
+
+func (s *documentService) Detach(ctx context.Context, id uuid.UUID) error {
+	return s.repo.DeleteById(ctx, utils.MustBudgetID(ctx), id)
 }
 
 func (s *documentService) storedSize(relPath string) (int64, error) {

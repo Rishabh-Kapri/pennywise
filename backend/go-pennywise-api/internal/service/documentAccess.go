@@ -30,8 +30,17 @@ type documentAccess struct {
 
 func (p *DocumentAccessPolicy) Load(ctx context.Context) (context.Context, error) {
 	user, _ := utils.UserIDFromContext(ctx)
+	if utils.VerifiedInternalFromContext(ctx) || utils.APIKeyFromContext(ctx) != nil {
+		user = uuid.Nil
+	}
+	return p.As(ctx, user)
+}
+
+// As gives ctx what user may open, uuid.Nil being no one. Load is for requests;
+// this is for work a user asked for that a service carries out.
+func (p *DocumentAccessPolicy) As(ctx context.Context, user uuid.UUID) (context.Context, error) {
 	a := documentAccess{}
-	if user != uuid.Nil && !utils.VerifiedInternalFromContext(ctx) && utils.APIKeyFromContext(ctx) == nil {
+	if user != uuid.Nil {
 		owner, grants, err := p.repo.Shared(ctx, utils.MustBudgetID(ctx))
 		if err != nil {
 			return ctx, err

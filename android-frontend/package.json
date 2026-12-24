@@ -8,7 +8,7 @@
     "android": "expo run:android",
     "android:dev": "expo start --android",
     "lint": "eslint .",
-    "test": "npm run test:one -- test/expression.test.mts && npm run test:one -- test/headlessApi.test.mts && npm run test:one -- test/widgetData.test.mts && npm run test:one -- test/pressure.test.mts && npm run test:one -- test/smsForwarder.test.mts && npm run test:one -- test/apiRefresh.test.mts && npm run test:one -- test/jobTree.test.mts && npm run test:one -- test/review.test.mts && npm run test:one -- test/transactionFilters.test.mts && npm run test:one -- test/emoji.test.mts && npm run test:one -- test/historyDisplay.test.mts && npm run test:one -- test/categoryGoals.test.mts && npm run test:one -- test/previewPlan.test.mts && npm run test:one -- test/latestApk.test.mts",
+    "test": "npm run test:one -- test/expression.test.mts && npm run test:one -- test/headlessApi.test.mts && npm run test:one -- test/widgetData.test.mts && npm run test:one -- test/pressure.test.mts && npm run test:one -- test/smsForwarder.test.mts && npm run test:one -- test/apiRefresh.test.mts && npm run test:one -- test/jobTree.test.mts && npm run test:one -- test/review.test.mts && npm run test:one -- test/transactionFilters.test.mts && npm run test:one -- test/emoji.test.mts && npm run test:one -- test/historyDisplay.test.mts && npm run test:one -- test/categoryGoals.test.mts && npm run test:one -- test/previewPlan.test.mts && npm run test:one -- test/latestApk.test.mts && npm run test:one -- test/split.test.mts && npm run test:one -- test/receipt.test.mts && npm run test:one -- test/bill.test.mts",
     "test:one": "node --experimental-strip-types --no-warnings --import ./test/register.mjs",
     "typecheck": "tsc --noEmit",
     "ios": "expo run:ios"

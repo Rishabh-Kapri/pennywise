@@ -48,6 +48,7 @@ import { CardWalletRow } from '../../accounts/components/CardWallet';
 import { fetchAllAccounts } from '../../accounts/store/accountSlice';
 import { fetchAllCategoryGroups, fetchInflowAmount } from '../../category/store/categorySlice';
 import { RecentDocumentsCard } from '../../documents/components/RecentDocumentsCard';
+import { categoryLabel } from '../../transactions/split';
 import { TransactionStatus, type Transaction } from '../../transactions/types';
 import {
   ACTIVITY_DAYS,
@@ -608,7 +609,7 @@ function RecentActivity({ onSeeAll }: { onSeeAll: () => void }) {
             const income = !transfer && inflowCategoryId && txn.categoryId === inflowCategoryId;
             const other = transfer ? accounts.find((account) => account.id === txn.transferAccountId)?.name : null;
             const title = transfer ? `${net < 0 ? 'To' : 'From'} ${other ?? 'another account'}` : txn.payeeName || 'Unknown payee';
-            const detail = transfer ? 'Transfer' : income ? 'Ready to assign' : txn.categoryName || 'Uncategorized';
+            const detail = transfer ? 'Transfer' : income ? 'Ready to assign' : categoryLabel(txn.categoryName, txn.categoryParts) || 'Uncategorized';
             const review = txn.status === TransactionStatus.UNAPPROVED;
             return (
               <View key={txn.id} style={styles.txnCard}>

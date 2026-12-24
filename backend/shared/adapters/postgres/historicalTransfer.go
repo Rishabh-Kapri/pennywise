@@ -26,6 +26,7 @@ WITH entries AS MATERIALIZED (
  WHERE t.budget_id=$1 AND NOT t.deleted AND t.status<>'REJECTED'
  AND ($2::uuid IS NULL OR t.id IN ($2,$3::uuid))
  AND a.type IN ('checking','savings','creditCard')
+ AND t.category_parts IS NULL -- a split payment is a purchase
  AND t.transfer_transaction_id IS NULL AND t.transfer_account_id IS NULL AND p.transfer_account_id IS NULL
  AND (t.payee_id IS NULL OR (NOT p.deleted AND t.payee_id::text IS DISTINCT FROM b.metadata->>'startingBalPayeeId'))
  AND (t.category_id IS NULL OR NOT c.deleted)

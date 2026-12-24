@@ -51,6 +51,11 @@
   margin: 0;
 }
 
+/* beside the add button, with the rest pushed to the far side */
+.billButton {
+  margin-right: auto;
+}
+
 /* Toolbar controls share one box: 2.5rem tall, 1px border that only changes
    colour, focus shown as a ring, so nothing shifts on focus. */
 .searchContainer {
@@ -243,5 +248,9 @@
   /* phones add from the floating button */
   .addButton {
     display: none;
+  }
+
+  .billButton {
+    width: 100%;
   }
 }

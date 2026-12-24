@@ -89,7 +89,7 @@ func (s Step) Task() model.LLMPrivacyTask {
 func allowed(step Step, models []model.UserLLMModel) []model.UserLLMModel {
 	out := make([]model.UserLLMModel, 0, len(models))
 	for _, m := range models {
-		if m.Privacy.Rule(step.Task()).Mode != model.LLMPrivacyOff {
+		if m.PrivacyRule(step.Task()).Mode != model.LLMPrivacyOff {
 			out = append(out, m)
 		}
 	}
@@ -360,7 +360,7 @@ func ValidateOverride(step Step, o model.PipelineStepOverride, models []model.Us
 				m.Kind,
 			)
 		}
-		if m.Privacy.Rule(step.Task()).Mode == model.LLMPrivacyOff {
+		if m.PrivacyRule(step.Task()).Mode == model.LLMPrivacyOff {
 			return invalid("%s's privacy settings don't allow this step", m.Slug)
 		}
 	}

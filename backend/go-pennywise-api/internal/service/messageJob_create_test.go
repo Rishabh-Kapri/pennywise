@@ -911,3 +911,42 @@ func TestLateTransferAlert(t *testing.T) {
 		t.Fatalf("late alert result %+v, recorded %v, error %v", res, f.sources.recordedFor, err)
 	}
 }
+
+// GetById finds only existing, like the repo.
+func (f *createTransactionRepo) GetById(_ context.Context, _ uuid.UUID, id uuid.UUID) (*model.Transaction, error) {
+	if f.existing == nil || f.existing.ID != id {
+		return nil, repository.ErrNotFound
+	}
+	return f.existing, nil
+}
+
+// "Same payment" in Review records the message on that payment. If the payment
+// was deleted since, the message makes its own transaction.
+func TestCreateTransactionForThePaymentChosenInReview(t *testing.T) {
+	payee, payment := uuid.New(), uuid.New()
+	for name, tc := range map[string]struct {
+		existing *model.Transaction
+		same     bool
+	}{
+		"there":         {&model.Transaction{ID: payment, PayeeID: &payee, Amount: -450}, true},
+		"deleted":       {&model.Transaction{ID: payment, PayeeID: &payee, Amount: -450, Deleted: true}, false},
+		"gone for good": {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
+			f.repo.existing = tc.existing
+			p := createPayload()
+			p.SameAs = &payment
+			res, err := f.svc.CreateTransaction(createContext(), p)
+			if err != nil || len(res.TransactionIDs) != 1 {
+				t.Fatalf("res = %+v, err = %v", res, err)
+			}
+			if same := res.TransactionIDs[0] == payment; same != tc.same || res.Created == tc.same {
+				t.Fatalf("res = %+v, want the same payment: %v", res, tc.same)
+			}
+			if len(f.sources.recordedFor) != 1 || f.sources.recordedFor[0] != res.TransactionIDs[0] {
+				t.Fatalf("recorded for %v", f.sources.recordedFor)
+			}
+		})
+	}
+}

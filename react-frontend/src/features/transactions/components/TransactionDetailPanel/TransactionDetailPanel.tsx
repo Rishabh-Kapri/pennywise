@@ -27,9 +27,10 @@ import {
 } from '../../types/transaction.types';
 import { AccountDropdown } from '@/features/accounts/components/AccountDropdown';
 import { PayeeDropdown } from '@/features/payees/components/PayeeDropdown';
-import { CategoryDropdown } from '@/features/category/components/CategoryDropdown';
 import { DateDropdown } from '@/components/common/pickers/DateDropdown';
 import { AccountLogo } from '@/features/accounts/components/BankLogo/AccountLogo';
+import { isSplit } from '../../split';
+import { CategoryField } from './SplitEditor';
 import { TransactionLocationSection } from './TransactionLocationSection';
 import { TransactionDocumentsSection } from './TransactionDocumentsSection';
 import { TransactionSources } from './TransactionSources';
@@ -251,11 +252,7 @@ function AddTransactionForm({
 
       <div className={styles.formGroup}>
         <label className={styles.label}>Category</label>
-        <CategoryDropdown
-          value={txn.categoryName ?? ''}
-          onClick={onSelectChange('categoryId', 'categoryName')}
-          variant="form"
-        />
+        <CategoryField txn={txn} variant="form" onChange={onChange} onCategory={onSelectChange('categoryId', 'categoryName')} />
       </div>
 
       <div className={styles.formGroup}>
@@ -668,10 +665,15 @@ function TransactionView({
             <PayeeDropdown value={txn.payeeName} onClick={onSelectChange('payeeId', 'payeeName')} variant="ghost" />
           </dd>
         </div>
-        <div className={styles.fact}>
+        <div className={`${styles.fact} ${isSplit(txn.categoryParts) ? styles.splitFact : ''}`}>
           <dt>Category</dt>
           <dd className={styles.factControl}>
-            <CategoryDropdown value={txn.categoryName ?? ''} onClick={onSelectChange('categoryId', 'categoryName')} />
+            <CategoryField
+              txn={txn}
+              variant="inline"
+              onChange={onChange}
+              onCategory={onSelectChange('categoryId', 'categoryName')}
+            />
           </dd>
         </div>
         <div className={styles.fact}>
@@ -757,7 +759,7 @@ function TransactionView({
         />
       </section>
 
-      <TransactionDocumentsSection txn={txn} />
+      <TransactionDocumentsSection txn={txn} onChange={onChange} onCategory={onSelectChange('categoryId', 'categoryName')} />
 
       <TransactionLocationSection txn={txn} />
 

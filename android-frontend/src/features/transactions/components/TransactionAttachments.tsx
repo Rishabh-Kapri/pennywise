@@ -10,6 +10,7 @@ import { apiClient } from '../../../utils/api';
 import type { TransactionDocument } from '../types';
 import { ensureDocumentCached, saveDocumentToDevice } from '../../documents/documentFile';
 import { DocumentViewer } from '../../documents/components/DocumentViewer';
+import { ReceiptSplit, type ReceiptSplitProps } from './ReceiptSplit';
 
 type PickedFile = { uri: string; name: string; type: string };
 
@@ -52,7 +53,14 @@ function assetToFile(
  * downloaded with auth headers into the cache directory (plain <Image src>
  * can't send Authorization).
  */
-export function TransactionAttachments({ transactionId }: { transactionId: string }) {
+export function TransactionAttachments({
+  transactionId,
+  split
+}: {
+  transactionId: string;
+  /** Set when the payment can be split by what its receipt says. */
+  split?: ReceiptSplitProps;
+}) {
   const [viewing, setViewing] = useState<TransactionDocument | null>(null);
 
   const download = async (doc: TransactionDocument) => {
@@ -328,6 +336,10 @@ export function TransactionAttachments({ transactionId }: { transactionId: strin
         <AppText muted>{progress ? `Uploading ${progress.done} of ${progress.total}…` : 'Uploading…'}</AppText>
       )}
       {error && <AppText style={styles.errorText}>{error}</AppText>}
+      {split && documents.length > 0 ? (
+        // a new or deleted document changes what was read, so it starts over
+        <ReceiptSplit key={documents.map((doc) => doc.id).join()} transactionId={transactionId} {...split} />
+      ) : null}
     </View>
   );
 }

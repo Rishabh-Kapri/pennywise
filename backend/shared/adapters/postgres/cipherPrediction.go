@@ -372,6 +372,7 @@ func (r *cipherPredictionRepo) ListPendingLearning(
 		   AND t.deleted = FALSE
 		   AND t.payee_id IS NOT NULL
 		   AND t.category_id IS NOT NULL
+		   AND t.category_parts IS NULL
 		   AND COALESCE(BTRIM(t.raw_bank_text), '') != ''
 		 ORDER BY cp.created_at ASC
 		 LIMIT $3`,
@@ -404,7 +405,7 @@ func (r *cipherPredictionRepo) ListPendingLearning(
 // the pipeline. Pending counts only rows a backfill could actually process --
 // it applies the same eligibility filter as ListPendingLearning, so a caller can
 // loop until Pending reaches zero. Rows that can never be learned from (no
-// payee, no category, no raw bank text, deleted transaction) are counted as
+// payee, no category or several, no raw bank text, deleted transaction) are counted as
 // Skipped instead, and Total = Learned + Pending + Skipped.
 func (r *cipherPredictionRepo) LearningStats(
 	ctx context.Context,
@@ -422,6 +423,7 @@ func (r *cipherPredictionRepo) LearningStats(
 					AND t.deleted = FALSE
 					AND t.payee_id IS NOT NULL
 					AND t.category_id IS NOT NULL
+					AND t.category_parts IS NULL
 					AND COALESCE(BTRIM(t.raw_bank_text), '') != ''
 				) AS learnable
 			FROM cipher_predictions cp

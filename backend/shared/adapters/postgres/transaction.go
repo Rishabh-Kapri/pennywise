@@ -51,6 +51,7 @@ func (r *transactionRepo) GetAll(
 			date,
 			payee_id,
 			category_id,
+			category_parts,
 			account_id,
 			COALESCE(note, ''),
 			amount,
@@ -106,6 +107,7 @@ func (r *transactionRepo) GetAll(
 			&txn.Date,
 			&txn.PayeeID,
 			&txn.CategoryID,
+			&txn.CategoryParts,
 			&txn.AccountID,
 			&txn.Note,
 			&txn.Amount,
@@ -146,6 +148,7 @@ func (r *transactionRepo) GetById(ctx context.Context, budgetId uuid.UUID, id uu
 				transactions.date,
 				transactions.payee_id,
 				transactions.category_id,
+				transactions.category_parts,
 				transactions.account_id,
 				COALESCE(transactions.note, ''),
 				transactions.amount,
@@ -177,6 +180,7 @@ func (r *transactionRepo) GetById(ctx context.Context, budgetId uuid.UUID, id uu
 		&txn.Date,
 		&txn.PayeeID,
 		&txn.CategoryID,
+		&txn.CategoryParts,
 		&txn.AccountID,
 		&txn.Note,
 		&txn.Amount,
@@ -280,6 +284,7 @@ func (r *transactionRepo) GetAllNormalized(
 			"transactions.date",
 			"transactions.payee_id",
 			"transactions.category_id",
+			"transactions.category_parts",
 			"transactions.account_id",
 			"COALESCE(transactions.note, '') AS note",
 			"transactions.amount",
@@ -325,8 +330,8 @@ func (r *transactionRepo) GetAllNormalized(
 	countQuery := sq.StatementBuilder.PlaceholderFormat(sq.Dollar).
 		Select(
 			"COUNT(*)",
-			"COALESCE(SUM(transactions.amount) FILTER (WHERE transactions.amount >= 0 AND transactions.status <> 'REJECTED'), 0)::float8",
-			"COALESCE(-SUM(transactions.amount) FILTER (WHERE transactions.amount < 0 AND transactions.status <> 'REJECTED'), 0)::float8",
+			"COALESCE(SUM(counted.amount) FILTER (WHERE transactions.amount >= 0 AND transactions.status <> 'REJECTED'), 0)::float8",
+			"COALESCE(-SUM(counted.amount) FILTER (WHERE transactions.amount < 0 AND transactions.status <> 'REJECTED'), 0)::float8",
 			"SUM(statement_line.rewards_points)::int",
 			"COUNT(statement_line.rewards_points)",
 		).
@@ -335,6 +340,15 @@ func (r *transactionRepo) GetAllNormalized(
 			"AND statement_line.kind = 'STATEMENT_LINE'").
 		Where(sq.Eq{"transactions.budget_id": budgetId}).
 		Where(sq.Eq{"transactions.deleted": false})
+
+	// Filtered by category, only that part of a split payment is counted.
+	if filter != nil && len(filter.CategoryIDs) > 0 {
+		countQuery = countQuery.JoinClause(`CROSS JOIN LATERAL (SELECT CASE WHEN transactions.category_parts IS NULL THEN transactions.amount
+			ELSE (SELECT SUM((p->>'amount')::numeric) FROM jsonb_array_elements(transactions.category_parts) p
+				WHERE (p->>'categoryId')::uuid = ANY(?)) END AS amount) counted`, filter.CategoryIDs)
+	} else {
+		countQuery = countQuery.JoinClause("CROSS JOIN LATERAL (SELECT transactions.amount) counted")
+	}
 
 	filtered = applyTransactionFilters(filtered, filter)
 	countQuery = applyTransactionFilters(countQuery, filter)
@@ -413,6 +427,7 @@ func (r *transactionRepo) GetAllNormalized(
 			&txn.Date,
 			&txn.PayeeID,
 			&txn.CategoryID,
+			&txn.CategoryParts,
 			&txn.AccountID,
 			&txn.Note,
 			&txn.Amount,
@@ -489,7 +504,11 @@ func (r *transactionRepo) GetFacets(
 		return model.TransactionFacets{}, err
 	}
 	if facets.Categories, err = r.facet(
-		ctx, budgetId, withoutCategories, "transactions", "transactions.category_id",
+		ctx, budgetId, withoutCategories,
+		// A split payment counts once under each of its categories.
+		`transactions CROSS JOIN LATERAL (SELECT transactions.category_id WHERE transactions.category_parts IS NULL
+			UNION ALL SELECT (p->>'categoryId')::uuid FROM jsonb_array_elements(transactions.category_parts) p) AS part(category_id)`,
+		"part.category_id",
 	); err != nil {
 		return model.TransactionFacets{}, err
 	}
@@ -559,7 +578,10 @@ func applyTransactionFilters(query sq.SelectBuilder, filter *model.TransactionFi
 	}
 
 	if len(filter.CategoryIDs) > 0 {
-		query = query.Where(sq.Eq{"transactions.category_id": filter.CategoryIDs})
+		// category_id is only the largest part of a split payment
+		query = query.Where(sq.Expr(`(transactions.category_id = ANY(?) OR transactions.category_parts IS NOT NULL AND EXISTS (
+			SELECT FROM jsonb_array_elements(transactions.category_parts) part WHERE (part->>'categoryId')::uuid = ANY(?)))`,
+			filter.CategoryIDs, filter.CategoryIDs))
 	}
 
 	if len(filter.PayeeIDs) > 0 {
@@ -621,8 +643,9 @@ func (r *transactionRepo) Create(ctx context.Context, txn model.Transaction) ([]
 		  location_lat,
 		  location_lng,
 		  location_name,
-		  location_source
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+		  location_source,
+		  category_parts
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
 		RETURNING id, amount, budget_id, status, summary, version`,
 		txn.BudgetID,
 		txn.Date,
@@ -642,6 +665,7 @@ func (r *transactionRepo) Create(ctx context.Context, txn model.Transaction) ([]
 		txn.LocationLng,
 		txn.LocationName,
 		txn.LocationSource,
+		txn.CategoryParts,
 	).Scan(&createdTxn.ID, &createdTxn.Amount, &createdTxn.BudgetID, &createdTxn.Status, &createdTxn.Summary, &createdTxn.Version)
 	if err != nil {
 		return nil, err
@@ -687,8 +711,9 @@ func (r *transactionRepo) CreateDeduped(
 		  location_lat,
 		  location_lng,
 		  location_name,
-		  location_source
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+		  location_source,
+		  category_parts
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
 		ON CONFLICT (budget_id, dedupe_hash) WHERE dedupe_hash IS NOT NULL and deleted = FALSE
 		DO NOTHING
 		RETURNING id, amount, budget_id, status, summary, version`,
@@ -710,6 +735,7 @@ func (r *transactionRepo) CreateDeduped(
 		txn.LocationLng,
 		txn.LocationName,
 		txn.LocationSource,
+		txn.CategoryParts,
 	).Scan(&createdTxn.ID, &createdTxn.Amount, &createdTxn.BudgetID, &createdTxn.Status, &createdTxn.Summary, &createdTxn.Version)
 	if err == nil {
 		return &createdTxn, true, nil
@@ -787,14 +813,14 @@ func (r *transactionRepo) FindByDedupeHash(
 	var existingStatus *model.TransactionStatus
 	err := r.Executor(ctx).QueryRow(
 		ctx,
-		`SELECT id, amount, budget_id, status, summary, payee_id, category_id, created_at, version
+		`SELECT id, amount, budget_id, status, summary, payee_id, category_id, category_parts, created_at, version
 		 FROM transactions
 		 WHERE budget_id = $1 AND dedupe_hash = $2 AND deleted = FALSE`,
 		budgetID,
 		hash,
 	).Scan(
 		&existing.ID, &existing.Amount, &existing.BudgetID, &existingStatus, &existing.Summary,
-		&existing.PayeeID, &existing.CategoryID, &existing.CreatedAt, &existing.Version,
+		&existing.PayeeID, &existing.CategoryID, &existing.CategoryParts, &existing.CreatedAt, &existing.Version,
 	)
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, repository.ErrNotFound) {
 		return nil, nil
@@ -829,6 +855,7 @@ func (r *transactionRepo) Update(
 				location_lng = $12,
 				location_name = $13,
 				location_source = $14,
+				category_parts = $17,
 				updated_at = NOW(),
 				version = version + 1
 		  WHERE budget_id = $15 AND id = $16 AND deleted = FALSE
@@ -848,6 +875,7 @@ func (r *transactionRepo) Update(
 		txn.LocationSource,
 		budgetId,
 		id,
+		txn.CategoryParts,
 	)
 	if err != nil {
 		return err

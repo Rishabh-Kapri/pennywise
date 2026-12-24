@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Keyboard, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import {
   ArrowLeftRight,
@@ -24,7 +24,9 @@ import { useHoldUpdates } from '../../../utils/autoUpdate';
 import { colors, radii, spacing } from '../../../theme';
 import { formatCurrency, formatRelativeDay, todayKey } from '../../../utils/date';
 import { evaluateAmount } from '../../../utils/expression';
+import { BudgetAccountNames } from '../../accounts/types';
 import { createPayee } from '../../payees/store/payeeSlice';
+import { categoryLabel, isSplit, mainCategory, signedParts, splitProblem, startSplit, type CategoryPart } from '../split';
 import type { Transaction, TransactionDTO } from '../types';
 import { LocationSource, TransactionStatus } from '../types';
 import {
@@ -34,6 +36,7 @@ import {
   updateTransactionStatus,
   isVersionConflict
 } from '../store/transactionSlice';
+import { SplitOverlay } from './SplitOverlay';
 import { TransactionAttachments } from './TransactionAttachments';
 import { TransactionLocationRow, getCurrentCoords, type DraftLocation } from './TransactionLocationRow';
 import { PredictionSection } from './TransactionPrediction';
@@ -44,6 +47,8 @@ export type TxnDraft = {
   accountId: string;
   payeeId: string;
   categoryId: string | null;
+  /** The split, if any; [] once it has been removed. */
+  categoryParts?: CategoryPart[];
   date: string;
   /** what was typed, possibly a sum like "450+120" */
   amount: string;
@@ -78,6 +83,7 @@ export function createDraft(txn?: Transaction): TxnDraft {
     accountId: txn?.accountId ?? '',
     payeeId: txn?.payeeId ?? '',
     categoryId: txn?.categoryId ?? null,
+    categoryParts: txn?.categoryParts ?? undefined,
     date: txn?.date?.slice(0, 10) ?? todayKey(),
     amount: txn ? String(Math.abs(magnitude || (txn.amount ?? 0))) : '',
     direction: inflow > 0 ? 'inflow' : 'outflow',
@@ -110,7 +116,9 @@ function statusLabel(status?: TransactionStatus) {
   }
 }
 
-type Overlay = 'account' | 'payee' | 'category' | 'date' | null;
+type Overlay = 'account' | 'payee' | 'category' | 'split' | 'date' | null;
+
+const budgetAccounts = new Set<string>(BudgetAccountNames.map(({ value }) => value));
 
 /** One tappable line of the form: icon, label, current value. */
 function FieldRow({
@@ -119,7 +127,8 @@ function FieldRow({
   value,
   placeholder,
   onPress,
-  warn
+  warn,
+  action
 }: {
   icon: ReactNode;
   label: string;
@@ -127,6 +136,8 @@ function FieldRow({
   placeholder: string;
   onPress: () => void;
   warn?: boolean;
+  /** A second thing to do with the field, beside its arrow. */
+  action?: { label: string; onPress: () => void };
 }) {
   return (
     <Pressable
@@ -144,6 +155,19 @@ function FieldRow({
           {value || placeholder}
         </AppText>
       </View>
+      {action ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${action.label} ${label.toLowerCase()}`}
+          hitSlop={10}
+          style={({ pressed }) => [styles.fieldAction, pressed && styles.pressed]}
+          onPress={action.onPress}
+        >
+          <AppText variant="caption" weight="semibold" tone="primary">
+            {action.label}
+          </AppText>
+        </Pressable>
+      ) : null}
       <ChevronRight size={18} color={colors.faint} />
     </Pressable>
   );
@@ -253,6 +277,7 @@ export function TransactionEditor({
     ?? accounts.find((account) => account.id === draft.accountId)?.name;
   const payeeName = payeeOptions.find((option) => option.id === draft.payeeId)?.label;
   const categoryName = categoryOptions.find((option) => option.id === draft.categoryId)?.label;
+  const split = isSplit(draft.categoryParts);
   const isTransfer = Boolean(payees.find((payee) => payee.id === draft.payeeId)?.transferAccountId);
 
   const amountValue = evaluateAmount(draft.amount);
@@ -262,6 +287,11 @@ export function TransactionEditor({
     draft.accountId ? null : 'an account'
   ].filter(Boolean);
   const label = statusLabel(draft.status);
+  const total = Math.abs(amountValue ?? 0);
+  const splitError = total ? splitProblem(total, draft.categoryParts) : null;
+  const account = accounts.find((item) => item.id === draft.accountId);
+  const canSplit = split || (total > 0 && !isTransfer && (!account || budgetAccounts.has(account.type)));
+  const inflowId = selectedBudget?.metadata?.inflowCategoryId;
 
   const onKey = (key: string) => {
     setDraft((current) => {
@@ -278,22 +308,26 @@ export function TransactionEditor({
     setOverlay(next);
   };
 
+  const splitBack = useRef<(() => void) | null>(null);
   const handleBack = () => {
-    if (overlay) setOverlay(null);
+    if (splitBack.current) splitBack.current();
+    else if (overlay) setOverlay(null);
     else onClose();
   };
 
   const save = async () => {
-    if (!selectedBudget?.id || missing.length || amountValue === null || saving) return;
+    if (!selectedBudget?.id || missing.length || splitError || amountValue === null || saving) return;
     const magnitude = Math.abs(amountValue);
+    const amount = draft.direction === 'inflow' ? magnitude : -magnitude;
     const payload: TransactionDTO = {
       id: draft.id,
       budgetId: selectedBudget.id,
       accountId: draft.accountId,
       payeeId: draft.payeeId,
       categoryId: draft.categoryId,
+      categoryParts: draft.categoryParts && signedParts(amount, draft.categoryParts),
       date: draft.date,
-      amount: draft.direction === 'inflow' ? magnitude : -magnitude,
+      amount,
       note: draft.note,
       // saving a transaction the AI created is the review, as on the web
       status: draft.status === TransactionStatus.UNAPPROVED ? TransactionStatus.APPROVED : draft.status,
@@ -386,6 +420,10 @@ export function TransactionEditor({
               <AppText variant="caption" muted>
                 Add {missing.join(', ')} to save
               </AppText>
+            ) : splitError && !keypadOpen ? (
+              <AppText variant="caption" tone="danger">
+                {splitError}
+              </AppText>
             ) : null}
             <View style={styles.actionRow}>
               {draft.id ? (
@@ -405,7 +443,7 @@ export function TransactionEditor({
               ) : null}
               <Button
                 style={styles.footerButton}
-                disabled={Boolean(missing.length) || saving}
+                disabled={Boolean(missing.length || splitError) || saving}
                 onPress={() => void save()}
               >
                 {saving
@@ -445,7 +483,7 @@ export function TransactionEditor({
                 {payeeName ?? 'Unknown payee'}
               </AppText>
               <AppText variant="caption" muted numberOfLines={1}>
-                {[isTransfer && !draft.categoryId ? 'Transfer' : categoryName ?? 'Uncategorized', accountName, formatRelativeDay(draft.date)]
+                {[isTransfer && !draft.categoryId ? 'Transfer' : categoryLabel(categoryName, draft.categoryParts) || 'Uncategorized', accountName, formatRelativeDay(draft.date)]
                   .filter(Boolean)
                   .join(' · ')}
               </AppText>
@@ -521,9 +559,10 @@ export function TransactionEditor({
             <FieldRow
               icon={<FolderOpen size={18} color={colors.text} />}
               label="Category"
-              value={isTransfer && !draft.categoryId ? 'Transfer' : categoryName}
+              value={isTransfer && !draft.categoryId ? 'Transfer' : categoryLabel(categoryName, draft.categoryParts)}
               placeholder="Uncategorized"
-              onPress={() => openOverlay('category')}
+              onPress={() => openOverlay(split ? 'split' : 'category')}
+              action={canSplit && !split ? { label: 'Split', onPress: () => openOverlay('split') } : undefined}
             />
             <View style={styles.divider} />
             <FieldRow
@@ -595,7 +634,21 @@ export function TransactionEditor({
             onDraftChange={(location) => update({ location })}
           />
 
-          {draft.id ? <TransactionAttachments transactionId={draft.id} /> : null}
+          {draft.id ? (
+            <TransactionAttachments
+              transactionId={draft.id}
+              split={
+                canSplit && draft.direction === 'outflow'
+                  ? {
+                      current: draft,
+                      nameOf: (id) => categoryOptions.find((option) => option.id === id)?.label,
+                      onUse: (parts) =>
+                        update({ categoryParts: isSplit(parts) ? parts : [], categoryId: mainCategory(parts) || null })
+                    }
+                  : undefined
+              }
+            />
+          ) : null}
           {draft.id ? <PredictionSection key={draft.id} transactionId={draft.id} /> : null}
         </ScrollView>
       </SheetOverlay>
@@ -637,6 +690,21 @@ export function TransactionEditor({
           clearLabel="Uncategorized"
           onSelect={(id) => {
             update({ categoryId: id });
+            setOverlay(null);
+          }}
+          onClose={() => setOverlay(null)}
+        />
+      ) : null}
+      {overlay === 'split' ? (
+        <SplitOverlay
+          total={total}
+          initialParts={split ? (draft.categoryParts ?? []) : startSplit(total, draft.categoryId === inflowId ? '' : (draft.categoryId ?? ''))}
+          options={categoryOptions.filter((option) => option.group !== 'Inflow')}
+          canRemove={split}
+          back={splitBack}
+          onSave={(parts) => {
+            const kept = isSplit(parts) ? parts : [];
+            update({ categoryParts: kept, categoryId: mainCategory(parts.length ? parts : (draft.categoryParts ?? [])) || null });
             setOverlay(null);
           }}
           onClose={() => setOverlay(null)}
@@ -773,6 +841,13 @@ const styles = StyleSheet.create({
   fieldText: {
     flex: 1,
     minWidth: 0
+  },
+  fieldAction: {
+    minHeight: 32,
+    justifyContent: 'center',
+    borderRadius: radii.full,
+    backgroundColor: colors.primaryMuted,
+    paddingHorizontal: spacing.md
   },
   placeholder: {
     color: colors.faint

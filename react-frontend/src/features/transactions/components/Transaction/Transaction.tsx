@@ -35,11 +35,15 @@ import { VirtualList } from '@/components/common/VirtualList/VirtualList';
 import { TransactionRow } from '@/features/transactions/components/TransactionRow/TransactionRow';
 import { TransactionDetailPanel } from '@/features/transactions/components/TransactionDetailPanel/TransactionDetailPanel';
 import { fetchAllAccounts } from '@/features/accounts/store/accountSlice';
+import { fetchAllPayees } from '@/features/payees/store/payeeSlice';
 import { runJobAction } from '@/features/jobs/store/jobSlice';
 import { ActiveFilterChips } from '@/features/transactions/components/TransactionFilterPanel/ActiveFilterChips';
 import { TransactionFilterPanel } from '@/features/transactions/components/TransactionFilterPanel/TransactionFilterPanel';
 import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
 import { TransactionMobile } from '@/features/transactions/components/TransactionMobile/TransactionMobile';
+import { AddBill } from '@/features/transactions/components/Bills/AddBill';
+import { BillList } from '@/features/transactions/components/Bills/BillList';
+import { useBills } from '@/features/transactions/components/Bills/useBills';
 import { TransactionHeader, type MobileFilter } from '@/features/transactions/components/TransactionHeader/TransactionHeader';
 import {
   approvedByEdit,
@@ -52,6 +56,8 @@ import {
   getTransactionRowHeight,
   groupTransactions,
 } from './transaction.helpers';
+import { isSplit, splitProblem } from '../../split';
+import { transactionNet } from '../../utils/amount';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useFilteredTotals } from '../../hooks/useFilteredTotals';
 import { useTransactionFacets } from '../../hooks/useTransactionFacets';
@@ -168,7 +174,8 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
   // The filter fields stay folded behind the toolbar's Filters button until asked for.
   const [filtersOpen, setFiltersOpen] = useState(() => hasActiveFilters(initialFilters));
   const [stickyHeader, setStickyHeader] = useState<StickyHeaderState>(null);
-  const cols = useMemo(() => getTransactionColumns(paramId), [paramId]);
+  const cols = useMemo(() => getTransactionColumns(paramId, filters.categoryIds), [paramId, filters.categoryIds]);
+  const categories = useAppSelector((state) => state.categories.allCategories);
   const isMobile = useIsMobile();
 
   const resetSelectedTxn = useCallback(() => {
@@ -361,6 +368,14 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
     [selectedTxn, handleAutoSave],
   );
 
+  const [addingBill, setAddingBill] = useState(false);
+  const bills = useBills(selectedBudgetId, () => {
+    dispatch(fetchAllTransaction(listArgs));
+    dispatch(fetchPendingApprovalCount(paramId));
+    dispatch(fetchAllAccounts());
+    dispatch(fetchAllPayees());
+  });
+
   const addTransaction = useCallback(() => {
     dismissJobIdRef.current = null;
     setSelectedTxn(
@@ -378,6 +393,11 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
     if (!selectedTxn) return;
     if (!selectedTxn.accountId) {
       toast.warning('Pick an account', { description: 'Every transaction belongs to an account.' });
+      return;
+    }
+    const problem = splitProblem(transactionNet(selectedTxn), selectedTxn.categoryParts);
+    if (problem) {
+      toast.warning('Finish the split first', { description: problem });
       return;
     }
     try {
@@ -455,17 +475,24 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
 
   const filteredTransactions = useMemo(() => {
     const search = searchTerm.trim().toLowerCase();
+    const matching = new Set(
+      search ? categories.filter((c) => c.name.toLowerCase().includes(search)).map((c) => c.id) : undefined,
+    );
     const scopedTransactions = transactions.filter((transaction) =>
       (!paramId || transaction.accountId === paramId) &&
       // Drops a row as soon as it's approved, without reloading the list.
       (!filters.pendingOnly || transaction.status === TransactionStatus.UNAPPROVED) &&
       (!search || [transaction.payeeName, transaction.categoryName, transaction.note, transaction.accountName]
-        .some((value) => value?.toLowerCase().includes(search))),
+        .some((value) => value?.toLowerCase().includes(search)) ||
+        (isSplit(transaction.categoryParts) && transaction.categoryParts.some((part) => matching.has(part.categoryId)))),
     );
     return filterTransactions(scopedTransactions, mobileFilter);
-  }, [transactions, mobileFilter, paramId, searchTerm, filters.pendingOnly]);
+  }, [transactions, mobileFilter, paramId, searchTerm, filters.pendingOnly, categories]);
 
-  const listItems = useMemo(() => groupTransactions(filteredTransactions), [filteredTransactions]);
+  const listItems = useMemo(
+    () => groupTransactions(filteredTransactions, filters.categoryIds),
+    [filteredTransactions, filters.categoryIds],
+  );
 
   // Only rows on screen count, so a delete can't reach one a search has hidden.
   const visibleIds = useMemo(
@@ -722,6 +749,7 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
           name={accountName}
           balance={accountBal}
           onTxnAdd={addTransaction}
+          onBillAdd={() => setAddingBill(true)}
           searchTerm={searchTerm}
           onSearchChange={setSearchTerm}
           mobileFilter={mobileFilter}
@@ -750,6 +778,10 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
         )}
         <ActiveFilterChips filters={filters} onChange={setFilters} hideAccounts={Boolean(paramId)} />
       </div>
+      <div className={styles.bills}>
+        <BillList bills={bills} />
+      </div>
+      {addingBill && <AddBill accountId={paramId} onAdd={bills.add} onClose={() => setAddingBill(false)} />}
       {loading === LoadingState.PENDING && transactions.length === 0 && <TransactionSkeleton />}
       {error && <div className={styles.errorBanner}>{error}</div>}
       {loading === LoadingState.SUCCESS && filteredTransactions.length === 0 && (
@@ -769,6 +801,7 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
               transactions={filteredTransactions}
               selectedTransactionId={selectedTxn?.id}
               showAccountName={!paramId}
+              categoryIds={filters.categoryIds}
               onSelectTransaction={handleTxnSelect}
             />
           ) : (

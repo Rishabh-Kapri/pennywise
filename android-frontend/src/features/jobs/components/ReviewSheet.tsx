@@ -13,7 +13,7 @@ import { errorText } from '../../ai/llmSetup';
 import type { RerunOptions } from '../hooks/useRerunOptions';
 import { useReviewChoices } from '../hooks/useReviewChoices';
 import { formatAgo } from '../jobText';
-import { continueMessage, createFromReview, dismissMessage, rerunMessages } from '../reviewApi';
+import { continueMessage, createFromReview, dismissMessage, rerunMessages, samePayment } from '../reviewApi';
 import { REASON_LABELS, prefill, reasonOf, toChoice, type ReviewForm } from '../reviewForm';
 import { SOURCE_LABELS, formatMoney } from '../reviewList';
 import type { InboundMessage, RerunInput } from '../types';
@@ -153,9 +153,18 @@ function ReviewBody({
             {error ? (
               <AppText variant="caption" tone="danger" style={styles.error}>{error}</AppText>
             ) : null}
+            {review?.reason === 'possible_duplicate' && review.duplicateOf ? (
+              <Button
+                style={styles.same}
+                disabled={busy}
+                onPress={() => void run(() => samePayment(message), "Couldn't link it")}
+              >
+                Same payment
+              </Button>
+            ) : null}
             <View style={styles.actions}>
               {canCreate ? (
-                <Button style={styles.main} disabled={busy} onPress={create}>
+                <Button variant={review?.duplicateOf ? 'secondary' : 'primary'} style={styles.main} disabled={busy} onPress={create}>
                   {busy ? 'Sending…' : hasNext ? 'Create and next' : 'Create'}
                 </Button>
               ) : null}
@@ -281,6 +290,7 @@ const styles = StyleSheet.create({
   message: { gap: spacing.sm, padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceStrong },
   error: { paddingBottom: spacing.sm },
   actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  same: { marginBottom: spacing.sm },
   main: { flex: 1.5, paddingHorizontal: spacing.md },
   side: { flex: 1, paddingHorizontal: spacing.md },
   amount: { gap: spacing.md },

@@ -3,6 +3,7 @@ import { formatDate } from '../../utils/date.utils';
 import { useState } from 'react';
 import { apiClient } from '../../utils/api';
 import { useAppSelector } from '../../app/hooks';
+import { describeParts, type CategoryPart } from '../transactions/split';
 
 const day = (date: Date) => formatDate(date, { day: 'numeric', month: 'short', year: 'numeric' }, 'en-IN');
 
@@ -38,11 +39,12 @@ function describe(field: string, change: Delta, names: Map<string, string>) {
   const display = (value: unknown) => {
     if (value == null || value === '') return '—';
     if (typeof value === 'number' && !field.startsWith('location_')) return money(value);
+    if (field === 'category_parts') return describeParts(value as CategoryPart[], (id) => names.get(id)) || '—';
     if (Array.isArray(value)) return value.map((id) => names.get(id) ?? id).join(', ') || '—';
     if (field.endsWith('_id')) return names.get(String(value)) ?? String(value).slice(0, 8);
     return String(value);
   };
-  const prefix = field === 'budgeted' ? '' : field.replace(/_ids?$/, '').replace(/_/g, ' ') + ' ';
+  const prefix = field === 'budgeted' ? '' : field === 'category_parts' ? 'split ' : field.replace(/_ids?$/, '').replace(/_/g, ' ') + ' ';
   return prefix + display(change.from) + ' → ' + display(change.to);
 }
 

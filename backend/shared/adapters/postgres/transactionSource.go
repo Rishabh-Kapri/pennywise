@@ -163,7 +163,7 @@ func (r *transactionSourceRepo) PastUPIPayments(
 			JOIN categories c ON c.id = t.category_id
 			WHERE t.budget_id = $1 AND t.deleted = FALSE
 			  AND t.status IN ('APPROVED', 'MANUAL')
-			  AND t.transfer_account_id IS NULL
+			  AND t.transfer_account_id IS NULL AND t.category_parts IS NULL
 			  AND t.amount BETWEEN -round($3::numeric, 2) AND -round($2::numeric, 2)
 			  AND t.date::date >= $4::date
 			ORDER BY t.id, s.created_at
@@ -267,7 +267,7 @@ func (r *transactionSourceRepo) PastStatementChoices(
 		return out, nil
 	}
 	rows, err := r.Executor(ctx).Query(ctx, `
-		SELECT DISTINCT ON (k.key) k.key, p.name, t.category_id
+		SELECT DISTINCT ON (k.key) k.key, p.name, CASE WHEN t.category_parts IS NULL THEN t.category_id END
 		FROM transaction_sources ts
 		CROSS JOIN LATERAL (
 			SELECT regexp_replace(lower(ts.raw_text), '[^a-z]', '', 'g') AS key

@@ -135,6 +135,9 @@ type TransactionCreatePayload struct {
 	// AllowDuplicate is a person saying this isn't the payment it looked like,
 	// so the match on another channel's message is skipped.
 	AllowDuplicate bool `json:"allowDuplicate,omitempty"`
+	// SameAs is a person saying it is this transaction, so the message is
+	// recorded on it and nothing is added.
+	SameAs *uuid.UUID `json:"sameAs,omitempty"`
 	// AllowForeignCurrency is a person saying to add the amount as it is,
 	// though the message gave it in another currency.
 	AllowForeignCurrency bool `json:"allowForeignCurrency,omitempty"`
@@ -261,6 +264,9 @@ type CounterpartyAliasConfirm struct {
 	Merchant   string
 	PayeeID    uuid.UUID
 	CategoryID *uuid.UUID
+	// Split: the payment covered several categories, so the payee's known
+	// category stands.
+	Split bool
 }
 
 // CounterpartyAliasLearn is one sighting of a lookup key.
@@ -409,6 +415,8 @@ type TransactionLearnPayload struct {
 	Source *MessageSource `json:"source,omitempty"`
 	// Confirmed: this came from the user, so it replaces what the alias says.
 	Confirmed bool `json:"confirmed,omitempty"`
+	// Split: the payment covered several categories, so it teaches none.
+	Split bool `json:"split,omitempty"`
 }
 
 // IdempotencyKey identifies msg within a budget. Every pipeline job for the

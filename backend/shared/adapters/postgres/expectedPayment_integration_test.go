@@ -39,7 +39,7 @@ func TestExpectedPayments(t *testing.T) {
 	}
 	match := func(id, txn uuid.UUID, useCategory bool) error {
 		return do(func(ctx context.Context, op model.AuditOperation) error {
-			return repo.MatchExpected(ctx, op, id, txn, useCategory)
+			return repo.MatchExpected(ctx, op, id, txn, useCategory, nil)
 		})
 	}
 	get := func(txn uuid.UUID) model.ExpectedPayment {

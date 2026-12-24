@@ -23,13 +23,25 @@ export function CategoryDropdown({
   onChangeMultiple,
   placeholder,
   counts,
-}: DropdownProps) {
+  exclude,
+  required = false,
+}: DropdownProps & {
+  /** For one part of a split: spending categories only, without the ones other parts use. */
+  exclude?: string[];
+  /** Offers no way to clear the choice. */
+  required?: boolean;
+}) {
   const { allCategoryGroups } = useAppSelector(selectCategoryGroups);
   const inflowCategory = useAppSelector(selectInflowCategory);
 
   const transformedGroups = useMemo(() => allCategoryGroups.filter(isUserGroup), [allCategoryGroups]);
 
   const groupsWithInflow = useMemo(() => {
+    if (exclude) {
+      return transformedGroups
+        .map((group) => ({ ...group, categories: group.categories.filter((c) => !exclude.includes(c.id ?? '')) }))
+        .filter((group) => group.categories.length > 0);
+    }
     if (inflowCategory) {
       const inflowGroup: CategoryGroup = {
         id: 'inflow-group',
@@ -44,7 +56,7 @@ export function CategoryDropdown({
       return [inflowGroup, ...transformedGroups];
     }
     return transformedGroups;
-  }, [inflowCategory, transformedGroups]);
+  }, [inflowCategory, transformedGroups, exclude]);
 
   const selectedMonth = useAppSelector(selectSelectedMonth);
 
@@ -172,7 +184,7 @@ export function CategoryDropdown({
             aria-label="Search categories"
           />
         </div>
-        {value && (
+        {value && !required && (
           <button
             type="button"
             className={styles.clearSelectionItem}

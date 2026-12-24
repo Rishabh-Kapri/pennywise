@@ -71,10 +71,10 @@ func (s ExpectedPayments) Delete(ctx context.Context, id uuid.UUID) error {
 	return s.Audit.Do(ctx, op, func(ctx context.Context) error { return s.Repo.DeleteExpected(ctx, op, id) })
 }
 
-func (s ExpectedPayments) Match(ctx context.Context, id, transaction uuid.UUID, useCategory bool) error {
+func (s ExpectedPayments) Match(ctx context.Context, id, transaction uuid.UUID, useCategory bool, part *uuid.UUID) error {
 	op := operation(ctx, "MATCH_EXPECTED_PAYMENT")
 	return s.Audit.Do(ctx, op, func(ctx context.Context) error {
-		return s.Repo.MatchExpected(ctx, op, id, transaction, useCategory)
+		return s.Repo.MatchExpected(ctx, op, id, transaction, useCategory, part)
 	})
 }
 

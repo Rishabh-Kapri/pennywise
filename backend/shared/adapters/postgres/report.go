@@ -94,7 +94,7 @@ func (r *reportRepo) GetSpendingRows(
 ) ([]model.SpendingRow, error) {
 	query := `
 		SELECT c.category_group_id, cg.name, c.id, c.name, SUM(t.amount) AS net
-		FROM transactions t
+		FROM transaction_lines t
 		JOIN categories c ON c.id = t.category_id AND c.budget_id = t.budget_id AND c.deleted = FALSE
 		JOIN category_groups cg ON cg.id = c.category_group_id AND cg.budget_id = t.budget_id AND cg.deleted = FALSE
 		JOIN budgets b ON b.id = t.budget_id
@@ -135,7 +135,7 @@ func (r *reportRepo) GetIncomeRows(
 			COALESCE(t.payee_id, '00000000-0000-0000-0000-000000000000'::uuid),
 			COALESCE(p.name, ''),
 			SUM(t.amount)
-		FROM transactions t
+		FROM transaction_lines t
 		JOIN budgets b ON b.id = t.budget_id
 		JOIN accounts a ON a.id = t.account_id AND a.budget_id = t.budget_id AND NOT a.deleted AND a.type IN ` + budgetAccountTypes + `
 		LEFT JOIN payees p ON p.id = t.payee_id AND p.budget_id = t.budget_id
@@ -177,7 +177,7 @@ func (r *reportRepo) GetExpenseRows(
 		SELECT
 			TO_CHAR(date_trunc('month', t.date::date), 'YYYY-MM') AS month,
 			c.category_group_id, cg.name, c.id, c.name, SUM(t.amount) AS net
-		FROM transactions t
+		FROM transaction_lines t
 		JOIN categories c ON c.id = t.category_id AND c.budget_id = t.budget_id AND c.deleted = FALSE
 		JOIN category_groups cg ON cg.id = c.category_group_id AND cg.budget_id = t.budget_id AND cg.deleted = FALSE
 		JOIN budgets b ON b.id = t.budget_id
@@ -305,7 +305,7 @@ func (r *reportRepo) GetCashFlowIncomeRows(
 			COALESCE(p.name, ''),
 			COALESCE(t.payee_id = (b.metadata ->> 'startingBalPayeeId')::uuid, FALSE) AS opening,
 			SUM(t.amount)
-		FROM transactions t
+		FROM transaction_lines t
 		JOIN budgets b ON b.id = t.budget_id
 		JOIN accounts a ON a.id = t.account_id AND a.budget_id = t.budget_id AND a.deleted = FALSE
 		LEFT JOIN payees p ON p.id = t.payee_id AND p.budget_id = t.budget_id
@@ -357,7 +357,7 @@ func (r *reportRepo) GetCashFlowSpendingRows(
 			COALESCE(c.id, '00000000-0000-0000-0000-000000000000'::uuid),
 			COALESCE(c.name, 'Uncategorized'),
 			SUM(t.amount) AS net
-		FROM transactions t
+		FROM transaction_lines t
 		JOIN budgets b ON b.id = t.budget_id
 		JOIN accounts a ON a.id = t.account_id AND a.budget_id = t.budget_id AND a.deleted = FALSE
 		LEFT JOIN categories c ON c.id = t.category_id AND c.budget_id = t.budget_id

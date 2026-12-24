@@ -44,11 +44,17 @@ type openAIReq struct {
 type openAIInput struct {
 	Type      string `json:"type,omitempty"`
 	Role      string `json:"role,omitempty"`
-	Content   string `json:"content,omitempty"`
+	Content   any    `json:"content,omitempty"` // a string, or []openAIInputContent with pictures
 	Output    string `json:"output,omitempty"`
 	CallID    string `json:"call_id,omitempty"`
 	Name      string `json:"name,omitempty"`
 	Arguments string `json:"arguments,omitempty"`
+}
+
+type openAIInputContent struct {
+	Type     string `json:"type"`
+	Text     string `json:"text,omitempty"`
+	ImageURL string `json:"image_url,omitempty"`
 }
 
 type openAITool struct {
@@ -170,10 +176,7 @@ func toOpenAIInput(messages []sharedModel.AgentMessage) []openAIInput {
 		}
 
 		if len(msg.Content) > 0 || len(msg.ToolCalls) == 0 {
-			out = append(out, openAIInput{
-				Role:    string(msg.Role),
-				Content: contentBlocksText(msg.Content),
-			})
+			out = append(out, openAIInput{Role: string(msg.Role), Content: toOpenAIContent(msg)})
 		}
 
 		for _, call := range msg.ToolCalls {
@@ -343,6 +346,18 @@ func toOpenAIStopReason(res openAIRes) sharedModel.StopReason {
 	default:
 		return sharedModel.StopReasonError
 	}
+}
+
+func toOpenAIContent(msg sharedModel.AgentMessage) any {
+	text := contentBlocksText(msg.Content)
+	if len(msg.Images) == 0 {
+		return text
+	}
+	out := make([]openAIInputContent, 0, len(msg.Images)+1)
+	for _, image := range msg.Images {
+		out = append(out, openAIInputContent{Type: "input_image", ImageURL: imageURL(image)})
+	}
+	return append(out, openAIInputContent{Type: "input_text", Text: text})
 }
 
 func contentBlocksText(blocks []sharedModel.ContentBlock) string {

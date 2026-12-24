@@ -85,7 +85,7 @@ function EMICard({ plan, h }: { plan: EMIPlan; h: EMIPlans }) {
           <AppText variant="caption" muted>
             Is this the bank’s EMI credit? It could also be a refund.
           </AppText>
-          <SwitchRow title="Use the purchase’s category, so the two cancel out" value={useCategory} onChange={setUseCategory} />
+          <SwitchRow title={plan.purchase.categoryParts ? 'Split it like the purchase, so the two cancel out' : 'Use the purchase’s category, so the two cancel out'} value={useCategory} onChange={setUseCategory} />
           {plan.creditCandidates.map((c) => (
             <Entry
               key={c.id}

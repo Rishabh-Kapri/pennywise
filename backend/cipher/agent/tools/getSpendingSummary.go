@@ -127,6 +127,9 @@ func (t GetSpendingSummaryTool) Definition() sharedModel.ToolDefiniton {
 // positive "money spent". Every query here uses the same spending scope: a
 // total over a wider set than the rows beneath it is worse than no total at
 // all, because every percentage the model derives from it is wrong.
+//
+// They read transaction_lines, where each part of a split payment is its own
+// row, so a category gets only its share.
 func spendingScope(budgetID uuid.UUID, start, end string, filters entityFilters) transactionScope {
 	return transactionScope{budgetID: budgetID, start: start, end: end, direction: directionSpending, filters: filters}
 }
@@ -140,9 +143,9 @@ func spendingSummaryGroupQuery(groupBy string, scope transactionScope, limit uin
 			Select(
 				"COALESCE(c.name, 'Uncategorized') AS name",
 				"-SUM(t.amount) AS total",
-				"COUNT(*) AS transaction_count",
+				"COUNT(DISTINCT t.id) AS transaction_count",
 			).
-			From("transactions t").
+			From("transaction_lines t").
 			LeftJoin("categories c ON c.id = t.category_id AND c.budget_id = t.budget_id").
 			GroupBy("COALESCE(c.name, 'Uncategorized')")
 		return scope.apply(query).
@@ -154,9 +157,9 @@ func spendingSummaryGroupQuery(groupBy string, scope transactionScope, limit uin
 			Select(
 				"COALESCE(p.name, 'Unknown payee') AS name",
 				"-SUM(t.amount) AS total",
-				"COUNT(*) AS transaction_count",
+				"COUNT(DISTINCT t.id) AS transaction_count",
 			).
-			From("transactions t").
+			From("transaction_lines t").
 			LeftJoin("payees p ON p.id = t.payee_id AND p.budget_id = t.budget_id").
 			GroupBy("COALESCE(p.name, 'Unknown payee')")
 		return scope.apply(query).
@@ -169,9 +172,9 @@ func spendingSummaryGroupQuery(groupBy string, scope transactionScope, limit uin
 			Select(
 				"tg.name AS name",
 				"-SUM(t.amount) AS total",
-				"COUNT(*) AS transaction_count",
+				"COUNT(DISTINCT t.id) AS transaction_count",
 			).
-			From("transactions t").
+			From("transaction_lines t").
 			Join("tags tg ON tg.id = ANY(t.tag_ids) AND tg.budget_id = t.budget_id AND tg.deleted = FALSE").
 			GroupBy("tg.name")
 		return scope.apply(query).
@@ -192,7 +195,7 @@ func spendingSummaryGroupQuery(groupBy string, scope transactionScope, limit uin
 // the reported total wrong, and so tag grouping (where one transaction can
 // appear under several tags) still has an unambiguous overall figure.
 func spendingSummaryTotalQuery(scope transactionScope) sq.SelectBuilder {
-	return scope.apply(psql.Select("COALESCE(-SUM(t.amount), 0)").From("transactions t"))
+	return scope.apply(psql.Select("COALESCE(-SUM(t.amount), 0)").From("transaction_lines t"))
 }
 
 func (t GetSpendingSummaryTool) Execute(

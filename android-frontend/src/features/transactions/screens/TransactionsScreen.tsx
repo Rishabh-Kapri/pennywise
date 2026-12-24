@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   SectionList,
@@ -9,7 +10,7 @@ import {
   View
 } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
-import { Plus, ReceiptText, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react-native';
+import { Plus, ReceiptText, ScanLine, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react-native';
 import { Hatch } from '../../../components/Hatch';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
 import { Screen } from '../../../components/Screen';
@@ -18,11 +19,15 @@ import { EmptyState } from '../../../components/EmptyState';
 import { formatCurrency, formatRelativeDay, formatSignedCurrency } from '../../../utils/date';
 import { colors, radii, spacing, tabBarClearance } from '../../../theme';
 import type { AppTabParamList } from '../../../navigation/types';
+import { amountIn } from '../amount';
 import type { Transaction } from '../types';
 import { TransactionStatus } from '../types';
 import { TransactionEditor, createDraft, type TxnDraft } from '../components/TransactionEditor';
+import { AddBillSheet } from '../components/AddBillSheet';
+import { BillList } from '../components/BillList';
 import { TransactionRow } from '../components/TransactionRow';
 import { ActiveFilterChips, TransactionFilterSheet } from '../components/TransactionFilterSheet';
+import { useBills } from '../hooks/useBills';
 import { useTransactionPages } from '../hooks/useTransactionPages';
 import {
   EMPTY_FILTERS,
@@ -33,6 +38,9 @@ import {
   type TransactionFilters
 } from '../filters';
 import { fetchAllTransactions, updateTransactionStatus } from '../store/transactionSlice';
+import { fetchAllAccounts } from '../../accounts/store/accountSlice';
+import { fetchAllPayees } from '../../payees/store/payeeSlice';
+import { apiClient } from '../../../utils/api';
 
 type Params = NonNullable<AppTabParamList['Transactions']>;
 
@@ -84,21 +92,26 @@ export function TransactionsScreen() {
   const pages = useTransactionPages(query);
   const source = filtered ? pages.items : transactions;
 
+  const categoryGroups = useAppSelector((state) => state.categories.allCategoryGroups);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const matching = new Set(
+      q ? categoryGroups.flatMap((g) => g.categories.filter((c) => c.name.toLowerCase().includes(q)).map((c) => c.id)) : undefined
+    );
     return source.filter((txn) => {
       if (!q) return true;
+      if (txn.categoryParts?.some((part) => matching.has(part.categoryId))) return true;
       return [txn.payeeName, txn.accountName, txn.categoryName ?? '', txn.note ?? ''].some((value) =>
         (value ?? '').toLowerCase().includes(q)
       );
     });
-  }, [search, source]);
+  }, [search, source, categoryGroups]);
 
   const sections = useMemo(() => {
     const grouped: { title: string; total: number; data: Transaction[] }[] = [];
     for (const txn of shown) {
       const last = grouped[grouped.length - 1];
-      const net = txn.transferAccountId ? 0 : (txn.inflow ?? 0) - (txn.outflow ?? 0);
+      const net = txn.transferAccountId ? 0 : amountIn(txn, filters.categoryIds).net;
       if (last && last.title === txn.date) {
         last.data.push(txn);
         last.total += net;
@@ -107,7 +120,7 @@ export function TransactionsScreen() {
       }
     }
     return grouped;
-  }, [shown]);
+  }, [shown, filters.categoryIds]);
 
   // every match, summed by the server; null until it answers
   const totals = filtered ? pages.totals : null;
@@ -149,6 +162,23 @@ export function TransactionsScreen() {
     [dispatch, filtered, reload]
   );
 
+  const [addingBill, setAddingBill] = useState(false);
+  const budgetId = useAppSelector((state) => state.budgets.selectedBudget?.id);
+  const bills = useBills(budgetId, () => {
+    void refreshLists();
+    void dispatch(fetchAllAccounts());
+    void dispatch(fetchAllPayees());
+  });
+  const openTransaction = async (id: string) => {
+    try {
+      const { data } = await apiClient.get<{ data: Transaction[] }>(`transactions/normalized?id=${id}&limit=1`);
+      if (!data?.[0]) throw new Error('It may have been deleted.');
+      openTxn(data[0]);
+    } catch (err) {
+      Alert.alert("Couldn't open that transaction", err instanceof Error ? err.message : 'Please try again.');
+    }
+  };
+
   const quickChips = [
     { id: 'all', label: 'All', active: !filters.pendingOnly },
     { id: 'review', label: 'Needs review', active: filters.pendingOnly }
@@ -164,6 +194,17 @@ export function TransactionsScreen() {
     <Screen scroll={false} style={styles.screen}>
       <View style={styles.header}>
         <AppText variant="title">Transactions</AppText>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Scan or upload a bill"
+          style={({ pressed }) => [styles.scanButton, pressed && styles.pressed]}
+          onPress={() => setAddingBill(true)}
+        >
+          <ScanLine size={18} color={colors.text} />
+          <AppText variant="caption" weight="semibold">
+            Bill
+          </AppText>
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Add transaction"
@@ -303,13 +344,16 @@ export function TransactionsScreen() {
           </View>
         )}
         ListHeaderComponent={
-          loadError && shown.length > 0 ? (
-            <Pressable accessibilityRole="button" style={styles.loadError} onPress={onPull}>
-              <AppText variant="caption" tone="faint">
-                {`Couldn't refresh: ${loadError}. Tap to try again.`}
-              </AppText>
-            </Pressable>
-          ) : null
+          <>
+            <BillList bills={bills} onOpen={(id) => void openTransaction(id)} />
+            {loadError && shown.length > 0 ? (
+              <Pressable accessibilityRole="button" style={styles.loadError} onPress={onPull}>
+                <AppText variant="caption" tone="faint">
+                  {`Couldn't refresh: ${loadError}. Tap to try again.`}
+                </AppText>
+              </Pressable>
+            ) : null}
+          </>
         }
         ListEmptyComponent={
           isListLoading && source.length === 0 ? (
@@ -341,7 +385,7 @@ export function TransactionsScreen() {
           if (filtered) void pages.loadMore();
           else if (nextCursor && loadingMore !== 'pending') dispatch(fetchAllTransactions({ cursor: nextCursor }));
         }}
-        renderItem={({ item }) => <TransactionRow txn={item} tags={tags} onPress={openTxn} onApprove={approveTxn} />}
+        renderItem={({ item }) => <TransactionRow txn={item} tags={tags} categoryIds={filters.categoryIds} onPress={openTxn} onApprove={approveTxn} />}
       />
 
       {filtersOpen ? (
@@ -354,6 +398,8 @@ export function TransactionsScreen() {
           }}
         />
       ) : null}
+
+      {addingBill ? <AddBillSheet onAdd={bills.add} onClose={() => setAddingBill(false)} /> : null}
 
       {draft ? (
         <TransactionEditor
@@ -379,6 +425,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md
+  },
+  scanButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 42,
+    marginLeft: 'auto',
+    borderRadius: 21,
+    paddingHorizontal: spacing.lg,
+    backgroundColor: colors.surface
   },
   addButton: {
     flexDirection: 'row',

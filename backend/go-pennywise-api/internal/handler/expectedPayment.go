@@ -64,14 +64,23 @@ func (h ExpectedPayments) Delete(c *gin.Context) {
 }
 
 // Match links a posted credit. ?useCategory=true also moves the credit to the
-// purchase's category.
+// purchase's category, and &category= says which one when it was split.
 func (h ExpectedPayments) Match(c *gin.Context) {
 	id, ok := pathID(c, "id")
 	if !ok {
 		return
 	}
 	if transaction, ok := pathID(c, "transactionId"); ok {
-		expectedAnswer(c, gin.H{"id": id}, h.Service.Match(c.Request.Context(), id, transaction, c.Query("useCategory") == "true"))
+		var part *uuid.UUID
+		if q := c.Query("category"); q != "" {
+			category, err := uuid.Parse(q)
+			if err != nil {
+				c.JSON(400, gin.H{"error": "That isn't a category"})
+				return
+			}
+			part = &category
+		}
+		expectedAnswer(c, gin.H{"id": id}, h.Service.Match(c.Request.Context(), id, transaction, c.Query("useCategory") == "true", part))
 	}
 }
 

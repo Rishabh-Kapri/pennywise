@@ -83,11 +83,24 @@ Should setup capture the first EMI due date and let the user confirm earlier pay
 
 ### Agreed — Receipt-based category splits
 
-Keep one category by default. When the user provides a receipt, the agent reads the items, groups them by budget category and suggests the amounts. Let the user accept the suggestion or keep the original category. Skip a standalone manual split form.
+Keep one category by default. When the user provides a receipt, the agent reads the items, groups them by budget category and suggests the amounts. Let the user accept the suggestion or keep the original category. The transaction editor has a **Split** option too, so a payment can be split without a receipt; there is no separate split form. (Changed 23 December 2026. Before, only a receipt could split a payment.)
 
-Only apply a split after approval and when the amounts add up to the bank transaction. Keep one payer, one account entry and one statement match. Count only the allocated amounts in category totals.
+Only apply a split after approval and when the amounts add up to the bank transaction. Keep one payer, one account entry and one statement match. Count only the allocated amounts in category totals. When money comes back for a split payment, a full refund (within a rupee) gets the same split and an amount equal to exactly one part gets that part's category. For any other amount, ask.
+
+A receipt can be attached to an existing payment, or added on its own from **Upload bill** (see below). A local model reads the photo by default, because names and numbers can't be masked in a picture. The AI privacy settings can allow a cloud model to read it.
+
+Reading starts when the user asks, not when a file is attached, since not every attachment is a receipt. Everything attached to the payment is read together, as pages of one receipt. When the amounts don't agree, show what was read and why, and suggest nothing. Someone who can't open an attachment isn't shown what was read from it, and deleting it deletes the reading.
 
 **Example.** A ₹2,000 supermarket debit covers ₹1,500 of groceries and ₹500 of household supplies. The household spent ₹2,000 in total.
+
+### Agreed — Adding a bill on its own
+
+(23 December 2026. Before, a receipt could only be added to an existing transaction.) On web the user uploads a bill; on Android they scan or upload it. They choose the account it was paid from, and Pennywise reads the bill in the background.
+
+- Add the transaction straight away, waiting for approval, with the shop, date, amount, category or split, and the bill attached.
+- If exactly one payment has the same account and amount within two days, attach the bill to it instead. Keep the bank's amount, date and category, say which payment it was, and offer **Not this payment**. If several could match, ask.
+- If something can't be read, show what was and let the user finish it. If the items don't add up to the total, let the user check the amount and finish it too, unless an existing payment has exactly that total: a misread total looks just as clear as a right one.
+- When the bank's message comes after the bill, Review offers **Same payment** instead of making a second transaction.
 
 ### Agreed — Expected refunds
 

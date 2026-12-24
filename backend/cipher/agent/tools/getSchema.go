@@ -40,7 +40,7 @@ func (t GetSchemaTool) Definition() sharedModel.ToolDefiniton {
 			Properties: map[string]sharedModel.ToolSchema{
 				"tables": {
 					Type:        "array",
-					Description: "Optional list of tables to return. Supported values: transactions, accounts, categories, category_groups, payees, tags, monthly_budgets, category_goals, category_balances_by_month. Omit to return all supported schemas.",
+					Description: "Optional list of tables to return. Supported values: transactions, transaction_lines, accounts, categories, category_groups, payees, tags, monthly_budgets, category_goals, category_balances_by_month. Omit to return all supported schemas.",
 					Items: &sharedModel.ToolSchema{
 						Type: "string",
 					},
@@ -91,6 +91,7 @@ var domainContext = []string{
 var queryRules = []string{
 	"Always filter deleted = FALSE on transactions, categories, payees, accounts and tags.",
 	"A transaction with status = 'REJECTED' isn't real money: leave it out of every total with status <> 'REJECTED'.",
+	"A payment can be split over several categories. Read transaction_lines instead of transactions whenever a query groups, filters or joins by category; count payments there with COUNT(DISTINCT id).",
 	"Always scope budget-owned tables by budget_id using the budget id from application context.",
 	"amount is negative for spending and positive for income. For spend totals use COALESCE(-SUM(amount), 0) WHERE amount < 0.",
 	"Exclude transfers from spending and income figures with transfer_account_id IS NULL.",
@@ -103,7 +104,7 @@ var queryRules = []string{
 
 const exampleQuery = `-- Spending by category for one month, transfers and inflow excluded:
 SELECT COALESCE(c.name, 'Uncategorized') AS category, COALESCE(-SUM(t.amount), 0) AS total
-FROM transactions t
+FROM transaction_lines t
 LEFT JOIN categories c ON c.id = t.category_id AND c.budget_id = t.budget_id
 WHERE t.budget_id = '<budget id>'
   AND t.deleted = FALSE
@@ -138,7 +139,8 @@ var allTables = map[string]tableSchema{
 			"budget_id UUID NOT NULL REFERENCES budgets(id)",
 			"date TEXT NOT NULL",
 			"payee_id UUID REFERENCES payees(id)",
-			"category_id UUID REFERENCES categories(id)",
+			"category_id UUID REFERENCES categories(id) -- only the largest one when category_parts is set",
+			"category_parts JSONB -- [{categoryId, amount}] when the payment is split, else NULL; read transaction_lines instead",
 			"account_id UUID NOT NULL REFERENCES accounts(id)",
 			"amount NUMERIC(12, 2) NOT NULL",
 			"note TEXT",
@@ -153,6 +155,20 @@ var allTables = map[string]tableSchema{
 			"transfer_account_id IS NOT NULL means a transfer between the user's own accounts; exclude from spending and income.",
 			"tag_ids is an array of tags.id, not a foreign key to a join table.",
 			"Always filter deleted = FALSE.",
+		},
+	},
+	"transaction_lines": {
+		Columns: []string{
+			"id UUID -- transactions.id, repeated for each part of a split payment",
+			"budget_id UUID", "date TEXT", "payee_id UUID", "category_id UUID", "account_id UUID",
+			"amount NUMERIC(12, 2) -- this category's share",
+			"note TEXT", "status TEXT", "transfer_account_id UUID", "tag_ids UUID[]", "deleted BOOLEAN",
+			"split BOOLEAN -- true when the payment covers several categories",
+		},
+		Notes: []string{
+			"View over transactions with one row per category of each payment. Its amounts add up to the same totals as transactions.",
+			"Use it for anything by category. For single payments, such as the largest purchase, use transactions.",
+			"Filter it exactly like transactions: deleted = FALSE, status <> 'REJECTED', transfer_account_id IS NULL.",
 		},
 	},
 	"categories": {

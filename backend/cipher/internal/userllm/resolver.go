@@ -145,7 +145,7 @@ func (r *Resolver) cachedFor(ctx context.Context) (cachedRegistry, error) {
 	for _, task := range model.LLMPrivacyTasks {
 		permitted := make([]model.UserLLMModel, 0, len(rows))
 		for _, row := range rows {
-			if row.Privacy.Rule(task).Mode != model.LLMPrivacyOff {
+			if row.PrivacyRule(task).Mode != model.LLMPrivacyOff {
 				permitted = append(permitted, row)
 			}
 		}

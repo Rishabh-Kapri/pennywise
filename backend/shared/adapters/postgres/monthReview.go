@@ -72,7 +72,7 @@ func (r *monthReviewRepo) MonthDetail(ctx context.Context, b, category uuid.UUID
    'other',coalesce((SELECT c.name FROM audit_history s JOIN categories c ON c.id=s.category_id WHERE s.budget_id=$1 AND s.operation_id=o.id AND s.category_id<>$2 LIMIT 1),'')) ORDER BY o.created_at),'[]')
   FROM audit_history h JOIN audit_operations o ON o.budget_id=h.budget_id AND o.id=h.operation_id
   WHERE h.budget_id=$1 AND h.entity_type='monthly_budgets' AND h.category_id=$2 AND h.month=$3 AND h.changes ? 'budgeted'),
- 'transactions',(SELECT coalesce(jsonb_agg(`+expectedTransactionJSON+` ORDER BY t.date DESC,t.id),'[]') FROM transactions t JOIN accounts a ON a.id=t.account_id AND NOT a.deleted AND a.type IN ('checking','savings','creditCard')
+ 'transactions',(SELECT coalesce(jsonb_agg(`+expectedTransactionJSON+` ORDER BY t.date DESC,t.id),'[]') FROM transaction_lines t JOIN accounts a ON a.id=t.account_id AND NOT a.deleted AND a.type IN ('checking','savings','creditCard')
   WHERE t.budget_id=$1 AND t.category_id=$2 AND left(t.date,7)=$3 AND NOT t.deleted AND t.status<>'REJECTED'))`, b, category, month).Scan(&out)
 	return out, err
 }

@@ -32,7 +32,7 @@ const (
 var (
 	noteWordRe   = regexp.MustCompile(`(?i)\bnotes?\b`)
 	noteFieldRe  = regexp.MustCompile(`"note"\s*:\s*"(?:[^"\\]|\\.)*"\s*,?|\\"note\\"\s*:\s*\\"(?:[^"\\]|\\\\.|\\[^"])*?\\"\s*,?`)
-	rowSourceRe  = regexp.MustCompile(`(?i)\b(?:from|join)\s+(?:public\.)?(?:transactions|monthly_budgets|categories)(?:\s+(?:as\s+)?([a-z_][a-z0-9_]*))?`)
+	rowSourceRe  = regexp.MustCompile(`(?i)\b(?:from|join)\s+(?:public\.)?(transactions|transaction_lines|monthly_budgets|categories)(?:\s+(?:as\s+)?([a-z_][a-z0-9_]*))?`)
 	columnNameRe = regexp.MustCompile(`(?i)\bas\s+"?\w+"?`)
 	sqlWords     = []string{"where", "join", "left", "right", "inner", "outer", "full", "cross", "on", "group", "order", "limit", "union", "having", "using", "natural"}
 	// countKeys are the numbers in tool results that aren't money.
@@ -271,9 +271,9 @@ func readsNotes(arguments json.RawMessage) bool {
 	}
 	rest := columnNameRe.ReplaceAllString(rowSourceRe.ReplaceAllString(args.Query, " "), " ")
 	for _, m := range rowSourceRe.FindAllStringSubmatch(args.Query, -1) {
-		alias := strings.ToLower(m[1])
+		alias := strings.ToLower(m[2])
 		if alias == "" || slices.Contains(sqlWords, alias) {
-			alias = "transactions"
+			alias = m[1]
 		}
 		whole := regexp.MustCompile(`(?i)(?:^|[^.\w'])` + regexp.QuoteMeta(alias) + `\b(?:\s*[^.\s]|\s*$)`)
 		if whole.MatchString(rest) {

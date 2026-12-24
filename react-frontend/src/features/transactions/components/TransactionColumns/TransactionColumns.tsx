@@ -5,15 +5,17 @@ import { formatBudgetAmount } from '@/utils/format';
 import type { Transaction } from '../../types/transaction.types';
 import { formatSourceTime } from '../../utils/sourceTime';
 import { AccountLabel } from './AccountLabel';
-import { transactionNet } from '../../utils/amount';
+import { amountIn } from '../../utils/amount';
+import { CategoryName } from './CategoryName';
 
-function renderAmount(txn: Transaction) {
-  const net = transactionNet(txn);
+function renderAmount(txn: Transaction, categoryIds?: string[]) {
+  const { net, whole } = amountIn(txn, categoryIds);
   if (net === 0) return '–';
   return (
-    <span className={`${styles.amountCell} ${net > 0 ? styles.amountInflow : styles.amountOutflow}`}>
+    <span className={`${styles.amountCell} ${net > 0 ? styles.amountInflow : styles.amountOutflow} ${whole === undefined ? '' : styles.shareCell}`}>
       {net > 0 ? '+' : '-'}
       {formatBudgetAmount(Math.abs(net))}
+      {whole !== undefined && <span className={styles.wholeAmount}>of {formatBudgetAmount(Math.abs(whole))}</span>}
     </span>
   );
 }
@@ -34,7 +36,7 @@ function renderPayee(txn: Transaction) {
   return txn.payeeName ? <span className={styles.payeeName}>{txn.payeeName}</span> : <span className={styles.note}>–</span>;
 }
 
-export const allAccountTxnCols: TransactionColumns[] = [
+const allAccountTxnCols: TransactionColumns[] = [
   {
     key: 'accountName',
     label: 'Account',
@@ -58,12 +60,7 @@ export const allAccountTxnCols: TransactionColumns[] = [
     key: 'categoryName',
     label: 'Category',
     layout: { flex: '1 1 18%', textAlign: 'left', minWidth: 0, overflow: 'hidden' },
-    render: (txn) =>
-      txn.categoryName ? (
-        <span className={styles.categoryPill}>{txn.categoryName}</span>
-      ) : (
-        <span className={styles.note}>–</span>
-      ),
+    render: (txn) => <CategoryName txn={txn} />,
   },
   {
     key: 'note',
@@ -79,7 +76,7 @@ export const allAccountTxnCols: TransactionColumns[] = [
   },
 ];
 
-export const specificAccountTxnCols: TransactionColumns[] = [
+const specificAccountTxnCols: TransactionColumns[] = [
   {
     key: 'date',
     label: 'Date',
@@ -97,12 +94,7 @@ export const specificAccountTxnCols: TransactionColumns[] = [
     key: 'categoryName',
     label: 'Category',
     layout: { flex: '1 1 22%', textAlign: 'left', minWidth: 0, overflow: 'hidden' },
-    render: (txn) =>
-      txn.categoryName ? (
-        <span className={styles.categoryPill}>{txn.categoryName}</span>
-      ) : (
-        <span className={styles.note}>–</span>
-      ),
+    render: (txn) => <CategoryName txn={txn} />,
   },
   {
     key: 'note',
@@ -124,3 +116,10 @@ export const specificAccountTxnCols: TransactionColumns[] = [
     render: (txn) => formatBudgetAmount(txn.balance ?? 0),
   },
 ];
+
+/** The list's columns. With a category filter on, a split payment shows its share: "₹4,200 of ₹6,000". */
+export function transactionColumns(oneAccount: boolean, categoryIds: string[]): TransactionColumns[] {
+  const cols = oneAccount ? specificAccountTxnCols : allAccountTxnCols;
+  if (!categoryIds.length) return cols;
+  return cols.map((col) => (col.key === 'outflow' ? { ...col, render: (txn) => renderAmount(txn, categoryIds) } : col));
+}

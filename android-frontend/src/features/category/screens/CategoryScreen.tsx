@@ -22,6 +22,7 @@ import type { PaginationResponse } from '../../../utils/constants';
 import { formatCurrency, formatMonthName, formatRelativeDay, formatSignedCurrency, shiftMonth, todayKey } from '../../../utils/date';
 import type { IncomeExpenseReport } from '../../reports/types';
 import { TransactionEditor, createDraft, type TxnDraft } from '../../transactions/components/TransactionEditor';
+import { amountIn } from '../../transactions/amount';
 import { TransactionStatus, type Transaction } from '../../transactions/types';
 import { CategoryActionsSheet } from '../components/CategoryActionsSheet';
 import { GoalCard } from '../components/GoalCard';
@@ -269,7 +270,7 @@ export function CategoryScreen() {
             </AppText>
           ) : (
             transactions.map((txn) => {
-              const net = (txn.inflow ?? 0) - (txn.outflow ?? 0);
+              const { net, whole } = amountIn(txn, [id]);
               const transfer = Boolean(txn.transferAccountId);
               const name = txn.payeeName || 'Unknown payee';
               return (
@@ -290,7 +291,7 @@ export function CategoryScreen() {
                         {name}
                       </AppText>
                       <AppText variant="caption" muted numberOfLines={1}>
-                        {txn.note ? `${txn.accountName} · ${txn.note}` : txn.accountName}
+                        {[txn.accountName, whole !== undefined && `part of ${formatCurrency(Math.abs(whole))}`, txn.note].filter(Boolean).join(' · ')}
                       </AppText>
                     </View>
                     <View style={styles.end}>

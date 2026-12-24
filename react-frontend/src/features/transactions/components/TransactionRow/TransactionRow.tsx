@@ -5,6 +5,7 @@ import styles from '../Transaction/Transaction.module.css';
 import { TransactionCell } from '@/features/transactions/components/TransactionCell/TransactionCell';
 import type { VirtualRowProps } from '@/components/common/VirtualList/VirtualList';
 import { formatBudgetAmount } from '@/utils/format';
+import { isSplit } from '../../split';
 
 const INLINE_EDIT_TRANSACTION_KEYS = new Set<keyof Transaction>([
   'payeeName',
@@ -149,6 +150,8 @@ export function TransactionRow({
 
   const editInlineField = (key: keyof Transaction, txn: Transaction) => (event: MouseEvent<HTMLDivElement>) => {
     if (!isInlineEditableKey(key)) return;
+    // one picker can't show a split, so the click opens the panel like the rest of the row
+    if (key === 'categoryName' && isSplit(txn.categoryParts)) return;
     event.stopPropagation();
     setActiveInlineEditKey(key);
     handleInlineTxnEdit(originalIndex, txn);

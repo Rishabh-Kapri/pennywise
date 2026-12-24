@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"os/signal"
 	"syscall"
@@ -33,6 +34,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/transport"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
+	"github.com/google/uuid"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-contrib/gzip"
@@ -305,6 +307,15 @@ func main() {
 	if err != nil {
 		logger.Fatal("error building statement pipeline", "err", err)
 	}
+	receiptPipeline, err := factory.NewReceiptPipeline(factory.ReceiptPipelineDeps{
+		PipelineSteps:  database.PipelineStep,
+		LLMModels:      database.UserLLMModel,
+		Clients:        modelClients,
+		LLMCallTimeout: cfg.LLMCallTimeout,
+	})
+	if err != nil {
+		logger.Fatal("error building receipt pipeline", "err", err)
+	}
 	messagePipeline, err := factory.NewMessagePipeline(factory.MessagePipelineDeps{
 		PipelineSteps:  database.PipelineStep,
 		LLMModels:      database.UserLLMModel,
@@ -329,6 +340,20 @@ func main() {
 
 			ParkLowConfidence: cfg.MessageReviewPark,
 			StatementImport:   statementImport,
+			Receipts: worker.ReceiptDeps{
+				Pipeline:   receiptPipeline,
+				Categories: database.Category,
+				Reads:      database.ReceiptRead,
+				File: func(ctx context.Context, transactionID, documentID uuid.UUID) ([]byte, error) {
+					return transport.GetBytes(ctx, pennywiseHttpTransport,
+						fmt.Sprintf("/api/transactions/%s/receipt/files/%s", transactionID, documentID))
+				},
+				Uploads: database.ReceiptUpload,
+				UploadFile: func(ctx context.Context, id uuid.UUID) ([]byte, error) {
+					return transport.GetBytes(ctx, pennywiseHttpTransport, fmt.Sprintf("/api/receipts/%s/file", id))
+				},
+				Broker: broker,
+			},
 
 			StatementPasswords: database.StatementPassword,
 			SecretBox:          llmCredentialsBox,

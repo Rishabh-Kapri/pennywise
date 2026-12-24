@@ -2,6 +2,7 @@ package model
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
@@ -71,11 +72,15 @@ func (d Date) String() string {
 }
 
 type Transaction struct {
-	ID                    uuid.UUID         `json:"id"`
-	BudgetID              uuid.UUID         `json:"budgetId"`
-	Date                  Date              `json:"date"`
-	PayeeID               *uuid.UUID        `json:"payeeId,omitempty"`
-	CategoryID            *uuid.UUID        `json:"categoryId,omitempty"`
+	ID         uuid.UUID  `json:"id"`
+	BudgetID   uuid.UUID  `json:"budgetId"`
+	Date       Date       `json:"date"`
+	PayeeID    *uuid.UUID `json:"payeeId,omitempty"`
+	CategoryID *uuid.UUID `json:"categoryId,omitempty"`
+	// CategoryParts splits the payment over several categories; CategoryID is
+	// then the largest part's. Saving one with no parts field (nil) keeps the
+	// split, and an empty list removes it.
+	CategoryParts         CategoryParts     `json:"categoryParts,omitempty"`
 	AccountID             *uuid.UUID        `json:"accountId,omitempty"`
 	AccountName           *string           `json:"accountName,omitempty"`
 	PayeeName             *string           `json:"payeeName,omitempty"`
@@ -194,6 +199,9 @@ func (t *Transaction) Compare(other *Transaction) bool {
 		return false
 	}
 	if ptrToUUIDString(t.CategoryID) != ptrToUUIDString(other.CategoryID) {
+		return false
+	}
+	if !slices.Equal(t.CategoryParts, other.CategoryParts) {
 		return false
 	}
 	if ptrToUUIDString(t.AccountID) != ptrToUUIDString(other.AccountID) {

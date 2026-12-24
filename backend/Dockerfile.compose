@@ -19,7 +19,8 @@ RUN mkdir -p /out && GOWORK=off go build -mod=mod -o /out/${BINARY} ${TARGET} &&
     fi
 
 FROM alpine:latest
-RUN apk add --no-cache ca-certificates tzdata
+# poppler-utils: cipher renders PDF statements and receipts into pictures
+RUN apk add --no-cache ca-certificates tzdata poppler-utils
 WORKDIR /root/
 COPY --from=build /out/ ./
 ENV TZ=Asia/Kolkata

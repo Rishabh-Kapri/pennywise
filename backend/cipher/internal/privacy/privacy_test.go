@@ -182,6 +182,9 @@ func TestReadsNotes(t *testing.T) {
 		"SELECT t::text FROM transactions t":                                                                                    true,
 		"SELECT to_jsonb(t) FROM transactions AS t":                                                                             true,
 		"SELECT t FROM transactions t":                                                                                          true,
+		"SELECT l FROM transaction_lines l":                                                                                     true,
+		"SELECT row_to_json(transaction_lines) FROM transaction_lines":                                                          true,
+		"SELECT c.name, sum(l.amount) FROM transaction_lines l JOIN categories c ON c.id = l.category_id GROUP BY c.name":       false,
 		"SELECT row_to_json(transactions) FROM transactions":                                                                    true,
 	} {
 		args, _ := json.Marshal(map[string]string{"query": query})

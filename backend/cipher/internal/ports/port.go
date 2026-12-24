@@ -142,6 +142,16 @@ type PredictTxn interface {
 	Predict(ctx context.Context, msg Message, entities ExtractedEntities) (PredictionResult, error)
 }
 
+// ReceiptReader copies what a receipt prints. pages are JPEGs, upright and in order.
+type ReceiptReader interface {
+	ReadReceipt(ctx context.Context, pages [][]byte) (model.Receipt, error)
+}
+
+// ReceiptSorter gives a receipt's items their category, leaving out those none fits.
+type ReceiptSorter interface {
+	SortReceipt(ctx context.Context, r model.Receipt, categories []model.CategorySimplified) (model.Receipt, error)
+}
+
 // StatementImport reads a bank or card statement PDF.
 type StatementImport interface {
 	// ExtractStatement returns the statement's sections and rows. A locked PDF is

@@ -201,7 +201,7 @@ func (r *billRepo) ConfirmCardDue(ctx context.Context, op model.AuditOperation, 
 func (r *billRepo) Suggestions(ctx context.Context, b uuid.UUID, today string) ([]model.RecurringSuggestion, error) {
 	out := []model.RecurringSuggestion{}
 	err := r.Executor(ctx).QueryRow(ctx, `WITH paid AS (
-  SELECT t.payee_id,t.account_id,t.category_id,t.date::date AS on_date,-t.amount::numeric(14,2) AS amount,
+  SELECT t.payee_id,t.account_id,CASE WHEN t.category_parts IS NULL THEN t.category_id END AS category_id,t.date::date AS on_date,-t.amount::numeric(14,2) AS amount,
    t.date::date-lag(t.date::date) OVER w AS gap,row_number() OVER (PARTITION BY t.payee_id,t.account_id ORDER BY t.date DESC,t.id) AS n
   FROM transactions t WHERE t.budget_id=$1 AND `+livePayment+` AND t.transfer_account_id IS NULL AND t.payee_id IS NOT NULL
    AND t.date::date>$2::text::date-160 WINDOW w AS (PARTITION BY t.payee_id,t.account_id ORDER BY t.date,t.id)

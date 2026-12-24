@@ -30,6 +30,8 @@ type WorkerDeps struct {
 
 	// Statement adapter
 	StatementImport factory.StatementImportPipeline
+	// Receipts reads the receipts attached to a transaction.
+	Receipts ReceiptDeps
 	// StatementPasswords are the accounts' saved PDF passwords, opened with
 	// SecretBox (LLM_CREDENTIALS_KEY, the key the API sealed them with).
 	// Either nil: only a typed password is tried.
@@ -81,6 +83,8 @@ func Setup(ctx context.Context, deps WorkerDeps) error {
 	w.RegisterJobHandler(sharedModel.JobTypeMessagePredict,
 		withEarlierChoice(deps, withAgentRun(deps, messagePredict(deps))))
 	w.RegisterJobHandler(sharedModel.JobTypeStatementExtract, withAgentRun(deps, statementExtract(deps)))
+
+	w.RegisterJobHandler(sharedModel.JobTypeReceiptRead, withAgentRun(deps, receiptRead(deps.Receipts)))
 
 	if err := w.Run(ctx); err != nil {
 		return errs.Wrap(errs.CodeWorkerRunError, "worker run failed", err)

@@ -1,4 +1,5 @@
 import { formatCurrency, formatDayMonthYear, formatMonthShort } from '../../utils/date';
+import { describeParts, type CategoryPart } from '../transactions/split';
 
 export const money = (value: number) => {
   const minor = Math.round(value * 100);
@@ -38,6 +39,7 @@ export function changeDetails(change: Change, names: Map<string, string>, undo =
     }
     const display = (value: unknown): string => {
       if (value == null || value === '') return '';
+      if (key === 'category_parts') return describeParts(value as CategoryPart[], (id) => names.get(id));
       if (Array.isArray(value)) return value.map((id) => names.get(id) ?? String(id).slice(0, 8)).join(', ');
       if (key.endsWith('_id')) return names.get(String(value)) ?? String(value).slice(0, 8);
       if (typeof value === 'number' && ['amount', 'budgeted', 'value', 'matched', 'refused'].includes(key)) return money(value);
@@ -47,7 +49,7 @@ export function changeDetails(change: Change, names: Map<string, string>, undo =
     };
     const before = display(delta.from);
     const after = display(delta.to);
-    const field = key === 'budgeted' ? 'Assigned' : key === 'tag_ids' ? 'Tags' : readable(key);
+    const field = key === 'budgeted' ? 'Assigned' : key === 'tag_ids' ? 'Tags' : key === 'category_parts' ? 'Split' : readable(key);
     if (!undo && !before && !after) continue;
     if (key === 'past_entries') {
       const count = Number(delta.to);

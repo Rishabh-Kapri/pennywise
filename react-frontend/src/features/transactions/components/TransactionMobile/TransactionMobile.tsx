@@ -6,7 +6,9 @@ import styles from '../Transaction/Transaction.module.css';
 import { useEffect, useMemo, useState } from 'react';
 import { AccountLogo } from '@/features/accounts/components/BankLogo/AccountLogo';
 import { formatAmount } from '@/utils/format';
-import { transactionNet } from '../../utils/amount';
+import { amountIn, transactionNet } from '../../utils/amount';
+import { categoryLabel, describeParts, isSplit } from '../../split';
+import { useAppSelector } from '@/app/hooks';
 
 function MobileAccount({ txn }: { txn: Transaction }) {
   return (
@@ -21,6 +23,8 @@ interface TransactionMobileProps {
   transactions: Transaction[];
   selectedTransactionId?: string;
   showAccountName: boolean;
+  /** The category filter: a split payment shows its share of these. */
+  categoryIds: string[];
   onSelectTransaction: (index: number, transaction: Transaction) => void;
 }
 
@@ -57,6 +61,7 @@ function getDetailDateLabel(txn: Transaction) {
 
 interface TransactionCardView {
   amount: number;
+  whole?: number;
   cardDateLabel: string;
   index: number;
   isInflow: boolean;
@@ -69,14 +74,15 @@ interface TransactionDateGroup {
   transactions: TransactionCardView[];
 }
 
-function groupTransactionsByDate(transactions: Transaction[]) {
+function groupTransactionsByDate(transactions: Transaction[], categoryIds: string[]) {
   const groups = new Map<string, TransactionDateGroup>();
 
   transactions.forEach((txn, index) => {
     const key = txn.date;
-    const amount = transactionNet(txn);
+    const { net: amount, whole } = amountIn(txn, categoryIds);
     const cardView: TransactionCardView = {
       amount,
+      whole,
       cardDateLabel: getCardDateLabel(txn),
       index,
       isInflow: amount > 0,
@@ -104,12 +110,14 @@ export function TransactionMobile({
   transactions,
   selectedTransactionId,
   showAccountName,
+  categoryIds,
   onSelectTransaction,
 }: TransactionMobileProps) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const categories = useAppSelector((state) => state.categories.allCategories);
   const groupedTransactions = useMemo(
-    () => groupTransactionsByDate(transactions),
-    [transactions],
+    () => groupTransactionsByDate(transactions, categoryIds),
+    [transactions, categoryIds],
   );
   const hasTransactions = useMemo(
     () => groupedTransactions.length > 0,
@@ -196,7 +204,9 @@ export function TransactionMobile({
             {formatAmount(Math.abs(activeAmount))}
           </div>
           <div className={styles.mobileDetailCategory}>
-            {activeTransaction.categoryName || 'Uncategorized'}
+            {isSplit(activeTransaction.categoryParts)
+              ? describeParts(activeTransaction.categoryParts, (id) => categories.find((c) => c.id === id)?.name)
+              : activeTransaction.categoryName || 'Uncategorized'}
           </div>
         </section>
 
@@ -290,10 +300,13 @@ export function TransactionMobile({
                       }`}>
                       {card.isInflow ? '+' : '-'}{' '}
                       {formatAmount(Math.abs(card.amount))}
+                      {card.whole !== undefined && (
+                        <span className={styles.wholeAmount}> of {formatAmount(Math.abs(card.whole))}</span>
+                      )}
                     </span>
                     <span className={styles.mobileTxnCategory}>
                       {/* <Banknote size={18} /> */}
-                      {card.txn.categoryName || 'Uncategorized'}
+                      {categoryLabel(card.txn.categoryName, card.txn.categoryParts) || 'Uncategorized'}
                     </span>
                   </div>
                   {showAccountName && card.txn.accountName && (

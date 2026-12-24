@@ -138,17 +138,24 @@ func topTransactionsQuery(
 	filters entityFilters,
 	limit uint64,
 ) sq.SelectBuilder {
+	// Filtered by category, a split payment counts for that part alone.
+	// Otherwise it is one purchase, listed whole with all its categories.
+	from, splitNames := "transactions t", `(SELECT string_agg(sc.name, ', ' ORDER BY abs((part->>'amount')::numeric) DESC)
+		FROM jsonb_array_elements(t.category_parts) part JOIN categories sc ON sc.id = (part->>'categoryId')::uuid AND sc.budget_id = t.budget_id)`
+	if filters.categoryName != "" {
+		from, splitNames = "transaction_lines t", "NULL"
+	}
 	query := psql.
 		Select(
 			"t.date",
 			"t.amount",
 			"COALESCE(p.name, '')  AS payee_name",
-			"COALESCE(c.name, '')  AS category_name",
+			"COALESCE("+splitNames+", c.name, '')  AS category_name",
 			"COALESCE(a.name, '')  AS account_name",
 			"COALESCE(t.note, '')  AS note",
 			tagNamesColumn,
 		).
-		From("transactions t").
+		From(from).
 		LeftJoin("payees p     ON p.id = t.payee_id     AND p.budget_id = t.budget_id").
 		LeftJoin("categories c ON c.id = t.category_id  AND c.budget_id = t.budget_id").
 		LeftJoin("accounts a   ON a.id = t.account_id   AND a.budget_id = t.budget_id")

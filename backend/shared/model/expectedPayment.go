@@ -47,6 +47,8 @@ type ExpectedTransaction struct {
 	Amount       float64    `json:"amount"`
 	CategoryID   *uuid.UUID `json:"categoryId,omitempty"`
 	CategoryName string     `json:"categoryName,omitempty"`
+	// CategoryParts is set when it's split; CategoryID is then the largest.
+	CategoryParts CategoryParts `json:"categoryParts,omitempty"`
 }
 
 // ExpectedPaymentInput is what a person sets.

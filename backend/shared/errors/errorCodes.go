@@ -212,6 +212,9 @@ const (
 	CodeCredentialsNotSet Code = "CREDENTIAL_KEY_NOT_SET"
 )
 
+// CodeReceiptReadFailed: a model's answer about a receipt can't be used.
+const CodeReceiptReadFailed Code = "RECEIPT_READ_FAILED"
+
 // Statement Imports
 const (
 	CodeStatementExtractFailed    Code = "STATEMENT_EXTRACT_FAILED"

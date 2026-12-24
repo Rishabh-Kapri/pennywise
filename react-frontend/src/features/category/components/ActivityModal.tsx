@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Receipt as ReceiptText } from '@phosphor-icons/react';
 import { Popover } from '@/components/common/Popover/Popover';
 import type { Transaction } from '@/features/transactions/types/transaction.types';
+import { amountIn } from '@/features/transactions/utils/amount';
 import { apiClient } from '@/utils';
 import { type PaginationResponse } from '@/utils/common.constants';
 import { getLocaleDate } from '@/utils/date.utils';
@@ -111,8 +112,8 @@ export function ActivityPopover({
         ) : (
             <ul className={styles.list}>
               {transactions.map((txn) => {
-                const isInflow = (txn.inflow ?? 0) > 0;
-                const amount = isInflow ? (txn.inflow ?? 0) : -(txn.outflow ?? 0);
+                const { net: amount, whole } = amountIn(txn, [categoryId]);
+                const isInflow = amount > 0;
                 const date = new Date(txn.date).toLocaleDateString('en-IN', {
                   day: 'numeric',
                   month: 'short',
@@ -123,6 +124,7 @@ export function ActivityPopover({
                       <span className={styles.payee}>{txn.payeeName || 'No payee'}</span>
                       <span className={styles.meta}>
                         {date}
+                        {whole !== undefined && ` · part of ${formatBudgetAmount(Math.abs(whole))}`}
                         {txn.note ? ` · ${txn.note}` : ''}
                       </span>
                     </div>

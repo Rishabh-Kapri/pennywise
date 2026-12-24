@@ -22,9 +22,34 @@ const expectedTransactionJSON = `jsonb_build_object('id',t.id,'date',t.date,
  'payee',coalesce((SELECT name FROM payees WHERE id=t.payee_id),''),'account',(SELECT name FROM accounts WHERE id=t.account_id),'accountId',t.account_id,
  'amount',t.amount,'categoryId',t.category_id,'categoryName',coalesce((SELECT name FROM categories WHERE id=t.category_id),''))`
 
+// splitTransactionJSON is the same with its split. Not for transaction_lines,
+// whose rows are single parts already.
+const splitTransactionJSON = `(` + expectedTransactionJSON + `||jsonb_build_object('categoryParts',t.category_parts))`
+
 // postedCredit holds for a transactions row t that brought money in from
 // outside the user's own accounts.
 const postedCredit = `t.amount>0 AND NOT t.deleted AND t.status<>'REJECTED' AND t.transfer_account_id IS NULL`
+
+// fullAmount holds when credit gives back all of source. Banks round, so up to
+// a rupee either way counts.
+const fullAmount = `abs(credit.amount::numeric+source.amount::numeric)<1`
+
+// copiedCategory is what credit takes from source, the payment it gives back.
+// All of a split payment gives back the same split, its largest part taking any
+// rounding. An amount equal to exactly one part gives back that part. Any other
+// amount gives a row only for the part someone chose (chosen, an SQL uuid).
+func copiedCategory(chosen string) string {
+	return `CROSS JOIN LATERAL (
+ SELECT source.category_id,NULL::jsonb AS parts WHERE source.category_id IS NOT NULL AND source.category_parts IS NULL
+ UNION ALL
+ SELECT source.category_id,(SELECT jsonb_agg(jsonb_build_object('categoryId',p->'categoryId','amount',-(p->>'amount')::numeric
+   +CASE WHEN p->>'categoryId'=source.category_id::text THEN round(credit.amount::numeric+source.amount::numeric,2) ELSE 0 END)) FROM jsonb_array_elements(source.category_parts) p)
+ WHERE source.category_parts IS NOT NULL AND ` + fullAmount + ` AND ` + chosen + ` IS NULL
+ UNION ALL
+ SELECT min(p->>'categoryId')::uuid,NULL FROM jsonb_array_elements(source.category_parts) p
+ WHERE CASE WHEN ` + chosen + ` IS NULL THEN NOT ` + fullAmount + ` AND credit.amount=-(p->>'amount')::numeric ELSE p->>'categoryId'=` + chosen + `::text END HAVING count(*)=1
+) copied`
+}
 
 // expectedRanking orders the credits t that could settle e, best first. likely
 // is an exact amount from the same payee or someone with the same name.
@@ -47,14 +72,14 @@ func (r *expectedPaymentRepo) ExpectedPayments(ctx context.Context, b uuid.UUID,
   AND ($2::uuid IS NULL OR p.transaction_id=$2 OR p.id IN (SELECT expected_id FROM expected_payment_matches WHERE transaction_id=$2)))
  SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'kind',e.kind,'party',e.party,'amount',e.amount,'received',e.received,
   'dueDate',e.due_date,'note',e.note,'status',s.status,
-  'transaction',(SELECT `+expectedTransactionJSON+` FROM transactions t WHERE t.id=e.transaction_id),
-  'matches',(SELECT coalesce(jsonb_agg(`+expectedTransactionJSON+` ORDER BY t.date),'[]') FROM expected_payment_matches m JOIN transactions t ON t.id=m.transaction_id
+  'transaction',(SELECT `+splitTransactionJSON+` FROM transactions t WHERE t.id=e.transaction_id),
+  'matches',(SELECT coalesce(jsonb_agg(`+splitTransactionJSON+` ORDER BY t.date),'[]') FROM expected_payment_matches m JOIN transactions t ON t.id=m.transaction_id
    WHERE m.expected_id=e.id AND `+postedCredit+`),
   'since',(e.created_at AT TIME ZONE 'Asia/Kolkata')::date)||coalesce(best.found,'{}')
   ORDER BY array_position(ARRAY['overdue','waiting','received','closed'],s.status),e.due_date,e.created_at DESC),'[]')
  FROM e CROSS JOIN LATERAL (SELECT CASE WHEN e.received>=e.amount THEN 'received' WHEN e.closed_at IS NOT NULL THEN 'closed'
   WHEN e.due_date<$3::text::date THEN 'overdue' ELSE 'waiting' END AS status) s
- LEFT JOIN LATERAL (SELECT jsonb_build_object('suggestion',`+expectedTransactionJSON+`,'why',CASE WHEN t.exact AND t.known THEN 'both' WHEN t.known THEN 'payer' ELSE 'amount' END) AS found
+ LEFT JOIN LATERAL (SELECT jsonb_build_object('suggestion',`+splitTransactionJSON+`,'why',CASE WHEN t.exact AND t.known THEN 'both' WHEN t.known THEN 'payer' ELSE 'amount' END) AS found
   FROM (`+expectedRanking+`) t WHERE s.status IN ('waiting','overdue') AND t.id<>ALL(e.refused)
   -- Small cashbacks from the same shop aren't a refund that came up short.
   AND (t.exact OR t.known AND t.amount BETWEEN (e.amount-e.received)*0.5 AND (e.amount-e.received)*1.1)
@@ -65,7 +90,7 @@ func (r *expectedPaymentRepo) ExpectedPayments(ctx context.Context, b uuid.UUID,
 func (r *expectedPaymentRepo) ExpectedCandidates(ctx context.Context, b, id uuid.UUID) ([]model.ExpectedTransaction, error) {
 	out := []model.ExpectedTransaction{}
 	err := r.Executor(ctx).QueryRow(ctx, `WITH e AS (`+expectedRows+` AND p.id=$2)
- SELECT coalesce(jsonb_agg(`+expectedTransactionJSON+` ORDER BY t.exact DESC,t.known DESC NULLS LAST,t.date DESC),'[]')
+ SELECT coalesce(jsonb_agg(`+splitTransactionJSON+` ORDER BY t.exact DESC,t.known DESC NULLS LAST,t.date DESC),'[]')
  FROM (SELECT c.* FROM e CROSS JOIN LATERAL (`+expectedRanking+`) c ORDER BY c.exact DESC,c.known DESC NULLS LAST,c.date DESC LIMIT 20) t`, b, id).Scan(&out)
 	return out, err
 }
@@ -118,7 +143,7 @@ func (r *expectedPaymentRepo) DeleteExpected(ctx context.Context, op model.Audit
 	return err
 }
 
-func (r *expectedPaymentRepo) MatchExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID, useCategory bool) error {
+func (r *expectedPaymentRepo) MatchExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID, useCategory bool, part *uuid.UUID) error {
 	db := r.Executor(ctx)
 	var amount float64
 	err := db.QueryRow(ctx, `INSERT INTO expected_payment_matches(transaction_id,expected_id)
@@ -131,12 +156,22 @@ func (r *expectedPaymentRepo) MatchExpected(ctx context.Context, op model.AuditO
 	if err != nil {
 		return err
 	}
+	if useCategory && part != nil {
+		var split bool
+		if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT FROM expected_payments p JOIN transactions source ON source.id=p.transaction_id
+ WHERE p.id=$1 AND source.category_parts @> jsonb_build_array(jsonb_build_object('categoryId',$2::uuid)))`, id, part).Scan(&split); err != nil {
+			return err
+		}
+		if !split {
+			return notFoundError("category of the purchase")
+		}
+	}
 	if useCategory {
 		// Only where a category counts: a tracking account takes none.
-		if _, err := db.Exec(ctx, `UPDATE transactions t SET category_id=source.category_id,version=t.version+1,updated_at=now()
- FROM expected_payments p JOIN transactions source ON source.id=p.transaction_id
- WHERE p.id=$1 AND t.id=$2 AND source.category_id IS NOT NULL AND t.category_id IS DISTINCT FROM source.category_id
- AND EXISTS (SELECT FROM accounts a WHERE a.id=t.account_id AND a.type IN ('checking','savings','creditCard'))`, id, transaction); err != nil {
+		if _, err := db.Exec(ctx, `UPDATE transactions t SET category_id=copied.category_id,category_parts=copied.parts,version=t.version+1,updated_at=now()
+ FROM expected_payments p JOIN transactions source ON source.id=p.transaction_id JOIN transactions credit ON credit.id=$2 `+copiedCategory("$3::uuid")+`
+ WHERE p.id=$1 AND t.id=credit.id AND (t.category_id,t.category_parts) IS DISTINCT FROM (copied.category_id,copied.parts)
+ AND EXISTS (SELECT FROM accounts a WHERE a.id=t.account_id AND a.type IN ('checking','savings','creditCard'))`, id, transaction, part); err != nil {
 			return err
 		}
 	}

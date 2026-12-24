@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { LoadingState } from "@/utils";
+import type { CategoryPart } from '../split';
 
 export const TransactionStatus = {
   MANUAL: 'MANUAL',
@@ -39,6 +40,11 @@ export interface Transaction {
   payeeId: string;
   categoryName: string | null;
   categoryId: string | null;
+  /**
+   * A payment split over several categories; categoryId is then the largest part.
+   * Absent when it isn't split, [] once the user has removed the split.
+   */
+  categoryParts?: CategoryPart[] | null;
   locationLat?: number | null;
   locationLng?: number | null;
   locationName?: string | null;
@@ -111,6 +117,8 @@ export interface TransactionDTO {
   accountId: string;
   payeeId: string;
   categoryId: string | null;
+  /** Left out to keep the split it has; [] removes it. */
+  categoryParts?: CategoryPart[];
   date: string;
   amount: number;
   note?: string;
@@ -191,7 +199,7 @@ export type ListItem =
 
 /** A column of the transactions table. */
 export interface TransactionColumns {
-  key: keyof Transaction;
+  key: Exclude<keyof Transaction, 'categoryParts'>;
   label: string;
   layout: {
     flex: string;
