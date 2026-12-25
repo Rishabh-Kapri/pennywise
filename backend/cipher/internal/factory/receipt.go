@@ -17,6 +17,8 @@ import (
 type ReceiptPipeline interface {
 	Read(ctx context.Context, budgetID uuid.UUID) (ports.ReceiptReader, error)
 	Sort(ctx context.Context, budgetID uuid.UUID) (ports.ReceiptSorter, error)
+	// Bill reads a bill's PDF with the read step's model.
+	Bill(ctx context.Context, budgetID uuid.UUID) (ports.BillReader, error)
 }
 
 type ReceiptPipelineDeps struct {
@@ -33,6 +35,7 @@ type receiptPipeline struct {
 }
 
 type receiptModel interface {
+	ports.BillReader
 	ports.ReceiptReader
 	ports.ReceiptSorter
 }
@@ -40,6 +43,9 @@ type receiptModel interface {
 var (
 	receiptReaders = builders[*receiptPipeline, ports.ReceiptReader]{
 		"llm": func(p *receiptPipeline, a pipeline.Attempt) (ports.ReceiptReader, error) { return p.llm(a) },
+	}
+	billReaders = builders[*receiptPipeline, ports.BillReader]{
+		"llm": func(p *receiptPipeline, a pipeline.Attempt) (ports.BillReader, error) { return p.llm(a) },
 	}
 	receiptSorters = builders[*receiptPipeline, ports.ReceiptSorter]{
 		"llm": func(p *receiptPipeline, a pipeline.Attempt) (ports.ReceiptSorter, error) { return p.llm(a) },
@@ -88,6 +94,21 @@ func (p *receiptPipeline) Read(ctx context.Context, budgetID uuid.UUID) (ports.R
 func (p *receiptPipeline) Sort(ctx context.Context, budgetID uuid.UUID) (ports.ReceiptSorter, error) {
 	return buildStep(ctx, p.steps, p, budgetID, pipeline.StepReceiptCategorize, receiptSorters,
 		func(links []chainLink[ports.ReceiptSorter]) ports.ReceiptSorter { return receiptSortChain{links} })
+}
+
+func (p *receiptPipeline) Bill(ctx context.Context, budgetID uuid.UUID) (ports.BillReader, error) {
+	return buildStep(ctx, p.steps, p, budgetID, pipeline.StepReceiptRead, billReaders,
+		func(links []chainLink[ports.BillReader]) ports.BillReader { return billReadChain{links} })
+}
+
+type billReadChain struct {
+	links []chainLink[ports.BillReader]
+}
+
+func (c billReadChain) ReadBill(ctx context.Context, pages [][]byte, text string) (sharedModel.BillNotice, error) {
+	return firstSuccess(ctx, pipeline.StepReceiptRead, c.links, func(link ports.BillReader) (sharedModel.BillNotice, error) {
+		return link.ReadBill(ctx, pages, text)
+	})
 }
 
 type receiptReadChain struct {

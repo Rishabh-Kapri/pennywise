@@ -793,8 +793,9 @@ func TestBillGoesToUpcomingBills(t *testing.T) {
 	}{
 		"a clear bill":               {bill, model.MessageOutcomeBill},
 		"an amount in the subject":   {model.BillNotice{Biller: "Tata Power", Amount: 1200, DueDate: "2026-12-28"}, model.MessageOutcomeBill},
-		"no due date":                {model.BillNotice{Biller: "Tata Power", Amount: 1840.5}, model.MessageOutcomeNotTransaction},
-		"an amount it doesn't state": {model.BillNotice{Biller: "Tata Power", Amount: 999, DueDate: "2026-12-28"}, model.MessageOutcomeNotTransaction},
+		"no due date":                {model.BillNotice{Biller: "Tata Power", Amount: 1840.5}, model.MessageOutcomeBill},
+		"an amount it doesn't state": {model.BillNotice{Biller: "Tata Power", Amount: 999, DueDate: "2026-12-28"}, model.MessageOutcomeBill},
+		"nothing to go on":           {model.BillNotice{DueDate: "2026-12-28"}, model.MessageOutcomeNotTransaction},
 	} {
 		t.Run(name, func(t *testing.T) {
 			broker := &fakeBroker{}

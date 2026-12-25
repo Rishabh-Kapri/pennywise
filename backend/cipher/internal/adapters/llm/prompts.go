@@ -55,7 +55,7 @@ const extractionPrompt = `You are a financial data extractor. You will receive e
 const checkTransactionPrompt = `You decide whether a message from a bank or card issuer reports a completed transaction. Output strictly JSON. Do not wrap the response in markdown blocks.
 
 {
-  "messageType": "transaction", "statement", "bill" or "none",
+  "messageType": "transaction", "statement", "bill", "mandate", "payment_failed", "receipt" or "none",
   "isTransaction": true or false,
   "type": "debit", "credit" or "none",
   "confidence": a number between 0 and 1
@@ -63,21 +63,8 @@ const checkTransactionPrompt = `You decide whether a message from a bank or card
 
 isTransaction is true only for an alert about a completed debit, credit, purchase, transfer or refund. It is false for newsletters, merchant receipts, account or card notices, OTPs, upcoming payment notices and e-mandate or auto-payment confirmations.
 messageType is "bill" for a bill, invoice, premium, subscription renewal or loan EMI reminder that asks for a payment, or says one will be taken automatically, and nothing has been paid yet. isTransaction is false for it. A card or account statement is "statement", not "bill".
+messageType is "mandate" for a confirmation that a new e-mandate, UPI mandate, autopay or standing instruction was set up, "payment_failed" when the customer's automatic payment or mandate debit failed, and "receipt" when a shop, app or company confirms something already paid for or ordered. An e-mandate confirmation that a bill was "successfully paid" is "none". isTransaction is false for all of these.
 type is "debit" when money moved out, "credit" when money moved in, and "none" when no completed movement is reported.`
-
-// billPrompt asks a chat model for a model.BillNotice.
-const billPrompt = `You read a bill or payment reminder. Output strictly JSON. Do not wrap the response in markdown blocks.
-
-{
-  "biller": "the company or person to be paid, as a short clean name",
-  "amount": the total amount to pay as a plain number,
-  "dueDate": "YYYY-MM-DD",
-  "autopay": true or false
-}
-
-- amount is the full amount due, not a minimum, an earlier balance or an amount already paid. Use 0 when it isn't stated.
-- dueDate is the last day to pay, or the day an automatic payment will be taken. Numeric dates are day first. Use "" when it isn't stated. Never guess one.
-- autopay is true only when the message says the amount will be taken automatically.`
 
 // predictionPrompt asks a chat model for a payee and category. {categories} is
 // replaced with the budget's categories (categorymatch.PromptList). It must

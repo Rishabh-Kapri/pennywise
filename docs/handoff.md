@@ -16,7 +16,8 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
 2. **Try Same payment with a real bank email.** Add a bill before the bank's message arrives, then join the two in Review.
-3. **Milestone 5, agent assistance.** Following an expected refund is built. Split payments can be entered and shown on web and Android. Money that comes back for one follows its split. A receipt attached to a payment can suggest its split, and a bill added on its own makes the transaction. Next: PDF bills from email whose amount isn't in the message. Learning from corrections and the salary-day draft follow.
+3. **Milestone 5, agent assistance.** Following an expected refund is built. Split payments can be entered and shown on web and Android. Money that comes back for one follows its split. A receipt attached to a payment can suggest its split, and a bill added on its own makes the transaction. PDF bills and automatic payment notices from email are built on `feature/roadmap`, not on `dev` yet. Learning from corrections and the salary-day draft follow.
+4. **Later, in this order: daily database backups, then pruning old jobs.** Set up backups first and test restoring one. Then add a schedule that deletes finished jobs older than 30 days. Job rows are what stop an email or SMS being imported twice, so pruning must keep those keys, or importing past messages could add them again. Jobs still running or waiting in Review must stay.
 
 ## Open
 
@@ -30,6 +31,10 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 - **Split payments, receipts and bill upload reached `dev`** in PR #82, with migrations `00073` to `00075`. The owner tried the bills screen after the merge and it works.
 - **Receipt pages behind a port**, on `feature/roadmap`. The `receipt.read` job turned files into pages by calling the adapter directly. It now goes through `ports.ReceiptPages`, like the model steps. Nothing changes for users.
+- **Bills from email, on `feature/roadmap` only** (migration `00076`). A bill email with a PDF has its first two pages read before it shows in Upcoming bills. A bank's notice of an automatic payment goes there directly. Two connections from one company are kept apart by their number. A bill that can't be read, a possible repeat and a failed automatic payment wait at the top of Upcoming bills. There is a reminder for a new bill and for one that needs you.
+  - Tested with 26 made-up emails, `qwen3.5:9b` and the decision model. The Android screen is only type-checked.
+  - Left out on purpose: attaching emailed receipts to payments, and repeating a monthly automatic payment beyond its first date.
+  - Bills use the model and privacy setting of **Read receipt**.
 - **Import past SMS (Android), on `dev`.** Settings → SMS → **Import past messages** lists the phone's messages from the last 7 days to a year, narrowed to likely payments and bills. Only the ticked ones are sent, and live SMS sync can stay off. Messages Pennywise already has aren't added twice. The screen hasn't been seen on a device.
 
 ### 23 December 2026

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/billread"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/categorymatch"
 	cipherModel "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
@@ -227,28 +228,18 @@ func (a *adapter) Extract(ctx context.Context, msg ports.Message) (ports.Extract
 
 // ExtractBill implements [ports.ExtractTxn].
 func (a *adapter) ExtractBill(ctx context.Context, msg ports.Message) (sharedModel.BillNotice, error) {
-	text, _, err := a.ask(ctx, errs.CodeMessageExtractFailed, billPrompt, msg.Text())
+	text, _, err := a.ask(ctx, errs.CodeMessageExtractFailed, billread.Prompt, msg.Text(),
+		func(req *sharedModel.ChatRequest) {
+			// A small model skips fields it isn't made to fill in.
+			req.Format = billread.Schema
+			if a.cfg.Provider == string(sharedModel.LLMProviderOllama) {
+				req.Temperature = 0.01 // copying, not writing; 0 would mean unset
+			}
+		})
 	if err != nil {
 		return sharedModel.BillNotice{}, err
 	}
-	read, err := sharedUtils.UnmarshalResponse[struct {
-		Biller  string   `json:"biller"`
-		Amount  flexible `json:"amount"`
-		DueDate string   `json:"dueDate"`
-		Autopay bool     `json:"autopay"`
-	}]([]byte(text))
-	if err != nil {
-		return sharedModel.BillNotice{}, err
-	}
-	due, err := parseTimestamp(read.DueDate, "")
-	if err != nil {
-		return sharedModel.BillNotice{}, errs.Wrap(errs.CodeMessageExtractFailed, "reading the due date", err)
-	}
-	bill := sharedModel.BillNotice{Biller: strings.TrimSpace(read.Biller), Amount: math.Abs(float64(read.Amount)), Autopay: read.Autopay}
-	if !due.IsZero() {
-		bill.DueDate = due.Format(time.DateOnly)
-	}
-	return bill, nil
+	return billread.Parse([]byte(text))
 }
 
 // predictTemperature steadies a local model's category pick. Ollama models

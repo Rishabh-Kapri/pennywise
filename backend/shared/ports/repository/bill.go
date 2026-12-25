@@ -19,6 +19,9 @@ type BillRepository interface {
 	MatchPayments(ctx context.Context, budget *uuid.UUID) error
 	// SaveNotice puts what a biller sent on the bill for that period, or adds
 	// one. Reading the same or a repeated notice again changes nothing more.
+	// Bills with different connection numbers are never the same one. When a
+	// number is missing and the amounts differ, it is added with a problem that
+	// asks the person.
 	SaveNotice(ctx context.Context, budget uuid.UUID, notice model.BillNotice) error
 	SaveBill(ctx context.Context, op model.AuditOperation, id uuid.UUID, in model.BillInput, create bool) error
 	// PayBill links the debit that paid a bill, or unlinks it when nil.

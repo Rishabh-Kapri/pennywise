@@ -767,11 +767,13 @@ func main() {
 			accountGroup.PUT("/:id/valuations", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), valuations.Save)
 		}
 		{
-			h := handler.Bills{Service: bills}
+			h := handler.Bills{Service: bills, EmailFile: service.NewGmailFile(ingestClient)}
 			group := router.Group("/api/bills")
 			group.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
 			group.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.List)
 			group.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Create)
+			// for cipher only; see handler.Bills.File
+			group.POST("/email-file", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.File)
 			group.GET("/cards", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.CardDues)
 			group.PUT("/:id/cards/:accountId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.ConfirmCardDue)
 			group.DELETE("/:id/cards/:accountId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.ConfirmCardDue)

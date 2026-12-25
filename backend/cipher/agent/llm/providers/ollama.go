@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -91,6 +92,12 @@ func NewUserOllamaClient(baseURL, apiKey string, httpClient *http.Client) (llm.L
 	}, nil
 }
 
+// defaultContextWindow is what a call gets that doesn't ask for more. Ollama's
+// own default cuts long prompts off without saying so, and it reloads the
+// model whenever the window changes, which can leave it stuck. So steps that
+// share a model should share this.
+const defaultContextWindow = 16384
+
 func (c *ollamaClient) toOllamaReq(req sharedModel.ChatRequest) ollamaChatReq {
 	options := make(map[string]any)
 	if req.Temperature != 0 {
@@ -99,12 +106,7 @@ func (c *ollamaClient) toOllamaReq(req sharedModel.ChatRequest) ollamaChatReq {
 	if req.MaxTokens != 0 {
 		options["num_predict"] = req.MaxTokens
 	}
-	if req.ContextWindow != 0 {
-		options["num_ctx"] = req.ContextWindow
-	}
-	if len(options) == 0 {
-		options = nil
-	}
+	options["num_ctx"] = cmp.Or(req.ContextWindow, defaultContextWindow)
 
 	format := req.Format
 	if s, ok := format.(string); ok && s != "json" {

@@ -14,6 +14,14 @@ type Bill struct {
 	Amount    float64    `json:"amount"`
 	Estimated bool       `json:"estimated"`
 	Autopay   bool       `json:"autopay"`
+	// Connection is the account, consumer or policy number on the bill, which
+	// tells two bills from one company apart.
+	Connection string `json:"connection,omitempty"`
+	// Problem is why it waits for a person, in words for them. Amount may then
+	// be 0 and DueDate blank.
+	Problem string `json:"problem,omitempty"`
+	// ArrivedOn is when the biller's amount came in from a message.
+	ArrivedOn string `json:"arrivedOn,omitempty"`
 	// Status is upcoming, unconfirmed (due and no payment seen, which doesn't
 	// mean unpaid), paid or dismissed.
 	Status string `json:"status"`
@@ -55,12 +63,19 @@ type BillInput struct {
 	Closed string `json:"closed"`
 }
 
-// BillNotice is a bill or payment reminder read from a message.
+// BillNotice is a bill or payment reminder read from a message or its PDF.
 type BillNotice struct {
 	Biller  string  `json:"biller"`
 	Amount  float64 `json:"amount"`
 	DueDate string  `json:"dueDate"` // YYYY-MM-DD
 	Autopay bool    `json:"autopay"`
+	// Connection is the customer's number with the biller. Blank when unknown.
+	Connection string `json:"connection,omitempty"`
+	// Problem is why a person has to look at it. Without one, the biller,
+	// amount and due date are all there.
+	Problem string `json:"problem,omitempty"`
+	// SourceKey names the message it came from.
+	SourceKey string `json:"-"`
 }
 
 // BillSavePayload is the payload of JobTypeBillSave.

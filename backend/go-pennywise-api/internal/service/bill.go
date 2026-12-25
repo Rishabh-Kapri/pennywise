@@ -90,7 +90,21 @@ func (s Bills) List(ctx context.Context) ([]model.Bill, error) {
 // date is dropped rather than shown.
 func (s Bills) SaveNotice(ctx context.Context, budget uuid.UUID, n model.BillNotice) error {
 	n.Biller = strings.TrimSpace(n.Biller)
-	if n.Biller == "" || len(n.Biller) > 200 || !validMoney(n.Amount) || n.DueDate < dayFrom(-90) || n.DueDate > dayFrom(400) {
+	if len(n.Biller) > 200 {
+		return nil
+	}
+	if n.Problem != "" {
+		// It waits for a person, who fills in whatever is missing.
+		if n.Biller == "" {
+			n.Biller = "Bill from email"
+		}
+		if !validMoney(n.Amount) {
+			n.Amount = 0
+		}
+		if n.DueDate < dayFrom(-90) || n.DueDate > dayFrom(400) {
+			n.DueDate = ""
+		}
+	} else if n.Biller == "" || !validMoney(n.Amount) || n.DueDate < dayFrom(-90) || n.DueDate > dayFrom(400) {
 		return nil
 	}
 	return s.Tx.Do(ctx, func(ctx context.Context) error { return s.Repo.SaveNotice(ctx, budget, n) })
@@ -98,6 +112,12 @@ func (s Bills) SaveNotice(ctx context.Context, budget uuid.UUID, n model.BillNot
 
 func (s Bills) Save(ctx context.Context, id uuid.UUID, in model.BillInput, create bool) error {
 	in.Party = strings.TrimSpace(in.Party)
+	if !create && in.Closed == "dismissed" && (in.Amount == 0 || in.DueDate == "") {
+		// One that couldn't be read can be dismissed without filling it in.
+		in = model.BillInput{Closed: in.Closed}
+		op := operation(ctx, "UPDATE_BILL")
+		return s.Audit.Do(ctx, op, func(ctx context.Context) error { return s.Repo.SaveBill(ctx, op, id, in, false) })
+	}
 	day, err := time.Parse(time.DateOnly, in.DueDate)
 	if err != nil || day.Year() < 2000 || in.Party == "" || len(in.Party) > 200 || !validMoney(in.Amount) ||
 		in.Closed != "" && in.Closed != "paid" && in.Closed != "dismissed" {

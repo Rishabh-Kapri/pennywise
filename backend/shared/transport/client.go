@@ -131,6 +131,15 @@ func GetBytes(ctx context.Context, c *Client, path string) ([]byte, error) {
 	return res.Body, err
 }
 
+// PostBytes is GetBytes for a request whose details don't belong in a URL.
+func PostBytes(ctx context.Context, c *Client, path string, data any) ([]byte, error) {
+	res, err := c.transport.Send(ctx, &Request{Method: "POST", Path: path, MergedHeaders: c.getMergedHeader(ctx, nil), Payload: data})
+	if err != nil {
+		return nil, err
+	}
+	return res.Body, nil
+}
+
 func Post[T any](ctx context.Context, c *Client, path string, headers map[string][]string, data any) (T, error) {
 	// log := logger.Logger(ctx)
 	// log.Info("transport.Post", "service", c.serviceName, "path", path, "data", data)

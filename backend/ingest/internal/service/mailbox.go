@@ -83,6 +83,8 @@ type BackfillResult struct {
 
 type MailboxService interface {
 	RefetchGmail(ctx context.Context, budgetID uuid.UUID, account, externalID string) (model.ReceivedMessage, error)
+	// File downloads one file of an email from a mailbox that feeds budgetID.
+	File(ctx context.Context, budgetID uuid.UUID, req model.MailFileRequest) ([]byte, error)
 	// Changed queues a model.JobTypeMailboxChanged job for one provider
 	// notification. The same notification delivered twice (Pub/Sub is at
 	// least once) maps to the same job: the idempotency key is
@@ -795,20 +797,38 @@ func (s *mailboxService) liveBudgets(ctx context.Context, ids []uuid.UUID) ([]uu
 	return live, nil
 }
 
+func (s *mailboxService) File(ctx context.Context, budgetID uuid.UUID, req model.MailFileRequest) ([]byte, error) {
+	conn, provider, err := s.gmailFor(ctx, budgetID, req.Account)
+	if err != nil {
+		return nil, err
+	}
+	data, err := provider.Attachment(ctx, *conn, req.ExternalID, req.FileName, req.Occurrence)
+	if err == nil && len(data) > maxStatementBytes {
+		return nil, errs.New(errs.CodeIngestInvalidMessage, "file exceeds size limit")
+	}
+	return data, err
+}
+
+// gmailFor is the budget's working Gmail connection for account.
+func (s *mailboxService) gmailFor(ctx context.Context, budgetID uuid.UUID, account string) (*model.MailConnection, ports.MailProvider, error) {
+	conn, err := s.deps.Connections.GetByAccount(ctx, ports.ProviderGmail, strings.ToLower(account))
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := requireBudget(ctx, conn, budgetID); err != nil {
+		return nil, nil, err
+	}
+	if why := unusable(conn); why != "" {
+		return nil, nil, errs.New(errs.CodeIngestInvalidMessage, "%s", why)
+	}
+	provider, err := s.deps.Providers.For(ports.ProviderGmail)
+	return conn, provider, err
+}
+
 // RefetchGmail reads only the saved message. Review owns the new run and queue key.
 func (s *mailboxService) RefetchGmail(ctx context.Context, budgetID uuid.UUID, account, externalID string) (model.ReceivedMessage, error) {
 	var empty model.ReceivedMessage
-	conn, err := s.deps.Connections.GetByAccount(ctx, ports.ProviderGmail, account)
-	if err != nil {
-		return empty, err
-	}
-	if err := requireBudget(ctx, conn, budgetID); err != nil {
-		return empty, err
-	}
-	if why := unusable(conn); why != "" {
-		return empty, errs.New(errs.CodeIngestInvalidMessage, "%s", why)
-	}
-	provider, err := s.deps.Providers.For(ports.ProviderGmail)
+	conn, provider, err := s.gmailFor(ctx, budgetID, account)
 	if err != nil {
 		return empty, err
 	}

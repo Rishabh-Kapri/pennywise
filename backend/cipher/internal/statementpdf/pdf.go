@@ -29,10 +29,15 @@ var (
 // paths in page order, and which of passwords opened it (-1: none was
 // needed). The caller owns dir and removes it.
 func Render(ctx context.Context, dir string, pdf []byte, passwords []string) ([]string, int, error) {
+	return RenderFirst(ctx, dir, pdf, passwords, 0)
+}
+
+// RenderFirst is Render up to page last. 0 is every page.
+func RenderFirst(ctx context.Context, dir string, pdf []byte, passwords []string, last int) ([]string, int, error) {
 	var pages []string
 	opened, err := withPasswords(passwords, func(pw string) error {
 		var err error
-		pages, err = renderPages(ctx, dir, pdf, pw)
+		pages, err = renderPages(ctx, dir, pdf, pw, last)
 		return err
 	})
 	return pages, opened, err
@@ -154,13 +159,17 @@ func runPoppler(
 	return stdout.Bytes(), nil
 }
 
-// renderPages renders every page of the PDF as a PNG in dir and returns their
+// renderPages renders the PDF's pages up to last (0: all of them) as a PNG in dir and returns their
 // paths in page order. The caller owns dir and removes it.
-func renderPages(ctx context.Context, dir string, pdf []byte, password string) ([]string, error) {
+func renderPages(ctx context.Context, dir string, pdf []byte, password string, last int) ([]string, error) {
 	// pdftoppm writes <prefix>-1.png, <prefix>-2.png, ... and pads the number
 	// once there are 10 or more pages (page-01.png), so order by the number.
 	prefix := filepath.Join(dir, "page")
-	if _, err := runPoppler(ctx, pdftoppmBinary, pdf, password, []string{"-png", "-r", "200"}, prefix); err != nil {
+	opts := []string{"-png", "-r", "200"}
+	if last > 0 {
+		opts = append(opts, "-l", strconv.Itoa(last))
+	}
+	if _, err := runPoppler(ctx, pdftoppmBinary, pdf, password, opts, prefix); err != nil {
 		return nil, err
 	}
 	return listPages(dir)

@@ -178,7 +178,7 @@ func expectedItems(in forecastInput, until string) ([]model.PlanItem, []string) 
 		if b.RuleID != nil {
 			lastBill[*b.RuleID] = b.Amount
 		}
-		if b.Status != "upcoming" && b.Status != "unconfirmed" {
+		if b.Status != "upcoming" && b.Status != "unconfirmed" || b.Problem != "" {
 			continue
 		}
 		if daysBetween(b.DueDate, in.Today) > lateDays {

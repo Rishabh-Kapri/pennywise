@@ -41,6 +41,14 @@ func TestCurrentAlerts(t *testing.T) {
 	assert.Equal(t, []string{"HDFC may run short"}, titles(alertInput{Balances: rich,
 		Bills: []model.Bill{bill("2026-03-12", 3000, true), bill("2026-03-11", 3000, true)}}), "both debits together are too much")
 
+	fresh := bill("2026-03-30", 1200, true)
+	fresh.ArrivedOn = "2026-03-09"
+	assert.Equal(t, []string{"Power bill: ₹1,200"}, titles(alertInput{Bills: []model.Bill{fresh}}))
+	fresh.ArrivedOn = "2026-03-08"
+	assert.Empty(t, titles(alertInput{Bills: []model.Bill{fresh}}), "no longer news")
+	unread := model.Bill{ID: uuid.New(), Party: "Power", Status: "upcoming", Problem: "Couldn't read the amount."}
+	assert.Equal(t, []string{"Power bill needs you"}, titles(alertInput{Bills: []model.Bill{unread}}))
+
 	past := bill("2026-03-08", 1200, true)
 	past.Status = "unconfirmed"
 	assert.Equal(t, []string{"Power debit not seen"}, titles(alertInput{Bills: []model.Bill{past}}))

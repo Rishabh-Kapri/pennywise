@@ -31,6 +31,8 @@ func (f *fakeReceipts) Read(context.Context, uuid.UUID) (ports.ReceiptReader, er
 }
 func (f *fakeReceipts) Sort(context.Context, uuid.UUID) (ports.ReceiptSorter, error) { return f, nil }
 
+func (f *fakeReceipts) Bill(context.Context, uuid.UUID) (ports.BillReader, error) { return nil, nil }
+
 func (f *fakeReceipts) ReadReceipt(context.Context, [][]byte) (model.Receipt, error) {
 	return model.Receipt{Total: 50, Items: []model.ReceiptItem{{Name: "secret milk", Amount: 50}}}, f.readErr
 }

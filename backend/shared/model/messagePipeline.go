@@ -19,7 +19,8 @@ import (
 //	                                                              ▼       │
 //	                              pipeline.report ◄── transaction.create ◄┘
 //
-// A bill or payment reminder goes from message.extract to bill.save instead.
+// A bill, a new mandate or a failed autopay goes from message.extract to
+// bill.save instead. A bill with a PDF goes to bill.read, then bill.save.
 //
 // Any step that ends the message early goes straight to pipeline.report. Check
 // and verify can also park it there for a person (needs_review); continuing
@@ -64,6 +65,11 @@ const (
 	TransactionMessageType InboundMessageType = "transaction"
 	StatementMessageType   InboundMessageType = "statement"
 	BillMessageType        InboundMessageType = "bill"
+	// MandateMessageType sets up an autopay. It is a bill once it says how much
+	// is taken and when.
+	MandateMessageType InboundMessageType = "mandate"
+	// PaymentFailedMessageType says an automatic payment didn't go through.
+	PaymentFailedMessageType InboundMessageType = "payment_failed"
 )
 
 // MessageVerdict is the answer of the "is it a transaction" step.

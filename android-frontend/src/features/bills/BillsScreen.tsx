@@ -14,25 +14,42 @@ import { CardEMIList } from '../emi/CardEMI';
 import { SyncNotice } from '../mail/SyncNotice';
 import { DateField } from '../loans/screens/DateField';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
-import { billOpen, toPay, billWaiting, useBills, type Bill, type BillInput, type Bills, type CardDue, type Repeating } from './useBills';
+import {
+  billFilledIn, billNeedsYou,
+  billNumber,
+  billOpen,
+  toPay,
+  billWaiting,
+  useBills,
+  type Bill,
+  type BillInput,
+  type Bills,
+  type CardDue,
+  type Repeating
+} from './useBills';
 
 function BillForm({
   from,
   busy,
+  cancelLabel = 'Cancel',
   onSave,
-  onCancel
+  onCancel,
+  onSaved
 }: {
   from?: Bill;
   busy: boolean;
+  cancelLabel?: string;
   onSave: (bill: BillInput) => Promise<boolean>;
+  /** Pressed Cancel. */
   onCancel: () => void;
+  onSaved?: () => void;
 }) {
   const [party, setParty] = useState(from?.party ?? '');
-  const [amount, setAmount] = useState(from ? String(from.amount) : '');
+  const [amount, setAmount] = useState(from?.amount ? String(from.amount) : '');
   const [dueDate, setDueDate] = useState(from?.dueDate ?? '');
   const valid = Boolean(party.trim() && dueDate) && /^\d+(\.\d{1,2})?$/.test(amount) && Number(amount) > 0;
   const save = async () => {
-    if (await onSave({ party: party.trim(), amount: Number(amount), dueDate })) onCancel();
+    if (await onSave({ party: party.trim(), amount: Number(amount), dueDate })) onSaved?.();
   };
   return (
     <View style={styles.block}>
@@ -42,8 +59,8 @@ function BillForm({
       <Button disabled={busy || !valid} onPress={() => void save()}>
         Save
       </Button>
-      <Button variant="ghost" onPress={onCancel}>
-        Cancel
+      <Button variant="ghost" disabled={busy} onPress={onCancel}>
+        {cancelLabel}
       </Button>
     </View>
   );
@@ -98,6 +115,7 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
       <AppText variant="caption" muted>
         {formatDayMonthYear(bill.dueDate)}
         {bill.account ? ` · ${bill.account}` : ''}
+        {billNumber(bill)}
         {open && bill.estimated ? ' · waiting for the bill' : ''}
       </AppText>
       <AppText
@@ -116,7 +134,13 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
         </>
       ) : null}
       {mode === 'edit' ? (
-        <BillForm from={bill} busy={h.busy} onSave={(input) => h.update(bill, input)} onCancel={() => setMode(undefined)} />
+        <BillForm
+          from={bill}
+          busy={h.busy}
+          onSave={(input) => h.update(bill, input)}
+          onSaved={() => setMode(undefined)}
+          onCancel={() => setMode(undefined)}
+        />
       ) : null}
       {mode === 'find' ? (
         <>
@@ -150,6 +174,46 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
           ) : (
             <PillButton label="Reopen" disabled={h.busy} onPress={() => void h.update(bill, { closed: '' })} />
           )}
+        </View>
+      )}
+    </Card>
+  );
+}
+
+/** A bill whose email couldn't be read in full, or that may be one already listed. */
+function UnclearCard({ bill, h }: { bill: Bill; h: Bills }) {
+  const complete = billFilledIn(bill);
+  const [editing, setEditing] = useState(!complete);
+  const dismiss = () => void h.update(bill, { closed: 'dismissed' });
+  return (
+    <Card style={styles.block}>
+      <View style={styles.row}>
+        <AppText weight="medium" style={styles.grow}>
+          {bill.party}
+        </AppText>
+        {bill.amount > 0 ? <AppText tabular>{formatCurrency(bill.amount)}</AppText> : null}
+      </View>
+      {bill.dueDate || bill.connection ? (
+        <AppText variant="caption" muted>
+          {bill.dueDate ? formatDayMonthYear(bill.dueDate) : 'No due date'}
+          {billNumber(bill)}
+        </AppText>
+      ) : null}
+      <AppText>{bill.problem}</AppText>
+      {editing ? (
+        <BillForm
+          from={bill}
+          busy={h.busy}
+          cancelLabel={complete ? 'Cancel' : 'Dismiss'}
+          onSave={(input) => h.update(bill, input)}
+          onCancel={complete ? () => setEditing(false) : dismiss}
+        />
+      ) : (
+        <View style={styles.actions}>
+          <PillButton label="Keep it" tone="primary" disabled={h.busy} onPress={() => void h.update(bill, {})} />
+          <PillButton label="Mark paid" disabled={h.busy} onPress={() => void h.update(bill, { closed: 'paid' })} />
+          <PillButton label="Edit" onPress={() => setEditing(true)} />
+          <PillButton label="Dismiss" disabled={h.busy} onPress={dismiss} />
         </View>
       )}
     </Card>
@@ -234,7 +298,8 @@ export function BillsScreen() {
   const h = useBills();
   const [adding, setAdding] = useState(false);
   const [past, setPast] = useState(false);
-  const open = h.bills?.filter(billOpen) ?? [];
+  const unclear = h.bills?.filter(billNeedsYou) ?? [];
+  const open = h.bills?.filter((b) => billOpen(b) && !b.problem) ?? [];
   const done = h.bills?.filter((b) => !billOpen(b)).reverse() ?? [];
   return (
     <Screen style={{ gap: spacing.lg }}>
@@ -257,7 +322,7 @@ export function BillsScreen() {
       <SyncNotice />
       {adding ? (
         <Card>
-          <BillForm busy={h.busy} onSave={h.add} onCancel={() => setAdding(false)} />
+          <BillForm busy={h.busy} onSave={h.add} onSaved={() => setAdding(false)} onCancel={() => setAdding(false)} />
         </Card>
       ) : null}
       {h.error ? (
@@ -265,9 +330,15 @@ export function BillsScreen() {
           {h.error + ' Retry'}
         </Button>
       ) : null}
-      {h.bills && open.length === 0 && h.cards.length === 0 && !adding ? (
+      {h.bills && open.length + unclear.length === 0 && h.cards.length === 0 && !adding ? (
         <AppText muted>Nothing due. Bills from your email and payments you track show up here.</AppText>
       ) : null}
+      {unclear.length ? (
+        <AppText>{unclear.length === 1 ? 'One bill needs you' : `${unclear.length} bills need you`}</AppText>
+      ) : null}
+      {unclear.map((b) => (
+        <UnclearCard key={`${b.id}:${b.amount}:${b.dueDate}`} bill={b} h={h} />
+      ))}
       {h.cards.map((d) => (
         <CardDueCard key={d.accountId} due={d} h={h} />
       ))}

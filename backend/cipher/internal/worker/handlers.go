@@ -84,12 +84,16 @@ func messageReceived(deps WorkerDeps) jobrunner.HandlerFunc {
 		}
 		// A bill asks for a payment, so it never becomes a transaction. A sender
 		// nobody vouched for could make up a bill, so theirs isn't read.
-		if verdict.MessageType == ports.BillMessageType && !verdict.IsTransaction {
+		if asksForPayment(model.InboundMessageType(verdict.MessageType)) && !verdict.IsTransaction {
 			if msg.UnverifiedEmail() {
 				return finish(ctx, deps, j, budgetID, msg, model.MessageOutcomeNotTransaction,
 					"a bill, but its sender could not be verified", verdict)
 			}
-			return next(ctx, deps, j, budgetID, msg, model.JobTypeMessageExtract, model.MessageExtractPayload{
+			step := model.JobTypeMessageExtract
+			if verdict.MessageType == ports.BillMessageType && len(billFiles(msg)) > 0 {
+				step = model.JobTypeBillRead
+			}
+			return next(ctx, deps, j, budgetID, msg, step, model.MessageExtractPayload{
 				Message: msg, Verdict: toModelVerdict(verdict),
 			}, verdict)
 		}
@@ -109,7 +113,11 @@ func messageReceived(deps WorkerDeps) jobrunner.HandlerFunc {
 			}, verdict)
 		}
 		if !verdict.IsTransaction {
-			return finish(ctx, deps, j, budgetID, msg, model.MessageOutcomeNotTransaction, "not a transaction", verdict)
+			reason := "not a transaction"
+			if verdict.MessageType == ports.ReceiptMessageType {
+				reason = "a receipt, not a transaction"
+			}
+			return finish(ctx, deps, j, budgetID, msg, model.MessageOutcomeNotTransaction, reason, verdict)
 		}
 
 		return next(ctx, deps, j, budgetID, msg, model.JobTypeMessageExtract, model.MessageExtractPayload{
@@ -197,7 +205,7 @@ func messageExtract(deps WorkerDeps) jobrunner.HandlerFunc {
 		if err != nil {
 			return failed(errs.Wrap(errs.CodeMessageExtractFailed, "pick extract adapter", err))
 		}
-		if p.Verdict.MessageType == model.BillMessageType {
+		if asksForPayment(p.Verdict.MessageType) {
 			return extractBill(ctx, deps, j, budgetID, p, extractor, failed)
 		}
 		entities, err := extractor.Extract(
@@ -216,8 +224,8 @@ func messageExtract(deps WorkerDeps) jobrunner.HandlerFunc {
 	}
 }
 
-// extractBill reads a bill and hands it to the API's upcoming bills. One that
-// doesn't say how much or by when ends here: neither is ever guessed.
+// extractBill reads a bill and hands it to the API's upcoming bills. When it
+// doesn't say how much or by when, the user is asked: neither is ever guessed.
 func extractBill(
 	ctx context.Context,
 	deps WorkerDeps,
@@ -231,16 +239,12 @@ func extractBill(
 	if err != nil {
 		return failed(errs.Wrap(errs.CodeMessageExtractFailed, "read bill", err))
 	}
-	if bill.Biller == "" || bill.Amount <= 0 || bill.DueDate == "" ||
-		p.Message.Source == model.MessageSourceEmail && !statesAmount(toPortMessage(p.Message).Text(), bill.Amount) {
+	bill, ok := textBill(p.Verdict.MessageType, p.Message, bill)
+	if !ok {
 		return finish(ctx, deps, j, budgetID, p.Message, model.MessageOutcomeNotTransaction,
 			"a bill without a clear amount and due date", bill)
 	}
-	if _, err := jobrunner.EnqueueNext(ctx, deps.Broker, j, model.JobTypeBillSave, model.QueuePennywise,
-		p.Message.IdempotencyKey(budgetID), model.BillSavePayload{Message: p.Message, Bill: bill}); err != nil {
-		return nil, err
-	}
-	return finish(ctx, deps, j, budgetID, p.Message, model.MessageOutcomeBill, "a bill: added to upcoming bills", bill)
+	return saveBill(ctx, deps, j, budgetID, p.Message, bill)
 }
 
 // messageVerify handles model.JobTypeMessageVerify. It checks the extracted

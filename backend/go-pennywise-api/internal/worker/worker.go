@@ -357,6 +357,9 @@ func billSave(deps Deps) jobrunner.HandlerFunc {
 		if err != nil {
 			return nil, err
 		}
+		if m := p.Message; m.ExternalID != "" {
+			p.Bill.SourceKey = m.Source + ":" + m.Provider + ":" + m.ExternalID
+		}
 		return nil, deps.Bills.SaveNotice(ctx, budgetID, p.Bill)
 	}
 }

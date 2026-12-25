@@ -6,13 +6,23 @@ import { CardEMIList } from '../emi/CardEMI';
 import { SyncNotice } from '../mail/SyncNotice';
 import { shortDay } from '../owed/shortDay';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
-import { billOpen, toPay, billWaiting, useBills, type Bill, type BillInput, type Bills,
+import { billFilledIn, billNeedsYou, billNumber, billOpen, toPay, billWaiting, useBills, type Bill, type BillInput, type Bills,
   type CardDue, type Repeating } from './useBills';
 import styles from '../owed/Owed.module.css';
 
-function BillForm({ from, busy, onSave, onCancel }: { from?: Bill; busy: boolean; onSave: (b: BillInput) => Promise<boolean>; onCancel: () => void }) {
+type BillFormProps = {
+  from?: Bill;
+  busy: boolean;
+  cancelLabel?: string;
+  onSave: (b: BillInput) => Promise<boolean>;
+  /** Pressed Cancel. */
+  onCancel: () => void;
+  onSaved?: () => void;
+};
+
+function BillForm({ from, busy, cancelLabel = 'Cancel', onSave, onCancel, onSaved }: BillFormProps) {
   const [party, setParty] = useState(from?.party ?? '');
-  const [amount, setAmount] = useState(from ? String(from.amount) : '');
+  const [amount, setAmount] = useState(from?.amount ? String(from.amount) : '');
   const [dueDate, setDueDate] = useState(from?.dueDate ?? '');
   const valid = party.trim() && /^\d+(\.\d{1,2})?$/.test(amount) && Number(amount) > 0 && dueDate;
   return (
@@ -20,7 +30,7 @@ function BillForm({ from, busy, onSave, onCancel }: { from?: Bill; busy: boolean
       className={styles.form}
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid) void onSave({ party: party.trim(), amount: Number(amount), dueDate }).then((saved) => saved && onCancel());
+        if (valid) void onSave({ party: party.trim(), amount: Number(amount), dueDate }).then((saved) => saved && onSaved?.());
       }}
     >
       <Field label="Who to pay">
@@ -36,8 +46,8 @@ function BillForm({ from, busy, onSave, onCancel }: { from?: Bill; busy: boolean
         <Button type="submit" size="sm" disabled={busy || !valid}>
           Save
         </Button>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
+        <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
+          {cancelLabel}
         </Button>
       </div>
     </form>
@@ -87,6 +97,7 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
         <span className={styles.muted}>
           {shortDay(bill.dueDate)}
           {bill.account && ` · ${bill.account}`}
+          {billNumber(bill)}
           {open && bill.estimated && ' · waiting for the bill'}
         </span>
         <span className={bill.status === 'unconfirmed' ? styles.overdue : styles.muted}>
@@ -102,7 +113,7 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
         </>
       )}
       {mode === 'edit' && (
-        <BillForm from={bill} busy={h.busy} onSave={(input) => h.update(bill, input)} onCancel={() => setMode(undefined)} />
+        <BillForm from={bill} busy={h.busy} onSave={(input) => h.update(bill, input)} onSaved={() => setMode(undefined)} onCancel={() => setMode(undefined)} />
       )}
       {mode === 'find' && (
         <>
@@ -144,6 +155,51 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
               Reopen
             </Button>
           )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A bill whose email couldn't be read in full, or that may be one already listed. */
+function UnclearCard({ bill, h }: { bill: Bill; h: Bills }) {
+  const complete = billFilledIn(bill);
+  const [editing, setEditing] = useState(!complete);
+  return (
+    <section className={`${styles.section} ${styles.card}`} aria-label={`${bill.party} bill needs you`}>
+      <div className={styles.row}>
+        <span className={styles.name}>{bill.party}</span>
+        {bill.amount > 0 && <span className={styles.amount}>{formatCurrency(bill.amount)}</span>}
+      </div>
+      {(bill.dueDate || bill.connection) && (
+        <span className={styles.muted}>
+          {bill.dueDate ? shortDay(bill.dueDate) : 'No due date'}
+          {billNumber(bill)}
+        </span>
+      )}
+      <span>{bill.problem}</span>
+      {editing ? (
+        <BillForm
+          from={bill}
+          busy={h.busy}
+          cancelLabel={complete ? 'Cancel' : 'Dismiss'}
+          onSave={(input) => h.update(bill, input)}
+          onCancel={() => (complete ? setEditing(false) : void h.update(bill, { closed: 'dismissed' }))}
+        />
+      ) : (
+        <div className={styles.actions}>
+          <Button size="sm" variant="secondary" disabled={h.busy} onClick={() => void h.update(bill, {})}>
+            Keep it
+          </Button>
+          <Button size="sm" variant="secondary" disabled={h.busy} onClick={() => void h.update(bill, { closed: 'paid' })}>
+            Mark paid
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+            Edit
+          </Button>
+          <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.update(bill, { closed: 'dismissed' })}>
+            Dismiss
+          </Button>
         </div>
       )}
     </section>
@@ -222,7 +278,8 @@ export default function UpcomingBills() {
   const h = useBills();
   const [adding, setAdding] = useState(false);
   const [past, setPast] = useState(false);
-  const open = h.bills?.filter(billOpen) ?? [];
+  const unclear = h.bills?.filter(billNeedsYou) ?? [];
+  const open = h.bills?.filter((b) => billOpen(b) && !b.problem) ?? [];
   const done = h.bills?.filter((b) => !billOpen(b)).reverse() ?? [];
   return (
     <div className={styles.page}>
@@ -240,7 +297,7 @@ export default function UpcomingBills() {
       <SyncNotice />
       {adding && (
         <section className={`${styles.section} ${styles.card}`} aria-label="Add a bill">
-          <BillForm busy={h.busy} onSave={h.add} onCancel={() => setAdding(false)} />
+          <BillForm busy={h.busy} onSave={h.add} onSaved={() => setAdding(false)} onCancel={() => setAdding(false)} />
         </section>
       )}
       {h.error && (
@@ -251,9 +308,13 @@ export default function UpcomingBills() {
           </Button>
         </div>
       )}
-      {h.bills && open.length === 0 && h.cards.length === 0 && !adding && (
+      {h.bills && open.length + unclear.length === 0 && h.cards.length === 0 && !adding && (
         <p className={styles.muted}>Nothing due. Bills from your email and payments you track show up here.</p>
       )}
+      {unclear.length > 0 && <p>{unclear.length === 1 ? 'One bill needs you' : `${unclear.length} bills need you`}</p>}
+      {unclear.map((b) => (
+        <UnclearCard key={`${b.id}:${b.amount}:${b.dueDate}`} bill={b} h={h} />
+      ))}
       {h.cards.map((d) => (
         <CardDueCard key={d.accountId} due={d} h={h} />
       ))}

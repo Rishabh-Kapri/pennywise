@@ -82,6 +82,7 @@ top to bottom with no ALTER history to replay.
 | `00073_category_splits` | One payment split over several categories, and `transaction_lines` |
 | `00074_receipt_reads` | What was read off a payment's receipts, for suggesting a split |
 | `00075_receipt_uploads` | Bills added on their own, which become a transaction or join one |
+| `00076_bill_connections` | Connection numbers on bills, and bills that wait for a person because something couldn't be read |
 
 ## Commands (from `backend/go-pennywise-api`)
 

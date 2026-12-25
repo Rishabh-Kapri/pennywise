@@ -900,7 +900,7 @@ func jobLabel(j *job.Job) string {
 // contain complete files and old plaintext passwords. Always use File instead.
 func (a documentAccess) inspect(j *job.Job) bool {
 	switch j.Type {
-	case model.JobTypeMessageReceived, model.JobTypeMessageExtract, model.JobTypeMessageVerify, model.JobTypeMessageLookup, model.JobTypeMessagePredict, model.JobTypeTransactionCreate, model.JobTypeBillSave, model.JobTypePipelineReport:
+	case model.JobTypeMessageReceived, model.JobTypeMessageExtract, model.JobTypeMessageVerify, model.JobTypeMessageLookup, model.JobTypeMessagePredict, model.JobTypeTransactionCreate, model.JobTypeBillRead, model.JobTypeBillSave, model.JobTypePipelineReport:
 
 		var envelope struct {
 			Message model.ReceivedMessage `json:"message"`

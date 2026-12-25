@@ -1,16 +1,45 @@
 package handler
 
 import (
+	"context"
 	"errors"
+	"net/http"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
 
-type Bills struct{ Service service.Bills }
+type Bills struct {
+	Service service.Bills
+	// EmailFile downloads a file attached to an email.
+	EmailFile func(context.Context, model.MailFileRequest) ([]byte, error)
+}
+
+// File gives cipher a bill's PDF from the email it came with. Nobody else may
+// ask: the email is one member's.
+func (h Bills) File(c *gin.Context) {
+	if !utils.VerifiedInternalFromContext(c.Request.Context()) {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
+	var in model.MailFileRequest
+	if c.ShouldBindJSON(&in) != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid file"})
+		return
+	}
+	data, err := h.EmailFile(c.Request.Context(), in)
+	if err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusBadGateway, gin.H{"error": "Could not download the file"})
+		return
+	}
+	c.Header("Cache-Control", "private, no-store")
+	c.Data(http.StatusOK, "application/octet-stream", data)
+}
 
 func (h Bills) List(c *gin.Context) {
 	list, err := h.Service.List(c.Request.Context())

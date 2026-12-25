@@ -31,6 +31,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/httpclient"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedMiddleware "github.com/Rishabh-Kapri/pennywise/backend/shared/middleware"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/otelSDK"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/transport"
@@ -357,6 +358,13 @@ func main() {
 				Broker: broker,
 			},
 
+			Bills: worker.BillDeps{
+				Reader: receiptPipeline.Bill,
+				Pages:  receiptAdapter.Renderer{},
+				File: func(ctx context.Context, req model.MailFileRequest) ([]byte, error) {
+					return transport.PostBytes(ctx, pennywiseHttpTransport, "/api/bills/email-file", req)
+				},
+			},
 			StatementPasswords: database.StatementPassword,
 			SecretBox:          llmCredentialsBox,
 			AgentRuns:          database.Agent,

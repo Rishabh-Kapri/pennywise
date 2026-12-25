@@ -23,6 +23,7 @@ const STEP_LABELS = new Map([
   ['mailbox.backfill', 'Import'],
   ['statement.fetch', 'Fetch statement'],
   ['statement.import', 'Import statement'],
+  ['bill.read', 'Read bill'],
   ['bill.save', 'Save bill'],
   ['receipt.read', 'Read receipt'],
   ['receipt.save', 'Add bill'],
