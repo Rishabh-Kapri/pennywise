@@ -1,4 +1,4 @@
-import { FlexWidget, SvgWidget, TextWidget } from 'react-native-android-widget';
+import { FlexWidget, SvgWidget } from 'react-native-android-widget';
 import { tapTo } from './chrome';
 import type { WidgetTarget } from './widgetLinks';
 import { widgetColors as c } from './widgetTheme';
@@ -15,51 +15,13 @@ const SCAN_LINE = icon(
 );
 const PLUS = icon('<path d="M5 12h14"/><path d="M12 5v14"/>');
 
-/** One button the size of the widget. It needs no data, so it also works offline. */
-function ActionWidget({ svg, label, hint, target }: { svg: string; label: string; hint: string; target: WidgetTarget }) {
-  return (
-    <FlexWidget
-      {...tapTo(target)}
-      accessibilityLabel={hint}
-      style={{
-        height: 'match_parent',
-        width: 'match_parent',
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: c.background,
-        borderRadius: 24,
-        paddingHorizontal: 10
-      }}
-    >
-      <FlexWidget
-        style={{
-          width: 34,
-          height: 34,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: c.primaryMuted,
-          borderRadius: 17
-        }}
-      >
-        <SvgWidget svg={svg} style={{ width: 18, height: 18 }} />
-      </FlexWidget>
-      <TextWidget
-        text={label}
-        maxLines={1}
-        truncate="END"
-        style={{ fontSize: 14, fontWeight: '500', color: c.text, marginLeft: 8 }}
-      />
-    </FlexWidget>
-  );
-}
-
 /** `primaryMuted` on `background`, solid so the wallpaper doesn't show through. */
 const TILE = '#18222C';
 
 /**
  * A 1x1 button that looks like an app icon. A launcher's cell is taller than an
  * icon, so only the tile is painted; the clear space around it still takes taps.
+ * It needs no data, so it also works offline.
  */
 function IconWidget({ svg, hint, target }: { svg: string; hint: string; target: WidgetTarget }) {
   return (
@@ -89,5 +51,5 @@ export const ScanBillWidget = () => (
 );
 
 export const QuickAddWidget = () => (
-  <ActionWidget svg={PLUS} label="Quick add" hint="Add a transaction" target="add-transaction" />
+  <IconWidget svg={PLUS} hint="Add a transaction" target="add-transaction" />
 );
