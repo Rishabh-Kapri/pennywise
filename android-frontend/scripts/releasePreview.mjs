@@ -30,7 +30,8 @@ function run(command, args, options = {}) {
     throw new Error(`${command} ${args.slice(0, 3).join(' ')} failed (${error.status ?? error.code})`);
   }
 }
-const eas = (...args) => JSON.parse(run('npx', ['--yes', 'eas-cli@28.5.0', ...args, '--json', '--non-interactive']));
+const easJson = (...args) => JSON.parse(run('npx', ['--yes', 'eas-cli@28.5.0', ...args, '--json']));
+const eas = (...args) => easJson(...args, '--non-interactive');
 
 function report(text) {
   console.log(text);
@@ -99,7 +100,7 @@ if (apk.state === 'none') {
     let build;
     do {
       await minute();
-      build = eas('build:view', id);
+      build = easJson('build:view', id); // it has no --non-interactive
     } while (!['FINISHED', 'ERRORED', 'CANCELED'].includes(build.status));
     if (build.status !== 'FINISHED') throw new Error(`The build ended as ${build.status}. See it on expo.dev: ${id}`);
     report('Built. Older APKs get no more updates: install this one from Settings → App, or from the build page on expo.dev.');

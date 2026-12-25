@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import AsyncStorage from './stubs/asyncStorage.mjs';
 import { failFor, finish, installFetch, okFor, test, type Responder } from './harness.mts';
 import { loadAccountsState, loadBillsState, loadBudgetState, loadRecentState } from '../src/features/widgets/widgetData.ts';
-import { widgetLink, widgetTarget } from '../src/features/widgets/widgetLinks.ts';
+import { isNewLink, widgetLink, widgetTarget } from '../src/features/widgets/widgetLinks.ts';
 import { addDays, todayKey } from '../src/utils/date.ts';
 
 const AUTH_KEY = 'pennywise_auth';
@@ -253,6 +253,15 @@ await test('links: a widget link gives its target, the sign-in redirect and unkn
   assert.equal(widgetTarget('dev.pennywise.cloud:/oauthredirect?code=x'), null);
   assert.equal(widgetTarget('dev.pennywise.cloud://widget/other'), null);
   assert.equal(widgetTarget(null), null);
+});
+
+await test('links: each link is new once, and an older one stays known after others', async () => {
+  const [a, b] = [widgetLink('scan-bill', 1), widgetLink('bills', 2)];
+  const first = isNewLink(a, null);
+  const second = isNewLink(b, first.opened);
+  assert.deepEqual([first.isNew, second.isNew], [true, true]);
+  assert.equal(isNewLink(a, second.opened).isNew, false);
+  assert.equal(isNewLink(a, 'not json').isNew, true);
 });
 
 finish();

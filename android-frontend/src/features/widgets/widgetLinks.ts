@@ -17,3 +17,18 @@ export function widgetTarget(url: string | null | undefined): WidgetTarget | nul
   const target = url.slice(PREFIX.length).split('?')[0];
   return TARGETS.includes(target) ? (target as WidgetTarget) : null;
 }
+
+/** Enough for every widget to be tapped a few times before a redraw. */
+const KEEP = 20;
+
+/** Whether `url` is missing from the saved list of opened links, and the list with it added. */
+export function isNewLink(url: string, saved: string | null): { isNew: boolean; opened: string } {
+  let list: string[] = [];
+  try {
+    const parsed: unknown = JSON.parse(saved ?? '[]');
+    if (Array.isArray(parsed)) list = parsed as string[];
+  } catch {
+    // start the list over
+  }
+  return { isNew: !list.includes(url), opened: JSON.stringify([...list.filter((l) => l !== url), url].slice(-KEEP)) };
+}

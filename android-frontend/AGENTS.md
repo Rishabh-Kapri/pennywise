@@ -77,7 +77,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 
 ## Widgets
 - `src/features/widgets/`: add one in both `app.config.ts` (native, so raise `version`) and `renderers.tsx`, under the same name.
-- A tap opens the app, or a link from `widgetLinks.ts` (`target` on `Shell`) that `WidgetTaps` routes. Android hands the link that started the app back after a reload or from Recents, so it counts once and the widgets in `LINK_WIDGETS` are redrawn with fresh links.
+- A tap opens the app, or a link from `widgetLinks.ts` (`target` on `Shell`) that `WidgetTaps` routes. Android hands the link that started the app back after a reload or from Recents, so it counts once and the widgets in `LINK_WIDGETS` are redrawn with fresh links at each start. A force stop cancels every widget's taps until it is redrawn, so a widget without an update period must be in that list. `plugins/withLinkIntent.js` keeps a link that arrives while Android restores the killed app, which Expo drops.
 - Widget code runs headlessly: import only modules that don't touch the store (`features/bills/bills.ts`, not `useBills.ts`).
 
 ## Documents

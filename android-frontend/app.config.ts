@@ -14,7 +14,7 @@ const googleServicesFile = process.env.GOOGLE_SERVICES_JSON ?? './google-service
 const config: ExpoConfig = {
   name: 'Pennywise',
   slug: 'pennywise-android',
-  version: '0.3.0',
+  version: '0.3.1',
   orientation: 'portrait',
   scheme: 'dev.pennywise.cloud',
   userInterfaceStyle: 'automatic',
@@ -59,6 +59,8 @@ const config: ExpoConfig = {
     ]
   },
   plugins: [
+    // taps on home-screen widgets open links
+    './plugins/withLinkIntent',
     [
       // The native launch screen: the icon's opening frame (the tile before the
       // sun and lines) on its background. The JS BootSplash
