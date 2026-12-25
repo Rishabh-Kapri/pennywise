@@ -1,5 +1,5 @@
 import { FlexWidget, SvgWidget, TextWidget } from 'react-native-android-widget';
-import { Spacer, tapTo } from './chrome';
+import { tapTo } from './chrome';
 import type { WidgetTarget } from './widgetLinks';
 import { widgetColors as c } from './widgetTheme';
 
@@ -15,11 +15,8 @@ const SCAN_LINE = icon(
 );
 const PLUS = icon('<path d="M5 12h14"/><path d="M12 5v14"/>');
 
-/**
- * One button the size of the widget. It needs no data, so it also works offline.
- * Without a label it fits one cell, which can be as small as 40dp.
- */
-function ActionWidget({ svg, label, hint, target }: { svg: string; label?: string; hint: string; target: WidgetTarget }) {
+/** One button the size of the widget. It needs no data, so it also works offline. */
+function ActionWidget({ svg, label, hint, target }: { svg: string; label: string; hint: string; target: WidgetTarget }) {
   return (
     <FlexWidget
       {...tapTo(target)}
@@ -32,7 +29,7 @@ function ActionWidget({ svg, label, hint, target }: { svg: string; label?: strin
         justifyContent: 'center',
         backgroundColor: c.background,
         borderRadius: 24,
-        paddingHorizontal: label ? 10 : 0
+        paddingHorizontal: 10
       }}
     >
       <FlexWidget
@@ -47,22 +44,48 @@ function ActionWidget({ svg, label, hint, target }: { svg: string; label?: strin
       >
         <SvgWidget svg={svg} style={{ width: 18, height: 18 }} />
       </FlexWidget>
-      {label ? (
-        <TextWidget
-          text={label}
-          maxLines={1}
-          truncate="END"
-          style={{ fontSize: 14, fontWeight: '500', color: c.text, marginLeft: 8 }}
-        />
-      ) : (
-        <Spacer />
-      )}
+      <TextWidget
+        text={label}
+        maxLines={1}
+        truncate="END"
+        style={{ fontSize: 14, fontWeight: '500', color: c.text, marginLeft: 8 }}
+      />
+    </FlexWidget>
+  );
+}
+
+/** `primaryMuted` on `background`, solid so the wallpaper doesn't show through. */
+const TILE = '#18222C';
+
+/**
+ * A 1x1 button that looks like an app icon. A launcher's cell is taller than an
+ * icon, so only the tile is painted; the clear space around it still takes taps.
+ */
+function IconWidget({ svg, hint, target }: { svg: string; hint: string; target: WidgetTarget }) {
+  return (
+    <FlexWidget
+      {...tapTo(target)}
+      accessibilityLabel={hint}
+      style={{ height: 'match_parent', width: 'match_parent', alignItems: 'center', justifyContent: 'center' }}
+    >
+      <FlexWidget
+        style={{
+          width: 44,
+          height: 44,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: TILE,
+          borderRadius: 12
+        }}
+      >
+        <SvgWidget svg={svg} style={{ width: 26, height: 26 }} />
+      </FlexWidget>
     </FlexWidget>
   );
 }
 
 export const ScanBillWidget = () => (
-  <ActionWidget svg={SCAN_LINE} hint="Scan a bill" target="scan-bill" />
+  <IconWidget svg={SCAN_LINE} hint="Scan a bill" target="scan-bill" />
 );
 
 export const QuickAddWidget = () => (
