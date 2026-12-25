@@ -10,7 +10,7 @@ on:
       - '.github/workflows/android.yml'
 permissions:
   contents: read
-  actions: read # waits for the backend deploy
+  actions: write # waits for the backend deploy, and starts one for a new APK link
 # One release at a time, never cut short. Of the pushes waiting, only the
 # newest runs, and it includes the others.
 concurrency:
