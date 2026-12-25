@@ -84,6 +84,29 @@ await test('background, websocket and HTTP calls share a pending rotation', asyn
   assert.equal(JSON.parse((await AsyncStorage.getItem(AUTH_KEY))!).tokens.refreshToken, 'rotated');
 });
 
+await test('a request refused after a refresh uses the new tokens instead of replacing them', async () => {
+  await AsyncStorage.setItem(AUTH_KEY, JSON.stringify(session));
+  const live = { ...session, tokens: { ...session.tokens } };
+  apiClient.setGetState(() => ({ auth: live, budgets: { selectedBudget: null } }) as never);
+  let refreshes = 0;
+  const late = Promise.withResolvers<unknown>();
+  globalThis.fetch = (async (url: string, init: any) => {
+    if (url.endsWith('/auth/refresh')) {
+      refreshes++;
+      return json(200, { accessToken: 'fresh', refreshToken: 'rotated', expiresIn: 900 });
+    }
+    if (init.headers.Authorization === 'Bearer fresh') return json(200, {});
+    return url.endsWith('/slow') ? late.promise : json(401, {});
+  }) as never;
+  const slow = apiClient.get('slow');
+  await apiClient.get('things');
+  live.tokens.accessToken = 'fresh'; // what the store does with the refreshed session
+  late.resolve(json(401, {}));
+  await slow;
+  apiClient.setGetState(() => ({ auth: session, budgets: { selectedBudget: null } }) as never);
+  assert.equal(refreshes, 1);
+});
+
 await test('a grace response preserves the rotation saved by another runtime', async () => {
   await AsyncStorage.setItem(AUTH_KEY, JSON.stringify(session));
   stubRefresh(async () => {

@@ -1645,26 +1645,46 @@ func TestAuthService_RefreshToken(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotEmpty(t, res2.RefreshToken)
 	})
-	t.Run("replaced_token_works_briefly_without_rotating", func(t *testing.T) {
-		svc, _, refresh := setup(t)
-		first, err := svc.RefreshToken(ctx, refresh)
-		require.NoError(t, err)
-		again, err := svc.RefreshToken(ctx, refresh)
-		require.NoError(t, err, "a second tab refreshing at the same moment")
-		assert.NotEmpty(t, again.AccessToken)
-		assert.Empty(t, again.RefreshToken)
-		_, err = svc.RefreshToken(ctx, first.RefreshToken)
-		assert.NoError(t, err, "the session is still alive")
-	})
-	t.Run("replaced_token_after_grace_ends_the_session", func(t *testing.T) {
+	t.Run("lost_answer_can_be_asked_for_again_much_later", func(t *testing.T) {
 		svc, repo, refresh := setup(t)
 		first, err := svc.RefreshToken(ctx, refresh)
 		require.NoError(t, err)
-		repo.ageRotation(sessionOf(t, refresh), time.Minute)
+		for range 3 {
+			repo.ageRotation(sessionOf(t, refresh), 72*time.Hour)
+			again, err := svc.RefreshToken(ctx, refresh)
+			require.NoError(t, err)
+			assert.NotEmpty(t, again.AccessToken)
+			assert.Equal(t, first.RefreshToken, again.RefreshToken, "every holder ends up with the same token")
+		}
+		_, err = svc.RefreshToken(ctx, first.RefreshToken)
+		assert.NoError(t, err, "the session is still alive")
+	})
+	t.Run("requests_at_once_get_the_same_token", func(t *testing.T) {
+		svc, _, refresh := setup(t)
+		got := make([]string, 8)
+		var wg sync.WaitGroup
+		for i := range got {
+			wg.Go(func() {
+				if res, err := svc.RefreshToken(ctx, refresh); assert.NoError(t, err) {
+					got[i] = res.RefreshToken
+				}
+			})
+		}
+		wg.Wait()
+		for _, token := range got {
+			assert.Equal(t, got[0], token)
+		}
+	})
+	t.Run("token_whose_replacement_was_used_ends_the_session", func(t *testing.T) {
+		svc, _, refresh := setup(t)
+		first, err := svc.RefreshToken(ctx, refresh)
+		require.NoError(t, err)
+		second, err := svc.RefreshToken(ctx, first.RefreshToken)
+		require.NoError(t, err)
 
 		_, err = svc.RefreshToken(ctx, refresh)
 		assert.True(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials))
-		_, err = svc.RefreshToken(ctx, first.RefreshToken)
+		_, err = svc.RefreshToken(ctx, second.RefreshToken)
 		assert.True(t, errs.HasCode(err, errs.CodeAuthInvalidCredentials), "the current token dies with the session")
 	})
 	t.Run("access_token_is_not_a_refresh_token", func(t *testing.T) {
