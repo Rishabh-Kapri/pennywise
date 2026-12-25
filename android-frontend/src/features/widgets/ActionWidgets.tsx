@@ -1,5 +1,5 @@
 import { FlexWidget, SvgWidget, TextWidget } from 'react-native-android-widget';
-import { tapTo } from './chrome';
+import { Spacer, tapTo } from './chrome';
 import type { WidgetTarget } from './widgetLinks';
 import { widgetColors as c } from './widgetTheme';
 
@@ -15,8 +15,11 @@ const SCAN_LINE = icon(
 );
 const PLUS = icon('<path d="M5 12h14"/><path d="M12 5v14"/>');
 
-/** One button the size of the widget. It needs no data, so it also works offline. */
-function ActionWidget({ svg, label, hint, target }: { svg: string; label: string; hint: string; target: WidgetTarget }) {
+/**
+ * One button the size of the widget. It needs no data, so it also works offline.
+ * Without a label it fits one cell, which can be as small as 40dp.
+ */
+function ActionWidget({ svg, label, hint, target }: { svg: string; label?: string; hint: string; target: WidgetTarget }) {
   return (
     <FlexWidget
       {...tapTo(target)}
@@ -29,7 +32,7 @@ function ActionWidget({ svg, label, hint, target }: { svg: string; label: string
         justifyContent: 'center',
         backgroundColor: c.background,
         borderRadius: 24,
-        paddingHorizontal: 10
+        paddingHorizontal: label ? 10 : 0
       }}
     >
       <FlexWidget
@@ -44,18 +47,22 @@ function ActionWidget({ svg, label, hint, target }: { svg: string; label: string
       >
         <SvgWidget svg={svg} style={{ width: 18, height: 18 }} />
       </FlexWidget>
-      <TextWidget
-        text={label}
-        maxLines={1}
-        truncate="END"
-        style={{ fontSize: 14, fontWeight: '500', color: c.text, marginLeft: 8 }}
-      />
+      {label ? (
+        <TextWidget
+          text={label}
+          maxLines={1}
+          truncate="END"
+          style={{ fontSize: 14, fontWeight: '500', color: c.text, marginLeft: 8 }}
+        />
+      ) : (
+        <Spacer />
+      )}
     </FlexWidget>
   );
 }
 
 export const ScanBillWidget = () => (
-  <ActionWidget svg={SCAN_LINE} label="Scan bill" hint="Scan a bill" target="scan-bill" />
+  <ActionWidget svg={SCAN_LINE} hint="Scan a bill" target="scan-bill" />
 );
 
 export const QuickAddWidget = () => (

@@ -14,7 +14,7 @@ const googleServicesFile = process.env.GOOGLE_SERVICES_JSON ?? './google-service
 const config: ExpoConfig = {
   name: 'Pennywise',
   slug: 'pennywise-android',
-  version: '0.3.1',
+  version: '0.3.2',
   orientation: 'portrait',
   scheme: 'dev.pennywise.cloud',
   userInterfaceStyle: 'automatic',
@@ -169,11 +169,11 @@ const config: ExpoConfig = {
             name: 'ScanBill',
             label: 'Pennywise scan bill',
             description: 'Opens the camera to scan a bill.',
-            minWidth: '110dp',
+            minWidth: '40dp',
             minHeight: '40dp',
-            targetCellWidth: 2,
+            targetCellWidth: 1,
             targetCellHeight: 1,
-            resizeMode: 'horizontal|vertical'
+            resizeMode: 'none'
           },
           {
             name: 'QuickAdd',
