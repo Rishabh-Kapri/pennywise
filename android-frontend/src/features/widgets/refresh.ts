@@ -33,4 +33,7 @@ export async function refreshWidgets(names: string[] = WIDGET_NAMES): Promise<vo
  * Widgets whose contents depend on transactions or budget assignments. Used to
  * avoid redrawing unrelated widgets (ingestion health) on every edit.
  */
-export const SPEND_SENSITIVE_WIDGETS = ['Pressure', 'Budget', 'Accounts', 'Recent'];
+export const SPEND_SENSITIVE_WIDGETS = ['Pressure', 'Budget', 'Accounts', 'Recent', 'Bills'];
+
+/** Widgets whose taps open a link (`widgetLinks.ts`). */
+export const LINK_WIDGETS = ['Bills', 'ScanBill', 'QuickAdd'];

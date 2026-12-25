@@ -49,6 +49,7 @@ import { WebSocketProvider } from './features/websocket/WebSocketProvider';
 import { AgentChat } from './features/agent/components/AgentChat';
 import { AlertsScreen } from './features/alerts/AlertsScreen';
 import { AlertTaps } from './features/alerts/AlertTaps';
+import { WidgetTaps } from './features/widgets/WidgetTaps';
 import { PlanScreen } from './features/planning/PlanScreen';
 import { registerDevicePushToken } from './features/notifications/push';
 import { setupLocationSnap } from './features/notifications/locationSnapTask';
@@ -147,6 +148,7 @@ function AppNavigator() {
         <RootStack.Screen name="Category" getComponent={() => CategoryScreen} />
       </RootStack.Navigator>
       <AlertTaps />
+      <WidgetTaps />
     </>
   );
 }

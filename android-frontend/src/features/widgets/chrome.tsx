@@ -1,4 +1,5 @@
 import { FlexWidget, TextWidget } from 'react-native-android-widget';
+import { widgetLink, type WidgetTarget } from './widgetLinks';
 import { widgetColors as c } from './widgetTheme';
 
 /**
@@ -14,10 +15,14 @@ export function Spacer() {
   return <FlexWidget style={{ width: 0, height: 0 }} />;
 }
 
-export function Shell({ children }: { children: React.ReactNode }) {
+/** A tap opens `target`, or just the app without one. */
+export const tapTo = (target?: WidgetTarget) =>
+  target ? { clickAction: 'OPEN_URI', clickActionData: { uri: widgetLink(target) } } : { clickAction: 'OPEN_APP' };
+
+export function Shell({ children, target }: { children: React.ReactNode; target?: WidgetTarget }) {
   return (
     <FlexWidget
-      clickAction="OPEN_APP"
+      {...tapTo(target)}
       style={{
         height: 'match_parent',
         width: 'match_parent',

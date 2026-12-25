@@ -14,7 +14,7 @@ const googleServicesFile = process.env.GOOGLE_SERVICES_JSON ?? './google-service
 const config: ExpoConfig = {
   name: 'Pennywise',
   slug: 'pennywise-android',
-  version: '0.2.0',
+  version: '0.3.0',
   orientation: 'portrait',
   scheme: 'dev.pennywise.cloud',
   userInterfaceStyle: 'automatic',
@@ -150,6 +150,38 @@ const config: ExpoConfig = {
             targetCellHeight: 3,
             resizeMode: 'horizontal|vertical',
             updatePeriodMillis: 1800000
+          },
+          {
+            name: 'Bills',
+            label: 'Pennywise upcoming bills',
+            description: 'What still has to be paid, soonest first. Tap to open your bills.',
+            minWidth: '250dp',
+            minHeight: '150dp',
+            targetCellWidth: 4,
+            targetCellHeight: 3,
+            resizeMode: 'horizontal|vertical',
+            updatePeriodMillis: 1800000
+          },
+          // These two show nothing that changes, so they have no update period.
+          {
+            name: 'ScanBill',
+            label: 'Pennywise scan bill',
+            description: 'Opens the camera to scan a bill.',
+            minWidth: '110dp',
+            minHeight: '40dp',
+            targetCellWidth: 2,
+            targetCellHeight: 1,
+            resizeMode: 'horizontal|vertical'
+          },
+          {
+            name: 'QuickAdd',
+            label: 'Pennywise quick add',
+            description: 'Opens a new transaction, for cash and anything not imported.',
+            minWidth: '110dp',
+            minHeight: '40dp',
+            targetCellWidth: 2,
+            targetCellHeight: 1,
+            resizeMode: 'horizontal|vertical'
           }
         ]
       }

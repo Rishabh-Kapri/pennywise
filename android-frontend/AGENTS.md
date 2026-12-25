@@ -75,6 +75,11 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 - None of these run in Expo Go. Rebuild the dev client after adding or updating one.
 - EAS uploads only files git doesn't ignore. Keep `.gitignore`'s `/android/` rooted: unrooted, it hid `modules/sms-receiver/android`, the build passed without the module, and the APK opened to a grey screen. Check with `git check-ignore -v modules/*/android/build.gradle`.
 
+## Widgets
+- `src/features/widgets/`: add one in both `app.config.ts` (native, so raise `version`) and `renderers.tsx`, under the same name.
+- A tap opens the app, or a link from `widgetLinks.ts` (`target` on `Shell`) that `WidgetTaps` routes. Android hands the link that started the app back after a reload or from Recents, so it counts once and the widgets in `LINK_WIDGETS` are redrawn with fresh links.
+- Widget code runs headlessly: import only modules that don't touch the store (`features/bills/bills.ts`, not `useBills.ts`).
+
 ## Documents
 - View: `ensureDocumentCached` (`src/features/documents/documentFile.ts`) downloads into the app cache. `DocumentViewer` renders from there, so nothing reaches the gallery.
 - Save: `saveDocumentToDevice` reauthorizes PDFs and statements on each save, then copies the bytes into a folder chosen via Storage Access Framework.

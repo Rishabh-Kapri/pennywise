@@ -14,7 +14,8 @@ import { CardEMIList } from '../emi/CardEMI';
 import { SyncNotice } from '../mail/SyncNotice';
 import { DateField } from '../loans/screens/DateField';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
-import { billOpen, toPay, billWaiting, useBills, type Bill, type BillInput, type Bills, type CardDue, type Repeating } from './useBills';
+import { billOpen, toPay, billWaiting, type Bill, type BillInput, type CardDue, type Repeating } from './bills';
+import { useBills, type Bills } from './useBills';
 
 function BillForm({
   from,
