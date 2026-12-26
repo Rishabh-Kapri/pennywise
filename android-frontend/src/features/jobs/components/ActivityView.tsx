@@ -84,6 +84,7 @@ function outcomeTitle(items: string, attention: number, created: number): string
 
 function runTitle(run: ListedRun, attention: number, created: number): string {
   if (run.kind === 'statement') return statementTitle(run.rows, run.active, attention);
+  if (run.kind === 'receipt') return rowTitle(run.rows[0]);
   if (run.kind === 'other') return jobLabel(run.root.type);
   if (run.kind === 'message') {
     if (!run.startedAt) return run.root.label || 'Message';
@@ -111,6 +112,7 @@ function runMeta(run: ListedRun): string {
     const source = { sms: 'SMS', api: 'API', email: 'Email' }[run.root.source ?? ''] ?? 'Message';
     return `${source} · ${time}`;
   }
+  if (run.kind === 'receipt') return time;
   return `${STATE_LABELS[rowState({ jobs: [run.root], children: [] })]} · ${time}`;
 }
 

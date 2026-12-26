@@ -8,6 +8,9 @@ function costText(priced: boolean, micros: number): string {
   return priced ? formatUsd(micros) : 'cost not reported';
 }
 
+/** ", 17 failed", so tries that never got an answer don't read as work done. */
+const failedText = (failed: number) => (failed > 0 ? `, ${failed} failed` : '');
+
 /**
  * What a message's model calls cost, step by step, like a till receipt:
  * each step that asked a model, the model, its tokens and its cost, then the
@@ -32,7 +35,7 @@ export function UsageReceipt({ jobs }: { jobs: JobSummary[] }) {
             <dd>
               <span className={styles.usageTokens}>
                 {formatTokens(step.inputTokens)} in · {formatTokens(step.outputTokens)} out
-                {step.calls > 1 && ` · ${step.calls} calls`}
+                {step.calls > 1 && ` · ${step.calls} calls${failedText(step.failed)}`}
               </span>
               <span className={styles.usageCost}>{costText(step.priced, step.costMicros)}</span>
             </dd>
@@ -43,7 +46,7 @@ export function UsageReceipt({ jobs }: { jobs: JobSummary[] }) {
             <dt>Total</dt>
             <dd>
               <span className={styles.usageTokens}>
-                {formatTokens(total.inputTokens + total.outputTokens)} tokens · {total.calls} calls
+                {formatTokens(total.inputTokens + total.outputTokens)} tokens · {total.calls} calls{failedText(total.failed)}
               </span>
               <span className={styles.usageCost}>{costText(total.priced, total.costMicros)}</span>
             </dd>
@@ -59,7 +62,7 @@ export function RowCost({ jobs }: { jobs: JobSummary[] }) {
   const total = totalUsage(jobs);
   if (!total?.priced) return null;
   return (
-    <span className={styles.rowCost} title={`AI cost of this message: ${total.calls} model calls`}>
+    <span className={styles.rowCost} title={`AI cost: ${total.calls} model calls`}>
       {formatUsd(total.costMicros)}
     </span>
   );

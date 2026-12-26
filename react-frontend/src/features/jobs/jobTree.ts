@@ -1,4 +1,4 @@
-import type { JobEvent, JobStatus, JobSummary, JobTree } from './types/job.types';
+import type { JobEvent, JobReceipt, JobStatus, JobSummary, JobTree } from './types/job.types';
 
 /** The message pipeline, in order. `doing` is shown while the step runs. */
 export const MESSAGE_STEPS: { type: string; label: string; doing: string }[] = [
@@ -18,6 +18,12 @@ export const STATEMENT_STEPS: { type: string; label: string; doing: string }[] =
   { type: 'statement.save', label: 'Save', doing: 'Saving' },
 ];
 
+/** A bill's jobs, in order. A receipt that was on a payment already is only read. */
+export const RECEIPT_STEPS: { type: string; label: string; doing: string }[] = [
+  { type: 'receipt.read', label: 'Read', doing: 'Reading' },
+  { type: 'receipt.save', label: 'Add', doing: 'Adding' },
+];
+
 const STEP_LABELS = new Map([
   ['mailbox.changed', 'Mailbox'],
   ['mailbox.backfill', 'Import'],
@@ -33,6 +39,68 @@ const STEP_LABELS = new Map([
 
 export function isStatementRow(row: JobRow): boolean {
   return row.jobs[0]?.type === 'statement.extract';
+}
+
+/** A bill someone uploaded, or a receipt on a payment read for its split. */
+export function isReceiptRow(row: JobRow): boolean {
+  return row.jobs[0]?.type === 'receipt.read';
+}
+
+/** What became of a receipt row's bill, as it stands now. */
+export function rowReceipt(row: JobRow): JobReceipt | undefined {
+  return row.jobs.find((job) => job.receipt)?.receipt;
+}
+
+/** What a receipt row is, for its title. */
+export function receiptTitle(row: JobRow): string {
+  const receipt = rowReceipt(row);
+  const thing = receipt?.status === 'attached' ? 'receipt' : 'bill';
+  const state = rowState(row);
+  if (state === 'failed') return row.jobs.some((job) => job.type === 'receipt.save') ? "Couldn't add the bill" : `Couldn't read the ${thing}`;
+  if (state === 'cancelled') return `Reading the ${thing} was cancelled`;
+  if (state !== 'done') return row.jobs.some((job) => job.type === 'receipt.save') ? 'Adding the bill' : `Reading the ${thing}`;
+  switch (receipt?.status) {
+    case 'added':
+      return 'Bill added as a transaction';
+    case 'matched':
+      return 'Bill attached to a payment';
+    case 'waiting':
+      return 'Bill needs you to finish it';
+    case 'removed':
+      return 'Bill removed';
+    case 'deleted':
+      return 'Bill read, transaction deleted';
+    default:
+      return `${thing === 'receipt' ? 'Receipt' : 'Bill'} read`;
+  }
+}
+
+/** What happened to a finished receipt row, in a sentence. */
+export function receiptReason(row: JobRow): string {
+  const receipt = rowReceipt(row);
+  const items = receipt?.items;
+  const read = (thing: string) =>
+    items ? `Read ${items} ${items === 1 ? 'item' : 'items'} from the ${thing}` : `Read the ${thing}`;
+  switch (receipt?.status) {
+    case 'added':
+      return `${read('bill')} and added a transaction for it.`;
+    case 'matched':
+      return `${read('bill')}. The payment was already here, so the bill was attached to it.`;
+    case 'waiting':
+      return `${receipt.problem ?? 'Something on the bill is missing.'} Finish it at the top of Transactions.`;
+    case 'removed':
+      return 'The bill was removed since, so there is nothing more to show.';
+    case 'deleted':
+      return `${read('bill')}. Its transaction has been deleted since.`;
+    case 'private':
+      return 'Someone else in this budget added this bill.';
+    case 'attached':
+      return items === 0
+        ? "No items were found on this payment's receipt."
+        : `${read('receipt')}. The payment shows how it could be split.`;
+    default:
+      return 'The bill was read.';
+  }
 }
 
 /** How many rows a statement's read found, once it has finished. */
@@ -220,14 +288,16 @@ export function messageSteps(row: JobRow): MessageStep[] {
   });
 }
 
-/** A statement's steps: each one done, running, failed or still to come. */
-export function statementSteps(row: JobRow): MessageStep[] {
+/** A statement's or a bill's steps: each one done, running, failed or still to come. */
+export function shortSteps(row: JobRow): MessageStep[] {
   const known = new Map(rowJobs(row).map((job) => [job.type, job]));
-  return STATEMENT_STEPS.map(({ type, label }) => {
+  return (isReceiptRow(row) ? RECEIPT_STEPS : STATEMENT_STEPS).map(({ type, label }) => {
     const job = known.get(type);
     if (!job) return { label, state: 'pending' };
     const state = jobState(job);
-    return { label, state: state === 'cancelled' ? 'stopped' : state, job };
+    // The job ran, but what it read can't be added without the user.
+    const unadded = state === 'done' && type === 'receipt.save' && ['waiting', 'removed'].includes(rowReceipt(row)?.status ?? '');
+    return { label, state: state === 'cancelled' || unadded ? 'stopped' : state, job };
   });
 }
 
@@ -257,6 +327,11 @@ export function emailGroup(row: JobRow): EmailGroup {
   // A statement read without errors has its rows waiting to be reviewed,
   // unless it found none.
   if (isStatementRow(row)) return statementRowCount(row) === 0 ? 'skipped' : 'created';
+  if (isReceiptRow(row)) {
+    const status = rowReceipt(row)?.status;
+    if (status === 'waiting') return 'attention';
+    return status === 'added' || status === 'matched' ? 'created' : 'skipped';
+  }
   const outcome = rowOutcome(row);
   if (outcome === 'transaction_created') return 'created';
   return isStoppedOutcome(outcome) ? 'attention' : 'skipped';
@@ -266,7 +341,7 @@ export function emailGroup(row: JobRow): EmailGroup {
 export interface JobRun {
   id: string;
   root: JobSummary;
-  kind: 'mailbox' | 'message' | 'statement' | 'other';
+  kind: 'mailbox' | 'message' | 'statement' | 'receipt' | 'other';
   /** The rows a person cares about: emails, plus the sync itself if it broke. */
   rows: JobRow[];
   emailCount: number;
@@ -290,7 +365,7 @@ const ACTIVE_STATES: JobState[] = ['running', 'queued', 'retrying'];
 /** What the running job among these is doing, like "Checking". */
 export function currentStep(jobs: JobSummary[]): string | null {
   const running = jobs.find((job) => jobState(job) === 'running');
-  return [...MESSAGE_STEPS, ...STATEMENT_STEPS].find((step) => step.type === running?.type)?.doing ?? null;
+  return [...MESSAGE_STEPS, ...STATEMENT_STEPS, ...RECEIPT_STEPS].find((step) => step.type === running?.type)?.doing ?? null;
 }
 
 export function buildRun(tree: JobTree): JobRun | null {
@@ -305,7 +380,7 @@ export function buildRun(tree: JobTree): JobRun | null {
   if (!isMailboxJob(root.type)) {
     return {
       ...base,
-      kind: root.type === 'message.received' ? 'message' : isStatementRow(row) ? 'statement' : 'other',
+      kind: root.type === 'message.received' ? 'message' : isStatementRow(row) ? 'statement' : isReceiptRow(row) ? 'receipt' : 'other',
       rows: [row],
       // Statements count too, so a day's statements fold into one row.
       emailCount: root.type === 'message.received' || isStatementRow(row) ? 1 : 0,

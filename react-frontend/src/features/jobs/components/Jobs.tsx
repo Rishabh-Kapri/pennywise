@@ -31,20 +31,24 @@ import {
   focusJob,
   isMailboxJob,
   isParked,
+  isReceiptRow,
   isStatementRow,
   isStopped,
   jobLabel,
   jobState,
   lastStepLabel,
   messageSteps,
+  receiptReason,
+  receiptTitle,
   rowJobs,
   rowOutcome,
+  rowReceipt,
   outcomeLabel,
   outcomeReason,
   isMessageRow,
   rowState,
+  shortSteps,
   statementRowCount,
-  statementSteps,
   waitingForServer,
   type EmailGroup,
   type JobRow,
@@ -159,6 +163,7 @@ function rowTitle(row: JobRow): string {
   if (first.type === 'mailbox.backfill') return 'Reading the chosen emails';
   if (first.type === 'mailbox.changed') return 'Reading the mailbox';
   if (isStatementRow(row)) return first.label || `Statement from ${formatHourMinute(first.createdAt)}`;
+  if (isReceiptRow(row)) return receiptTitle(row);
   return first.label || jobLabel(first.type);
 }
 
@@ -187,6 +192,7 @@ function rowReason(row: JobRow, reason?: string): string {
   if (state === 'retrying') {
     return `${step} failed. Trying again, attempt ${job.attempt + 1} of ${job.maxAttempts}.`;
   }
+  if (isReceiptRow(row) && rowState(row) === 'done') return receiptReason(row);
   if (isStatementRow(row) && rowState(row) === 'done') {
     const count = statementRowCount(row);
     if (count === 0) return 'The statement was read, but no transactions were found in it.';
@@ -333,7 +339,15 @@ function JobTechnical({ detail }: { detail: JobDetail }) {
   return (
     <div className={styles.technicalBody}>
       <div className={styles.attempts}>
-        {attempts.length === 0 && <span className={styles.muted}>Not started yet.</span>}
+        {attempts.length === 0 && (
+          <span className={styles.muted}>
+            {detail.private
+              ? "It's about something private, so its details aren't shown."
+              : detail.status === 'queued' && detail.attempt === 0
+                ? 'Not started yet.'
+                : 'No history was kept.'}
+          </span>
+        )}
         {attempts.map((attempt, index) => (
           <div key={attempt.startedAt} className={styles.attempt}>
             <span className={styles.attemptLine}>
@@ -423,8 +437,11 @@ function RowDetails({ row }: { row: JobRow }) {
   const { sender, receivedAt, reason } = jobMessage(summary);
   const parked = isParked(row);
   const review = parked ? jobReview(summary) : undefined;
-  // the transactions this message became, newest run's last
-  const createdIds = jobs.flatMap((job) => (job.type === 'transaction.create' ? (job.transactionIds ?? []) : []));
+  // the transactions this became, newest run's last
+  const receipt = rowReceipt(row);
+  const createdIds = receipt?.transactionId
+    ? [receipt.transactionId]
+    : jobs.flatMap((job) => (job.type === 'transaction.create' ? (job.transactionIds ?? []) : []));
 
   useEffect(() => {
     dispatch(fetchJobDetail(focus.id));
@@ -446,7 +463,7 @@ function RowDetails({ row }: { row: JobRow }) {
       ) : (
         <>
           {isMessage && <StepLine steps={messageSteps(row)} />}
-          {isStatementRow(row) && <StepLine steps={statementSteps(row)} />}
+          {(isStatementRow(row) || (isReceiptRow(row) && receipt?.status !== 'attached')) && <StepLine steps={shortSteps(row)} />}
 
           <div>
             <h4 className={styles.detailHeading}>What happened</h4>
@@ -459,6 +476,14 @@ function RowDetails({ row }: { row: JobRow }) {
                     {createdIds.length > 1 ? `Open transaction ${i + 1}` : 'Open transaction'}
                   </Link>
                 ))}
+              </div>
+            )}
+            {receipt?.status === 'waiting' && (
+              <div className={styles.openLinks}>
+                <Link to="/transactions" className={buttonClassName()}>
+                  <ArrowRight size={16} />
+                  Finish it
+                </Link>
               </div>
             )}
             {/* A job that recovered keeps its last error; that's history, in technical details. */}
@@ -562,7 +587,9 @@ function RowActions({ row, canContinue = false }: { row: JobRow; canContinue?: b
       ? "Mark this as not a transaction? It won't come back here, and importing it again won't bring it back."
       : isStatementRow(row)
         ? "Dismiss this statement's job? It won't come back here. The statement itself stays where it is."
-        : "Dismiss this email? It won't come back here, and importing it again won't bring it back.";
+        : isReceiptRow(row)
+          ? "Dismiss this bill's job? It won't come back here. The bill itself stays where it is."
+          : "Dismiss this email? It won't come back here, and importing it again won't bring it back.";
     if (!window.confirm(question)) return;
     void act(first.id, 'dismiss', 'Dismissed', "Couldn't dismiss it");
   };
@@ -769,6 +796,7 @@ function statementTitle(run: ListedRun, attention: number): string {
 
 function runTitle(run: ListedRun, attention: number, created: number): string {
   if (run.kind === 'statement') return statementTitle(run, attention);
+  if (run.kind === 'receipt') return receiptTitle(run.rows[0]);
   if (run.kind === 'other') return jobLabel(run.root.type);
   if (run.kind === 'message') {
     if (!run.startedAt) return run.doing ?? rowStatus(run.rows[0]);
@@ -785,6 +813,12 @@ function runTitle(run: ListedRun, attention: number, created: number): string {
   return outcomeTitle(emails, attention, created);
 }
 
+/** What a run of one row is doing now, like "choosing categories". */
+function live(run: ListedRun): string | null {
+  const text = progressText(rowJobs(run.rows[0]).find((job) => job.status === 'running')?.progress);
+  return text && text[0].toUpperCase() + text.slice(1);
+}
+
 function runMeta(run: ListedRun): string {
   const spansTime = run.startedAt && formatHourMinute(run.startedAt) !== formatHourMinute(run.root.createdAt);
   // The day is in the heading above the row.
@@ -794,13 +828,13 @@ function runMeta(run: ListedRun): string {
   if (run.kind === 'mailbox') return `${run.root.label || 'Mailbox'} · ${time}`;
   if (run.kind === 'statement' && run.rows.length > 1) return `Statements · ${time}`;
   if (run.kind === 'statement') {
-    const live = progressText(rowJobs(run.rows[0]).find((job) => job.status === 'running')?.progress);
-    return [run.root.label || 'Statement', live ?? time].join(' · ');
+    return [run.root.label || 'Statement', live(run) ?? time].join(' · ');
   }
   if (run.kind === 'message') {
     const source = { sms: 'SMS', api: 'API' }[run.root.source ?? ''] ?? 'Message';
     return run.startedAt || !run.root.label ? `${source} · ${time}` : `${source} · ${run.root.label} · ${time}`;
   }
+  if (run.kind === 'receipt') return live(run) ?? time;
   return `${STATE_LABELS[rowState({ jobs: [run.root], children: [] })]} · ${time}`;
 }
 
@@ -969,7 +1003,7 @@ function RunView({
             <CircleNotch size={20} className={styles.spin} />
           ) : groups.attention.length > 0 ? (
             <Warning size={20} className={styles.warn} />
-          ) : run.kind === 'statement' ? (
+          ) : run.kind === 'statement' || run.kind === 'receipt' ? (
             <FileText size={20} className={styles.muted} />
           ) : run.kind === 'other' ? (
             <CheckCircle size={20} className={styles.muted} />
@@ -997,8 +1031,8 @@ function RunView({
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.25, ease: EASE_OUT }}
           >
-            {run.kind === 'statement' && run.rows.length === 1 ? (
-              // One statement, so its details sit right under the header.
+            {(run.kind === 'statement' || run.kind === 'receipt') && run.rows.length === 1 ? (
+              // One statement or bill, so its details sit right under the header.
               <div className={styles.runBody}>
                 {groups.attention.length > 0 && <RowActions row={run.rows[0]} />}
                 <RowDetails row={run.rows[0]} />

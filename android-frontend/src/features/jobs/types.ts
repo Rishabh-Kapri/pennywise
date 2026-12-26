@@ -4,10 +4,21 @@ export type JobStatus = 'queued' | 'running' | 'succeeded' | 'cancelled' | 'dead
 
 export interface ModelUsage {
   calls: number;
+  /** How many of the calls got no answer. */
+  failed?: number;
   /** The last model that answered. */
   model?: string;
   /** Some call went to a model that isn't on the user's own server. */
   cloud?: boolean;
+}
+
+export interface JobReceipt {
+  status: 'reading' | 'waiting' | 'added' | 'matched' | 'deleted' | 'removed' | 'private' | 'attached';
+  /** How many items were read. */
+  items?: number;
+  /** Why it waits for a person. */
+  problem?: string;
+  transactionId?: string;
 }
 
 export interface JobSummary {
@@ -24,6 +35,10 @@ export interface JobSummary {
   source?: string;
   /** Rows a finished statement.extract read; 0 = no transactions found. */
   statementRows?: number;
+  /** What became of the bill or receipt a receipt.* job is about. */
+  receipt?: JobReceipt;
+  /** It's about something this person can't open, so its details are left out. */
+  private?: boolean;
   /** What the step's model calls used so far. Absent for steps that call none. */
   usage?: ModelUsage;
   lastError?: string;

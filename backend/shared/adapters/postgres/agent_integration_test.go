@@ -260,6 +260,15 @@ func TestAgentStartJobRunSavesTheRunOnTheJob(t *testing.T) {
 	require.Len(t, summary.Days, 1)
 	require.Len(t, summary.ByPurpose, 2)
 	require.Len(t, summary.ByModel, 1)
+
+	// A call that got no answer is counted, and doesn't pass for the model that answered.
+	require.NoError(t, usage.Record(ctx, model.LLMUsage{
+		BudgetID: &s.budgetID, UserID: &ownerID, AgentRunID: &run.ID, Purpose: model.LLMPurposeDecision,
+		Provider: "ollama", Model: "off", Status: model.LLMUsageStatusError,
+	}))
+	got, err = store.GetJobByID(ctx, enq.JobID)
+	require.NoError(t, err)
+	require.Equal(t, []any{3, 1, "small"}, []any{got.Usage.Calls, got.Usage.Failed, got.Usage.Model})
 	require.Equal(t, "openrouter", summary.ByModel[0].Provider)
 }
 

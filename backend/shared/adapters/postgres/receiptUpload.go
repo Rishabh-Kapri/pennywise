@@ -103,6 +103,18 @@ func (r *receiptUploadRepo) Delete(ctx context.Context, budgetID, id uuid.UUID) 
 	return err
 }
 
+func (r *receiptUploadRepo) Outcomes(ctx context.Context, budgetID uuid.UUID, ids []uuid.UUID) ([]model.ReceiptUploadOutcome, error) {
+	rows, err := r.Executor(ctx).Query(ctx, `SELECT u.id,u.uploaded_by,u.problem,u.matched,
+ CASE WHEN jsonb_typeof(u.receipt->'items')='array' THEN jsonb_array_length(u.receipt->'items') END,
+ u.transaction_id,COALESCE(t.deleted,false)
+ FROM receipt_uploads u LEFT JOIN transactions t ON t.id=u.transaction_id
+ WHERE u.budget_id=$1 AND u.id=ANY($2)`, budgetID, ids)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[model.ReceiptUploadOutcome])
+}
+
 const receiptPaymentSelect = `SELECT t.id,COALESCE(p.name,''),t.date::date::text,abs(t.amount)::float8,
  EXISTS(SELECT 1 FROM transaction_documents d WHERE d.transaction_id=t.id AND NOT d.deleted)
  FROM transactions t LEFT JOIN payees p ON p.id=t.payee_id

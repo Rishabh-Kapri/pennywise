@@ -29,6 +29,8 @@ type ReceiptUploadRepository interface {
 	// hidden of u.
 	Save(ctx context.Context, u model.ReceiptUpload) error
 	Delete(ctx context.Context, budgetID, id uuid.UUID) error
+	// Outcomes says what became of these bills. One that was discarded or whose file was deleted is left out.
+	Outcomes(ctx context.Context, budgetID uuid.UUID, ids []uuid.UUID) ([]model.ReceiptUploadOutcome, error)
 	// Payments lists payments from account of about amount (within a rupee,
 	// without its sign) dated within days of date, the nearest amount first.
 	Payments(ctx context.Context, budgetID, account uuid.UUID, amount float64, date string, days int) ([]model.ReceiptPayment, error)

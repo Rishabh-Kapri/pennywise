@@ -20,6 +20,8 @@ export interface JobUpdate {
 /** What a job's model calls used. A total is absent when no call reported it. */
 export interface ModelUsage {
   calls: number;
+  /** How many of the calls got no answer. */
+  failed?: number;
   inputTokens?: number;
   outputTokens?: number;
   /** Millionths of a US dollar, as the providers reported it. */
@@ -28,6 +30,15 @@ export interface ModelUsage {
   model?: string;
   /** Some call went to a model that isn't on the user's own server. */
   cloud?: boolean;
+}
+
+export interface JobReceipt {
+  status: 'reading' | 'waiting' | 'added' | 'matched' | 'deleted' | 'removed' | 'private' | 'attached';
+  /** How many items were read. */
+  items?: number;
+  /** Why it waits for a person. */
+  problem?: string;
+  transactionId?: string;
 }
 
 export interface JobSummary {
@@ -46,6 +57,10 @@ export interface JobSummary {
   statementRows?: number;
   /** What a finished transaction.create made (or found already there). */
   transactionIds?: string[];
+  /** What became of the bill or receipt a receipt.* job is about. */
+  receipt?: JobReceipt;
+  /** It's about something this person can't open, so its details are left out. */
+  private?: boolean;
   /** The agent run of a step that called models. */
   agentRunId?: string;
   /** What the step's model calls used so far. Absent for steps that call none. */

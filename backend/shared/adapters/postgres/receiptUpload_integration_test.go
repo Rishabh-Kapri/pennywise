@@ -67,6 +67,15 @@ func TestReceiptUpload(t *testing.T) {
 		return doc.ID
 	}
 	document := attach(exact.ID)
+	outcome := func() model.ReceiptUploadOutcome {
+		t.Helper()
+		found, err := repo.Outcomes(ctx, s.budgetID, []uuid.UUID{u.ID, uuid.New()})
+		require.NoError(t, err)
+		require.Len(t, found, 1)
+		return found[0]
+	}
+	one := 1
+	require.Equal(t, model.ReceiptUploadOutcome{ID: u.ID, UploadedBy: user, Matched: true, Items: &one, TransactionID: &exact.ID}, outcome())
 	payment, err := repo.Payment(ctx, s.budgetID, exact.ID)
 	require.NoError(t, err)
 	require.True(t, payment.HasDocuments)
@@ -88,6 +97,7 @@ func TestReceiptUpload(t *testing.T) {
 	_, err = pool.Exec(ctx, `UPDATE transactions SET deleted=true WHERE id=$1`, near.ID)
 	require.NoError(t, err)
 	require.Equal(t, 0, open())
+	require.True(t, outcome().Deleted)
 	_, err = txns.GetById(ctx, s.budgetID, near.ID)
 	require.ErrorIs(t, err, repository.ErrNotFound)
 	same, err = repo.SameFile(ctx, s.budgetID, "h")

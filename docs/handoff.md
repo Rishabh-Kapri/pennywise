@@ -36,6 +36,7 @@ All on `feature/roadmap`, in PR #84.
   - Tried with Claude Code on the demo budget. Codex hasn't been tried. In redacted mode an agent that guesses a whole first or last name can confirm it exists, which is what lets a person ask about one.
 - **Redaction for cloud models.** They get bank messages rebuilt from an allow list, and never statements or bills. Each model has a **Redacted** setting, and jobs show when a cloud model was used.
 - **Stricter checks before booking.** A date that contradicts the message, an SMS amount that isn't in it, or a check that contradicts itself goes to Review. So do low-confidence answers, unless `MESSAGE_REVIEW_PARK=false`.
+- **Bills on the Jobs page** say what became of them: added, attached to a payment, waiting for you or removed, with a link to the transaction. Whoever added a bill can now see its job's history; it used to say "Not started yet" to everyone. The AI cost also counts failed calls.
 - **Waiting for the owner's AI server.** Jobs wait up to 48 hours while it's off, without using an attempt. Clear PDF bills are read by fixed rules meanwhile.
 
 ### 24 December 2026

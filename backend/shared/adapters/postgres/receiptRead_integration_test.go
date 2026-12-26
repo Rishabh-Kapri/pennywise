@@ -46,6 +46,14 @@ func TestReceiptRead(t *testing.T) {
 	require.Equal(t, asked.DocumentIDs, got.DocumentIDs)
 	require.Equal(t, asked.RequestedBy, got.RequestedBy)
 
+	// The replaced job no longer has an asker, nor does another budget's.
+	users, err := reads.AskedBy(ctx, s.budgetID, []uuid.UUID{first, second})
+	require.NoError(t, err)
+	require.Equal(t, map[uuid.UUID]uuid.UUID{second: asked.RequestedBy}, users)
+	users, err = reads.AskedBy(ctx, uuid.New(), []uuid.UUID{second})
+	require.NoError(t, err)
+	require.Empty(t, users)
+
 	// Another budget can't see it, and deleting the file deletes what was read off it.
 	other, err := reads.Get(ctx, uuid.New(), txn.ID)
 	require.NoError(t, err)

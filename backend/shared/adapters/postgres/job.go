@@ -386,8 +386,9 @@ func (s *jobStore) attachUsage(ctx context.Context, jobs []*job.Job) error {
 	}
 	rows, err := s.Executor(ctx).Query(ctx, `
 		SELECT agent_run_id, count(*), sum(input_tokens), sum(output_tokens), sum(cost_micros),
-			(array_agg(model ORDER BY created_at DESC, id DESC))[1],
-			bool_or(provider <> 'ollama' OR model LIKE '%cloud')
+			(array_agg(model ORDER BY (status = 'ok') DESC, created_at DESC, id DESC))[1],
+			bool_or(provider <> 'ollama' OR model LIKE '%cloud'),
+			count(*) FILTER (WHERE status <> 'ok')
 		FROM llm_usage
 		WHERE agent_run_id = ANY($1)
 		GROUP BY agent_run_id`, runIDs)
@@ -401,7 +402,7 @@ func (s *jobStore) attachUsage(ctx context.Context, jobs []*job.Job) error {
 			u     job.ModelUsage
 			model *string
 		)
-		if err := rows.Scan(&runID, &u.Calls, &u.InputTokens, &u.OutputTokens, &u.CostMicros, &model, &u.Cloud); err != nil {
+		if err := rows.Scan(&runID, &u.Calls, &u.InputTokens, &u.OutputTokens, &u.CostMicros, &model, &u.Cloud, &u.Failed); err != nil {
 			return errs.Wrap(errs.CodeJobLookupFailed, "scan job usage", err)
 		}
 		if model != nil {

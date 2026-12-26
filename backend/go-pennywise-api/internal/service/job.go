@@ -53,6 +53,11 @@ type JobSummary struct {
 	// TransactionIDs are what a finished transaction.create made (or found
 	// already there), so the client can open them. Nil for other jobs.
 	TransactionIDs []uuid.UUID `json:"transactionIds,omitempty"`
+	// Receipt is what became of the bill or receipt a receipt.* job is about.
+	Receipt *JobReceipt `json:"receipt,omitempty"`
+	// Private: the job is about something the caller can't open, so its
+	// error, history and data are left out.
+	Private bool `json:"private,omitempty"`
 	// AgentRunID and Usage are set for a step that called models: its agent
 	// run, and what its calls used (tokens, cost) so far.
 	AgentRunID  *uuid.UUID      `json:"agentRunId,omitempty"`
@@ -175,6 +180,9 @@ type jobService struct {
 	// review checks what a person picks in Review. Optional; without it
 	// CreateFromReview refuses.
 	review ReviewDeps
+	// uploads and reads say what became of receipts, and whose they are. Optional.
+	uploads repository.ReceiptUploadRepository
+	reads   repository.ReceiptReadRepository
 }
 
 type JobServiceOption func(*jobService)
@@ -327,10 +335,22 @@ func (s *jobService) List(ctx context.Context, input JobListInput) (JobList, err
 		list.Trees = append(list.Trees, view)
 	}
 	a := access(ctx)
+	var all []*job.Job
+	for _, tree := range trees {
+		for k := range tree.Jobs {
+			all = append(all, &tree.Jobs[k])
+		}
+	}
+	receipts, err := s.receipts(ctx, all)
+	if err != nil {
+		return list, err
+	}
 	for i, tree := range trees {
 		for k := range tree.Jobs {
-			if !a.inspect(&tree.Jobs[k]) {
-				hideJobSummary(&list.Trees[i].Jobs[k])
+			j, summary := &tree.Jobs[k], &list.Trees[i].Jobs[k]
+			mine := receipts.describe(j, summary)
+			if !mine && !a.inspect(j) {
+				hideJobSummary(summary)
 			}
 		}
 	}
@@ -343,8 +363,12 @@ func (s *jobService) Get(ctx context.Context, id uuid.UUID) (JobDetail, error) {
 	if err != nil {
 		return JobDetail{}, err
 	}
-	if !access(ctx).inspect(j) {
-		summary := summarizeJob(j)
+	receipts, err := s.receipts(ctx, []*job.Job{j})
+	if err != nil {
+		return JobDetail{}, err
+	}
+	summary := summarizeJob(j)
+	if mine := receipts.describe(j, &summary); !mine && !access(ctx).inspect(j) {
 		hideJobSummary(&summary)
 		return JobDetail{JobSummary: summary, Events: []JobEventView{}}, nil
 	}
@@ -354,7 +378,7 @@ func (s *jobService) Get(ctx context.Context, id uuid.UUID) (JobDetail, error) {
 	}
 
 	detail := JobDetail{
-		JobSummary:    summarizeJob(j),
+		JobSummary:    summary,
 		CorrelationID: j.Metadata.CorrelationID,
 		OriginService: j.Metadata.OriginService,
 		Payload:       j.Payload,
@@ -942,4 +966,5 @@ func hideJobSummary(summary *JobSummary) {
 	summary.Label = ""
 	summary.LastError = ""
 	summary.Progress = nil
+	summary.Private = true
 }

@@ -400,6 +400,7 @@ func main() {
 		service.NewJobService(
 			jobStore, broker, database.MailConnection, database.InboundMessage,
 			service.WithStatementImports(database.StatementImport),
+			service.WithReceipts(database.ReceiptUpload, database.ReceiptRead),
 			service.WithReview(service.ReviewDeps{
 				RefetchGmail: service.NewGmailRefetch(ingestClient),
 				Accounts:     database.Account,

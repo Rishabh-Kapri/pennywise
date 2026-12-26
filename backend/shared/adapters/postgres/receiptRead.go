@@ -43,3 +43,21 @@ func (r *receiptReadRepo) Finish(ctx context.Context, budgetID, transactionID, j
  WHERE budget_id=$1 AND transaction_id=$2 AND job_id=$3`, budgetID, transactionID, jobID, receipt, problem)
 	return err
 }
+
+func (r *receiptReadRepo) AskedBy(ctx context.Context, budgetID uuid.UUID, jobIDs []uuid.UUID) (map[uuid.UUID]uuid.UUID, error) {
+	rows, err := r.Executor(ctx).Query(ctx, `SELECT job_id,requested_by FROM receipt_reads
+ WHERE budget_id=$1 AND job_id=ANY($2)`, budgetID, jobIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	asked := map[uuid.UUID]uuid.UUID{}
+	for rows.Next() {
+		var jobID, user uuid.UUID
+		if err := rows.Scan(&jobID, &user); err != nil {
+			return nil, err
+		}
+		asked[jobID] = user
+	}
+	return asked, rows.Err()
+}
