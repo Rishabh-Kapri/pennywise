@@ -97,7 +97,8 @@ func messageReceived(deps WorkerDeps) jobrunner.HandlerFunc {
 				Message: msg, Verdict: toModelVerdict(verdict),
 			}, verdict)
 		}
-		if deps.shouldPark(ctx, pipeline.StepCheck, verdict.Confidence) {
+		disagrees := deps.disagrees(ctx, verdict)
+		if deps.shouldPark(ctx, pipeline.StepCheck, verdict.Confidence) || disagrees {
 			// Continuing is the person saying that it is a transaction.
 			resume, err := resumeJob(budgetID, j, msg, model.JobTypeMessageExtract, func(m model.ReceivedMessage) any {
 				verdict := toModelVerdict(verdict)
@@ -592,8 +593,8 @@ func createTransaction(
 	output any,
 ) (json.RawMessage, error) {
 	why := missingDetails(p.Verdict, p.Entities)
-	if why == "" && p.Message.Source == model.MessageSourceEmail {
-		why = emailMismatch(plainBody(p.Message), p.Entities)
+	if why == "" {
+		why = messageMismatch(p.Message, p.Entities)
 	}
 	if why != "" {
 		// Verify catches these when it runs; with it off they'd be booked.
@@ -647,8 +648,7 @@ var verifiedFields = []string{"amount", "account", "date", "merchant"}
 const reviewThreshold = 0.7
 
 // shouldPark reports whether a step's confidence is low enough to park the
-// message. Until ParkLowConfidence is on it only logs what it would have parked,
-// so the threshold can be checked against real scores first. No score means
+// message. With ParkLowConfidence off it only logs what it would have parked. No score means
 // the adapter doesn't give one.
 func (d WorkerDeps) shouldPark(ctx context.Context, step pipeline.StepID, confidence *float64) bool {
 	if confidence == nil || *confidence >= reviewThreshold {
@@ -656,6 +656,20 @@ func (d WorkerDeps) shouldPark(ctx context.Context, step pipeline.StepID, confid
 	}
 	if !d.ParkLowConfidence {
 		logger.Logger(ctx).Info("low confidence, would park for review", "step", step, "confidence", *confidence)
+		return false
+	}
+	return true
+}
+
+// disagrees reports a check that calls the message one kind of thing and then
+// says the opposite about it being a transaction. One of the two is wrong,
+// however sure it was. A checker that names no kind can't disagree.
+func (d WorkerDeps) disagrees(ctx context.Context, v ports.TxnVerdict) bool {
+	if v.MessageType == "" || v.IsTransaction == (v.MessageType == ports.TransactionMessageType) {
+		return false
+	}
+	if !d.ParkLowConfidence {
+		logger.Logger(ctx).Info("check disagrees with itself, would park for review", "messageType", v.MessageType)
 		return false
 	}
 	return true

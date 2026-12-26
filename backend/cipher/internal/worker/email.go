@@ -6,12 +6,32 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/datetext"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 )
 
 // Keep grouped amounts together, including Indian digit grouping.
 var emailNumber = regexp.MustCompile(`[0-9]+(,[0-9]+)*(\.[0-9]+)?`)
+
+// messageMismatch says what was read that the message itself doesn't have. It
+// runs without a model, so nothing is booked on a model's word alone.
+func messageMismatch(m model.ReceivedMessage, e model.MessageEntities) string {
+	switch m.Source {
+	case model.MessageSourceEmail:
+		if why := emailMismatch(plainBody(m), e); why != "" {
+			return why
+		}
+	case model.MessageSourceSMS:
+		if !statesAmount(m.Body, math.Abs(e.Amount)) {
+			return "Couldn't find the extracted amount in the message. Check it before booking."
+		}
+	}
+	if datetext.Contradicts(toPortMessage(m).Text(), e.Date) {
+		return "Couldn't find the extracted date in the message. Check it before booking."
+	}
+	return ""
+}
 
 // This minimum evidence check runs even with the optional verifier disabled.
 // The verifier can additionally distinguish a payment from a balance or refund.

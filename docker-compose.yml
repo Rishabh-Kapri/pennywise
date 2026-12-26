@@ -152,7 +152,7 @@ services:
       JOB_BROKER_URL: ${JOB_BROKER_URL:-postgres://${POSTGRES_USER:-pennywise}:${POSTGRES_PASSWORD:-pennywise}@postgres:5432/${POSTGRES_DB:-pennywise}?sslmode=disable}
       JOB_STORE_URL: ${JOB_STORE_URL:-postgres://${POSTGRES_USER:-pennywise}:${POSTGRES_PASSWORD:-pennywise}@postgres:5432/${POSTGRES_DB:-pennywise}?sslmode=disable}
       JOB_QUEUES: cipher
-      MESSAGE_REVIEW_PARK: ${MESSAGE_REVIEW_PARK:-false}
+      MESSAGE_REVIEW_PARK: ${MESSAGE_REVIEW_PARK:-true}
       OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
       OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-none}
       OTEL_METRICS_EXPORTER: ${OTEL_METRICS_EXPORTER:-none}
