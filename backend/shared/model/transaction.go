@@ -139,11 +139,21 @@ type TransactionStatusReq struct {
 
 type TransactionFilter struct {
 	// IDs picks transactions by ID (a link to one transaction).
-	IDs          []uuid.UUID
-	AccountIDs   []uuid.UUID
-	CategoryIDs  []uuid.UUID
-	PayeeIDs     []uuid.UUID
-	TagIDs       []uuid.UUID
+	IDs         []uuid.UUID
+	AccountIDs  []uuid.UUID
+	CategoryIDs []uuid.UUID
+	PayeeIDs    []uuid.UUID
+	TagIDs      []uuid.UUID
+	// MinAmount and MaxAmount bound the size, whichever way the money went.
+	MinAmount *float64
+	MaxAmount *float64
+	// MoneyIn picks money that came in, or with false, money that went out.
+	MoneyIn *bool
+	// NoTransfers leaves out moves between the budget's own accounts.
+	NoTransfers bool
+	// LargestFirst sorts by size instead of date. It gives one page: a cursor is
+	// a place in the dates.
+	LargestFirst bool
 	StartDate    *string
 	EndDate      *string
 	Note         *string

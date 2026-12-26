@@ -18,6 +18,7 @@ import {
   ListChecks,
   LogOut,
   Mail,
+  Plug,
   Repeat,
   Store,
   Tags,
@@ -250,6 +251,13 @@ export function SettingsScreen() {
             label="Email sync"
             description="Gmail accounts that bank alerts are read from"
             onPress={() => navigation.navigate('Mail')}
+            divider
+          />
+          <NavRow
+            icon={<Plug color={colors.primary} size={18} />}
+            label="Connected agents"
+            description="Let Claude Code, Codex and others read this budget"
+            onPress={() => navigation.navigate('ConnectedAgents')}
             divider
           />
         </Card>

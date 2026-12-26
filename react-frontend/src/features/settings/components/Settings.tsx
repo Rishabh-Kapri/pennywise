@@ -3,6 +3,7 @@ import {
   HandCoins,
   Receipt,
   Files,
+  Plugs,
   FileMagnifyingGlass,
   GearSix,
   ListChecks,
@@ -39,6 +40,7 @@ const LoanOverview = lazy(() => import('@/features/loans/components/LoanOverview
 const UpcomingBills = lazy(() => import('@/features/bills/UpcomingBills'));
 const MoneyOwed = lazy(() => import('@/features/owed/MoneyOwed'));
 const Jobs = lazy(() => import('@/features/jobs/components/Jobs'));
+const ConnectedAgents = lazy(() => import('@/features/connectedAgents/ConnectedAgents'));
 const DocumentLibrary = lazy(() => import('@/features/documents/components/DocumentLibrary'));
 const StatementReconcile = lazy(() => import('@/features/reconcile/components/StatementReconcile'));
 import styles from './Settings.module.css';
@@ -178,6 +180,15 @@ const SECTIONS = [
     icon: EnvelopeSimple,
     description: 'The Gmail accounts Pennywise reads bank alerts from.',
     keywords: 'gmail mailbox connect inbox permissions',
+  },
+  {
+    id: 'agents',
+    component: ConnectedAgents,
+    group: 'automation',
+    label: 'Connected agents',
+    icon: Plugs,
+    description: 'Let Claude Code, Codex and other agents read this budget.',
+    keywords: 'mcp claude codex agent connect key privacy tool',
   },
   {
     id: 'jobs',
