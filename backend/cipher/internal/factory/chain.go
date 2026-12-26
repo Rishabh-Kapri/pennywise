@@ -26,7 +26,8 @@ type checkChain struct {
 }
 
 // firstSuccess calls each link in order and returns the first answer. Any error
-// moves to the next link, unless the job itself was cancelled.
+// moves to the next link, unless the job itself was cancelled. When all fail and
+// one was on a server that is off, that is the error.
 func firstSuccess[P, R any](
 	ctx context.Context,
 	step pipeline.StepID,
@@ -40,7 +41,7 @@ func firstSuccess[P, R any](
 	if len(links) == 0 {
 		return zero, errs.New(errs.CodeAdapterNotConfigured, "no model configured for %s", step)
 	}
-	var lastErr error
+	var lastErr, offErr error
 	for i, link := range links {
 		log.Debug("chain trying model", "model", link.name, "position", i+1, "of", len(links))
 		if len(links) > 1 {
@@ -62,6 +63,9 @@ func firstSuccess[P, R any](
 			return zero, ctx.Err() // don't try next model on context cancel
 		}
 		lastErr = err
+		if errs.HasCode(err, errs.CodeAIModelUnreachable) {
+			offErr = err
+		}
 		if i < len(links)-1 {
 			log.Warn("model failed, trying next",
 				"model", link.name, "next", links[i+1].name, "elapsedMs", elapsedMs, "error", err)
@@ -70,6 +74,9 @@ func firstSuccess[P, R any](
 		}
 	}
 	log.Error("every model in the chain failed", "links", linkNames(links), "error", lastErr)
+	if offErr != nil {
+		return zero, offErr // the job can wait for that server
+	}
 	return zero, lastErr
 }
 

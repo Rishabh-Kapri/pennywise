@@ -1145,3 +1145,27 @@ func TestMessageMismatch(t *testing.T) {
 		}
 	}
 }
+
+// A server that is off isn't a failed attempt: the job waits, up to two days,
+// and only then goes to Review.
+func TestStepWaitsForTheServer(t *testing.T) {
+	off := errs.New(errs.CodeAIModelUnreachable, "off")
+	run := func(age time.Duration) (*fakeBroker, error) {
+		b := &fakeBroker{}
+		j, _ := newJob(t, testMessage)
+		j.Attempt, j.MaxAttempts, j.CreatedAt = 3, 3, time.Now().Add(-age)
+		_, err := messageReceived(WorkerDeps{Broker: b, Pipeline: fakePipeline{checker: &fakeChecker{err: off}}})(context.Background(), j)
+		return b, err
+	}
+	b, err := run(47 * time.Hour)
+	if !errs.HasCode(err, errs.CodeAIModelUnreachable) || len(b.got) != 0 {
+		t.Fatalf("err = %v, queued %+v", err, b.got)
+	}
+	b, err = run(49 * time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report := decodeReport(t, b.got[0].payload); report.Outcome != model.MessageOutcomeNeedsReview {
+		t.Fatalf("report %+v", report)
+	}
+}

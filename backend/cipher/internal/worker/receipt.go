@@ -68,6 +68,9 @@ func receiptRead(deps ReceiptDeps) jobrunner.HandlerFunc {
 		}
 		receipt, err := readReceipt(withJobProgress(ctx), deps, budgetID, p)
 		if err != nil {
+			if wait := waitForServer(ctx, j, err); wait != nil {
+				return nil, wait
+			}
 			if ctx.Err() == nil {
 				if _, saveErr := deps.finish(ctx, budgetID, j.ID, p, nil, receiptProblem(err)); saveErr != nil {
 					logger.Logger(ctx).Warn("couldn't save why the receipt wasn't read", "error", saveErr)

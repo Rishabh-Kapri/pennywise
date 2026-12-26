@@ -448,6 +448,9 @@ func statementExtract(deps WorkerDeps) jobrunner.HandlerFunc {
 		}
 		res, err := readStatement(ctx, deps, budgetID, p.Data, passwords)
 		if err != nil {
+			if wait := waitForServer(ctx, j, err); wait != nil {
+				return nil, wait
+			}
 			return nil, err
 		}
 		save := model.StatementSavePayload{ImportID: p.ImportID, Sections: res.Sections}

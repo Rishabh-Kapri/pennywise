@@ -9,6 +9,7 @@ import {
   rowOutcome,
   rowState,
   statementRowCount,
+  waitingForServer,
   type JobRow,
   type JobState
 } from './jobTree';
@@ -46,6 +47,7 @@ export function rowReason(row: JobRow, reason?: string): string {
   const job = focusJob(row);
   const state = jobState(job);
   const step = lastStepLabel(row);
+  if (waitingForServer(job)) return "Your AI server isn't answering. This runs when it's back, and waits up to two days.";
   if (state === 'failed') return `${step} failed after ${plural(job.attempt, 'attempt', 'attempts')}.`;
   if (state === 'retrying') return `${step} failed. Trying again, attempt ${job.attempt + 1} of ${job.maxAttempts}.`;
   if (isStatementRow(row) && rowState(row) === 'done') {

@@ -249,6 +249,33 @@ func TestCloudModelsRefuseWhatIsntRebuilt(t *testing.T) {
 
 // A model on the owner's own server reads the message as it is, and when that
 // server is off the next model gets it, or the error says to wait.
+func TestOwnServer(t *testing.T) {
+	ctx := ctx2(utils.WithBudgetID(context.Background(), uuid.New()), sharedModel.LLMPurposePipelineExtract)
+	msg := ports.Message{Body: "Sent Rs.640.00\nTo ASHA VERMA\nOn 21/12/26"}
+	home, away := newProvider(t, readReply), newProvider(t, readReply)
+	local := sharedModel.UserLLMModel{ID: uuid.New(), Kind: sharedModel.LLMModelChat, Provider: sharedModel.LLMProviderOllama, Slug: "home", BaseURL: home.URL, IsDefault: true}
+	other, _ := models(away)
+	other.IsDefault = false
+
+	steps, _ := cloudPipeline(t, local, other)
+	extract, err := steps.Extract(ctx, uuid.New())
+	require.NoError(t, err)
+	_, err = extract.Extract(ctx, msg)
+	require.NoError(t, err)
+	require.Contains(t, home.bodies[0], "ASHA VERMA")
+	require.Empty(t, away.bodies)
+
+	home.Close()
+	got, err := extract.Extract(ctx, msg)
+	require.NoError(t, err)
+	require.Equal(t, "ASHA VERMA", got.Merchant)
+	require.Len(t, away.bodies, 1)
+	leaks(t, away)
+
+	away.Close()
+	_, err = extract.Extract(ctx, msg)
+	require.True(t, errs.HasCode(err, errs.CodeAIModelUnreachable), err)
+}
 
 func ctx2(ctx context.Context, purpose sharedModel.LLMUsagePurpose) context.Context {
 	return llmusage.WithPurpose(ctx, purpose)

@@ -38,6 +38,7 @@ const KNOWN: Record<string, KnownError> = {
     title: 'This PDF is locked',
     detail: "None of the passwords opened it. Upload it again with its password, or save the password on the account.",
   },
+  AI_MODEL_UNREACHABLE: { title: "Your AI server isn't answering" },
   AI_PROVIDER_NOT_CONFIGURED: { title: 'No AI model is set up for this' },
   AGENT_LLM_NOT_CONFIGURED: { title: 'No AI model is set up for this' },
   DECISIONS_NOT_CONFIGURED: { title: 'No decision model is set up' },

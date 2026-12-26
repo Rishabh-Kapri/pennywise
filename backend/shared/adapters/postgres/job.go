@@ -259,6 +259,12 @@ func (b *jobBroker) ReleaseClaim(ctx context.Context, claim job.Claim, _ string)
 		`status = 'queued', attempt = GREATEST(attempt - 1, 0), run_at = now()`)
 }
 
+// Postpone implements [job.Broker].
+func (b *jobBroker) Postpone(ctx context.Context, claim job.Claim, reason string, runAt time.Time) error {
+	return b.updateClaimed(ctx, claim, "postpone",
+		`status = 'queued', attempt = GREATEST(attempt - 1, 0), last_error = $4, run_at = $5`, reason, runAt)
+}
+
 // MarkDead implements [job.Broker].
 // reason goes to the job history (ObservedBroker); the row keeps lastError.
 func (b *jobBroker) MarkDead(ctx context.Context, claim job.Claim, lastError string, _ string) error {

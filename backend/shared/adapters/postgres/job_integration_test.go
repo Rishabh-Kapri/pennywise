@@ -399,6 +399,22 @@ func TestJobBroker_ClaimFiltersTypesAndReleaseKeepsTheAttempt(t *testing.T) {
 	if again.Progress != nil {
 		t.Fatalf("progress from the stopped attempt survived: %s", again.Progress)
 	}
+
+	claim = job.Claim{JobID: res.JobID, WorkerID: "w2", Attempt: again.Attempt}
+	if err := broker.Postpone(ctx, claim, "the machine is off", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := broker.ClaimJob(ctx, []string{queue}, nil, "w3"); !errs.HasCode(err, errs.CodeJobsUnavailable) {
+		t.Fatalf("a postponed job ran early: %v", err)
+	}
+	var attempt int
+	var reason string
+	if err := pool.QueryRow(ctx, `SELECT attempt, last_error FROM jobs WHERE id = $1`, res.JobID).Scan(&attempt, &reason); err != nil {
+		t.Fatal(err)
+	}
+	if attempt != 0 || reason != "the machine is off" {
+		t.Fatalf("attempt %d, last error %q", attempt, reason)
+	}
 }
 
 // A row that can't be decoded is retired at claim time, not left running

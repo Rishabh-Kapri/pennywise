@@ -105,6 +105,9 @@ func (r *resolver) ResolveLLM(m sharedModel.UserLLMModel) (*llm.ObservedLLM, err
 		return nil, err
 	}
 
+	if m.Local() {
+		client = ownServer{client}
+	}
 	observed := llm.NewObservedLLM(llmusage.WrapLLM(client, usageKey(m), r.usage), r.tel, providerType).
 		WithPrivacy(func(ctx context.Context) *privacy.Session {
 			return privacy.ForModel(ctx, m, llmusage.PurposeFrom(ctx, sharedModel.LLMPurposeOther))

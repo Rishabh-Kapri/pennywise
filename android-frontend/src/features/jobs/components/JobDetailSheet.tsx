@@ -7,7 +7,7 @@ import { colors, radii, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
 import { errorText } from '../../ai/llmSetup';
 import { formatDuration, rowReason, rowTitle } from '../jobText';
-import { buildAttempts, focusJob, isStatementRow, jobLabel, jobState, messageSteps, rowJobs, statementSteps, type JobRow, type MessageStep } from '../jobTree';
+import { buildAttempts, focusJob, isStatementRow, jobLabel, jobState, messageSteps, rowJobs, statementSteps, waitingForServer, type JobRow, type MessageStep } from '../jobTree';
 import type { JobDetail, MessageStepResult } from '../types';
 
 function stepColor(state: MessageStep['state']): string {
@@ -109,7 +109,7 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
         <View style={styles.section}>
           <AppText variant="label" tone="faint">What happened</AppText>
           <AppText>{rowReason(row, reason)}</AppText>
-          {['failed', 'retrying'].includes(jobState(focus)) && focus.lastError ? (
+          {['failed', 'retrying'].includes(jobState(focus)) && !waitingForServer(focus) && focus.lastError ? (
             <AppText variant="caption" tone="danger" selectable>{focus.lastError}</AppText>
           ) : null}
           {models.map((job) => (

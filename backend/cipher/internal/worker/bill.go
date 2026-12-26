@@ -55,7 +55,9 @@ func billFiles(m model.ReceivedMessage) []model.MailFileRequest {
 	return out
 }
 
-// billRead handles model.JobTypeBillRead: it reads the PDF of a bill email.
+// billRead handles model.JobTypeBillRead: it reads the PDF of a bill email, with
+// a model on the owner's own server. While that is off, or there is none, fixed
+// rules read the amount and due date, and otherwise the bill waits for it.
 // When no PDF gives an amount and due date, the email's own text is used, and
 // when that lacks them too the bill waits for the user with the reason. A
 // failure that may pass is retried first.
@@ -71,6 +73,15 @@ func billRead(deps WorkerDeps) jobrunner.HandlerFunc {
 		}
 		jobrunner.ReportProgress(ctx, job.Progress{Message: "Reading the bill"})
 		bill, err := readBillPDF(ctx, deps.Bills, budgetID, billFiles(p.Message))
+		if noModel(err) {
+			// Its text never goes to a cloud model, but it can be read by rules.
+			if ruled, ok := billByRules(ctx, deps, budgetID, p.Message); ok {
+				return saveBill(ctx, deps, j, budgetID, p.Message, ruled)
+			}
+			if wait := waitForServer(ctx, j, err); wait != nil {
+				return nil, wait
+			}
+		}
 		if err != nil {
 			if !errs.HasCode(err, errs.CodeInvalidArgument) && (j.Attempt < j.MaxAttempts || ctx.Err() != nil) {
 				return nil, err
@@ -87,6 +98,37 @@ func billRead(deps WorkerDeps) jobrunner.HandlerFunc {
 		}
 		return saveBill(ctx, deps, j, budgetID, p.Message, bill)
 	}
+}
+
+// noModel reports that a PDF wasn't read because no model could be asked.
+func noModel(err error) bool {
+	return errs.HasCode(err, errs.CodeAIModelUnreachable) || errs.HasCode(err, errs.CodeAIModelNotAllowed) ||
+		errs.HasCode(err, errs.CodeAIProviderNotConfigured)
+}
+
+// billByRules reads a bill without a model seeing its PDF. Who it's from comes
+// from the email. It is false unless that, the amount and the due date are all
+// clear.
+func billByRules(ctx context.Context, deps WorkerDeps, budgetID uuid.UUID, m model.ReceivedMessage) (model.BillNotice, bool) {
+	for _, f := range billFiles(m) {
+		pdf, err := deps.Bills.File(ctx, f)
+		if err != nil {
+			return model.BillNotice{}, false
+		}
+		_, text, err := deps.Bills.Pages.BillPages(ctx, pdf)
+		if err != nil {
+			continue
+		}
+		bill := billread.FromText(text)
+		if bill.Amount <= 0 || bill.DueDate == "" {
+			continue
+		}
+		email, _ := billFromText(ctx, deps, budgetID, m)
+		bill.Biller, bill.Autopay = email.Biller, email.Autopay
+		bill = checkBill(bill, text)
+		return bill, bill.Problem == ""
+	}
+	return model.BillNotice{}, false
 }
 
 func readBillPDF(ctx context.Context, deps BillDeps, budgetID uuid.UUID, files []model.MailFileRequest) (model.BillNotice, error) {

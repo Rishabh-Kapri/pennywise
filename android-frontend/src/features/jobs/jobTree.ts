@@ -63,6 +63,10 @@ export function jobState(job: { status: JobStatus; attempt: number }): JobState 
   }
 }
 
+/** The user's own AI server was off, so the job waits for it instead of failing. */
+export const waitingForServer = (job: { status: JobStatus; lastError?: string }): boolean =>
+  job.status === 'queued' && !!job.lastError?.includes('AI_MODEL_UNREACHABLE');
+
 /** A straight line of jobs, plus whatever it forks into. */
 export interface JobRow {
   jobs: JobSummary[];

@@ -45,6 +45,7 @@ import {
   rowState,
   statementRowCount,
   statementSteps,
+  waitingForServer,
   type EmailGroup,
   type JobRow,
   type JobRun,
@@ -181,6 +182,7 @@ function rowReason(row: JobRow, reason?: string): string {
   const job = focusJob(row);
   const state = jobState(job);
   const step = lastStepLabel(row);
+  if (waitingForServer(job)) return "Your AI server isn't answering. This runs when it's back, and waits up to two days.";
   if (state === 'failed') return `${step} failed after ${plural(job.attempt, 'attempt', 'attempts')}.`;
   if (state === 'retrying') {
     return `${step} failed. Trying again, attempt ${job.attempt + 1} of ${job.maxAttempts}.`;
@@ -461,7 +463,7 @@ function RowDetails({ row }: { row: JobRow }) {
             )}
             {/* A job that recovered keeps its last error; that's history, in technical details. */}
             {/* In words here; the error as the server wrote it is in technical details. */}
-            {['failed', 'retrying'].includes(jobState(focus)) && focus.lastError && (
+            {['failed', 'retrying'].includes(jobState(focus)) && !waitingForServer(focus) && focus.lastError && (
               <p className={styles.errorText}>
                 {explainError(focus.lastError).title}
                 {explainError(focus.lastError).detail && (

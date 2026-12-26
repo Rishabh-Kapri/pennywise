@@ -80,7 +80,10 @@ const (
 	// (user_llm_providers). Not retryable until they add one.
 	CodeAIProviderNotConfigured Code = "AI_PROVIDER_NOT_CONFIGURED"
 	// CodeAIModelNotAllowed: the model's privacy settings keep it off the task.
-	CodeAIModelNotAllowed             Code = "AI_MODEL_NOT_ALLOWED"
+	CodeAIModelNotAllowed Code = "AI_MODEL_NOT_ALLOWED"
+	// CodeAIModelUnreachable: the server a model runs on didn't answer at all,
+	// as when the owner's own machine is off. Worth waiting for.
+	CodeAIModelUnreachable            Code = "AI_MODEL_UNREACHABLE"
 	CodeAgentRunNotFound              Code = "AGENT_RUN_NOT_FOUND"
 	CodeAgentRunLookupFailed          Code = "AGENT_RUN_LOOKUP_FAILED"
 	CodeAgentRunCreateFailed          Code = "AGENT_RUN_CREATE_FAILED"

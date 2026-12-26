@@ -125,3 +125,32 @@ func TestTextBill(t *testing.T) {
 	_, ok = textBill(model.BillMessageType, m, part)
 	require.False(t, ok)
 }
+
+// A bill's PDF is read by rules while no model may see it, and waits for the
+// owner's server when they can't.
+func TestBillWithoutAModel(t *testing.T) {
+	off := errs.New(errs.CodeAIModelUnreachable, "off")
+	clear := "Zipnet\nCustomer ID 02244556677\nTotal amount due Rs. 942.82\nDue date 03-Jan-2027"
+	run := func(text string, readErr error, age time.Duration) (*fakeBroker, error) {
+		broker, f := &fakeBroker{}, fakeBills{text: text}
+		deps := f.deps()
+		deps.Reader = func(context.Context, uuid.UUID) (ports.BillReader, error) { return nil, readErr }
+		j, _ := newJob(t, model.MessageExtractPayload{Message: billEmail()})
+		j.Attempt, j.MaxAttempts, j.CreatedAt = 3, 3, time.Now().Add(-age)
+		_, err := billRead(WorkerDeps{Broker: broker, Bills: deps, Pipeline: fakePipeline{extractor: fakeExtractor{bill: model.BillNotice{Biller: "Zipnet"}}}})(context.Background(), j)
+		return broker, err
+	}
+	for _, readErr := range []error{off, errs.New(errs.CodeAIModelNotAllowed, "cloud only")} {
+		b, err := run(clear, readErr, time.Minute)
+		require.NoError(t, err)
+		require.Equal(t, model.BillNotice{Biller: "Zipnet", Amount: 942.82, DueDate: "2027-01-03", Connection: "02244556677"}, savedBill(t, b))
+	}
+
+	b, err := run("Pay 942.82 or 992.82", off, time.Hour)
+	require.True(t, errs.HasCode(err, errs.CodeAIModelUnreachable), err)
+	require.Empty(t, b.got)
+
+	b, err = run("Pay 942.82 or 992.82", off, 49*time.Hour)
+	require.NoError(t, err)
+	require.NotEmpty(t, savedBill(t, b).Problem, "after two days the user fills it in")
+}
