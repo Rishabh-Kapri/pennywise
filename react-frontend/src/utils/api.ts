@@ -30,7 +30,7 @@ export interface RequestOptions {
 
 export interface RefreshedToken {
   accessToken: string;
-  /** Empty on a concurrent refresh. Only the tab that rotated the token may persist it. */
+  /** The same for every tab that refreshed with the same token. Empty from an older server. */
   refreshToken: string;
   expiresIn: number;
 }

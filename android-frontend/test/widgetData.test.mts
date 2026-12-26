@@ -1,7 +1,9 @@
 import assert from 'node:assert';
 import AsyncStorage from './stubs/asyncStorage.mjs';
 import { failFor, finish, installFetch, okFor, test, type Responder } from './harness.mts';
-import { loadAccountsState, loadBudgetState, loadRecentState } from '../src/features/widgets/widgetData.ts';
+import { loadAccountsState, loadBillsState, loadBudgetState, loadRecentState } from '../src/features/widgets/widgetData.ts';
+import { isNewLink, widgetLink, widgetTarget } from '../src/features/widgets/widgetLinks.ts';
+import { addDays, todayKey } from '../src/utils/date.ts';
 
 const AUTH_KEY = 'pennywise_auth';
 const BUDGET_KEY = 'pennywise_selected_budget_id';
@@ -206,6 +208,61 @@ await test('recent: missing data array does not crash', async () => {
   assert.equal(state.kind, 'ready');
   if (state.kind !== 'ready') return;
   assert.deepEqual(state.transactions, []);
+});
+
+await test('bills: open bills and unpaid cards, soonest first, the total covering all of them', async () => {
+  await signedIn();
+  const day = (n: number) => addDays(todayKey(), n);
+  const bill = (id: string, dueDate: string, amount: number, status = 'upcoming') => ({
+    id, party: id, dueDate, amount, status, estimated: false, autopay: false
+  });
+  const card = (name: string, dueDate: string, remaining: number, status: string) => ({
+    statementId: name, accountId: 'a', card: name, dueDate, total: 900, paid: 900 - remaining, remaining, newSpending: 0, status
+  });
+  net.respond(
+    okFor('bills/cards', [card('Visa', day(1), 500, 'due'), card('Settled', day(0), 0, 'paid')]),
+    okFor('bills', [
+      bill('Rent', day(5), 1000),
+      bill('Paid', day(0), 70, 'paid'),
+      bill('Dropped', day(0), 80, 'dismissed'),
+      { ...bill('Unread', '', 0), problem: "The PDF couldn't be read." },
+      bill('Power', day(-2), 200, 'unconfirmed'),
+      bill('Water', day(9), 30)
+    ])
+  );
+  const state = await loadBillsState();
+  assert.equal(state.kind, 'ready');
+  if (state.kind !== 'ready') return;
+  assert.deepEqual(state.due.map((r) => [r.name, r.when, r.amount, r.late]), [
+    ['Power', 'Payment not seen yet', 200, true],
+    ['Visa', 'Due tomorrow', 500, false],
+    ['Rent', 'Due in 5 days', 1000, false]
+  ]);
+  assert.equal(state.count, 4);
+  assert.equal(state.total, 1730);
+});
+
+await test('bills: a failed request is an error, not "nothing due"', async () => {
+  await signedIn();
+  net.respond(okFor('bills/cards', []), failFor('bills', 500, { error: 'boom' }));
+  assert.equal((await loadBillsState()).kind, 'error');
+});
+
+await test('links: a widget link gives its target, the sign-in redirect and unknown ones give none', async () => {
+  assert.equal(widgetTarget(widgetLink('scan-bill')), 'scan-bill');
+  assert.notEqual(widgetLink('bills', 1), widgetLink('bills', 2));
+  assert.equal(widgetTarget('dev.pennywise.cloud:/oauthredirect?code=x'), null);
+  assert.equal(widgetTarget('dev.pennywise.cloud://widget/other'), null);
+  assert.equal(widgetTarget(null), null);
+});
+
+await test('links: each link is new once, and an older one stays known after others', async () => {
+  const [a, b] = [widgetLink('scan-bill', 1), widgetLink('bills', 2)];
+  const first = isNewLink(a, null);
+  const second = isNewLink(b, first.opened);
+  assert.deepEqual([first.isNew, second.isNew], [true, true]);
+  assert.equal(isNewLink(a, second.opened).isNew, false);
+  assert.equal(isNewLink(a, 'not json').isNew, true);
 });
 
 finish();

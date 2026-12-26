@@ -36,7 +36,7 @@ type AuthUser struct {
 
 // RefreshSession is one signed-in device. TokenHash is a SHA-256 (hex) of
 // the device's current refresh token; PreviousHash is the one it replaced,
-// accepted for a few seconds after RotatedAt.
+// accepted until the current one is used.
 type RefreshSession struct {
 	ID           uuid.UUID
 	UserID       uuid.UUID

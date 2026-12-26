@@ -30,7 +30,8 @@ function run(command, args, options = {}) {
     throw new Error(`${command} ${args.slice(0, 3).join(' ')} failed (${error.status ?? error.code})`);
   }
 }
-const eas = (...args) => JSON.parse(run('npx', ['--yes', 'eas-cli@28.5.0', ...args, '--json', '--non-interactive']));
+const easJson = (...args) => JSON.parse(run('npx', ['--yes', 'eas-cli@28.5.0', ...args, '--json']));
+const eas = (...args) => easJson(...args, '--non-interactive');
 
 function report(text) {
   console.log(text);
@@ -54,7 +55,7 @@ function changesSince(commit) {
   }
 }
 
-/** Hands the API the APK's link, unless it already has it: a change redeploys it. */
+/** Hands the API the APK's link, unless it already has it, and redeploys the API to read it. */
 async function storeLink(build) {
   if (dryRun) return;
   const service = [
@@ -64,8 +65,8 @@ async function storeLink(build) {
   ];
   const link = apkLink(build);
   if (JSON.parse(run('railway', ['variable', 'list', '--json', ...service])).ANDROID_APK === link) return;
-  // Setting it restarts the code that's live now, which could replace a
-  // backend deploy still on its way from the same push.
+  // A backend deploy still on its way from the same push could finish after
+  // the one started below and put older code back.
   const deploying = () =>
     JSON.parse(run('gh', ['run', 'list', '--workflow', 'workflow.yml', '--branch', 'dev', '--limit', '5', '--json', 'status'])).some(
       (r) => r.status !== 'completed'
@@ -74,8 +75,11 @@ async function storeLink(build) {
     console.log('Waiting for the backend deploy to finish.');
     await minute();
   }
-  run('railway', ['variable', 'set', 'ANDROID_APK', '--stdin', ...service], { input: link });
-  report(`The app now offers the ${build.appVersion} APK to older versions (link valid until ${build.expirationDate.slice(0, 10)}).`);
+  // Without --skip-deploys Railway builds the service from Git, which always
+  // fails: the Dockerfile needs vendor/, and only the workflow creates it.
+  run('railway', ['variable', 'set', 'ANDROID_APK', '--stdin', '--skip-deploys', ...service], { input: link });
+  run('gh', ['workflow', 'run', 'workflow.yml', '--ref', 'dev', '-f', 'service=go-pennywise-api']);
+  report(`Once the API's redeploy finishes, the app offers the ${build.appVersion} APK to older versions (link valid until ${build.expirationDate.slice(0, 10)}).`);
 }
 
 const { version } = JSON.parse(run('npx', ['expo', 'config', '--json', '--type', 'public']));
@@ -99,7 +103,7 @@ if (apk.state === 'none') {
     let build;
     do {
       await minute();
-      build = eas('build:view', id);
+      build = easJson('build:view', id); // it has no --non-interactive
     } while (!['FINISHED', 'ERRORED', 'CANCELED'].includes(build.status));
     if (build.status !== 'FINISHED') throw new Error(`The build ended as ${build.status}. See it on expo.dev: ${id}`);
     report('Built. Older APKs get no more updates: install this one from Settings → App, or from the build page on expo.dev.');

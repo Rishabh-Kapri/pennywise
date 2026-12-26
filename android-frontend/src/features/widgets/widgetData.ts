@@ -1,5 +1,6 @@
 import { headlessApi, hasStoredSession, NotAuthenticatedError } from '../../utils/headlessApi';
-import { getCurrentMonthKey } from '../../utils/date';
+import { getCurrentMonthKey, todayKey } from '../../utils/date';
+import { billOpen, billWaiting, toPay, type Bill, type CardDue } from '../bills/bills';
 import { categoryLabel, type CategoryPart } from '../transactions/split';
 
 /**
@@ -271,6 +272,66 @@ export async function loadRecentState(): Promise<RecentWidgetState> {
         detail: categoryLabel(txn.categoryName, txn.categoryParts) || txn.accountName || '',
         amount: (txn.inflow ?? 0) || -(txn.outflow ?? 0)
       }))
+    };
+  });
+}
+
+// --- Bills: what still has to be paid ----------------------------------------
+
+export type DueRow = {
+  id: string;
+  name: string;
+  /** "Due in 3 days", "Payment not seen yet" */
+  when: string;
+  amount: number;
+  estimated: boolean;
+  /** Past due with no payment seen, which doesn't mean unpaid. */
+  late: boolean;
+};
+
+export type BillsWidgetState = LoadFailure | { kind: 'ready'; due: DueRow[]; count: number; total: number };
+
+/** Rows that fit the widget at its default size. */
+export const BILLS_LIMIT = 3;
+
+/** Open bills and unpaid card statements, soonest first: the same figures as the Bills screen. */
+export async function loadBillsState(): Promise<BillsWidgetState> {
+  return guarded(async () => {
+    const [billList, cardList] = await Promise.all([
+      headlessApi.get<Bill[]>('bills'),
+      headlessApi.get<CardDue[]>('bills/cards')
+    ]);
+    // One that needs the user may have no amount or date yet, and counts nowhere.
+    const bills = (Array.isArray(billList) ? billList : []).filter((bill) => billOpen(bill) && !bill.problem);
+    const cards = (Array.isArray(cardList) ? cardList : []).filter((card) => card.status !== 'paid');
+    const today = todayKey();
+
+    const due = [
+      ...bills.map((bill) => ({
+        id: bill.id,
+        name: bill.party,
+        dueDate: bill.dueDate,
+        when: billWaiting(bill, today),
+        amount: bill.amount,
+        estimated: bill.estimated,
+        late: bill.status === 'unconfirmed'
+      })),
+      ...cards.map((card) => ({
+        id: `${card.statementId}:${card.accountId}`,
+        name: card.card,
+        dueDate: card.dueDate,
+        when: billWaiting({ dueDate: card.dueDate, autopay: false }, today),
+        amount: card.remaining,
+        estimated: false,
+        late: card.status === 'unconfirmed'
+      }))
+    ].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+
+    return {
+      kind: 'ready' as const,
+      due: due.slice(0, BILLS_LIMIT).map(({ dueDate: _, ...row }) => row),
+      count: due.length,
+      total: toPay(bills, cards)
     };
   });
 }

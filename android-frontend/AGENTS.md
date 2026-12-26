@@ -17,7 +17,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 ## OTA updates (EAS Update)
 
 - **`dev` releases itself; don't publish it by hand.** `.github/workflows/android.yml` runs `scripts/releasePreview.mjs` on each push that touches the app. It compares the native code (`@expo/fingerprint`) with the commit of the newest preview APK of this `version`: the same means an OTA update to `preview`, no APK of this version means a new APK, and changed native code without a new `version` fails the run. So a native change needs `version` raised in `app.config.ts` in the same push. Needs the `EXPO_TOKEN` GitHub secret.
-- **The APK link is private; the repo and its Actions logs are public.** Never print it. The script stores it in the dev API's `ANDROID_APK` Railway variable (redeploying the API when it changes), `GET /api/app/android` serves it to signed-in users except the demo account, and Settings → App shows "New APK available" to older preview APKs. Expo deletes APKs after 30 days; a new `eas build` of the same version is picked up by the next release run.
+- **The APK link is private; the repo and its Actions logs are public.** Never print it. The script stores it in the dev API's `ANDROID_APK` Railway variable (and starts `workflow.yml` to redeploy the API when it changes; a deploy Railway starts itself builds from Git and fails, as `vendor/` isn't there), `GET /api/app/android` serves it to signed-in users except the demo account, and Settings → App shows "New APK available" to older preview APKs. Expo deletes APKs after 30 days; a new `eas build` of the same version is picked up by the next release run.
 - `master` isn't automated. When pushing Android app changes to it, publish from the pushed commit with `--channel production --environment production` without waiting for another request. Check variables in the target environment, verify the published update group and report it. Follow the native compatibility rules below first.
 - Build preview APKs only from a pushed commit: the release script checks that commit out.
 - Expo account `rishabhkapri`, EAS project id `285e8ad2-57bb-47e7-85f4-331d05616208` (`app.config.ts`). Check login with `npx eas-cli whoami`. Preview APKs listen on channel `preview` with runtime = `version`; builds made before 2026-10-23 have no `expo-updates` and never receive updates.
@@ -74,6 +74,11 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 - Local module `modules/sms-receiver` (autolinked from `modules/`): a manifest `SMS_RECEIVED` receiver that starts headless task `SmsReceived` (registered in `index.js`), plus `getInboxMessages` (needs `READ_SMS`). Task key lives in `SmsHeadlessTaskService.TASK_KEY` and `SMS_TASK_KEY`; keep them equal.
 - None of these run in Expo Go. Rebuild the dev client after adding or updating one.
 - EAS uploads only files git doesn't ignore. Keep `.gitignore`'s `/android/` rooted: unrooted, it hid `modules/sms-receiver/android`, the build passed without the module, and the APK opened to a grey screen. Check with `git check-ignore -v modules/*/android/build.gradle`.
+
+## Widgets
+- `src/features/widgets/`: add one in both `app.config.ts` (native, so raise `version`) and `renderers.tsx`, under the same name.
+- A tap opens the app, or a link from `widgetLinks.ts` (`target` on `Shell`) that `WidgetTaps` routes. Android hands the link that started the app back after a reload or from Recents, so it counts once and the widgets in `LINK_WIDGETS` are redrawn with fresh links at each start. A force stop cancels every widget's taps until it is redrawn, so a widget without an update period must be in that list. `plugins/withLinkIntent.js` keeps a link that arrives while Android restores the killed app, which Expo drops.
+- Widget code runs headlessly: import only modules that don't touch the store (`features/bills/bills.ts`, not `useBills.ts`).
 
 ## Documents
 - View: `ensureDocumentCached` (`src/features/documents/documentFile.ts`) downloads into the app cache. `DocumentViewer` renders from there, so nothing reaches the gallery.

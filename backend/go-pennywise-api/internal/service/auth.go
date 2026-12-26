@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -38,7 +39,8 @@ type AuthService interface {
 	// budget.
 	GetGoogleUserByEmail(ctx context.Context, email string) (*model.GoogleUserInfo, error)
 	// RefreshToken trades a refresh token for a new access token and a new
-	// refresh token; the one sent stops working.
+	// refresh token. The one sent stops working once the new one is used;
+	// until then sending it again returns that same new one.
 	RefreshToken(ctx context.Context, refreshToken string) (*model.RefreshTokenResponse, error)
 	// Logout ends the session the refresh token belongs to. A token that
 	// isn't valid is ignored: the device is signed out either way.
@@ -51,9 +53,6 @@ type AuthService interface {
 const (
 	accessTokenTTL  = 15 * time.Minute
 	refreshTokenTTL = 30 * 24 * time.Hour
-	// refreshGrace is how long the refresh token a rotation replaced still
-	// gets an access token, so two tabs refreshing at once both succeed.
-	refreshGrace = 30 * time.Second
 
 	tokenTypeAccess  = "access"
 	tokenTypeRefresh = "refresh"
@@ -344,18 +343,32 @@ func (s *authService) GenerateAccessToken(ctx context.Context, userID uuid.UUID,
 }
 
 // signRefreshToken signs a refresh token for a session. nonce makes every
-// token distinct, even two signed in the same second.
-func (s *authService) signRefreshToken(userID, sessionID uuid.UUID, expiresAt time.Time) (string, error) {
+// token distinct, even two signed in the same second. The same arguments
+// always give the same token.
+func (s *authService) signRefreshToken(userID, sessionID uuid.UUID, nonce string, expiresAt time.Time) (string, error) {
 	t := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"sub":   userID.String(),
 		"iss":   "pennywise",
 		"typ":   tokenTypeRefresh,
 		"jti":   sessionID.String(),
-		"nonce": uuid.NewString(),
+		"nonce": nonce,
 		"exp":   expiresAt.Unix(),
-		"iat":   time.Now().Unix(),
+		"iat":   expiresAt.Add(-refreshTokenTTL).Unix(),
 	})
 	return t.SignedString([]byte(s.config.JWTSecret))
+}
+
+// nextRefreshToken is the token that replaces refreshToken. It is derived
+// from it, so a client that never got the answer to a refresh can ask again
+// and get the same token, though only its hash is stored.
+func (s *authService) nextRefreshToken(refreshToken string, session *model.RefreshSession, expiresAt time.Time) (string, error) {
+	mac := hmac.New(sha256.New, []byte(s.config.JWTSecret))
+	mac.Write([]byte("next refresh token:" + refreshToken))
+	next, err := s.signRefreshToken(session.UserID, session.ID, hex.EncodeToString(mac.Sum(nil)), expiresAt)
+	if err != nil {
+		return "", errs.Wrap(errs.CodeAuthCreateFailed, "failed to generate refresh token", err)
+	}
+	return next, nil
 }
 
 func hashRefreshToken(token string) string {
@@ -377,7 +390,7 @@ func (s *authService) IssueTokens(ctx context.Context, user *model.AuthUser) (st
 		UserID:    user.ID,
 		ExpiresAt: time.Now().Add(refreshTokenTTL),
 	}
-	refreshToken, err := s.signRefreshToken(user.ID, session.ID, session.ExpiresAt)
+	refreshToken, err := s.signRefreshToken(user.ID, session.ID, uuid.NewString(), session.ExpiresAt)
 	if err != nil {
 		return "", "", errs.Wrap(errs.CodeAuthCreateFailed, "failed to generate refresh token", err)
 	}
@@ -484,16 +497,9 @@ func (s *authService) RefreshToken(ctx context.Context, refreshToken string) (*m
 		return nil, err
 	}
 
-	session, err := s.repo.GetRefreshSession(ctx, sessionID)
-	if errors.Is(err, repository.ErrNotFound) {
-		return nil, errs.New(errs.CodeAuthInvalidCredentials, "session not found")
-	}
+	session, err := s.liveRefreshSession(ctx, sessionID, userID)
 	if err != nil {
-		return nil, errs.Wrap(errs.CodeAuthLookupFailed, "failed to look up refresh session", err)
-	}
-	now := time.Now()
-	if session.UserID != userID || session.RevokedAt != nil || !now.Before(session.ExpiresAt) {
-		return nil, errs.New(errs.CodeAuthInvalidCredentials, "session has ended, please login again")
+		return nil, err
 	}
 
 	user, err := s.repo.FindByID(ctx, userID)
@@ -507,59 +513,80 @@ func (s *authService) RefreshToken(ctx context.Context, refreshToken string) (*m
 		return nil, errs.New(errs.CodeAuthInvalidCredentials, "user not found")
 	}
 
-	hash := hashRefreshToken(refreshToken)
-	switch {
-	case sameHash(hash, session.TokenHash):
-		expiresAt := now.Add(refreshTokenTTL)
-		newRefresh, err := s.signRefreshToken(userID, sessionID, expiresAt)
-		if err != nil {
-			return nil, errs.Wrap(errs.CodeAuthCreateFailed, "failed to generate refresh token", err)
-		}
-		rotated, err := s.repo.RotateRefreshSession(ctx, sessionID, session.TokenHash, hashRefreshToken(newRefresh), expiresAt)
-		if err != nil {
-			return nil, errs.Wrap(errs.CodeAuthLookupFailed, "failed to rotate refresh session", err)
-		}
-		if !rotated {
-			// Logout and expiration also lose the conditional write. Only
-			// a confirmed, recent rotation qualifies for the multi-tab grace.
-			latest, lookupErr := s.repo.GetRefreshSession(ctx, sessionID)
-			if lookupErr != nil && !errors.Is(lookupErr, repository.ErrNotFound) {
-				return nil, errs.Wrap(errs.CodeAuthLookupFailed, "recheck refresh session", lookupErr)
-			}
-			checked := time.Now()
-			if lookupErr != nil || latest == nil || latest.UserID != userID || latest.RevokedAt != nil || !checked.Before(latest.ExpiresAt) ||
-				latest.PreviousHash == nil || !sameHash(hash, *latest.PreviousHash) || latest.RotatedAt == nil || checked.Sub(*latest.RotatedAt) >= refreshGrace {
-				return nil, errs.New(errs.CodeAuthInvalidCredentials, "session has ended, please login again")
-			}
-			newRefresh = ""
-		}
-		access, err := s.GenerateAccessToken(ctx, user.ID, user.TokenVersion)
-		if err != nil {
-			return nil, errs.Wrap(errs.CodeAuthCreateFailed, "failed to generate new access token", err)
-		}
-		return &model.RefreshTokenResponse{
-			AccessToken:  access,
-			RefreshToken: newRefresh,
-			ExpiresIn:    int(accessTokenTTL.Seconds()),
-		}, nil
+	next, err := s.replaceRefreshToken(ctx, session, refreshToken)
+	if err != nil {
+		return nil, err
+	}
+	access, err := s.GenerateAccessToken(ctx, user.ID, user.TokenVersion)
+	if err != nil {
+		return nil, errs.Wrap(errs.CodeAuthCreateFailed, "failed to generate new access token", err)
+	}
+	return &model.RefreshTokenResponse{
+		AccessToken:  access,
+		RefreshToken: next,
+		ExpiresIn:    int(accessTokenTTL.Seconds()),
+	}, nil
+}
 
-	case session.PreviousHash != nil && sameHash(hash, *session.PreviousHash) &&
-		session.RotatedAt != nil && now.Sub(*session.RotatedAt) < refreshGrace:
-		access, err := s.GenerateAccessToken(ctx, user.ID, user.TokenVersion)
-		if err != nil {
-			return nil, errs.Wrap(errs.CodeAuthCreateFailed, "failed to generate new access token", err)
-		}
-		return &model.RefreshTokenResponse{AccessToken: access, ExpiresIn: int(accessTokenTTL.Seconds())}, nil
-
-	default:
-		// A token this session already replaced: whoever holds it isn't the
-		// device that holds the current one. End the session.
-		if err := s.repo.RevokeRefreshSession(ctx, sessionID); err != nil {
-			logger.Logger(ctx).Error("revoke reused refresh session", "session_id", sessionID, "error", err)
-		}
-		logger.Logger(ctx).Warn("old refresh token reused, session revoked", "user_id", userID, "session_id", sessionID)
+// liveRefreshSession returns the user's session, or invalid credentials when
+// it has ended.
+func (s *authService) liveRefreshSession(ctx context.Context, sessionID, userID uuid.UUID) (*model.RefreshSession, error) {
+	session, err := s.repo.GetRefreshSession(ctx, sessionID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, errs.New(errs.CodeAuthInvalidCredentials, "session not found")
+	}
+	if err != nil {
+		return nil, errs.Wrap(errs.CodeAuthLookupFailed, "failed to look up refresh session", err)
+	}
+	if session.UserID != userID || session.RevokedAt != nil || !time.Now().Before(session.ExpiresAt) {
 		return nil, errs.New(errs.CodeAuthInvalidCredentials, "session has ended, please login again")
 	}
+	return session, nil
+}
+
+// replaceRefreshToken returns the token that takes over from refreshToken.
+//
+// A client can lose the answer: the network drops it, or Android kills the
+// app before it's saved. It then still holds the token just replaced, however
+// much later it comes back, and gets the same replacement again. Only a token
+// from before that is treated as stolen, since its replacement has been used.
+func (s *authService) replaceRefreshToken(ctx context.Context, session *model.RefreshSession, refreshToken string) (string, error) {
+	hash := hashRefreshToken(refreshToken)
+	if sameHash(hash, session.TokenHash) {
+		// Whole seconds, as in the token, so the stored time gives the same token.
+		expiresAt := time.Now().Add(refreshTokenTTL).Truncate(time.Second)
+		next, err := s.nextRefreshToken(refreshToken, session, expiresAt)
+		if err != nil {
+			return "", err
+		}
+		rotated, err := s.repo.RotateRefreshSession(ctx, session.ID, hash, hashRefreshToken(next), expiresAt)
+		if err != nil {
+			return "", errs.Wrap(errs.CodeAuthLookupFailed, "failed to rotate refresh session", err)
+		}
+		if rotated {
+			return next, nil
+		}
+		// Another request with this token got there first, or the session ended.
+		if session, err = s.liveRefreshSession(ctx, session.ID, session.UserID); err != nil {
+			return "", err
+		}
+	}
+
+	if session.PreviousHash != nil && sameHash(hash, *session.PreviousHash) {
+		next, err := s.nextRefreshToken(refreshToken, session, session.ExpiresAt)
+		if err != nil {
+			return "", err
+		}
+		if sameHash(hashRefreshToken(next), session.TokenHash) {
+			return next, nil
+		}
+	}
+
+	if err := s.repo.RevokeRefreshSession(ctx, session.ID); err != nil {
+		logger.Logger(ctx).Error("revoke reused refresh session", "session_id", session.ID, "error", err)
+	}
+	logger.Logger(ctx).Warn("old refresh token reused, session revoked", "user_id", session.UserID, "session_id", session.ID)
+	return "", errs.New(errs.CodeAuthInvalidCredentials, "session has ended, please login again")
 }
 
 func (s *authService) Logout(ctx context.Context, refreshToken string) error {

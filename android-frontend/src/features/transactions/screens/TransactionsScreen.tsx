@@ -163,6 +163,24 @@ export function TransactionsScreen() {
   );
 
   const [addingBill, setAddingBill] = useState(false);
+  // counts the widget's asks to scan, so another tap scans again in an open sheet; 0 leaves it to the user
+  const [scanRequest, setScanRequest] = useState(0);
+  const open = params?.open;
+  useEffect(() => {
+    if (!open) return;
+    navigation.setParams({ open: undefined } as never);
+    if (draft) return; // never replace a transaction being typed
+    if (open === 'add') {
+      if (!addingBill) openDraft(createDraft());
+      return;
+    }
+    setScanRequest((n) => n + 1);
+    setAddingBill(true);
+  }, [open, draft, addingBill, navigation, openDraft]);
+  const closeBill = () => {
+    setAddingBill(false);
+    setScanRequest(0);
+  };
   const budgetId = useAppSelector((state) => state.budgets.selectedBudget?.id);
   const bills = useBills(budgetId, () => {
     void refreshLists();
@@ -399,7 +417,7 @@ export function TransactionsScreen() {
         />
       ) : null}
 
-      {addingBill ? <AddBillSheet onAdd={bills.add} onClose={() => setAddingBill(false)} /> : null}
+      {addingBill ? <AddBillSheet scanRequest={scanRequest} onAdd={bills.add} onClose={closeBill} /> : null}
 
       {draft ? (
         <TransactionEditor

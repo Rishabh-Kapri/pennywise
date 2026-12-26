@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
@@ -47,17 +47,33 @@ const WAYS = [
   { label: 'PDF', Icon: FileText, pick: pdf, failed: "Couldn't open that file." }
 ];
 
-/** Scans or picks a bill and the account it was paid from. */
-export function AddBillSheet({ onAdd, onClose }: { onAdd: (accountId: string, pages: BillPage[]) => Promise<boolean>; onClose: () => void }) {
+/**
+ * Scans or picks a bill and the account it was paid from. A new `scanRequest`
+ * (from the widget) starts the scanner by itself, once the account is known.
+ */
+export function AddBillSheet({
+  scanRequest = 0,
+  onAdd,
+  onClose
+}: {
+  scanRequest?: number;
+  onAdd: (accountId: string, pages: BillPage[]) => Promise<boolean>;
+  onClose: () => void;
+}) {
   const accounts = paidFrom(useAppSelector((state) => state.accounts.allAccounts));
   const [accountId, setAccountId] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const account = accounts.find((a) => a.id === accountId);
+  const scanned = useRef(0);
 
   useEffect(() => {
-    void AsyncStorage.getItem(LAST_ACCOUNT).then((last) => setAccountId((current) => current ?? last));
+    void AsyncStorage.getItem(LAST_ACCOUNT).then((last) => {
+      setAccountId((current) => current ?? last);
+      if (scanned.current !== scanRequest && !last) setChoosing(true);
+    });
+    // only when the sheet opens
   }, []);
 
   const add = async ({ pick, failed }: (typeof WAYS)[number]) => {
@@ -79,6 +95,13 @@ export function AddBillSheet({ onAdd, onClose }: { onAdd: (accountId: string, pa
     if (await onAdd(account.id, pages)) onClose();
     else setBusy(false);
   };
+
+  const canScan = Boolean(account?.id) && !choosing && !busy;
+  useEffect(() => {
+    if (!canScan || scanned.current === scanRequest) return;
+    scanned.current = scanRequest;
+    void add(WAYS[0]);
+  }, [canScan, scanRequest]);
 
   return (
     <Modal

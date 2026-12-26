@@ -87,11 +87,15 @@ class ApiClient {
     return headers;
   }
 
-  async refreshSession() {
+  /**
+   * `refused` is the access token the server turned down. A request sent before
+   * a refresh can fail after it; without this it would replace the new tokens too.
+   */
+  async refreshSession(refused?: string) {
     const auth = this.getState?.().auth;
     if (!auth?.user || !auth.tokens) throw new ApiError('No refresh token', 401);
     try {
-      const tokens = await refreshSession(auth.user.id, auth.tokens.accessToken);
+      const tokens = await refreshSession(auth.user.id, refused ?? auth.tokens.accessToken);
       return {
         accessToken: tokens.accessToken,
         refreshToken: tokens.refreshToken,
@@ -103,8 +107,9 @@ class ApiClient {
     }
   }
 
-  private async tryRefreshToken(): Promise<string> {
-    const response = await this.refreshSession();
+  private async tryRefreshToken(sent: HeadersInit): Promise<string> {
+    const refused = (sent as Record<string, string>).Authorization?.replace('Bearer ', '');
+    const response = await this.refreshSession(refused);
     if (this.dispatch) {
       const { refreshAccessToken } = await import('../features/auth/store/authSlice');
       this.dispatch(refreshAccessToken.fulfilled(response, '', undefined));
@@ -143,6 +148,7 @@ class ApiClient {
 
   private async handleResponse<T>(
     res: Response,
+    sent: HeadersInit,
     method: string,
     endpoint: string,
     body?: unknown,
@@ -153,7 +159,7 @@ class ApiClient {
     if (res.status === 401 && !this.isPublicAuthEndpoint(endpoint)) {
       let newAccessToken: string;
       try {
-        newAccessToken = await this.tryRefreshToken();
+        newAccessToken = await this.tryRefreshToken(sent);
       } catch (error) {
         if (isSessionExpired(error)) await this.handleSessionExpired();
         throw error;
@@ -172,46 +178,51 @@ class ApiClient {
   }
 
   async get<T>(endpoint: string): Promise<T> {
+    const headers = this.getHeaders(endpoint);
     const res = await fetchWithTimeout(`${this.baseUrl}/${endpoint}`, {
       method: 'GET',
-      headers: this.getHeaders(endpoint)
+      headers
     });
-    return this.handleResponse<T>(res, 'GET', endpoint);
+    return this.handleResponse<T>(res, headers, 'GET', endpoint);
   }
 
   async post<T>(endpoint: string, data: unknown): Promise<T> {
+    const headers = this.getHeaders(endpoint);
     const res = await fetch(`${this.baseUrl}/${endpoint}`, {
       method: 'POST',
-      headers: this.getHeaders(endpoint),
+      headers,
       body: JSON.stringify(data)
     });
-    return this.handleResponse<T>(res, 'POST', endpoint, data);
+    return this.handleResponse<T>(res, headers, 'POST', endpoint, data);
   }
 
   async put<T>(endpoint: string, data: unknown): Promise<T> {
+    const headers = this.getHeaders(endpoint);
     const res = await fetch(`${this.baseUrl}/${endpoint}`, {
       method: 'PUT',
-      headers: this.getHeaders(endpoint),
+      headers,
       body: JSON.stringify(data)
     });
-    return this.handleResponse<T>(res, 'PUT', endpoint, data);
+    return this.handleResponse<T>(res, headers, 'PUT', endpoint, data);
   }
 
   async patch<T>(endpoint: string, data: unknown, options?: RequestOptions): Promise<T> {
+    const headers = this.getHeaders(endpoint, options);
     const res = await fetch(`${this.baseUrl}/${endpoint}`, {
       method: 'PATCH',
-      headers: this.getHeaders(endpoint, options),
+      headers,
       body: JSON.stringify(data)
     });
-    return this.handleResponse<T>(res, 'PATCH', endpoint, data, options);
+    return this.handleResponse<T>(res, headers, 'PATCH', endpoint, data, options);
   }
 
   async delete<T>(endpoint: string, options?: RequestOptions): Promise<T> {
+    const headers = this.getHeaders(endpoint, options);
     const res = await fetch(`${this.baseUrl}/${endpoint}`, {
       method: 'DELETE',
-      headers: this.getHeaders(endpoint, options)
+      headers
     });
-    return this.handleResponse<T>(res, 'DELETE', endpoint, undefined, options);
+    return this.handleResponse<T>(res, headers, 'DELETE', endpoint, undefined, options);
   }
 
   /**
@@ -229,7 +240,7 @@ class ApiClient {
     });
 
     if (res.status === 401 && !this.isRefreshEndpoint(endpoint)) {
-      const newAccessToken = await this.tryRefreshToken();
+      const newAccessToken = await this.tryRefreshToken(headers);
       headers.Authorization = `Bearer ${newAccessToken}`;
       res = await fetch(`${this.baseUrl}/${endpoint}`, {
         method: 'POST',

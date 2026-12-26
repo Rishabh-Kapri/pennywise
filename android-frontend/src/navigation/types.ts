@@ -16,6 +16,8 @@ export type AppTabParamList = {
         payeeId?: string;
         payeeName?: string;
         month?: string;
+        /** a home-screen widget asked for the bill scanner or a new transaction */
+        open?: 'scan' | 'add';
       }
     | undefined;
   Reports: undefined;

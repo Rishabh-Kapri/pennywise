@@ -87,6 +87,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.any == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # `railway up` waits forever on a deploy Railway skips
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
@@ -128,6 +129,9 @@ jobs:
           rm -rf "$service_root/vendor"
           cp -a "backend/$MODULE/vendor" "$service_root/vendor"
           test -f "$service_root/vendor/modules.txt"
+          # Railway skips an upload whose files haven't changed, but a deploy for
+          # new variables, such as ANDROID_APK, has to go through too.
+          echo "$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT" > "$service_root/.deploy-run"
           echo "Prepared Railway source for $MODULE:"
           du -sh "$service_root"
           du -sh "$service_root/vendor"
