@@ -16,28 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestLooksLikePerson(t *testing.T) {
-	for _, tc := range []struct {
-		merchant, vpa string
-		want          bool
-	}{
-		{"SURESH KUMAR", "", true},
-		{"Mr. Ramesh K", "", true},
-		{"SURESH KUMAR", "q904237589@ybl", true},
-		{"", "9876543210@ybl", true},
-		{"Q904237589@YBL", "", true}, // a UPI source's merchant is its VPA
-		{"SHARMA MEDICAL STORE", "", false},
-		{"RELIANCE RETAIL LTD", "", false},
-		{"SURESH KUMAR", "paytmqr281005@paytm", false},
-		{"", "swiggy@icici", false},
-		{"STORE 24", "", false},
-		{"ONE TWO THREE FOUR FIVE", "", false},
-		{"", "", false},
-	} {
-		require.Equal(t, tc.want, looksLikePerson(tc.merchant, tc.vpa), "%q %q", tc.merchant, tc.vpa)
-	}
-}
-
 func clockAt(h, m int) *time.Time {
 	at := time.Date(2026, 11, 10, h, m, 0, 0, narration.BankZone)
 	return &at

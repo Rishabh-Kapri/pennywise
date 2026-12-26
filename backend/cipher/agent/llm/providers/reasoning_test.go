@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"encoding/json"
 	"testing"
 
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -70,5 +71,19 @@ func TestOllamaThinking(t *testing.T) {
 	structured.Format = "json"
 	if got := client.toOllamaReq(structured); got.Think == nil || *got.Think {
 		t.Errorf("think = %v, want false for a JSON reply", got.Think)
+	}
+}
+
+// OpenRouter may only pass a bank message to providers that keep nothing.
+func TestOpenRouterNoRetention(t *testing.T) {
+	client := &openRouterClient{}
+	req := reasoningReq("deepseek/x", "openrouter", "")
+	if got := client.toOpenRouterReq(req); got.Provider != nil {
+		t.Fatalf("provider = %+v without asking", got.Provider)
+	}
+	req.NoRetention = true
+	raw, err := json.Marshal(client.toOpenRouterReq(req).Provider)
+	if err != nil || string(raw) != `{"zdr":true,"data_collection":"deny"}` {
+		t.Fatalf("provider = %s, %v", raw, err)
 	}
 }

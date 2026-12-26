@@ -36,17 +36,25 @@ test('choose what a model can see for each task', async ({ page }) => {
   await page.goto('/settings?section=ai');
   await page.getByRole('button', { name: 'Privacy for cloud-model' }).click();
   const form = page.getByRole('form', { name: 'What cloud-model can see' });
-  await expect(form.getByRole('combobox', { name: 'Reading statements' }).getByRole('option')).toHaveText([
-    'Exact amounts',
+  // Statements carry a name and address: no cloud model reads them.
+  await expect(form.getByRole('combobox', { name: 'Reading statements' })).toBeDisabled();
+  await expect(form.getByRole('combobox', { name: 'Reading statements' })).toHaveValue('off');
+  await expect(form.getByRole('combobox', { name: 'Reading messages' }).getByRole('option')).toHaveText([
+    'Redacted',
+    "Don't use",
+  ]);
+  await expect(form.getByRole('combobox', { name: 'Choosing categories' }).getByRole('option')).toHaveText([
+    'Redacted',
+    'Redacted, no amounts',
     "Don't use",
   ]);
   await expect(form.getByRole('checkbox')).not.toBeChecked();
   await form.getByRole('combobox', { name: 'Assistant' }).selectOption('Totals only');
-  await form.getByRole('combobox', { name: 'Reading statements' }).selectOption("Don't use");
+  await form.getByRole('combobox', { name: 'Reading messages' }).selectOption("Don't use");
   await expect(form.getByRole('checkbox')).toHaveCount(0);
   if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/privacy.png` });
   await form.getByRole('button', { name: 'Save' }).click();
 
-  await expect(page.getByText("Assistant: totals only · Reading statements: don't use")).toBeVisible();
-  expect(model.privacy).toEqual({ assistant: { mode: 'aggregates' }, statements: { mode: 'off' } });
+  await expect(page.getByText("Assistant: totals only · Reading messages: don't use")).toBeVisible();
+  expect(model.privacy).toEqual({ assistant: { mode: 'aggregates' }, messages: { mode: 'off' } });
 });

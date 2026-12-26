@@ -44,7 +44,7 @@
         {
           "id": "llm",
           "label": "Your AI",
-          "description": "For PDFs. Sends the statement text to your AI one page at a time; it returns the rows directly.",
+          "description": "For PDFs. Sends the statement text to a model on your own server one page at a time; it returns the rows directly. Cloud models can't read statements.",
           "usesModel": true,
           "modelKind": "chat",
           "maxTokens": 8192,
@@ -84,7 +84,7 @@
         {
           "id": "llm",
           "label": "Your AI",
-          "description": "For PDFs. Sends the statement text to your AI one page at a time; it returns the rows directly.",
+          "description": "For PDFs. Sends the statement text to a model on your own server one page at a time; it returns the rows directly. Cloud models can't read statements.",
           "usesModel": true,
           "modelKind": "chat",
           "maxTokens": 8192,

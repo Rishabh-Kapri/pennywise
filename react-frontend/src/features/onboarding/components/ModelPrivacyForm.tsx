@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { errorMessage, toast } from '@/utils';
 import { setAIModelPrivacy } from '../api';
-import { PRIVACY_INTRO, PRIVACY_MODES, privacyRule, privacyTasks, type ModelPrivacy, type PrivacyMode } from '../modelPrivacy';
+import { PRIVACY_INTRO, privacyModeLabel, privacyModes, privacyRule, privacyTasks, type ModelPrivacy, type PrivacyMode } from '../modelPrivacy';
 import type { AIModel } from '../types';
 import styles from './AIProvidersPanel.module.css';
 
@@ -40,19 +40,20 @@ export function ModelPrivacyForm({ model, onSaved, onClose }: ModelPrivacyFormPr
       <strong className={styles.editorTitle}>What {model.slug} can see</strong>
       <p className={styles.privacyIntro}>{PRIVACY_INTRO}</p>
       <div className={styles.fieldGrid}>
-        {privacyTasks(model.kind).map(({ task, label, hint, modes }) => (
+        {privacyTasks(model.kind).map(({ task, label, hint }) => (
           <label key={task} className={styles.field}>
             <span>{label}</span>
             <select
               className={styles.input}
+              disabled={privacyModes(model, task).length === 1}
               value={privacyRule(model, privacy, task).mode}
               onChange={(event) =>
                 setPrivacy({ ...privacy, [task]: { ...privacyRule(model, privacy, task), mode: event.target.value as PrivacyMode } })
               }
             >
-              {modes.map((mode) => (
+              {privacyModes(model, task).map((mode) => (
                 <option key={mode} value={mode}>
-                  {PRIVACY_MODES[mode]}
+                  {privacyModeLabel(model, task, mode)}
                 </option>
               ))}
             </select>

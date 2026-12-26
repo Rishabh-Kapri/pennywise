@@ -14,8 +14,8 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/decisions"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/privacy"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/resolver"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
@@ -217,7 +217,7 @@ func (r *Resolver) Test(
 
 	res := &model.TestUserLLMModelResponse{Model: req.Slug}
 	started := time.Now()
-	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	callCtx, cancel := context.WithTimeout(llmusage.WithPurpose(ctx, model.LLMPurposeModelTest), 30*time.Second)
 	m := keyModel(key, req)
 	switch req.Kind {
 	case model.LLMModelChat:

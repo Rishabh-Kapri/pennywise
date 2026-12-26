@@ -1,6 +1,9 @@
 package model
 
-import "strings"
+import (
+	"net/url"
+	"strings"
+)
 
 // LLMPrivacyTask is a kind of work a model does for Pennywise. Each has its own
 // rule for what the model may be sent.
@@ -13,7 +16,9 @@ const (
 	LLMPrivacyMessages LLMPrivacyTask = "messages"
 	// LLMPrivacyCategories is picking payees and categories.
 	LLMPrivacyCategories LLMPrivacyTask = "categories"
-	// LLMPrivacyStatements is reading statements.
+	// LLMPrivacyStatements is reading statements. They carry the owner's name
+	// and address, so only a model on their own server ever does it: ask
+	// [UserLLMModel.PrivacyRule].
 	LLMPrivacyStatements LLMPrivacyTask = "statements"
 	// LLMPrivacyReceipts is reading receipts and placing their items. Nothing
 	// in a picture can be masked, so it's off for a cloud model until its
@@ -32,6 +37,9 @@ type LLMPrivacyMode string
 const (
 	// LLMPrivacyExact sends exact amounts. The default.
 	LLMPrivacyExact LLMPrivacyMode = "exact"
+	// LLMPrivacyRedacted sends the amount and date, with names, places and other
+	// numbers left blank. The most a cloud model gets of a message.
+	LLMPrivacyRedacted LLMPrivacyMode = "redacted"
 	// LLMPrivacyAggregates sends totals, never single transactions.
 	LLMPrivacyAggregates LLMPrivacyMode = "aggregates"
 	// LLMPrivacyNoAmounts sends no amounts.
@@ -55,8 +63,8 @@ type LLMPrivacy map[LLMPrivacyTask]LLMPrivacyRule
 // an amount off a bank email it isn't shown.
 var llmPrivacyModes = map[LLMPrivacyTask][]LLMPrivacyMode{
 	LLMPrivacyAssistant:  {LLMPrivacyExact, LLMPrivacyAggregates, LLMPrivacyNoAmounts, LLMPrivacyOff},
-	LLMPrivacyMessages:   {LLMPrivacyExact, LLMPrivacyOff},
-	LLMPrivacyCategories: {LLMPrivacyExact, LLMPrivacyNoAmounts, LLMPrivacyOff},
+	LLMPrivacyMessages:   {LLMPrivacyExact, LLMPrivacyRedacted, LLMPrivacyOff},
+	LLMPrivacyCategories: {LLMPrivacyExact, LLMPrivacyRedacted, LLMPrivacyNoAmounts, LLMPrivacyOff},
 	LLMPrivacyStatements: {LLMPrivacyExact, LLMPrivacyOff},
 	LLMPrivacyReceipts:   {LLMPrivacyExact, LLMPrivacyOff},
 }
@@ -84,18 +92,38 @@ func (p LLMPrivacy) Rule(task LLMPrivacyTask) LLMPrivacyRule {
 }
 
 // Local reports whether the model runs on the owner's own server. Ollama also
-// passes calls on to its cloud, for models named "...cloud".
+// passes calls on to its cloud, for models named "...cloud", and a decision
+// model runs at its own endpoint, whichever key it uses.
 func (m UserLLMModel) Local() bool {
-	return m.Provider == LLMProviderOllama && !strings.HasSuffix(m.Slug, "cloud") && !strings.Contains(m.BaseURL, "ollama.com")
+	return m.Provider == LLMProviderOllama && !strings.HasSuffix(m.Slug, "cloud") && !strings.Contains(m.BaseURL, "ollama.com") &&
+		(m.Endpoint == "" || sameHost(m.Endpoint, m.BaseURL))
 }
 
-// PrivacyRule returns the model's rule for a task, with the default that suits
-// where the model runs.
+func sameHost(a, b string) bool {
+	x, errX := url.Parse(a)
+	y, errY := url.Parse(b)
+	return errX == nil && errY == nil && x.Hostname() != "" && x.Hostname() == y.Hostname()
+}
+
+// PrivacyRule returns the rule a model really gets for a task: its owner's, but
+// never more than where it runs allows.
 func (m UserLLMModel) PrivacyRule(task LLMPrivacyTask) LLMPrivacyRule {
-	if _, set := m.Privacy[task]; !set && task == LLMPrivacyReceipts && !m.Local() {
+	_, set := m.Privacy[task]
+	if !m.Local() && (task == LLMPrivacyStatements || task == LLMPrivacyReceipts && !set) {
 		return LLMPrivacyRule{Mode: LLMPrivacyOff}
 	}
-	return m.Privacy.Rule(task)
+	rule := m.Privacy.Rule(task)
+	if !m.Local() && rule.Mode == LLMPrivacyExact && (task == LLMPrivacyMessages || task == LLMPrivacyCategories) {
+		rule.Mode = LLMPrivacyRedacted
+	}
+	return rule
+}
+
+// Redacts reports whether the model gets only text rebuilt from an allow list
+// for a task. A cloud model does even when it gets no amounts.
+func (m UserLLMModel) Redacts(task LLMPrivacyTask) bool {
+	return m.PrivacyRule(task).Mode == LLMPrivacyRedacted ||
+		!m.Local() && (task == LLMPrivacyMessages || task == LLMPrivacyCategories)
 }
 
 // PrivacyTask is the task a call's purpose belongs to. An unlabelled call is

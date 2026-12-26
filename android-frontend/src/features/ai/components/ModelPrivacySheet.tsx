@@ -5,7 +5,7 @@ import { Button } from '../../../components/Button';
 import { Sheet } from '../../../components/Sheet';
 import { colors, radii, spacing } from '../../../theme';
 import { errorText, llmApi, type AIModel } from '../llmSetup';
-import { PRIVACY_INTRO, PRIVACY_MODES, privacyRule, privacyTasks, type ModelPrivacy } from '../modelPrivacy';
+import { PRIVACY_INTRO, privacyModeLabel, privacyModes, privacyRule, privacyTasks, type ModelPrivacy } from '../modelPrivacy';
 
 /** What one model may be sent, task by task. */
 export function ModelPrivacySheet({ model, onSaved, onClose }: { model: AIModel; onSaved: () => void; onClose: () => void }) {
@@ -38,12 +38,12 @@ export function ModelPrivacySheet({ model, onSaved, onClose }: { model: AIModel;
     >
       <ScrollView contentContainerStyle={styles.form}>
         <AppText variant="caption" muted>{PRIVACY_INTRO}</AppText>
-        {privacyTasks(model.kind).map(({ task, label, hint, modes }) => (
+        {privacyTasks(model.kind).map(({ task, label, hint }) => (
           <View key={task} style={styles.task}>
             <AppText weight="medium">{label}</AppText>
             <AppText variant="caption" muted>{hint}</AppText>
             <View style={styles.modes} accessibilityRole="radiogroup" accessibilityLabel={label}>
-              {modes.map((mode) => {
+              {privacyModes(model, task).map((mode) => {
                 const on = privacyRule(model, privacy, task).mode === mode;
                 return (
                   <Pressable
@@ -53,7 +53,7 @@ export function ModelPrivacySheet({ model, onSaved, onClose }: { model: AIModel;
                     style={[styles.mode, on && styles.modeOn]}
                     onPress={() => setPrivacy({ ...privacy, [task]: { ...privacyRule(model, privacy, task), mode } })}
                   >
-                    <AppText variant="caption" weight="medium" tone={on ? 'primary' : 'muted'}>{PRIVACY_MODES[mode]}</AppText>
+                    <AppText variant="caption" weight="medium" tone={on ? 'primary' : 'muted'}>{privacyModeLabel(model, task, mode)}</AppText>
                   </Pressable>
                 );
               })}

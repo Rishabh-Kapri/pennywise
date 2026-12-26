@@ -76,6 +76,7 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
   const shown = details[pickedId];
   const attempts = useMemo(() => (shown ? buildAttempts(shown.events) : []), [shown]);
   const stepResult = shown?.result as MessageStepResult | null | undefined;
+  const models = jobs.filter((job) => job.usage && job.usage.calls > 0);
   const dead = jobs.find((job) => job.status === 'dead');
   const reason = (details[focus.id]?.payload as { reason?: string } | undefined)?.reason;
   const isMessage = row.jobs[0].type === 'message.received';
@@ -111,6 +112,11 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
           {['failed', 'retrying'].includes(jobState(focus)) && focus.lastError ? (
             <AppText variant="caption" tone="danger" selectable>{focus.lastError}</AppText>
           ) : null}
+          {models.map((job) => (
+            <AppText key={job.id} variant="caption" muted>
+              {jobLabel(job.type)}: {job.usage?.model ?? 'AI'} · {job.usage?.cloud ? 'cloud' : 'your server'}
+            </AppText>
+          ))}
           {!details[focus.id] && failed ? <AppText variant="caption" muted>Couldn't load the details of this job.</AppText> : null}
         </View>
 

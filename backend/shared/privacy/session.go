@@ -47,6 +47,8 @@ type Session struct {
 	task    model.LLMPrivacyTask
 	purpose model.LLMUsagePurpose
 	names   *aliases
+	redacts bool // see ForModel
+	refused bool
 }
 
 // NewSession starts filtering calls made for purpose by a model with these
@@ -64,11 +66,16 @@ func Strict() *Session {
 	)
 }
 
-func (s *Session) limited() bool { return s.rule.Mode != model.LLMPrivacyExact }
+func (s *Session) limited() bool {
+	return s.rule.Mode != model.LLMPrivacyExact && s.rule.Mode != model.LLMPrivacyRedacted
+}
 
 // Allowed fails when the owner keeps the model away from this task. Testing a
 // model sends nothing of the user's, so it always works.
 func (s *Session) Allowed() error {
+	if s.refused && s.purpose != model.LLMPurposeModelTest {
+		return ErrNotRebuilt
+	}
 	if s.rule.Mode == model.LLMPrivacyOff && s.purpose != model.LLMPurposeModelTest {
 		return ErrNotAllowed
 	}
@@ -141,6 +148,7 @@ func (s *Session) Request(req model.ChatRequest) (model.ChatRequest, error) {
 		messages[i] = message
 	}
 	req.Messages = messages
+	req.NoRetention = s.task != model.LLMPrivacyAssistant
 
 	if s.limited() && len(req.Tools) > 0 {
 		req.Tools = slices.DeleteFunc(slices.Clone(req.Tools), func(tool model.ToolDefiniton) bool {

@@ -10,6 +10,7 @@ import (
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/pipeline"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	"github.com/google/uuid"
 )
 
@@ -45,7 +46,14 @@ var (
 		"llm": func(p *receiptPipeline, a pipeline.Attempt) (ports.ReceiptReader, error) { return p.llm(a) },
 	}
 	billReaders = builders[*receiptPipeline, ports.BillReader]{
-		"llm": func(p *receiptPipeline, a pipeline.Attempt) (ports.BillReader, error) { return p.llm(a) },
+		"llm": func(p *receiptPipeline, a pipeline.Attempt) (ports.BillReader, error) {
+			// A bill has the owner's name and address on it. Allowing a cloud
+			// model for receipts doesn't allow this.
+			if !a.Model.Local() {
+				return nil, privacy.ErrNotRebuilt
+			}
+			return p.llm(a)
+		},
 	}
 	receiptSorters = builders[*receiptPipeline, ports.ReceiptSorter]{
 		"llm": func(p *receiptPipeline, a pipeline.Attempt) (ports.ReceiptSorter, error) { return p.llm(a) },

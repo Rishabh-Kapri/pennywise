@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/telemetry"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/privacy"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/otelSDK"
@@ -18,6 +18,18 @@ import (
 )
 
 const spanContentLimit = 20_000
+
+// notTraced stands in a trace for bank messages, statements and receipts.
+const notTraced = "Not recorded: it holds what a message, statement or receipt says."
+
+func traceable(traced bool, messages []sharedModel.AgentMessage) []sharedModel.AgentMessage {
+	if traced {
+		return messages
+	}
+	return []sharedModel.AgentMessage{{
+		Role: sharedModel.RoleUser, Content: []sharedModel.ContentBlock{{Type: "text", Text: notTraced}},
+	}}
+}
 
 func recordLLMContext(ctx context.Context, span trace.Span, req sharedModel.ChatRequest, conversationID *string) {
 	if conversationID != nil && *conversationID != "" {
@@ -100,7 +112,7 @@ func (o *ObservedLLM) Chat(
 	if err != nil {
 		return nil, err
 	}
-	res, err := o.chat(ctx, req, conversationID)
+	res, err := o.chat(ctx, req, conversationID, session.Traced())
 	return session.Response(res), err
 }
 
@@ -118,18 +130,19 @@ func (o *ObservedLLM) Stream(
 		close(refused)
 		return refused
 	}
-	return session.Stream(ctx, o.stream(ctx, req, conversationID))
+	return session.Stream(ctx, o.stream(ctx, req, conversationID, session.Traced()))
 }
 
 func (o *ObservedLLM) chat(
 	ctx context.Context,
 	req sharedModel.ChatRequest,
 	conversationID *string,
+	traced bool,
 ) (*sharedModel.ChatResponse, error) {
 	ctx, span := o.telemetry.TraceStartWithScope(ctx, otelSDK.LLMScope, "chat "+req.Model)
 	defer span.End()
 
-	serializedMessages, marshalErr := telemetry.JSON(observationInput(req.Messages), spanContentLimit)
+	serializedMessages, marshalErr := telemetry.JSON(observationInput(traceable(traced, req.Messages)), spanContentLimit)
 	if marshalErr != nil {
 		span.RecordError(marshalErr)
 	}
@@ -146,16 +159,22 @@ func (o *ObservedLLM) chat(
 	)
 
 	res, err := o.client.Chat(ctx, req, conversationID)
+	if err != nil && !traced {
+		// A provider's error can quote the request.
+		span.SetStatus(codes.Error, "model call failed")
+		return nil, err
+	}
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 		return nil, err
 	}
 
-	serializedMessage, marshalErr := telemetry.JSON(
-		observationOutput(contentText(res.Message.Content), res.Message.ToolCalls),
-		spanContentLimit,
-	)
+	output, reasoning := observationOutput(contentText(res.Message.Content), res.Message.ToolCalls), res.Reasoning
+	if !traced {
+		output, reasoning = notTraced, ""
+	}
+	serializedMessage, marshalErr := telemetry.JSON(output, spanContentLimit)
 	if marshalErr != nil {
 		span.RecordError(marshalErr)
 	}
@@ -170,8 +189,8 @@ func (o *ObservedLLM) chat(
 	if res.Model != "" {
 		span.SetAttributes(attribute.String("langfuse.observation.model.name", res.Model))
 	}
-	if res.Reasoning != "" {
-		span.SetAttributes(attribute.String("langfuse.observation.metadata.reasoning", boundedText(res.Reasoning)))
+	if reasoning != "" {
+		span.SetAttributes(attribute.String("langfuse.observation.metadata.reasoning", boundedText(reasoning)))
 	}
 	if res.Model != "" && res.Model != req.Model {
 		span.SetName("chat " + res.Model)
@@ -187,10 +206,11 @@ func (o *ObservedLLM) stream(
 	ctx context.Context,
 	req sharedModel.ChatRequest,
 	conversationID *string,
+	traced bool,
 ) <-chan sharedModel.StreamChunk {
 	ctx, span := o.telemetry.TraceStartWithScope(ctx, otelSDK.LLMScope, "chat "+req.Model)
 
-	serializedMessages, marshalErr := telemetry.JSON(observationInput(req.Messages), spanContentLimit)
+	serializedMessages, marshalErr := telemetry.JSON(observationInput(traceable(traced, req.Messages)), spanContentLimit)
 	if marshalErr != nil {
 		span.RecordError(marshalErr)
 	}
@@ -220,6 +240,9 @@ func (o *ObservedLLM) stream(
 		completed := false
 		firstToken := false
 		defer func() {
+			if !traced {
+				return
+			}
 			if completed || output.Len() > 0 || len(toolCalls) > 0 {
 				serializedOutput, err := telemetry.JSON(
 					observationOutput(output.String(), orderedStreamToolCalls(toolCalls)),
@@ -289,6 +312,10 @@ func (o *ObservedLLM) stream(
 				}
 				span.SetStatus(codes.Ok, "")
 			case sharedModel.ChunkEventError:
+				if !traced {
+					span.SetStatus(codes.Error, "model call failed")
+					break
+				}
 				span.SetAttributes(attribute.String("gen_ai.stream.error", chunk.Text))
 				span.SetStatus(codes.Error, chunk.Text)
 			}

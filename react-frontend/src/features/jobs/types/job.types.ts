@@ -26,6 +26,8 @@ export interface ModelUsage {
   costMicros?: number;
   /** The last model that answered. */
   model?: string;
+  /** Some call went to a model that isn't on the user's own server. */
+  cloud?: boolean;
 }
 
 export interface JobSummary {

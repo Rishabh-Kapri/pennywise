@@ -15,7 +15,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/memory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/tools"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/privacy"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/redis/go-redis/v9"

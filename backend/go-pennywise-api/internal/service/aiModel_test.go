@@ -191,6 +191,8 @@ func TestAIModelSetPrivacy(t *testing.T) {
 		{"totals for the assistant", model.LLMPrivacy{model.LLMPrivacyAssistant: {Mode: model.LLMPrivacyAggregates, Notes: true}}, true},
 		{"not for statements", model.LLMPrivacy{model.LLMPrivacyStatements: {Mode: model.LLMPrivacyOff}}, true},
 		{"statements need their amounts", model.LLMPrivacy{model.LLMPrivacyStatements: {Mode: model.LLMPrivacyNoAmounts}}, false},
+		{"redacted messages", model.LLMPrivacy{model.LLMPrivacyMessages: {Mode: model.LLMPrivacyRedacted}}, true},
+		{"a chat can't be redacted", model.LLMPrivacy{model.LLMPrivacyAssistant: {Mode: model.LLMPrivacyRedacted}}, false},
 		{"unknown task", model.LLMPrivacy{"other": {Mode: model.LLMPrivacyExact}}, false},
 		{"no mode", model.LLMPrivacy{model.LLMPrivacyAssistant: {}}, false},
 		{"notes outside the assistant", model.LLMPrivacy{model.LLMPrivacyMessages: {Mode: model.LLMPrivacyExact, Notes: true}}, false},

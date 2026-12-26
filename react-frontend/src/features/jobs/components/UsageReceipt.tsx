@@ -27,6 +27,7 @@ export function UsageReceipt({ jobs }: { jobs: JobSummary[] }) {
             <dt>
               {step.label}
               {step.model && <span className={styles.usageModel}>{step.model}</span>}
+              <span className={styles.usagePlace}>{step.cloud ? 'Cloud' : 'Your server'}</span>
             </dt>
             <dd>
               <span className={styles.usageTokens}>

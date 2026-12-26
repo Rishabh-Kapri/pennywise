@@ -3,8 +3,11 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"go.opentelemetry.io/otel/attribute"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -71,5 +74,48 @@ func TestObservedStreamRecordsReasoningAndToolOutput(t *testing.T) {
 	calls, ok := output["tool_calls"].([]any)
 	if err != nil || output["role"] != "assistant" || !ok || len(calls) != 1 {
 		t.Fatalf("output = %q, error = %v", attrs["langfuse.observation.output"], err)
+	}
+}
+
+type replyLLM struct {
+	observationTestLLM
+	err error
+}
+
+func (l replyLLM) Chat(context.Context, sharedModel.ChatRequest, *string) (*sharedModel.ChatResponse, error) {
+	if l.err != nil {
+		return nil, l.err
+	}
+	return &sharedModel.ChatResponse{Model: "m", Reasoning: "secret", Message: sharedModel.AgentMessage{
+		Content: []sharedModel.ContentBlock{{Type: "text", Text: "secret"}},
+	}}, nil
+}
+
+// Traces go to another service, so what a message, statement or receipt says
+// stays out of them, whichever model read it.
+func TestTracesLeaveOutMessages(t *testing.T) {
+	req := sharedModel.ChatRequest{Model: "m", Messages: []sharedModel.AgentMessage{{
+		Role: sharedModel.RoleUser, Content: []sharedModel.ContentBlock{{Type: "text", Text: "secret"}},
+	}}}
+	for purpose, recorded := range map[sharedModel.LLMUsagePurpose]bool{
+		sharedModel.LLMPurposePipelineExtract:  false,
+		sharedModel.LLMPurposeStatementExtract: false,
+		sharedModel.LLMPurposeReceiptRead:      false,
+		sharedModel.LLMPurposeAgentTurn:        true,
+	} {
+		for _, failure := range []error{nil, errors.New("bad request: secret")} {
+			exporter := tracetest.NewInMemoryExporter()
+			provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+			client := NewObservedLLM(replyLLM{err: failure}, observationTestTelemetry{provider}, "local").
+				WithPrivacy(func(context.Context) *privacy.Session { return privacy.NewSession(nil, purpose) })
+			_, _ = client.Chat(context.Background(), req, nil)
+			raw, err := json.Marshal(exporter.GetSpans())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(string(raw), "secret"); got != recorded {
+				t.Errorf("%s, error %v: recorded = %v", purpose, failure, got)
+			}
+		}
 	}
 }

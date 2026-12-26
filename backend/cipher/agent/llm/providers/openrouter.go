@@ -30,6 +30,13 @@ type openRouterReq struct {
 	Metadata        map[string]string     `json:"metadata,omitempty"`
 	Stream          bool                  `json:"stream,omitempty"`
 	Reasoning       *openRouterReasoning  `json:"reasoning,omitempty"`
+	Provider        *openRouterRouting    `json:"provider,omitempty"`
+}
+
+// openRouterRouting limits which providers OpenRouter may pass a request to.
+type openRouterRouting struct {
+	ZDR            bool   `json:"zdr"` // zero data retention
+	DataCollection string `json:"data_collection"`
 }
 
 type openRouterReasoning struct {
@@ -156,6 +163,9 @@ func (c *openRouterClient) toOpenRouterReq(req sharedModel.ChatRequest) openRout
 	}
 	if req.ReasoningEffort != "" {
 		out.Reasoning = &openRouterReasoning{Effort: req.ReasoningEffort}
+	}
+	if req.NoRetention {
+		out.Provider = &openRouterRouting{ZDR: true, DataCollection: "deny"}
 	}
 	return out
 }

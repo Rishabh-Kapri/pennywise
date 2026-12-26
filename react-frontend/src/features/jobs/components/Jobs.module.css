@@ -1012,6 +1012,12 @@
   white-space: nowrap;
 }
 
+.usagePlace {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+
 .usageTokens {
   color: var(--color-text-secondary);
   font-size: 0.8125rem;

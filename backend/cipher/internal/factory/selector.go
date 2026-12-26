@@ -6,6 +6,7 @@ import (
 
 	aliasAdapter "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/alias"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/bankexport"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/cloud"
 	decisionsAdapter "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/decisions"
 	llmAdapter "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/llm"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/localocr"
@@ -327,14 +328,26 @@ var (
 		"regex": func(*messagePipeline, pipeline.Attempt) (ports.CheckTransaction, error) {
 			return regex.NewCheckTransaction(), nil
 		},
-		"decisions": func(p *messagePipeline, a pipeline.Attempt) (ports.CheckTransaction, error) { return p.decisions(a) },
-		"llm":       func(p *messagePipeline, a pipeline.Attempt) (ports.CheckTransaction, error) { return p.llm(a) },
+		"decisions": func(p *messagePipeline, a pipeline.Attempt) (ports.CheckTransaction, error) {
+			next, err := p.decisions(a)
+			return guard[ports.CheckTransaction](a, sharedModel.LLMPrivacyMessages, err, next, cloud.Checker{Next: next})
+		},
+		"llm": func(p *messagePipeline, a pipeline.Attempt) (ports.CheckTransaction, error) {
+			next, err := p.llm(a)
+			return guard[ports.CheckTransaction](a, sharedModel.LLMPrivacyMessages, err, next, cloud.Checker{Next: next})
+		},
 	}
 	extractAdapters = messageBuilders[ports.ExtractTxn]{
-		"llm": func(p *messagePipeline, a pipeline.Attempt) (ports.ExtractTxn, error) { return p.llm(a) },
+		"llm": func(p *messagePipeline, a pipeline.Attempt) (ports.ExtractTxn, error) {
+			next, err := p.llm(a)
+			return guard[ports.ExtractTxn](a, sharedModel.LLMPrivacyMessages, err, next, cloud.Extractor{Next: next})
+		},
 	}
 	verifyAdapters = messageBuilders[ports.Verifier]{
-		"decisions": func(p *messagePipeline, a pipeline.Attempt) (ports.Verifier, error) { return p.decisions(a) },
+		"decisions": func(p *messagePipeline, a pipeline.Attempt) (ports.Verifier, error) {
+			next, err := p.decisions(a)
+			return guard[ports.Verifier](a, sharedModel.LLMPrivacyMessages, err, next, cloud.Verifier{Next: next})
+		},
 	}
 	lookupAdapters = messageBuilders[ports.MemoryLookup]{
 		"aliases": func(p *messagePipeline, _ pipeline.Attempt) (ports.MemoryLookup, error) {
@@ -342,9 +355,26 @@ var (
 		},
 	}
 	predictAdapters = messageBuilders[ports.PredictTxn]{
-		"llm": func(p *messagePipeline, a pipeline.Attempt) (ports.PredictTxn, error) { return p.llm(a) },
+		"llm": func(p *messagePipeline, a pipeline.Attempt) (ports.PredictTxn, error) {
+			next, err := p.llm(a)
+			return guard[ports.PredictTxn](a, sharedModel.LLMPrivacyCategories, err, next, cloud.Predictor{Next: next, Categories: p.deps.Categories})
+		},
 	}
 )
+
+// guard returns the adapter a step runs with attempt's model: next as it is, or
+// rebuilt, which sends only what the allow list lets through, when the model's
+// privacy settings redact the task. The client refuses a call that skips this.
+func guard[P any](attempt pipeline.Attempt, task sharedModel.LLMPrivacyTask, err error, next, rebuilt P) (P, error) {
+	if err != nil {
+		var zero P
+		return zero, err
+	}
+	if attempt.Model.Redacts(task) {
+		return rebuilt, nil
+	}
+	return next, nil
+}
 
 func messageKnownAdapters() stepAdapters {
 	return stepAdapters{
@@ -372,7 +402,7 @@ func (p *messagePipeline) llm(attempt pipeline.Attempt) (llmAdapter.LLM, error) 
 	if err != nil {
 		return nil, err
 	}
-	return llmAdapter.NewLLMAdapter(llmAdapter.Config{
+	cfg := llmAdapter.Config{
 		Client:      client,
 		Provider:    string(attempt.Model.Provider),
 		Model:       attempt.Model.Slug,
@@ -380,7 +410,12 @@ func (p *messagePipeline) llm(attempt pipeline.Attempt) (llmAdapter.LLM, error) 
 		Categories:  p.deps.Categories,
 		History:     p.deps.Sources,
 		CallTimeout: p.deps.LLMCallTimeout,
-	}), nil
+	}
+	if attempt.Model.Redacts(sharedModel.LLMPrivacyCategories) {
+		// Past payments name the people they went to.
+		cfg.Categories, cfg.History = cloud.Categories{CategoryRepository: p.deps.Categories}, nil
+	}
+	return llmAdapter.NewLLMAdapter(cfg), nil
 }
 
 func (p *messagePipeline) decisions(attempt pipeline.Attempt) (decisionsAdapter.DecisionAdapter, error) {

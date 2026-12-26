@@ -81,6 +81,8 @@ type ModelUsage struct {
 	CostMicros *int64 `json:"costMicros,omitempty"`
 	// Model is the last model that answered.
 	Model string `json:"model,omitempty"`
+	// Cloud: some call went to a model that isn't on the owner's own server.
+	Cloud bool `json:"cloud,omitempty"`
 }
 
 // ConversationUsage is what a chat conversation's model calls used: in all,

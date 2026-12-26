@@ -304,7 +304,7 @@ function StepRow({ index, step, pipelineId, defaults, models, editing, onEdit, o
                       />
                       <span>
                         If this model fails, try my other {KIND_NOUN[kind]}s
-                        <span className={styles.hint}>In the order set in Settings → AI.</span>
+                        <span className={styles.hint}>In the order set in Settings → AI. Cloud models never see the whole message or statement.</span>
                       </span>
                     </label>
                   </div>

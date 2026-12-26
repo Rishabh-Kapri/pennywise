@@ -92,6 +92,9 @@ type ChatRequest struct {
 	// mechanical steps such as transcribing a statement set it low, since
 	// the thinking otherwise eats the output budget the answer needs.
 	ReasoningEffort string
+	// NoRetention asks for a provider that keeps nothing of the request and
+	// doesn't train on it. Only OpenRouter chooses between providers.
+	NoRetention bool
 }
 
 type ChatResponse struct {

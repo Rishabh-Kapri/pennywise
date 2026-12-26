@@ -16,10 +16,10 @@ import (
 	llmProviders "github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm/providers"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/client"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/privacy"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/otelSDK"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	utils "github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 )
 
@@ -82,6 +82,9 @@ func (r *resolver) ResolveLLM(m sharedModel.UserLLMModel) (*llm.ObservedLLM, err
 		return nil, err
 	}
 	providerType := "cloud"
+	if m.Local() {
+		providerType = "local"
+	}
 
 	var client llm.LLM
 	switch m.Provider {
@@ -93,10 +96,8 @@ func (r *resolver) ResolveLLM(m sharedModel.UserLLMModel) (*llm.ObservedLLM, err
 		client, err = llmProviders.NewOpenRouterClientWithKey(apikey)
 	case sharedModel.LLMProviderOllama:
 		client, err = llmProviders.NewUserOllamaClient(m.BaseURL, apikey, r.httpClient)
-		providerType = "local"
 	case sharedModel.LLMProviderLumo:
 		client, err = llmProviders.NewLumoClient(m.BaseURL, apikey, r.httpClient)
-		providerType = "local"
 	default:
 		err = errs.New(errs.CodeAIProviderNotConfigured, "unsupported provider %q", m.Provider)
 	}
@@ -106,7 +107,7 @@ func (r *resolver) ResolveLLM(m sharedModel.UserLLMModel) (*llm.ObservedLLM, err
 
 	observed := llm.NewObservedLLM(llmusage.WrapLLM(client, usageKey(m), r.usage), r.tel, providerType).
 		WithPrivacy(func(ctx context.Context) *privacy.Session {
-			return privacy.NewSession(m.Privacy, llmusage.PurposeFrom(ctx, sharedModel.LLMPurposeOther))
+			return privacy.ForModel(ctx, m, llmusage.PurposeFrom(ctx, sharedModel.LLMPurposeOther))
 		})
 	r.llmRegistry[key] = observed
 	return observed, nil
@@ -151,7 +152,7 @@ func (r *resolver) ResolveEmbedder(m sharedModel.UserLLMModel) (client.Embedder,
 	if err != nil {
 		return nil, err
 	}
-	embedder = maskedEmbedder{llmusage.WrapEmbedder(embedder, usageKey(m), r.usage), m.UserID}
+	embedder = maskedEmbedder{llmusage.WrapEmbedder(embedder, usageKey(m), r.usage), m.UserID, m.Local()}
 	r.embedderRegistry[key] = embedder
 	return embedder, nil
 }
@@ -176,7 +177,7 @@ func (r *resolver) ResolveDecisions(m sharedModel.UserLLMModel) (decisions.Decis
 	if err != nil {
 		return nil, err
 	}
-	client = maskedDecisions{llmusage.WrapDecisions(client, usageKey(m), r.usage), m.Privacy}
+	client = maskedDecisions{llmusage.WrapDecisions(client, usageKey(m), r.usage), m}
 	r.decisionsRegistry[key] = client
 	return client, nil
 }

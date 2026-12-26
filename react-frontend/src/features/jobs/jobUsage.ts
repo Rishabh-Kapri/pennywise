@@ -14,6 +14,7 @@ export interface StepUsage extends UsageTotal {
   jobId: string;
   label: string;
   model?: string;
+  cloud: boolean;
 }
 
 function add(total: UsageTotal, usage: ModelUsage): UsageTotal {
@@ -39,5 +40,5 @@ export function totalUsage(jobs: JobSummary[]): UsageTotal | null {
 export function stepUsage(jobs: JobSummary[]): StepUsage[] {
   return jobs
     .filter((job) => job.usage && job.usage.calls > 0)
-    .map((job) => ({ ...add(EMPTY, job.usage!), jobId: job.id, label: jobLabel(job.type), model: job.usage!.model }));
+    .map((job) => ({ ...add(EMPTY, job.usage!), jobId: job.id, label: jobLabel(job.type), model: job.usage!.model, cloud: !!job.usage!.cloud }));
 }

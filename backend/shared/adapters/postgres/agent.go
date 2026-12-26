@@ -111,6 +111,7 @@ func (r *agentRepo) ConversationUsage(
 	for id, u := range runs {
 		out.Runs[id] = u.ModelUsage
 		total.Calls += u.Calls
+		total.Cloud = total.Cloud || u.Cloud
 		add(&total.InputTokens, u.InputTokens)
 		add(&total.OutputTokens, u.OutputTokens)
 		add(&total.CostMicros, u.CostMicros)
@@ -136,7 +137,8 @@ func (r *agentRepo) usageGroupedBy(
 ) (map[uuid.UUID]groupedUsage, error) {
 	rows, err := r.Executor(ctx).Query(ctx, `
 		SELECT `+key+`, count(*), sum(u.input_tokens), sum(u.output_tokens), sum(u.cost_micros),
-			(array_agg(u.model ORDER BY u.created_at DESC, u.id DESC))[1], max(u.created_at)
+			(array_agg(u.model ORDER BY u.created_at DESC, u.id DESC))[1], max(u.created_at),
+			bool_or(u.provider <> 'ollama' OR u.model LIKE '%cloud')
 		FROM llm_usage u
 		JOIN agent_runs ar ON ar.id = u.agent_run_id
 		WHERE `+where+`
@@ -152,7 +154,7 @@ func (r *agentRepo) usageGroupedBy(
 			g   groupedUsage
 			mdl *string
 		)
-		if err := rows.Scan(&id, &g.Calls, &g.InputTokens, &g.OutputTokens, &g.CostMicros, &mdl, &g.lastAt); err != nil {
+		if err := rows.Scan(&id, &g.Calls, &g.InputTokens, &g.OutputTokens, &g.CostMicros, &mdl, &g.lastAt, &g.Cloud); err != nil {
 			return nil, err
 		}
 		if mdl != nil {

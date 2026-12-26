@@ -2,6 +2,14 @@ import type { AIModelKind, AIProviderName } from '../ai/llmSetup';
 
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'cancelled' | 'dead';
 
+export interface ModelUsage {
+  calls: number;
+  /** The last model that answered. */
+  model?: string;
+  /** Some call went to a model that isn't on the user's own server. */
+  cloud?: boolean;
+}
+
 export interface JobSummary {
   id: string;
   parentId?: string;
@@ -16,6 +24,8 @@ export interface JobSummary {
   source?: string;
   /** Rows a finished statement.extract read; 0 = no transactions found. */
   statementRows?: number;
+  /** What the step's model calls used so far. Absent for steps that call none. */
+  usage?: ModelUsage;
   lastError?: string;
   runAt: string;
   startedAt?: string;
