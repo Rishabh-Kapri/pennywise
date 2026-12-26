@@ -89,6 +89,9 @@ func stepFailed[P any](
 	entities *model.MessageEntities,
 	draft *model.TransactionCreatePayload,
 ) (json.RawMessage, error) {
+	if wait := waitForServer(ctx, j, err); wait != nil {
+		return nil, wait
+	}
 	if j.Attempt < j.MaxAttempts || ctx.Err() != nil {
 		return nil, err
 	}
@@ -122,6 +125,8 @@ func failureReason(step pipeline.StepID, attempts int, err error) string {
 		why = "No AI model is set up for it."
 	case errs.HasCode(err, errs.CodeAIModelNotAllowed):
 		why = "The model's privacy settings don't allow it."
+	case errs.HasCode(err, errs.CodeAIModelUnreachable):
+		why = "Your AI server didn't answer for two days."
 	case errors.Is(err, context.DeadlineExceeded):
 		why = "The model took too long to answer."
 	case strings.Contains(err.Error(), "token limit"):
@@ -130,6 +135,9 @@ func failureReason(step pipeline.StepID, attempts int, err error) string {
 	tries := "once"
 	if attempts > 1 {
 		tries = fmt.Sprintf("%d times", attempts)
+	}
+	if errs.HasCode(err, errs.CodeAIModelUnreachable) {
+		tries = "to run" // the waiting didn't count as tries
 	}
 	return fmt.Sprintf("The %s step failed %s. %s", step, tries, why)
 }

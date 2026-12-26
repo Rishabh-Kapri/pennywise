@@ -40,6 +40,12 @@ const (
 	StatementMessageType   MessageType = "statement"
 	// BillMessageType asks for a payment that hasn't been made.
 	BillMessageType MessageType = "bill"
+	// MandateMessageType confirms an autopay was set up.
+	MandateMessageType MessageType = "mandate"
+	// PaymentFailedMessageType says an automatic payment didn't go through.
+	PaymentFailedMessageType MessageType = "payment_failed"
+	// ReceiptMessageType confirms something already paid for or ordered.
+	ReceiptMessageType MessageType = "receipt"
 )
 
 type TxnVerdict struct {
@@ -146,6 +152,20 @@ type PredictTxn interface {
 // reads. Its CodeInvalidArgument errors are shown to the user.
 type ReceiptPages interface {
 	Pages(ctx context.Context, files [][]byte) ([][]byte, error)
+}
+
+// BillPages turns a bill's PDF into its first pages, as pictures for BillReader,
+// and the text stored in them, blank for a scan. Its CodeInvalidArgument errors
+// are shown to the user.
+type BillPages interface {
+	BillPages(ctx context.Context, pdf []byte) (pages [][]byte, text string, err error)
+}
+
+// BillReader reads who to pay, how much and by when. text is the pages' own
+// text when there is any: pictures show what belongs together, text has every
+// digit right. What it couldn't find is blank.
+type BillReader interface {
+	ReadBill(ctx context.Context, pages [][]byte, text string) (model.BillNotice, error)
 }
 
 // ReceiptReader copies what a receipt prints. pages are JPEGs, upright and in order.

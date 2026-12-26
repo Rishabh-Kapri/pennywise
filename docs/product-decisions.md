@@ -422,6 +422,17 @@ Access ends at once. Their mailboxes are disconnected from the budget and their 
 - Past due without a payment reads "not seen yet", never unpaid.
 - A pattern is suggested after three monthly payments that stay within twice each other. "Don't ask again" is permanent for that payee.
 
+### Agreed, 24 December 2026 — Bills read from email
+
+This replaces the rule above that a bill without a stated amount and due date is ignored.
+
+- A bill with a PDF stays hidden until the PDF is read, then the user is told. The PDF's amount wins over the email's.
+- A bill that can't be read waits at the top of Upcoming bills with the reason and a short form. A locked PDF just says so.
+- The connection or account number keeps two connections from one company apart. When it's missing and the amount differs, ask.
+- A bank's notice of an automatic payment is added directly when it states an amount and a date. Only that payment is added, not later months. Cancelled ones and confirmations of a payment already made are ignored.
+- A failed automatic payment is shown at the top as "didn't go through".
+- An emailed receipt is only labelled for now.
+
 ### Decided while building, 22 December 2026 — Card statement payments
 
 - Only a card's newest statement is tracked. An older unpaid one is already part of its balance.

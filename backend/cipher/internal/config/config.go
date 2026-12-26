@@ -128,7 +128,7 @@ func Load() Config {
 		JobBrokerURL:      os.Getenv("JOB_BROKER_URL"),
 		JobStoreURL:       os.Getenv("JOB_STORE_URL"),
 		JobQueues:         splitList(os.Getenv("JOB_QUEUES")),
-		MessageReviewPark: strings.EqualFold(strings.TrimSpace(os.Getenv("MESSAGE_REVIEW_PARK")), "true"),
+		MessageReviewPark: !strings.EqualFold(strings.TrimSpace(os.Getenv("MESSAGE_REVIEW_PARK")), "false"),
 
 		StatementImportDriver:    os.Getenv("STATEMENT_IMPORT_DRIVER"),
 		StatementImportProvider:  os.Getenv("STATEMENT_IMPORT_PROVIDER"),

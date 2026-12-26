@@ -172,6 +172,18 @@ func (o *ObservedBroker) ReleaseClaim(ctx context.Context, claim Claim, reason s
 	return err
 }
 
+// Postpone records the wait as a retry at runAt.
+func (o *ObservedBroker) Postpone(ctx context.Context, claim Claim, reason string, runAt time.Time) error {
+	err := o.broker.Postpone(ctx, claim, reason, runAt)
+	if err == nil {
+		e := claimEvent(claim, EventRetryScheduled, QueuedJobStatus, "waiting: "+reason, nil)
+		e.NextRunAt = &runAt
+		o.record(ctx, e)
+		o.announceClaim(ctx, claim, QueuedJobStatus)
+	}
+	return err
+}
+
 // RequeueStaleRunning records a reaped event for each job sent back to the
 // queue, and a dead event for each that had no attempts left.
 func (o *ObservedBroker) RequeueStaleRunning(

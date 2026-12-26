@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -182,6 +183,30 @@ func TestShutdownReleasesTheRunningJob(t *testing.T) {
 	j, err := broker.ClaimJob(context.Background(), []string{testQueue}, nil, "probe")
 	require.NoError(t, err, "the job is queued again, not stuck running or dead")
 	require.Equal(t, 1, j.Attempt, "the stopped attempt was given back")
+}
+
+// A job that has to wait runs again later with the attempt it had, however
+// often it waits.
+func TestLaterKeepsTheAttempt(t *testing.T) {
+	broker := memory.NewMemoryJobBrokerAdapter()
+	w := newTestWorker(t, broker)
+	var runs atomic.Int32
+	attempts := make(chan int, 4)
+	w.RegisterJobHandler("t", func(_ context.Context, j *job.Job) (json.RawMessage, error) {
+		attempts <- j.Attempt
+		if runs.Add(1) < 4 {
+			return nil, fmt.Errorf("step: %w", Later(errors.New("not up yet"), time.Millisecond))
+		}
+		return nil, nil
+	})
+	enqueue(t, broker, 1)
+	stop := run(t, w)
+	eventually(t, func() bool { return runs.Load() == 4 }, "the job ran until it could finish")
+	stop()
+	for range 4 {
+		require.Equal(t, 1, <-attempts)
+	}
+	require.False(t, claimable(broker), "the job is done")
 }
 
 // Shutdown doesn't cancel a handler that finishes inside the grace period.

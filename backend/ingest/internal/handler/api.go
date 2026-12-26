@@ -136,6 +136,7 @@ func (h *APIHandler) Register(r gin.IRoutes) {
 	r.GET("/connections/:id/backfill", read, manager, h.BackfillCandidates)
 	r.POST("/connections/:id/backfill", write, manager, h.Backfill)
 	r.POST("/gmail/refetch", write, h.RefetchGmail)
+	r.POST("/gmail/file", write, h.GmailFile)
 	r.POST("/test", write, manager, h.Test)
 }
 
@@ -400,6 +401,25 @@ func writeError(c *gin.Context, err error) {
 		logger.Logger(c.Request.Context()).Error("ingest failed", "err", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not accept message"})
 	}
+}
+
+// GmailFile returns one file of an email. Only the API may ask, for cipher.
+func (h *APIHandler) GmailFile(c *gin.Context) {
+	if !utils.VerifiedInternalFromContext(c.Request.Context()) {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
+	var req model.MailFileRequest
+	budgetID, ok := bindForBudget(c, &req)
+	if !ok {
+		return
+	}
+	data, err := h.mailbox.File(c.Request.Context(), budgetID, req)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.Data(http.StatusOK, "application/octet-stream", data)
 }
 
 // Only the API may resolve a stored Review job into a mailbox read.

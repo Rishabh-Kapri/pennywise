@@ -398,6 +398,9 @@ func (r *transactionRepo) GetAllNormalized(
 	// id breaks (date, updated_at) ties, which are common: rows written in one
 	// database transaction share now(). It must be the last key so the order
 	// is total and matches the (date, updated_at, id) cursor comparison.
+	if filter != nil && filter.LargestFirst {
+		query = query.OrderBy("abs(t.amount) DESC")
+	}
 	query = query.OrderBy(
 		"t.date "+queryOrder,
 		"t.updated_at "+queryOrder,
@@ -466,6 +469,9 @@ func (r *transactionRepo) GetAllNormalized(
 	hasMore := len(txns) > limit
 	if hasMore {
 		txns = txns[:limit]
+	}
+	if filter != nil && filter.LargestFirst {
+		return model.PaginatedResponse[model.Transaction]{Data: txns, Total: total, Totals: &totals}, nil
 	}
 	if !isFirstPage && !pointsNext {
 		utils.ReversePage(txns)
@@ -591,6 +597,22 @@ func applyTransactionFilters(query sq.SelectBuilder, filter *model.TransactionFi
 	if len(filter.TagIDs) > 0 {
 		// uuid[] overlap: matches transactions carrying any of the tags
 		query = query.Where(sq.Expr("transactions.tag_ids && ?", filter.TagIDs))
+	}
+
+	if filter.MinAmount != nil {
+		query = query.Where("abs(transactions.amount) >= ?::numeric", *filter.MinAmount)
+	}
+
+	if filter.MaxAmount != nil {
+		query = query.Where("abs(transactions.amount) <= ?::numeric", *filter.MaxAmount)
+	}
+
+	if filter.MoneyIn != nil {
+		query = query.Where("(transactions.amount > 0) = ?", *filter.MoneyIn)
+	}
+
+	if filter.NoTransfers {
+		query = query.Where("transactions.transfer_account_id IS NULL")
 	}
 
 	if filter.StartDate != nil {

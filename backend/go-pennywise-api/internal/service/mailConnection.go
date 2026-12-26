@@ -143,6 +143,16 @@ func (s *mailConnectionService) Backfill(
 		map[string][]string{"externalIds": externalIDs})
 }
 
+// NewGmailFile downloads one file of an email from a mailbox of the budget.
+func NewGmailFile(client *transport.Client) func(context.Context, model.MailFileRequest) ([]byte, error) {
+	return func(ctx context.Context, in model.MailFileRequest) ([]byte, error) {
+		if client == nil {
+			return nil, errs.New(errs.CodeMailNotConfigured, "INGEST_SERVICE_URL not set")
+		}
+		return transport.PostBytes(ctx, client, "/api/ingest/gmail/file", in)
+	}
+}
+
 func NewGmailRefetch(client *transport.Client) func(context.Context, string, string) (model.ReceivedMessage, error) {
 	if client == nil {
 		return nil

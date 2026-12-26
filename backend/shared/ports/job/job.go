@@ -193,6 +193,9 @@ type Broker interface {
 	// ReleaseClaim hands a claimed job back to the queue without using up the
 	// attempt: the worker stopped it (shutdown), the job didn't fail.
 	ReleaseClaim(ctx context.Context, claim Claim, reason string) error
+	// Postpone is ReleaseClaim for a job that can't run before runAt: something
+	// it needs isn't there yet. reason is kept as its last error.
+	Postpone(ctx context.Context, claim Claim, reason string, runAt time.Time) error
 	UpdateProgress(ctx context.Context, claim Claim, progress json.RawMessage) error
 	// Mark a job complete
 	MarkCompleted(ctx context.Context, claim Claim, result json.RawMessage, duration time.Duration) error

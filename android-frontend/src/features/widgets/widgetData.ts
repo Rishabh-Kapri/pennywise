@@ -301,7 +301,8 @@ export async function loadBillsState(): Promise<BillsWidgetState> {
       headlessApi.get<Bill[]>('bills'),
       headlessApi.get<CardDue[]>('bills/cards')
     ]);
-    const bills = (Array.isArray(billList) ? billList : []).filter(billOpen);
+    // One that needs the user may have no amount or date yet, and counts nowhere.
+    const bills = (Array.isArray(billList) ? billList : []).filter((bill) => billOpen(bill) && !bill.problem);
     const cards = (Array.isArray(cardList) ? cardList : []).filter((card) => card.status !== 'paid');
     const today = todayKey();
 

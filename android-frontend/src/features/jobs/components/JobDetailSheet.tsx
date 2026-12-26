@@ -7,7 +7,7 @@ import { colors, radii, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
 import { errorText } from '../../ai/llmSetup';
 import { formatDuration, rowReason, rowTitle } from '../jobText';
-import { buildAttempts, focusJob, isStatementRow, jobLabel, jobState, messageSteps, rowJobs, statementSteps, type JobRow, type MessageStep } from '../jobTree';
+import { buildAttempts, focusJob, isReceiptRow, isStatementRow, jobLabel, jobState, messageSteps, rowJobs, rowReceipt, shortSteps, waitingForServer, type JobRow, type MessageStep } from '../jobTree';
 import type { JobDetail, MessageStepResult } from '../types';
 
 function stepColor(state: MessageStep['state']): string {
@@ -76,6 +76,7 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
   const shown = details[pickedId];
   const attempts = useMemo(() => (shown ? buildAttempts(shown.events) : []), [shown]);
   const stepResult = shown?.result as MessageStepResult | null | undefined;
+  const models = jobs.filter((job) => job.usage && job.usage.calls > 0);
   const dead = jobs.find((job) => job.status === 'dead');
   const reason = (details[focus.id]?.payload as { reason?: string } | undefined)?.reason;
   const isMessage = row.jobs[0].type === 'message.received';
@@ -103,14 +104,20 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
     >
       <ScrollView contentContainerStyle={styles.body}>
         {isMessage ? <StepLine steps={messageSteps(row)} /> : null}
-        {isStatementRow(row) ? <StepLine steps={statementSteps(row)} /> : null}
+        {isStatementRow(row) || (isReceiptRow(row) && rowReceipt(row)?.status !== 'attached') ? <StepLine steps={shortSteps(row)} /> : null}
 
         <View style={styles.section}>
           <AppText variant="label" tone="faint">What happened</AppText>
           <AppText>{rowReason(row, reason)}</AppText>
-          {['failed', 'retrying'].includes(jobState(focus)) && focus.lastError ? (
+          {['failed', 'retrying'].includes(jobState(focus)) && !waitingForServer(focus) && focus.lastError ? (
             <AppText variant="caption" tone="danger" selectable>{focus.lastError}</AppText>
           ) : null}
+          {models.map((job) => (
+            <AppText key={job.id} variant="caption" muted>
+              {jobLabel(job.type)}: {job.usage?.model ?? 'AI'} · {job.usage?.cloud ? 'cloud' : 'your server'}
+              {job.usage?.failed ? ` · ${job.usage.failed} of ${job.usage.calls} calls failed` : ''}
+            </AppText>
+          ))}
           {!details[focus.id] && failed ? <AppText variant="caption" muted>Couldn't load the details of this job.</AppText> : null}
         </View>
 
@@ -137,6 +144,7 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
             ) : null}
             {shown ? (
               <>
+                {shown.private ? <AppText variant="caption" muted>It's about something private, so its details aren't shown.</AppText> : null}
                 {attempts.map((attempt, index) => (
                   <View key={attempt.startedAt} style={styles.section}>
                     <AppText variant="caption">

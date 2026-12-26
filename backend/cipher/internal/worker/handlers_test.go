@@ -793,8 +793,9 @@ func TestBillGoesToUpcomingBills(t *testing.T) {
 	}{
 		"a clear bill":               {bill, model.MessageOutcomeBill},
 		"an amount in the subject":   {model.BillNotice{Biller: "Tata Power", Amount: 1200, DueDate: "2026-12-28"}, model.MessageOutcomeBill},
-		"no due date":                {model.BillNotice{Biller: "Tata Power", Amount: 1840.5}, model.MessageOutcomeNotTransaction},
-		"an amount it doesn't state": {model.BillNotice{Biller: "Tata Power", Amount: 999, DueDate: "2026-12-28"}, model.MessageOutcomeNotTransaction},
+		"no due date":                {model.BillNotice{Biller: "Tata Power", Amount: 1840.5}, model.MessageOutcomeBill},
+		"an amount it doesn't state": {model.BillNotice{Biller: "Tata Power", Amount: 999, DueDate: "2026-12-28"}, model.MessageOutcomeBill},
+		"nothing to go on":           {model.BillNotice{DueDate: "2026-12-28"}, model.MessageOutcomeNotTransaction},
 	} {
 		t.Run(name, func(t *testing.T) {
 			broker := &fakeBroker{}
@@ -1095,5 +1096,76 @@ func TestModelsReadTheSubject(t *testing.T) {
 	}
 	if sms := toPortMessage(model.ReceivedMessage{Source: "sms", Body: "Rs. 450 debited"}); sms.Text() != sms.Body {
 		t.Fatalf("a message without a subject changed: %q", sms.Text())
+	}
+}
+
+func TestCheckParksWhenItDisagreesWithItself(t *testing.T) {
+	sure := 0.95
+	for name, tt := range map[string]struct {
+		verdict ports.TxnVerdict
+		parks   bool
+	}{
+		"a transaction that isn't one": {ports.TxnVerdict{MessageType: ports.TransactionMessageType, Confidence: &sure}, true},
+		"a receipt that is one":        {ports.TxnVerdict{MessageType: ports.ReceiptMessageType, IsTransaction: true, Confidence: &sure}, true},
+		"a transaction":                {ports.TxnVerdict{MessageType: ports.TransactionMessageType, IsTransaction: true, Confidence: &sure}, false},
+		"a receipt":                    {ports.TxnVerdict{MessageType: ports.ReceiptMessageType, Confidence: &sure}, false},
+		"no kind given":                {ports.TxnVerdict{IsTransaction: true, Confidence: &sure}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := &fakeBroker{}
+			j, _ := newJob(t, testMessage)
+			_, err := messageReceived(WorkerDeps{Broker: b, ParkLowConfidence: true, Pipeline: fakePipeline{checker: &fakeChecker{verdict: tt.verdict}}})(context.Background(), j)
+			if err != nil {
+				t.Fatal(err)
+			}
+			parked := b.got[0].jobType == model.JobTypePipelineReport && decodeReport(t, b.got[0].payload).Outcome == model.MessageOutcomeNeedsReview
+			if parked != tt.parks {
+				t.Fatalf("parked = %v, want %v", parked, tt.parks)
+			}
+		})
+	}
+}
+
+func TestMessageMismatch(t *testing.T) {
+	read := model.MessageEntities{Account: "7788", Amount: -640, Date: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)}
+	for name, tt := range map[string]struct {
+		source, body string
+		ok           bool
+	}{
+		"sms":                {model.MessageSourceSMS, "Sent Rs.640.00 From A/C *7788 On 21/12/26", true},
+		"another amount":     {model.MessageSourceSMS, "Sent Rs.64.00 From A/C *7788 On 21/12/26", false},
+		"another day":        {model.MessageSourceSMS, "Sent Rs.640.00 From A/C *7788 On 22/12/26", false},
+		"no date to compare": {model.MessageSourceSMS, "Sent Rs.640.00 From A/C *7788", true},
+		"email, another day": {model.MessageSourceEmail, "Rs.640.00 debited from account 7788 on 20 Dec, 2026", false},
+		"sms, wrong day":     {model.MessageSourceSMS, "Rs.640.00 has been debited from account 7788 on 23-12-26. Reference number is 612345678913.", false},
+		"typed in":           {model.MessageSourceAPI, "lunch, six hundred and forty", true},
+	} {
+		if why := messageMismatch(model.ReceivedMessage{Source: tt.source, Body: tt.body}, read); (why == "") != tt.ok {
+			t.Errorf("%s: %q", name, why)
+		}
+	}
+}
+
+// A server that is off isn't a failed attempt: the job waits, up to two days,
+// and only then goes to Review.
+func TestStepWaitsForTheServer(t *testing.T) {
+	off := errs.New(errs.CodeAIModelUnreachable, "off")
+	run := func(age time.Duration) (*fakeBroker, error) {
+		b := &fakeBroker{}
+		j, _ := newJob(t, testMessage)
+		j.Attempt, j.MaxAttempts, j.CreatedAt = 3, 3, time.Now().Add(-age)
+		_, err := messageReceived(WorkerDeps{Broker: b, Pipeline: fakePipeline{checker: &fakeChecker{err: off}}})(context.Background(), j)
+		return b, err
+	}
+	b, err := run(47 * time.Hour)
+	if !errs.HasCode(err, errs.CodeAIModelUnreachable) || len(b.got) != 0 {
+		t.Fatalf("err = %v, queued %+v", err, b.got)
+	}
+	b, err = run(49 * time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report := decodeReport(t, b.got[0].payload); report.Outcome != model.MessageOutcomeNeedsReview {
+		t.Fatalf("report %+v", report)
 	}
 }

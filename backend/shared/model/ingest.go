@@ -93,6 +93,15 @@ type MessageAttachment struct {
 	Size     int64  `json:"size"`
 }
 
+// MailFileRequest asks for one file of an email. Occurrence counts the files
+// before it with the same name.
+type MailFileRequest struct {
+	Account    string `json:"account" binding:"required,max=320"`
+	ExternalID string `json:"externalId" binding:"required,max=200"`
+	FileName   string `json:"fileName" binding:"required,max=500"`
+	Occurrence int    `json:"occurrence" binding:"min=0,max=100"`
+}
+
 // IsPDF reports whether the attachment is a PDF, by type or file name.
 func (a MessageAttachment) IsPDF() bool {
 	return strings.EqualFold(a.MimeType, "application/pdf") || strings.HasSuffix(strings.ToLower(a.FileName), ".pdf")

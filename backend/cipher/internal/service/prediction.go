@@ -20,6 +20,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/progress"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/userllm"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
@@ -221,6 +222,9 @@ func (s *predictionService) chatWithFallback(
 	ctx context.Context,
 	step string,
 	buildReq func(model string) sharedModel.ChatRequest,
+	// safeReq is the request for a model set to redacted, made only of words from
+	// an allow list; blank when nothing safe is left. Without it that model is refused.
+	safeReq ...func(model string) sharedModel.ChatRequest,
 ) (*sharedModel.ChatResponse, error) {
 	log := logger.Logger(ctx)
 	// "parse:extract" is recorded in llm_usage as purpose "parse_extract".
@@ -246,7 +250,14 @@ func (s *predictionService) chatWithFallback(
 			continue
 		}
 
-		req := buildReq(model)
+		req, callCtx := buildReq(model), ctx
+		if len(safeReq) > 0 && lc.Privacy(ctx).Redacts() {
+			if req = safeReq[0](model); len(req.Messages) == 0 {
+				lastErr = privacy.ErrNotRebuilt
+				continue
+			}
+			callCtx = privacy.WithRebuilt(ctx)
+		}
 		req.Provider = target.Provider
 		req.Model = model
 		if !localLLMProviders[target.Provider] && req.MaxTokens > cloudMaxOutputTokens {
@@ -254,7 +265,7 @@ func (s *predictionService) chatWithFallback(
 		}
 
 		progress.Report(ctx, step)
-		chatCtx, chatCancel := s.withLLMTimeout(ctx)
+		chatCtx, chatCancel := s.withLLMTimeout(callCtx)
 		startedAt := time.Now()
 		res, err := lc.Chat(chatCtx, req, nil)
 		elapsed := time.Since(startedAt)

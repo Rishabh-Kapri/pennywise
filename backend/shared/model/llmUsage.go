@@ -74,13 +74,17 @@ type LLMUsage struct {
 // conversation's). A total is nil when no call reported it: a provider that
 // doesn't report cost, a call still running.
 type ModelUsage struct {
-	Calls        int    `json:"calls"`
+	Calls int `json:"calls"`
+	// Failed is how many of Calls got no answer. Only a job's usage has it.
+	Failed       int    `json:"failed,omitempty"`
 	InputTokens  *int64 `json:"inputTokens,omitempty"`
 	OutputTokens *int64 `json:"outputTokens,omitempty"`
 	// CostMicros is millionths of a US dollar, as the providers reported it.
 	CostMicros *int64 `json:"costMicros,omitempty"`
 	// Model is the last model that answered.
 	Model string `json:"model,omitempty"`
+	// Cloud: some call went to a model that isn't on the owner's own server.
+	Cloud bool `json:"cloud,omitempty"`
 }
 
 // ConversationUsage is what a chat conversation's model calls used: in all,

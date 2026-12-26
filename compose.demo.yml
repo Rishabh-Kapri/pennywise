@@ -64,11 +64,40 @@ services:
       interval: 2s
       timeout: 5s
       retries: 30
+  # Answers connected agents; integrations passes only /api/mcp on to it.
+  cipher:
+    build:
+      network: ${DEMO_BUILD_NETWORK:-default}
+      context: ./backend
+      dockerfile: Dockerfile.compose
+      args:
+        MODULE: cipher
+        TARGET: ./cmd/api
+        BINARY: cipher
+    entrypoint: [./cipher]
+    environment:
+      <<: *api-env
+      SERVICE_NAME: cipher
+      PORT: "5160"
+      PENNYWISE_SERVICE_URL: http://api:5151
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD-SHELL, "wget -qO- http://127.0.0.1:5160/api >/dev/null"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
   integrations:
     image: python:3.13-alpine
     command: [python, /stub.py]
     volumes:
       - ./scripts/demo-integrations.py:/stub.py:ro
+    depends_on:
+      cipher:
+        condition: service_healthy
   web:
     build:
       context: ./react-frontend

@@ -117,6 +117,19 @@ type ReceiptUpload struct {
 	CreatedAt     time.Time
 }
 
+// ReceiptUploadOutcome is what became of a bill, without anything read off it
+// but the number of items.
+type ReceiptUploadOutcome struct {
+	ID         uuid.UUID
+	UploadedBy uuid.UUID
+	Problem    string
+	Matched    bool
+	Items      *int
+	// TransactionID is nil until it has one. Deleted says that one is gone.
+	TransactionID *uuid.UUID
+	Deleted       bool
+}
+
 type ReceiptUploadStatus string
 
 const (

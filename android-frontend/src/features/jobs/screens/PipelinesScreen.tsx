@@ -180,7 +180,7 @@ function StepEditor({
               <View style={styles.switchRow}>
                 <View style={styles.flex}>
                   <AppText>If this model fails, try my other {KIND_NOUN[kind]}s</AppText>
-                  <AppText variant="caption" muted>In the order set in AI & Predictions.</AppText>
+                  <AppText variant="caption" muted>In the order set in AI & Predictions. Cloud models never see the whole message or statement.</AppText>
                 </View>
                 <Switch value={form.fallback} onValueChange={(fallback) => setForm({ ...form, fallback })} />
               </View>

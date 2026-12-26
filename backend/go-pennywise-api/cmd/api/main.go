@@ -399,6 +399,7 @@ func main() {
 		service.NewJobService(
 			jobStore, broker, database.MailConnection, database.InboundMessage,
 			service.WithStatementImports(database.StatementImport),
+			service.WithReceipts(database.ReceiptUpload, database.ReceiptRead),
 			service.WithReview(service.ReviewDeps{
 				RefetchGmail: service.NewGmailRefetch(ingestClient),
 				Accounts:     database.Account,
@@ -767,11 +768,13 @@ func main() {
 			accountGroup.PUT("/:id/valuations", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), valuations.Save)
 		}
 		{
-			h := handler.Bills{Service: bills}
+			h := handler.Bills{Service: bills, EmailFile: service.NewGmailFile(ingestClient)}
 			group := router.Group("/api/bills")
 			group.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
 			group.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.List)
 			group.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Create)
+			// for cipher only; see handler.Bills.File
+			group.POST("/email-file", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.File)
 			group.GET("/cards", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.CardDues)
 			group.PUT("/:id/cards/:accountId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.ConfirmCardDue)
 			group.DELETE("/:id/cards/:accountId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.ConfirmCardDue)
@@ -1340,6 +1343,20 @@ func main() {
 			alertGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), alertHandler.List)
 			alertGroup.PUT("/read", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), alertHandler.ReadAll)
 			alertGroup.PUT("/:id/read", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), alertHandler.Read)
+			agents := handler.AgentConnections{Service: service.AgentConnections{Repo: database.AgentConnection}}
+			agentGroup := router.Group("/api/agent-connections", authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			agentGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), agents.List)
+			agentGroup.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeAdmin), agents.Create)
+			agentGroup.PUT("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeAdmin), agents.Update)
+			// Without the budget check, which would refuse a viewer.
+			router.DELETE("/api/agent-connections/:id", authMiddleware, rateLimitMiddleware, middleware.RouteAuthMiddleware(sharedModel.ScopeAdmin), agents.Revoke)
+			// Connected agents sign in with a key of their own, so none of the
+			// usual middleware applies.
+			agentProxy, err := handler.AgentProxy{Cipher: config.CipherServiceURL, Limit: service.NewRateLimitService(redisClient)}.Handler()
+			if err != nil {
+				logger.Fatal("invalid CIPHER_SERVICE_URL", "error", err)
+			}
+			router.Any("/api/mcp", agentProxy)
 			syncStatus := handler.SyncStatus{Repo: database.SyncStatus}
 			router.GET("/api/sync-status", authMiddleware, rateLimitMiddleware, budgetMiddleware, middleware.RouteAuthMiddleware(sharedModel.ScopeRead), syncStatus.Get)
 			mailConnectionGroup.GET(

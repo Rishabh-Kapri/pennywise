@@ -4,6 +4,7 @@ package jobrunner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -175,7 +176,10 @@ func (w *Worker) handleFailure(ctx context.Context, job *jobPort.Job, claim jobP
 	defer cancel()
 
 	var err error
-	if job.Attempt >= job.MaxAttempts {
+	var later *laterError
+	if errors.As(jobErr, &later) {
+		err = w.broker.Postpone(ctx, claim, jobErr.Error(), time.Now().Add(later.after))
+	} else if job.Attempt >= job.MaxAttempts {
 		err = w.broker.MarkDead(ctx, claim, jobErr.Error(), "all attempts exhausted")
 	} else {
 		backoff := w.computeBackoff(job.Attempt)

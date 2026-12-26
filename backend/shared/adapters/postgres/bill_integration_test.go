@@ -216,3 +216,77 @@ func TestCardDues(t *testing.T) {
 	importStatement(uuid.New(), "2026-03-01", "2026-03-18", 5000)
 	require.Equal(t, 5000., due().Paid)
 }
+
+func TestBillNoticesFromOneCompany(t *testing.T) {
+	ctx := context.Background()
+	m := newMoneyBudget(t)
+	b := m.budgetID
+	repo := NewBillRepository(m.pool)
+	list := func() []model.Bill {
+		t.Helper()
+		bills, err := repo.Bills(ctx, b, "2026-01-01", "2026-03-01", "2026-12-31")
+		require.NoError(t, err)
+		return bills
+	}
+	save := func(n model.BillNotice) []model.Bill {
+		t.Helper()
+		if n.Biller == "" {
+			n.Biller = "Zipnet"
+		}
+		require.NoError(t, repo.SaveNotice(ctx, b, n))
+		return list()
+	}
+	const home, office = "02244556677", "02299887711"
+
+	// Two connections stay apart, and each reminder finds its own.
+	save(model.BillNotice{Amount: 942.82, DueDate: "2026-03-13", Connection: home, SourceKey: "m1"})
+	require.Len(t, save(model.BillNotice{Amount: 1178.8, DueDate: "2026-03-13", Connection: office, SourceKey: "m2"}), 2)
+	bills := save(model.BillNotice{Amount: 1000, DueDate: "2026-03-14", Connection: home, SourceKey: "m3"})
+	require.Len(t, bills, 2)
+	require.Equal(t, 1178.8, bills[0].Amount)
+	require.Equal(t, 1000., bills[1].Amount)
+	require.NotEmpty(t, bills[1].ArrivedOn)
+
+	// The bank's notice has no number: the amount decides, and the bill's own
+	// due date stays.
+	bills = save(model.BillNotice{Biller: "ZIPNET", Amount: 1000, DueDate: "2026-03-12", Autopay: true})
+	require.Len(t, bills, 2)
+	require.True(t, bills[1].Autopay)
+	require.Equal(t, "2026-03-14", bills[1].DueDate)
+	require.Equal(t, home, bills[1].Connection)
+
+	// Any other amount could be either, so it asks, once.
+	for range 2 {
+		bills = save(model.BillNotice{Amount: 555, DueDate: "2026-03-15", SourceKey: "m4"})
+		require.Len(t, bills, 3)
+	}
+	require.Contains(t, bills[2].Problem, "may be the Zipnet bill")
+
+	do := func(id uuid.UUID, in model.BillInput) {
+		t.Helper()
+		op := model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "TEST"}
+		require.NoError(t, NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return repo.SaveBill(ctx, op, id, in, false) }))
+	}
+	do(bills[2].ID, model.BillInput{Party: "Zipnet", Amount: 555, DueDate: "2026-03-15"})
+	require.Empty(t, list()[2].Problem)
+
+	// One that couldn't be read has no amount or date. Reading it again
+	// replaces it; dismissing it keeps it away.
+	bills = save(model.BillNotice{Biller: "Citypower", Problem: "Locked.", SourceKey: "m5"})
+	require.Len(t, bills, 4)
+	require.Equal(t, "Locked.", bills[3].Problem)
+	require.Zero(t, bills[3].Amount)
+	require.Empty(t, bills[3].DueDate)
+	require.NoError(t, repo.MatchPayments(ctx, &b))
+	bills = save(model.BillNotice{Biller: "Citypower", Amount: 2317, DueDate: "2026-03-30", SourceKey: "m5"})
+	require.Len(t, bills, 4)
+	require.Empty(t, bills[3].Problem)
+	bills = save(model.BillNotice{Biller: "Gas", Problem: "Locked.", SourceKey: "m6"})
+	do(bills[4].ID, model.BillInput{Closed: "dismissed"})
+	require.Len(t, save(model.BillNotice{Biller: "Gas", Problem: "Locked.", SourceKey: "m6"}), 4)
+
+	// A failed autopay marks the bill it was for.
+	bills = save(model.BillNotice{Biller: "Citypower", Amount: 2317, DueDate: "2026-03-30", Problem: "Failed.", SourceKey: "m7"})
+	require.Len(t, bills, 4)
+	require.Equal(t, "Failed.", bills[3].Problem)
+}

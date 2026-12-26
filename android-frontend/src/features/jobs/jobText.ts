@@ -1,14 +1,19 @@
 import {
   focusJob,
+  isReceiptRow,
   isStatementRow,
   jobLabel,
   jobState,
   lastStepLabel,
   outcomeLabel,
   outcomeReason,
+  receiptReason,
+  receiptTitle,
   rowOutcome,
+  rowReceipt,
   rowState,
   statementRowCount,
+  waitingForServer,
   type JobRow,
   type JobState
 } from './jobTree';
@@ -31,6 +36,7 @@ export function rowTitle(row: JobRow): string {
   if (first.type === 'mailbox.backfill') return 'Reading the chosen emails';
   if (first.type === 'mailbox.changed') return 'Reading the mailbox';
   if (isStatementRow(row)) return first.label || `Statement from ${formatTime(first.createdAt)}`;
+  if (isReceiptRow(row)) return receiptTitle(row);
   return first.label || jobLabel(first.type);
 }
 
@@ -38,6 +44,7 @@ export function rowStatus(row: JobRow): string {
   const state = rowState(row);
   if (state !== 'done') return STATE_LABELS[state];
   if (isStatementRow(row)) return statementRowCount(row) === 0 ? 'Empty' : 'Read';
+  if (rowReceipt(row)?.status === 'waiting') return 'Needs you';
   const outcome = rowOutcome(row);
   return outcome ? outcomeLabel(outcome) : STATE_LABELS.done;
 }
@@ -46,8 +53,10 @@ export function rowReason(row: JobRow, reason?: string): string {
   const job = focusJob(row);
   const state = jobState(job);
   const step = lastStepLabel(row);
+  if (waitingForServer(job)) return "Your AI server isn't answering. This runs when it's back, and waits up to two days.";
   if (state === 'failed') return `${step} failed after ${plural(job.attempt, 'attempt', 'attempts')}.`;
   if (state === 'retrying') return `${step} failed. Trying again, attempt ${job.attempt + 1} of ${job.maxAttempts}.`;
+  if (isReceiptRow(row) && rowState(row) === 'done') return receiptReason(row);
   if (isStatementRow(row) && rowState(row) === 'done') {
     const count = statementRowCount(row);
     if (count === 0) return 'The statement was read, but no transactions were found in it.';

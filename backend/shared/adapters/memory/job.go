@@ -311,6 +311,23 @@ func (b *jobBroker) ReleaseClaim(ctx context.Context, claim job.Claim, _ string)
 	return nil
 }
 
+// Postpone implements [job.Broker].
+func (b *jobBroker) Postpone(_ context.Context, claim job.Claim, reason string, runAt time.Time) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	j, err := b.claimedJob(claim, "postpone")
+	if err != nil {
+		return err
+	}
+	j.Status = job.QueuedJobStatus
+	j.Attempt = max(j.Attempt-1, 0)
+	j.LastError = reason
+	j.RunAt = runAt
+	j.UpdatedAt = time.Now()
+	return nil
+}
+
 // MarkDead implements [job.Broker]. The reason goes to the job history
 // (ObservedBroker); the job keeps lastError.
 func (b *jobBroker) MarkDead(ctx context.Context, claim job.Claim, lastError string, _ string) error {

@@ -12,6 +12,7 @@ import (
 	_ "image/png"
 	"math"
 	"os"
+	"strings"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/statementpdf"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
@@ -30,7 +31,7 @@ const (
 	maxSourcePixels = 80_000_000
 )
 
-// Renderer implements ports.ReceiptPages.
+// Renderer implements ports.ReceiptPages and ports.BillPages.
 type Renderer struct{}
 
 // Pages turns attached files into upright pictures of a size a model reads
@@ -39,7 +40,7 @@ func (Renderer) Pages(ctx context.Context, files [][]byte) ([][]byte, error) {
 	var pages [][]byte
 	for _, file := range files {
 		if bytes.HasPrefix(file, []byte("%PDF-")) {
-			rendered, err := pdfPages(ctx, file)
+			rendered, err := pdfPages(ctx, file, 0)
 			if err != nil {
 				return nil, err
 			}
@@ -59,13 +60,38 @@ func (Renderer) Pages(ctx context.Context, files [][]byte) ([][]byte, error) {
 	return pages, nil
 }
 
-func pdfPages(ctx context.Context, pdf []byte) ([][]byte, error) {
+const (
+	// billPages is how far into a bill the total and due date are looked for.
+	billPages = 2
+	// maxBillText keeps the pages' text and pictures inside the context window.
+	maxBillText = 12_000
+)
+
+// BillPages implements ports.BillPages.
+func (Renderer) BillPages(ctx context.Context, pdf []byte) ([][]byte, string, error) {
+	pages, err := pdfPages(ctx, pdf, billPages)
+	if errs.HasCode(err, errs.CodeInvalidArgument) {
+		return nil, "", errs.New(errs.CodeInvalidArgument, "This bill's PDF is locked with a password. Fill it in from the bill.")
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	stored, _, err := statementpdf.Text(ctx, pdf, nil)
+	if err != nil {
+		return pages, "", nil // a scan
+	}
+	text := []rune(strings.TrimSpace(strings.Join(stored[:min(billPages, len(stored))], "\n")))
+	return pages, string(text[:min(maxBillText, len(text))]), nil
+}
+
+// pdfPages gives a picture for each page, up to last (0: all of them).
+func pdfPages(ctx context.Context, pdf []byte, last int) ([][]byte, error) {
 	dir, err := os.MkdirTemp("", "receipt-pages-*")
 	if err != nil {
 		return nil, errs.Wrap(errs.CodeInternalError, "could not stage receipt", err)
 	}
 	defer os.RemoveAll(dir)
-	paths, _, err := statementpdf.Render(ctx, dir, pdf, nil)
+	paths, _, err := statementpdf.RenderFirst(ctx, dir, pdf, nil, last)
 	if errs.HasCode(err, errs.CodeStatementPasswordRequired) {
 		return nil, errs.New(errs.CodeInvalidArgument, "This PDF is locked with a password. Attach an unlocked copy or a photo.")
 	}

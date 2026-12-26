@@ -26,6 +26,7 @@ go test -run TestName ./internal/service
 - `internal/handler/` — Gin handlers; parse request, call service, map errors to JSON.
 - `internal/service/` — business logic, background jobs, Cipher/Gmail/Temporal clients wiring.
 - `internal/middleware/` — `RouteAuthMiddleware` (API key scopes), rate limit. User auth (JWT, API keys) is shared `middleware.Authenticate` built from `factory.NewAuthenticators`; it, `BudgetIdMiddleware` and internal-request auth live in `backend/shared/middleware`.
+- **Connected agents** (`service/agentConnection.go`, table `agent_connections`): the settings page's list, create, change and disconnect. The keys (`pwa_v1_`) work only at `/api/mcp`, never on the REST API, which would skip the privacy setting. `handler/agentProxy.go` limits each key and passes `/api/mcp` on to cipher, which owns the tools, the MCP endpoint and the key check. Nothing an agent or a model calls belongs in this service.
 - `internal/storage/` — document blob `Store`: `postgres.go` (default) and `local.go` (`DOCUMENT_STORAGE=local`, `UPLOADS_DIR`).
 - Apply `access.Load` to all statement and transaction document reads and deletions. Filter original uploader IDs before pagination. Never cache PDF responses.
 - `internal/client/` — outbound HTTP (Expo push).

@@ -16,6 +16,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/tools"
 	receiptAdapter "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/receipt"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agentrun"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agenttools"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/config"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/factory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/handler"
@@ -31,6 +32,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/httpclient"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedMiddleware "github.com/Rishabh-Kapri/pennywise/backend/shared/middleware"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/otelSDK"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/transport"
@@ -247,6 +249,15 @@ func main() {
 		api := router.Group("/api")
 		api.GET("", healthPage)
 
+		// Connected agents sign in with a key of their own.
+		api.Any("/mcp", handler.MCP{
+			Keys: service.AgentKeys{Repo: database.AgentConnection, Members: database.BudgetMember},
+			Tools: agenttools.New(agenttools.Deps{
+				Data: database.AgentData, Sync: database.SyncStatus, Accounts: database.Account,
+				Groups: database.CategoryGroup, Ready: database.Category, Transactions: database.Transaction,
+			}),
+		}.Handler())
+
 		budgetApi := api.Group("")
 		budgetApi.Use(sharedMiddleware.BudgetIdMiddleware(database.BudgetMember))
 		budgetApi.POST("/email/extract", predictionHandler.ExtractEmailData)
@@ -357,6 +368,13 @@ func main() {
 				Broker: broker,
 			},
 
+			Bills: worker.BillDeps{
+				Reader: receiptPipeline.Bill,
+				Pages:  receiptAdapter.Renderer{},
+				File: func(ctx context.Context, req model.MailFileRequest) ([]byte, error) {
+					return transport.PostBytes(ctx, pennywiseHttpTransport, "/api/bills/email-file", req)
+				},
+			},
 			StatementPasswords: database.StatementPassword,
 			SecretBox:          llmCredentialsBox,
 			AgentRuns:          database.Agent,

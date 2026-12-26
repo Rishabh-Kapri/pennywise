@@ -95,3 +95,7 @@ backend/workflows/worker
 /artifacts/
 react-frontend/playwright-report/
 react-frontend/test-results/
+
+# Saved emails for scripts/mail-play.sh
+/mails/
+*.eml

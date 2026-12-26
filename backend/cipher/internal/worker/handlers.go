@@ -84,16 +84,21 @@ func messageReceived(deps WorkerDeps) jobrunner.HandlerFunc {
 		}
 		// A bill asks for a payment, so it never becomes a transaction. A sender
 		// nobody vouched for could make up a bill, so theirs isn't read.
-		if verdict.MessageType == ports.BillMessageType && !verdict.IsTransaction {
+		if asksForPayment(model.InboundMessageType(verdict.MessageType)) && !verdict.IsTransaction {
 			if msg.UnverifiedEmail() {
 				return finish(ctx, deps, j, budgetID, msg, model.MessageOutcomeNotTransaction,
 					"a bill, but its sender could not be verified", verdict)
 			}
-			return next(ctx, deps, j, budgetID, msg, model.JobTypeMessageExtract, model.MessageExtractPayload{
+			step := model.JobTypeMessageExtract
+			if verdict.MessageType == ports.BillMessageType && len(billFiles(msg)) > 0 {
+				step = model.JobTypeBillRead
+			}
+			return next(ctx, deps, j, budgetID, msg, step, model.MessageExtractPayload{
 				Message: msg, Verdict: toModelVerdict(verdict),
 			}, verdict)
 		}
-		if deps.shouldPark(ctx, pipeline.StepCheck, verdict.Confidence) {
+		disagrees := deps.disagrees(ctx, verdict)
+		if deps.shouldPark(ctx, pipeline.StepCheck, verdict.Confidence) || disagrees {
 			// Continuing is the person saying that it is a transaction.
 			resume, err := resumeJob(budgetID, j, msg, model.JobTypeMessageExtract, func(m model.ReceivedMessage) any {
 				verdict := toModelVerdict(verdict)
@@ -109,7 +114,11 @@ func messageReceived(deps WorkerDeps) jobrunner.HandlerFunc {
 			}, verdict)
 		}
 		if !verdict.IsTransaction {
-			return finish(ctx, deps, j, budgetID, msg, model.MessageOutcomeNotTransaction, "not a transaction", verdict)
+			reason := "not a transaction"
+			if verdict.MessageType == ports.ReceiptMessageType {
+				reason = "a receipt, not a transaction"
+			}
+			return finish(ctx, deps, j, budgetID, msg, model.MessageOutcomeNotTransaction, reason, verdict)
 		}
 
 		return next(ctx, deps, j, budgetID, msg, model.JobTypeMessageExtract, model.MessageExtractPayload{
@@ -197,7 +206,7 @@ func messageExtract(deps WorkerDeps) jobrunner.HandlerFunc {
 		if err != nil {
 			return failed(errs.Wrap(errs.CodeMessageExtractFailed, "pick extract adapter", err))
 		}
-		if p.Verdict.MessageType == model.BillMessageType {
+		if asksForPayment(p.Verdict.MessageType) {
 			return extractBill(ctx, deps, j, budgetID, p, extractor, failed)
 		}
 		entities, err := extractor.Extract(
@@ -216,8 +225,8 @@ func messageExtract(deps WorkerDeps) jobrunner.HandlerFunc {
 	}
 }
 
-// extractBill reads a bill and hands it to the API's upcoming bills. One that
-// doesn't say how much or by when ends here: neither is ever guessed.
+// extractBill reads a bill and hands it to the API's upcoming bills. When it
+// doesn't say how much or by when, the user is asked: neither is ever guessed.
 func extractBill(
 	ctx context.Context,
 	deps WorkerDeps,
@@ -231,16 +240,12 @@ func extractBill(
 	if err != nil {
 		return failed(errs.Wrap(errs.CodeMessageExtractFailed, "read bill", err))
 	}
-	if bill.Biller == "" || bill.Amount <= 0 || bill.DueDate == "" ||
-		p.Message.Source == model.MessageSourceEmail && !statesAmount(toPortMessage(p.Message).Text(), bill.Amount) {
+	bill, ok := textBill(p.Verdict.MessageType, p.Message, bill)
+	if !ok {
 		return finish(ctx, deps, j, budgetID, p.Message, model.MessageOutcomeNotTransaction,
 			"a bill without a clear amount and due date", bill)
 	}
-	if _, err := jobrunner.EnqueueNext(ctx, deps.Broker, j, model.JobTypeBillSave, model.QueuePennywise,
-		p.Message.IdempotencyKey(budgetID), model.BillSavePayload{Message: p.Message, Bill: bill}); err != nil {
-		return nil, err
-	}
-	return finish(ctx, deps, j, budgetID, p.Message, model.MessageOutcomeBill, "a bill: added to upcoming bills", bill)
+	return saveBill(ctx, deps, j, budgetID, p.Message, bill)
 }
 
 // messageVerify handles model.JobTypeMessageVerify. It checks the extracted
@@ -443,6 +448,9 @@ func statementExtract(deps WorkerDeps) jobrunner.HandlerFunc {
 		}
 		res, err := readStatement(ctx, deps, budgetID, p.Data, passwords)
 		if err != nil {
+			if wait := waitForServer(ctx, j, err); wait != nil {
+				return nil, wait
+			}
 			return nil, err
 		}
 		save := model.StatementSavePayload{ImportID: p.ImportID, Sections: res.Sections}
@@ -588,8 +596,8 @@ func createTransaction(
 	output any,
 ) (json.RawMessage, error) {
 	why := missingDetails(p.Verdict, p.Entities)
-	if why == "" && p.Message.Source == model.MessageSourceEmail {
-		why = emailMismatch(plainBody(p.Message), p.Entities)
+	if why == "" {
+		why = messageMismatch(p.Message, p.Entities)
 	}
 	if why != "" {
 		// Verify catches these when it runs; with it off they'd be booked.
@@ -643,8 +651,7 @@ var verifiedFields = []string{"amount", "account", "date", "merchant"}
 const reviewThreshold = 0.7
 
 // shouldPark reports whether a step's confidence is low enough to park the
-// message. Until ParkLowConfidence is on it only logs what it would have parked,
-// so the threshold can be checked against real scores first. No score means
+// message. With ParkLowConfidence off it only logs what it would have parked. No score means
 // the adapter doesn't give one.
 func (d WorkerDeps) shouldPark(ctx context.Context, step pipeline.StepID, confidence *float64) bool {
 	if confidence == nil || *confidence >= reviewThreshold {
@@ -652,6 +659,20 @@ func (d WorkerDeps) shouldPark(ctx context.Context, step pipeline.StepID, confid
 	}
 	if !d.ParkLowConfidence {
 		logger.Logger(ctx).Info("low confidence, would park for review", "step", step, "confidence", *confidence)
+		return false
+	}
+	return true
+}
+
+// disagrees reports a check that calls the message one kind of thing and then
+// says the opposite about it being a transaction. One of the two is wrong,
+// however sure it was. A checker that names no kind can't disagree.
+func (d WorkerDeps) disagrees(ctx context.Context, v ports.TxnVerdict) bool {
+	if v.MessageType == "" || v.IsTransaction == (v.MessageType == ports.TransactionMessageType) {
+		return false
+	}
+	if !d.ParkLowConfidence {
+		logger.Logger(ctx).Info("check disagrees with itself, would park for review", "messageType", v.MessageType)
 		return false
 	}
 	return true

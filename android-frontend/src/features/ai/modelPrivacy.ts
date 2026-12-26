@@ -1,7 +1,7 @@
 import type { AIModel, AIModelKind } from './llmSetup';
 
 export type PrivacyTask = 'assistant' | 'messages' | 'categories' | 'statements' | 'receipts';
-export type PrivacyMode = 'exact' | 'aggregates' | 'no_amounts' | 'off';
+export type PrivacyMode = 'exact' | 'redacted' | 'aggregates' | 'no_amounts' | 'off';
 
 export interface PrivacyRule {
   mode: PrivacyMode;
@@ -17,6 +17,7 @@ export const PRIVACY_INTRO =
 
 export const PRIVACY_MODES: Record<PrivacyMode, string> = {
   exact: 'Exact amounts',
+  redacted: 'Redacted',
   aggregates: 'Totals only',
   no_amounts: 'No amounts',
   off: "Don't use"
@@ -32,19 +33,19 @@ export const PRIVACY_TASKS: { task: PrivacyTask; label: string; hint: string; mo
   {
     task: 'messages',
     label: 'Reading messages',
-    hint: 'Finding the payment in a bank email or text. It needs the amount.',
-    modes: ['exact', 'off']
+    hint: 'Finding the payment in a bank email or text. Redacted sends the amount and date, with names, places and other numbers left blank.',
+    modes: ['exact', 'redacted', 'off']
   },
   {
     task: 'categories',
     label: 'Choosing categories',
-    hint: 'Picking the payee and category.',
-    modes: ['exact', 'no_amounts', 'off']
+    hint: 'Picking the payee and category. Redacted sends the shop, the amount and your category names. A payee who may be a person goes to Review instead.',
+    modes: ['exact', 'redacted', 'no_amounts', 'off']
   },
   {
     task: 'statements',
     label: 'Reading statements',
-    hint: 'Turning a statement into rows. It needs the amounts.',
+    hint: 'Turning a statement into rows. Statements carry your name and address, so only a model on your own server reads them.',
     modes: ['exact', 'off']
   },
   {
@@ -61,12 +62,33 @@ export const privacyTasks = (kind: AIModelKind) =>
 
 type RunsOn = Pick<AIModel, 'provider' | 'slug'>;
 
-/** Receipts stay on the user's own server unless they allow another model. Mirrors `UserLLMModel.PrivacyRule`. */
-const defaultMode = (model: RunsOn, task: PrivacyTask): PrivacyMode =>
-  task === 'receipts' && (model.provider !== 'ollama' || model.slug.endsWith('cloud')) ? 'off' : 'exact';
+const inCloud = (model: RunsOn) => model.provider !== 'ollama' || model.slug.endsWith('cloud');
 
-export const privacyRule = (model: RunsOn, privacy: ModelPrivacy | undefined, task: PrivacyTask): PrivacyRule =>
-  privacy?.[task] ?? { mode: defaultMode(model, task) };
+const isRedactable = (task: PrivacyTask) => task === 'messages' || task === 'categories';
+
+/**
+ * What the user can pick for a task. A cloud model reads no statements, and gets
+ * messages redacted at most. Mirrors `UserLLMModel.PrivacyRule`.
+ */
+export const privacyModes = (model: RunsOn, task: PrivacyTask): PrivacyMode[] => {
+  const { modes } = PRIVACY_TASKS.find((t) => t.task === task)!;
+  if (!inCloud(model)) return modes;
+  if (task === 'statements') return ['off'];
+  return isRedactable(task) ? modes.filter((mode) => mode !== 'exact') : modes;
+};
+
+/** A cloud model's text is redacted whether or not it gets the amounts. */
+export const privacyModeLabel = (model: RunsOn, task: PrivacyTask, mode: PrivacyMode) =>
+  mode === 'no_amounts' && isRedactable(task) && inCloud(model) ? 'Redacted, no amounts' : PRIVACY_MODES[mode];
+
+/** Receipts stay on the user's own server unless they allow another model. */
+const defaultMode = (model: RunsOn, task: PrivacyTask): PrivacyMode =>
+  task === 'receipts' && inCloud(model) ? 'off' : privacyModes(model, task)[0];
+
+export const privacyRule = (model: RunsOn, privacy: ModelPrivacy | undefined, task: PrivacyTask): PrivacyRule => {
+  const saved = privacy?.[task];
+  return saved && privacyModes(model, task).includes(saved.mode) ? saved : { mode: defaultMode(model, task) };
+};
 
 /** Only what differs from the default, e.g. "Assistant: totals only". */
 export const describePrivacy = (model: AIModel) =>
@@ -74,7 +96,7 @@ export const describePrivacy = (model: AIModel) =>
     .flatMap(({ task, label }) => {
       const rule = privacyRule(model, model.privacy, task);
       const parts = [
-        ...(rule.mode === defaultMode(model, task) ? [] : [PRIVACY_MODES[rule.mode].toLowerCase()]),
+        ...(rule.mode === defaultMode(model, task) ? [] : [privacyModeLabel(model, task, rule.mode).toLowerCase()]),
         ...(rule.notes ? ['with notes'] : [])
       ];
       return parts.length ? [`${label}: ${parts.join(', ')}`] : [];

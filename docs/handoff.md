@@ -1,13 +1,13 @@
 # Handoff log
 
-Updated 24 December 2026, on `feature/roadmap`. `dev` is at `dbaaf36d`.
+Updated 26 December 2026, on `feature/roadmap`. `dev` is at `e6c86abd`.
 
 Start here when picking up the work. The [roadmap](roadmap.md) sets the order and the [decision log](product-decisions.md) records why. Read the `AGENTS.md` of a directory before changing it. Update this file when something ships: add a dated entry, then correct **Next** and **Open**.
 
 ## Current state
 
 - Milestone 1 (balances and history) is done. Milestones 2 (shared finances), 3 (payments and imports) and 4 (goals and planning) reached `dev` on 23 December 2026 in PR #78. Split payments, receipts and bill upload followed on 24 December in PR #82. Milestone 5 (agent assistance) is in progress.
-- Build roadmap features on `feature/roadmap`, with `dev` merged up to `dbaaf36d`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
+- Build roadmap features on `feature/roadmap`, with `dev` merged up to `e6c86abd`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
 - `dev` deploys to the Railway `dev` environment on push. The latest migration there is `00075`; renumber yours if `dev` adds one first.
 - Every push to `dev` that changes the Android app releases it to the Expo `preview` channel.
 - No other feature work is in progress. `stash@{0}` in the owner's checkout is labelled as a paused draft of historical transfer review. That feature has since shipped, but nobody has compared the two. Ask before dropping any stash.
@@ -16,20 +16,38 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
 2. **Try Same payment with a real bank email.** Add a bill before the bank's message arrives, then join the two in Review.
-3. **Milestone 5, agent assistance.** Following an expected refund is built. Split payments can be entered and shown on web and Android. Money that comes back for one follows its split. A receipt attached to a payment can suggest its split, and a bill added on its own makes the transaction. Next: PDF bills from email whose amount isn't in the message. Learning from corrections and the salary-day draft follow.
+3. **Milestone 5, agent assistance.** Following an expected refund is built. Split payments can be entered and shown on web and Android. Money that comes back for one follows its split. A receipt attached to a payment can suggest its split, and a bill added on its own makes the transaction. PDF bills and automatic payment notices from email, redaction for cloud models and read-only access for outside agents are in PR #84, not on `dev` yet. For agents, the other read tools come next, then tools that suggest changes, then the chat moves onto the same tools. Learning from corrections and the salary-day draft follow.
+4. **Later, in this order: daily database backups, then pruning old jobs.** Set up backups first and test restoring one. Then add a schedule that deletes finished jobs older than 30 days. Job rows are what stop an email or SMS being imported twice, so pruning must keep those keys, or importing past messages could add them again. Jobs still running or waiting in Review must stay.
 
 ## Open
 
-- The Android screens for loans, assets, model privacy, money owed, bills, card EMIs, notifications, planning, splits, receipts, bill upload and past SMS import are type-checked only. Nobody has confirmed them on a device yet.
+- The chat doesn't use the allow list. Its memory summaries try an OpenRouter model first, so a chat with a local model can still reach a cloud one, and `cipher/agent/memory` logs what they return. Until that is fixed, set **Assistant** to **Don't use** on OpenRouter models.
+- The Android screens for connected agents, loans, assets, model privacy, money owed, bills, card EMIs, notifications, planning, splits, receipts, bill upload and past SMS import are type-checked only. Nobody has confirmed them on a device yet.
 - Reminder pushes use a new Android channel. Builds without this update won't show them.
 - The owner has not yet compared linked loan balances with the lender's figures.
 
 ## Log
 
+### 26 December 2026
+
+All on `feature/roadmap`, in PR #84.
+
+- **Outside agents can read a budget** (migration `00077`). Settings → **Connected agents**, on web and Android, gives Claude Code, Codex and others a key for one budget. The key works only at `/api/mcp`, with five read-only tools: overview, find, list transactions, summarize money and budget. Each connection sees exact names, redacted ones (the default) or totals only.
+  - Cipher owns the tools, the MCP endpoint and the key check. The API keeps the public address, limits each key and passes requests on. A private preview has no cipher, so connected agents don't work there.
+  - Tried with Claude Code on the demo budget. Codex hasn't been tried. In redacted mode an agent that guesses a whole first or last name can confirm it exists, which is what lets a person ask about one.
+- **Redaction for cloud models.** They get bank messages rebuilt from an allow list, and never statements or bills. Each model has a **Redacted** setting, and jobs show when a cloud model was used.
+- **Stricter checks before booking.** A date that contradicts the message, an SMS amount that isn't in it, or a check that contradicts itself goes to Review. So do low-confidence answers, unless `MESSAGE_REVIEW_PARK=false`.
+- **Bills on the Jobs page** say what became of them: added, attached to a payment, waiting for you or removed, with a link to the transaction. Whoever added a bill can now see its job's history; it used to say "Not started yet" to everyone. The AI cost also counts failed calls.
+- **Waiting for the owner's AI server.** Jobs wait up to 48 hours while it's off, without using an attempt. Clear PDF bills are read by fixed rules meanwhile.
+
 ### 24 December 2026
 
 - **Split payments, receipts and bill upload reached `dev`** in PR #82, with migrations `00073` to `00075`. The owner tried the bills screen after the merge and it works.
 - **Receipt pages behind a port**, on `feature/roadmap`. The `receipt.read` job turned files into pages by calling the adapter directly. It now goes through `ports.ReceiptPages`, like the model steps. Nothing changes for users.
+- **Bills from email, on `feature/roadmap` only** (migration `00076`). A bill email with a PDF has its first two pages read before it shows in Upcoming bills. A bank's notice of an automatic payment goes there directly. Two connections from one company are kept apart by their number. A bill that can't be read, a possible repeat and a failed automatic payment wait at the top of Upcoming bills. There is a reminder for a new bill and for one that needs you.
+  - Tested with 26 made-up emails, `qwen3.5:9b` and the decision model. The Android screen is only type-checked.
+  - Left out on purpose: attaching emailed receipts to payments, and repeating a monthly automatic payment beyond its first date.
+  - Bills use the model and privacy setting of **Read receipt**.
 - **Import past SMS (Android), on `dev`.** Settings → SMS → **Import past messages** lists the phone's messages from the last 7 days to a year, narrowed to likely payments and bills. Only the ticked ones are sent, and live SMS sync can stay off. Messages Pennywise already has aren't added twice. The screen hasn't been seen on a device.
 
 ### 23 December 2026

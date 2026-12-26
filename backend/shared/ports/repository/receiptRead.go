@@ -8,6 +8,9 @@ import (
 )
 
 type ReceiptReadRepository interface {
+	// AskedBy says who asked for the readings these jobs did. One that was
+	// replaced by a newer reading is left out.
+	AskedBy(ctx context.Context, budgetID uuid.UUID, jobIDs []uuid.UUID) (map[uuid.UUID]uuid.UUID, error)
 	// Get returns the transaction's reading, or nil when it has none.
 	Get(ctx context.Context, budgetID, transactionID uuid.UUID) (*model.ReceiptRead, error)
 	// Start replaces the transaction's reading with read, for jobID to fill.

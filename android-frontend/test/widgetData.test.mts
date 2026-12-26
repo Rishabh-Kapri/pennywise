@@ -225,6 +225,7 @@ await test('bills: open bills and unpaid cards, soonest first, the total coverin
       bill('Rent', day(5), 1000),
       bill('Paid', day(0), 70, 'paid'),
       bill('Dropped', day(0), 80, 'dismissed'),
+      { ...bill('Unread', '', 0), problem: "The PDF couldn't be read." },
       bill('Power', day(-2), 200, 'unconfirmed'),
       bill('Water', day(9), 30)
     ])

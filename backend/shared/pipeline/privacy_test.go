@@ -15,7 +15,7 @@ func TestModelKeptOffATask(t *testing.T) {
 	off := func(task model.LLMPrivacyTask) model.LLMPrivacy {
 		return model.LLMPrivacy{task: {Mode: model.LLMPrivacyOff}}
 	}
-	first := model.UserLLMModel{ID: uuid.New(), Kind: model.LLMModelChat, Slug: "first", IsDefault: true, Privacy: off(model.LLMPrivacyCategories)}
+	first := model.UserLLMModel{ID: uuid.New(), Kind: model.LLMModelChat, Provider: model.LLMProviderOllama, Slug: "first", IsDefault: true, Privacy: off(model.LLMPrivacyCategories)}
 	second := model.UserLLMModel{ID: uuid.New(), Kind: model.LLMModelChat, Slug: "second", Privacy: off(model.LLMPrivacyStatements)}
 	models := []model.UserLLMModel{first, second}
 	slugs := func(pipeline string, step StepID, override *model.PipelineStepOverride) (out []string) {
@@ -60,6 +60,18 @@ func TestModelKeptOffATask(t *testing.T) {
 		if got := Attempts(step, nil, []model.UserLLMModel{allowed}); len(got) != 1 {
 			t.Errorf("receipt %s = %+v, want the allowed model", step.ID, got)
 		}
+	}
+
+	// Statements never leave it, whatever the owner chose.
+	opted := cloud
+	opted.Privacy = model.LLMPrivacy{model.LLMPrivacyStatements: {Mode: model.LLMPrivacyExact}}
+	statements, _ := c.Pipeline(StatementPipeline)
+	read, _ := statements.Step(StepStatementExtract)
+	if got := Attempts(read, all, []model.UserLLMModel{opted, proxied}); got != nil {
+		t.Errorf("a statement went to %s", got[0].Model.Slug)
+	}
+	if got := Attempts(read, all, []model.UserLLMModel{opted, home}); len(got) != 1 || got[0].Model.Slug != "home" {
+		t.Errorf("statement = %+v, want home", got)
 	}
 
 	p, _ := c.Pipeline(MessagePipeline)

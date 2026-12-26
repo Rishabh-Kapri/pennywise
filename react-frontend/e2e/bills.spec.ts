@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { demo } from './support';
 
-const daysAhead = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+// The day here, as the app counts it. In UTC it's still yesterday after midnight in India.
+const daysAhead = (n: number) => new Date(Date.now() + n * 86400000).toLocaleDateString('en-CA');
 
 test('a tracked payment waits for the bank entry and is counted once', async ({ page }) => {
   const api = await demo(page);

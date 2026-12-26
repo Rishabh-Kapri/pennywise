@@ -41,17 +41,26 @@ func (d *adapter) Check(ctx context.Context, msg ports.Message) (ports.TxnVerdic
 	questions := map[string]sharedModel.Intent{
 		"messageType": {
 			Type:         sharedModel.ChoiceIntentType,
-			Instructions: "What kind of message this is?",
+			Instructions: "What kind of message is this? Go by its main message, not its footer, help text or adverts.",
 			Criteria: map[string]*string{
-				"transaction": new(transactionAlert),
+				"transaction": new(transactionAlert + " Not a confirmation that a bill set up through e-mandate was 'successfully paid': a separate alert reports that debit."),
 				"statement": new(
-					"A direct bank or card issuer message reporting a statement for partticular account or card.",
+					"A bank account or credit card statement from the bank or card issuer.",
 				),
 				"bill": new(
-					"A bill, invoice, premium, subscription renewal or loan EMI reminder that asks for a payment, or says one will be taken automatically, on a later or recent date. Nothing has been paid yet. Not a card or account statement.",
+					"A bill, invoice, premium, subscription renewal, loan EMI or e-mandate notice that asks for a payment, or says one is due or will be taken automatically. It is still unpaid. The amount may be in the message or only in an attached bill. Not a card or account statement.",
+				),
+				"mandate": new(
+					"Confirmation that a new e-mandate, UPI mandate, autopay or standing instruction was registered, created or set up. It describes the arrangement: its amount or limit, frequency, start and end dates.",
+				),
+				"payment_failed": new(
+					"The customer's own automatic payment, mandate debit or bill payment failed, bounced or was declined, for example for low balance.",
+				),
+				"receipt": new(
+					"A shop, app or company confirming something the customer already paid for or ordered: a receipt, paid invoice, order or booking confirmation, or a thank-you for a payment received. Not an alert from the customer's own bank.",
 				),
 				"none": new(
-					"When message is none of transaction, statement or bill",
+					"Anything else: marketing, offers, newsletters, sign-in codes, security notices, delivery updates, confirmations that a bill set up through e-mandate or autopay was 'successfully paid', and mandates that were cancelled, paused or changed.",
 				),
 			},
 		},
@@ -59,7 +68,7 @@ func (d *adapter) Check(ctx context.Context, msg ports.Message) (ports.TxnVerdic
 			Type:         sharedModel.NoulIntentType,
 			Instructions: "Should this text create a transaction from a bank account or card alert?",
 			Criteria: map[string]*string{
-				"true": new(transactionAlert),
+				"true": new(transactionAlert + " Includes a bank alert that an amount has been debited from the account for a mandate."),
 				"false": new(
 					"A newsletter, merchant receipt, account or card notice, OTP texts, upcoming payment notice, or e-mandate/auto-payment confirmation. Exclude e-mandate confirmations even when they say 'successfully paid'; a separate bank alert is used for that payment.",
 				),

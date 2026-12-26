@@ -95,6 +95,8 @@ type Repositories struct {
 	AgentMemory          repository.AgentMemoryRepository
 	LLMUsage             repository.LLMUsageRepository
 	APIKey               repository.APIKeyRepository
+	AgentConnection      repository.AgentConnectionRepository
+	AgentData            repository.AgentDataRepository
 	Auth                 repository.AuthRepository
 	Budget               repository.BudgetRepository
 	BudgetMember         repository.BudgetMemberRepository
@@ -158,6 +160,8 @@ func newPostgresRepositories(pool *pgxpool.Pool) *Repositories {
 		AgentMemory:          postgres.NewAgentMemoryRepository(pool),
 		LLMUsage:             postgres.NewLLMUsageRepository(pool),
 		APIKey:               postgres.NewAPIKeyRepository(pool),
+		AgentConnection:      postgres.NewAgentConnectionRepository(pool),
+		AgentData:            postgres.NewAgentDataRepository(pool),
 		Auth:                 postgres.NewAuthRepository(pool),
 		Budget:               postgres.NewBudgetRepository(pool),
 		BudgetMember:         postgres.NewBudgetMemberRepository(pool),

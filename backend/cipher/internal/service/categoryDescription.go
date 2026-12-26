@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	"strings"
 	"unicode/utf8"
 
@@ -42,7 +43,7 @@ func (s *predictionService) SuggestCategoryDescription(
 		return "", errs.New(errs.CodeInvalidArgument, "category name is required")
 	}
 
-	res, err := s.chatWithFallback(ctx, "category:describe", func(model string) sharedModel.ChatRequest {
+	request := func(model string, req sharedModel.CategoryDescriptionContext) sharedModel.ChatRequest {
 		return sharedModel.ChatRequest{
 			Model: model,
 			Messages: []sharedModel.AgentMessage{
@@ -60,7 +61,16 @@ func (s *predictionService) SuggestCategoryDescription(
 			Stream:      false,
 			Format:      "json",
 		}
-	})
+	}
+	res, err := s.chatWithFallback(ctx, "category:describe",
+		func(model string) sharedModel.ChatRequest { return request(model, req) },
+		func(model string) sharedModel.ChatRequest {
+			safe := safeCategoryContext(req)
+			if safe.CategoryName == "" {
+				return sharedModel.ChatRequest{}
+			}
+			return request(model, safe)
+		})
 	if err != nil {
 		return "", err
 	}
@@ -77,6 +87,22 @@ func (s *predictionService) SuggestCategoryDescription(
 		return "", errs.New(errs.CodeInternalError, "category description: empty suggestion")
 	}
 	return description, nil
+}
+
+// safeCategoryContext is req as a cloud model may see it: names in listed words
+// only, and no payees, who may be people.
+func safeCategoryContext(req sharedModel.CategoryDescriptionContext) sharedModel.CategoryDescriptionContext {
+	safe := sharedModel.CategoryDescriptionContext{
+		CategoryName:       privacy.SafeCategory(req.CategoryName),
+		GroupName:          privacy.SafeCategory(req.GroupName),
+		CurrentDescription: privacy.SafeCategory(req.CurrentDescription),
+	}
+	for _, name := range req.SiblingCategories {
+		if name = privacy.SafeCategory(name); name != "" {
+			safe.SiblingCategories = append(safe.SiblingCategories, name)
+		}
+	}
+	return safe
 }
 
 func categoryDescriptionInput(req sharedModel.CategoryDescriptionContext) string {

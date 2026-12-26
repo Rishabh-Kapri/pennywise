@@ -91,8 +91,13 @@ const (
 	// receipt.read; payload ReceiptSavePayload. Nothing follows it.
 	JobTypeReceiptSave = "receipt.save"
 
+	// JobTypeBillRead: read the PDF of an email the check step called a bill.
+	// Queued on [QueueCipher] by message.received; payload
+	// MessageExtractPayload. The PDF is fetched while it runs and never kept.
+	JobTypeBillRead = "bill.read"
+
 	// JobTypeBillSave: put a bill read from a message on the budget's upcoming
-	// bills. Queued on [QueuePennywise] by message.extract; payload
+	// bills. Queued on [QueuePennywise] by message.extract or bill.read; payload
 	// BillSavePayload. Nothing follows it.
 	JobTypeBillSave = "bill.save"
 )

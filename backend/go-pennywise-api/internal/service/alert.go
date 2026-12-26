@@ -21,6 +21,8 @@ import (
 const (
 	// alertAheadDays is how early a payment is announced.
 	alertAheadDays = 3
+	// billNewsDays is how long a bill that just came in is news.
+	billNewsDays = 2
 	// alertGraceDays gives the bank's message time to arrive.
 	alertGraceDays = 1
 	// reviewDays is how long into a month the last one is worth reviewing.
@@ -100,6 +102,10 @@ func currentAlerts(in alertInput, today string) []model.Alert {
 			continue
 		}
 		days, key := daysBetween(today, b.DueDate), "bill:"+b.ID.String()
+		if b.Problem != "" {
+			add("bill", key+":problem", b.Party+" bill needs you", b.Problem)
+			continue
+		}
 		if days < 0 {
 			if days < -alertGraceDays {
 				title := b.Party + " payment not seen"
@@ -111,6 +117,13 @@ func currentAlerts(in alertInput, today string) []model.Alert {
 			continue
 		}
 		if days > alertAheadDays {
+			if b.ArrivedOn != "" && daysBetween(b.ArrivedOn, today) < billNewsDays {
+				how := "Due on "
+				if b.Autopay {
+					how = "Taken automatically on "
+				}
+				add("bill", key+":new", fmt.Sprintf("%s bill: %s", b.Party, rupees(b.Amount)), how+shortDate(b.DueDate)+".")
+			}
 			continue
 		}
 		if !b.Autopay {
@@ -193,7 +206,7 @@ func (s Alerts) refresh(ctx context.Context, budget uuid.UUID) error {
 	today := dayFrom(0)
 	var in alertInput
 	var err, failed error
-	in.Bills, err = s.Bills.Repo.Bills(ctx, budget, today, today, dayFrom(alertAheadDays))
+	in.Bills, err = s.Bills.Repo.Bills(ctx, budget, today, today, dayFrom(billHorizonDays))
 	failed = errors.Join(failed, err)
 	in.Cards, err = s.Bills.Repo.CardDues(ctx, budget, today)
 	failed = errors.Join(failed, err)

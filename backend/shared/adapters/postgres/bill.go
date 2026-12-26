@@ -7,6 +7,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -39,7 +40,8 @@ func (r *billRepo) Bills(ctx context.Context, b uuid.UUID, since, today, until s
 	out := []model.Bill{}
 	err := r.Executor(ctx).QueryRow(ctx, `SELECT coalesce(jsonb_agg(jsonb_build_object('id',b.id,'ruleId',b.rule_id,'party',b.party,
   'accountId',b.account_id,'account',coalesce((SELECT name FROM accounts WHERE id=b.account_id),''),'dueDate',b.due_date,
-  'amount',coalesce(b.billed,b.estimate),'estimated',b.billed IS NULL,'autopay',b.autopay,'status',x.status,
+  'amount',coalesce(b.billed,b.estimate),'estimated',b.billed IS NULL,'autopay',b.autopay,
+  'connection',b.connection,'problem',b.problem,'arrivedOn',b.arrived_on,'status',x.status,
   'payment',(SELECT `+expectedTransactionJSON+` FROM transactions t WHERE t.id=b.transaction_id AND `+livePayment+`),
   'suggestion',CASE WHEN x.status IN ('upcoming','unconfirmed') THEN (SELECT `+expectedTransactionJSON+` FROM (
    SELECT t.* FROM `+billPayments+` AND (fit.same OR fit.named) AND fit.off<=coalesce(b.billed,b.estimate)
@@ -47,7 +49,7 @@ func (r *billRepo) Bills(ctx context.Context, b uuid.UUID, since, today, until s
   ) ORDER BY b.due_date,b.party),'[]')
  FROM bills b CROSS JOIN LATERAL (SELECT CASE WHEN NOT (`+openBill+`) THEN coalesce(b.closed,'paid')
   WHEN b.due_date<$3::text::date THEN 'unconfirmed' ELSE 'upcoming' END AS status) x
- WHERE b.budget_id=$1 AND b.due_date<=$4::text::date
+ WHERE b.budget_id=$1 AND (b.due_date<=$4::text::date OR b.problem<>'')
  -- A reminder about a card statement is the statement, not another bill.
  AND NOT (b.rule_id IS NULL AND EXISTS (SELECT FROM card_dues d WHERE d.budget_id=b.budget_id AND abs(d.due_date-b.due_date)<=3 AND b.billed IN (d.total,d.minimum)))
  AND (x.status IN ('upcoming','unconfirmed') OR b.due_date>=$2::text::date)`,
@@ -99,28 +101,70 @@ func (r *billRepo) SaveNotice(ctx context.Context, b uuid.UUID, n model.BillNoti
 	if _, err := db.Exec(ctx, `SELECT 1 FROM budgets WHERE id=$1 FOR UPDATE`, b); err != nil {
 		return err
 	}
-	// The nearest bill from this biller is the one it's about, settled or not:
-	// a late reminder must not open a paid bill again.
-	tag, err := db.Exec(ctx, `UPDATE bills b SET
-  billed=CASE WHEN `+openBill+` THEN $3::numeric ELSE billed END,
-  due_date=CASE WHEN `+openBill+` THEN $4::text::date ELSE due_date END,
-  autopay=autopay OR $5,updated_at=now()
- WHERE id=(SELECT b.id FROM bills b LEFT JOIN payees p ON p.id=b.payee_id WHERE b.budget_id=$1 AND abs(b.due_date-$4::text::date)<=12
-  AND greatest(word_similarity(lower($2),lower(b.party)),word_similarity(lower(b.party),lower($2)),
-   word_similarity(lower($2),lower(p.name)),word_similarity(lower(p.name),lower($2)))>0.6
-  ORDER BY abs(b.due_date-$4::text::date),b.rule_id NULLS LAST LIMIT 1)`, b, n.Biller, n.Amount, n.DueDate, n.Autopay)
-	if err != nil || tag.RowsAffected() > 0 {
-		return err
+	if n.SourceKey != "" {
+		// Reading a message again replaces a bill still waiting for a person,
+		// and leaves alone one somebody has dealt with.
+		if _, err := db.Exec(ctx, `DELETE FROM bills b WHERE b.budget_id=$1 AND b.source_key=$2 AND b.problem<>'' AND `+openBill, b, n.SourceKey); err != nil {
+			return err
+		}
+		var known bool
+		if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT FROM bills WHERE budget_id=$1 AND source_key=$2)`, b, n.SourceKey).Scan(&known); err != nil || known {
+			return err
+		}
 	}
-	_, err = db.Exec(ctx, `INSERT INTO bills(budget_id,party,billed,due_date,period,autopay) VALUES($1,$2,$3::numeric,$4::text::date,$4::text::date,$5)`,
-		b, n.Biller, n.Amount, n.DueDate, n.Autopay)
+	if n.Amount > 0 && n.DueDate != "" {
+		id, fit, listed, err := nearestBill(ctx, db, b, n)
+		if err != nil {
+			return err
+		}
+		if fit != 0 && fit != billUnclear {
+			// Settled or not: a late reminder must not open a paid bill again.
+			// One matched by amount alone keeps the due date its bill gave, and
+			// so does one whose payment failed.
+			_, err = db.Exec(ctx, `UPDATE bills b SET arrived_on=CASE WHEN billed IS NULL AND `+openBill+` THEN CURRENT_DATE ELSE arrived_on END,
+  billed=CASE WHEN `+openBill+` THEN $2::numeric ELSE billed END,
+  due_date=CASE WHEN `+openBill+` AND $6='' AND (connection='' OR $5<>'') THEN $3::text::date ELSE due_date END,
+  problem=CASE WHEN `+openBill+` AND $6<>'' THEN $6 ELSE problem END,
+  connection=CASE WHEN $5<>'' THEN $5 ELSE connection END,autopay=autopay OR $4,updated_at=now() WHERE id=$1`,
+				id, n.Amount, n.DueDate, n.Autopay, n.Connection, n.Problem)
+			return err
+		}
+		if fit == billUnclear && n.Problem == "" {
+			n.Problem = "This may be the " + listed + " bill you already have. Keep it if it's another one."
+		}
+	}
+	_, err := db.Exec(ctx, `INSERT INTO bills(budget_id,party,billed,due_date,period,autopay,connection,problem,source_key,arrived_on)
+ VALUES($1,$2,nullif($3::numeric,0),nullif($4,'')::date,coalesce(nullif($4,'')::date,CURRENT_DATE),$5,$6,$7,$8,CURRENT_DATE)`,
+		b, n.Biller, n.Amount, n.DueDate, n.Autopay, n.Connection, n.Problem, n.SourceKey)
 	return err
+}
+
+// billUnclear is nearestBill's fit for a bill that may or may not be the one.
+const billUnclear = 5
+
+// nearestBill finds the bill a notice is most likely about and how well it
+// fits: 1 the same connection, 2 the same amount, 3 an estimate waiting for its
+// bill, 4 a settled one that a late reminder repeats, billUnclear, or 0 for
+// none. Bills with two different connection numbers never fit.
+func nearestBill(ctx context.Context, db DBTX, b uuid.UUID, n model.BillNotice) (id uuid.UUID, fit int, listed string, err error) {
+	err = db.QueryRow(ctx, `SELECT b.id,x.fit,b.party FROM bills b LEFT JOIN payees p ON p.id=b.payee_id
+ CROSS JOIN LATERAL (SELECT CASE WHEN b.connection<>'' AND $5<>'' THEN 1 WHEN b.billed=$3::numeric THEN 2 WHEN b.billed IS NULL THEN 3
+  WHEN NOT (`+openBill+`) AND b.connection='' AND $5='' THEN 4 ELSE 5 END AS fit) x
+ WHERE b.budget_id=$1 AND abs(b.due_date-$4::text::date)<=12 AND (b.connection='' OR $5='' OR b.connection=$5)
+ AND greatest(word_similarity(lower($2),lower(b.party)),word_similarity(lower(b.party),lower($2)),
+  word_similarity(lower($2),lower(p.name)),word_similarity(lower(p.name),lower($2)))>0.6
+ ORDER BY x.fit,abs(b.due_date-$4::text::date),b.rule_id NULLS LAST LIMIT 1`, b, n.Biller, n.Amount, n.DueDate, n.Connection).Scan(&id, &fit, &listed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = nil
+	}
+	return id, fit, listed, err
 }
 
 func (r *billRepo) SaveBill(ctx context.Context, op model.AuditOperation, id uuid.UUID, in model.BillInput, create bool) error {
 	db := r.Executor(ctx)
-	action, sql := "UPDATE", `UPDATE bills SET party=$3,billed=CASE WHEN billed IS NULL AND estimate=$4::numeric THEN NULL ELSE $4::numeric END,
- due_date=$5::text::date,closed=nullif($6,''),account_id=coalesce((SELECT id FROM accounts WHERE id=$7 AND budget_id=$2 AND NOT deleted),account_id),updated_at=now() WHERE id=$1 AND budget_id=$2`
+	action, sql := "UPDATE", `UPDATE bills SET party=coalesce(nullif($3,''),party),
+ billed=CASE WHEN $4::numeric=0 OR billed IS NULL AND estimate=$4::numeric THEN billed ELSE $4::numeric END,
+ due_date=coalesce(nullif($5::text,'')::date,due_date),problem=CASE WHEN $4::numeric=0 OR $5::text='' THEN problem ELSE '' END,closed=nullif($6,''),account_id=coalesce((SELECT id FROM accounts WHERE id=$7 AND budget_id=$2 AND NOT deleted),account_id),updated_at=now() WHERE id=$1 AND budget_id=$2`
 	if create {
 		action, sql = "CREATE", `INSERT INTO bills(id,budget_id,party,billed,due_date,period,closed,account_id) VALUES($1,$2,$3,$4::numeric,$5::text::date,$5::text::date,nullif($6,''),
  (SELECT id FROM accounts WHERE id=$7 AND budget_id=$2 AND NOT deleted))`

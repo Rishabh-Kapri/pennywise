@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { finish, test } from './harness.mts';
-import { buildRows, buildRun, emailGroup, messageSteps, type JobRow, type JobRun } from '../src/features/jobs/jobTree.ts';
+import { buildRows, buildRun, emailGroup, messageSteps, receiptReason, receiptTitle, shortSteps, type JobRow, type JobRun } from '../src/features/jobs/jobTree.ts';
 import { mergeBySource, splitByDay } from '../src/features/jobs/runGroups.ts';
 import type { JobSummary, JobTree } from '../src/features/jobs/types.ts';
 
@@ -25,6 +25,26 @@ function row(jobs: JobSummary[]): JobRow {
   assert.ok(built);
   return built;
 }
+
+await test('a bill says what became of it', () => {
+  const bill = (receipt: JobSummary['receipt'], save: Partial<JobSummary> = {}) =>
+    row([job('a', 'receipt.read', undefined, { receipt }), job('b', 'receipt.save', 'a', { receipt, ...save })]);
+
+  const added = bill({ status: 'added', items: 12, transactionId: 't' });
+  assert.equal(receiptTitle(added), 'Bill added as a transaction');
+  assert.equal(receiptReason(added), 'Read 12 items from the bill and added a transaction for it.');
+  assert.equal(emailGroup(added), 'created');
+  assert.deepEqual(shortSteps(added).map((s) => s.state), ['done', 'done']);
+
+  const waiting = bill({ status: 'waiting', items: 1, problem: "The date couldn't be read." });
+  assert.equal(receiptReason(waiting), "The date couldn't be read. Finish it at the top of Transactions.");
+  assert.equal(emailGroup(waiting), 'attention');
+  assert.deepEqual(shortSteps(waiting).map((s) => s.state), ['done', 'stopped']);
+
+  assert.equal(receiptTitle(bill({ status: 'waiting', problem: 'x' }, { status: 'running' })), 'Adding the bill');
+  assert.equal(receiptTitle(row([job('a', 'receipt.read', undefined, { status: 'dead', receipt: { status: 'attached' } })])), "Couldn't read the receipt");
+  assert.equal(receiptTitle(row([job('a', 'receipt.read')])), 'Bill read');
+});
 
 await test('Learn only appears once the message has a learn job', () => {
   const stopped = row([job('a', 'message.received'), job('b', 'pipeline.report', 'a', { label: 'not_transaction' })]);
