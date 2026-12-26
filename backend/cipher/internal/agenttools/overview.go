@@ -103,11 +103,11 @@ func getOverview(ctx context.Context, r *request, _ struct{}) (any, error) {
 		}
 	}
 
-	groups, err := r.Budget.GetAll(ctx, r.today.Format("2006-01"))
+	month := r.today.Format("2006-01")
+	groups, err := r.budgetGroups(ctx, month)
 	if err != nil {
 		return nil, err
 	}
-	month := r.today.Format("2006-01")
 	for _, g := range groups {
 		if !shown(g) {
 			continue
@@ -120,7 +120,7 @@ func getOverview(ctx context.Context, r *request, _ struct{}) (any, error) {
 	}
 
 	waiting := model.TransactionStatusUnapproved
-	page, err := r.Transactions.GetAllNormalized(ctx, &model.TransactionFilter{Status: &waiting, Limit: 1})
+	page, err := r.Transactions.GetAllNormalized(ctx, r.budgetID, &model.TransactionFilter{Status: &waiting, Limit: 1})
 	if err != nil {
 		return nil, err
 	}

@@ -93,16 +93,18 @@ func (fakeAccounts) GetAll(context.Context, uuid.UUID) ([]model.Account, error) 
 
 type fakeBudget struct{}
 
-func (fakeBudget) GetAll(_ context.Context, month string) ([]model.CategoryGroup, error) {
-	on := func(v float64) map[string]float64 { return map[string]float64{month: v} }
+func (fakeBudget) GetAll(context.Context, uuid.UUID) ([]model.CategoryGroup, error) {
+	on := func(v float64) map[string]float64 { return map[string]float64{"2026-03": v, "2026-04": v} }
+	// A balance is stored only for a month something happened in.
+	since := func(v float64) map[string]float64 { return map[string]float64{"2026-03": v} }
 	return []model.CategoryGroup{
 		{ID: food, Name: "🍔 Food", Categories: []model.Category{
-			{ID: groceries, Name: "Groceries", Note: "private note", Budgeted: on(500), Activity: on(-100), Balance: on(400)},
-			{ID: gift, Name: "Gift Suresh", Budgeted: on(100), Activity: on(-300), Balance: on(-200)},
+			{ID: groceries, Name: "Groceries", Note: "private note", Budgeted: on(500), Activity: on(-100), Balance: since(400)},
+			{ID: gift, Name: "Gift Suresh", Budgeted: on(100), Activity: on(-300), Balance: since(-200)},
 		}},
-		{ID: home, Name: "Rose Villa", Categories: []model.Category{{ID: flat, Name: "Rose Villa", Balance: on(5)}}},
-		{ID: system, Name: "Internal", IsSystem: true, Categories: []model.Category{{ID: inflow, Balance: on(-9)}}},
-		{Name: "Hidden", Hidden: true, Categories: []model.Category{{ID: id("00cc09"), Name: "Old", Balance: on(-1)}}},
+		{ID: home, Name: "Rose Villa", Categories: []model.Category{{ID: flat, Name: "Rose Villa", Balance: since(5)}}},
+		{ID: system, Name: "Internal", IsSystem: true, Categories: []model.Category{{ID: inflow, Balance: since(-9)}}},
+		{Name: "Hidden", Hidden: true, Categories: []model.Category{{ID: id("00cc09"), Name: "Old", Balance: since(-1)}}},
 	}, nil
 }
 
@@ -110,7 +112,7 @@ type fakeReady struct{}
 
 func (fakeReady) GetInflowBalance(context.Context, uuid.UUID) (float64, error) { return 50, nil }
 
-func (f *fake) GetAllNormalized(_ context.Context, filter *model.TransactionFilter) (model.PaginatedResponse[model.Transaction], error) {
+func (f *fake) GetAllNormalized(_ context.Context, _ uuid.UUID, filter *model.TransactionFilter) (model.PaginatedResponse[model.Transaction], error) {
 	f.filter = filter
 	text := func(s string) *string { return &s }
 	return model.PaginatedResponse[model.Transaction]{Total: 2, Totals: &model.AmountTotals{Outflow: 300}, Data: []model.Transaction{
@@ -125,7 +127,7 @@ func (f *fake) GetAllNormalized(_ context.Context, filter *model.TransactionFilt
 func call(t *testing.T, f *fake, p model.AgentPrivacy, name, input string) (string, error) {
 	t.Helper()
 	ctx := utils.WithUserID(utils.WithBudgetID(context.Background(), uuid.New()), uuid.New())
-	tools := New(Deps{Data: f, Sync: f, Accounts: fakeAccounts{}, Budget: fakeBudget{}, Ready: fakeReady{}, Transactions: f, Now: func() time.Time { return today }})
+	tools := New(Deps{Data: f, Sync: f, Accounts: fakeAccounts{}, Groups: fakeBudget{}, Ready: fakeReady{}, Transactions: f, Now: func() time.Time { return today }})
 	answer, err := tools.Call(ctx, Viewer{Privacy: p, AliasKey: []byte("k")}, name, json.RawMessage(input))
 	if err != nil {
 		return "", err

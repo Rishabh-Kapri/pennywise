@@ -38,24 +38,23 @@ type (
 	accounts interface {
 		GetAll(ctx context.Context, budgetID uuid.UUID) ([]model.Account, error)
 	}
-	budgetMonths interface {
-		GetAll(ctx context.Context, month string) ([]model.CategoryGroup, error)
+	categoryGroups interface {
+		GetAll(ctx context.Context, budgetID uuid.UUID) ([]model.CategoryGroup, error)
 	}
 	readyToAssign interface {
 		GetInflowBalance(ctx context.Context, budgetID uuid.UUID) (float64, error)
 	}
 	transactions interface {
-		GetAllNormalized(ctx context.Context, filter *model.TransactionFilter) (model.PaginatedResponse[model.Transaction], error)
+		GetAllNormalized(ctx context.Context, budgetID uuid.UUID, filter *model.TransactionFilter) (model.PaginatedResponse[model.Transaction], error)
 	}
 )
 
-// Deps is where the tools get their data. The context carries the budget and
-// the user.
+// Deps is where the tools get their data: the shared repositories.
 type Deps struct {
 	Data         repository.AgentDataRepository
 	Sync         repository.SyncStatusRepository
 	Accounts     accounts
-	Budget       budgetMonths
+	Groups       categoryGroups
 	Ready        readyToAssign
 	Transactions transactions
 	// Now is time.Now, but for tests.

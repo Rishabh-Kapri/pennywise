@@ -4,31 +4,26 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/agenttools"
-	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agenttools"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/gin-gonic/gin"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const (
-	agentCallsPerMinute = 120
-	maxMCPBody          = 256 << 10
-)
+const maxMCPBody = 256 << 10
 
 // MCP serves /api/mcp, where connected agents use the tools. Each request
-// stands alone: its key says which budget it is for.
+// stands alone: its key says which budget it is for. Agents reach it through the
+// API, which limits how often each key may call.
 type MCP struct {
-	Connections service.AgentConnections
-	Limit       service.RateLimitService
-	Tools       *agenttools.Tools
+	Keys  service.AgentKeys
+	Tools *agenttools.Tools
 }
 
 type agentConnectionKey struct{}
@@ -52,7 +47,7 @@ func (h MCP) Handler() gin.HandlerFunc {
 	})
 	return func(c *gin.Context) {
 		key, _ := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
-		ctx, connection, err := h.Connections.Authenticate(c.Request.Context(), strings.TrimSpace(key))
+		ctx, connection, err := h.Keys.Authenticate(c.Request.Context(), strings.TrimSpace(key))
 		if errors.Is(err, service.ErrAgentKey) {
 			c.Header("WWW-Authenticate", "Bearer")
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
@@ -60,16 +55,6 @@ func (h MCP) Handler() gin.HandlerFunc {
 		}
 		if err != nil {
 			h.broken(c, "agent sign-in", err)
-			return
-		}
-		limit, err := h.Limit.Check(ctx, connection.KeyHash, agentCallsPerMinute)
-		if err != nil {
-			h.broken(c, "agent rate limit", err)
-			return
-		}
-		if !limit.Allowed {
-			c.Header("Retry-After", strconv.Itoa(int(math.Ceil(limit.RetryAfter.Seconds()))))
-			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "too many calls; wait a moment"})
 			return
 		}
 		c.Header("Cache-Control", "no-store")

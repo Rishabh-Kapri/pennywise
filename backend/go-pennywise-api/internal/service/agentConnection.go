@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"unicode/utf8"
 
@@ -18,13 +17,10 @@ const (
 	maxAgentName        = 60
 )
 
-// ErrAgentKey: the key isn't one that works.
-var ErrAgentKey = errors.New("this agent key isn't valid or was revoked")
-
-// AgentConnections is the outside agents a member lets into a budget.
+// AgentConnections is the settings page for the outside agents a member lets
+// into a budget. Cipher checks their keys and answers them.
 type AgentConnections struct {
-	Repo    repository.AgentConnectionRepository
-	Members repository.BudgetMemberRepository
+	Repo repository.AgentConnectionRepository
 }
 
 func (s AgentConnections) List(ctx context.Context) ([]model.AgentConnection, error) {
@@ -83,29 +79,4 @@ func (s AgentConnections) Update(ctx context.Context, id uuid.UUID, name string,
 // still cut off an agent they connected.
 func (s AgentConnections) Revoke(ctx context.Context, id uuid.UUID) error {
 	return s.Repo.Revoke(ctx, utils.MustUserID(ctx), id)
-}
-
-// Authenticate finds the connection a key opens and puts its user and budget on
-// the context. It checks the membership each time, so an agent loses the budget
-// when the person who connected it does.
-func (s AgentConnections) Authenticate(ctx context.Context, key string) (context.Context, *model.AgentConnection, error) {
-	if !model.ValidAgentKey(key) {
-		return nil, nil, ErrAgentKey
-	}
-	c, err := s.Repo.Use(ctx, utils.Hash(key))
-	if errors.Is(err, repository.ErrNotFound) {
-		return nil, nil, ErrAgentKey
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	role, err := s.Members.Role(ctx, c.BudgetID, c.UserID)
-	if errors.Is(err, repository.ErrNotFound) {
-		return nil, nil, ErrAgentKey
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	ctx = utils.WithUserID(utils.WithBudgetID(ctx, c.BudgetID), c.UserID)
-	return utils.WithBudgetRole(ctx, role), c, nil
 }

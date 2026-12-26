@@ -12,7 +12,6 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/factory"
 
 	apiClient "github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/client"
-	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/agenttools"
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/config"
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/handler"
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/middleware"
@@ -1344,8 +1343,7 @@ func main() {
 			alertGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), alertHandler.List)
 			alertGroup.PUT("/read", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), alertHandler.ReadAll)
 			alertGroup.PUT("/:id/read", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), alertHandler.Read)
-			agentConnections := service.AgentConnections{Repo: database.AgentConnection, Members: database.BudgetMember}
-			agents := handler.AgentConnections{Service: agentConnections}
+			agents := handler.AgentConnections{Service: service.AgentConnections{Repo: database.AgentConnection}}
 			agentGroup := router.Group("/api/agent-connections", authMiddleware, rateLimitMiddleware, budgetMiddleware)
 			agentGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), agents.List)
 			agentGroup.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeAdmin), agents.Create)
@@ -1354,14 +1352,11 @@ func main() {
 			router.DELETE("/api/agent-connections/:id", authMiddleware, rateLimitMiddleware, middleware.RouteAuthMiddleware(sharedModel.ScopeAdmin), agents.Revoke)
 			// Connected agents sign in with a key of their own, so none of the
 			// usual middleware applies.
-			router.Any("/api/mcp", handler.MCP{
-				Connections: agentConnections,
-				Limit:       service.NewRateLimitService(redisClient),
-				Tools: agenttools.New(agenttools.Deps{
-					Data: database.AgentData, Sync: database.SyncStatus, Accounts: database.Account,
-					Budget: categoryGroupService, Ready: database.Category, Transactions: transactionService,
-				}),
-			}.Handler())
+			agentProxy, err := handler.AgentProxy{Cipher: config.CipherServiceURL, Limit: service.NewRateLimitService(redisClient)}.Handler()
+			if err != nil {
+				logger.Fatal("invalid CIPHER_SERVICE_URL", "error", err)
+			}
+			router.Any("/api/mcp", agentProxy)
 			syncStatus := handler.SyncStatus{Repo: database.SyncStatus}
 			router.GET("/api/sync-status", authMiddleware, rateLimitMiddleware, budgetMiddleware, middleware.RouteAuthMiddleware(sharedModel.ScopeRead), syncStatus.Get)
 			mailConnectionGroup.GET(

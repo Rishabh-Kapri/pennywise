@@ -2,6 +2,7 @@ package factory
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -91,7 +92,7 @@ func cloudPipeline(t *testing.T, chat, decision sharedModel.UserLLMModel) (Messa
 	t.Helper()
 	tel, err := otelSDK.NewTelemetry(context.Background(), otelSDK.Config{ServiceName: "test", OtelSdkDisabled: true})
 	require.NoError(t, err)
-	box, err := utils.NewSecretBox("MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=")
+	box, err := utils.NewSecretBox(base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	require.NoError(t, err)
 	decision.APIKeyEncrypted, err = box.Seal("key")
 	require.NoError(t, err)

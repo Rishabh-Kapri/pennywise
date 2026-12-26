@@ -5,10 +5,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/agenttools"
-	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agenttools"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
@@ -23,7 +22,6 @@ type mcpWorld struct {
 	repository.AgentDataRepository
 	connections map[string]model.AgentConnection
 	member      bool
-	allowed     bool
 	asked       []uuid.UUID
 }
 
@@ -44,10 +42,6 @@ func (w mcpMembers) Role(context.Context, uuid.UUID, uuid.UUID) (model.BudgetRol
 		return "", repository.ErrNotFound
 	}
 	return model.BudgetRoleViewer, nil
-}
-
-func (w *mcpWorld) Check(context.Context, string, int64) (*service.RateLimitResult, error) {
-	return &service.RateLimitResult{Allowed: w.allowed, RetryAfter: time.Second}, nil
 }
 
 func (w *mcpWorld) Names(_ context.Context, budget uuid.UUID) ([]model.Named, error) {
@@ -71,7 +65,7 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 func TestMCP(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	ctx := context.Background()
-	w := &mcpWorld{connections: map[string]model.AgentConnection{}, member: true, allowed: true}
+	w := &mcpWorld{connections: map[string]model.AgentConnection{}, member: true}
 	add := func(privacy model.AgentPrivacy) (string, uuid.UUID) {
 		key, err := model.NewAgentKey()
 		require.NoError(t, err)
@@ -84,7 +78,7 @@ func TestMCP(t *testing.T) {
 
 	router := gin.New()
 	router.Any("/api/mcp", MCP{
-		Connections: service.AgentConnections{Repo: w, Members: mcpMembers{mcpWorld: w}}, Limit: w,
+		Keys:  service.AgentKeys{Repo: w, Members: mcpMembers{mcpWorld: w}},
 		Tools: agenttools.New(agenttools.Deps{Data: w, Sync: w}),
 	}.Handler())
 	server := httptest.NewServer(router)
@@ -135,8 +129,6 @@ func TestMCP(t *testing.T) {
 	for _, key := range []string{"", "nonsense", fresh, "pwk_v1_" + fresh[7:]} {
 		require.Equal(t, http.StatusUnauthorized, status(key))
 	}
-	w.allowed = false
-	require.Equal(t, http.StatusTooManyRequests, status(redacted))
-	w.allowed, w.member = true, false
+	w.member = false
 	require.Equal(t, http.StatusUnauthorized, status(redacted), "gone once they leave the budget")
 }

@@ -116,7 +116,7 @@ func listTransactions(ctx context.Context, r *request, in listInput) (any, error
 		return nil, err
 	}
 
-	page, err := r.Transactions.GetAllNormalized(ctx, &filter)
+	page, err := r.Transactions.GetAllNormalized(ctx, r.budgetID, &filter)
 	if err != nil {
 		return nil, err
 	}

@@ -55,7 +55,7 @@ func privatePreviewGate(password string) gin.HandlerFunc {
 			challenge(c)
 			return
 		}
-		for _, prefix := range []string{"/api/auth/google", "/api/mail-connections", "/api/keys", "/api/devices", "/api/agent", "/api/geocode", "/api/ai-providers", "/api/ai-models", "/api/jobs", "/api/messages", "/api/embeddings"} {
+		for _, prefix := range []string{"/api/auth/google", "/api/mail-connections", "/api/keys", "/api/devices", "/api/agent", "/api/agent-connections", "/api/mcp", "/api/geocode", "/api/ai-providers", "/api/ai-models", "/api/jobs", "/api/messages", "/api/embeddings"} {
 			if path == prefix || strings.HasPrefix(path, prefix+"/") {
 				c.AbortWithStatus(http.StatusNotFound)
 				return

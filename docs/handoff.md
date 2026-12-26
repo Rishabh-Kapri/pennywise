@@ -33,6 +33,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 All on `feature/roadmap`, in PR #84.
 
 - **Outside agents can read a budget** (migration `00077`). Settings → **Connected agents**, on web and Android, gives Claude Code, Codex and others a key for one budget. The key works only at `/api/mcp`, with five read-only tools: overview, find, list transactions, summarize money and budget. Each connection sees exact names, redacted ones (the default) or totals only.
+  - Cipher owns the tools, the MCP endpoint and the key check. The API keeps the public address, limits each key and passes requests on. A private preview has no cipher, so connected agents don't work there.
   - Tried with Claude Code on the demo budget. Codex hasn't been tried. In redacted mode an agent that guesses a whole first or last name can confirm it exists, which is what lets a person ask about one.
 - **Redaction for cloud models.** They get bank messages rebuilt from an allow list, and never statements or bills. Each model has a **Redacted** setting, and jobs show when a cloud model was used.
 - **Stricter checks before booking.** A date that contradicts the message, an SMS amount that isn't in it, or a check that contradicts itself goes to Review. So do low-confidence answers, unless `MESSAGE_REVIEW_PARK=false`.

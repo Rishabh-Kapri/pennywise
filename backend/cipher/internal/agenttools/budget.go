@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/google/uuid"
 )
 
@@ -66,7 +67,7 @@ func getBudget(ctx context.Context, r *request, in budgetInput) (any, error) {
 		return nil, err
 	}
 	out.ReadyToAssign = money(out.ReadyToAssign)
-	groups, err := r.Budget.GetAll(ctx, month)
+	groups, err := r.budgetGroups(ctx, month)
 	if err != nil {
 		return nil, err
 	}
@@ -92,6 +93,21 @@ func getBudget(ctx context.Context, r *request, in budgetInput) (any, error) {
 		out.add(group.budgetAmounts)
 	}
 	return out, nil
+}
+
+// budgetGroups fills in month from the last one before it: a month nobody has
+// touched has no balance of its own.
+func (r *request) budgetGroups(ctx context.Context, month string) ([]model.CategoryGroup, error) {
+	groups, err := r.Groups.GetAll(ctx, r.budgetID)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range groups {
+		for _, c := range g.Categories {
+			utils.FillCarryForward(c.Balance, month)
+		}
+	}
+	return groups, nil
 }
 
 func (r *request) groupName(g model.CategoryGroup) string {
