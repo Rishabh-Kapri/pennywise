@@ -32,6 +32,33 @@ type ReceiptDeps struct {
 	Uploads    repository.ReceiptUploadRepository
 	UploadFile func(ctx context.Context, id uuid.UUID) ([]byte, error)
 	Broker     job.Broker
+
+	// Memory files items the way people filed such things before, and
+	// remembers what was bought.
+	Memory ReceiptMemory
+}
+
+// ReceiptMemory is the part of memory.Receipts the worker uses.
+type ReceiptMemory interface {
+	File(ctx context.Context, budgetID uuid.UUID, r model.Receipt, categories []model.CategorySimplified,
+		again func(ctx context.Context, items []model.ReceiptItem, past []ports.PastAnswer) ([]ports.ReceiptPick, error)) (model.Receipt, error)
+	Known(ctx context.Context, budgetID uuid.UUID) ([]string, error)
+	Remember(ctx context.Context, budgetID, transactionID uuid.UUID) error
+}
+
+// receiptRemember handles model.JobTypeReceiptRemember.
+func receiptRemember(deps ReceiptDeps) jobrunner.HandlerFunc {
+	return func(ctx context.Context, j *job.Job) (json.RawMessage, error) {
+		ctx, budgetID, err := jobrunner.BudgetContext(ctx, j)
+		if err != nil {
+			return nil, err
+		}
+		p, err := jobrunner.DecodePayload[model.ReceiptRememberPayload](j)
+		if err != nil {
+			return nil, err
+		}
+		return nil, deps.Memory.Remember(ctx, budgetID, p.TransactionID)
+	}
 }
 
 // receiptRead handles model.JobTypeReceiptRead: it reads the documents, picks
@@ -82,10 +109,15 @@ func receiptRead(deps ReceiptDeps) jobrunner.HandlerFunc {
 		if err != nil {
 			return nil, err
 		}
-		if p.UploadID != nil && kept {
-			if err := saveNext(); err != nil {
-				return nil, err
+		if p.UploadID != nil {
+			if kept {
+				if err := saveNext(); err != nil {
+					return nil, err
+				}
 			}
+		} else if err := deps.Memory.Remember(ctx, budgetID, p.TransactionID); err != nil {
+			// The reading is saved, and the next change to the payment tries again.
+			logger.Logger(ctx).Warn("couldn't remember the receipt", "error", err)
 		}
 		return jobrunner.EncodeResult(map[string]any{"items": len(receipt.Items)})
 	}
@@ -151,7 +183,26 @@ func readReceipt(ctx context.Context, deps ReceiptDeps, budgetID uuid.UUID, p mo
 		}
 	}
 	jobrunner.ReportProgress(ctx, job.Progress{Message: "choosing categories"})
-	return sorter.SortReceipt(llmusage.WithPurpose(ctx, model.LLMPurposeReceiptCategorize), receipt, categories)
+	ctx = llmusage.WithPurpose(ctx, model.LLMPurposeReceiptCategorize)
+	known, err := deps.Memory.Known(ctx, budgetID)
+	if err != nil {
+		logger.Logger(ctx).Warn("couldn't look up the names used before", "error", err)
+	}
+	if receipt, err = sorter.SortReceipt(ctx, receipt, categories, known); err != nil {
+		return receipt, err
+	}
+	filed, err := deps.Memory.File(ctx, budgetID, receipt, categories,
+		func(ctx context.Context, items []model.ReceiptItem, past []ports.PastAnswer) ([]ports.ReceiptPick, error) {
+			return sorter.SortLikeBefore(ctx, items, categories, past)
+		})
+	if err != nil {
+		// What was learned is a help, not a need.
+		logger.Logger(ctx).Warn("couldn't use what was learned to sort the receipt", "error", err)
+	}
+	for i := range filed.Items {
+		filed.Items[i].SuggestedID = filed.Items[i].CategoryID
+	}
+	return filed, nil
 }
 
 // receiptProblem says what went wrong in words for the user. Only messages

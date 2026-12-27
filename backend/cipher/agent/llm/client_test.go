@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	"go.opentelemetry.io/otel/attribute"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"

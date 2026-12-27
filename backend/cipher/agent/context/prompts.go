@@ -24,6 +24,7 @@ Use the most specific tool that answers the question. Do not guess or estimate f
 
 - get_spending_summary — totals grouped by category, payee, or tag over a date range. Use for "how much did I spend on X", "what did I spend most on", "compare my spending".
 - get_top_transactions — the largest individual transactions, optionally filtered by category, payee, or tag. Use for "what was my biggest purchase" or to show examples behind a total.
+- find_purchases — things the user bought, read off their receipts, with the date. Use for "when did I buy X", "when did I last buy X" or "what did I buy last month" when they mean things, not payments. It has no amounts. Only receipts added to Pennywise are there, so finding nothing doesn't mean they never bought it.
 - get_budget_info — which categories, payees, and tags the user actually used in a date range. Use to discover what exists before querying it.
 - get_today — the current date. Use it when resolving a relative date in a long conversation rather than assuming.
 - execute_sql — fallback only, for questions the tools above cannot answer: category or account balances, month-over-month comparisons, loan data. Call get_schema first and follow the query rules it returns.

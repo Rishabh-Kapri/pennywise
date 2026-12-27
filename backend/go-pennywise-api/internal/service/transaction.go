@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -55,7 +54,7 @@ type TransactionService interface {
 	// of a transfer is normal, and deleting one removes the other.
 	BulkApprove(context.Context, map[uuid.UUID]int64) error
 	BulkDelete(ctx context.Context, ids []uuid.UUID) (int, error)
-	// LearnFromTransaction queues the alias confirmation for a confirmed
+	// LearnFromTransaction has cipher remember a confirmed
 	// transaction. A failure to queue is only logged.
 	LearnFromTransaction(ctx context.Context, txn model.Transaction)
 	BackfillLearning(ctx context.Context, req model.LearningBackfillRequest) (*model.LearningBackfillResult, error)
@@ -83,6 +82,8 @@ type transactionService struct {
 
 	// jobBroker queues learning. Nil when the job queue is off.
 	jobBroker job.Broker
+
+	receipts ReceiptMemory
 }
 
 func NewTransactionService(
@@ -99,6 +100,7 @@ func NewTransactionService(
 	geocodeService GeocodeService,
 	dbTxn repository.DBTxn,
 	jobBroker job.Broker,
+	receipts ReceiptMemory,
 ) TransactionService {
 	return &transactionService{
 		dbTxn:                dbTxn,
@@ -115,6 +117,7 @@ func NewTransactionService(
 		geocodeService:       geocodeService,
 
 		jobBroker: jobBroker,
+		receipts:  receipts,
 	}
 }
 
@@ -406,13 +409,12 @@ func (s *transactionService) createCounterpartTxn(
 // sideEffectInput holds the context for applying side effects to a transaction.
 // oldTxn == nil means create, newTxn == nil means delete, both non-nil means update.
 type sideEffectInput struct {
-	budgetId      uuid.UUID
-	oldTxn        *model.Transaction // nil for create
-	newTxn        *model.Transaction // nil for delete
-	budget        *model.Budget      // required for create (inflow category check)
-	account       *model.Account     // nil for delete
-	payee         *model.Payee       // nil for delete
-	queueLearning func(model.Transaction)
+	budgetId uuid.UUID
+	oldTxn   *model.Transaction // nil for create
+	newTxn   *model.Transaction // nil for delete
+	budget   *model.Budget      // required for create (inflow category check)
+	account  *model.Account     // nil for delete
+	payee    *model.Payee       // nil for delete
 }
 
 func transactionMappingChanged(oldTxn, newTxn *model.Transaction) bool {
@@ -429,47 +431,18 @@ func transactionMappingChanged(oldTxn, newTxn *model.Transaction) bool {
 	return payeeChanged || categoryChanged && len(newTxn.CategoryParts) == 0
 }
 
-// queueAliasConfirm queues a job to tell the lookup step what the user decided
-// about this transaction's merchant. It runs after the user's change is saved,
-// and a failure is only logged: the change stands either way.
-func (s *transactionService) queueAliasConfirm(ctx context.Context, budgetId uuid.UUID, txn model.Transaction) {
-	if s.jobBroker == nil || txn.PayeeID == nil {
-		return
-	}
-	category := txn.CategoryID
-	if len(txn.CategoryParts) > 0 {
-		category = nil // several categories teach none
-	}
-	payload, err := json.Marshal(model.TransactionLearnPayload{
-		TransactionID: txn.ID,
-		PayeeID:       *txn.PayeeID,
-		CategoryID:    category,
-		Confirmed:     true,
-		Split:         len(txn.CategoryParts) > 0,
-	})
-	if err == nil {
-		_, err = s.jobBroker.Enqueue(ctx, model.JobTypeTransactionLearn, payload,
-			job.WithQueue(model.QueuePennywise),
-			job.WithBudgetID(&budgetId),
-		)
-	}
-	if err != nil {
-		logger.Logger(ctx).Warn("failed to queue alias confirmation", "txnId", txn.ID, "error", err)
-	}
-}
-
 // LearnFromTransaction queues learning for a transaction the user just
 // confirmed. Exported so the review queue's accept path can teach the pipeline
 // without going through a full transaction update.
 func (s *transactionService) LearnFromTransaction(ctx context.Context, txn model.Transaction) {
-	s.queueAliasConfirm(ctx, utils.MustBudgetID(ctx), txn)
+	s.rememberPayments(ctx, txn.ID)
 }
 
 // learnTransactionMapping turns one confirmed transaction into a payee rule and
 // an AUTO_LEARNED embedding, then stamps the prediction so a backfill can tell
 // what has already been learned from. Only the backfill runs it now: nothing in
 // the job pipeline reads payee rules or embeddings, so approving a transaction
-// just confirms its alias (queueAliasConfirm).
+// just has cipher remember it (rememberPayments).
 //
 // The outcome is recorded on the cipher prediction either way -- learning is
 // best-effort and nothing upstream surfaces its failures, so learn_error is the
@@ -788,14 +761,6 @@ func (s *transactionService) applySideEffects(ctx context.Context, input sideEff
 			} else if err := s.cipherPredictionRepo.MarkReviewed(ctx, input.budgetId, input.oldTxn.ID); err != nil {
 				// Approving it as it stood is a review too.
 				return errs.Wrap(errs.CodeTransactionUpdateFailed, "error marking cipher prediction reviewed", err)
-			}
-
-			if input.queueLearning != nil {
-				learningTxn := *input.newTxn
-				// The update payload carries no raw bank text; the stored row
-				// does, and it is what the learned rule matches on.
-				learningTxn.RawBankText = input.oldTxn.RawBankText
-				input.queueLearning(learningTxn)
 			}
 
 			logger.Logger(ctx).Info("learning from cipher prediction",
@@ -1141,7 +1106,7 @@ func (s *transactionService) Update(
 
 	s.enrichLocation(txCtx, &toUpdate)
 
-	var learningTxn *model.Transaction
+	teaches := false
 	var version int64
 	err := write(txCtx, s.dbTxn, "UPDATE_TRANSACTION", func(txCtx context.Context) (err error) {
 		foundTxn, err := s.lockTransaction(txCtx, budgetId, id, ifMatch)
@@ -1203,9 +1168,6 @@ func (s *transactionService) Update(
 			budget:   budget,
 			account:  account,
 			payee:    payee,
-			queueLearning: func(txn model.Transaction) {
-				learningTxn = &txn
-			},
 		}); err != nil {
 			return err
 		}
@@ -1213,15 +1175,17 @@ func (s *transactionService) Update(
 		if err = s.repo.Update(txCtx, budgetId, id, toUpdate); err != nil {
 			return errs.Wrap(errs.CodeTransactionUpdateFailed, "error updating transaction", err)
 		}
+		teaches = refiled(foundTxn, &toUpdate)
 
 		return nil
 	})
 	if err != nil {
 		return 0, err
 	}
-	if learningTxn != nil {
-		s.queueAliasConfirm(ctx, budgetId, *learningTxn)
+	if teaches {
+		s.rememberPayments(ctx, id)
 	}
+	s.receipts.Changed(ctx, id)
 
 	return version, nil
 }
@@ -1384,7 +1348,11 @@ func (s *transactionService) UpdateLocation(
 // .CanMoveTo). Asking for the status it already has does nothing, so approving
 // twice can't teach the pipeline twice. A transfer's other half moves with it.
 func (s *transactionService) UpdateStatus(ctx context.Context, id uuid.UUID, status model.TransactionStatus, ifMatch *int64) (int64, error) {
-	return s.updateStatus(ctx, id, status, ifMatch, s.queueAliasConfirm)
+	version, err := s.updateStatus(ctx, id, status, ifMatch, func(id uuid.UUID) { s.rememberPayments(ctx, id) })
+	if err == nil {
+		s.receipts.Changed(ctx, id)
+	}
+	return version, err
 }
 
 // Validate all selected versions before a transfer approval changes its partner.
@@ -1396,7 +1364,7 @@ func (s *transactionService) BulkApprove(ctx context.Context, versions map[uuid.
 		ids = append(ids, id)
 	}
 	slices.SortFunc(ids, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
-	var pending []model.Transaction
+	var pending []uuid.UUID
 	err := write(ctx, s.dbTxn, "BULK_APPROVE", func(ctx context.Context) error {
 		for _, id := range ids {
 			v := versions[id]
@@ -1405,16 +1373,15 @@ func (s *transactionService) BulkApprove(ctx context.Context, versions map[uuid.
 			}
 		}
 		for _, id := range ids {
-			if _, err := s.updateStatus(ctx, id, model.TransactionStatusApproved, nil, func(_ context.Context, _ uuid.UUID, t model.Transaction) { pending = append(pending, t) }); err != nil {
+			if _, err := s.updateStatus(ctx, id, model.TransactionStatusApproved, nil, func(id uuid.UUID) { pending = append(pending, id) }); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
 	if err == nil {
-		for _, t := range pending {
-			s.queueAliasConfirm(ctx, budget, t)
-		}
+		s.rememberPayments(ctx, pending...)
+		s.receipts.Changed(ctx, ids...)
 	}
 	return err
 }
@@ -1424,7 +1391,7 @@ func (s *transactionService) updateStatus(
 	id uuid.UUID,
 	status model.TransactionStatus,
 	ifMatch *int64,
-	queue func(context.Context, uuid.UUID, model.Transaction),
+	learned func(id uuid.UUID),
 ) (int64, error) {
 	txCtx, txCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer txCancel()
@@ -1435,7 +1402,6 @@ func (s *transactionService) updateStatus(
 		return 0, errs.New(errs.CodeInvalidArgument, "unknown transaction status %q", status)
 	}
 
-	var found *model.Transaction
 	var version int64
 	learn := false
 	err := write(txCtx, s.dbTxn, "UPDATE_STATUS", func(txCtx context.Context) (err error) {
@@ -1448,7 +1414,6 @@ func (s *transactionService) updateStatus(
 				version, err = s.currentVersion(txCtx, budgetId, id)
 			}
 		}()
-		found = current
 		if current.Status == status {
 			return nil
 		}
@@ -1499,7 +1464,7 @@ func (s *transactionService) updateStatus(
 	}
 
 	if learn {
-		queue(ctx, budgetId, *found)
+		learned(id)
 	}
 	return version, nil
 }
@@ -1552,7 +1517,7 @@ func (s *transactionService) DeleteById(ctx context.Context, id uuid.UUID, ifMat
 	budgetId := utils.MustBudgetID(ctx)
 	logger.Logger(ctx).Info("deleting transaction", "id", id)
 
-	return write(txCtx, s.dbTxn, "DELETE_TRANSACTION", func(txCtx context.Context) error {
+	err := write(txCtx, s.dbTxn, "DELETE_TRANSACTION", func(txCtx context.Context) error {
 		foundTxn, err := s.lockTransaction(txCtx, budgetId, id, ifMatch)
 		if err != nil {
 			return err
@@ -1566,6 +1531,11 @@ func (s *transactionService) DeleteById(ctx context.Context, id uuid.UUID, ifMat
 
 		return s.deleteFound(txCtx, budgetId, budget, foundTxn)
 	})
+	if err == nil {
+		s.receipts.Changed(ctx, id)
+		s.rememberPayments(ctx, id)
+	}
+	return err
 }
 
 // deleteFound reverses the transaction's side effects and soft-deletes it.
@@ -1629,5 +1599,7 @@ func (s *transactionService) BulkDelete(ctx context.Context, ids []uuid.UUID) (i
 	if err != nil {
 		return 0, err
 	}
+	s.receipts.Changed(ctx, ids...)
+	s.rememberPayments(ctx, ids...)
 	return deleted, nil
 }

@@ -18,4 +18,7 @@ type ReceiptReadRepository interface {
 	// Finish saves what jobID read, or why it couldn't. It does nothing once
 	// another job has taken over or a document was deleted.
 	Finish(ctx context.Context, budgetID, transactionID, jobID uuid.UUID, receipt *model.Receipt, problem string) error
+	// Place files one item of the reading, by its line from 1, where a person
+	// says. ErrNotFound when that line isn't name any more.
+	Place(ctx context.Context, budgetID, transactionID uuid.UUID, line int, name string, categoryID, by uuid.UUID) error
 }

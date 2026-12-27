@@ -21,9 +21,13 @@ var ErrNotAllowed = errs.New(errs.CodeAIModelNotAllowed,
 // model that may not see single transactions gets only these.
 var totalsTools = []string{"get_today", "get_budget_info", "get_spending_summary", "update_working_memory"}
 
+// PurchasesTool is the tool that returns what was read off receipts.
+const PurchasesTool = "find_purchases"
+
 const (
-	withheldRows  = "Withheld: the user's privacy settings for this model don't allow single transactions or free-form queries. Use totals, or say this needs a model with more access."
-	withheldNotes = "Withheld: the user's privacy settings leave out transaction notes. Query again without the note column, naming each column you need."
+	withheldRows      = "Withheld: the user's privacy settings for this model don't allow single transactions or free-form queries. Use totals, or say this needs a model with more access."
+	withheldPurchases = "Withheld: this model isn't allowed to see receipts. Tell the user they can allow it in Settings → AI, or use a model on their own server."
+	withheldNotes     = "Withheld: the user's privacy settings leave out transaction notes. Query again without the note column, naming each column you need."
 
 	aggregatesNote = "\n\n## Privacy setting\nThe user lets you see totals only. You can't look up single transactions, balances or amounts from earlier answers; fetch totals again when you need them. If a question needs more, say their privacy setting for this model prevents it and that they can change it in Settings → AI."
 	noAmountsNote  = "\n\n## Privacy setting\nThe user doesn't let you see any amounts. They appear as " + hiddenAmount + ". You can still use names, dates, counts and the order of results. Never guess an amount. If a question needs one, say their privacy setting for this model prevents it and that they can change it in Settings → AI."
@@ -49,6 +53,8 @@ type Session struct {
 	names   *aliases
 	redacts bool // see ForModel
 	refused bool
+	// purchases: the model may see what was read off receipts.
+	purchases bool
 }
 
 // NewSession starts filtering calls made for purpose by a model with these
@@ -57,6 +63,9 @@ func NewSession(rules model.LLMPrivacy, purpose model.LLMUsagePurpose) *Session 
 	task := purpose.PrivacyTask()
 	return &Session{rule: rules.Rule(task), task: task, purpose: purpose, names: newAliases()}
 }
+
+// Purchases reports whether the model may see what was read off receipts.
+func (s *Session) Purchases() bool { return s.purchases }
 
 // Strict is the session to trace with when the model isn't known: no amounts.
 func Strict() *Session {
@@ -193,6 +202,8 @@ func (s *Session) ToolResult(call model.ToolCall, result model.ToolResult) model
 	switch {
 	case s.limited() && !slices.Contains(totalsTools, name):
 		withheld = withheldRows
+	case name == PurchasesTool && !s.purchases:
+		withheld = withheldPurchases
 	case name == "execute_sql" && !s.rule.Notes && !result.IsError && readsNotes(call.Arguments):
 		withheld = withheldNotes
 	}

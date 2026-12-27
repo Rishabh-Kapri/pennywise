@@ -56,6 +56,7 @@ import {
   getTransactionRowHeight,
   groupTransactions,
 } from './transaction.helpers';
+import { askAboutPayment } from '@/features/memory/paymentQuestion';
 import { isSplit, splitProblem } from '../../split';
 import { transactionNet } from '../../utils/amount';
 import { useDebounce } from '@/hooks/useDebounce';
@@ -332,10 +333,21 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
     [dispatch, listArgs],
   );
 
+  /** After a save: where the payment goes may be news about its payee. */
+  const askIfRefiled = useCallback(
+    (before: Transaction | undefined, after: Transaction) => {
+      if (!after.id || !after.categoryId || isSplit(after.categoryParts)) return;
+      if (before && before.categoryId === after.categoryId && before.payeeId === after.payeeId && !isSplit(before.categoryParts)) return;
+      void askAboutPayment(after.id, selectedBudgetId);
+    },
+    [selectedBudgetId],
+  );
+
   const handleAutoSave = useCallback(
     (overrides: Partial<Transaction>) => {
       if (!selectedTxn || isAddingNew || !selectedTxn.id) return;
       const optimisticTxn = approvedByEdit({ ...selectedTxn, ...overrides });
+      const before = transactions.find((t) => t.id === selectedTxn.id);
       dispatch(
         updateTransaction({
           payload: buildTransactionPayload(optimisticTxn),
@@ -343,13 +355,16 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
         }),
       )
         .unwrap()
-        .then(() => toast.success('Changes saved', { description: describeTxn(optimisticTxn) }))
+        .then(() => {
+          toast.success('Changes saved', { description: describeTxn(optimisticTxn) });
+          askIfRefiled(before, optimisticTxn);
+        })
         .catch((err) => {
           reloadIfStale(err);
           toast.error("Couldn't save your change", { description: errorMessage(err, 'Please try again.') });
         });
     },
-    [selectedTxn, isAddingNew, dispatch, reloadIfStale],
+    [selectedTxn, isAddingNew, transactions, dispatch, askIfRefiled, reloadIfStale],
   );
 
   const handleInputBlur = useCallback(
@@ -412,6 +427,7 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
         dispatch(fetchAllTransaction(listArgs));
       } else {
         const optimisticTxn = approvedByEdit(selectedTxn);
+        const before = transactions.find((t) => t.id === selectedTxn.id);
         await dispatch(
           updateTransaction({
             payload: buildTransactionPayload(optimisticTxn),
@@ -419,6 +435,7 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
           }),
         ).unwrap();
         toast.success('Transaction updated', { description: describeTxn(selectedTxn) });
+        askIfRefiled(before, optimisticTxn);
       }
       resetSelectedTxn();
     } catch (err) {
@@ -427,7 +444,7 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
         description: errorMessage(err, 'Please try again.'),
       });
     }
-  }, [selectedTxn, isAddingNew, dispatch, listArgs, resetSelectedTxn, reloadIfStale]);
+  }, [selectedTxn, isAddingNew, transactions, dispatch, listArgs, resetSelectedTxn, askIfRefiled, reloadIfStale]);
 
   const handleDelete = useCallback(async () => {
     if (!selectedTxn?.id) return;

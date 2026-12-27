@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -45,6 +46,17 @@ func TestReceiptRead(t *testing.T) {
 	require.Equal(t, receipt, got.Receipt)
 	require.Equal(t, asked.DocumentIDs, got.DocumentIDs)
 	require.Equal(t, asked.RequestedBy, got.RequestedBy)
+
+	// A person files an item elsewhere, by its line and name.
+	require.NoError(t, reads.Place(ctx, s.budgetID, txn.ID, 1, "milk", s.categoryID, asked.RequestedBy))
+	got, err = reads.Get(ctx, s.budgetID, txn.ID)
+	require.NoError(t, err)
+	receipt.Items[0].ChosenBy = &asked.RequestedBy
+	require.Equal(t, receipt, got.Receipt)
+	for line, name := range map[int]string{0: "milk", 1: "bread", 2: "milk", -1: "milk"} {
+		require.ErrorIs(t, reads.Place(ctx, s.budgetID, txn.ID, line, name, s.categoryID, asked.RequestedBy), repository.ErrNotFound, "%d %s", line, name)
+	}
+	require.ErrorIs(t, reads.Place(ctx, uuid.New(), txn.ID, 1, "milk", s.categoryID, asked.RequestedBy), repository.ErrNotFound)
 
 	// The replaced job no longer has an asker, nor does another budget's.
 	users, err := reads.AskedBy(ctx, s.budgetID, []uuid.UUID{first, second})

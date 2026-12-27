@@ -44,6 +44,17 @@ func (r *receiptReadRepo) Finish(ctx context.Context, budgetID, transactionID, j
 	return err
 }
 
+func (r *receiptReadRepo) Place(ctx context.Context, budgetID, transactionID uuid.UUID, line int, name string, categoryID, by uuid.UUID) error {
+	tag, err := r.Executor(ctx).Exec(ctx, `UPDATE receipt_reads SET receipt=jsonb_set(receipt,ARRAY['items',($3::int-1)::text],
+  (receipt->'items'->($3::int-1))-'ask'||jsonb_build_object('categoryId',$5::text,'chosenBy',$6::text))
+ WHERE budget_id=$1 AND transaction_id=$2 AND $3::int>0 AND receipt->'items'->($3::int-1)->>'name'=$4`,
+		budgetID, transactionID, line, name, categoryID, by)
+	if err == nil && tag.RowsAffected() == 0 {
+		return notFoundError("receipt item")
+	}
+	return err
+}
+
 func (r *receiptReadRepo) AskedBy(ctx context.Context, budgetID uuid.UUID, jobIDs []uuid.UUID) (map[uuid.UUID]uuid.UUID, error) {
 	rows, err := r.Executor(ctx).Query(ctx, `SELECT job_id,requested_by FROM receipt_reads
  WHERE budget_id=$1 AND job_id=ANY($2)`, budgetID, jobIDs)

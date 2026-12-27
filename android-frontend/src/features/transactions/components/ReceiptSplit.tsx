@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { colors, radii, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
-import { applyLabel, RECEIPT_POLL_MS, sharedNote, suggestedParts, type ReceiptItem, type ReceiptView } from '../receipt';
+import { applyLabel, ASK_NOTE, itemPath, partName, RECEIPT_POLL_MS, sharedNote, suggestedParts, type ReceiptItem, type ReceiptView } from '../receipt';
 import { rupees, type CategoryPart } from '../split';
 
 export interface ReceiptSplitProps {
@@ -12,6 +12,8 @@ export interface ReceiptSplitProps {
   nameOf: (id: string) => string | undefined;
   /** One part means the whole payment is that category. */
   onUse: (parts: CategoryPart[]) => void;
+  /** Opens the category picker for one item. */
+  onPick: (item: string, categoryId: string | null, picked: (categoryId: string) => void) => void;
 }
 
 /** The latest reading of a payment's receipts, followed while one is being read. */
@@ -46,7 +48,18 @@ function useReceipt(transactionId: string) {
       setView({ status: 'failed', error: err instanceof Error ? err.message : "The receipt couldn't be read. Try again." });
     }
   };
-  return { view, read };
+
+  const [moveError, setMoveError] = useState('');
+  const move = async (item: ReceiptItem, categoryId: string) => {
+    setMoveError('');
+    try {
+      setView(await apiClient.put<ReceiptView>(itemPath(transactionId, item), { name: item.name, categoryId }));
+    } catch (err) {
+      setMoveError(err instanceof Error ? err.message : "The item couldn't be moved. Try again.");
+      void load();
+    }
+  };
+  return { view, read, move, moveError };
 }
 
 function Line({ name, amount, strong }: { name: string; amount: number; strong?: boolean }) {
@@ -71,8 +84,8 @@ const Items = ({ items }: { items: ReceiptItem[] }) => (
 );
 
 /** Reads the receipts attached to a payment and offers the split they suggest. Nothing is saved here. */
-export function ReceiptSplit({ transactionId, current, nameOf, onUse }: ReceiptSplitProps & { transactionId: string }) {
-  const { view, read } = useReceipt(transactionId);
+export function ReceiptSplit({ transactionId, current, nameOf, onUse, onPick }: ReceiptSplitProps & { transactionId: string }) {
+  const { view, read, move, moveError } = useReceipt(transactionId);
   if (!view) return null;
 
   const suggestion = view.status === 'ready' ? view.suggestion : undefined;
@@ -109,12 +122,19 @@ export function ReceiptSplit({ transactionId, current, nameOf, onUse }: ReceiptS
         <>
           {suggestion.parts.map((part) => (
             <View key={part.categoryId ?? 'none'} style={styles.group}>
-              <Line
-                strong
-                name={part.categoryId ? (nameOf(part.categoryId) ?? 'Category') : 'No matching category'}
-                amount={part.amount}
-              />
-              <Items items={part.items} />
+              <Line strong name={partName(part, nameOf)} amount={part.amount} />
+              {part.items.map((item) => (
+                <Pressable
+                  key={item.line}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.name}, ${rupees(item.amount)}. Change category`}
+                  style={({ pressed }) => [styles.item, pressed && styles.pressed]}
+                  onPress={() => onPick(item.name, part.categoryId, (id) => void move(item, id))}
+                >
+                  <Line name={item.name} amount={item.amount} />
+                  {item.ask ? <AppText variant="caption">{ASK_NOTE}</AppText> : null}
+                </Pressable>
+              ))}
             </View>
           ))}
           {note ? (
@@ -122,6 +142,7 @@ export function ReceiptSplit({ transactionId, current, nameOf, onUse }: ReceiptS
               {note}
             </AppText>
           ) : null}
+          {moveError ? <AppText variant="caption">{moveError}</AppText> : null}
           {label ? (
             <Button variant="secondary" size="sm" onPress={() => onUse(suggestedParts(suggestion))}>
               {label}
@@ -148,6 +169,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm
+  },
+  item: {
+    minHeight: 40,
+    justifyContent: 'center'
+  },
+  pressed: {
+    opacity: 0.6
   },
   line: {
     flexDirection: 'row',

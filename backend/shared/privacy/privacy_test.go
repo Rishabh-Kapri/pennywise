@@ -285,3 +285,20 @@ func TestCodesAndPasswords(t *testing.T) {
 		}
 	}
 }
+
+func TestPurchasesOnlyForModelsThatMaySeeReceipts(t *testing.T) {
+	local := model.UserLLMModel{Provider: model.LLMProviderOllama, Slug: "qwen", BaseURL: "http://10.0.0.2:11434"}
+	cloud := model.UserLLMModel{Provider: "openrouter", Slug: "x"}
+	allowed := cloud
+	allowed.Privacy = model.LLMPrivacy{model.LLMPrivacyReceipts: {Mode: model.LLMPrivacyExact}}
+	for name, test := range map[string]struct {
+		model model.UserLLMModel
+		sees  bool
+	}{"own server": {local, true}, "cloud": {cloud, false}, "cloud, allowed": {allowed, true}} {
+		s := ForModel(context.Background(), test.model, model.LLMPurposeAgentTurn)
+		out := s.ToolResult(model.ToolCall{Name: PurchasesTool}, model.ToolResult{Content: []model.ContentBlock{{Type: "text", Text: `{"bought":"treadmill"}`}}})
+		if sees := strings.Contains(out.Content[0].Text, "treadmill"); sees != test.sees || s.Purchases() != test.sees {
+			t.Errorf("%s sees %v: %s", name, sees, out.Content[0].Text)
+		}
+	}
+}

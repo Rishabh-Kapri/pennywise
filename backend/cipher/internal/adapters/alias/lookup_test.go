@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/memory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -37,13 +38,48 @@ func (f *fakeAliases) FindMatch(
 	return f.match, f.err
 }
 
+type noMemory struct{}
+
+func (noMemory) Match(context.Context, uuid.UUID, string) (memory.Match, error) {
+	return memory.Match{}, nil
+}
+
+type remembered map[string]memory.Match
+
+func (r remembered) Match(_ context.Context, _ uuid.UUID, key string) (memory.Match, error) {
+	return r[key], nil
+}
+
+func TestMemoryComesBeforeAliases(t *testing.T) {
+	old := &fakeAliases{match: &model.CounterpartyAliasMatch{PayeeName: "Blue Tokai", CategoryName: "Gifts", Source: "MANUAL"}}
+	coffee := uuid.New()
+	settled := memory.Match{Known: true, Place: &model.MemoryPlace{PayeeName: "Blue Tokai", CategoryName: "Coffee"}, CategoryID: coffee}
+	for name, c := range map[string]struct {
+		known remembered
+		found bool
+	}{
+		"settled by address":          {remembered{"UPI | SHOP@OKSBI": settled}, true},
+		"settled by name":             {remembered{"UPI | BLUE TOKAI": settled}, true},
+		"not settled goes to predict": {remembered{"UPI | SHOP@OKSBI": {Known: true}, "UPI | BLUE TOKAI": settled}, false},
+		"forgotten doesn't come back": {remembered{"UPI | BLUE TOKAI": {Known: true}}, false},
+	} {
+		got, found, err := NewLookup(c.known, old).Lookup(budgetContext(), ports.Message{}, upiEntities)
+		if err != nil || found != c.found || old.calls != 0 {
+			t.Fatalf("%s: found %v, err %v, aliases asked %d times", name, found, err, old.calls)
+		}
+		if found && (*got.CategoryID != coffee || got.CategoryName != "Coffee" || got.Confidence != 1) {
+			t.Fatalf("%s: got %+v", name, got)
+		}
+	}
+}
+
 func budgetContext() context.Context {
 	return utils.WithBudgetID(context.Background(), uuid.New())
 }
 
 func TestLookupHit(t *testing.T) {
 	aliases := &fakeAliases{match: &model.CounterpartyAliasMatch{PayeeName: "Blue Tokai", CategoryName: "Coffee", Source: "MANUAL"}}
-	got, found, err := NewLookup(aliases).Lookup(budgetContext(), ports.Message{}, upiEntities)
+	got, found, err := NewLookup(noMemory{}, aliases).Lookup(budgetContext(), ports.Message{}, upiEntities)
 	if err != nil || !found {
 		t.Fatalf("found = %v, err = %v (channel %q, merchant %q)", found, err, aliases.channel, aliases.merchant)
 	}
@@ -56,7 +92,7 @@ func TestLookupHit(t *testing.T) {
 }
 
 func TestLookupMissesWithoutAnAlias(t *testing.T) {
-	_, found, err := NewLookup(&fakeAliases{}).Lookup(budgetContext(), ports.Message{}, upiEntities)
+	_, found, err := NewLookup(noMemory{}, &fakeAliases{}).Lookup(budgetContext(), ports.Message{}, upiEntities)
 	if err != nil || found {
 		t.Fatalf("found = %v, err = %v", found, err)
 	}
@@ -64,7 +100,7 @@ func TestLookupMissesWithoutAnAlias(t *testing.T) {
 
 func TestLookupSkipsTextWithNoKey(t *testing.T) {
 	aliases := &fakeAliases{}
-	_, found, err := NewLookup(aliases).Lookup(
+	_, found, err := NewLookup(noMemory{}, aliases).Lookup(
 		budgetContext(), ports.Message{}, ports.ExtractedEntities{Merchant: "Blue Tokai"},
 	)
 	if err != nil || found || aliases.calls != 0 {
@@ -74,7 +110,7 @@ func TestLookupSkipsTextWithNoKey(t *testing.T) {
 
 func TestLookupFailureIsAnError(t *testing.T) {
 	aliases := &fakeAliases{err: errors.New("db down")}
-	_, _, err := NewLookup(aliases).Lookup(budgetContext(), ports.Message{}, upiEntities)
+	_, _, err := NewLookup(noMemory{}, aliases).Lookup(budgetContext(), ports.Message{}, upiEntities)
 	if !errs.HasCode(err, errs.CodeMessageLookupFailed) {
 		t.Fatalf("err = %v", err)
 	}
@@ -82,7 +118,7 @@ func TestLookupFailureIsAnError(t *testing.T) {
 
 func TestLookupFallsBackToTheNameForOlderUPIAliases(t *testing.T) {
 	aliases := &fakeAliases{matchOn: "BLUE TOKAI", match: &model.CounterpartyAliasMatch{PayeeName: "Blue Tokai", CategoryName: "Coffee"}}
-	_, found, err := NewLookup(aliases).Lookup(budgetContext(), ports.Message{}, upiEntities)
+	_, found, err := NewLookup(noMemory{}, aliases).Lookup(budgetContext(), ports.Message{}, upiEntities)
 	if err != nil || !found || len(aliases.tried) != 2 || aliases.tried[0] != "SHOP@OKSBI" {
 		t.Fatalf("found = %v, err = %v, tried %v", found, err, aliases.tried)
 	}
@@ -90,7 +126,7 @@ func TestLookupFallsBackToTheNameForOlderUPIAliases(t *testing.T) {
 
 func TestLookupTriesACardMerchantOnce(t *testing.T) {
 	aliases := &fakeAliases{}
-	_, found, err := NewLookup(aliases).Lookup(budgetContext(), ports.Message{}, ports.ExtractedEntities{Channel: "CARD", Merchant: "Redbus"})
+	_, found, err := NewLookup(noMemory{}, aliases).Lookup(budgetContext(), ports.Message{}, ports.ExtractedEntities{Channel: "CARD", Merchant: "Redbus"})
 	if err != nil || found || len(aliases.tried) != 1 || aliases.tried[0] != "REDBUS" {
 		t.Fatalf("found = %v, err = %v, tried %v", found, err, aliases.tried)
 	}
@@ -98,7 +134,7 @@ func TestLookupTriesACardMerchantOnce(t *testing.T) {
 
 func TestLookupConfidenceFollowsWhoMadeTheAlias(t *testing.T) {
 	aliases := &fakeAliases{match: &model.CounterpartyAliasMatch{PayeeName: "Shop", CategoryName: "Food", Source: "AUTO_LEARNED"}}
-	got, found, err := NewLookup(aliases).Lookup(budgetContext(), ports.Message{}, upiEntities)
+	got, found, err := NewLookup(noMemory{}, aliases).Lookup(budgetContext(), ports.Message{}, upiEntities)
 	if err != nil || !found || got.Confidence != learnedAliasConfidence {
 		t.Fatalf("got %+v, found %v, err %v", got, found, err)
 	}
@@ -106,7 +142,7 @@ func TestLookupConfidenceFollowsWhoMadeTheAlias(t *testing.T) {
 
 func TestLookupSkipsAnAliasWithoutARealCategory(t *testing.T) {
 	aliases := &fakeAliases{match: &model.CounterpartyAliasMatch{PayeeName: "PolicyBazaar", CategoryName: "Uncategorized", Source: "AUTO_LEARNED"}}
-	_, found, err := NewLookup(aliases).Lookup(budgetContext(), ports.Message{}, ports.ExtractedEntities{Channel: "CARD", Merchant: "POLICYBAZAAR COM"})
+	_, found, err := NewLookup(noMemory{}, aliases).Lookup(budgetContext(), ports.Message{}, ports.ExtractedEntities{Channel: "CARD", Merchant: "POLICYBAZAAR COM"})
 	if err != nil || found {
 		t.Fatalf("found %v, err %v", found, err)
 	}

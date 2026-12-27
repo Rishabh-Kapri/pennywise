@@ -21,6 +21,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/factory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/handler"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
+	longterm "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/memory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/resolver"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/userllm"
@@ -175,6 +176,13 @@ func main() {
 	llmProviderHandler := handler.NewLLMProviderHandler(llmResolver)
 	memoryService := memory.NewMemoryService(database.AgentMemory, llmResolver, agentLocation)
 
+	longTermMemory := longterm.Service{
+		Store: database.Memory, Txn: database.DBTxn,
+		Embedder: longterm.OwnerEmbedder{Models: database.UserLLMModel, Clients: modelClients, Timeout: cfg.LLMCallTimeout},
+	}
+	merchants := longterm.Merchants{Service: longTermMemory}
+	toolRegistry.RegisterTool(tools.NewFindPurchasesTool(longTermMemory, agentLocation))
+
 	agent, err := agent.NewAgent(
 		llmResolver,
 		toolRegistry,
@@ -267,6 +275,13 @@ func main() {
 		budgetApi.POST("/statements/extract", predictionHandler.ExtractStatement)
 		budgetApi.POST("/llm/models/test", llmProviderHandler.TestModel)
 
+		learned := handler.Memory{Merchants: merchants}
+		budgetApi.GET("/memory", learned.List)
+		budgetApi.PUT("/memory/:id", learned.Correct)
+		budgetApi.DELETE("/memory/:id", learned.Forget)
+		budgetApi.GET("/memory/payments/:id", learned.Question)
+		budgetApi.PUT("/memory/payments/:id", learned.Say)
+
 		{
 			agentApi := api.Group("/agent")
 			agentApi.Use(sharedMiddleware.BudgetIdMiddleware(database.BudgetMember))
@@ -333,6 +348,7 @@ func main() {
 		LLMModels:      database.UserLLMModel,
 		Categories:     database.Category,
 		Aliases:        database.CounterpartyAlias,
+		Merchants:      merchants,
 		Sources:        database.TransactionSource,
 		Clients:        modelClients,
 		LLMCallTimeout: cfg.LLMCallTimeout,
@@ -352,6 +368,7 @@ func main() {
 
 			ParkLowConfidence: cfg.MessageReviewPark,
 			StatementImport:   statementImport,
+			Merchants:         merchants,
 			Receipts: worker.ReceiptDeps{
 				Pipeline:   receiptPipeline,
 				Pages:      receiptAdapter.Renderer{},
@@ -366,6 +383,7 @@ func main() {
 					return transport.GetBytes(ctx, pennywiseHttpTransport, fmt.Sprintf("/api/receipts/%s/file", id))
 				},
 				Broker: broker,
+				Memory: longterm.Receipts{Memory: longTermMemory, Reads: database.ReceiptRead, Transactions: database.Transaction},
 			},
 
 			Bills: worker.BillDeps{

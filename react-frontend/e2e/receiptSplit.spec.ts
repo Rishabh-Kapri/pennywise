@@ -21,13 +21,24 @@ test('a receipt suggests a split, which is saved only when asked', async ({ page
         suggestion: {
           shop: 'Freshbasket', shared: -50,
           parts: [
-            { categoryId: food.id, amount: 665, items: [{ name: 'AASHIRVAAD ATTA 5KG', amount: 289 }, { name: 'SURF EXCEL 2KG', amount: 411 }] },
-            { categoryId: home.id, amount: 285, items: [{ name: 'PRESTIGE TAWA', amount: 300 }] },
+            { categoryId: food.id, amount: 665, items: [{ name: 'AASHIRVAAD ATTA 5KG', amount: 289, line: 1 }, { name: 'SURF EXCEL 2KG', amount: 411, line: 2 }] },
+            { categoryId: null, amount: 285, items: [{ name: 'PRESTIGE TAWA', amount: 300, line: 3, ask: true }] },
           ],
         },
       };
       return route.fulfill({ status: 202, json: { status: 'reading' } });
     }
+    return route.fulfill({ json: view });
+  });
+
+  // Moving an item answers with the split that makes.
+  const moves: object[] = [];
+  await page.route(`**/api/transactions/${id}/receipt/items/3`, (route) => {
+    moves.push(route.request().postDataJSON());
+    const next = structuredClone(view) as { suggestion: { parts: { categoryId: string | null; items: { ask?: boolean }[] }[] } };
+    next.suggestion.parts[1].categoryId = home.id;
+    next.suggestion.parts[1].items[0].ask = false;
+    view = next;
     return route.fulfill({ json: view });
   });
 
@@ -45,7 +56,17 @@ test('a receipt suggests a split, which is saved only when asked', async ({ page
   const card = page.getByRole('region', { name: 'Split from the receipt' });
   await expect(card.getByText('Freshbasket')).toBeVisible();
   await expect(card.getByText('Includes ₹50 of discounts, shared by price')).toBeVisible();
+  await expect(card.getByText('You file this in more than one place. Choose a category.')).toBeVisible();
   await page.screenshot({ path: 'test-results/receipt-split.png' });
+  await card.getByRole('button', { name: 'Choose a category' }).click();
+  await page.getByLabel('Search categories').fill(home.name);
+  await page.getByRole('option', { name: home.name }).last().click();
+  await expect(card.getByText('Choose a category')).toHaveCount(0);
+  expect(moves).toEqual([{ name: 'PRESTIGE TAWA', categoryId: home.id }]);
+  // An item that has a category can be moved too.
+  await card.getByRole('button', { name: 'SURF EXCEL 2KG' }).click();
+  await expect(page.getByLabel('Search categories')).toBeVisible();
+  await page.keyboard.press('Escape');
   expect(await parts()).toBeNull();
 
   await card.getByRole('button', { name: 'Use this split' }).click();

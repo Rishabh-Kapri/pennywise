@@ -15,6 +15,7 @@ Design and architecture documents. The living, must-stay-accurate references are
 - [job-queue.md](job-queue.md) — Postgres job queue replacing Temporal: port, adapters, history, queues and routing, worker runtime, the ingest flow on top, decisions, learnings and next steps
 - [transport-architecture.md](transport-architecture.md) — shared inter-service transport layer, header propagation, internal auth
 - [observability.md](observability.md) — OpenTelemetry, logging, metrics
+- [memory.md](memory.md) — what the agents remember, who may see it and how it is learned
 - [agent-architecture.md](agent-architecture.md) — budget agent runtime (runs, streaming, tools, memory)
 
 ## Design explorations / history

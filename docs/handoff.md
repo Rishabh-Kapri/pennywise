@@ -28,6 +28,17 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ## Log
 
+### 27 December 2026
+
+On `feature/memory`.
+
+- **The agents' long-term memory** (migration `00078`, [memory.md](memory.md)): what people chose for a merchant or a thing they bought, used when suggesting categories. One odd payment no longer changes where a merchant goes. Filing a payment against its usual category asks: just this once, from now on, or it depends.
+- **What Pennywise learned**, in Settings on web and Android: see, correct and forget it.
+- **Penny can find past purchases** from receipts, by thing and by date.
+- `counterparty_aliases` is only read now, for merchants memory was never told about.
+- Tried with made-up card alerts and bills, and Gemma 4 26B. The Android screens are type-checked only.
+- Still to do: run `cmd/backfill-memory -replay` on real payments (it only reads), then `-apply` on a local copy, then on `dev` when the owner agrees.
+
 ### 26 December 2026
 
 All on `feature/roadmap`, in PR #84.

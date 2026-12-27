@@ -96,6 +96,5 @@ backend/workflows/worker
 react-frontend/playwright-report/
 react-frontend/test-results/
 
-# Saved emails for scripts/mail-play.sh
-/mails/
+# Saved emails are private
 *.eml

@@ -97,7 +97,7 @@ func main() {
 
 type reader interface {
 	ReadReceipt(ctx context.Context, pages [][]byte) (model.Receipt, error)
-	SortReceipt(ctx context.Context, r model.Receipt, categories []model.CategorySimplified) (model.Receipt, error)
+	SortReceipt(ctx context.Context, r model.Receipt, categories []model.CategorySimplified, known []string) (model.Receipt, error)
 }
 
 func try(m reader, paths []string, categories []model.CategorySimplified, names map[uuid.UUID]string, paid float64) error {
@@ -117,7 +117,7 @@ func try(m reader, paths []string, categories []model.CategorySimplified, names 
 	if err != nil {
 		return err
 	}
-	if r, err = m.SortReceipt(ctx, r, categories); err != nil {
+	if r, err = m.SortReceipt(ctx, r, categories, nil); err != nil {
 		return err
 	}
 	if paid == 0 {

@@ -1,5 +1,6 @@
 import {
   ArrowsClockwise,
+  Brain,
   HandCoins,
   Receipt,
   Files,
@@ -41,6 +42,7 @@ const UpcomingBills = lazy(() => import('@/features/bills/UpcomingBills'));
 const MoneyOwed = lazy(() => import('@/features/owed/MoneyOwed'));
 const Jobs = lazy(() => import('@/features/jobs/components/Jobs'));
 const ConnectedAgents = lazy(() => import('@/features/connectedAgents/ConnectedAgents'));
+const WhatPennywiseLearned = lazy(() => import('@/features/memory/WhatPennywiseLearned'));
 const DocumentLibrary = lazy(() => import('@/features/documents/components/DocumentLibrary'));
 const StatementReconcile = lazy(() => import('@/features/reconcile/components/StatementReconcile'));
 import styles from './Settings.module.css';
@@ -171,6 +173,15 @@ const SECTIONS = [
     icon: ListChecks,
     description: 'Confirm or correct transactions the AI classified.',
     keywords: 'approve correct classify',
+  },
+  {
+    id: 'memory',
+    component: WhatPennywiseLearned,
+    group: 'automation',
+    label: 'What Pennywise learned',
+    icon: Brain,
+    description: 'Where it thinks payments and things you buy belong. Correct it, or have it forget.',
+    keywords: 'memory remember learn forget merchant payee category habit rule',
   },
   {
     id: 'mail',

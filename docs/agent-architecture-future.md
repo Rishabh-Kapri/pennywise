@@ -208,6 +208,8 @@ If the date range is not resolved, this step is skipped entirely. The clarify ga
 
 ### 2b. Scoped Context Memory Cache (budget/date-range)
 
+**Dropped.** Remembered totals go stale. See [memory.md](memory.md).
+
 **What it is:**
 
 The result of the scoped context load — the set of `(category_name, payee_name, spend_total)` tuples for a given budget and time window — is stored as a long-lived memory entry in pgvector (reusing the `entity_embeddings` table or a dedicated `agent_memory` table).

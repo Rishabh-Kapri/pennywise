@@ -17,6 +17,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 
 	"github.com/google/uuid"
@@ -635,6 +636,12 @@ func repairObservationTimes(
 	return repaired
 }
 
+func usedPurchases(messages []sharedModel.AgentMessage) bool {
+	return slices.ContainsFunc(messages, func(m sharedModel.AgentMessage) bool {
+		return slices.ContainsFunc(m.ToolCalls, func(c sharedModel.ToolCall) bool { return c.Name == privacy.PurchasesTool })
+	})
+}
+
 // Create observation buffer chunks based on the thresholds
 func (m *memory) OnRunPersisted(ctx context.Context, data AgentRunData) error {
 	log := logger.Logger(ctx)
@@ -693,6 +700,13 @@ func (m *memory) OnRunPersisted(ctx context.Context, data AgentRunData) error {
 	client, model, err := m.llmResolver.Resolve(ctx, "openrouter", "google/gemini-2.5-flash")
 	if err != nil {
 		log.Error("error while resolving llm for memory persistence", "error", err)
+		return nil
+	}
+
+	// Penny's answers repeat what it found, so the whole chat stays away from a
+	// model that isn't allowed to see receipts.
+	if usedPurchases(data.Messages) && !client.Privacy(llmusage.WithPurpose(ctx, sharedModel.LLMPurposeMemoryObserve)).Purchases() {
+		log.Info("skipping observation generation: the chat has what was read off receipts")
 		return nil
 	}
 

@@ -7,19 +7,14 @@ import (
 	"github.com/google/uuid"
 )
 
-// CounterpartyAliasRepository stores what the budget has learned: which payee
-// and category a "CHANNEL | MERCHANT" key belongs to.
+// CounterpartyAliasRepository reads what the budget learned before the agent's
+// memory took over: which payee and category a "CHANNEL | MERCHANT" key belongs
+// to. Nothing adds to it any more.
 type CounterpartyAliasRepository interface {
 	// FindMatch returns the alias's payee and category names. It returns nil
 	// when there's no alias, or its payee or category is missing or deleted:
 	// a transaction needs both.
 	FindMatch(ctx context.Context, budgetID uuid.UUID, channel, merchant string) (*model.CounterpartyAliasMatch, error)
-	// Learn records one more sighting of a key. A new key is added. An
-	// existing one keeps its payee, and gets a category only if it had none.
-	Learn(ctx context.Context, in model.CounterpartyAliasLearn) error
-	// Confirm records what the user said a key is. Unlike Learn it replaces the
-	// payee and category, and marks the alias MANUAL.
-	Confirm(ctx context.Context, in model.CounterpartyAliasConfirm) error
 }
 
 // TransactionSourceRepository stores the bank text behind transactions.

@@ -229,6 +229,7 @@ func main() {
 		jobStore = jobs.Store
 	}
 
+	receiptMemory := service.ReceiptMemory{Reads: database.ReceiptRead, Broker: broker}
 	transactionService := service.NewTransactionService(
 		database.Transaction,
 		database.Budget,
@@ -243,6 +244,7 @@ func main() {
 		geocodeService,
 		auditService,
 		broker,
+		receiptMemory,
 	)
 	transactionHandler := handler.NewTransactionHandler(transactionService)
 
@@ -274,6 +276,7 @@ func main() {
 		database.Transaction,
 		database.Payee,
 		documentStore,
+		receiptMemory,
 	)
 	documentHandler := handler.NewDocumentHandler(documentService)
 	transactionSourceHandler := handler.NewTransactionSourceHandler(
@@ -457,7 +460,8 @@ func main() {
 	receiptHandler := handler.ReceiptHandler{Receipts: service.Receipts{
 		Documents: database.TransactionDocument, Files: documentService, Access: documentAccess,
 		Transactions: database.Transaction, Reads: database.ReceiptRead,
-		Broker: broker, DBTxn: database.DBTxn,
+		Categories: database.Category,
+		Broker:     broker, DBTxn: database.DBTxn, Memory: receiptMemory,
 	}}
 
 	websocketService := service.NewWebsocketService(websocketHub, allowedOrigins)
@@ -465,7 +469,7 @@ func main() {
 		Uploads: database.ReceiptUpload, Reads: database.ReceiptRead, Accounts: database.Account,
 		TransactionRepo: database.Transaction, Transactions: transactionService, Payees: payeeService,
 		Documents: documentService, Store: documentStore, Access: documentAccess,
-		Broker: broker, Websocket: websocketService, DBTxn: database.DBTxn,
+		Broker: broker, Websocket: websocketService, DBTxn: database.DBTxn, Memory: receiptMemory,
 	}
 	receiptUploadHandler := handler.ReceiptUploadHandler{Uploads: receiptUploads}
 	websocketHandler := handler.NewWebsocketHandler(websocketService)
@@ -961,6 +965,11 @@ func main() {
 				middleware.RouteAuthMiddleware(sharedModel.ScopeRead),
 				access.Load, receiptHandler.View,
 			)
+			transactionGroup.PUT(
+				":id/receipt/items/:line",
+				middleware.RouteAuthMiddleware(sharedModel.ScopeWrite),
+				access.Load, receiptHandler.Place,
+			)
 			// for cipher only; see service.Receipts.File
 			transactionGroup.GET(
 				":id/receipt/files/:docId",
@@ -1357,6 +1366,17 @@ func main() {
 				logger.Fatal("invalid CIPHER_SERVICE_URL", "error", err)
 			}
 			router.Any("/api/mcp", agentProxy)
+
+			learned, err := handler.MemoryProxy(config.CipherServiceURL, config.InternalAuthToken)
+			if err != nil {
+				logger.Fatal("invalid CIPHER_SERVICE_URL", "error", err)
+			}
+			memoryGroup := router.Group("/api/memory", authMiddleware, rateLimitMiddleware, budgetMiddleware)
+			memoryGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), learned)
+			memoryGroup.PUT("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), learned)
+			memoryGroup.DELETE("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), learned)
+			memoryGroup.GET("/payments/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), learned)
+			memoryGroup.PUT("/payments/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), learned)
 			syncStatus := handler.SyncStatus{Repo: database.SyncStatus}
 			router.GET("/api/sync-status", authMiddleware, rateLimitMiddleware, budgetMiddleware, middleware.RouteAuthMiddleware(sharedModel.ScopeRead), syncStatus.Get)
 			mailConnectionGroup.GET(
@@ -1459,13 +1479,13 @@ func main() {
 		Push:         pushNotificationService,
 		DBTxn:        database.DBTxn,
 
-		TransactionRepo:     database.Transaction,
-		Accounts:            database.Account,
-		Categories:          database.Category,
-		CounterpartyAliases: database.CounterpartyAlias,
-		TransactionSources:  database.TransactionSource,
-		CipherPredictions:   database.CipherPrediction,
-		InboundMessages:     database.InboundMessage,
+		TransactionRepo:    database.Transaction,
+		Accounts:           database.Account,
+		Categories:         database.Category,
+		Broker:             broker,
+		TransactionSources: database.TransactionSource,
+		CipherPredictions:  database.CipherPrediction,
+		InboundMessages:    database.InboundMessage,
 	})
 	workerErr := make(chan error, 1)
 	workerDone := make(chan struct{})

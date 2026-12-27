@@ -103,6 +103,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 - Transient failures keep messages queued. A 403 disables the matching route. SMS permissions are Play-restricted; fine for sideloaded APKs.
 
 - Sharing, Recurring, Prediction Review: `features/sharing`, `features/recurring`, `features/predictionReview` port the web's sections; their `types.ts` (and the two slices) mirror the web's, so keep them in step. `Budget.role` gates owner-only UI (`isOwner`): invites and member changes in Sharing, the AI keys/models and usage on the AI screen.
+- What Pennywise learned (`features/memory`, screen `Learned`): the web's page. `learned.ts` is the same file as the web's (a test compares them). After saving a payment's category, call `askAboutPayment`; `PaymentQuestionSheet` in `App.tsx` asks when the server has a question.
 - Email sync (`features/mail`): connecting asks Google for `gmail.readonly` through `expo-auth-session` and posts the code with its `redirectUri` and `codeVerifier` to `mail-connections`; ingest exchanges that on the Android client. Reconnect can't pre-fill the account (the auth request is fixed per render), so Google always shows the account picker.
 
 ## Parity gaps vs react-frontend

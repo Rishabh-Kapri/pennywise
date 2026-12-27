@@ -22,6 +22,17 @@ type ReceiptItem struct {
 	Amount float64 `json:"amount"` // for the whole line, not each
 	// CategoryID is where the item belongs, nil when no category fits.
 	CategoryID *uuid.UUID `json:"categoryId,omitempty"`
+
+	// What is the thing in plain words, without a brand: "laundry detergent".
+	What string `json:"what,omitempty"`
+	// SuggestedID is the category the item was given when it was read. A person
+	// may have moved it since; ChosenBy is who.
+	SuggestedID *uuid.UUID `json:"suggestedId,omitempty"`
+	ChosenBy    *uuid.UUID `json:"chosenBy,omitempty"`
+	// Ask: people file such things differently, so nothing was picked.
+	Ask bool `json:"ask,omitempty"`
+	// Line is the item's place on the receipt, from 1. It is set when shown.
+	Line int `json:"line,omitempty"`
 }
 
 type ReceiptExtra struct {
@@ -43,6 +54,11 @@ type ReceiptReadPayload struct {
 // ReceiptSavePayload is the receipt.save payload.
 type ReceiptSavePayload struct {
 	UploadID uuid.UUID `json:"uploadId"`
+}
+
+// ReceiptRememberPayload is the receipt.remember payload.
+type ReceiptRememberPayload struct {
+	TransactionID uuid.UUID `json:"transactionId"`
 }
 
 // ReceiptRead is the latest reading of a transaction's receipts. Until Receipt
