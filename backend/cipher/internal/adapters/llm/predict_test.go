@@ -154,6 +154,9 @@ func TestPredictSeesWhereTheMerchantWentBefore(t *testing.T) {
 	require.Equal(t, "Amazon Pharmacy", res.PayeeName, "the payee that category had")
 	require.Equal(t, historyMaxConfidence, res.Confidence, "a person still looks at it")
 	sent := model.requests[0].Messages[1].Content[0].Text
-	require.Contains(t, sent, "1. 3 Dec 2026, amount 899.00: category \"Travel - LT\" (an exception, that time only)\n2. 2 Nov 2026, amount 300.00: category \"Meds\"\n")
+	require.Contains(t, sent, ":\n1. 2 Nov 2026, amount 300.00: category \"Meds\"\nThey")
 	require.NotContains(t, sent, "Hidden")
+	require.NotContains(t, sent, "899", "an exception says nothing about this one")
+
+	require.Empty(t, merchantChoices{{MemoryPast: sharedModel.MemoryPast{Applies: sharedModel.MemoryOnce}}}.prompt(), "only exceptions")
 }

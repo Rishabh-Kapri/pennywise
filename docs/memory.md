@@ -36,7 +36,7 @@ An episode has the day it happened, not the day it was saved.
 - **Remembering** is the job `payment.remember`, queued when a payment is approved, changed or deleted. Like `receipt.remember` it works from the current rows and is hidden from the Jobs page.
 - **One odd payment doesn't move a merchant.** Newest answers first, for each person: "just this once" is skipped, "from now on" cuts off everything older, and "it depends" ends the search. Otherwise the latest category stands if it is the only one, or was also one of the two choices before it. If not, the merchant is open.
 - **The question.** When someone files a payment against where its merchant settled, the app asks: just this once, from now on, or it depends. Only the person who filed it can answer. Without an answer the merchant is open.
-- **Settled** means lookup answers, with no model. **Open, disputed or "it depends"** means predict decides, shown the past choices with their dates and amounts, and its confidence is capped at 0.75. Either way the payment waits for approval.
+- **Settled** means lookup answers, with no model. **Open, disputed or "it depends"** means predict decides, shown the past choices with their dates and amounts (not the "just this once" ones: a small model counted them anyway), and its confidence is capped at 0.75. Either way the payment waits for approval.
 - **Past choices are payment history**, so a cloud model that gets redacted messages isn't shown them.
 - **No channel, no memory.** The verify step reads the channel. With verify off, or no decision model, a payment has no key and teaches nothing.
 - **Older learning.** `counterparty_aliases` is read only for merchants memory was never told about, and written no more. `cipher_predictions` records what was suggested.
@@ -90,7 +90,7 @@ Embeddings use the budget owner's default embedding model and must come from the
 
 1. Store, rules and recall. **Done.**
 2. Receipt splits, dated episodes and `find_purchases`. **Done**, tried with made-up bills and Gemma 4 26B. Still to do: compare suggestions with and without memory on the owner's own model.
-3. Merchants, the question, and "What Pennywise learned" on web and Android. **Done**, tried with made-up card alerts and Gemma 4 26B. Still to do: replay the owner's real payments, then run the backfill.
+3. Merchants, the question, and "What Pennywise learned" on web and Android. **Done**, tried with made-up card alerts and Gemma 4 26B. A replay of the owner's payments put it level with the old rule (85% against 84% of 213 over 6 months), without the question's answers, which it can't replay. Still to do: run the backfill.
 4. Move Penny onto it. `working_memory` becomes notes, and chat summaries use only the chat's own model.
 5. Episodes from order emails.
 

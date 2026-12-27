@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/categorymatch"
@@ -50,7 +51,10 @@ func (a *adapter) loadChoices(
 }
 
 // prompt is the choices as the model reads them, or "" when there are none.
+// Exceptions are left out: told that one was meant for that time only, a small
+// model still counted it.
 func (c merchantChoices) prompt() string {
+	c = slices.DeleteFunc(slices.Clone(c), func(p merchantChoice) bool { return p.Applies == sharedModel.MemoryOnce })
 	if len(c) == 0 {
 		return ""
 	}
@@ -62,9 +66,6 @@ func (c merchantChoices) prompt() string {
 			fmt.Fprintf(&b, ", amount %.2f", math.Abs(p.Amount))
 		}
 		fmt.Fprintf(&b, ": category %q", p.shown)
-		if p.Applies == sharedModel.MemoryOnce {
-			b.WriteString(" (an exception, that time only)")
-		}
 		b.WriteString("\n")
 	}
 	b.WriteString("They don't always agree. Set suggestedTag to the one of these categories that fits this payment best, " +

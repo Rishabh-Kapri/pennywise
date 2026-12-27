@@ -37,7 +37,8 @@ On `feature/memory`.
 - **Penny can find past purchases** from receipts, by thing and by date.
 - `counterparty_aliases` is only read now, for merchants memory was never told about.
 - Tried with made-up card alerts and bills, and Gemma 4 26B. The Android screens are type-checked only.
-- Still to do: run `cmd/backfill-memory -replay` on real payments (it only reads), then `-apply` on a local copy, then on `dev` when the owner agrees.
+- Replayed on the owner's payments: level with the old rule, 85% against 84% of 213 at known merchants. 305 of 518 payments were at merchants not seen before, which this can't help.
+- Still to do: `cmd/backfill-memory -apply` on a local copy, then on `dev` when the owner agrees.
 
 ### 26 December 2026
 
