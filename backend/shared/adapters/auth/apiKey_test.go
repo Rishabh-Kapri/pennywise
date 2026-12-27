@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/google/uuid"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
@@ -94,9 +96,7 @@ func TestAPIKeyAuthenticate(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		p, err := NewAPIKeyAdapter(repo).Authenticate(ctx, authPort.Credentials{APIKey: validKey})
 		cancel() // request finished: the last_used write must still happen
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		if p.Kind != authPort.APIKeyKind || p.UserID == nil || *p.UserID != userID || len(p.Scopes) != 1 {
 			t.Fatalf("principal = %+v", p)
 		}

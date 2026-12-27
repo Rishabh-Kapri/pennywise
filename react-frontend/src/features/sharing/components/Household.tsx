@@ -1,4 +1,4 @@
-import { Button, Input, Select } from '@/components/common';
+import { Button, Input, Options, Select } from '@/components/common';
 import { useHousehold } from '../useHousehold';
 import styles from './Sharing.module.css';
 
@@ -51,7 +51,7 @@ export function Payer({ id }: { id: string }) {
     <label className={styles.group}>
       {h.payer.income ? 'Received by' : 'Paid by'}
       <Select value={h.current} disabled={h.busy || !h.data?.canEdit} onChange={(e) => void h.attribute(e.target.value)}>
-        {h.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        <Options items={h.options} />
       </Select>
       {h.payer.source === 'ACCOUNT_OWNER' && <span className={styles.muted}>From account ownership</span>}
     </label>

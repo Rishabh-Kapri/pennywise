@@ -18,7 +18,7 @@ export function TooltipCard({ title, rows, footer }: { title: string; rows: Tool
       <div className={styles.tooltipTitle}>{title}</div>
       {rows.map((row) => (
         <div key={row.name} className={styles.tooltipRow}>
-          {row.color && <span className={styles.swatch} style={{ background: row.color }} />}
+          {row.color && <Swatch color={row.color} />}
           <span className={styles.tooltipName}>{row.name}</span>
           <span className={styles.tooltipValue}>{row.value}</span>
         </div>
@@ -42,7 +42,7 @@ export function Stat({ label, value, signed, detail, color }: StatProps) {
   return (
     <div className={styles.stat}>
       <span className={styles.statLabel}>
-        {color && <span className={styles.swatch} style={{ background: color }} />}
+        {color && <Swatch color={color} />}
         {label}
       </span>
       <Amount value={value} signed={signed} className={styles.statValue} />
@@ -53,6 +53,30 @@ export function Stat({ label, value, signed, detail, color }: StatProps) {
 
 export function StatRow({ children }: { children: ReactNode }) {
   return <div className={styles.statRow}>{children}</div>;
+}
+
+// ── Legend ──
+
+export function Swatch({ color }: { color: string }) {
+  return <span className={styles.swatch} style={{ background: color }} />;
+}
+
+export function Legend({ items }: { items: readonly { name: string; color: string }[] }) {
+  return (
+    <div className={styles.legend}>
+      {items.map((item, i) => (
+        <span key={i} className={styles.legendItem}>
+          <Swatch color={item.color} />
+          {item.name}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** The reports' column of cards. */
+export function ReportStack({ children }: { children: ReactNode }) {
+  return <div className={styles.stack}>{children}</div>;
 }
 
 // ── Flow bar: one stacked horizontal bar + its labeled legend ──
@@ -100,7 +124,7 @@ export function FlowBar({ title, segments, scale, income }: FlowBarProps) {
       <ul className={styles.flowLegend}>
         {visible.map((segment) => (
           <li key={segment.key} className={styles.flowItem}>
-            <span className={styles.swatch} style={{ background: segment.color }} />
+            <Swatch color={segment.color} />
             <span className={styles.flowLabel}>
               {segment.label}
               {segment.hint && <span className={styles.flowHint}>{segment.hint}</span>}

@@ -2,6 +2,7 @@
 import type { Account } from '../accounts/types';
 import type { Category } from '../category/types';
 import type { InboundMessage, MessageReview, MessageReviewReason, ReviewChoice } from './types';
+import { todayKey } from '../../utils/date';
 
 /** How Review names each reason, in the order its groups are shown. */
 export const REASON_LABELS: Record<MessageReviewReason | 'other', string> = {
@@ -62,12 +63,6 @@ function dateOnly(value?: string): string | undefined {
   return value && !value.startsWith('0001') ? value.slice(0, 10) : undefined;
 }
 
-function today(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
-
 /** The categories a transaction can go in. */
 export function choosableCategories(categories: Category[]): Category[] {
   return categories
@@ -114,7 +109,7 @@ export function prefill(message: InboundMessage, accounts: Account[], categories
     requiresINR,
     amount: !requiresINR && amount ? String(amount) : '',
     direction: draft?.verdict?.type === 'credit' ? 'credit' : 'debit',
-    date: dateOnly(entities?.date) ?? dateOnly(draft?.message?.receivedAt) ?? dateOnly(message.reportedAt) ?? today(),
+    date: dateOnly(entities?.date) ?? dateOnly(draft?.message?.receivedAt) ?? dateOnly(message.reportedAt) ?? todayKey(),
   };
 }
 

@@ -1,24 +1,17 @@
-import { useState } from 'react';
-import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, ComposedChart, Line, Tooltip } from 'recharts';
 import { TrendUp } from '@phosphor-icons/react';
 import { useAppSelector } from '@/app/hooks';
 import { LoadingState } from '@/utils';
-import { Card } from '@/components/common/Card/Card';
-import { Segmented } from '@/components/common';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
 import { monthLabel } from '../cashFlow';
 import { selectNetWorthLoading, selectNetWorthReport } from '../store/reportSlice';
-import { AXIS_TICK, COLORS, GRID_COLOR, SERIES, axisCurrency, formatMonthTick } from '../chartTheme';
-import { EmptyState, MonthTable, Stat, StatRow, TooltipCard } from './ReportParts';
+import { COLORS, SERIES } from '../chartTheme';
+import { ChartFrame, MonthAxes, TrendCard } from './ReportCharts';
+import { EmptyState, Legend, ReportStack, Stat, StatRow, TooltipCard } from './ReportParts';
 import styles from './NetworthReport.module.css';
 
 const NET_WORTH_COLOR = SERIES[0];
 const CASH_COLOR = SERIES[2];
-
-const VIEW_OPTIONS = [
-  { value: 'chart', label: 'Chart' },
-  { value: 'table', label: 'Table' },
-] as const;
 
 const SERIES_DEFS = [
   { key: 'netWorth', name: 'Net worth', color: NET_WORTH_COLOR },
@@ -44,7 +37,6 @@ function signed(value: number) {
 export default function NetworthReport() {
   const report = useAppSelector(selectNetWorthReport);
   const loading = useAppSelector(selectNetWorthLoading);
-  const [view, setView] = useState<'chart' | 'table'>('chart');
 
   if (loading === LoadingState.PENDING || loading === LoadingState.IDLE) {
     return <EmptyState>Loading net worth…</EmptyState>;
@@ -70,7 +62,7 @@ export default function NetworthReport() {
   const byKey = (key: keyof Omit<Datum, 'month'>) => Object.fromEntries(data.map((d) => [d.month, d[key]]));
 
   return (
-    <div className={styles.stack}>
+    <ReportStack>
       <StatRow>
         <Stat
           label="Net worth"
@@ -110,94 +102,72 @@ export default function NetworthReport() {
         />
       </StatRow>
 
-      <Card
+      <TrendCard
         title="Net worth over time"
         icon={<TrendUp size={18} />}
-        actions={<Segmented label="View" options={VIEW_OPTIONS} value={view} onChange={setView} />}
+        months={data.map((d) => d.month)}
+        rows={SERIES_DEFS.map((s) => ({
+          key: s.key,
+          label: s.name,
+          monthly: byKey(s.key),
+          total: null,
+          emphasis: s.key === 'netWorth',
+        }))}
+        footer={
+          latest.loans > 0 && (
+            <p className={styles.caption}>
+              Loan balances are worked out from each loan's rate and the payments recorded against it, so the interest
+              part of every EMI isn't counted as repaid. A home bought with a loan only adds to net worth if you track
+              it as an asset account.
+            </p>
+          )
+        }
       >
-        {view === 'chart' ? (
-          <>
-            <div className={styles.legend}>
-              {SERIES_DEFS.map((s) => (
-                <span key={s.key} className={styles.legendItem}>
-                  <span className={styles.legendSwatch} style={{ background: s.color }} />
-                  {s.name}
-                </span>
-              ))}
-            </div>
-            <ResponsiveContainer width="100%" height={320} initialDimension={{ width: 600, height: 320 }}>
-              <ComposedChart data={data}>
-                <CartesianGrid vertical={false} stroke={GRID_COLOR} />
-                <XAxis
-                  dataKey="month"
-                  tickFormatter={formatMonthTick}
-                  axisLine={{ stroke: GRID_COLOR }}
-                  tickLine={false}
-                  tick={AXIS_TICK}
-                  minTickGap={8}
-                />
-                <YAxis axisLine={false} tickLine={false} width={56} tick={AXIS_TICK} tickFormatter={axisCurrency} />
-                <Tooltip
-                  cursor={{ stroke: 'var(--color-border)', strokeWidth: 1 }}
-                  content={({ active, payload }) => {
-                    const datum = payload?.[0]?.payload as Datum | undefined;
-                    if (!active || !datum) return null;
-                    return (
-                      <TooltipCard
-                        title={monthLabel(datum.month)}
-                        rows={SERIES_DEFS.map((s) => ({
-                          name: s.name,
-                          color: s.color,
-                          value: formatSignedCurrency(datum[s.key]),
-                        }))}
-                      />
-                    );
-                  }}
-                />
-                <Area
-                  dataKey="netWorth"
-                  name="Net worth"
-                  stroke={NET_WORTH_COLOR}
-                  strokeWidth={2}
-                  fill={NET_WORTH_COLOR}
-                  fillOpacity={0.12}
-                  dot={false}
-                  isAnimationActive={false}
-                />
-                {SERIES_DEFS.slice(1).map((s) => (
-                  <Line
-                    key={s.key}
-                    dataKey={s.key}
-                    name={s.name}
-                    stroke={s.color}
-                    strokeWidth={2}
-                    dot={false}
-                    isAnimationActive={false}
+        <Legend items={SERIES_DEFS} />
+        <ChartFrame height={320}>
+          <ComposedChart data={data}>
+            <MonthAxes />
+            <Tooltip
+              cursor={{ stroke: 'var(--color-border)', strokeWidth: 1 }}
+              content={({ active, payload }) => {
+                const datum = payload?.[0]?.payload as Datum | undefined;
+                if (!active || !datum) return null;
+                return (
+                  <TooltipCard
+                    title={monthLabel(datum.month)}
+                    rows={SERIES_DEFS.map((s) => ({
+                      name: s.name,
+                      color: s.color,
+                      value: formatSignedCurrency(datum[s.key]),
+                    }))}
                   />
-                ))}
-              </ComposedChart>
-            </ResponsiveContainer>
-          </>
-        ) : (
-          <MonthTable
-            months={data.map((d) => d.month)}
-            rows={SERIES_DEFS.map((s) => ({
-              key: s.key,
-              label: s.name,
-              monthly: byKey(s.key),
-              total: null,
-              emphasis: s.key === 'netWorth',
-            }))}
-          />
-        )}
-        {latest.loans > 0 && (
-          <p className={styles.caption}>
-            Loan balances are worked out from each loan's rate and the payments recorded against it, so the interest
-            part of every EMI isn't counted as repaid. A home bought with a loan only adds to net worth if you track it
-            as an asset account.
-          </p>
-        )}
-      </Card>
-    </div>
+                );
+              }}
+            />
+            <Area
+              dataKey="netWorth"
+              name="Net worth"
+              stroke={NET_WORTH_COLOR}
+              strokeWidth={2}
+              fill={NET_WORTH_COLOR}
+              fillOpacity={0.12}
+              dot={false}
+              isAnimationActive={false}
+            />
+            {SERIES_DEFS.slice(1).map((s) => (
+              <Line
+                key={s.key}
+                dataKey={s.key}
+                name={s.name}
+                stroke={s.color}
+                strokeWidth={2}
+                dot={false}
+                isAnimationActive={false}
+              />
+            ))}
+          </ComposedChart>
+        </ChartFrame>
+      </TrendCard>
+    </ReportStack>
   );
 }

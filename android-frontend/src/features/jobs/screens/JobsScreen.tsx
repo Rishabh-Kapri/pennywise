@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useRoute, type RouteProp } from '@react-navigation/native';
+import { layout } from '../../../components/layout';
 import { AppText } from '../../../components/AppText';
 import type { RootStackParamList } from '../../../navigation/types';
 import { colors, radii } from '../../../theme';
@@ -62,7 +63,7 @@ export function JobsScreen() {
   );
 
   return (
-    <View style={styles.flex}>
+    <View style={layout.fill}>
       {view === 'review' ? (
         <ReviewView tabs={tabs} inbox={inbox} groups={groups} options={options} onOpen={(message) => setOpenId(message.id)} />
       ) : view === 'activity' ? (
@@ -87,7 +88,6 @@ export function JobsScreen() {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   tabs: { flexDirection: 'row', padding: 4, borderRadius: radii.full, backgroundColor: colors.surface },
   tab: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radii.full },
   tabOn: { backgroundColor: colors.surfaceTertiary }

@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import { useAppSelector } from '../../../app/hooks';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Card } from '../../../components/Card';
 import { colors, radii, spacing } from '../../../theme';
 import { formatCurrency } from '../../../utils/date';
@@ -36,7 +37,7 @@ function PredictionRow({ prediction, isLast }: { prediction: ResolvedPrediction;
         accessibilityRole="button"
         accessibilityState={{ expanded: isExpanded }}
         onPress={() => setIsExpanded((prev) => !prev)}
-        style={({ pressed }) => [styles.rowHeader, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.rowHeader, pressed && layout.pressed]}
       >
         {isExpanded ? (
           <ChevronDown size={14} color={colors.muted} />
@@ -45,23 +46,19 @@ function PredictionRow({ prediction, isLast }: { prediction: ResolvedPrediction;
         )}
         <View style={styles.rowMain}>
           <View style={styles.rowTop}>
-            <AppText weight="medium" numberOfLines={1} style={styles.rowPayee}>
+            <AppText weight="medium" numberOfLines={1} style={layout.fill}>
               {prediction.payee ?? '—'}
             </AppText>
-            <AppText variant="caption" muted tabular>
-              {formatConfidence(prediction.payeeConfidence)}
-            </AppText>
+            <Caption tabular>{formatConfidence(prediction.payeeConfidence)}</Caption>
           </View>
-          <AppText variant="caption" muted numberOfLines={1}>
-            {prediction.category ?? '—'}
-          </AppText>
+          <Caption numberOfLines={1}>{prediction.category ?? '—'}</Caption>
           <View style={styles.rowMeta}>
             <View style={styles.sourceBadge}>
               <AppText variant="caption" tone="primary">{prediction.source ?? '—'}</AppText>
             </View>
             <AppText variant="caption" tone="faint">{formatDate(prediction.createdAt)}</AppText>
             {prediction.hasUserCorrected ? (
-              <AppText variant="caption" style={styles.correctedText}>corrected</AppText>
+              <AppText variant="caption" style={layout.textWarning}>corrected</AppText>
             ) : null}
           </View>
         </View>
@@ -70,7 +67,7 @@ function PredictionRow({ prediction, isLast }: { prediction: ResolvedPrediction;
       {isExpanded ? (
         <View style={styles.detail}>
           {showCorrection ? (
-            <View style={styles.detailSection}>
+            <View style={layout.gapXs}>
               <AppText variant="label" tone="faint">User correction</AppText>
               {prediction.actualPayee ? (
                 <DetailRow label="Actual payee" value={prediction.actualPayee} />
@@ -82,13 +79,13 @@ function PredictionRow({ prediction, isLast }: { prediction: ResolvedPrediction;
           ) : null}
 
           {prediction.llmReasoning ? (
-            <View style={styles.detailSection}>
+            <View style={layout.gapXs}>
               <AppText variant="label" tone="faint">AI reasoning</AppText>
-              <AppText variant="caption" muted>{prediction.llmReasoning}</AppText>
+              <Caption>{prediction.llmReasoning}</Caption>
             </View>
           ) : null}
 
-          <View style={styles.detailSection}>
+          <View style={layout.gapXs}>
             <AppText variant="label" tone="faint">Extracted entities</AppText>
             <DetailRow label="Account" value={prediction.extractedAccount || '—'} />
             <DetailRow label="Payee" value={prediction.extractedPayee || '—'} />
@@ -99,7 +96,7 @@ function PredictionRow({ prediction, isLast }: { prediction: ResolvedPrediction;
           </View>
 
           {prediction.metadata ? (
-            <View style={styles.detailSection}>
+            <View style={layout.gapXs}>
               <AppText variant="label" tone="faint">Metadata</AppText>
               <AppText variant="caption" tone="faint" style={styles.metadata}>
                 {JSON.stringify(prediction.metadata, null, 2)}
@@ -133,14 +130,14 @@ export function PredictionHistory({ predictions }: { predictions: CipherPredicti
   );
 
   return (
-    <View style={styles.section}>
+    <View style={layout.gapSm}>
       <View style={styles.sectionHead}>
         <AppText variant="label" tone="faint">Prediction history</AppText>
-        <AppText variant="caption" muted>{resolved.length} records</AppText>
+        <Caption>{resolved.length} records</Caption>
       </View>
-      <Card style={styles.card}>
+      <Card style={layout.padYXs}>
         {resolved.length === 0 ? (
-          <AppText variant="caption" muted>No predictions yet.</AppText>
+          <Caption>No predictions yet.</Caption>
         ) : (
           resolved.map((prediction, index) => (
             <PredictionRow
@@ -156,17 +153,11 @@ export function PredictionHistory({ predictions }: { predictions: CipherPredicti
 }
 
 const styles = StyleSheet.create({
-  section: {
-    gap: spacing.sm
-  },
   sectionHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginLeft: spacing.xs
-  },
-  card: {
-    paddingVertical: spacing.xs
   },
   row: {
     paddingVertical: spacing.md
@@ -190,18 +181,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.sm
   },
-  rowPayee: {
-    flex: 1
-  },
   rowMeta: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: spacing.sm,
     marginTop: 2
-  },
-  correctedText: {
-    color: colors.warning
   },
   sourceBadge: {
     paddingHorizontal: spacing.sm,
@@ -217,9 +202,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border
   },
-  detailSection: {
-    gap: spacing.xs
-  },
   detailRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -232,8 +214,5 @@ const styles = StyleSheet.create({
   },
   metadata: {
     fontFamily: 'monospace'
-  },
-  pressed: {
-    opacity: 0.7
   }
 });

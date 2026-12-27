@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/stretchr/testify/require"
 
-	"github.com/google/uuid"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
 func TestPipelineStepRepositoryStoresFallback(t *testing.T) {
@@ -14,13 +14,7 @@ func TestPipelineStepRepositoryStoresFallback(t *testing.T) {
 	pool := testPool(t)
 	repo := NewPipelineStepRepository(pool)
 
-	userID, budgetID := uuid.New(), uuid.New()
-	if _, err := pool.Exec(ctx, `INSERT INTO auth_users (id) VALUES ($1)`, userID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO budgets (id, user_id, name) VALUES ($1, $2, 'B')`, budgetID, userID); err != nil {
-		t.Fatal(err)
-	}
+	_, budgetID := newOwnedBudget(t, pool)
 
 	on := true
 	for _, p := range []string{"message", "statement"} {
@@ -32,19 +26,13 @@ func TestPipelineStepRepositoryStoresFallback(t *testing.T) {
 	}
 
 	got, err := repo.ListByBudgetAndPipeline(ctx, budgetID, "message")
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	if len(got) != 1 || got[0].Pipeline != "message" || got[0].Fallback == nil || !*got[0].Fallback {
 		t.Fatalf("overrides = %+v", got)
 	}
 
 	// Saving without it goes back to following the default.
 	saved, err := repo.Upsert(ctx, model.PipelineStepOverride{BudgetID: budgetID, Pipeline: "message", Step: "check"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if saved.Fallback != nil {
-		t.Fatalf("fallback after clearing = %v", *saved.Fallback)
-	}
+	require.NoError(t, err)
+	require.Nil(t, saved.Fallback, "fallback after clearing")
 }

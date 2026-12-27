@@ -3,36 +3,37 @@ import { FeatureCards } from './FeatureCards';
 import { HeroScene } from './HeroScene';
 import { AliasFigure, ReflectionFigure, StackFigure } from './HomeFigures';
 import { GITHUB, SiteShell } from './SiteShell';
-import styles from './Site.module.css';
+import sections from './PageSections.module.css';
+import site from './Site.module.css';
 
 export default function Homepage() {
   return (
     <SiteShell>
-      <section className={styles.hero} aria-labelledby="hero-title">
+      <section className={sections.hero} aria-labelledby="hero-title">
         <HeroScene />
         <h1 id="hero-title">
-          Your money. <br className={styles.phoneBreak} />
+          Your money. <br className={sections.phoneBreak} />
           Less noise. <br />
           More clarity.
         </h1>
-        <div className={styles.heroRow}>
+        <div className={sections.heroRow}>
           <p>Pennywise turns your bank’s emails into a budget that stays current, and gives you an assistant that knows it.</p>
-          <div className={styles.actions}>
-            <Link to="/signup" className={styles.button}>
+          <div className={site.actions}>
+            <Link to="/signup" className={site.button}>
               Start budgeting
             </Link>
-            <a href={GITHUB} target="_blank" rel="noreferrer" className={styles.button} data-variant="quiet">
+            <a href={GITHUB} target="_blank" rel="noreferrer" className={site.button} data-variant="quiet">
               Source on GitHub
             </a>
           </div>
         </div>
       </section>
 
-      <section className={styles.section} aria-labelledby="why-title">
-        <h2 id="why-title" className={styles.heading}>
+      <section className={sections.section} aria-labelledby="why-title">
+        <h2 id="why-title" className={sections.heading}>
           A budget only helps while it’s up to date. <span>So Pennywise does the updating, and leaves the deciding to you.</span>
         </h2>
-        <div className={styles.figures}>
+        <div className={sections.figures}>
           <div>
             <ReflectionFigure />
             <h3>Fed by email</h3>
@@ -51,8 +52,8 @@ export default function Homepage() {
         </div>
       </section>
 
-      <section className={styles.section} aria-labelledby="features-title">
-        <h2 id="features-title" className={styles.heading}>
+      <section className={sections.section} aria-labelledby="features-title">
+        <h2 id="features-title" className={sections.heading}>
           It keeps up, so you don’t have to. <span>Five things it takes care of.</span>
         </h2>
         <FeatureCards />

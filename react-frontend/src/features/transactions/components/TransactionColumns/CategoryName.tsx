@@ -1,7 +1,7 @@
 import { useAppSelector } from '@/app/hooks';
 import { describeParts, isSplit, type CategoryPart } from '../../split';
 import type { Transaction } from '../../types/transaction.types';
-import styles from '../Transaction/Transaction.module.css';
+import styles from './TransactionColumns.module.css';
 
 function SplitName({ name, parts }: { name: string; parts: CategoryPart[] }) {
   const categories = useAppSelector((state) => state.categories.allCategories);

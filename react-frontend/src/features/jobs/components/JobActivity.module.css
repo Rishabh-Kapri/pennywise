@@ -1,0 +1,51 @@
+/* banners */
+
+.allClear {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--color-success);
+}
+
+/* days */
+
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.dayHeading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.dayRule {
+  flex: 1;
+  border-top: 2px dotted var(--color-border-muted);
+}
+
+/* runs */
+
+.runs {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+}

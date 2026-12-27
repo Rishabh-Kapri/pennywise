@@ -29,8 +29,7 @@ func TestCategoryReads(t *testing.T) {
 		{`INSERT INTO monthly_budgets (budget_id, category_id, month, budgeted) VALUES ($1, $2, '2026-10', 1000)`, []any{s.budgetID, s.categoryID}},
 		{`INSERT INTO monthly_budgets (budget_id, category_id, month, budgeted) VALUES ($1, $2, '2026-11', 500)`, []any{s.budgetID, s.categoryID}},
 	} {
-		_, err := pool.Exec(ctx, q.sql, q.args...)
-		require.NoError(t, err)
+		mustExec(t, pool, q.sql, q.args...)
 	}
 	mustCreate(t, txns, newTxn(s, "2026-10-12", -400))
 

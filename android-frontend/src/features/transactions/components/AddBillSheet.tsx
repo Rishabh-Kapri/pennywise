@@ -1,49 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as DocumentPicker from 'expo-document-picker';
-import * as ImagePicker from 'expo-image-picker';
 import { FileText, Images, ScanLine } from 'lucide-react-native';
-import DocumentScanner from 'react-native-document-scanner-plugin';
 import { useAppSelector } from '../../../app/hooks';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { PickerOverlay } from '../../../components/Picker';
 import { SheetOverlay } from '../../../components/Sheet';
 import { colors, radii, spacing } from '../../../theme';
 import { LAST_BILL_ACCOUNT_KEY } from '../../../utils/storage';
 import type { Account } from '../../accounts/types';
+import type { PickedFile } from '../../documents/pickFiles';
 import { FormRow } from '../../jobs/components/ReviewParts';
-import { MAX_BILL_PAGES } from '../bill';
-import type { BillPage } from '../hooks/useBills';
+import { pickBillPdf, pickBillPhotos, scanBill } from '../pickBill';
 
 /** The accounts a bill can be paid from: ones whose money is budgeted. */
 export const paidFrom = (accounts: Account[]) =>
   accounts.filter((a) => a.id && !a.deleted && !a.closed && ['savings', 'checking', 'creditCard'].includes(a.type));
 
-const scan = async (): Promise<BillPage[]> => {
-  const { scannedImages } = await DocumentScanner.scanDocument({ maxNumDocuments: MAX_BILL_PAGES });
-  return (scannedImages ?? []).map((uri, index) => ({ uri, name: `page-${index + 1}.jpg`, type: 'image/jpeg' }));
-};
-
-const photos = async (): Promise<BillPage[]> => {
-  // a quality below 1 also turns HEIC photos into JPEGs
-  const result = await ImagePicker.launchImageLibraryAsync({
-    quality: 0.8, allowsMultipleSelection: true, orderedSelection: true, selectionLimit: MAX_BILL_PAGES
-  });
-  return (result.assets ?? []).map((asset, index) => ({
-    uri: asset.uri, name: asset.fileName ?? `page-${index + 1}.jpg`, type: asset.mimeType ?? 'image/jpeg'
-  }));
-};
-
-const pdf = async (): Promise<BillPage[]> => {
-  const result = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
-  return (result.assets ?? []).map((asset) => ({ uri: asset.uri, name: asset.name, type: asset.mimeType ?? 'application/pdf' }));
-};
-
 const WAYS = [
-  { label: 'Scan', Icon: ScanLine, pick: scan, failed: "Scanning isn't available in this version of the app." },
-  { label: 'Photos', Icon: Images, pick: photos, failed: "Couldn't open your photos." },
-  { label: 'PDF', Icon: FileText, pick: pdf, failed: "Couldn't open that file." }
+  { label: 'Scan', Icon: ScanLine, pick: scanBill, failed: "Scanning isn't available in this version of the app." },
+  { label: 'Photos', Icon: Images, pick: pickBillPhotos, failed: "Couldn't open your photos." },
+  { label: 'PDF', Icon: FileText, pick: pickBillPdf, failed: "Couldn't open that file." }
 ];
 
 /**
@@ -56,7 +34,7 @@ export function AddBillSheet({
   onClose
 }: {
   scanRequest?: number;
-  onAdd: (accountId: string, pages: BillPage[]) => Promise<boolean>;
+  onAdd: (accountId: string, pages: PickedFile[]) => Promise<boolean>;
   onClose: () => void;
 }) {
   const accounts = paidFrom(useAppSelector((state) => state.accounts.allAccounts));
@@ -81,7 +59,7 @@ export function AddBillSheet({
       return;
     }
     setError(null);
-    let pages: BillPage[];
+    let pages: PickedFile[];
     try {
       pages = await pick();
     } catch {
@@ -113,11 +91,11 @@ export function AddBillSheet({
     >
       <SheetOverlay title="Add a bill" onClose={onClose}>
         <View style={styles.body}>
-          <AppText variant="caption" muted>
+          <Caption>
             Pennywise reads it and adds the transaction, or attaches it to the payment if you already have it.
-          </AppText>
+          </Caption>
           <FormRow label="Paid from" value={account?.name} divider={false} onPress={() => setChoosing(true)} />
-          <View style={styles.ways}>
+          <View style={layout.columns}>
             {WAYS.map((way) => (
               <Pressable
                 key={way.label}
@@ -131,7 +109,7 @@ export function AddBillSheet({
               </Pressable>
             ))}
           </View>
-          {busy ? <AppText variant="caption" muted>Uploading…</AppText> : null}
+          {busy ? <Caption>Uploading…</Caption> : null}
           {error ? <AppText variant="caption" tone="danger">{error}</AppText> : null}
         </View>
       </SheetOverlay>
@@ -154,7 +132,6 @@ export function AddBillSheet({
 
 const styles = StyleSheet.create({
   body: { gap: spacing.md, paddingBottom: spacing.sm },
-  ways: { flexDirection: 'row', gap: spacing.sm },
   way: {
     flex: 1,
     alignItems: 'center',

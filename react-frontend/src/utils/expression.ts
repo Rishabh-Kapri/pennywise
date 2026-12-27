@@ -71,10 +71,3 @@ export function evaluateAmount(input: string): number | null {
     return null;
   }
 }
-
-/** Like evaluateAmount, but throws when the input isn't a valid amount. */
-export function parseAmount(input: string | number): number {
-  const value = evaluateAmount(String(input));
-  if (value === null) throw new Error(`not an amount: ${input}`);
-  return value;
-}

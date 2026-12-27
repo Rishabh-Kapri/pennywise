@@ -4,14 +4,14 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 )
 
 type removalAuth struct {
-	AuthService
 	provider string
 }
 

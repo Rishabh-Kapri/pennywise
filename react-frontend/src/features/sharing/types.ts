@@ -33,6 +33,12 @@ export const ROLE_LABELS: Record<BudgetRole, string> = {
   viewer: 'View only',
 };
 
+/** The roles you can pick from, for a `<Select>`. */
+export const INVITABLE_ROLES: { id: InvitableRole; name: string }[] = [
+  { id: 'editor', name: ROLE_LABELS.editor },
+  { id: 'viewer', name: ROLE_LABELS.viewer },
+];
+
 export const ROLE_HINTS: Record<InvitableRole, string> = {
   editor: 'Add and change transactions, assign money, manage accounts.',
   viewer: 'See everything, change nothing.',

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { AppText } from '../../components/AppText';
+import { AppText, Caption } from '../../components/AppText';
 import { Card } from '../../components/Card';
 import { BarChart, Legend } from '../../components/charts';
 import { chartColors, colors } from '../../theme';
 import { formatCurrency, formatMonthShort, getSelectedMonthInHumanFormat } from '../../utils/date';
 import { runningLeft, whyText, type MonthPreviews } from './forecast';
+import { layout } from '../../components/layout';
 import { planStyles as styles } from './planStyles';
 import { useResource } from './useResource';
 
@@ -22,12 +23,10 @@ export function MonthsAhead() {
     { key: 'needed', label: 'Needed', color: colors.primary }
   ];
   return (
-    <Card style={styles.block}>
+    <Card style={layout.gapMd}>
       <AppText variant="heading">Months ahead</AppText>
       <Legend items={series.map((s) => ({ ...s, value: picked ? formatCurrency(picked[s.key as 'income' | 'needed']) : undefined }))} />
-      <AppText variant="caption" muted>
-        {picked ? getSelectedMonthInHumanFormat(picked.month) : 'Tap the chart to see a month'}
-      </AppText>
+      <Caption>{picked ? getSelectedMonthInHumanFormat(picked.month) : 'Tap the chart to see a month'}</Caption>
       <BarChart
         mode="grouped"
         height={160}
@@ -44,21 +43,21 @@ export function MonthsAhead() {
           style={styles.line}
           onPress={() => setOpen(open === m.month ? '' : m.month)}
         >
-          <View style={styles.row}>
-            <AppText style={styles.grow}>{getSelectedMonthInHumanFormat(m.month)}</AppText>
+          <View style={layout.rowSm}>
+            <AppText style={layout.grow}>{getSelectedMonthInHumanFormat(m.month)}</AppText>
             <AppText tabular tone={left[i] < 0 ? 'danger' : undefined}>
               {formatCurrency(Math.abs(left[i]))} {left[i] < 0 ? 'short by then' : 'left by then'}
             </AppText>
           </View>
-          <AppText variant="caption" muted>
+          <Caption>
             {formatCurrency(m.toAssign)} still to find
             {m.assigned > 0 ? `, ${formatCurrency(m.assigned)} assigned already` : ''}
-          </AppText>
+          </Caption>
           {open === m.month ? (
             <View style={styles.detail}>
               {m.lines.map((l) => (
-                <View key={l.id ?? l.name} style={styles.row}>
-                  <AppText variant="caption" style={styles.grow}>
+                <View key={l.id ?? l.name} style={layout.rowSm}>
+                  <AppText variant="caption" style={layout.grow}>
                     {l.name} · {whyText[l.why]}
                     {l.overspent ? `, plus ${formatCurrency(l.overspent)} overspent` : ''}
                   </AppText>
@@ -73,9 +72,9 @@ export function MonthsAhead() {
           ) : null}
         </Pressable>
       ))}
-      <AppText variant="caption" muted>
+      <Caption>
         Income here is only expected. It isn’t in Ready to Assign ({formatCurrency(data.readyToAssign)}) until it arrives.
-      </AppText>
+      </Caption>
     </Card>
   );
 }

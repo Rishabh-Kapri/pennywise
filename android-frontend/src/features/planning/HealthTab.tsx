@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { AppText } from '../../components/AppText';
+import { AppText, Caption } from '../../components/AppText';
 import { Card } from '../../components/Card';
 import { LineChart } from '../../components/charts';
 import { colors } from '../../theme';
 import { formatCurrency, formatMonthShort } from '../../utils/date';
 import { TITLES, healthValue, known, type Health, type Indicator } from './health';
+import { layout } from '../../components/layout';
 import { planStyles as styles } from './planStyles';
 import { useResource } from './useResource';
 
@@ -16,10 +17,10 @@ function IndicatorCard({ i }: { i: Indicator }) {
   const points = known(i);
   const picked = at === null ? undefined : points[at];
   return (
-    <Card style={styles.block}>
+    <Card style={layout.gapMd}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
-        <View style={styles.row}>
-          <AppText muted style={styles.grow}>
+        <View style={layout.rowSm}>
+          <AppText muted style={layout.grow}>
             {TITLES[i.key]}
           </AppText>
           <AppText variant="heading" tabular>
@@ -27,16 +28,14 @@ function IndicatorCard({ i }: { i: Indicator }) {
           </AppText>
         </View>
         {i.note ? (
-          <AppText variant="caption" muted>
-            {i.note}
-          </AppText>
+          <Caption>{i.note}</Caption>
         ) : null}
       </Pressable>
       {points.length > 1 && points.some((p) => p.value !== points[0].value) ? (
         <>
-          <AppText variant="caption" muted tabular>
+          <Caption tabular>
             {picked ? `${formatMonthShort(picked.month)} · ${say(picked.value)}` : 'Tap the chart to see a month'}
-          </AppText>
+          </Caption>
           <LineChart
             height={120}
             format={i.unit === 'money' ? undefined : (v) => `${Math.round(v * 10) / 10}${i.unit === 'percent' ? '%' : ''}`}
@@ -50,8 +49,8 @@ function IndicatorCard({ i }: { i: Indicator }) {
       {open ? (
         <View style={styles.detail}>
           {i.inputs.map((x) => (
-            <View key={x.label} style={styles.row}>
-              <AppText variant="caption" style={styles.grow}>
+            <View key={x.label} style={layout.rowSm}>
+              <AppText variant="caption" style={layout.grow}>
                 {x.label}
               </AppText>
               <AppText variant="caption" tabular>

@@ -2,7 +2,7 @@ import { EditOnly } from '../sharing/EditOnly';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useAppSelector } from '../../app/hooks';
-import { AppText } from '../../components/AppText';
+import { AppText, Caption } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Legend, LineChart } from '../../components/charts';
@@ -10,7 +10,8 @@ import { ChoiceChips, ErrorNote, PillButton, SwitchRow, TextField } from '../../
 import { chartColors, colors } from '../../theme';
 import { apiClient } from '../../utils/api';
 import { addDays, formatCurrency, formatDayMonthYear, formatMonthShort, getSelectedMonthInHumanFormat, todayKey } from '../../utils/date';
-import { DateField } from '../loans/screens/DateField';
+import { DateField } from '../../components/DateField';
+import { layout } from '../../components/layout';
 import { planStyles as styles } from './planStyles';
 import {
   comparePath,
@@ -44,23 +45,19 @@ function Result({ items }: { items: ScenarioItem[] }) {
     { key: 'with', label: 'What if', color: chartColors.spending }
   ];
   return (
-    <Card style={styles.block}>
+    <Card style={layout.gapMd}>
       <AppText variant="heading">Next to your plan</AppText>
       <Legend items={series.map((s) => ({ ...s, value: picked ? formatCurrency(picked.values[s.key as 'live' | 'with']) : undefined }))} />
-      <AppText variant="caption" muted>
-        {picked ? formatDayMonthYear(picked.key) : 'Tap the chart to see a day'}
-      </AppText>
+      <Caption>{picked ? formatDayMonthYear(picked.key) : 'Tap the chart to see a day'}</Caption>
       <LineChart points={points} series={series} selected={at} onSelect={setAt} />
       {compareRows(c, say).map((r) => (
         <View key={r.label} style={styles.line}>
-          <AppText variant="caption" muted>
-            {r.label}
-          </AppText>
-          <View style={styles.row}>
-            <AppText style={styles.grow} tabular>
+          <Caption>{r.label}</Caption>
+          <View style={layout.rowSm}>
+            <AppText style={layout.grow} tabular>
               {r.live}
             </AppText>
-            <AppText style={styles.grow} tabular tone={r.worse ? 'danger' : undefined}>
+            <AppText style={layout.grow} tabular tone={r.worse ? 'danger' : undefined}>
               {r.with}
             </AppText>
           </View>
@@ -71,10 +68,10 @@ function Result({ items }: { items: ScenarioItem[] }) {
           {s.account} would run {formatCurrency(s.amount)} short on {formatDayMonthYear(s.date)}.
         </AppText>
       ))}
-      <AppText variant="caption" muted>
+      <Caption>
         Counts everything expected plus usual day-to-day spending. A one-off uses Ready to Assign first, then what goals have saved. A
         monthly cost uses what’s left each month first, then what goals get. Extra income isn’t given to goals on its own.
-      </AppText>
+      </Caption>
     </Card>
   );
 }
@@ -103,7 +100,7 @@ function Editor({ from, onDone, h }: { from?: Scenario; onDone: () => void; h: R
   const oneOffs = (shown ?? []).filter((i) => !i.monthly && i.amount < 0 && i.date >= todayKey());
   return (
     <>
-      <Card style={styles.block}>
+      <Card style={layout.gapMd}>
         <TextField label="What if" placeholder="We buy a car" maxLength={100} value={name} onChangeText={setName} />
         {rows.map((r, n) => (
           <View key={n} style={styles.detail}>
@@ -133,7 +130,7 @@ function Editor({ from, onDone, h }: { from?: Scenario; onDone: () => void; h: R
         <Button size="sm" variant="ghost" disabled={rows.length >= 30} onPress={() => setRows([...rows, newRow(rows[rows.length - 1].date)])}>
           Add another
         </Button>
-        <View style={styles.wrap}>
+        <View style={layout.wrap}>
           <Button size="sm" disabled={!items} onPress={() => setShown(items)}>
             Compare
           </Button>
@@ -148,14 +145,14 @@ function Editor({ from, onDone, h }: { from?: Scenario; onDone: () => void; h: R
       {h.error ? <ErrorNote>{h.error}</ErrorNote> : null}
       {shown ? <Result items={shown} /> : null}
       {oneOffs.length ? (
-        <Card style={styles.block}>
+        <Card style={layout.gapMd}>
           <AppText variant="heading">Going ahead?</AppText>
-          <AppText variant="caption" muted>
+          <Caption>
             Nothing above has changed your budget. You can add a one-off cost to Upcoming bills so the forecast counts it.
-          </AppText>
+          </Caption>
           {oneOffs.map((i) => (
-            <View key={i.name + i.date} style={styles.row}>
-              <AppText style={styles.grow}>
+            <View key={i.name + i.date} style={layout.rowSm}>
+              <AppText style={layout.grow}>
                 {i.name} · {formatCurrency(-i.amount)}
               </AppText>
               <EditOnly><PillButton
@@ -185,18 +182,18 @@ export function ScenariosTab() {
       {h.error ? <ErrorNote>{h.error}</ErrorNote> : null}
       {h.data && !h.data.length ? <AppText muted>Nothing saved yet. Try a big purchase, a new EMI or a change in income.</AppText> : null}
       {h.data?.map((s) => (
-        <Card key={s.id} style={styles.block}>
+        <Card key={s.id} style={layout.gapMd}>
           <AppText variant="heading">{s.name}</AppText>
           {s.items.map((i, n) => (
-            <View key={n} style={styles.row}>
-              <AppText style={styles.grow}>{i.name}</AppText>
+            <View key={n} style={layout.rowSm}>
+              <AppText style={layout.grow}>{i.name}</AppText>
               <AppText tabular>
                 {formatCurrency(i.amount, { signed: true })}
                 {i.monthly ? ' a month' : ''}
               </AppText>
             </View>
           ))}
-          <View style={styles.row}>
+          <View style={layout.rowSm}>
             <PillButton label="Open" onPress={() => setOpen(s)} />
             <EditOnly><PillButton label="Delete" disabled={h.busy} onPress={() => void h.run(() => apiClient.delete(`planning/scenarios/${s.id}`))} /></EditOnly>
           </View>

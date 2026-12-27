@@ -1,7 +1,7 @@
 import { Outlet, useLocation } from 'react-router-dom';
-import { Fragment, lazy, Suspense, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Navbar } from '../Navbar/Navbar';
-import { LayoutSlotContentContext, LayoutSlotSettersContext } from '../slots';
+import { SidePanelContentContext, SidePanelSetterContext } from '../slots';
 import styles from './Layout.module.css';
 import { selectAllBudgets, selectSelectedBudget } from '@/features/budget/store/budgetSlice';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -22,25 +22,17 @@ const AgentChat = lazy<ComponentType>(() =>
 const BudgetOnboarding = lazy(() => import('@/features/budget/components/BudgetOnboarding'));
 const OnboardingWizard = lazy(() => import('@/features/onboarding/components/OnboardingWizard'));
 
-function LayoutSlotsProvider({ children }: { children: ReactNode }) {
-  const [headerContent, setHeaderContent] = useState<ReactNode>(null);
-  const [sidePanelContent, setSidePanelContent] = useState<ReactNode>(null);
-  const setters = useMemo(() => ({ setHeaderContent, setSidePanelContent }), []);
-  const content = useMemo(() => ({ headerContent, sidePanelContent }), [headerContent, sidePanelContent]);
+function SidePanelProvider({ children }: { children: ReactNode }) {
+  const [content, setContent] = useState<ReactNode>(null);
   return (
-    <LayoutSlotSettersContext.Provider value={setters}>
-      <LayoutSlotContentContext.Provider value={content}>{children}</LayoutSlotContentContext.Provider>
-    </LayoutSlotSettersContext.Provider>
+    <SidePanelSetterContext.Provider value={setContent}>
+      <SidePanelContentContext.Provider value={content}>{children}</SidePanelContentContext.Provider>
+    </SidePanelSetterContext.Provider>
   );
 }
 
-function Header() {
-  const { headerContent } = useContext(LayoutSlotContentContext);
-  return <header>{headerContent}</header>;
-}
-
 function MainWithSidePanel() {
-  const { sidePanelContent } = useContext(LayoutSlotContentContext);
+  const sidePanelContent = useContext(SidePanelContentContext);
   const isDashboard = useLocation().pathname === '/dashboard';
 
   return (
@@ -106,10 +98,11 @@ export default function Layout() {
     <div className={styles.layout} key={visit}>
       <WebSocketProvider />
       <Navbar />
-      <LayoutSlotsProvider>
-        <Header />
+      {/* Empty, but its gap is part of the space above the page. */}
+      <header />
+      <SidePanelProvider>
         <MainWithSidePanel />
-      </LayoutSlotsProvider>
+      </SidePanelProvider>
     </div>
   );
 }

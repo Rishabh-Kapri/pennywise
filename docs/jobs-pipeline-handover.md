@@ -51,20 +51,20 @@ Paths are under `backend/` unless they start with a frontend folder.
 | Purpose | Path |
 | --- | --- |
 | Pipeline files, schema, `Resolve`, `Attempts` | `shared/pipeline/` |
-| Picks and builds each step's adapter | `cipher/internal/factory/selector.go` |
+| Picks and builds each step's adapter | `cipher/internal/factory/` (`select.go`, `message.go`, `statement.go`) |
 | Fallback chains | `cipher/internal/factory/chain.go` |
 | Per-model client cache | `cipher/internal/resolver/resolver.go` |
 | Old per-budget chat resolver, model tests | `cipher/internal/userllm/resolver.go` |
 | Step adapters | `cipher/internal/adapters/{decisions,llm,alias,regex}` |
 | Decisions provider | `cipher/agent/decisions/providers/openrouter.go` |
-| Message job handlers | `cipher/internal/worker/handlers.go` |
+| Message job handlers | `cipher/internal/worker/` (one file per step) |
 | Statement line parsing | `shared/utils/narration/` |
 | Create and learn | `go-pennywise-api/internal/service/messageJob.go` |
 | Create, report and learn handlers | `go-pennywise-api/internal/worker/worker.go` |
 | Model and pipeline APIs | `go-pennywise-api/internal/service/{aiModel,pipelineStep}.go` |
 | SSRF-safe HTTP client | `shared/transport/safedial.go` |
 | Recurring jobs | `shared/jobrunner/scheduler.go` |
-| Mailbox connect, pause, watch renewal | `ingest/internal/service/mailbox.go` |
+| Mailbox connect, pause, watch renewal | `ingest/internal/service/connections.go`, `watch.go` |
 | Migrations | `shared/migrations/sql/` |
 | Web AI settings | `react-frontend/src/features/onboarding/components/AIProvidersPanel.tsx` |
 | Web Jobs and Pipelines | `react-frontend/src/features/jobs/` |

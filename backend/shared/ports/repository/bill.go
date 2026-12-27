@@ -7,7 +7,8 @@ import (
 	"github.com/google/uuid"
 )
 
-type BillRepository interface {
+// BillStore holds bills and the debits that paid them.
+type BillStore interface {
 	// Bills lists bills due up to the given day: every open one, and settled
 	// ones due on or after since.
 	Bills(ctx context.Context, budget uuid.UUID, since, today, until string) ([]model.Bill, error)
@@ -30,12 +31,26 @@ type BillRepository interface {
 	// ErrAuditConflict when the debit already paid another bill.
 	PayBill(ctx context.Context, op model.AuditOperation, id uuid.UUID, transaction *uuid.UUID) error
 	BillCandidates(ctx context.Context, budget, id uuid.UUID) ([]model.ExpectedTransaction, error)
+}
+
+// CardDues reads what card statements ask to be paid.
+type CardDues interface {
 	CardDues(ctx context.Context, budget uuid.UUID, today string) ([]model.CardDue, error)
 	// ConfirmCardDue records or takes back the user's word that a statement is
 	// settled.
 	ConfirmCardDue(ctx context.Context, op model.AuditOperation, statement, account uuid.UUID, paid bool) error
+}
+
+// BillSuggestions finds payments that look like a bill nobody has set up.
+type BillSuggestions interface {
 	// Suggestions finds payees paid monthly that no rule tracks and the user
 	// hasn't turned down.
 	Suggestions(ctx context.Context, budget uuid.UUID, today string) ([]model.RecurringSuggestion, error)
 	DismissSuggestion(ctx context.Context, budget, payee uuid.UUID) error
+}
+
+type BillRepository interface {
+	BillStore
+	CardDues
+	BillSuggestions
 }

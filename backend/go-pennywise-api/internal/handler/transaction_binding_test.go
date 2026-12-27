@@ -27,7 +27,7 @@ func TestTransactionHandler_InvalidIDNeverReachesService(t *testing.T) {
 			svc := &mockTransactionService{}
 			w, c := makeReq("PATCH", "/transactions/not-a-uuid", model.Transaction{})
 			c.Params = gin.Params{{Key: "id", Value: "not-a-uuid"}}
-			call(NewTransactionHandler(svc), c)
+			call(newTransactionHandler(svc), c)
 			assert.Equal(t, http.StatusBadRequest, w.Code)
 			assert.JSONEq(t, `{"error":"invalid transaction id"}`, w.Body.String())
 			svc.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything)
@@ -49,7 +49,7 @@ func TestTransactionHandler_ListNormalizedQuery(t *testing.T) {
 		path := "/transactions?accountId=" + a.String() + "," + b.String() +
 			"&categoryId[]=" + cat.String() + "&startDate=2026-11-01&note=%20coffee%20"
 		w, c := makeReq("GET", path, nil)
-		NewTransactionHandler(svc).ListNormalized(c)
+		newTransactionHandler(svc).ListNormalized(c)
 
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.Equal(t, uint64(30), got.Limit)
@@ -70,7 +70,7 @@ func TestTransactionHandler_ListNormalizedQuery(t *testing.T) {
 			Return(model.PaginatedResponse[model.Transaction]{}, nil)
 
 		w, c := makeReq("GET", "/transactions?status=UNAPPROVED", nil)
-		NewTransactionHandler(svc).ListNormalized(c)
+		newTransactionHandler(svc).ListNormalized(c)
 
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.Equal(t, model.TransactionStatusUnapproved, *got.Status)
@@ -86,7 +86,7 @@ func TestTransactionHandler_ListNormalizedQuery(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			svc := &mockTransactionService{}
 			w, c := makeReq("GET", path, nil)
-			NewTransactionHandler(svc).ListNormalized(c)
+			newTransactionHandler(svc).ListNormalized(c)
 			assert.Equal(t, http.StatusBadRequest, w.Code)
 			svc.AssertNotCalled(t, "GetAllNormalized", mock.Anything, mock.Anything)
 		})
@@ -94,7 +94,7 @@ func TestTransactionHandler_ListNormalizedQuery(t *testing.T) {
 
 	t.Run("error names the field", func(t *testing.T) {
 		w, c := makeReq("GET", "/transactions?startDate=yesterday", nil)
-		NewTransactionHandler(&mockTransactionService{}).ListNormalized(c)
+		newTransactionHandler(&mockTransactionService{}).ListNormalized(c)
 		assert.JSONEq(t, `{"error":"invalid startDate"}`, w.Body.String())
 	})
 }
@@ -106,7 +106,7 @@ func TestTransactionHandler_BulkDelete(t *testing.T) {
 		svc := &mockTransactionService{}
 		svc.On("BulkDelete", mock.Anything, []uuid.UUID{id}).Return(1, nil)
 		w, c := makeReq("POST", "/transactions/bulk-delete", map[string]any{"ids": []uuid.UUID{id}})
-		NewTransactionHandler(svc).BulkDelete(c)
+		newTransactionHandler(svc).BulkDelete(c)
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.JSONEq(t, `{"deleted":1}`, w.Body.String())
 	})
@@ -124,7 +124,7 @@ func TestTransactionHandler_BulkDelete(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			svc := &mockTransactionService{}
 			w, c := makeReq("POST", "/transactions/bulk-delete", body)
-			NewTransactionHandler(svc).BulkDelete(c)
+			newTransactionHandler(svc).BulkDelete(c)
 			assert.Equal(t, http.StatusBadRequest, w.Code)
 			svc.AssertNotCalled(t, "BulkDelete", mock.Anything, mock.Anything)
 		})

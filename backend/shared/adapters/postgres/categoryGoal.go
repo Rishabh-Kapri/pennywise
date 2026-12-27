@@ -62,8 +62,7 @@ func (r *categoryGoalRepo) Upsert(
 ) error {
 	// Selecting from categories both checks the category belongs to the budget
 	// and supplies budget_id, so a goal can never point across budgets.
-	cmdTag, err := r.Executor(ctx).Exec(
-		ctx, `
+	return r.execOne(ctx, errNoRows, `
 			INSERT INTO category_goals (
 				budget_id, category_id, type, target, cadence, cadence_frequency, day,
 				needs_whole_amount, target_month, creation_month, snoozed_month
@@ -97,27 +96,10 @@ func (r *categoryGoalRepo) Upsert(
 		goal.CreationMonth,
 		nullIfEmpty(goal.SnoozedMonth),
 	)
-	if err != nil {
-		return err
-	}
-	if cmdTag.RowsAffected() == 0 {
-		return errNoRows
-	}
-	return nil
 }
 
 func (r *categoryGoalRepo) Delete(ctx context.Context, budgetId uuid.UUID, categoryId uuid.UUID) error {
-	cmdTag, err := r.Executor(ctx).Exec(
-		ctx,
-		`DELETE FROM category_goals WHERE budget_id = $1 AND category_id = $2`,
-		budgetId,
-		categoryId,
+	return r.execOne(ctx, errNoRows,
+		`DELETE FROM category_goals WHERE budget_id = $1 AND category_id = $2`, budgetId, categoryId,
 	)
-	if err != nil {
-		return err
-	}
-	if cmdTag.RowsAffected() == 0 {
-		return errNoRows
-	}
-	return nil
 }

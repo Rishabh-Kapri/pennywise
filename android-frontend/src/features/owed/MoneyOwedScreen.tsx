@@ -2,7 +2,7 @@ import { useCanEdit } from '../sharing/useCanEdit';
 import { useState } from 'react';
 import { Plus } from 'lucide-react-native';
 import { useAppDispatch } from '../../app/hooks';
-import { AppText } from '../../components/AppText';
+import { AppText, Caption } from '../../components/AppText';
 import { CircleButton } from '../../components/Blocks';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -37,16 +37,12 @@ export function MoneyOwedScreen() {
         <AppText variant="heading" tabular>
           {formatCurrency(totalOwed(open))}
         </AppText>
-        <AppText variant="caption" muted>
-          Not counted in your balances or Ready to Assign until it arrives.
-        </AppText>
+        <Caption>Not counted in your balances or Ready to Assign until it arrives.</Caption>
       </Card>
       {canEdit && adding ? (
         <Card style={{ gap: spacing.md }}>
           <ExpectedForm busy={h.busy} onSave={h.create} onCancel={() => setAdding(false)} />
-          <AppText variant="caption" muted>
-            For a refund, open the purchase and choose “Expect money back”.
-          </AppText>
+          <Caption>For a refund, open the purchase and choose “Expect money back”.</Caption>
         </Card>
       ) : null}
       {h.error ? (

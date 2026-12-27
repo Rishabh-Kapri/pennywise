@@ -14,14 +14,11 @@ func TestEMIPlans(t *testing.T) {
 	ctx := context.Background()
 	m := newMoneyBudget(t)
 	b, card, phone := m.budgetID, uuid.New(), uuid.New()
-	_, err := m.pool.Exec(ctx, `INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Card','creditCard')`, card, b)
-	require.NoError(t, err)
-	_, err = m.pool.Exec(ctx, `INSERT INTO categories(id,budget_id,name,category_group_id) SELECT $1,$2,'Phone',category_group_id FROM categories WHERE budget_id=$2 AND category_group_id IS NOT NULL LIMIT 1`, phone, b)
-	require.NoError(t, err)
+	addAccount(t, m.pool, b, card, "Card", "creditCard")
+	mustExec(t, m.pool, `INSERT INTO categories(id,budget_id,name,category_group_id) SELECT $1,$2,'Phone',category_group_id FROM categories WHERE budget_id=$2 AND category_group_id IS NOT NULL LIMIT 1`, phone, b)
 	add := func(account uuid.UUID, date string, amount float64, category *uuid.UUID) uuid.UUID {
 		id := uuid.New()
-		_, err := m.pool.Exec(ctx, `INSERT INTO transactions(id,budget_id,account_id,date,amount,status,category_id) VALUES($1,$2,$3,$4,$5,'APPROVED',$6)`, id, b, account, date, amount, category)
-		require.NoError(t, err)
+		mustExec(t, m.pool, `INSERT INTO transactions(id,budget_id,account_id,date,amount,status,category_id) VALUES($1,$2,$3,$4,$5,'APPROVED',$6)`, id, b, account, date, amount, category)
 		return id
 	}
 	repo := NewEMIPlanRepository(m.pool)

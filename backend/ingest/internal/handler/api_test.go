@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -27,10 +28,10 @@ var testSMSMember = uuid.New()
 
 // serve sends one request through the registered routes, as a caller of
 // testBudget. principal, when set, stands in for the auth middleware.
-func serve(h *APIHandler, principal *auth.Principal, method, path, body string) *httptest.ResponseRecorder {
+func serve(deps Deps, principal *auth.Principal, method, path, body string) *httptest.ResponseRecorder {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	h.Register(r.Group("", func(c *gin.Context) {
+	Register(r.Group("", func(c *gin.Context) {
 		ctx := utils.WithBudgetID(c.Request.Context(), testBudget)
 		ctx = utils.WithBudgetRole(utils.WithUserID(ctx, testSMSMember), model.BudgetRoleOwner)
 		if principal != nil {
@@ -38,7 +39,7 @@ func serve(h *APIHandler, principal *auth.Principal, method, path, body string) 
 		}
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
-	}))
+	}), deps)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
 	return w
@@ -64,7 +65,7 @@ func (f *fakeIngest) Accept(
 
 func TestSms(t *testing.T) {
 	post := func(f *fakeIngest, body string) *httptest.ResponseRecorder {
-		return serve(NewAPIHandler(f, nil), nil, http.MethodPost, "/sms", body)
+		return serve(Deps{Ingest: f}, nil, http.MethodPost, "/sms", body)
 	}
 
 	t.Run("queues an sms for the budget", func(t *testing.T) {
@@ -74,7 +75,7 @@ func TestSms(t *testing.T) {
 			t.Fatalf("status = %d: %s", w.Code, w.Body)
 		}
 		m := f.got[0]
-		if m.Source == model.MessageSourceSMS && (m.SMSOrigin == nil || m.SMSOrigin.UserID != testSMSMember || m.SMSOrigin.DeviceID != "install-1") {
+		if m.SMSOrigin == nil || m.SMSOrigin.UserID != testSMSMember || m.SMSOrigin.DeviceID != "install-1" {
 			t.Fatal("wrong SMS attribution")
 		}
 		if m.Source != model.MessageSourceSMS || m.Provider != ports.ProviderAndroid || m.ExternalID != "" ||
@@ -108,7 +109,7 @@ func TestSms(t *testing.T) {
 
 func TestIngest(t *testing.T) {
 	post := func(f *fakeIngest, body string) *httptest.ResponseRecorder {
-		return serve(NewAPIHandler(f, nil), nil, http.MethodPost, "/messages", body)
+		return serve(Deps{Ingest: f}, nil, http.MethodPost, "/messages", body)
 	}
 
 	t.Run("with external id", func(t *testing.T) {
@@ -128,50 +129,48 @@ func TestIngest(t *testing.T) {
 		}
 	})
 
-	t.Run("no id and no time is rejected", func(t *testing.T) {
-		f := &fakeIngest{}
-		if w := post(f, `{"sender":"bank","body":"Rs 10 debited"}`); w.Code != http.StatusBadRequest || len(f.got) != 0 {
-			t.Fatalf("status = %d, calls = %d", w.Code, len(f.got))
-		}
-	})
-
-	t.Run("missing body is rejected", func(t *testing.T) {
-		if w := post(&fakeIngest{}, `{"externalId":"x","sender":"bank"}`); w.Code != http.StatusBadRequest {
-			t.Fatalf("status = %d", w.Code)
-		}
-	})
-
-	t.Run("too large", func(t *testing.T) {
-		big := `{"externalId":"x","sender":"bank","body":"` + strings.Repeat("a", maxRequestBytes) + `"}`
-		if w := post(&fakeIngest{}, big); w.Code != http.StatusBadRequest {
-			t.Fatalf("status = %d", w.Code)
-		}
-	})
-
-	t.Run("no queue is 503", func(t *testing.T) {
-		f := &fakeIngest{err: errs.New(errs.CodeIngestQueueUnavailable, "no queue")}
-		if w := post(f, `{"externalId":"x","sender":"bank","body":"b"}`); w.Code != http.StatusServiceUnavailable {
-			t.Fatalf("status = %d", w.Code)
-		}
-	})
+	for _, tc := range []struct {
+		name, body string
+		err        error
+		want       int
+	}{
+		{name: "no id and no time", body: `{"sender":"bank","body":"Rs 10 debited"}`, want: http.StatusBadRequest},
+		{name: "missing body", body: `{"externalId":"x","sender":"bank"}`, want: http.StatusBadRequest},
+		{
+			name: "too large",
+			body: `{"externalId":"x","sender":"bank","body":"` + strings.Repeat("a", maxRequestBytes) + `"}`,
+			want: http.StatusBadRequest,
+		},
+		{
+			name: "no queue", body: `{"externalId":"x","sender":"bank","body":"b"}`,
+			err: errs.New(errs.CodeIngestQueueUnavailable, "no queue"), want: http.StatusServiceUnavailable,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeIngest{err: tc.err}
+			if w := post(f, tc.body); w.Code != tc.want || (tc.err == nil && len(f.got) != 0) {
+				t.Fatalf("status = %d, calls = %d", w.Code, len(f.got))
+			}
+		})
+	}
 }
 
 func TestReadOnlyKeysCantWrite(t *testing.T) {
 	readOnly := &auth.Principal{Kind: auth.APIKeyKind, APIKey: &model.APIKey{Scopes: []model.Scope{model.ScopeRead}}}
 	f := &fakeIngest{}
-	h := NewAPIHandler(f, &fakeMailbox{})
+	deps := Deps{Ingest: f, Connections: &fakeMailbox{}}
 
-	w := serve(h, readOnly, http.MethodPost, "/messages", `{"externalId":"x","sender":"bank","body":"b"}`)
+	w := serve(deps, readOnly, http.MethodPost, "/messages", `{"externalId":"x","sender":"bank","body":"b"}`)
 	if w.Code != http.StatusForbidden || len(f.got) != 0 {
 		t.Fatalf("write: status = %d, calls = %d", w.Code, len(f.got))
 	}
-	if w := serve(h, readOnly, http.MethodGet, "/connections", ""); w.Code != http.StatusOK {
+	if w := serve(deps, readOnly, http.MethodGet, "/connections", ""); w.Code != http.StatusOK {
 		t.Fatalf("read: status = %d", w.Code)
 	}
 }
 
+// fakeMailbox stands in for every mailbox use case.
 type fakeMailbox struct {
-	service.MailboxService
 	budget, connection uuid.UUID
 	provider, arg      string // arg: the consent code or the account
 	grant              ports.ConsentGrant
@@ -207,6 +206,10 @@ func (f *fakeMailbox) QueueBackfill(
 	return job.EnqueueResult{JobID: uuid.New()}, f.err
 }
 
+func (f *fakeMailbox) SyncNow(context.Context, uuid.UUID, uuid.UUID) (job.EnqueueResult, error) {
+	return job.EnqueueResult{JobID: uuid.New()}, f.err
+}
+
 func (f *fakeMailbox) Test(
 	_ context.Context, budget uuid.UUID, provider, account string,
 ) (job.EnqueueResult, error) {
@@ -227,31 +230,49 @@ func (f *fakeMailbox) Disconnect(_ context.Context, budget, connection uuid.UUID
 }
 
 func mailboxRequest(m *fakeMailbox, method, path, body string) *httptest.ResponseRecorder {
-	return serve(NewAPIHandler(&fakeIngest{}, m), nil, method, path, body)
+	deps := Deps{Ingest: &fakeIngest{}, Connections: m, Syncs: m, Backfills: m}
+	return serve(deps, nil, method, path, body)
 }
 
-func TestTestMailbox(t *testing.T) {
-	t.Run("queues for the mailbox, gmail by default", func(t *testing.T) {
-		m := &fakeMailbox{}
-		w := mailboxRequest(m, http.MethodPost, "/test", `{"account":"me@example.com"}`)
-		if w.Code != http.StatusAccepted || m.budget != testBudget || m.provider != "gmail" || m.arg != "me@example.com" {
-			t.Fatalf("status = %d: %s, %+v", w.Code, w.Body, m)
-		}
-	})
+func TestTestMailboxDefaultsToGmail(t *testing.T) {
+	m := &fakeMailbox{}
+	w := mailboxRequest(m, http.MethodPost, "/test", `{"account":"me@example.com"}`)
+	if w.Code != http.StatusAccepted || m.budget != testBudget || m.provider != "gmail" || m.arg != "me@example.com" {
+		t.Fatalf("status = %d: %s, %+v", w.Code, w.Body, m)
+	}
+}
 
-	t.Run("missing account", func(t *testing.T) {
-		m := &fakeMailbox{}
-		if w := mailboxRequest(m, http.MethodPost, "/test", `{}`); w.Code != http.StatusBadRequest || m.arg != "" {
-			t.Fatalf("status = %d", w.Code)
-		}
-	})
-
-	t.Run("mailbox not on the budget", func(t *testing.T) {
-		m := &fakeMailbox{err: errs.New(errs.CodeConnectionNotFound, "no")}
-		if w := mailboxRequest(m, http.MethodPost, "/test", `{"account":"other@example.com"}`); w.Code != http.StatusNotFound {
-			t.Fatalf("status = %d", w.Code)
-		}
-	})
+func TestMailboxErrors(t *testing.T) {
+	backfill := "/connections/" + uuid.NewString() + "/backfill"
+	for _, tc := range []struct {
+		name, method, path, body string
+		err                      error // the service's; nil: the request never reaches it
+		want                     int
+	}{
+		{"test without an account", http.MethodPost, "/test", `{}`, nil, http.StatusBadRequest},
+		{
+			"test a mailbox not on the budget", http.MethodPost, "/test", `{"account":"other@example.com"}`,
+			errs.New(errs.CodeConnectionNotFound, "no"), http.StatusNotFound,
+		},
+		{"connect without a code", http.MethodPost, "/connections", `{}`, nil, http.StatusBadRequest},
+		{
+			"connect with no refresh token", http.MethodPost, "/connections", `{"code":"abc"}`,
+			errs.New(errs.CodeMailNoRefreshToken, "none"), http.StatusConflict,
+		},
+		{"backfill no emails", http.MethodPost, backfill, `{"externalIds":[]}`, nil, http.StatusBadRequest},
+		{
+			"backfill too many emails", http.MethodPost, backfill, `{"externalIds":["a"]}`,
+			errs.New(errs.CodeIngestInvalidMessage, "too many"), http.StatusBadRequest,
+		},
+		{"bad connection id", http.MethodGet, "/connections/nope/backfill", "", nil, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &fakeMailbox{err: tc.err}
+			if w := mailboxRequest(m, tc.method, tc.path, tc.body); w.Code != tc.want || (tc.err == nil && m.arg != "") {
+				t.Fatalf("status = %d, arg = %q", w.Code, m.arg)
+			}
+		})
+	}
 }
 
 func TestConnect(t *testing.T) {
@@ -275,19 +296,6 @@ func TestConnect(t *testing.T) {
 			t.Fatalf("status = %d, grant = %+v", w.Code, m.grant)
 		}
 	})
-
-	t.Run("missing code", func(t *testing.T) {
-		if w := mailboxRequest(&fakeMailbox{}, http.MethodPost, "/connections", `{}`); w.Code != http.StatusBadRequest {
-			t.Fatalf("status = %d", w.Code)
-		}
-	})
-
-	t.Run("no refresh token asks the user to act", func(t *testing.T) {
-		m := &fakeMailbox{err: errs.New(errs.CodeMailNoRefreshToken, "none")}
-		if w := mailboxRequest(m, http.MethodPost, "/connections", `{"code":"abc"}`); w.Code != http.StatusConflict {
-			t.Fatalf("status = %d", w.Code)
-		}
-	})
 }
 
 func TestBackfill(t *testing.T) {
@@ -306,22 +314,6 @@ func TestBackfill(t *testing.T) {
 			t.Fatalf("status = %d: %s", w.Code, w.Body)
 		}
 	})
-	t.Run("needs at least one email", func(t *testing.T) {
-		if w := mailboxRequest(&fakeMailbox{}, http.MethodPost, path, `{"externalIds":[]}`); w.Code != http.StatusBadRequest {
-			t.Fatalf("status = %d", w.Code)
-		}
-	})
-	t.Run("too many emails", func(t *testing.T) {
-		m := &fakeMailbox{err: errs.New(errs.CodeIngestInvalidMessage, "too many")}
-		if w := mailboxRequest(m, http.MethodPost, path, `{"externalIds":["a"]}`); w.Code != http.StatusBadRequest {
-			t.Fatalf("status = %d", w.Code)
-		}
-	})
-	t.Run("bad connection id", func(t *testing.T) {
-		if w := mailboxRequest(&fakeMailbox{}, http.MethodGet, "/connections/nope/backfill", ""); w.Code != http.StatusBadRequest {
-			t.Fatalf("status = %d", w.Code)
-		}
-	})
 }
 
 func TestUpdateConnection(t *testing.T) {
@@ -330,7 +322,7 @@ func TestUpdateConnection(t *testing.T) {
 
 	for _, paused := range []bool{true, false} {
 		m := &fakeMailbox{}
-		w := mailboxRequest(m, http.MethodPatch, path, `{"paused":`+map[bool]string{true: "true", false: "false"}[paused]+`}`)
+		w := mailboxRequest(m, http.MethodPatch, path, fmt.Sprintf(`{"paused":%t}`, paused))
 		if w.Code != http.StatusOK || m.paused == nil || *m.paused != paused || m.budget != testBudget || m.connection != id {
 			t.Fatalf("paused %v: status = %d, mailbox = %+v", paused, w.Code, m)
 		}
@@ -354,20 +346,18 @@ func TestDisconnect(t *testing.T) {
 }
 
 func TestMailboxRoutesDenyViewers(t *testing.T) {
-	for _, role := range []model.BudgetRole{model.BudgetRoleViewer} {
-		r := gin.New()
-		NewAPIHandler(nil, nil).Register(r.Group("", func(c *gin.Context) {
-			c.Request = c.Request.WithContext(utils.WithBudgetRole(c.Request.Context(), role))
-		}))
-		for _, route := range r.Routes() {
-			if route.Path == "/sms" || route.Path == "/messages" {
-				continue
-			}
-			w := httptest.NewRecorder()
-			r.ServeHTTP(w, httptest.NewRequest(route.Method, strings.ReplaceAll(route.Path, ":id", uuid.NewString()), nil))
-			if w.Code != http.StatusForbidden {
-				t.Errorf("%s %s %s: %d", role, route.Method, route.Path, w.Code)
-			}
+	r := gin.New()
+	Register(r.Group("", func(c *gin.Context) {
+		c.Request = c.Request.WithContext(utils.WithBudgetRole(c.Request.Context(), model.BudgetRoleViewer))
+	}), Deps{})
+	for _, route := range r.Routes() {
+		if route.Path == "/sms" || route.Path == "/messages" {
+			continue
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(route.Method, strings.ReplaceAll(route.Path, ":id", uuid.NewString()), nil))
+		if w.Code != http.StatusForbidden {
+			t.Errorf("%s %s: %d", route.Method, route.Path, w.Code)
 		}
 	}
 }

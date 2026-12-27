@@ -17,8 +17,7 @@ func TestBills(t *testing.T) {
 	repo, rules := NewBillRepository(m.pool), NewRecurringTransactionRepository(m.pool)
 	payee := func(name string) uuid.UUID {
 		id := uuid.New()
-		_, err := m.pool.Exec(ctx, `INSERT INTO payees(id,budget_id,name) VALUES($1,$2,$3)`, id, b, name)
-		require.NoError(t, err)
+		mustExec(t, m.pool, `INSERT INTO payees(id,budget_id,name) VALUES($1,$2,$3)`, id, b, name)
 		return id
 	}
 	pay := func(date string, amount float64, who uuid.UUID) uuid.UUID {
@@ -119,8 +118,7 @@ func TestBills(t *testing.T) {
 	require.Equal(t, wrong, candidates[0].ID)
 
 	// A deleted payment leaves the bill unconfirmed again.
-	_, err = m.pool.Exec(ctx, `UPDATE transactions SET deleted=true WHERE id=$1`, paid)
-	require.NoError(t, err)
+	mustExec(t, m.pool, `UPDATE transactions SET deleted=true WHERE id=$1`, paid)
 	require.Equal(t, "unconfirmed", list()[0].Status)
 
 	// Editing a rule from a client that doesn't know tracking keeps it tracked.
@@ -138,8 +136,7 @@ func TestRecurringSuggestions(t *testing.T) {
 	repo := NewBillRepository(m.pool)
 	add := func(name string, amounts map[string]float64) uuid.UUID {
 		id := uuid.New()
-		_, err := m.pool.Exec(ctx, `INSERT INTO payees(id,budget_id,name) VALUES($1,$2,$3)`, id, m.budgetID, name)
-		require.NoError(t, err)
+		mustExec(t, m.pool, `INSERT INTO payees(id,budget_id,name) VALUES($1,$2,$3)`, id, m.budgetID, name)
 		for date, amount := range amounts {
 			_, err := m.pool.Exec(ctx, `INSERT INTO transactions(id,budget_id,account_id,date,amount,status,payee_id) VALUES(gen_random_uuid(),$1,$2,$3,$4,'APPROVED',$5)`,
 				m.budgetID, m.checking, date, amount, id)
@@ -168,8 +165,7 @@ func TestCardDues(t *testing.T) {
 	ctx := context.Background()
 	m := newMoneyBudget(t)
 	b, card, statement := m.budgetID, uuid.New(), uuid.New()
-	_, err := m.pool.Exec(ctx, `INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Card','creditCard')`, card, b)
-	require.NoError(t, err)
+	addAccount(t, m.pool, b, card, "Card", "creditCard")
 	importStatement := func(id uuid.UUID, closed, due string, total float64) {
 		_, err := m.pool.Exec(ctx, `INSERT INTO statement_imports(id,budget_id,file_name,file_hash,status,sections) VALUES($1,$2,'s.pdf','h','ready',
  jsonb_build_array(jsonb_build_object('accountId',$3::text,'statementDate',$4::text,'dueDate',$5::text,'totalDue',$6::numeric,'minimumDue',500,'rows','[]'::jsonb)))`,

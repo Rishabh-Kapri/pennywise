@@ -5,10 +5,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/google/uuid"
 )
 
 type CheckpointService struct {
@@ -47,8 +48,8 @@ func (s *CheckpointService) Check(ctx context.Context, id uuid.UUID, index int, 
 		return nil, nil
 	}
 	c := &model.Checkpoint{StatementID: id, AccountID: *sec.AccountID, Section: index, Version: imp.Version, Cutoff: *cutoff, Expected: roundCents(*sec.ClosingBalance)}
-	// Statements express outstanding card debt as a positive liability.
-	if sec.Kind == model.StatementKindCard && c.Expected > 0 {
+	// A card prints debt as positive and an overpayment as negative. The ledger reverses both.
+	if sec.Kind == model.StatementKindCard && c.Expected != 0 {
 		c.Expected = -c.Expected
 	}
 	if confirm != nil {

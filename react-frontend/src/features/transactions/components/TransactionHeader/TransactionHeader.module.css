@@ -8,38 +8,6 @@
   min-width: 0;
 }
 
-/* ── Title & balance ─────────────────────────────────────────── */
-
-.title {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  min-width: 0;
-}
-
-.title span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.title > svg {
-  color: var(--color-budget-positive);
-}
-
-.amount {
-  padding: 0.25rem 0.75rem;
-  border-radius: 1.5rem;
-  color: var(--color-budget-positive);
-  box-shadow: var(--shadow-sm);
-  transition: filter 0.2s ease;
-}
-
-.negative {
-  color: var(--color-budget-negative);
-}
-
 /* ── Action bar: add button + search ─────────────────────────── */
 
 .actionContainer {
@@ -169,14 +137,6 @@
     padding: 0 0.775rem 0.5rem;
   }
 
-  .title {
-    display: none;
-  }
-
-  .container > .amount {
-    display: none;
-  }
-
   .actionContainer {
     display: flex;
     flex-direction: column-reverse;
@@ -231,20 +191,6 @@
     font-size: 0.8rem;
   }
 
-  .amount {
-    display: inline-flex;
-    justify-content: center;
-    max-width: 8.5rem;
-    white-space: nowrap;
-  }
-}
-
-/* the dot in the corner marks filters that are on */
-.filterToggle {
-  position: relative;
-}
-
-@media (max-width: 768px) {
   /* phones add from the floating button */
   .addButton {
     display: none;

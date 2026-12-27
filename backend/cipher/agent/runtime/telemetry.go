@@ -6,8 +6,9 @@ import (
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/telemetry"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/tools"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
+	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -15,8 +16,9 @@ import (
 )
 
 func setSpanError(span trace.Span, err error) {
-	span.RecordError(err)
-	span.SetStatus(codes.Error, err.Error())
+	// The provider or tool may echo private input in its error.
+	span.SetAttributes(attribute.Int("error.status", errs.StatusOf(err)))
+	span.SetStatus(codes.Error, "agent operation failed")
 }
 
 func setSpanJSON(span trace.Span, key string, value any) {
@@ -88,19 +90,11 @@ func recordAgentTurn(span trace.Span, turnCount int, messageCount int, totalTool
 	))
 }
 
-func recordAgentStopReason(span trace.Span, stopReason sharedModel.StopReason) {
-	span.SetAttributes(attribute.String("agent.stop_reason", string(stopReason)))
-}
-
 func recordToolCallsRequested(span trace.Span, turnCount int, toolCallCount int) {
 	span.AddEvent("agent.tool_calls.requested", trace.WithAttributes(
 		attribute.Int("agent.turn", turnCount),
 		attribute.Int("tool.call_count", toolCallCount),
 	))
-}
-
-func recordTotalToolCalls(span trace.Span, totalToolCalls int) {
-	span.SetAttributes(attribute.Int("agent.total_tool_calls", totalToolCalls))
 }
 
 func recordAgentSuccess(

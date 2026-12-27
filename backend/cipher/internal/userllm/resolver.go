@@ -5,6 +5,7 @@
 package userllm
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -235,9 +236,7 @@ func (r *Resolver) Test(
 	if err != nil {
 		res.Error = err.Error()
 	}
-	if res.Model == "" {
-		res.Model = req.Slug
-	}
+	res.Model = cmp.Or(res.Model, req.Slug)
 
 	if req.ModelID != nil {
 		if recErr := r.models.RecordVerification(ctx, budgetID, *req.ModelID, res.Error); recErr != nil {
@@ -271,10 +270,7 @@ func (r *Resolver) testChat(ctx context.Context, m model.UserLLMModel) (string, 
 		Provider:  string(m.Provider),
 		Model:     m.Slug,
 		MaxTokens: 64,
-		Messages: []model.AgentMessage{{
-			Role:    model.RoleUser,
-			Content: []model.ContentBlock{{Type: "text", Text: "Reply with the single word: ok"}},
-		}},
+		Messages:  []model.AgentMessage{llm.TextMessage(model.RoleUser, "Reply with the single word: ok")},
 	}, nil)
 	if err != nil {
 		return "", err

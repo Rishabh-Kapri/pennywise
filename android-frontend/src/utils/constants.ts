@@ -1,15 +1,8 @@
-export enum LoadingState {
-  IDLE = 'idle',
-  PENDING = 'pending',
-  SUCCESS = 'success',
-  ERROR = 'error'
-}
+export type LoadingState = 'idle' | 'pending' | 'success' | 'error';
 
 export interface PaginationResponse<T> {
   data: T;
-  pagination: {
-    nextCursor?: string | null;
-  };
+  pagination: { nextCursor?: string | null };
   total: number;
   /** Money in and out across everything the query matches, not just this page. */
   totals?: AmountTotals;

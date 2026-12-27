@@ -246,7 +246,7 @@ func connectAdapter(t *testing.T, mb *fakeMailbox, token *oauth2.Token, exchange
 	t.Helper()
 	a, _ := newAdapter(t, mb)
 	a.cfg.WebClientID, a.cfg.WebClientSecret = "id", "secret"
-	a.exchange = func(_ context.Context, cfg *oauth2.Config, code string, _ ...oauth2.AuthCodeOption) (*oauth2.Token, error) {
+	a.exchange = func(cfg *oauth2.Config, _ context.Context, code string, _ ...oauth2.AuthCodeOption) (*oauth2.Token, error) {
 		if cfg.RedirectURL != webRedirectURL || code != "the-code" {
 			t.Fatalf("exchange got redirect %q code %q", cfg.RedirectURL, code)
 		}
@@ -296,7 +296,7 @@ func TestConnect(t *testing.T) {
 		a, _ := newAdapter(t, &fakeMailbox{address: "me@gmail.com"})
 		a.cfg.AndroidClientID = "android-id"
 		var gotOpts int
-		a.exchange = func(_ context.Context, cfg *oauth2.Config, code string, opts ...oauth2.AuthCodeOption) (*oauth2.Token, error) {
+		a.exchange = func(cfg *oauth2.Config, _ context.Context, code string, opts ...oauth2.AuthCodeOption) (*oauth2.Token, error) {
 			if cfg.ClientID != "android-id" || cfg.RedirectURL != "dev.app:/oauthredirect" || code != "the-code" {
 				t.Fatalf("exchange got client %q redirect %q code %q", cfg.ClientID, cfg.RedirectURL, code)
 			}

@@ -33,9 +33,7 @@ func (r *llmUsageRepo) Record(ctx context.Context, u model.LLMUsage) error {
 		latency = 0
 	}
 	// A call without a provider cost takes its model's price, if it has one.
-	_, err := r.Executor(ctx).Exec(
-		ctx,
-		`INSERT INTO llm_usage (
+	return r.exec(ctx, `INSERT INTO llm_usage (
 			budget_id, user_id, agent_run_id, purpose, provider, model, prompt_version,
 			input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_micros,
 			latency_ms, stop_reason, status, error, model_id, cost_estimated
@@ -54,23 +52,18 @@ func (r *llmUsageRepo) Record(ctx context.Context, u model.LLMUsage) error {
 		u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens, u.CostMicros,
 		latency, u.StopReason, string(status), u.Error, u.ModelID,
 	)
-	return err
 }
 
-// usageTotalsSQL is the aggregate list every Summary query selects, in the
-// order scanUsageTotals reads it.
-const usageTotalsSQL = `count(*),
-	count(*) FILTER (WHERE status <> 'ok'),
-	count(*) FILTER (WHERE cost_micros IS NULL),
-	count(*) FILTER (WHERE cost_estimated),
-	COALESCE(sum(input_tokens), 0),
-	COALESCE(sum(output_tokens), 0),
-	COALESCE(sum(cache_read_tokens), 0),
-	COALESCE(sum(cost_micros), 0)`
-
-func usageTotalsDest(t *model.LLMUsageTotals) []any {
-	return []any{&t.Calls, &t.FailedCalls, &t.UnpricedCalls, &t.EstimatedCalls, &t.InputTokens, &t.OutputTokens, &t.CacheReadTokens, &t.CostMicros}
-}
+// usageTotalsSQL is the aggregate list every Summary query selects, named for
+// model.LLMUsageTotals.
+const usageTotalsSQL = `count(*) AS calls,
+	count(*) FILTER (WHERE status <> 'ok') AS failed_calls,
+	count(*) FILTER (WHERE cost_micros IS NULL) AS unpriced_calls,
+	count(*) FILTER (WHERE cost_estimated) AS estimated_calls,
+	COALESCE(sum(input_tokens), 0) AS input_tokens,
+	COALESCE(sum(output_tokens), 0) AS output_tokens,
+	COALESCE(sum(cache_read_tokens), 0) AS cache_read_tokens,
+	COALESCE(sum(cost_micros), 0) AS cost_micros`
 
 func (r *llmUsageRepo) Summary(
 	ctx context.Context,
@@ -81,61 +74,30 @@ func (r *llmUsageRepo) Summary(
 	summary := model.LLMUsageSummary{
 		Since: since, Days: []model.LLMUsageDay{}, ByPurpose: []model.LLMUsageGroup{}, ByModel: []model.LLMUsageGroup{},
 	}
-	exec := r.Executor(ctx)
-	if err := exec.QueryRow(ctx,
-		`SELECT `+usageTotalsSQL+` FROM llm_usage WHERE budget_id = $1 AND created_at >= $2`,
-		budgetID, since,
-	).Scan(usageTotalsDest(&summary.Totals)...); err != nil {
+	totals, err := queryOne(ctx, r, byName[model.LLMUsageTotals],
+		`SELECT `+usageTotalsSQL+` FROM llm_usage WHERE budget_id = $1 AND created_at >= $2`, budgetID, since)
+	if err != nil || totals.Calls == 0 {
 		return summary, err
 	}
-	if summary.Totals.Calls == 0 {
-		return summary, nil
-	}
+	summary.Totals = *totals
 
-	rows, err := exec.Query(ctx, `
-		SELECT to_char((created_at AT TIME ZONE $3)::date, 'YYYY-MM-DD') AS day, `+usageTotalsSQL+`
+	summary.Days, err = queryList(ctx, r, byName[model.LLMUsageDay], `
+		SELECT to_char((created_at AT TIME ZONE $3)::date, 'YYYY-MM-DD') AS date, `+usageTotalsSQL+`
 		FROM llm_usage WHERE budget_id = $1 AND created_at >= $2
-		GROUP BY day ORDER BY day`, budgetID, since, tz)
+		GROUP BY 1 ORDER BY 1`, budgetID, since, tz)
 	if err != nil {
-		return summary, err
-	}
-	for rows.Next() {
-		var d model.LLMUsageDay
-		if err := rows.Scan(append([]any{&d.Date}, usageTotalsDest(&d.LLMUsageTotals)...)...); err != nil {
-			rows.Close()
-			return summary, err
-		}
-		summary.Days = append(summary.Days, d)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return summary, err
 	}
 
 	groups := func(keyCols string) ([]model.LLMUsageGroup, error) {
-		rows, err := exec.Query(ctx, `
+		return queryList(ctx, r, byName[model.LLMUsageGroup], `
 			SELECT `+keyCols+`, `+usageTotalsSQL+`
 			FROM llm_usage WHERE budget_id = $1 AND created_at >= $2
 			GROUP BY 1, 2 ORDER BY sum(cost_micros) DESC NULLS LAST, count(*) DESC`, budgetID, since)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		out := []model.LLMUsageGroup{}
-		for rows.Next() {
-			var g model.LLMUsageGroup
-			if err := rows.Scan(append([]any{&g.Key, &g.Provider}, usageTotalsDest(&g.LLMUsageTotals)...)...); err != nil {
-				return nil, err
-			}
-			out = append(out, g)
-		}
-		return out, rows.Err()
 	}
-	if summary.ByPurpose, err = groups(`purpose, ''`); err != nil {
+	if summary.ByPurpose, err = groups(`purpose AS key, '' AS provider`); err != nil {
 		return summary, err
 	}
-	if summary.ByModel, err = groups(`model, provider`); err != nil {
-		return summary, err
-	}
-	return summary, nil
+	summary.ByModel, err = groups(`model AS key, provider`)
+	return summary, err
 }

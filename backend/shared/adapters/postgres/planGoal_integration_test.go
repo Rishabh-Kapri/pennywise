@@ -18,8 +18,7 @@ func TestPlanGoals(t *testing.T) {
 		op := model.AuditOperation{ID: uuid.New(), BudgetID: m.budgetID, Kind: "ADD_GOAL"}
 		return audit.Do(ctx, op, func(ctx context.Context) error { return repo.SavePlanGoal(ctx, op, g, create) })
 	}
-	_, err := m.pool.Exec(ctx, `INSERT INTO transactions(id,budget_id,account_id,date,amount,status,category_id) VALUES($1,$2,$3,'2026-01-20',-1500,'APPROVED',$4),($5,$2,$3,'2025-12-20',-99,'APPROVED',$4)`, uuid.New(), m.budgetID, m.checking, m.categories[0], uuid.New())
-	require.NoError(t, err)
+	mustExec(t, m.pool, `INSERT INTO transactions(id,budget_id,account_id,date,amount,status,category_id) VALUES($1,$2,$3,'2026-01-20',-1500,'APPROVED',$4),($5,$2,$3,'2025-12-20',-99,'APPROVED',$4)`, uuid.New(), m.budgetID, m.checking, m.categories[0], uuid.New())
 	trip := model.PlanGoal{ID: uuid.New(), Name: "Trip", Kind: "spend", StartMonth: "2026-01", Deadline: "2027-01", Funds: []model.GoalFund{{CategoryID: m.categories[0], Target: 5000}, {CategoryID: m.categories[1], Target: 700}}}
 	require.NoError(t, save(trip, true))
 	list, err := repo.PlanGoals(ctx, m.budgetID)

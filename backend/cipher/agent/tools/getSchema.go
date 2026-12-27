@@ -9,7 +9,7 @@ import (
 
 const GetSchemaToolName = "get_schema"
 
-type GetSchemaTool struct{}
+type GetSchemaTool struct{ toolLabels }
 
 type getSchemaArgs struct {
 	Tables []string `json:"tables"`
@@ -281,10 +281,6 @@ var allTables = map[string]tableSchema{
 			"For month comparisons use TO_DATE(month,'YYYY-MM').",
 		},
 	},
-}
-
-func (t GetSchemaTool) GetNormalizedName(isDone bool) string {
-	return ""
 }
 
 func (t GetSchemaTool) Normalize(

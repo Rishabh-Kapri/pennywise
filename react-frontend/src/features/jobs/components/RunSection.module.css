@@ -1,0 +1,139 @@
+.emailText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.emailMeta {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+/* sections */
+
+.section {
+  --tone: var(--color-text-secondary);
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 0.035);
+}
+
+.tone_attention {
+  --tone: var(--color-warning);
+}
+
+.tone_created {
+  --tone: var(--color-success);
+}
+
+.tone_active {
+  --tone: var(--color-primary-light);
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  color: var(--color-text-secondary);
+}
+
+.sectionIcon {
+  display: flex;
+  flex: none;
+  color: var(--tone);
+}
+
+.spinChild svg {
+  animation: spin 1.2s linear infinite;
+}
+
+.sectionTitle {
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.sectionCount {
+  flex: none;
+  min-width: 1.5rem;
+  margin-right: auto;
+  padding: 0 0.5rem;
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 0.08);
+  color: var(--color-text);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+.sectionBody {
+  overflow: hidden;
+}
+
+/* email rows */
+
+.email {
+  border-top: 1px solid rgb(255 255 255 / 0.06);
+}
+
+.emailOpen {
+  background: rgb(255 255 255 / 0.03);
+}
+
+.emailRow {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.625rem 1rem;
+  color: var(--color-text-secondary);
+}
+
+.sectionHeader:hover,
+.emailRow:hover {
+  background: rgb(255 255 255 / 0.04);
+}
+
+.emailTitle {
+  overflow: hidden;
+  color: var(--color-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  flex: none;
+  font-size: 0.875rem;
+}
+
+.status_attention {
+  color: var(--color-warning);
+}
+
+.status_failed {
+  color: var(--color-error);
+}
+
+.status_active {
+  color: var(--color-text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinChild svg {
+    animation: none;
+  }
+}
+
+/* the subtitle already says it, and the arrow needs to stay on the title's line */
+@container (max-width: 34rem) {
+  .status {
+    display: none;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

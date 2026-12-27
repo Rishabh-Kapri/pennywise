@@ -2,9 +2,10 @@ package postgres
 
 import (
 	"context"
+	"testing"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/google/uuid"
-	"testing"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 

@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"go.opentelemetry.io/otel/attribute"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -31,9 +33,7 @@ func TestLangfuseExporterMakesAgentTheRoot(t *testing.T) {
 	httpSpan.End()
 
 	spans := sink.GetSpans()
-	if len(spans) != 3 {
-		t.Fatalf("exported %d spans, want agent, LLM, and tool", len(spans))
-	}
+	require.Lenf(t, spans, 3, "exported %d spans, want agent, LLM, and tool", len(spans))
 	for _, span := range spans {
 		switch span.Name {
 		case "agent.run":

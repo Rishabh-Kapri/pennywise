@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, CheckCircle, Flask, PencilSimpleLine, Plus, Trash, Warning, XCircle } from '@phosphor-icons/react';
-import { getLocaleDate } from '@/utils/date.utils';
+import { Plus } from '@phosphor-icons/react';
 import type { Payee, PayeeRule } from '../types/payee.types';
 import type { PayeeRuleInput } from '../store/payeeSlice';
 import { testRules } from '../payeeUtils';
 import { RuleEditor } from './RuleEditor';
-import { Button, Chip, ChipGroup, Input, Select } from '@/components/common';
-import styles from './Payees.module.css';
+import { RuleRow } from './RuleRow';
+import { RuleTester } from './RuleTester';
+import { Button, Chip, ChipGroup, Select } from '@/components/common';
+import parts from './PayeeParts.module.css';
+import styles from './RulesTable.module.css';
 
 type RuleFilter = 'all' | 'EXACT' | 'PATTERN' | 'nocategory';
 type RuleSort = 'match' | 'payee' | 'newest';
@@ -81,54 +83,15 @@ export function RulesView({
   const editorProps = { payees, allRules: rules, categoryNameById, saving, onSave: saveRule, onCancel: () => setEditing(null) };
 
   return (
-    <div className={styles.rulesView}>
-      <section className={styles.tester} aria-label="Test a bank string">
-        <div className={styles.testerHead}>
-          <Flask size={18} />
-          <div>
-            <h3>Test a bank string</h3>
-            <p>Paste a merchant name or UPI handle from a bank email to see which rule catches it.</p>
-          </div>
-        </div>
-        <Input
-          className={styles.mono}
-          value={sample}
-          spellCheck={false}
-          placeholder="e.g. SWIGGY INSTAMART or paytmqr045@paytm"
-          onChange={(event) => setSample(event.target.value)}
-        />
-        {sample.trim() && (
-          <div className={styles.testerResult} aria-live="polite">
-            {test.winner ? (
-              test.winner.categoryId ? (
-                <p className={styles.sampleYes}>
-                  <CheckCircle size={16} weight="fill" />
-                  <span>
-                    <code>{test.winner.matchString}</code> assigns <strong>{test.winner.payeeName}</strong> →{' '}
-                    <strong>{test.winner.categoryName ?? categoryNameById[test.winner.categoryId]}</strong>
-                    {test.matches.length > 1 && ` (also matched by ${test.matches.length - 1} more)`}
-                  </span>
-                </p>
-              ) : (
-                <p className={styles.hintWarn}>
-                  <Warning size={16} />
-                  <span>
-                    <code>{test.winner.matchString}</code> matches, but has no category, so the pipeline skips rules
-                    and asks AI.
-                  </span>
-                </p>
-              )
-            ) : (
-              <p className={styles.sampleNo}>
-                <XCircle size={16} weight="fill" />
-                <span>No rule matches. The pipeline will fall back to learned matches and AI.</span>
-              </p>
-            )}
-          </div>
-        )}
-      </section>
+    <div className={styles.view}>
+      <RuleTester
+        sample={sample}
+        onSampleChange={setSample}
+        test={test}
+        categoryNameById={categoryNameById}
+      />
 
-      <div className={styles.rulesToolbar}>
+      <div className={styles.toolbar}>
         <ChipGroup role="tablist" aria-label="Filter rules">
           {(
             [
@@ -153,7 +116,7 @@ export function RulesView({
               </Chip>
             ))}
         </ChipGroup>
-        <div className={styles.rulesToolbarEnd}>
+        <div className={styles.toolbarEnd}>
           <Select
             size="sm"
             value={sort}
@@ -173,8 +136,8 @@ export function RulesView({
 
       {editing === 'new' && <RuleEditor {...editorProps} />}
 
-      <div className={styles.rulesTable} role="table" aria-label="Payee rules">
-        <div className={styles.rulesHead} role="row">
+      <div className={`${parts.card} ${styles.table}`} role="table" aria-label="Payee rules">
+        <div className={styles.head} role="row">
           <span role="columnheader">Bank string</span>
           <span role="columnheader">Payee</span>
           <span role="columnheader">Category</span>
@@ -183,64 +146,29 @@ export function RulesView({
             Actions
           </span>
         </div>
-        <div className={styles.rulesBody}>
+        <div className={styles.body}>
           {loading &&
             rules.length === 0 &&
-            Array.from({ length: 6 }, (_, index) => <div key={index} className={styles.rowSkeleton} />)}
+            Array.from({ length: 6 }, (_, index) => <div key={index} className={parts.rowSkeleton} />)}
           {visible.map((rule) =>
             editing === rule.id ? (
-              <div key={rule.id} className={styles.rulesEditRow}>
+              <div key={rule.id} className={styles.editRow}>
                 <RuleEditor {...editorProps} rule={rule} payeeId={rule.payeeId} allowPayeeChange />
               </div>
             ) : (
-              <div
+              <RuleRow
                 key={rule.id}
-                role="row"
-                className={`${styles.rulesRow} ${rule.id === test.winner?.id ? styles.rulesRowWinner : matchedIds.has(rule.id) ? styles.rulesRowMatched : ''}`}>
-                <span role="cell" className={styles.rulesMatch}>
-                  <span className={rule.matchType === 'PATTERN' ? styles.typePattern : styles.typeExact}>
-                    {rule.matchType === 'PATTERN' ? 'Pattern' : 'Exact'}
-                  </span>
-                  <code className={styles.ruleString} title={rule.matchString}>
-                    {rule.matchString}
-                  </code>
-                </span>
-                <span role="cell" className={styles.rulesPayee}>
-                  <ArrowRight size={13} className={styles.ruleArrow} />
-                  <Button variant="link" onClick={() => onOpenPayee(rule.payeeId)}>
-                    {rule.payeeName ?? 'Unknown payee'}
-                  </Button>
-                </span>
-                <span role="cell">
-                  {rule.categoryId ? (
-                    <span className={styles.categoryChip}>{rule.categoryName ?? categoryNameById[rule.categoryId]}</span>
-                  ) : (
-                    <span className={styles.categoryMissing}>
-                      <Warning size={13} /> No category
-                    </span>
-                  )}
-                </span>
-                <span role="cell" className={styles.rulesDate}>
-                  {rule.createdAt ? getLocaleDate(rule.createdAt, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
-                </span>
-                <span role="cell" className={styles.ruleCardActions}>
-                  <Button variant="ghost" size="sm" iconOnly aria-label="Edit rule" onClick={() => setEditing(rule.id)}>
-                    <PencilSimpleLine size={15} />
-                  </Button>
-                  <Button
-                    variant="dangerGhost"
-                    size="sm"
-                    iconOnly
-                    aria-label="Delete rule"
-                    onClick={() => onDeleteRule(rule)}>
-                    <Trash size={15} />
-                  </Button>
-                </span>
-              </div>
+                rule={rule}
+                categoryNameById={categoryNameById}
+                tested={rule.id === test.winner?.id ? 'winner' : matchedIds.has(rule.id) ? 'matched' : undefined}
+                onOpenPayee={() => onOpenPayee(rule.payeeId)}
+                onEdit={() => setEditing(rule.id)}
+                onDelete={() => onDeleteRule(rule)}
+              />
             ),
           )}
           {!loading && visible.length === 0 && (
-            <div className={styles.listEmpty}>
+            <div className={parts.listEmpty}>
               {rules.length === 0
                 ? 'No rules yet. Rules are learned when you correct an email transaction, or add one here.'
                 : 'No rules match these filters.'}

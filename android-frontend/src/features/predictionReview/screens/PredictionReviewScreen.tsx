@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Modal, RefreshControl, StyleSheet, View } from 'react-native';
 import { Bot, ListChecks } from 'lucide-react-native';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { EmptyState } from '../../../components/EmptyState';
@@ -12,7 +13,6 @@ import { Screen } from '../../../components/Screen';
 import { SheetOverlay } from '../../../components/Sheet';
 import { StackHeader } from '../../../components/StackHeader';
 import { colors, radii, spacing } from '../../../theme';
-import { LoadingState } from '../../../utils/constants';
 import { formatCurrency, formatShortDate } from '../../../utils/date';
 import { formatConfidence } from '../../ai/utils';
 import { usePickerOptions } from '../../transactions/usePickerOptions';
@@ -114,9 +114,7 @@ function CorrectSheet({ item, onClose }: { item: PredictionReviewItem; onClose: 
             placeholder="Uncategorized"
             onPress={() => setOverlay('category')}
           />
-          <AppText variant="caption" muted>
-            Corrections update the transaction and teach the payee rules.
-          </AppText>
+          <Caption>Corrections update the transaction and teach the payee rules.</Caption>
         </View>
       </SheetOverlay>
       {overlay === 'payee' ? (
@@ -154,18 +152,18 @@ function ReviewCard({ item, onCorrect }: { item: PredictionReviewItem; onCorrect
   const submitting = useAppSelector(selectReviewSubmittingId) === item.id;
 
   return (
-    <Card style={[styles.card, item.reviewedAt ? styles.reviewed : null]}>
-      <View style={styles.cardHead}>
-        <View style={styles.grow}>
+    <Card style={[layout.gapMd, item.reviewedAt ? layout.pressed : null]}>
+      <View style={layout.rowMd}>
+        <View style={layout.grow}>
           <AppText weight="semibold" tabular tone={item.transactionAmount > 0 ? 'success' : undefined}>
             {formatCurrency(item.transactionAmount, { signed: true })}
           </AppText>
-          <AppText variant="caption" muted numberOfLines={1}>
+          <Caption numberOfLines={1}>
             {[formatShortDate(item.transactionDate), item.accountName].filter(Boolean).join(' · ')}
-          </AppText>
+          </Caption>
         </View>
         {item.reviewedAt ? (
-          <View style={[styles.chip, styles.reviewedChip]}>
+          <View style={[styles.chip, layout.tintSuccess]}>
             <AppText variant="caption" weight="semibold" tone="success">
               Reviewed
             </AppText>
@@ -176,16 +174,14 @@ function ReviewCard({ item, onCorrect }: { item: PredictionReviewItem; onCorrect
       <View style={styles.chips}>
         <Chip label="payee" value={item.payeeConfidence} />
         <Chip label="category" value={item.categoryConfidence} />
-        <View style={[styles.chip, styles.sourceChip]}>
-          <AppText variant="caption" muted>
-            {item.source}
-          </AppText>
+        <View style={[styles.chip, layout.tintStrong]}>
+          <Caption>{item.source}</Caption>
         </View>
       </View>
 
-      <View style={styles.comparison}>
+      <View style={layout.columnsMd}>
         <View style={styles.column}>
-          <View style={styles.columnTitle}>
+          <View style={layout.rowXs}>
             <Bot size={13} color={colors.muted} />
             <AppText variant="label" tone="faint">
               Predicted
@@ -204,9 +200,9 @@ function ReviewCard({ item, onCorrect }: { item: PredictionReviewItem; onCorrect
       </View>
 
       {item.transactionNote ? (
-        <AppText variant="caption" muted numberOfLines={3} style={styles.note}>
+        <Caption numberOfLines={3} style={styles.note}>
           {item.transactionNote}
-        </AppText>
+        </Caption>
       ) : null}
 
       <View style={styles.actions}>
@@ -248,7 +244,7 @@ export function PredictionReviewScreen() {
 
   return (
     <Screen
-      style={styles.screen}
+      style={layout.gapLg}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}
     >
       <StackHeader title="Prediction review" subtitle="Corrections train the payee rules" />
@@ -268,11 +264,9 @@ export function PredictionReviewScreen() {
 
       {error ? <ErrorNote>{error}</ErrorNote> : null}
 
-      {loading === LoadingState.PENDING && items.length === 0 ? (
+      {loading === 'pending' && items.length === 0 ? (
         <Card>
-          <AppText variant="caption" muted>
-            Loading…
-          </AppText>
+          <Caption>Loading…</Caption>
         </Card>
       ) : items.length === 0 ? (
         <EmptyState
@@ -290,24 +284,6 @@ export function PredictionReviewScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    gap: spacing.lg
-  },
-  grow: {
-    flex: 1,
-    minWidth: 0
-  },
-  card: {
-    gap: spacing.md
-  },
-  reviewed: {
-    opacity: 0.7
-  },
-  cardHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md
-  },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -318,16 +294,6 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: radii.full
   },
-  sourceChip: {
-    backgroundColor: colors.surfaceStrong
-  },
-  reviewedChip: {
-    backgroundColor: colors.successMuted
-  },
-  comparison: {
-    flexDirection: 'row',
-    gap: spacing.md
-  },
   column: {
     flex: 1,
     minWidth: 0,
@@ -335,11 +301,6 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     borderRadius: radii.sm,
     backgroundColor: colors.surfaceStrong
-  },
-  columnTitle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs
   },
   valueLine: {
     gap: 0

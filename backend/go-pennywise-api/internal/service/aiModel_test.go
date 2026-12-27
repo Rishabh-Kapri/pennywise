@@ -5,10 +5,11 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
-
-	"github.com/google/uuid"
 )
 
 type fakeLLMModelRepo struct {
@@ -72,9 +73,7 @@ func TestAIModelCreate(t *testing.T) {
 			Provider: model.LLMProviderOpenRouter, Kind: model.LLMModelDecision,
 			Slug: " classify-v1 ", Endpoint: "https://decisions.example.com/v1",
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		if tested == nil || tested.Slug != "classify-v1" || tested.Endpoint != "https://decisions.example.com/v1" {
 			t.Fatalf("tested = %+v", tested)
 		}

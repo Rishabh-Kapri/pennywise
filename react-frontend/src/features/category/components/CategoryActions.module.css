@@ -167,6 +167,10 @@
   outline: none;
 }
 
+.input::placeholder {
+  color: color-mix(in srgb, var(--color-text-secondary) 75%, transparent);
+}
+
 .hint {
   color: var(--color-text-secondary);
   font-size: 0.75rem;

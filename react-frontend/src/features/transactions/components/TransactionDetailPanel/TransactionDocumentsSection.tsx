@@ -4,10 +4,10 @@ import { useTransactionDocuments } from '@/features/documents/hooks/useTransacti
 import type { DocumentFile } from '@/features/documents/types/document.types';
 import type { Transaction } from '../../types/transaction.types';
 import { Button } from '@/components/common';
-import styles from './TransactionDetailPanel.module.css';
+import parts from './PanelParts.module.css';
+import styles from './TransactionDocumentsSection.module.css';
 import { formatFileSize } from '@/utils/format';
 import { ReceiptSplit } from './ReceiptSplit';
-import type { SplitHandlers } from './useSplit';
 
 function DocumentTile({
   doc,
@@ -21,25 +21,25 @@ function DocumentTile({
   onRemove: () => void;
 }) {
   return (
-    <div className={styles.documentTile}>
-      <button type="button" className={styles.documentPreview} onClick={onOpen} title={doc.fileName}>
+    <div className={styles.tile}>
+      <button type="button" className={styles.preview} onClick={onOpen} title={doc.fileName}>
         {previewUrl ? (
-          <img src={previewUrl} alt={doc.fileName} className={styles.documentThumb} />
+          <img src={previewUrl} alt={doc.fileName} className={styles.thumb} />
         ) : (
-          <span className={styles.documentIcon}>
+          <span className={styles.icon}>
             {doc.mimeType === 'application/pdf' ? <FilePdfIcon size={28} /> : <PaperclipIcon size={28} />}
           </span>
         )}
       </button>
-      <div className={styles.documentMeta}>
-        <span className={styles.documentName} title={doc.fileName}>
+      <div className={styles.meta}>
+        <span className={styles.name} title={doc.fileName}>
           {doc.fileName}
         </span>
-        <span className={styles.documentSize}>{formatFileSize(doc.sizeBytes)}</span>
+        <span className={styles.size}>{formatFileSize(doc.sizeBytes)}</span>
       </div>
       <button
         type="button"
-        className={styles.documentDeleteBtn}
+        className={styles.deleteBtn}
         onClick={onRemove}
         aria-label={`Delete ${doc.fileName}`}>
         <TrashIcon size={14} />
@@ -48,7 +48,13 @@ function DocumentTile({
   );
 }
 
-export function TransactionDocumentsSection({ txn, ...split }: SplitHandlers & { txn: Transaction }) {
+export function TransactionDocumentsSection({
+  txn,
+  onChange,
+}: {
+  txn: Transaction;
+  onChange: (changes: Partial<Transaction>) => void;
+}) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const {
@@ -79,10 +85,10 @@ export function TransactionDocumentsSection({ txn, ...split }: SplitHandlers & {
   };
 
   return (
-    <section className={styles.documentsSection}>
-      <span className={styles.sectionTitle}>Receipts &amp; documents</span>
+    <section className={parts.section}>
+      <span className={parts.sectionTitle}>Receipts &amp; documents</span>
 
-      <div className={styles.documentGrid}>
+      <div className={styles.grid}>
         {documents.map((doc) => (
           <DocumentTile
             key={doc.id}
@@ -95,7 +101,7 @@ export function TransactionDocumentsSection({ txn, ...split }: SplitHandlers & {
 
         <button
           type="button"
-          className={styles.documentAddBtn}
+          className={styles.addBtn}
           onClick={() => inputRef.current?.click()}
           disabled={isUploading}>
           <PlusIcon size={18} />
@@ -109,7 +115,7 @@ export function TransactionDocumentsSection({ txn, ...split }: SplitHandlers & {
         </button>
       </div>
 
-      <div className={styles.locationActions}>
+      <div className={styles.actions}>
         <Button
           variant="secondary"
           size="sm"
@@ -122,17 +128,19 @@ export function TransactionDocumentsSection({ txn, ...split }: SplitHandlers & {
       </div>
 
       {/* a new or deleted document changes what was read, so it starts over */}
-      {documents.length > 0 && <ReceiptSplit key={documents.map((doc) => doc.id).join()} txn={txn} {...split} />}
+      {documents.length > 0 && (
+        <ReceiptSplit key={documents.map((doc) => doc.id).join()} txn={txn} onChange={onChange} />
+      )}
 
-      {isLoading && documents.length === 0 && <span className={styles.emptyValue}>Loading documents…</span>}
-      {error && <span className={styles.errorText}>{error}</span>}
+      {isLoading && documents.length === 0 && <span className={parts.emptyValue}>Loading documents…</span>}
+      {error && <span className={parts.errorText}>{error}</span>}
 
       <input
         ref={pdfInputRef}
         type="file"
         multiple
         accept="image/jpeg,image/png"
-        className={styles.hiddenFileInput}
+        className={styles.hiddenInput}
         onChange={handlePdfFileChange}
       />
 
@@ -141,7 +149,7 @@ export function TransactionDocumentsSection({ txn, ...split }: SplitHandlers & {
         type="file"
         multiple
         accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
-        className={styles.hiddenFileInput}
+        className={styles.hiddenInput}
         onChange={handleFileChange}
       />
     </section>

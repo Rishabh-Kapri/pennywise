@@ -1,109 +1,74 @@
-
-import { ArrowLeft, CalendarDots as CalendarDays, CaretLeft as ChevronLeft, CaretRight as ChevronRight, FileText, Info, PencilLine, Receipt as ReceiptText } from '@phosphor-icons/react';
-import type { Transaction } from '../../types/transaction.types';
-import { formatSourceTime } from '../../utils/sourceTime';
-import styles from '../Transaction/Transaction.module.css';
 import { useEffect, useMemo, useState } from 'react';
-import { AccountLogo } from '@/features/accounts/components/BankLogo/AccountLogo';
+import type { Transaction } from '../../types/transaction.types';
+import { categoryLabel } from '../../split';
+import { amountIn } from '../../utils/amount';
+import { getLocaleDate } from '@/utils/date.utils';
 import { formatAmount } from '@/utils/format';
-import { amountIn, transactionNet } from '../../utils/amount';
-import { categoryLabel, describeParts, isSplit } from '../../split';
-import { useAppSelector } from '@/app/hooks';
+import { dateLabel } from './dateLabel';
+import { MobileAccount } from './MobileAccount';
+import { MobileTransactionDetail } from './MobileTransactionDetail';
+import styles from './TransactionMobile.module.css';
 
-function MobileAccount({ txn }: { txn: Transaction }) {
+interface DateGroup {
+  date: string;
+  rows: { txn: Transaction; index: number }[];
+}
+
+function groupByDate(transactions: Transaction[]) {
+  const groups = new Map<string, DateGroup>();
+  transactions.forEach((txn, index) => {
+    const group = groups.get(txn.date) ?? { date: txn.date, rows: [] };
+    group.rows.push({ txn, index });
+    groups.set(txn.date, group);
+  });
+  return Array.from(groups.values());
+}
+
+function TransactionCard({
+  txn,
+  isSelected,
+  showAccountName,
+  categoryIds,
+  onClick,
+}: {
+  txn: Transaction;
+  isSelected: boolean;
+  showAccountName: boolean;
+  categoryIds: string[];
+  onClick: () => void;
+}) {
+  const { net: amount, whole } = amountIn(txn, categoryIds);
+  const isInflow = amount > 0;
+
   return (
-    <span className={styles.mobileAccountLabel}>
-      <AccountLogo accountId={txn.accountId} name={txn.accountName} size="xs" />
-      <span>{txn.accountName || 'Account'}</span>
-    </span>
+    <button type="button" className={`${styles.card} ${isSelected ? styles.selected : ''}`} onClick={onClick}>
+      <div className={styles.topRow}>
+        <span className={styles.payee}>{txn.payeeName || txn.accountName || 'Transaction'}</span>
+        <span className={styles.date}>{dateLabel(txn)}</span>
+      </div>
+      <div className={styles.bottomRow}>
+        <span className={`${styles.amount} ${isInflow ? styles.inflow : ''}`}>
+          {isInflow ? '+' : '-'} {formatAmount(Math.abs(amount))}
+          {whole !== undefined && <span className={styles.whole}> of {formatAmount(Math.abs(whole))}</span>}
+        </span>
+        <span className={styles.category}>{categoryLabel(txn.categoryName, txn.categoryParts) || 'Uncategorized'}</span>
+      </div>
+      {showAccountName && txn.accountName && (
+        <div className={styles.account}>
+          <MobileAccount txn={txn} />
+        </div>
+      )}
+    </button>
   );
 }
 
-interface TransactionMobileProps {
+interface Props {
   transactions: Transaction[];
   selectedTransactionId?: string;
   showAccountName: boolean;
   /** The category filter: a split payment shows its share of these. */
   categoryIds: string[];
-  onSelectTransaction: (index: number, transaction: Transaction) => void;
-}
-
-function getTransactionDate(txn: Transaction) {
-  return new Date(`${txn.date}T00:00:00`);
-}
-
-function getDateGroupLabel(txn: Transaction) {
-  return getTransactionDate(txn).toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'long',
-  });
-}
-
-function getCardDateLabel(txn: Transaction) {
-  const date = getTransactionDate(txn).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-  });
-  const time = formatSourceTime(txn.occurredAt);
-  return time ? `${date} · ${time}` : date;
-}
-
-function getDetailDateLabel(txn: Transaction) {
-  const date = getTransactionDate(txn).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: '2-digit',
-  });
-  const time = formatSourceTime(txn.occurredAt);
-  return time ? `${date} · ${time}` : date;
-}
-
-interface TransactionCardView {
-  amount: number;
-  whole?: number;
-  cardDateLabel: string;
-  index: number;
-  isInflow: boolean;
-  txn: Transaction;
-}
-
-interface TransactionDateGroup {
-  key: string;
-  label: string;
-  transactions: TransactionCardView[];
-}
-
-function groupTransactionsByDate(transactions: Transaction[], categoryIds: string[]) {
-  const groups = new Map<string, TransactionDateGroup>();
-
-  transactions.forEach((txn, index) => {
-    const key = txn.date;
-    const { net: amount, whole } = amountIn(txn, categoryIds);
-    const cardView: TransactionCardView = {
-      amount,
-      whole,
-      cardDateLabel: getCardDateLabel(txn),
-      index,
-      isInflow: amount > 0,
-      txn,
-    };
-
-    const existingGroup = groups.get(key);
-
-    if (existingGroup) {
-      existingGroup.transactions.push(cardView);
-      return;
-    }
-
-    groups.set(key, {
-      key,
-      label: getDateGroupLabel(txn),
-      transactions: [cardView],
-    });
-  });
-
-  return Array.from(groups.values());
+  onSelectTransaction: (transaction: Transaction) => void;
 }
 
 export function TransactionMobile({
@@ -112,33 +77,9 @@ export function TransactionMobile({
   showAccountName,
   categoryIds,
   onSelectTransaction,
-}: TransactionMobileProps) {
+}: Props) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
-  const categories = useAppSelector((state) => state.categories.allCategories);
-  const groupedTransactions = useMemo(
-    () => groupTransactionsByDate(transactions, categoryIds),
-    [transactions, categoryIds],
-  );
-  const hasTransactions = useMemo(
-    () => groupedTransactions.length > 0,
-    [groupedTransactions],
-  );
-  const activeTransaction = useMemo(
-    () => (activeIndex === null ? null : transactions[activeIndex]),
-    [activeIndex, transactions],
-  );
-  const activeAmount = useMemo(
-    () => (activeTransaction ? transactionNet(activeTransaction) : 0),
-    [activeTransaction],
-  );
-  const canGoPrevious = useMemo(
-    () => activeIndex !== null && activeIndex > 0,
-    [activeIndex],
-  );
-  const canGoNext = useMemo(
-    () => activeIndex !== null && activeIndex < transactions.length - 1,
-    [activeIndex, transactions.length],
-  );
+  const groups = useMemo(() => groupByDate(transactions), [transactions]);
 
   useEffect(() => {
     if (activeIndex !== null && activeIndex >= transactions.length) {
@@ -146,177 +87,48 @@ export function TransactionMobile({
     }
   }, [activeIndex, transactions.length]);
 
-  if (!hasTransactions) {
+  const show = (index: number) => {
+    setActiveIndex(index);
+    onSelectTransaction(transactions[index]);
+  };
+
+  if (transactions.length === 0) {
     return (
-      <div className={styles.mobileEmptyState}>
+      <div className={styles.empty}>
         <span>No transactions found</span>
       </div>
     );
   }
 
-  if (activeTransaction && activeIndex !== null) {
-    const isInflow = activeAmount > 0;
-
+  if (activeIndex !== null && transactions[activeIndex]) {
     return (
-      <div className={styles.mobileDetail}>
-        <div className={styles.mobileDetailNav}>
-          <button
-            type="button"
-            className={styles.mobileIconButton}
-            aria-label="Back to transactions"
-            onClick={() => setActiveIndex(null)}>
-            <ArrowLeft size={24} />
-          </button>
-          <div className={styles.mobileDetailStepper}>
-            <button
-              type="button"
-              className={styles.mobileIconButton}
-              aria-label="Previous transaction"
-              disabled={!canGoPrevious}
-              onClick={() => {
-                const nextIndex = activeIndex - 1;
-                setActiveIndex(nextIndex);
-                onSelectTransaction(nextIndex, transactions[nextIndex]);
-              }}>
-              <ChevronLeft size={24} />
-            </button>
-            <button
-              type="button"
-              className={styles.mobileIconButton}
-              aria-label="Next transaction"
-              disabled={!canGoNext}
-              onClick={() => {
-                const nextIndex = activeIndex + 1;
-                setActiveIndex(nextIndex);
-                onSelectTransaction(nextIndex, transactions[nextIndex]);
-              }}>
-              <ChevronRight size={24} />
-            </button>
-          </div>
-        </div>
-
-        <section className={styles.mobileDetailHero}>
-          <div
-            className={`${styles.mobileDetailAmount} ${
-              isInflow ? styles.mobileTxnInflow : ''
-            }`}>
-            {isInflow ? '+' : '-'}{' '}
-            {formatAmount(Math.abs(activeAmount))}
-          </div>
-          <div className={styles.mobileDetailCategory}>
-            {isSplit(activeTransaction.categoryParts)
-              ? describeParts(activeTransaction.categoryParts, (id) => categories.find((c) => c.id === id)?.name)
-              : activeTransaction.categoryName || 'Uncategorized'}
-          </div>
-        </section>
-
-        <section className={styles.mobileDetailMetaGrid}>
-          <div>
-            <span>From</span>
-            <strong>
-              <MobileAccount txn={activeTransaction} />
-            </strong>
-          </div>
-          <div>
-            <span>On</span>
-            <strong>{getDetailDateLabel(activeTransaction)}</strong>
-          </div>
-        </section>
-
-        <section className={styles.mobileDetailPanel}>
-          <div className={styles.mobileDetailRow}>
-            <PencilLine size={22} />
-            <div>
-              <span>Paid to</span>
-              <strong>{activeTransaction.payeeName || 'Transaction'}</strong>
-            </div>
-            <ChevronRight size={22} />
-          </div>
-        </section>
-
-        <section className={styles.mobileDetailPanel}>
-          <div className={styles.mobileDetailRow}>
-            <Info size={22} />
-            <strong>More Details</strong>
-            <ChevronRight size={22} />
-          </div>
-        </section>
-
-        <section className={styles.mobileDetailNotes}>
-          <div className={styles.mobileDetailNotesHeader}>
-            <span>
-              <CalendarDays size={20} />
-              Notes
-            </span>
-            <span>
-              <ReceiptText size={20} />
-              Add receipt
-            </span>
-          </div>
-          <p>
-            <FileText size={20} />
-            {activeTransaction.note ||
-              'Something about this transaction you would like to recall later?'}
-          </p>
-        </section>
-      </div>
+      <MobileTransactionDetail
+        txn={transactions[activeIndex]}
+        onBack={() => setActiveIndex(null)}
+        onPrevious={activeIndex > 0 ? () => show(activeIndex - 1) : undefined}
+        onNext={activeIndex < transactions.length - 1 ? () => show(activeIndex + 1) : undefined}
+      />
     );
   }
 
   return (
-    <div className={styles.mobileTxnContainer}>
-      {groupedTransactions.map((group) => (
-        <section key={group.key} className={styles.mobileTxnGroup}>
-          <div className={styles.mobileDateHeader}>
-            <span>{group.label}</span>
+    <div className={styles.list}>
+      {groups.map(({ date, rows }) => (
+        <section key={date} className={styles.group}>
+          <div className={styles.dateHeader}>
+            <span>{getLocaleDate(date, { day: '2-digit', month: 'long' }, ['en-GB'])}</span>
           </div>
-          <div className={styles.mobileTxnCards}>
-            {group.transactions.map((card) => {
-              return (
-                <button
-                  type="button"
-                  key={card.txn.id ?? `${card.txn.date}-${card.index}`}
-                  className={`${styles.mobileTxnCard} ${
-                    selectedTransactionId === card.txn.id ? styles.selected : ''
-                  }`}
-                  onClick={() => {
-                    setActiveIndex(card.index);
-                    onSelectTransaction(card.index, card.txn);
-                  }}>
-                  <div className={styles.mobileTxnTopRow}>
-                    <span className={styles.mobileTxnPayee}>
-                      {card.txn.payeeName ||
-                        card.txn.accountName ||
-                        'Transaction'}
-                    </span>
-                    <span className={styles.mobileTxnDate}>
-                      {card.cardDateLabel}
-                    </span>
-                  </div>
-                  <div className={styles.mobileTxnBottomRow}>
-                    <span
-                      className={`${styles.mobileTxnAmount} ${
-                        card.isInflow ? styles.mobileTxnInflow : ''
-                      }`}>
-                      {card.isInflow ? '+' : '-'}{' '}
-                      {formatAmount(Math.abs(card.amount))}
-                      {card.whole !== undefined && (
-                        <span className={styles.wholeAmount}> of {formatAmount(Math.abs(card.whole))}</span>
-                      )}
-                    </span>
-                    <span className={styles.mobileTxnCategory}>
-                      {/* <Banknote size={18} /> */}
-                      {categoryLabel(card.txn.categoryName, card.txn.categoryParts) || 'Uncategorized'}
-                    </span>
-                  </div>
-                  {showAccountName && card.txn.accountName && (
-                    <div className={styles.mobileTxnAccount}>
-                      <MobileAccount txn={card.txn} />
-                    </div>
-                  )}
-                </button>
-              );
-            })}
+          <div className={styles.cards}>
+            {rows.map(({ txn, index }) => (
+              <TransactionCard
+                key={txn.id ?? `${txn.date}-${index}`}
+                txn={txn}
+                isSelected={selectedTransactionId === txn.id}
+                showAccountName={showAccountName}
+                categoryIds={categoryIds}
+                onClick={() => show(index)}
+              />
+            ))}
           </div>
         </section>
       ))}

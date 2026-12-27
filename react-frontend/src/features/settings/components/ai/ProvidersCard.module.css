@@ -1,0 +1,8 @@
+.notice {
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  background: var(--color-budget-upcoming-bg);
+  color: var(--color-budget-upcoming-fg);
+  font-size: 0.875rem;
+}

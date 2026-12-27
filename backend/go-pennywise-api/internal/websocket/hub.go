@@ -16,7 +16,6 @@ import (
 type ConnectionHub interface {
 	Register(budgetId uuid.UUID, userId uuid.UUID, conn *websocket.Conn) *Client
 	UnregisterClient(client *Client)
-	UnregisterBudget(budgetId uuid.UUID)
 	// DisconnectUser closes every socket userId holds on budgetId: they've
 	// left the budget, so they must stop receiving its events.
 	DisconnectUser(budgetId uuid.UUID, userId uuid.UUID)
@@ -132,25 +131,6 @@ func (r *connectionHub) UnregisterClient(client *Client) {
 	// if no more clients, remove budgetId too
 	if len(clients) == 0 {
 		delete(r.connections, client.BudgetID)
-	}
-}
-
-func (r *connectionHub) UnregisterBudget(budgetId uuid.UUID) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if clients, ok := r.connections[budgetId]; ok {
-		for client, connected := range clients {
-			if connected {
-				r.removeClientFromRoomLocked(client)
-				delete(clients, client)
-				close(client.Send)
-				_ = client.Conn.Close()
-			}
-		}
-		if len(clients) == 0 {
-			delete(r.connections, budgetId)
-		}
 	}
 }
 

@@ -6,13 +6,8 @@ import { transactionNet } from '../../utils/amount';
 
 const budgetAccounts = new Set<string>(BudgetAccountNames.map(({ value }) => value));
 
-export interface SplitHandlers {
-  onChange: (key: 'categoryParts', parts: CategoryPart[]) => void;
-  onCategory: (id: string, name: string) => void;
-}
-
 /** Whether a transaction can be split, and putting parts on it. */
-export function useSplit(txn: Transaction, { onChange, onCategory }: SplitHandlers) {
+export function useSplit(txn: Transaction, onChange: (changes: Partial<Transaction>) => void) {
   const categories = useAppSelector((state) => state.categories.allCategories);
   const account = useAppSelector((state) => state.accounts.allAccounts.find((a) => a.id === txn.accountId));
   const payee = useAppSelector((state) => state.payees.allPayees.find((p) => p.id === txn.payeeId));
@@ -22,8 +17,11 @@ export function useSplit(txn: Transaction, { onChange, onCategory }: SplitHandle
   // The payment is filed under its largest part; with one row left that row is its category.
   const change = (parts: CategoryPart[]) => {
     const id = mainCategory(parts.length ? parts : (txn.categoryParts ?? []).filter((part) => part.categoryId));
-    onChange('categoryParts', isSplit(parts) ? parts : []);
-    onCategory(id, nameOf(id) ?? '');
+    onChange({
+      categoryParts: isSplit(parts) ? parts : [],
+      categoryId: id || null,
+      categoryName: nameOf(id) || null,
+    });
   };
 
   const canSplit =

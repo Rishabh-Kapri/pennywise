@@ -6,9 +6,8 @@ import { Button } from '@/components/common';
 import { Card } from '@/components/common/Card/Card';
 import { fetchInflowAmount, refreshSelectedCategoryGroups } from '@/features/category/store/categorySlice';
 import { apiClient } from '@/utils/api';
-import { addMonths, getCurrentMonthKey, getLocaleDate, getSelectedMonthInHumanFormat } from '@/utils/date.utils';
+import { addMonths, getCurrentMonthKey, getLocaleDate, getSelectedMonthInHumanFormat, shortDay } from '@/utils/date.utils';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
-import { shortDay } from '../owed/shortDay';
 import { Stat } from '../reports/components/ReportParts';
 import {
   changeText,

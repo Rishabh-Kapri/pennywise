@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from 'react';
 import { Pressable, StyleSheet, type PressableProps } from 'react-native';
 import { colors, radii, spacing } from '../theme';
+import { layout } from './layout';
 import { AppText } from './AppText';
 
 type Props = PropsWithChildren<
@@ -18,11 +19,11 @@ export function Button({ children, variant = 'primary', size = 'md', style, ...p
         styles.base,
         size === 'sm' && styles.small,
         variant === 'primary' && styles.primary,
-        variant === 'secondary' && styles.secondary,
+        variant === 'secondary' && layout.tintStrong,
         variant === 'ghost' && styles.ghost,
-        variant === 'danger' && styles.danger,
+        variant === 'danger' && layout.tintDanger,
         pressed && styles.pressed,
-        props.disabled && styles.disabled,
+        props.disabled && layout.disabled,
         typeof style === 'function' ? style({ pressed }) : style
       ]}
     >
@@ -30,10 +31,10 @@ export function Button({ children, variant = 'primary', size = 'md', style, ...p
         <AppText
           weight="semibold"
           style={[
-            styles.label,
+            layout.textCenter,
             variant === 'primary' && styles.primaryLabel,
-            variant === 'danger' && styles.dangerLabel,
-            variant === 'ghost' && styles.ghostLabel
+            variant === 'danger' && layout.textDanger,
+            variant === 'ghost' && layout.textPrimary
           ]}
         >
           {children}
@@ -60,31 +61,13 @@ const styles = StyleSheet.create({
   primary: {
     backgroundColor: colors.primary
   },
-  secondary: {
-    backgroundColor: colors.surfaceStrong
-  },
   ghost: {
     backgroundColor: 'transparent'
-  },
-  danger: {
-    backgroundColor: colors.dangerMuted
-  },
-  label: {
-    textAlign: 'center'
   },
   primaryLabel: {
     color: colors.onPrimary
   },
-  dangerLabel: {
-    color: colors.danger
-  },
-  ghostLabel: {
-    color: colors.primary
-  },
   pressed: {
     opacity: 0.72
-  },
-  disabled: {
-    opacity: 0.45
   }
 });

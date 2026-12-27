@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/google/uuid"
 )
 
@@ -58,16 +60,12 @@ func TestObservedBrokerRecordsOnlyRealChanges(t *testing.T) {
 	log = &fakeLog{}
 	o = NewObservedBroker(&fakeBroker{enqueue: EnqueueResult{JobID: id, Duplicate: true}}, log)
 	_, _ = o.Enqueue(ctx, "email.extract", nil)
-	if len(log.events) != 0 {
-		t.Fatalf("duplicate enqueue recorded %+v", log.events)
-	}
+	require.Empty(t, log.events, "duplicate enqueue recorded")
 
 	log = &fakeLog{}
 	o = NewObservedBroker(&fakeBroker{err: errors.New("claim lost")}, log)
 	_ = o.MarkCompleted(ctx, Claim{JobID: id}, nil, time.Second)
-	if len(log.events) != 0 {
-		t.Fatalf("failed call recorded %+v", log.events)
-	}
+	require.Empty(t, log.events, "failed call recorded")
 }
 
 func TestObservedBrokerHistoryIsBestEffort(t *testing.T) {
@@ -80,9 +78,7 @@ func TestObservedBrokerHistoryIsBestEffort(t *testing.T) {
 	if err := o.MarkPending(ctx, &Job{Attempt: 2, MaxAttempts: 3}, Claim{JobID: uuid.New(), WorkerID: "w-1", Attempt: 2}, "boom", runAt); err != nil {
 		t.Fatalf("append failure leaked into the broker call: %v", err)
 	}
-	if log.ctxErr != nil {
-		t.Fatalf("append ran on a cancelled ctx: %v", log.ctxErr)
-	}
+	require.Nil(t, log.ctxErr, "append ran on a cancelled ctx")
 	e := log.events[0]
 	if e.Type != EventRetryScheduled || e.Error != "boom" || e.NextRunAt == nil || !e.NextRunAt.Equal(runAt) ||
 		e.Attempt != 2 || e.Actor != "w-1" {
@@ -103,15 +99,9 @@ func TestObservedBrokerAnnouncesChanges(t *testing.T) {
 	notifier := &fakeNotifier{}
 	o := NewObservedBroker(&fakeBroker{}, &fakeLog{}).WithNotifier(notifier)
 
-	if err := o.UpdateProgress(context.Background(), claim, []byte(`{"message":"x"}`)); err != nil {
-		t.Fatal(err)
-	}
-	if err := o.MarkDead(context.Background(), claim, "boom", "out of attempts"); err != nil {
-		t.Fatal(err)
-	}
-	if len(notifier.updates) != 2 {
-		t.Fatalf("updates = %+v", notifier.updates)
-	}
+	require.NoError(t, o.UpdateProgress(context.Background(), claim, []byte(`{"message":"x"}`)))
+	require.NoError(t, o.MarkDead(context.Background(), claim, "boom", "out of attempts"))
+	require.Len(t, notifier.updates, 2, "updates")
 	first, second := notifier.updates[0], notifier.updates[1]
 	if first.Status != RunningJobStatus || string(first.Progress) != `{"message":"x"}` || *first.BudgetID != budget {
 		t.Errorf("progress update = %+v", first)

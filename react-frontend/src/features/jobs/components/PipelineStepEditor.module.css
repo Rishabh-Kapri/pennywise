@@ -1,0 +1,118 @@
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem 0 0 2.625rem;
+}
+
+.adapters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border: 0;
+}
+
+.fieldLabel {
+  margin-bottom: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.adapter {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.adapter:hover {
+  background: var(--color-surface-tertiary);
+}
+
+.adapterOff {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.adapter input {
+  margin-top: 0.1875rem;
+  accent-color: var(--color-primary);
+}
+
+.adapterText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  font-size: 0.875rem;
+}
+
+.adapterLabel {
+  font-weight: 500;
+}
+
+.modelFields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.hint {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.notice {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.notice a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.editorActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.reset {
+  margin-left: auto;
+}
+
+@container (max-width: 32rem) {
+  .editor {
+    padding-left: 0;
+  }
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.check input {
+  margin-top: 0.1875rem;
+  accent-color: var(--color-primary);
+}
+
+.check .hint {
+  display: block;
+}

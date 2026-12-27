@@ -4,48 +4,23 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-
-	"github.com/gin-gonic/gin"
 )
 
-type UserHandler interface {
-	Search(c *gin.Context)
-	Update(c *gin.Context)
+type UserHandler struct{ Service service.UserService }
+
+func (h UserHandler) Search(c *gin.Context) {
+	users, err := h.Service.Search(c.Request.Context(), strings.TrimSpace(c.Query("email")))
+	answer(c, http.StatusOK, users, err, http.StatusBadRequest)
 }
 
-type userHandler struct {
-	service service.UserService
-}
-
-func NewUserHandler(service service.UserService) UserHandler {
-	return &userHandler{service}
-}
-
-func (h *userHandler) Search(c *gin.Context) {
-	ctx := c.Request.Context()
-	email := strings.TrimSpace(c.Query("email"))
-	users, err := h.service.Search(ctx, email)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, users)
-}
-
-func (h *userHandler) Update(c *gin.Context) {
-	ctx := c.Request.Context()
-
+func (h UserHandler) Update(c *gin.Context) {
 	var user model.User
-	if err := c.ShouldBindJSON(&user); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	if bindJSON(c, &user) {
+		updated, err := h.Service.Update(c.Request.Context(), user)
+		answer(c, http.StatusOK, updated, err, http.StatusBadRequest)
 	}
-	updatedUser, err := h.service.Update(ctx, user)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, updatedUser)
 }

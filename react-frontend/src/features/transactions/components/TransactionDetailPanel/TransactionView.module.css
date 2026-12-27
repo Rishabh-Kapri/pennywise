@@ -1,0 +1,29 @@
+.reviewActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.notesInput {
+  width: 100%;
+  min-height: 4.75rem;
+  max-height: 16rem;
+  field-sizing: content;
+  resize: vertical;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 0.65rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.notesInput:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent);
+}

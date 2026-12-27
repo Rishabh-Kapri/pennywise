@@ -80,7 +80,6 @@ func (h *httpTransport) requestWithBody(
 	headers map[string][]string,
 	data any,
 ) (doResult, error) {
-	// logger.Logger(ctx).Debug("httpTransport."+method, "url", h.baseUrl, "path", path, "data", data)
 	var url string
 	if strings.HasPrefix(path, "https://") {
 		url = path
@@ -129,10 +128,9 @@ func (h *httpTransport) handleBodyParse(ctx context.Context, req doResult) (tran
 		return resp, errs.Wrap(errs.CodeHTTPClientError,
 			fmt.Sprintf("%s request for %s: reading the response body failed", originalReq.Method, originalReq.URL.String()), err)
 	}
-	// Bodies carry LLM output and bank text, so they are only logged at debug.
+	// A provider can echo bank text in successful responses and errors.
 	log.Info("response", "method", originalReq.Method, "url", originalReq.URL.String(),
 		"status", req.StatusCode, "bytes", len(parsedBody))
-	log.Debug("response body", "url", originalReq.URL.String(), "body", string(parsedBody))
 
 	resp.StatusCode = req.StatusCode
 	resp.Body = parsedBody
@@ -234,7 +232,7 @@ func (h *httpTransport) do(
 			errBody = errBody[:512] + "..."
 		}
 		log.Error("request failed", "method", req.Method, "url", req.URL.String(),
-			"status", res.StatusCode, "body", errBody)
+			"status", res.StatusCode, "bytes", len(body))
 		msg := fmt.Sprintf("%s request for %s failed with status code: %d", req.Method, req.URL.String(), res.StatusCode)
 		if errBody != "" {
 			msg += ": " + errBody

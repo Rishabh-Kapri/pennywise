@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { colors, radii, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
 import type { APIKey } from '../types';
 import { formatDate } from '../utils';
+import { errorText } from '../../../utils/errors';
 
 function KeyRow({ apiKey, isLast }: { apiKey: APIKey; isLast: boolean }) {
   return (
@@ -19,7 +21,7 @@ function KeyRow({ apiKey, isLast }: { apiKey: APIKey; isLast: boolean }) {
           </AppText>
         ) : null}
         {apiKey.description ? (
-          <AppText variant="caption" muted numberOfLines={2}>{apiKey.description}</AppText>
+          <Caption numberOfLines={2}>{apiKey.description}</Caption>
         ) : null}
         <View style={styles.keyMeta}>
           <AppText variant="caption" tone="faint">{apiKey.scopes?.join(', ') ?? 'read'}</AppText>
@@ -70,26 +72,26 @@ export function APIKeys() {
       setNewKeyName('');
       await loadKeys();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to create API key');
+      setError(errorText(err, 'Failed to create API key'));
     } finally {
       setCreating(false);
     }
   };
 
   return (
-    <View style={styles.section}>
+    <View style={layout.gapSm}>
       <View style={styles.sectionHead}>
         <AppText variant="label" tone="faint">API keys</AppText>
-        <AppText variant="caption" muted>
+        <Caption>
           {keys.length} key{keys.length === 1 ? '' : 's'}
-        </AppText>
+        </Caption>
       </View>
 
-      <Card style={styles.card}>
+      <Card style={layout.padYXs}>
         {loading ? (
-          <AppText variant="caption" muted>Loading keys…</AppText>
+          <Caption>Loading keys…</Caption>
         ) : keys.length === 0 ? (
-          <AppText variant="caption" muted>No API keys created yet.</AppText>
+          <Caption>No API keys created yet.</Caption>
         ) : (
           keys.map((apiKey, index) => (
             <KeyRow key={apiKey.id} apiKey={apiKey} isLast={index === keys.length - 1} />
@@ -111,7 +113,7 @@ export function APIKeys() {
         </Card>
       ) : null}
 
-      <Card style={styles.createCard}>
+      <Card style={layout.gapMd}>
         <TextInput
           value={newKeyName}
           onChangeText={setNewKeyName}
@@ -133,17 +135,11 @@ export function APIKeys() {
 }
 
 const styles = StyleSheet.create({
-  section: {
-    gap: spacing.sm
-  },
   sectionHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginLeft: spacing.xs
-  },
-  card: {
-    paddingVertical: spacing.xs
   },
   keyRow: {
     paddingVertical: spacing.md
@@ -169,9 +165,6 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderRadius: radii.md,
     backgroundColor: colors.surface
-  },
-  createCard: {
-    gap: spacing.md
   },
   input: {
     minHeight: 44,

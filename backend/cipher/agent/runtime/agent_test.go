@@ -16,6 +16,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // scriptedLLM returns a fixed sequence of responses, recording what it was sent
@@ -100,7 +101,9 @@ func testContext(t *testing.T) context.Context {
 	return utils.WithUserID(ctx, uuid.New())
 }
 
-func newTestAgent(t *testing.T, client llm.LLM, registry *tools.ToolRegistry, opts ...AgentOption) *Agent {
+// newTestAgent is an agent on client with cfg's settings. toolNames are the
+// tools it has, all of which fail.
+func newTestAgent(t *testing.T, client llm.LLM, cfg Config, toolNames ...string) *Agent {
 	t.Helper()
 
 	tel, err := otelSDK.NewTelemetry(context.Background(), otelSDK.Config{
@@ -110,35 +113,34 @@ func newTestAgent(t *testing.T, client llm.LLM, registry *tools.ToolRegistry, op
 	if err != nil {
 		t.Fatalf("telemetry setup: %v", err)
 	}
-
-	opts = append([]AgentOption{WithTelemetry(tel)}, opts...)
-	resolver := scriptedResolver{client: llm.NewObservedLLM(client, tel, "test")}
-	agent, err := NewAgent(resolver, registry, opts...)
-	if err != nil {
-		t.Fatalf("NewAgent: %v", err)
+	cfg.Telemetry = tel
+	cfg.LLMResolver = scriptedResolver{client: llm.NewObservedLLM(client, tel, "test")}
+	cfg.Tools = tools.NewToolRegistry()
+	for _, name := range toolNames {
+		cfg.Tools.RegisterTool(failingTool{name: name})
 	}
-	return agent
+	return NewAgent(cfg)
+}
+
+// ask is a request with one user message.
+func ask(text string) sharedModel.ChatRequest {
+	return sharedModel.ChatRequest{
+		Messages: []sharedModel.AgentMessage{llm.TextMessage(sharedModel.RoleUser, text)},
+	}
 }
 
 // A failed tool must come back to the model as an is_error result. Dropping it
 // leaves the assistant's tool_use block unanswered, which the provider rejects
 // on the following turn, and denies the model any chance to correct itself.
 func TestRunReturnsToolFailureToModel(t *testing.T) {
-	registry := tools.NewToolRegistry()
-	registry.RegisterTool(failingTool{name: "execute_sql"})
-
 	client := &scriptedLLM{responses: []sharedModel.ChatResponse{
 		toolUseResponse("call_1", "execute_sql"),
 		endTurnResponse("I hit an error reading that data."),
 	}}
 
-	agent := newTestAgent(t, client, registry)
+	agent := newTestAgent(t, client, Config{}, "execute_sql")
 
-	res, err := agent.Run(testContext(t), sharedModel.ChatRequest{
-		Messages: []sharedModel.AgentMessage{
-			{Role: sharedModel.RoleUser, Content: []sharedModel.ContentBlock{{Type: "text", Text: "how much did I spend?"}}},
-		},
-	}, WithUpdateMetadata(false), WithRunMemoryEnabled(false))
+	res, err := agent.Run(testContext(t), ask("how much did I spend?"), SystemPrompt{})
 	if err != nil {
 		t.Fatalf("Run returned error, want graceful recovery: %v", err)
 	}
@@ -170,23 +172,18 @@ func TestRunReturnsToolFailureToModel(t *testing.T) {
 }
 
 func TestRunKeepsLumoLiteAfterQuotaFallback(t *testing.T) {
-	registry := tools.NewToolRegistry()
-	registry.RegisterTool(failingTool{name: "execute_sql"})
 	first := toolUseResponse("call_1", "execute_sql")
 	first.Model = "lumo-lite"
 	second := endTurnResponse("Done")
 	second.Model = "lumo-lite"
 	client := &scriptedLLM{responses: []sharedModel.ChatResponse{first, second}}
-	agent := newTestAgent(t, client, registry)
+	agent := newTestAgent(t, client, Config{}, "execute_sql")
 
 	response, err := agent.Run(testContext(t), sharedModel.ChatRequest{
 		Provider: "lumo",
 		Model:    "lumo-max",
-		Messages: []sharedModel.AgentMessage{{
-			Role:    sharedModel.RoleUser,
-			Content: []sharedModel.ContentBlock{{Type: "text", Text: "check my data"}},
-		}},
-	}, WithUpdateMetadata(false), WithRunMemoryEnabled(false))
+		Messages: ask("check my data").Messages,
+	}, SystemPrompt{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,22 +198,15 @@ func TestRunKeepsLumoLiteAfterQuotaFallback(t *testing.T) {
 // Every tool_use must have a matching tool_result in the next request,
 // regardless of how the tool behaved.
 func TestRunNeverLeavesToolCallUnanswered(t *testing.T) {
-	registry := tools.NewToolRegistry()
-	registry.RegisterTool(failingTool{name: "execute_sql"})
-
 	client := &scriptedLLM{responses: []sharedModel.ChatResponse{
 		toolUseResponse("call_1", "execute_sql"),
 		toolUseResponse("call_2", "missing_tool"),
 		endTurnResponse("done"),
 	}}
 
-	agent := newTestAgent(t, client, registry)
+	agent := newTestAgent(t, client, Config{}, "execute_sql")
 
-	if _, err := agent.Run(testContext(t), sharedModel.ChatRequest{
-		Messages: []sharedModel.AgentMessage{
-			{Role: sharedModel.RoleUser, Content: []sharedModel.ContentBlock{{Type: "text", Text: "hi"}}},
-		},
-	}, WithUpdateMetadata(false), WithRunMemoryEnabled(false)); err != nil {
+	if _, err := agent.Run(testContext(t), ask("hi"), SystemPrompt{}); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
 
@@ -239,22 +229,15 @@ func TestRunNeverLeavesToolCallUnanswered(t *testing.T) {
 // Exhausting the tool budget should still answer the user rather than surfacing
 // an error bubble.
 func TestRunExhaustingToolBudgetStillAnswers(t *testing.T) {
-	registry := tools.NewToolRegistry()
-	registry.RegisterTool(failingTool{name: "execute_sql"})
-
 	client := &scriptedLLM{responses: []sharedModel.ChatResponse{
 		toolUseResponse("call_1", "execute_sql"),
 		toolUseResponse("call_2", "execute_sql"),
 		endTurnResponse("Here is what I could determine."),
 	}}
 
-	agent := newTestAgent(t, client, registry, WithMaxToolCalls(1))
+	agent := newTestAgent(t, client, Config{MaxToolCalls: 1}, "execute_sql")
 
-	res, err := agent.Run(testContext(t), sharedModel.ChatRequest{
-		Messages: []sharedModel.AgentMessage{
-			{Role: sharedModel.RoleUser, Content: []sharedModel.ContentBlock{{Type: "text", Text: "hi"}}},
-		},
-	}, WithUpdateMetadata(false), WithRunMemoryEnabled(false))
+	res, err := agent.Run(testContext(t), ask("hi"), SystemPrompt{})
 	if err != nil {
 		t.Fatalf("Run returned error, want a final answer: %v", err)
 	}
@@ -272,24 +255,48 @@ func TestRunExhaustingToolBudgetStillAnswers(t *testing.T) {
 	}
 }
 
+// When the closing answer fails too, the refused calls are left out of what
+// memory is given.
+func TestRunForgetsRefusedToolsWithoutAnswer(t *testing.T) {
+	client := &scriptedLLM{responses: []sharedModel.ChatResponse{
+		toolUseResponse("call_1", "execute_sql"),
+		toolUseResponse("call_2", "execute_sql"),
+	}}
+	agent := newTestAgent(t, client, Config{MaxToolCalls: 1}, "execute_sql")
+	ctx := testContext(t)
+	req := ask("hi")
+	r := &run{Agent: agent, req: req, session: agent.tracePrivacy(ctx, req), span: trace.SpanFromContext(ctx)}
+
+	if _, err := r.loop(ctx); err == nil {
+		t.Fatal("loop returned no error")
+	}
+	// The question, the first call and its result.
+	if len(r.req.Messages) != 3 {
+		t.Errorf("messages = %d, want 3", len(r.req.Messages))
+	}
+}
+
+// Callers get the model's response along with the error it ended in.
+func TestRunReturnsResponseWithError(t *testing.T) {
+	client := &scriptedLLM{responses: []sharedModel.ChatResponse{{Model: "m", StopReason: sharedModel.StopReasonError}}}
+
+	res, err := newTestAgent(t, client, Config{}).Run(testContext(t), ask("hi"), SystemPrompt{})
+	if err == nil || res == nil || res.Model != "m" {
+		t.Errorf("Run() = %+v, %v; want the response and an error", res, err)
+	}
+}
+
 // Exhausting the turn budget takes the same graceful path.
 func TestRunExhaustingTurnBudgetStillAnswers(t *testing.T) {
-	registry := tools.NewToolRegistry()
-	registry.RegisterTool(failingTool{name: "execute_sql"})
-
 	client := &scriptedLLM{responses: []sharedModel.ChatResponse{
 		toolUseResponse("call_1", "execute_sql"),
 		toolUseResponse("call_2", "execute_sql"),
 		endTurnResponse("Partial answer."),
 	}}
 
-	agent := newTestAgent(t, client, registry, WithMaxTurns(2))
+	agent := newTestAgent(t, client, Config{MaxTurns: 2}, "execute_sql")
 
-	res, err := agent.Run(testContext(t), sharedModel.ChatRequest{
-		Messages: []sharedModel.AgentMessage{
-			{Role: sharedModel.RoleUser, Content: []sharedModel.ContentBlock{{Type: "text", Text: "hi"}}},
-		},
-	}, WithUpdateMetadata(false), WithRunMemoryEnabled(false))
+	res, err := agent.Run(testContext(t), ask("hi"), SystemPrompt{})
 	if err != nil {
 		t.Fatalf("Run returned error, want a final answer: %v", err)
 	}
@@ -309,13 +316,9 @@ func TestRunMaxTokensReturnsPartialAnswer(t *testing.T) {
 		StopReason: sharedModel.StopReasonMaxTokens,
 	}}}
 
-	agent := newTestAgent(t, client, tools.NewToolRegistry())
+	agent := newTestAgent(t, client, Config{})
 
-	res, err := agent.Run(testContext(t), sharedModel.ChatRequest{
-		Messages: []sharedModel.AgentMessage{
-			{Role: sharedModel.RoleUser, Content: []sharedModel.ContentBlock{{Type: "text", Text: "hi"}}},
-		},
-	}, WithUpdateMetadata(false), WithRunMemoryEnabled(false))
+	res, err := agent.Run(testContext(t), ask("hi"), SystemPrompt{})
 	if err != nil {
 		t.Fatalf("Run returned error, want the partial answer: %v", err)
 	}
@@ -328,20 +331,14 @@ func TestRunMaxTokensReturnsPartialAnswer(t *testing.T) {
 // dynamic half must not.
 func TestRunSplitsSystemPromptForCaching(t *testing.T) {
 	client := &scriptedLLM{responses: []sharedModel.ChatResponse{endTurnResponse("hello")}}
-	agent := newTestAgent(t, client, tools.NewToolRegistry())
+	agent := newTestAgent(t, client, Config{})
 
-	_, err := agent.Run(testContext(t), sharedModel.ChatRequest{
-		Messages: []sharedModel.AgentMessage{
-			{Role: sharedModel.RoleUser, Content: []sharedModel.ContentBlock{{Type: "text", Text: "hi"}}},
-		},
-	},
-		WithUpdateMetadata(false),
-		WithRunMemoryEnabled(false),
-		WithSystemPrompt(SystemPrompt{
+	_, err := agent.Run(testContext(t), ask("hi"),
+		SystemPrompt{
 			Static:  "stable instructions",
 			Dynamic: "today is %s",
 			Args:    []any{"2026-07-27"},
-		}),
+		},
 	)
 	if err != nil {
 		t.Fatalf("Run returned error: %v", err)
@@ -373,12 +370,8 @@ func TestRunDoesNotLogTheAnswer(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	defer slog.SetDefault(before)
 
-	agent := newTestAgent(t, &scriptedLLM{responses: []sharedModel.ChatResponse{endTurnResponse("You owe Asha 4321")}}, tools.NewToolRegistry())
-	if _, err := agent.Run(testContext(t), sharedModel.ChatRequest{
-		Messages: []sharedModel.AgentMessage{
-			{Role: sharedModel.RoleUser, Content: []sharedModel.ContentBlock{{Type: "text", Text: "who is Ravi"}}},
-		},
-	}, WithUpdateMetadata(false), WithRunMemoryEnabled(false)); err != nil {
+	agent := newTestAgent(t, &scriptedLLM{responses: []sharedModel.ChatResponse{endTurnResponse("You owe Asha 4321")}}, Config{})
+	if _, err := agent.Run(testContext(t), ask("who is Ravi"), SystemPrompt{}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(logs.String(), "run loop is closing") {

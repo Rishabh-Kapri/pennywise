@@ -25,7 +25,8 @@ func TestAndroidApk(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			w, c := makeReq(http.MethodGet, "/api/app/android", nil)
-			AndroidApk(tt.value, isDemo)(withUser(c, tt.user))
+			asUser(tt.user)(c)
+			AndroidApk(tt.value, isDemo)(c)
 			require.Equal(t, http.StatusOK, w.Code)
 			require.JSONEq(t, tt.want, w.Body.String())
 		})

@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -46,11 +47,11 @@ func TestObservationLogExcludesContent(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	defer slog.SetDefault(original)
 	repo := &observationRepo{}
-	m := newTestMemory(8000)
-	m.agentMemoryRepo = repo
-	m.llmResolver = llm.NewLLMRegistry(map[string]llm.RegistryEntry{
+	resolver := llm.NewLLMRegistry(map[string]llm.RegistryEntry{
 		"openrouter": {Client: llm.NewObservedLLM(observer{}, tel, "test")},
 	}, []string{"openrouter"})
+	m := NewObserver(repo, resolver, time.UTC)
+	m.countTokens = func([]model.AgentMessage) (int, error) { return 8000, nil }
 	require.NoError(t, m.OnRunPersisted(ctx, AgentRunData{Messages: []model.AgentMessage{
 		textMessage(model.RoleUser, 1, "synthetic-private-question"),
 	}}))

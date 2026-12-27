@@ -8,7 +8,7 @@ import { fetchInflowAmount } from '@/features/category/store/categorySlice';
 import { createTransaction } from '@/features/transactions/store/transactionSlice';
 import { SearchSelect } from '@/components/common/pickers/SearchSelect';
 import { formatCurrency } from '@/utils/format';
-import { errorMessage, toast } from '@/utils';
+import { attempt, errorMessage, toast } from '@/utils';
 import { getTodaysDate } from '@/utils/date.utils';
 import type { StepProps } from '../OnboardingWizard';
 import { Button, Chip, Input } from '@/components/common';
@@ -81,17 +81,19 @@ export function AccountsStep({ onNext, onBack, busy }: StepProps) {
     // The account exists from here on, so the form resets whatever happens to
     // its opening balance: trying again would add it twice.
     reset();
-    try {
-      const payeeId = budget.metadata?.startingBalPayeeId;
-      if (amount > 0 && account.id && payeeId) {
+    const { id: accountId, name: added } = account;
+    const { id: budgetId, metadata } = budget;
+    await attempt(`${added} added without its balance`, async () => {
+      const payeeId = metadata?.startingBalPayeeId;
+      if (amount > 0 && accountId && payeeId) {
         // Cash counts toward Ready to Assign; card debt has no category,
         // matching how the demo budget books an opening card balance.
         await dispatch(
           createTransaction({
-            budgetId: budget.id,
-            accountId: account.id,
+            budgetId,
+            accountId,
             payeeId,
-            categoryId: isCard ? null : (budget.metadata?.inflowCategoryId ?? null),
+            categoryId: isCard ? null : (metadata?.inflowCategoryId ?? null),
             date: getTodaysDate(),
             amount: isCard ? -amount : amount,
           }),
@@ -99,14 +101,9 @@ export function AccountsStep({ onNext, onBack, busy }: StepProps) {
         dispatch(fetchAllAccounts());
         dispatch(fetchInflowAmount());
       }
-      toast.success(`${account.name} added`);
-    } catch (err) {
-      toast.error(`${account.name} added without its balance`, {
-        description: errorMessage(err, 'Add the opening balance as a transaction.'),
-      });
-    } finally {
-      setSaving(false);
-    }
+      toast.success(`${added} added`);
+    }, 'Add the opening balance as a transaction.');
+    setSaving(false);
   };
 
   return (

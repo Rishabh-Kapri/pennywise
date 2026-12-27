@@ -13,9 +13,8 @@ func TestMonthReview(t *testing.T) {
 	ctx := context.Background()
 	m := newMoneyBudget(t)
 	b, food, fuel := m.budgetID, uuid.New(), uuid.New()
-	_, err := m.pool.Exec(ctx, `INSERT INTO categories(id,budget_id,name,category_group_id) SELECT x.id,$1,x.name,category_group_id FROM categories,(VALUES($2::uuid,'Food'),($3::uuid,'Fuel')) x(id,name)
+	mustExec(t, m.pool, `INSERT INTO categories(id,budget_id,name,category_group_id) SELECT x.id,$1,x.name,category_group_id FROM categories,(VALUES($2::uuid,'Food'),($3::uuid,'Fuel')) x(id,name)
  WHERE budget_id=$1 AND category_group_id IS NOT NULL AND categories.id=(SELECT id FROM categories WHERE budget_id=$1 AND category_group_id IS NOT NULL ORDER BY id LIMIT 1)`, b, food, fuel)
-	require.NoError(t, err)
 	repo, audit := NewMonthReviewRepository(m.pool), NewAudit(m.pool)
 	assign := func(category uuid.UUID, delta int64) {
 		t.Helper()
@@ -35,8 +34,7 @@ func TestMonthReview(t *testing.T) {
 		}
 		return NewAssignmentWriter(m.pool).Adjust(ctx, b, food, "2026-01", 20000)
 	}))
-	_, err = m.pool.Exec(ctx, `INSERT INTO transactions(id,budget_id,account_id,date,amount,status,category_id) VALUES($1,$2,$3,'2026-01-20',-1500,'APPROVED',$4)`, uuid.New(), b, m.checking, food)
-	require.NoError(t, err)
+	mustExec(t, m.pool, `INSERT INTO transactions(id,budget_id,account_id,date,amount,status,category_id) VALUES($1,$2,$3,'2026-01-20',-1500,'APPROVED',$4)`, uuid.New(), b, m.checking, food)
 
 	line := func(month string, id uuid.UUID) model.MonthLine {
 		t.Helper()

@@ -28,20 +28,6 @@ const persistTimeout = 10 * time.Second
 
 type HandlerFunc func(ctx context.Context, job *jobPort.Job) (json.RawMessage, error)
 
-type workerOpts struct {
-	concurrency       int
-	prefix            string
-	heartbeatInterval time.Duration
-	reaperInterval    time.Duration
-	staleThreshold    time.Duration
-	shutdownTimeout   time.Duration
-	pollInterval      time.Duration // wait after finding no job ready
-	baseBackoff       time.Duration
-	maxBackoff        time.Duration
-	queues            []string
-}
-type workerOpt func(*workerOpts)
-
 type jobRegistry struct {
 	handlers map[string]HandlerFunc
 }
@@ -51,42 +37,6 @@ type Worker struct {
 	registry jobRegistry
 	config   workerOpts
 	wg       sync.WaitGroup
-}
-
-func defaultWorkerOpts() workerOpts {
-	return workerOpts{
-		concurrency:       5,
-		heartbeatInterval: 30 * time.Second,
-		reaperInterval:    30 * time.Second,
-		staleThreshold:    5 * time.Minute,
-		prefix:            "pw",
-		shutdownTimeout:   time.Second * 30,
-		pollInterval:      time.Second * 10,
-		baseBackoff:       time.Second * 10,
-		maxBackoff:        time.Minute * 5,
-	}
-}
-
-// WithQueues sets the queues the worker claims from (model.Queue*
-// constants). Required: a worker only ever sees jobs on its own queues.
-func WithQueues(q []string) workerOpt {
-	return func(wo *workerOpts) {
-		wo.queues = q
-	}
-}
-
-// WithConcurrency sets the concurrency for handler goroutines. Default: 5
-func WithConcurrency(c int) workerOpt {
-	return func(wo *workerOpts) {
-		wo.concurrency = c
-	}
-}
-
-// WithPrefix sets the worker prefix. Default: pw (pennywise)
-func WithPrefix(p string) workerOpt {
-	return func(wo *workerOpts) {
-		wo.prefix = p
-	}
 }
 
 // Returns a new worker that will run the job
@@ -243,7 +193,9 @@ func (w *Worker) startHeartbeat(heartbeatCtx context.Context, claim jobPort.Clai
 }
 
 func (w *Worker) execute(ctx context.Context, workerID string, job *jobPort.Job) error {
-	handler, ok := w.registry.handlers[job.Type]
+	// Run needs a handler and ClaimJob is given exactly the handled types, so
+	// there always is one.
+	handler := w.registry.handlers[job.Type]
 	claim := jobPort.Claim{
 		JobID:    job.ID,
 		WorkerID: workerID,
@@ -251,22 +203,6 @@ func (w *Worker) execute(ctx context.Context, workerID string, job *jobPort.Job)
 		BudgetID: job.BudgetID,
 		Type:     job.Type,
 	}
-	if !ok {
-		logger.Logger(ctx).Warn("no handler registered for job", "type", job.Type)
-		persistCtx, persistCancel := context.WithTimeout(context.Background(), persistTimeout)
-		defer persistCancel()
-		err := w.broker.MarkDead(
-			persistCtx,
-			claim,
-			fmt.Sprintf("no handler registered for type: %q", job.Type),
-			"no handler registered",
-		)
-		if err != nil && !errs.HasCode(err, errs.CodeJobClaimLost) {
-			return err
-		}
-		return nil
-	}
-
 	// A lost claim means another worker may own the job now: stop the handler.
 	handlerCtx, cancelHandler := context.WithCancel(ctx)
 	defer cancelHandler()

@@ -1,4 +1,3 @@
-import { TransactionStatus } from './types';
 
 /**
  * The web's transaction filters (react-frontend …/types/filter.types.ts),
@@ -78,7 +77,7 @@ export function transactionListQuery(
   if (filters.note.trim()) params.set('note', filters.note.trim());
   if (filters.dateFrom) params.set('startDate', filters.dateFrom);
   if (filters.dateTo) params.set('endDate', filters.dateTo);
-  if (filters.pendingOnly) params.set('status', TransactionStatus.UNAPPROVED);
+  if (filters.pendingOnly) params.set('status', 'UNAPPROVED');
   if (page.cursor) params.set('cursor', page.cursor);
   params.set('limit', String(page.limit ?? 30));
   return params.toString();

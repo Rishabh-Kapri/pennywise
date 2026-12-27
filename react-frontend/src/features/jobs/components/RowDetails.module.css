@@ -1,0 +1,60 @@
+/* an opened row */
+
+.rowDetails {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0.25rem 1rem 1rem;
+}
+
+/* technical details */
+
+.technical {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border-muted);
+}
+
+.jobPicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.jobPick {
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.375rem;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.jobPick:hover {
+  background: rgb(255 255 255 / 0.06);
+  color: var(--color-text);
+}
+
+.jobPickOn {
+  background: var(--color-surface-secondary);
+  color: var(--color-text);
+}
+
+.errorWhy {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--color-text-secondary);
+}
+
+/* a finished message's "Open transaction" buttons */
+.openLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.openLinks a {
+  color: var(--color-text);
+  text-decoration: none;
+}

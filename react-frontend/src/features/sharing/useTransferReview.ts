@@ -1,6 +1,7 @@
 import { useAppDispatch, useAppSelector } from '../../app/hooks';
 import { fetchAllCategoryGroups, fetchInflowAmount } from '../category/store/categorySlice';
 import { useEffect, useRef, useState } from 'react';
+import { shortDay } from '../../utils/date.utils';
 import { apiClient } from '../../utils/api';
 
 type Entry = { id: string; version: number; account: string; date: string; payee: string; category: string };
@@ -26,7 +27,7 @@ export const evidence = (p: Pair) =>
     .join(' · ') || 'Amount and dates only';
 export const describe = (e: Entry) =>
   [
-    new Date(e.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+    shortDay(e.date),
     e.payee,
     e.category || 'Uncategorized',
   ]

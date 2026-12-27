@@ -1,7 +1,8 @@
 package llm
 
 import (
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -62,11 +63,12 @@ func observationOutput(text string, calls []sharedModel.ToolCall) any {
 	}
 }
 
-func boundedText(value string) string {
-	if len(value) <= spanContentLimit {
+// bounded cuts value to limit bytes without splitting a character.
+func bounded(value string, limit int) string {
+	if len(value) <= limit {
 		return value
 	}
-	value = value[:spanContentLimit]
+	value = value[:limit]
 	for !utf8.ValidString(value) {
 		value = value[:len(value)-1]
 	}
@@ -74,17 +76,9 @@ func boundedText(value string) string {
 }
 
 func writeBounded(builder *strings.Builder, value string) {
-	remaining := spanContentLimit - builder.Len()
-	if remaining <= 0 {
-		return
+	if remaining := spanContentLimit - builder.Len(); remaining > 0 {
+		builder.WriteString(bounded(value, remaining))
 	}
-	if len(value) > remaining {
-		value = value[:remaining]
-		for !utf8.ValidString(value) {
-			value = value[:len(value)-1]
-		}
-	}
-	builder.WriteString(value)
 }
 
 type streamedToolCall struct {
@@ -93,15 +87,20 @@ type streamedToolCall struct {
 	args strings.Builder
 }
 
-func orderedStreamToolCalls(tools map[int]*streamedToolCall) []sharedModel.ToolCall {
-	indexes := make([]int, 0, len(tools))
-	for index := range tools {
-		indexes = append(indexes, index)
+// streamedToolCalls holds the calls of a streamed answer by output index.
+type streamedToolCalls map[int]*streamedToolCall
+
+func (s streamedToolCalls) at(index int) *streamedToolCall {
+	if s[index] == nil {
+		s[index] = &streamedToolCall{}
 	}
-	sort.Ints(indexes)
-	calls := make([]sharedModel.ToolCall, 0, len(indexes))
-	for _, index := range indexes {
-		tool := tools[index]
+	return s[index]
+}
+
+func (s streamedToolCalls) ordered() []sharedModel.ToolCall {
+	calls := make([]sharedModel.ToolCall, 0, len(s))
+	for _, index := range slices.Sorted(maps.Keys(s)) {
+		tool := s[index]
 		calls = append(calls, sharedModel.ToolCall{
 			ID: tool.id, Name: tool.name, Arguments: []byte(tool.args.String()),
 		})

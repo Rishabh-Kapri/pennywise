@@ -7,7 +7,6 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -22,70 +21,22 @@ func NewRecurringTransactionRepository(pool *pgxpool.Pool) repository.RecurringT
 const recurringSelect = `
 	SELECT
 		r.id, r.budget_id, r.name, r.account_id, r.payee_id, r.category_id,
-		r.amount, COALESCE(r.note, ''), r.frequency, r.interval_count,
+		r.amount, COALESCE(r.note, '') AS note, r.frequency, r.interval_count,
 		r.next_date, r.end_date, r.last_run_date, r.anchor_day,
 		r.mode, r.autopay, r.subscription, r.paused, r.deleted, r.created_at, r.updated_at,
-		a.name, p.name, c.name
+		a.name AS account_name, p.name AS payee_name, c.name AS category_name
 	FROM recurring_transactions r
 	JOIN accounts a ON a.id = r.account_id
 	LEFT JOIN payees p ON p.id = r.payee_id
 	LEFT JOIN categories c ON c.id = r.category_id
 `
 
-func scanRecurring(rows pgx.Rows) (model.RecurringTransaction, error) {
-	var r model.RecurringTransaction
-	err := rows.Scan(
-		&r.ID,
-		&r.BudgetID,
-		&r.Name,
-		&r.AccountID,
-		&r.PayeeID,
-		&r.CategoryID,
-		&r.Amount,
-		&r.Note,
-		&r.Frequency,
-		&r.IntervalCount,
-		&r.NextDate,
-		&r.EndDate,
-		&r.LastRunDate,
-		&r.AnchorDay,
-		&r.Mode,
-		&r.Autopay,
-		&r.Subscription,
-		&r.Paused,
-		&r.Deleted,
-		&r.CreatedAt,
-		&r.UpdatedAt,
-		&r.AccountName,
-		&r.PayeeName,
-		&r.CategoryName,
-	)
-	return r, err
-}
-
 func (r *recurringTransactionRepo) GetAll(
 	ctx context.Context,
 	budgetId uuid.UUID,
 ) ([]model.RecurringTransaction, error) {
-	rows, err := r.Executor(ctx).Query(
-		ctx,
-		recurringSelect+` WHERE r.budget_id = $1 AND r.deleted = FALSE ORDER BY r.next_date ASC, r.name ASC`,
-		budgetId,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	results := make([]model.RecurringTransaction, 0)
-	for rows.Next() {
-		rule, err := scanRecurring(rows)
-		if err != nil {
-			return nil, err
-		}
-		results = append(results, rule)
-	}
-	return results, rows.Err()
+	return queryList(ctx, r, byName[model.RecurringTransaction],
+		recurringSelect+` WHERE r.budget_id = $1 AND r.deleted = FALSE ORDER BY r.next_date ASC, r.name ASC`, budgetId)
 }
 
 func (r *recurringTransactionRepo) GetById(
@@ -93,28 +44,8 @@ func (r *recurringTransactionRepo) GetById(
 	budgetId uuid.UUID,
 	id uuid.UUID,
 ) (*model.RecurringTransaction, error) {
-	rows, err := r.Executor(ctx).Query(
-		ctx,
-		recurringSelect+` WHERE r.budget_id = $1 AND r.id = $2 AND r.deleted = FALSE`,
-		budgetId,
-		id,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-		return nil, errNoRows
-	}
-	rule, err := scanRecurring(rows)
-	if err != nil {
-		return nil, err
-	}
-	return &rule, nil
+	return queryOne(ctx, r, byName[model.RecurringTransaction],
+		recurringSelect+` WHERE r.budget_id = $1 AND r.id = $2 AND r.deleted = FALSE`, budgetId, id)
 }
 
 func (r *recurringTransactionRepo) GetDue(
@@ -134,21 +65,7 @@ func (r *recurringTransactionRepo) GetDue(
 	}
 	query += ` ORDER BY r.next_date ASC`
 
-	rows, err := r.Executor(ctx).Query(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	results := make([]model.RecurringTransaction, 0)
-	for rows.Next() {
-		rule, err := scanRecurring(rows)
-		if err != nil {
-			return nil, err
-		}
-		results = append(results, rule)
-	}
-	return results, rows.Err()
+	return queryList(ctx, r, byName[model.RecurringTransaction], query, args...)
 }
 
 func (r *recurringTransactionRepo) Create(
@@ -156,9 +73,7 @@ func (r *recurringTransactionRepo) Create(
 	budgetId uuid.UUID,
 	rule model.RecurringTransaction,
 ) (*model.RecurringTransaction, error) {
-	var id uuid.UUID
-	err := r.Executor(ctx).QueryRow(
-		ctx,
+	id, err := queryValue[uuid.UUID](ctx, r,
 		`INSERT INTO recurring_transactions (
 			budget_id, name, account_id, payee_id, category_id, amount, note,
 			frequency, interval_count, next_date, end_date, paused, anchor_day, mode, autopay, subscription
@@ -182,7 +97,7 @@ func (r *recurringTransactionRepo) Create(
 		rule.Mode,
 		rule.Autopay,
 		rule.Subscription,
-	).Scan(&id)
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -195,9 +110,7 @@ func (r *recurringTransactionRepo) Update(
 	id uuid.UUID,
 	rule model.RecurringTransaction,
 ) error {
-	cmdTag, err := r.Executor(ctx).Exec(
-		ctx,
-		`UPDATE recurring_transactions SET
+	if err := r.execOne(ctx, errNoRows, `UPDATE recurring_transactions SET
 			name = $1,
 			account_id = $2,
 			payee_id = $3,
@@ -235,12 +148,8 @@ func (r *recurringTransactionRepo) Update(
 		rule.Mode,
 		rule.Autopay,
 		rule.Subscription,
-	)
-	if err != nil {
+	); err != nil {
 		return err
-	}
-	if cmdTag.RowsAffected() == 0 {
-		return errNoRows
 	}
 	return r.dropExpected(ctx, id, false)
 }
@@ -249,8 +158,10 @@ func (r *recurringTransactionRepo) Update(
 // edit the next pass adds the ones still ahead again, so only those go; past
 // removes the unconfirmed ones too.
 func (r *recurringTransactionRepo) dropExpected(ctx context.Context, id uuid.UUID, past bool) error {
-	_, err := r.Executor(ctx).Exec(ctx, `DELETE FROM bills b WHERE b.rule_id=$1 AND b.billed IS NULL AND ($2 OR b.due_date>CURRENT_DATE) AND `+openBill, id, past)
-	return err
+	return r.exec(ctx,
+		`DELETE FROM bills b WHERE b.rule_id=$1 AND b.billed IS NULL AND ($2 OR b.due_date>CURRENT_DATE) AND `+openBill,
+		id, past,
+	)
 }
 
 // MarkRun implements [repository.RecurringTransactionRepository].
@@ -259,9 +170,7 @@ func (r *recurringTransactionRepo) MarkRun(
 	rule model.RecurringTransaction,
 	nextDate model.Date,
 ) (bool, error) {
-	cmdTag, err := r.Executor(ctx).Exec(
-		ctx,
-		`UPDATE recurring_transactions
+	return r.execChanged(ctx, `UPDATE recurring_transactions
 		 SET next_date = $1, last_run_date = $2, updated_at = NOW()
 		 WHERE id = $3 AND budget_id = $4 AND next_date = $2 AND deleted = FALSE AND paused = FALSE
          AND (end_date IS NULL OR next_date <= end_date)
@@ -271,10 +180,6 @@ func (r *recurringTransactionRepo) MarkRun(
 		nextDate, rule.NextDate, rule.ID, rule.BudgetID, rule.AccountID, rule.PayeeID, rule.CategoryID,
 		rule.Amount, rule.Note, rule.Frequency, rule.IntervalCount, rule.AnchorDay,
 	)
-	if err != nil {
-		return false, err
-	}
-	return cmdTag.RowsAffected() == 1, nil
 }
 
 // recurringRefsInBudget holds when the rule's account and payee are live rows
@@ -291,18 +196,9 @@ func recurringRefsInBudget(budget, account, payee, category string) string {
 }
 
 func (r *recurringTransactionRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {
-	cmdTag, err := r.Executor(ctx).Exec(
-		ctx,
-		`UPDATE recurring_transactions SET deleted = TRUE, updated_at = NOW()
-		 WHERE budget_id = $1 AND id = $2`,
-		budgetId,
-		id,
-	)
-	if err != nil {
+	if err := r.execOne(ctx, errNoRows, `UPDATE recurring_transactions SET deleted = TRUE, updated_at = NOW()
+		 WHERE budget_id = $1 AND id = $2`, budgetId, id); err != nil {
 		return err
-	}
-	if cmdTag.RowsAffected() == 0 {
-		return errNoRows
 	}
 	return r.dropExpected(ctx, id, true)
 }

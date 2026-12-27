@@ -5,239 +5,103 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/handler"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/transport"
+
+	"github.com/stretchr/testify/require"
 )
 
-type openRouterTestTransport struct {
-	req          *transport.Request
-	responseBody []byte
-	streamReq    *transport.Request
-	streamEvents []transport.SSEEvent
+const openRouterTestModel = "anthropic/claude-haiku-4.5"
+
+func newTestOpenRouterClient(engine *fakeTransport) *openRouterClient {
+	return &openRouterClient{httpClient: newProviderClient("openrouter", engine, nil)}
 }
 
-func (t *openRouterTestTransport) Send(
-	ctx context.Context,
-	req *transport.Request,
-) (transport.Response, error) {
-	t.req = req
-	return transport.Response{
-		StatusCode: 200,
-		Body:       t.responseBody,
-	}, nil
-}
-
-func (t *openRouterTestTransport) Stream(
-	ctx context.Context,
-	req *transport.Request,
-) (transport.StreamResponse, error) {
-	t.streamReq = req
-	events := make(chan transport.SSEEvent)
-	go func() {
-		defer close(events)
-		for _, event := range t.streamEvents {
-			select {
-			case events <- event:
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-
-	return transport.StreamResponse{
-		StatusCode: 200,
-		Events:     events,
-	}, nil
+func openRouterEvents(data ...string) []transport.SSEEvent {
+	events := make([]transport.SSEEvent, 0, len(data))
+	for _, d := range data {
+		events = append(events, transport.SSEEvent{Data: []byte(d)})
+	}
+	return events
 }
 
 func TestOpenRouterChatUsesResponsesAPIAndNormalizesToolCalls(t *testing.T) {
-	body := mustJSON(t, openRouterRes{
+	body, err := json.Marshal(responsesRes{
 		ID:     "resp_1",
-		Model:  "anthropic/claude-haiku-4.5",
+		Model:  openRouterTestModel,
 		Status: "completed",
-		Output: []openRouterOutputItem{
-			{
-				Type:      "function_call",
-				ID:        "fc_1",
-				CallID:    "call_1",
-				Name:      "get_today",
-				Arguments: "{}",
-			},
+		Output: []responsesItem{
+			{Type: "function_call", ID: "fc_1", CallID: "call_1", Name: "get_today", Arguments: "{}"},
 		},
-		Usage: &openRouterUsage{
-			PromptTokens:     10,
-			CompletionTokens: 3,
-			TotalTokens:      13,
-		},
+		Usage: &responsesUsage{PromptTokens: 10, CompletionTokens: 3, TotalTokens: 13},
 	})
-	streamTransport := &openRouterTestTransport{responseBody: body}
-	client := newTestOpenRouterClient(streamTransport)
+	require.NoError(t, err)
+	engine := &fakeTransport{body: body}
 
-	res, err := client.Chat(context.Background(), sharedModel.ChatRequest{
-		Model: "anthropic/claude-haiku-4.5",
-		Messages: []sharedModel.AgentMessage{
-			{
-				Role:    sharedModel.RoleSystem,
-				Content: []sharedModel.ContentBlock{{Type: "text", Text: "system prompt"}},
-			},
-			{
-				Role:    sharedModel.RoleUser,
-				Content: []sharedModel.ContentBlock{{Type: "text", Text: "today?"}},
-			},
-		},
+	res, err := newTestOpenRouterClient(engine).Chat(context.Background(), sharedModel.ChatRequest{
+		Model:    openRouterTestModel,
+		Messages: llm.Prompt("system prompt", "today?"),
 		Tools: []sharedModel.ToolDefiniton{
-			{
-				Name:        "get_today",
-				Description: "Get today's date",
-				InputSchema: sharedModel.ToolSchema{Type: "object"},
-			},
+			{Name: "get_today", Description: "Get today's date", InputSchema: sharedModel.ToolSchema{Type: "object"}},
 		},
 		ToolChoice: []sharedModel.ToolChoice{{Type: sharedModel.ToolChoiceAuto}},
 		MaxTokens:  256,
 	}, nil)
-	if err != nil {
-		t.Fatalf("Chat returned error: %v", err)
-	}
+	require.NoError(t, err)
 
-	if streamTransport.req.Path != openRouterResponsesPath {
-		t.Fatalf("path = %s, want %s", streamTransport.req.Path, openRouterResponsesPath)
-	}
-	payload, ok := streamTransport.req.Payload.(openRouterReq)
-	if !ok {
-		t.Fatalf("payload type = %T, want openRouterReq", streamTransport.req.Payload)
-	}
+	require.Equal(t, openRouterResponsesPath, engine.req.Path)
+	require.IsType(t, openRouterReq{}, engine.req.Payload)
+	payload := engine.req.Payload.(openRouterReq)
 	// System content is now an input item rather than the instructions string, so
 	// a cache breakpoint can be attached to it.
-	if len(payload.Input) != 2 {
-		t.Fatalf("input payload = %#v, want system item followed by user item", payload.Input)
-	}
-	systemItem := payload.Input[0]
-	if systemItem.Role != sharedModel.RoleSystem || systemItem.Content[0].Text != "system prompt" {
-		t.Fatalf("system input item = %#v", systemItem)
-	}
-	if userItem := payload.Input[1]; userItem.Type != "message" || userItem.Content[0].Type != "input_text" {
-		t.Fatalf("user input item = %#v", userItem)
-	}
-	if len(payload.Tools) != 1 || payload.Tools[0].Name != "get_today" {
-		t.Fatalf("tools payload = %#v", payload.Tools)
-	}
-	if res.StopReason != sharedModel.StopReasonToolUse {
-		t.Fatalf("stop reason = %s, want %s", res.StopReason, sharedModel.StopReasonToolUse)
-	}
-	if got, want := len(res.Message.ToolCalls), 1; got != want {
-		t.Fatalf("tool call count = %d, want %d", got, want)
-	}
-	if got, want := res.Message.ToolCalls[0].ID, "call_1"; got != want {
-		t.Fatalf("tool call id = %s, want %s", got, want)
-	}
-	if got, want := res.Usage.InputTokens, 10; got != want {
-		t.Fatalf("input tokens = %d, want %d", got, want)
-	}
+	require.Len(t, payload.Input, 2)
+	system, user := payload.Input[0], payload.Input[1]
+	require.Equal(t, sharedModel.RoleSystem, system.Role)
+	require.Equal(t, "system prompt", system.Content[0].Text)
+	require.Equal(t, "message", user.Type)
+	require.Equal(t, "input_text", user.Content[0].Type)
+	require.Len(t, payload.Tools, 1)
+	require.Equal(t, "get_today", payload.Tools[0].Name)
+
+	require.Equal(t, sharedModel.StopReasonToolUse, res.StopReason)
+	require.Len(t, res.Message.ToolCalls, 1)
+	require.Equal(t, "call_1", res.Message.ToolCalls[0].ID)
+	require.Equal(t, 10, res.Usage.InputTokens)
 }
 
 func TestOpenRouterStreamProcessesResponsesToolEvents(t *testing.T) {
-	streamTransport := &openRouterTestTransport{
-		streamEvents: []transport.SSEEvent{
-			openRouterSSE(`{"type":"response.created","response":{"id":"resp_1","object":"response","status":"in_progress"}}`),
-			openRouterSSE(`{"type":"response.output_item.added","response_id":"resp_1","output_index":1,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"get_today","arguments":""}}`),
-			openRouterSSE(`{"type":"response.function_call_arguments.delta","response_id":"resp_1","output_index":1,"delta":"{\"scope\""}`),
-			openRouterSSE(`{"type":"response.function_call_arguments.delta","response_id":"resp_1","output_index":1,"delta":":\"today\"}"}`),
-			openRouterSSE(`{"type":"response.function_call_arguments.done","response_id":"resp_1","output_index":1,"arguments":"{\"scope\":\"today\"}"}`),
-			openRouterSSE(`{"type":"response.done","response":{"id":"resp_1","object":"response","status":"completed","usage":{"input_tokens":9,"output_tokens":4,"total_tokens":13}}}`),
-			openRouterSSE(`[DONE]`),
-		},
-	}
-	client := newTestOpenRouterClient(streamTransport)
+	engine := &fakeTransport{events: openRouterEvents(
+		`{"type":"response.created","response":{"id":"resp_1","object":"response","status":"in_progress"}}`,
+		`{"type":"response.output_item.added","response_id":"resp_1","output_index":1,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"get_today","arguments":""}}`,
+		`{"type":"response.function_call_arguments.delta","response_id":"resp_1","output_index":1,"delta":"{\"scope\""}`,
+		`{"type":"response.function_call_arguments.delta","response_id":"resp_1","output_index":1,"delta":":\"today\"}"}`,
+		`{"type":"response.function_call_arguments.done","response_id":"resp_1","output_index":1,"arguments":"{\"scope\":\"today\"}"}`,
+		`{"type":"response.done","response":{"id":"resp_1","object":"response","status":"completed","usage":{"input_tokens":9,"output_tokens":4,"total_tokens":13}}}`,
+		`[DONE]`,
+	)}
 
-	step := handler.ProcessStream(
-		context.Background(),
-		&sharedModel.ChatRequest{},
-		client.Stream(context.Background(), sharedModel.ChatRequest{
-			Model: "anthropic/claude-haiku-4.5",
-			Messages: []sharedModel.AgentMessage{
-				{Role: sharedModel.RoleUser, Content: []sharedModel.ContentBlock{{Type: "text", Text: "today?"}}},
-			},
-		}, nil),
-		handler.StreamHandler{},
-	)
+	step := streamAll(newTestOpenRouterClient(engine), userSays(openRouterTestModel, "today?"))
 
-	if streamTransport.streamReq.Path != openRouterResponsesPath {
-		t.Fatalf("path = %s, want %s", streamTransport.streamReq.Path, openRouterResponsesPath)
-	}
-	payload, ok := streamTransport.streamReq.Payload.(openRouterReq)
-	if !ok {
-		t.Fatalf("payload type = %T, want openRouterReq", streamTransport.streamReq.Payload)
-	}
-	if !payload.Stream {
-		t.Fatal("stream payload did not set stream=true")
-	}
-	if step.StopReason != sharedModel.StopReasonToolUse {
-		t.Fatalf("stop reason = %s, want %s", step.StopReason, sharedModel.StopReasonToolUse)
-	}
-	if got, want := len(step.ToolCalls), 1; got != want {
-		t.Fatalf("tool call count = %d, want %d: %#v", got, want, step.ToolCalls)
-	}
-	if got, want := string(step.ToolCalls[0].Arguments), `{"scope":"today"}`; got != want {
-		t.Fatalf("tool args = %s, want %s", got, want)
-	}
-	if got, want := step.Usage.TotalTokens, 13; got != want {
-		t.Fatalf("total tokens = %d, want %d", got, want)
-	}
+	require.Equal(t, openRouterResponsesPath, engine.req.Path)
+	require.IsType(t, openRouterReq{}, engine.req.Payload)
+	require.True(t, engine.req.Payload.(openRouterReq).Stream)
+	require.Equal(t, sharedModel.StopReasonToolUse, step.StopReason)
+	require.Len(t, step.ToolCalls, 1)
+	require.Equal(t, `{"scope":"today"}`, string(step.ToolCalls[0].Arguments))
+	require.Equal(t, 13, step.Usage.TotalTokens)
 }
 
 func TestOpenRouterStreamProcessesContentPartDelta(t *testing.T) {
-	streamTransport := &openRouterTestTransport{
-		streamEvents: []transport.SSEEvent{
-			openRouterSSE(`{"type":"response.created","response":{"id":"resp_1","object":"response","status":"in_progress"}}`),
-			openRouterSSE(`{"type":"response.content_part.delta","response_id":"resp_1","output_index":0,"content_index":0,"delta":"Hel"}`),
-			openRouterSSE(`{"type":"response.content_part.delta","response_id":"resp_1","output_index":0,"content_index":0,"delta":"lo"}`),
-			openRouterSSE(`{"type":"response.done","response":{"id":"resp_1","object":"response","status":"completed","usage":{"input_tokens":2,"output_tokens":1,"total_tokens":3}}}`),
-		},
-	}
-	client := newTestOpenRouterClient(streamTransport)
+	engine := &fakeTransport{events: openRouterEvents(
+		`{"type":"response.created","response":{"id":"resp_1","object":"response","status":"in_progress"}}`,
+		`{"type":"response.content_part.delta","response_id":"resp_1","output_index":0,"content_index":0,"delta":"Hel"}`,
+		`{"type":"response.content_part.delta","response_id":"resp_1","output_index":0,"content_index":0,"delta":"lo"}`,
+		`{"type":"response.done","response":{"id":"resp_1","object":"response","status":"completed","usage":{"input_tokens":2,"output_tokens":1,"total_tokens":3}}}`,
+	)}
 
-	step := handler.ProcessStream(
-		context.Background(),
-		&sharedModel.ChatRequest{},
-		client.Stream(context.Background(), sharedModel.ChatRequest{
-			Model: "anthropic/claude-haiku-4.5",
-			Messages: []sharedModel.AgentMessage{
-				{Role: sharedModel.RoleUser, Content: []sharedModel.ContentBlock{{Type: "text", Text: "hello"}}},
-			},
-		}, nil),
-		handler.StreamHandler{},
-	)
+	step := streamAll(newTestOpenRouterClient(engine), userSays(openRouterTestModel, "hello"))
 
-	if step.StopReason != sharedModel.StopReasonEndTurn {
-		t.Fatalf("stop reason = %s, want %s", step.StopReason, sharedModel.StopReasonEndTurn)
-	}
-	if got, want := step.Text, "Hello"; got != want {
-		t.Fatalf("text = %q, want %q", got, want)
-	}
-}
-
-func newTestOpenRouterClient(testTransport transport.Transport) *openRouterClient {
-	return &openRouterClient{
-		httpClient: transport.NewClient(
-			"openrouter",
-			testTransport,
-			transport.WithPropagateInternalHeaders(false),
-		),
-	}
-}
-
-func openRouterSSE(data string) transport.SSEEvent {
-	return transport.SSEEvent{
-		Data: []byte(data),
-	}
-}
-
-func mustJSON(t *testing.T, value any) []byte {
-	t.Helper()
-	data, err := json.Marshal(value)
-	if err != nil {
-		t.Fatalf("json.Marshal failed: %v", err)
-	}
-	return data
+	require.Equal(t, sharedModel.StopReasonEndTurn, step.StopReason)
+	require.Equal(t, "Hello", step.Text)
 }

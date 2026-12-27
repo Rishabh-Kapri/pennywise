@@ -1,6 +1,7 @@
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
 import { Scene, Typed } from './Scene';
-import styles from './Scene.module.css';
+import table from './SceneTable.module.css';
+import styles from './HeroScene.module.css';
 import { useTicks } from './useTicks';
 
 const ROWS: [payee: string, category: string, account: string, amount: number][] = [
@@ -25,15 +26,15 @@ export function HeroScene() {
       <p className={styles.title}>
         December <span>{formatCurrency(3400)} ready to assign</span>
       </p>
-      <div className={styles.table}>
-        <div className={styles.head}>
+      <div className={table.table}>
+        <div className={table.head}>
           <span>Payee</span>
           <span>Category</span>
           <span>Account</span>
           <span>Amount</span>
         </div>
         {ROWS.map(([payee, category, account, amount], i) => (
-          <div key={payee} className={styles.row} data-new={i === NEW || undefined} data-in={i !== NEW || tick >= ARRIVES || undefined}>
+          <div key={payee} className={table.row} data-new={i === NEW || undefined} data-in={i !== NEW || tick >= ARRIVES || undefined}>
             <div>
               <span>{payee}</span>
               <span>{i === NEW ? <Typed text={category} count={tick - FILES} by="Cipher" /> : category}</span>

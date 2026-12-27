@@ -1,6 +1,5 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { apiClient, isSessionExpired } from '../../../utils/api';
-import { LoadingState } from '../../../utils/constants';
 import { loadAuthFromStorage, loadBudgets, loadLastVisit, saveAuthToStorage, type LastVisit } from '../../../utils/storage';
 import type { RootState } from '../../../app/store';
 import type { Budget } from '../../budget/types';
@@ -10,7 +9,7 @@ const initialState: AuthState = {
   user: null,
   tokens: null,
   isAuthenticated: false,
-  loading: LoadingState.IDLE,
+  loading: 'idle',
   hydrated: false,
   error: null
 };
@@ -109,11 +108,11 @@ const authSlice = createSlice({
         state.hydrated = true;
       })
       .addCase(loginWithGoogle.pending, (state) => {
-        state.loading = LoadingState.PENDING;
+        state.loading = 'pending';
         state.error = null;
       })
       .addCase(loginWithGoogle.fulfilled, (state, action: PayloadAction<LoginResponse>) => {
-        state.loading = LoadingState.SUCCESS;
+        state.loading = 'success';
         state.user = action.payload.user;
         state.tokens = {
           accessToken: action.payload.accessToken,
@@ -123,7 +122,7 @@ const authSlice = createSlice({
         state.isAuthenticated = true;
       })
       .addCase(loginWithGoogle.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
+        state.loading = 'error';
         state.error = action.payload ?? 'Login failed';
       })
       .addCase(refreshAccessToken.fulfilled, (state, action) => {

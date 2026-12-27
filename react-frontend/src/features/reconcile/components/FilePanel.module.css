@@ -1,0 +1,35 @@
+.pdfPanel {
+  position: sticky;
+  top: 1rem;
+  display: flex;
+  flex-direction: column;
+  height: min(78vh, 900px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--color-surface);
+}
+
+.pdfBar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+}
+
+.pdfFrame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: var(--color-surface);
+}
+
+.pdfLoading {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  color: var(--color-text-secondary);
+}

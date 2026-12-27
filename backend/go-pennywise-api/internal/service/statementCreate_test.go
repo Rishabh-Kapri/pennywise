@@ -13,26 +13,26 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 )
 
-// statementLedger is every repository CreateMissing needs, over one list of
+// testStatementLedger is every repository CreateMissing needs, over one list of
 // transactions.
-type statementLedger struct {
+type testStatementLedger struct {
 	repository.TransactionRepository
 	txns    []model.Transaction
-	onLock  func(*statementLedger) // what arrives just before a row is checked
+	onLock  func(*testStatementLedger) // what arrives just before a row is checked
 	account uuid.UUID
 }
 
-func (l *statementLedger) add(amount float64) uuid.UUID {
+func (l *testStatementLedger) add(amount float64) uuid.UUID {
 	id := uuid.New()
 	l.txns = append(l.txns, model.Transaction{ID: id, AccountID: &l.account, Amount: amount, Date: "2026-12-03", CreatedAt: time.Now()})
 	return id
 }
 
-func (l *statementLedger) GetAll(context.Context, uuid.UUID, *model.TransactionFilter) ([]model.Transaction, error) {
+func (l *testStatementLedger) GetAll(context.Context, uuid.UUID, *model.TransactionFilter) ([]model.Transaction, error) {
 	return l.txns, nil
 }
 
-func (l *statementLedger) LockForDedupe(context.Context, uuid.UUID, uuid.UUID, float64) error {
+func (l *testStatementLedger) LockForDedupe(context.Context, uuid.UUID, uuid.UUID, float64) error {
 	if l.onLock != nil {
 		l.onLock(l)
 	}
@@ -40,8 +40,7 @@ func (l *statementLedger) LockForDedupe(context.Context, uuid.UUID, uuid.UUID, f
 }
 
 type statementCreates struct {
-	TransactionService
-	ledger *statementLedger
+	ledger *testStatementLedger
 }
 
 func (c statementCreates) CreateInTx(_ context.Context, txn model.Transaction) ([]model.Transaction, error) {
@@ -77,17 +76,17 @@ func TestCreateMissingEqualRows(t *testing.T) {
 		{ID: "0-0", Date: "2026-12-03", Description: "METRO FARE", Amount: 20, Direction: model.StatementDebit},
 		{ID: "0-1", Date: "2026-12-04", Description: "METRO FARE", Amount: 20, Direction: model.StatementDebit},
 	}
-	create := func(ledger *statementLedger) *model.StatementCreateResult {
+	create := func(ledger *testStatementLedger) *model.StatementCreateResult {
 		t.Helper()
 		ledger.account = account
-		s := &statementService{
-			repo: oneImport{imp: model.StatementImport{
+		s := NewStatements(StatementDeps{
+			Imports: oneImport{imp: model.StatementImport{
 				Status:   model.StatementImportReady,
 				Sections: []model.StatementSection{{Kind: model.StatementKindBank, AccountID: &account, Rows: rows}},
 			}},
-			transactionRepo: ledger, transactionService: statementCreates{ledger: ledger},
-			accountRepo: noAccounts{}, payeeRepo: noPayees{}, categoryRepo: noCategories{}, dbTxn: fakeDBTxn{},
-		}
+			Transactions: ledger, Booker: statementCreates{ledger: ledger},
+			Accounts: noAccounts{}, Payees: noPayees{}, Categories: noCategories{}, Tx: fakeDBTxn{},
+		}).Booking
 		res, err := s.CreateMissing(utils.WithBudgetID(context.Background(), uuid.New()), uuid.New(), model.StatementCreateReq{
 			Items: []model.StatementCreateItem{{RowID: "0-0", PayeeID: &payee}, {RowID: "0-1", PayeeID: &payee}},
 		})
@@ -96,12 +95,12 @@ func TestCreateMissingEqualRows(t *testing.T) {
 		return res
 	}
 
-	require.Len(t, create(&statementLedger{}).Created, 2)
+	require.Len(t, create(&testStatementLedger{}).Created, 2)
 
 	// The bank's alert for the first fare arrives after the page was read: that
 	// row, and any other it could be, is left for a fresh look.
 	arrived := false
-	res := create(&statementLedger{onLock: func(l *statementLedger) {
+	res := create(&testStatementLedger{onLock: func(l *testStatementLedger) {
 		if !arrived {
 			arrived = true
 			l.add(-20)

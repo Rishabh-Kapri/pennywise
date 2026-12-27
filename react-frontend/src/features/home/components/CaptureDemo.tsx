@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { formatCurrency } from '@/utils/format';
-import styles from './HomeDemos.module.css';
+import demo from './DemoPanel.module.css';
+import styles from './CaptureDemo.module.css';
 
 /** The message pipeline's steps, in order; `from` is the step that finds each detail. */
 const STEPS = [
@@ -23,7 +24,7 @@ export function CaptureDemo() {
   const [step, setStep] = useState(STEPS.length - 1);
   const found = (from: number, text: ReactNode) => <mark data-on={step >= from || undefined}>{text}</mark>;
   return (
-    <div className={styles.panel}>
+    <div className={demo.panel}>
       <ol className={styles.steps} aria-label="How an email becomes a transaction">
         {STEPS.map(({ name }, i) => (
           <li key={name}>
@@ -47,7 +48,7 @@ export function CaptureDemo() {
           </p>
         </div>
         <div>
-          <dl className={styles.fields}>
+          <dl className={demo.fields}>
             {FIELDS.map(({ label, value, from }) => (
               <div key={label} data-on={step >= from || undefined}>
                 <dt>{label}</dt>

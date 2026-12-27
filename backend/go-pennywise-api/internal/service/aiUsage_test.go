@@ -26,7 +26,7 @@ func (f *fakeUsageRepo) Summary(_ context.Context, budgetID uuid.UUID, since tim
 
 func TestAIUsageSummaryStartsAtLocalMidnight(t *testing.T) {
 	repo := &fakeUsageRepo{}
-	svc := &aiUsageService{repo: repo, now: func() time.Time {
+	svc := &AIUsageService{repo: repo, now: func() time.Time {
 		return time.Date(2026, 11, 18, 20, 0, 0, 0, time.UTC) // 01:30 on the 19th in Kolkata
 	}}
 	budgetID := uuid.New()

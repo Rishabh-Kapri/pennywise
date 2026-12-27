@@ -5,7 +5,6 @@ package gmail
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,7 +13,6 @@ import (
 	"time"
 
 	"golang.org/x/oauth2"
-	"golang.org/x/oauth2/google"
 	"golang.org/x/sync/errgroup"
 	gmailv1 "google.golang.org/api/gmail/v1"
 	"google.golang.org/api/googleapi"
@@ -36,8 +34,6 @@ const (
 // fetchConcurrency stays well inside Gmail's per-user rate limit.
 const fetchConcurrency = 10
 
-var scopes = []string{"https://mail.google.com/", "https://www.googleapis.com/auth/userinfo.email"}
-
 // Config is the app-level Gmail setup, the same for every connection. It
 // needs the web client (ID and secret), the Android client, or both: each
 // refreshes the tokens issued to it.
@@ -52,27 +48,9 @@ type Config struct {
 	Box *utils.SecretBox
 }
 
-// Credentials is what Connection.Credentials holds for Gmail, as sealed
-// JSON. Google refresh tokens don't change when an access token is
-// refreshed, so the adapter never has to write them back.
-type Credentials struct {
-	RefreshToken    string                      `json:"refreshToken"`
-	OAuthClientType model.GoogleOAuthClientType `json:"oauthClientType"`
-}
-
-// SealCredentials produces Connection.Credentials for a newly connected
-// mailbox.
-func SealCredentials(box *utils.SecretBox, c Credentials) ([]byte, error) {
-	raw, err := json.Marshal(c)
-	if err != nil {
-		return nil, err
-	}
-	return box.Seal(string(raw))
-}
-
 // exchangeCode swaps a consent screen's one-time code for tokens.
 type exchangeCode func(
-	ctx context.Context, cfg *oauth2.Config, code string, opts ...oauth2.AuthCodeOption,
+	cfg *oauth2.Config, ctx context.Context, code string, opts ...oauth2.AuthCodeOption,
 ) (*oauth2.Token, error)
 
 type adapter struct {
@@ -95,15 +73,7 @@ func New(cfg Config) (ports.MailProvider, error) {
 	if cfg.Box == nil {
 		return nil, errs.New(errs.CodeMailNotConfigured, "gmail needs a credentials key")
 	}
-	return &adapter{
-		cfg:  cfg,
-		open: openSDKMailbox,
-		exchange: func(
-			ctx context.Context, cfg *oauth2.Config, code string, opts ...oauth2.AuthCodeOption,
-		) (*oauth2.Token, error) {
-			return cfg.Exchange(ctx, code, opts...)
-		},
-	}, nil
+	return &adapter{cfg: cfg, open: openSDKMailbox, exchange: (*oauth2.Config).Exchange}, nil
 }
 
 // Connect implements [ports.MailProvider]. A web grant is exchanged on the web
@@ -123,16 +93,15 @@ func (a *adapter) Connect(ctx context.Context, grant ports.ConsentGrant) (ports.
 	if err != nil {
 		return ports.ConnectedMailbox{}, err
 	}
+	oauthCfg.RedirectURL = webRedirectURL
 	var opts []oauth2.AuthCodeOption
-	if clientType == model.GoogleOAuthClientTypeAndroid {
+	if grant.Mobile() {
 		oauthCfg.RedirectURL = grant.RedirectURI
 		opts = append(opts, oauth2.SetAuthURLParam("code_verifier", grant.CodeVerifier))
-	} else {
-		oauthCfg.RedirectURL = webRedirectURL
 	}
 
 	var noConn model.MailConnection
-	token, err := a.exchange(ctx, oauthCfg, grant.Code, opts...)
+	token, err := a.exchange(oauthCfg, ctx, grant.Code, opts...)
 	if err != nil {
 		return ports.ConnectedMailbox{}, googleError("exchange code", noConn, err)
 	}
@@ -230,9 +199,7 @@ func (a *adapter) FetchSince(ctx context.Context, conn model.MailConnection) ([]
 				ids = append(ids, added.Message.Id)
 			}
 		}
-		if page.HistoryId > latest {
-			latest = page.HistoryId
-		}
+		latest = max(latest, page.HistoryId)
 		if page.NextPageToken == "" {
 			break
 		}
@@ -407,39 +374,6 @@ func (a *adapter) mailboxFor(ctx context.Context, conn model.MailConnection) (ma
 		return nil, googleError("open mailbox", conn, err)
 	}
 	return mb, nil
-}
-
-func (a *adapter) openCredentials(conn model.MailConnection) (Credentials, error) {
-	raw, err := a.cfg.Box.Open(conn.Credentials)
-	if err != nil {
-		return Credentials{}, errs.Wrap(errs.CodeMailInvalidConnection, "open credentials", err, connDetails(conn))
-	}
-	var creds Credentials
-	if err := json.Unmarshal([]byte(raw), &creds); err != nil || creds.RefreshToken == "" {
-		return Credentials{}, errs.NewWith(errs.CodeMailInvalidConnection,
-			"credentials are not gmail credentials", connDetails(conn))
-	}
-	return creds, nil
-}
-
-// oauthConfig is go-gmail's per-client-type OAuth setup. Android tokens were
-// issued to a public client, so they refresh without a secret.
-func (a *adapter) oauthConfig(clientType model.GoogleOAuthClientType) (*oauth2.Config, error) {
-	if model.NormalizeGoogleOAuthClientType(clientType) == model.GoogleOAuthClientTypeAndroid {
-		if a.cfg.AndroidClientID == "" {
-			return nil, errs.New(errs.CodeMailNotConfigured, "GOOGLE_ANDROID_CLIENT_ID not set")
-		}
-		return &oauth2.Config{ClientID: a.cfg.AndroidClientID, Endpoint: google.Endpoint, Scopes: scopes}, nil
-	}
-	if a.cfg.WebClientID == "" || a.cfg.WebClientSecret == "" {
-		return nil, errs.New(errs.CodeMailNotConfigured, "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set")
-	}
-	return &oauth2.Config{
-		ClientID:     a.cfg.WebClientID,
-		ClientSecret: a.cfg.WebClientSecret,
-		Endpoint:     google.Endpoint,
-		Scopes:       scopes,
-	}, nil
 }
 
 // googleError gives a Gmail/OAuth failure a mail code. A refused refresh

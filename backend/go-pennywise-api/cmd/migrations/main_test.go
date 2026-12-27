@@ -4,10 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/pressly/goose/v3"
+	"github.com/stretchr/testify/require"
 )
 
 func TestDuplicateAssignmentsPreflight(t *testing.T) {
@@ -16,40 +16,26 @@ func TestDuplicateAssignmentsPreflight(t *testing.T) {
 		t.Skip("PENNYWISE_TEST_DATABASE_URL not set")
 	}
 	db, err := sql.Open("pgx", url)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	defer db.Close()
 	db.SetMaxOpenConns(1) // Keep all temporary tables on the same connection.
-	if err := goose.SetDialect("postgres"); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, goose.SetDialect("postgres"))
 	exec := func(query string) {
 		t.Helper()
-		if _, err := db.Exec(query); err != nil {
-			t.Fatal(err)
-		}
+		_, err := db.Exec(query)
+		require.NoError(t, err)
 	}
-	exec("CREATE TEMP TABLE goose_db_version (id int, version_id bigint, is_applied boolean)")
-	exec("INSERT INTO goose_db_version VALUES (1, 39, true)")
-	exec("CREATE TEMP TABLE monthly_budgets (budget_id int, category_id int, month text)")
-	exec("INSERT INTO monthly_budgets VALUES (1,2,'2026-01'), (2,2,'2026-01'), (1,2,'2026-02')")
+	exec(`CREATE TEMP TABLE goose_db_version (id int, version_id bigint, is_applied boolean);
+		INSERT INTO goose_db_version VALUES (1, 39, true);
+		CREATE TEMP TABLE monthly_budgets (budget_id int, category_id int, month text);
+		INSERT INTO monthly_budgets VALUES (1,2,'2026-01'), (2,2,'2026-01'), (1,2,'2026-02')`)
 	ctx := context.Background()
-	if err := checkMonthlyAssignments(ctx, db, "up", nil); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, checkMonthlyAssignments(ctx, db, "up", nil))
 	exec("INSERT INTO monthly_budgets VALUES (1,2,'2026-01')")
-	for _, cmd := range []string{"up", "up-by-one", "up-to"} {
-		var args []string
-		if cmd == "up-to" {
-			args = []string{"40"}
-		}
-		if err := checkMonthlyAssignments(ctx, db, cmd, args); err == nil || !strings.Contains(err.Error(), "1 duplicate") {
-			t.Fatalf("%s should block duplicate rows: %v", cmd, err)
-		}
+	for cmd, args := range map[string][]string{"up": nil, "up-by-one": nil, "up-to": {"40"}} {
+		require.ErrorContains(t, checkMonthlyAssignments(ctx, db, cmd, args), "1 duplicate", cmd)
 	}
 	var count int
-	if err := db.QueryRow("SELECT count(*) FROM monthly_budgets").Scan(&count); err != nil || count != 4 {
-		t.Fatalf("expected all four rows preserved, got %d (%v)", count, err)
-	}
+	require.NoError(t, db.QueryRow("SELECT count(*) FROM monthly_budgets").Scan(&count))
+	require.Equal(t, 4, count, "the check changes no row")
 }

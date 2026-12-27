@@ -1,6 +1,5 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { apiClient } from '../../../utils/api';
-import { LoadingState } from '../../../utils/constants';
 import type { Category, CategoryGoal, CategoryGroup, CategoryState } from '../types';
 
 // The API lists hidden categories under this synthetic group, whatever group they belong to.
@@ -15,8 +14,8 @@ const initialState: CategoryState = {
   allCategories: [],
   allCategoryGroups: [],
   inflowAmount: 0,
-  loading: LoadingState.IDLE,
-  inflowLoading: LoadingState.IDLE,
+  loading: 'idle',
+  inflowLoading: 'idle',
   inflowLoaded: false,
   error: null
 };
@@ -135,15 +134,15 @@ const categorySlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(fetchInflowAmount.pending, (state) => {
-        state.inflowLoading = LoadingState.PENDING;
+        state.inflowLoading = 'pending';
       })
       .addCase(fetchInflowAmount.fulfilled, (state, action) => {
-        state.inflowLoading = LoadingState.SUCCESS;
+        state.inflowLoading = 'success';
         state.inflowLoaded = true;
         state.inflowAmount = action.payload;
       })
       .addCase(fetchInflowAmount.rejected, (state, action) => {
-        state.inflowLoading = LoadingState.ERROR;
+        state.inflowLoading = 'error';
         state.error = action.error.message ?? 'Failed to load inflow';
       })
       .addCase(fetchAllCategories.fulfilled, (state, action) => {
@@ -155,14 +154,14 @@ const categorySlice = createSlice({
         else state.allCategories.push(action.payload);
       })
       .addCase(fetchAllCategoryGroups.pending, (state) => {
-        state.loading = LoadingState.PENDING;
+        state.loading = 'pending';
       })
       .addCase(fetchAllCategoryGroups.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
+        state.loading = 'success';
         state.allCategoryGroups = action.payload ?? [];
       })
       .addCase(fetchAllCategoryGroups.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
+        state.loading = 'error';
         state.error = action.error.message ?? 'Failed to load categories';
       })
       .addCase(updateCategoryGoal.fulfilled, (state, action) => {

@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Plus, X } from 'lucide-react-native';
+import { layout } from '../../../components/layout';
 import { AmountSheetBody } from '../../../components/AmountKeypad';
 import { AppText } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
@@ -81,34 +82,34 @@ export function SplitOverlay({
       subtitle={money(total)}
       onClose={onClose}
       footer={
-        <View style={styles.footer}>
+        <View style={layout.gapSm}>
           {problem ? (
             <AppText variant="caption" tone={unassigned(total, parts) ? 'danger' : 'muted'}>
               {problem}
             </AppText>
           ) : null}
-          <View style={styles.actions}>
+          <View style={layout.columns}>
             {canRemove ? (
-              <Button variant="secondary" style={styles.action} onPress={() => onSave([])}>
+              <Button variant="secondary" style={layout.fill} onPress={() => onSave([])}>
                 Remove split
               </Button>
             ) : null}
-            <Button style={styles.action} disabled={Boolean(problem)} onPress={() => onSave(parts)}>
+            <Button style={layout.fill} disabled={Boolean(problem)} onPress={() => onSave(parts)}>
               Done
             </Button>
           </View>
         </View>
       }
     >
-      <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={layout.gapSm} showsVerticalScrollIndicator={false}>
         {parts.map((part, row) => {
           const name = nameOf(part.categoryId);
           return (
-            <View key={row} style={styles.part}>
+            <View key={row} style={layout.rowSm}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Category: ${name ?? 'Choose a category'}`}
-                style={({ pressed }) => [styles.box, styles.name, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.box, layout.grow, pressed && layout.pressed]}
                 onPress={() => setEditing({ row, field: 'category' })}
               >
                 <AppText numberOfLines={1} tone={name ? undefined : 'faint'}>
@@ -118,7 +119,7 @@ export function SplitOverlay({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Amount for ${name ?? `part ${row + 1}`}: ${money(part.amount)}`}
-                style={({ pressed }) => [styles.box, styles.amount, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.box, styles.amount, pressed && layout.pressed]}
                 onPress={() => setEditing({ row, field: 'amount' })}
               >
                 <AppText tabular numberOfLines={1} adjustsFontSizeToFit tone={part.amount ? undefined : 'faint'}>
@@ -130,7 +131,7 @@ export function SplitOverlay({
                 accessibilityLabel={`Remove ${name ?? `part ${row + 1}`}`}
                 hitSlop={8}
                 disabled={parts.length < 3}
-                style={({ pressed }) => [styles.remove, parts.length < 3 && styles.hidden, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.remove, parts.length < 3 && styles.hidden, pressed && layout.pressed]}
                 onPress={() => setParts(removePart(total, parts, row))}
               >
                 <X size={18} color={colors.muted} />
@@ -140,7 +141,7 @@ export function SplitOverlay({
         })}
         <Pressable
           accessibilityRole="button"
-          style={({ pressed }) => [styles.add, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.add, pressed && layout.pressed]}
           onPress={() => setParts([...parts, { categoryId: '', amount: Math.max(0, unassigned(total, parts)) }])}
         >
           <Plus size={16} color={colors.primary} />
@@ -154,24 +155,12 @@ export function SplitOverlay({
 }
 
 const styles = StyleSheet.create({
-  list: {
-    gap: spacing.sm
-  },
-  part: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
   box: {
     minHeight: 48,
     justifyContent: 'center',
     borderRadius: radii.md,
     backgroundColor: colors.surfaceStrong,
     paddingHorizontal: spacing.md
-  },
-  name: {
-    flex: 1,
-    minWidth: 0
   },
   amount: {
     width: 120,
@@ -192,18 +181,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     minHeight: 44
-  },
-  footer: {
-    gap: spacing.sm
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: spacing.sm
-  },
-  action: {
-    flex: 1
-  },
-  pressed: {
-    opacity: 0.7
   }
 });

@@ -2,6 +2,7 @@
 package decisionsAdapter
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
@@ -31,6 +32,41 @@ type DecisionAdapter interface {
 
 func NewDecisionsAdapter(c decisions.Decisions, model string) DecisionAdapter {
 	return &adapter{client: c, model: model}
+}
+
+// ask puts questions to the model about state, and fails when it didn't answer
+// one of the noul questions or choices the caller can't do without.
+func (d *adapter) ask(
+	ctx context.Context, state string, questions map[string]sharedModel.Intent, nouls, choices []string,
+) (*sharedModel.DecisionResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, askTimeout)
+	defer cancel()
+	resp, err := d.client.Ask(ctx, sharedModel.DecisionRequest{
+		State:     sharedModel.State{Query: state},
+		Model:     d.model,
+		Questions: questions,
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, question := range nouls {
+		if ans := resp.Answers[question]; ans.Noul == nil {
+			return nil, missingAnswer("noul", question, ans)
+		}
+	}
+	for _, question := range choices {
+		if ans := resp.Answers[question]; ans.Choice == nil {
+			return nil, missingAnswer("choice", question, ans)
+		}
+	}
+	return resp, nil
+}
+
+func missingAnswer(kind, question string, ans sharedModel.Answer) error {
+	return errs.NewWith(
+		errs.CodeDecisionsAnswerMissing, fmt.Sprintf("no %s answer for %s", kind, question),
+		errs.WithDetails(map[string]any{"question": question, "answerType": string(ans.Type)}),
+	)
 }
 
 // transactionAlert is what counts as a transaction, for both check questions.
@@ -90,57 +126,13 @@ func (d *adapter) Check(ctx context.Context, msg ports.Message) (ports.TxnVerdic
 			},
 		},
 	}
-	req := sharedModel.DecisionRequest{
-		State: sharedModel.State{
-			Query: msg.Text(),
-		},
-		Model:     d.model,
-		Questions: questions,
-	}
-	ctx, cancel := context.WithTimeout(ctx, askTimeout)
-	defer cancel()
-	resp, err := d.client.Ask(ctx, req)
+	resp, err := d.ask(ctx, msg.Text(), questions,
+		[]string{"isTransaction"}, []string{"transactionType", "messageType"})
 	if err != nil {
 		return ports.TxnVerdict{}, err
 	}
-	res := resp.Answers
-
-	ans, ok := res["isTransaction"]
-
-	if !ok || ans.Noul == nil {
-		return ports.TxnVerdict{}, errs.NewWith(
-			errs.CodeDecisionsAnswerMissing, "no noul answer for isTransaction",
-			errs.WithDetails(map[string]any{
-				"question":   "isTransaction",
-				"answerType": string(ans.Type),
-			}),
-		)
-	}
-
+	ans := resp.Answers["isTransaction"]
 	p := *ans.Noul
-
-	typeAns, ok := res["transactionType"]
-	if !ok || typeAns.Choice == nil {
-		return ports.TxnVerdict{}, errs.NewWith(
-			errs.CodeDecisionsAnswerMissing, "no choice answer for transactionType",
-			errs.WithDetails(map[string]any{
-				"question":   "transactionType",
-				"answerType": string(typeAns.Type),
-			}),
-		)
-	}
-
-	messageTypeAns, ok := res["messageType"]
-	if !ok || messageTypeAns.Choice == nil {
-		return ports.TxnVerdict{}, errs.NewWith(
-			errs.CodeDecisionsAnswerMissing, "no choice answer for messageType",
-			errs.WithDetails(map[string]any{
-				"question":   "messageType",
-				"answerType": string(messageTypeAns.Type),
-			}),
-		)
-	}
-
 	confidence := ans.Confidence
 	if confidence == nil {
 		// How far the answer is from a coin toss, for models that send no score.
@@ -149,9 +141,9 @@ func (d *adapter) Check(ctx context.Context, msg ports.Message) (ports.TxnVerdic
 
 	return ports.TxnVerdict{
 		IsTransaction: p > 0.5,
-		MessageType:   ports.MessageType(*messageTypeAns.Choice),
+		MessageType:   ports.MessageType(*resp.Answers["messageType"].Choice),
 		Confidence:    confidence,
-		Type:          ports.TransactionType(*typeAns.Choice),
+		Type:          ports.TransactionType(*resp.Answers["transactionType"].Choice),
 		Usage:         portUsage(resp),
 	}, nil
 }
@@ -173,28 +165,15 @@ func (d *adapter) Verify(
 		accounts = accountCandidates(msg.Body)
 	}
 
-	req := sharedModel.DecisionRequest{
-		State: sharedModel.State{Query: fmt.Sprintf(
-			"Message:\n%s\n\nExtracted details:\nAccount: %s\nMerchant: %s\nAmount: %.2f\nDate: %s",
-			msg.Text(), entities.Account, entities.Merchant, entities.Amount, entities.Timestamp.Format("2006-01-02"),
-		)},
-		Model:     d.model,
-		Questions: verifyQuestions(refs, vpas, accounts),
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, askTimeout)
-	defer cancel()
-	resp, err := d.client.Ask(ctx, req)
+	state := fmt.Sprintf(
+		"Message:\n%s\n\nExtracted details:\nAccount: %s\nMerchant: %s\nAmount: %.2f\nDate: %s",
+		msg.Text(), entities.Account, entities.Merchant, entities.Amount, entities.Timestamp.Format("2006-01-02"),
+	)
+	resp, err := d.ask(ctx, state, verifyQuestions(refs, vpas, accounts), []string{"detailsMatch"}, nil)
 	if err != nil {
 		return ports.VerifyResult{}, err
 	}
-	ans, ok := resp.Answers["detailsMatch"]
-	if !ok || ans.Noul == nil {
-		return ports.VerifyResult{}, errs.NewWith(
-			errs.CodeDecisionsAnswerMissing, "no noul answer for detailsMatch",
-			errs.WithDetails(map[string]any{"question": "detailsMatch", "answerType": string(ans.Type)}),
-		)
-	}
+	ans := resp.Answers["detailsMatch"]
 	confidence := *ans.Noul
 	if ans.Confidence != nil {
 		confidence = *ans.Confidence
@@ -206,7 +185,7 @@ func (d *adapter) Verify(
 		VPA:        strings.ToLower(pickCandidate(resp.Answers["vpa"], vpas, minFieldConfidence, false)),
 		Ref:        pickCandidate(resp.Answers["ref"], refs, minRefConfidence, true),
 		Account:    pickCandidate(resp.Answers["account"], accounts, minRefConfidence, true),
-		Model:      cmpOr(resp.Model, d.model),
+		Model:      cmp.Or(resp.Model, d.model),
 	}, nil
 }
 
@@ -264,15 +243,6 @@ func candidateQuestion(instructions string, candidates []string, none string) sh
 	}
 	criteria[noneChoice] = new(none)
 	return sharedModel.Intent{Type: sharedModel.ChoiceIntentType, Instructions: instructions, Criteria: criteria}
-}
-
-func cmpOr(values ...string) string {
-	for _, value := range values {
-		if value != "" {
-			return value
-		}
-	}
-	return ""
 }
 
 func portUsage(res *sharedModel.DecisionResponse) *ports.Usage {

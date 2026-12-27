@@ -1,0 +1,23 @@
+.picture {
+  display: flex;
+  height: 28rem;
+  overflow: auto;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 14px;
+}
+
+.picture img {
+  width: 100%;
+  height: max-content;
+}
+
+.picture iframe {
+  width: 100%;
+  border: 0;
+}
+
+@media (max-width: 768px) {
+  .picture {
+    height: 14rem;
+  }
+}

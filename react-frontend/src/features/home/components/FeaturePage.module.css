@@ -1,0 +1,87 @@
+.details.details {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 40px 32px;
+  padding-block: 96px 104px;
+}
+
+.details.details h2 {
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+.details.details dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 44px 40px;
+}
+
+.details.details dt {
+  font-size: 17px;
+}
+
+.details.details dd {
+  max-width: 340px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 56px var(--inset);
+  border-top: 1px solid var(--line);
+  font-size: clamp(25px, 2.8vw, 38px);
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  transition: background 0.2s;
+}
+
+.next small {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 16px;
+  letter-spacing: 0;
+}
+
+.next svg {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.2s;
+}
+
+.next:hover {
+  background: var(--card-bg);
+}
+
+.next:hover svg {
+  transform: translateX(6px);
+}
+
+@media (max-width: 960px) {
+  .details.details {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .details.details {
+    padding-block: 64px;
+  }
+
+  .details.details dl {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .next {
+    padding-block: 40px;
+  }
+}

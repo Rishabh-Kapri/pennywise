@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { Sheet } from '../../../components/Sheet';
 import { colors, radii, spacing } from '../../../theme';
-import { errorText, llmApi, type AIModel } from '../llmSetup';
+import { llmApi, type AIModel } from '../llmSetup';
 import { PRIVACY_INTRO, privacyModeLabel, privacyModes, privacyRule, privacyTasks, type ModelPrivacy } from '../modelPrivacy';
+import { errorText } from '../../../utils/errors';
 
 /** What one model may be sent, task by task. */
 export function ModelPrivacySheet({ model, onSaved, onClose }: { model: AIModel; onSaved: () => void; onClose: () => void }) {
@@ -36,12 +38,12 @@ export function ModelPrivacySheet({ model, onSaved, onClose }: { model: AIModel;
         </Button>
       }
     >
-      <ScrollView contentContainerStyle={styles.form}>
-        <AppText variant="caption" muted>{PRIVACY_INTRO}</AppText>
+      <ScrollView contentContainerStyle={layout.gapLg}>
+        <Caption>{PRIVACY_INTRO}</Caption>
         {privacyTasks(model.kind).map(({ task, label, hint }) => (
-          <View key={task} style={styles.task}>
+          <View key={task} style={layout.gapXs}>
             <AppText weight="medium">{label}</AppText>
-            <AppText variant="caption" muted>{hint}</AppText>
+            <Caption>{hint}</Caption>
             <View style={styles.modes} accessibilityRole="radiogroup" accessibilityLabel={label}>
               {privacyModes(model, task).map((mode) => {
                 const on = privacyRule(model, privacy, task).mode === mode;
@@ -50,7 +52,7 @@ export function ModelPrivacySheet({ model, onSaved, onClose }: { model: AIModel;
                     key={mode}
                     accessibilityRole="radio"
                     accessibilityState={{ checked: on }}
-                    style={[styles.mode, on && styles.modeOn]}
+                    style={[styles.mode, on && layout.tintPrimary]}
                     onPress={() => setPrivacy({ ...privacy, [task]: { ...privacyRule(model, privacy, task), mode } })}
                   >
                     <AppText variant="caption" weight="medium" tone={on ? 'primary' : 'muted'}>{privacyModeLabel(model, task, mode)}</AppText>
@@ -61,8 +63,8 @@ export function ModelPrivacySheet({ model, onSaved, onClose }: { model: AIModel;
           </View>
         ))}
         {model.kind === 'chat' && assistant.mode === 'exact' ? (
-          <View style={styles.switchRow}>
-            <AppText style={styles.switchLabel}>Let the assistant read transaction notes</AppText>
+          <View style={layout.rowMd}>
+            <AppText style={layout.fill}>Let the assistant read transaction notes</AppText>
             <Switch
               accessibilityLabel="Let the assistant read transaction notes"
               value={!!assistant.notes}
@@ -77,11 +79,6 @@ export function ModelPrivacySheet({ model, onSaved, onClose }: { model: AIModel;
 }
 
 const styles = StyleSheet.create({
-  form: { gap: spacing.lg },
-  task: { gap: spacing.xs },
   modes: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
-  mode: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radii.full, backgroundColor: colors.surfaceStrong },
-  modeOn: { backgroundColor: colors.primaryMuted },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  switchLabel: { flex: 1 }
+  mode: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radii.full, backgroundColor: colors.surfaceStrong }
 });

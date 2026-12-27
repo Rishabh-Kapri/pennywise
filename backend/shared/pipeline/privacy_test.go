@@ -3,15 +3,16 @@ package pipeline
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/google/uuid"
 )
 
 func TestModelKeptOffATask(t *testing.T) {
 	c, err := Load()
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	off := func(task model.LLMPrivacyTask) model.LLMPrivacy {
 		return model.LLMPrivacy{task: {Mode: model.LLMPrivacyOff}}
 	}
@@ -80,7 +81,5 @@ func TestModelKeptOffATask(t *testing.T) {
 	if view := Resolve(predict, &chosen, models); view.Warning != warnModelBlocked || view.Effective.Model.Slug != "second" {
 		t.Errorf("chosen but blocked: %+v %q", view.Effective.Model, view.Warning)
 	}
-	if err := ValidateOverride(predict, chosen, models); err == nil {
-		t.Error("a blocked model can be chosen")
-	}
+	assert.Error(t, ValidateOverride(predict, chosen, models), "a blocked model can be chosen")
 }

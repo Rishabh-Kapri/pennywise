@@ -1,3 +1,4 @@
+import { getTodaysDate } from '@/utils/date.utils';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { apiClient } from '../../utils/api';
 
@@ -72,10 +73,6 @@ export type LoanQuote = { balance: number; emi: number; rate: number; nextDue: s
 type Details = { interestRate: number; monthlyPayment: number; loanStartDate: string; interestByMonth?: boolean };
 const path = 'loan-metadata/links';
 
-export const today = () => {
-  const d = new Date();
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-};
 export const isDay = (value: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   !Number.isNaN(Date.parse(value)) &&
@@ -229,9 +226,7 @@ export function useLoanLinks(
     ...postings,
   ];
   const choices = accounts.flatMap((a) =>
-    a.id && metadata[a.id] && a.id !== id && !open.some((p) => covers(p, a.id as string))
-      ? [a.id]
-      : [],
+    a.id && metadata[a.id] && a.id !== id && !open.some((p) => covers(p, a.id as string)) ? [a.id] : [],
   );
   const name = (accountId: string) => accounts.find((a) => a.id === accountId)?.name ?? 'Loan';
   const startOf = (accountId: string) => metadata[accountId]?.loanStartDate ?? '';
@@ -261,14 +256,13 @@ export function useLoanLinks(
     ready: !!links,
     revision: links?.revision,
     terms,
-    current: termOn(id, today()) ?? terms[terms.length - 1],
+    current: termOn(id, getTodaysDate()) ?? terms[terms.length - 1],
     termOn,
     start: startOf(id),
     startOf,
     interestByMonth: !!metadata[id]?.interestByMonth,
     linkableFrom,
     settlement: links?.settlements.find((x) => x.accountId === id),
-    settlements: links?.settlements ?? [],
     plan,
     source,
     payments,

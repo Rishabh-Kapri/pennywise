@@ -6,7 +6,8 @@ import type { Payee, PayeeMatchType, PayeeRule } from '../types/payee.types';
 import type { PayeeRuleInput } from '../store/payeeSlice';
 import { hasWildcard, ruleMatches } from '../payeeUtils';
 import { Button, Input, Segmented } from '@/components/common';
-import styles from './Payees.module.css';
+import parts from './PayeeParts.module.css';
+import styles from './RuleEditor.module.css';
 
 interface RuleEditorProps {
   /** the rule being edited; absent when adding */
@@ -79,7 +80,7 @@ export function RuleEditor({
 
   return (
     <form
-      className={styles.ruleEditor}
+      className={styles.editor}
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -90,11 +91,11 @@ export function RuleEditor({
           onCancel();
         }
       }}>
-      <div className={styles.ruleEditorGrid}>
-        <label className={styles.field}>
+      <div className={styles.grid}>
+        <label className={parts.field}>
           <span>Bank string</span>
           <Input
-            className={styles.mono}
+            className={parts.mono}
             value={matchString}
             autoFocus
             spellCheck={false}
@@ -103,7 +104,7 @@ export function RuleEditor({
           />
         </label>
 
-        <div className={styles.field}>
+        <div className={parts.field}>
           <span>Match</span>
           <Segmented
             label="Match type"
@@ -119,7 +120,7 @@ export function RuleEditor({
         </div>
 
         {showPayeeField && (
-          <div className={styles.field}>
+          <div className={parts.field}>
             <span>{rule ? 'Payee' : 'Assign to payee'}</span>
             <SearchSelect
               value={payeeName}
@@ -132,7 +133,7 @@ export function RuleEditor({
           </div>
         )}
 
-        <div className={styles.field}>
+        <div className={parts.field}>
           <span>Category</span>
           <CategoryDropdown
             variant="form"
@@ -143,9 +144,9 @@ export function RuleEditor({
         </div>
       </div>
 
-      <div className={styles.ruleHints}>
+      <div className={styles.hints}>
         {matchType === 'PATTERN' ? (
-          <p>
+          <p className={parts.hint}>
             <Info size={14} />
             <span>
               Case-insensitive. <code>%</code> matches any run of characters, <code>_</code> exactly one.
@@ -153,19 +154,19 @@ export function RuleEditor({
             </span>
           </p>
         ) : (
-          <p>
+          <p className={parts.hint}>
             <Info size={14} />
             <span>Matches when the merchant name or UPI handle is exactly this, including case.</span>
           </p>
         )}
         {!categoryId && (
-          <p className={styles.hintWarn}>
+          <p className={parts.hintWarn}>
             <Warning size={14} />
             <span>Without a category the email pipeline skips this rule and falls back to AI.</span>
           </p>
         )}
         {conflict && (
-          <p className={blockingConflict ? styles.hintError : styles.hintWarn}>
+          <p className={blockingConflict ? parts.hintError : parts.hintWarn}>
             <Warning size={14} />
             <span>
               {blockingConflict
@@ -179,7 +180,7 @@ export function RuleEditor({
       {matchType === 'PATTERN' && (
         <div className={styles.sampleRow}>
           <Input
-            className={styles.mono}
+            className={parts.mono}
             value={sample}
             spellCheck={false}
             placeholder="Try it on a bank string"
@@ -187,18 +188,18 @@ export function RuleEditor({
           />
           {sampleMatches !== null &&
             (sampleMatches ? (
-              <span className={styles.sampleYes}>
+              <span className={parts.sampleYes}>
                 <CheckCircle size={16} weight="fill" /> Matches
               </span>
             ) : (
-              <span className={styles.sampleNo}>
+              <span className={parts.sampleNo}>
                 <XCircle size={16} weight="fill" /> No match
               </span>
             ))}
         </div>
       )}
 
-      <div className={styles.editorActions}>
+      <div className={styles.actions}>
         <Button variant="ghost" onClick={onCancel}>
           Cancel
         </Button>

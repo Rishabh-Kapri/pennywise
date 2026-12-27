@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Coins } from 'lucide-react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Card } from '../../../components/Card';
 import { IconTile } from '../../../components/IconTile';
 import { RowBar, Segmented } from '../../../components/charts';
@@ -128,14 +129,14 @@ function GroupList({ title, groups, label }: { title: string; groups: UsageGroup
   const rest = groups.slice(TOP_GROUPS);
   const max = Math.max(...shown.map((g) => g.costMicros), 0);
   return (
-    <View style={styles.group}>
+    <View style={layout.gapSm}>
       <AppText variant="label" tone="faint">
         {title}
       </AppText>
       {shown.map((g) => (
         <View key={`${g.provider ?? ''}/${g.key}`} style={styles.groupRow}>
-          <View style={styles.groupHead}>
-            <AppText variant="caption" weight="medium" numberOfLines={1} style={styles.grow}>
+          <View style={layout.rowSm}>
+            <AppText variant="caption" weight="medium" numberOfLines={1} style={layout.grow}>
               {label(g)}
             </AppText>
             <AppText variant="caption" weight="semibold" tabular>
@@ -149,9 +150,9 @@ function GroupList({ title, groups, label }: { title: string; groups: UsageGroup
         </View>
       ))}
       {rest.length > 0 ? (
-        <AppText variant="caption" muted>
+        <Caption>
           {rest.length} more · {formatUsd(rest.reduce((sum, g) => sum + g.costMicros, 0))}
-        </AppText>
+        </Caption>
       ) : null}
     </View>
   );
@@ -190,16 +191,14 @@ export function AIUsageCard() {
   const picked = selected !== null ? days[selected] : null;
 
   return (
-    <Card style={styles.card}>
-      <View style={styles.header}>
+    <Card style={layout.gapMd}>
+      <View style={layout.rowMd}>
         <IconTile size={38}>
           <Coins size={18} color={colors.primary} />
         </IconTile>
-        <View style={styles.grow}>
+        <View style={layout.grow}>
           <AppText variant="heading">AI usage & cost</AppText>
-          <AppText variant="caption" muted>
-            Every model call this budget made
-          </AppText>
+          <Caption>Every model call this budget made</Caption>
         </View>
       </View>
       <Segmented options={RANGES} value={range} onChange={setRange} />
@@ -210,14 +209,10 @@ export function AIUsageCard() {
         </AppText>
       ) : null}
       {!summary && !error ? (
-        <AppText variant="caption" muted>
-          Loading…
-        </AppText>
+        <Caption>Loading…</Caption>
       ) : null}
       {totals && totals.calls === 0 ? (
-        <AppText variant="caption" muted>
-          No model calls in the last {range} days.
-        </AppText>
+        <Caption>No model calls in the last {range} days.</Caption>
       ) : null}
 
       {summary && totals && totals.calls > 0 ? (
@@ -226,9 +221,7 @@ export function AIUsageCard() {
             <AppText variant="display" tabular>
               {formatUsd(totals.costMicros)}
             </AppText>
-            <AppText variant="caption" muted>
-              spent in the last {range} days
-            </AppText>
+            <Caption>spent in the last {range} days</Caption>
           </View>
           <View style={styles.stats}>
             <Stat label="Calls" value={formatCount(totals.calls)} />
@@ -271,11 +264,11 @@ export function AIUsageCard() {
               </Pressable>
             ))}
           </View>
-          <AppText variant="caption" muted>
+          <Caption>
             {picked
               ? `${dayLabel(picked.date)} · ${formatUsd(picked.cost)} · ${formatCount(picked.calls)} calls`
               : 'Tap a bar for that day'}
-          </AppText>
+          </Caption>
 
           <GroupList title="By what it was for" groups={summary.byPurpose} label={(g) => purposeLabel(g.key)} />
           <GroupList title="By model" groups={summary.byModel} label={(g) => g.key} />
@@ -299,18 +292,6 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    gap: spacing.md
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md
-  },
-  grow: {
-    flex: 1,
-    minWidth: 0
-  },
   stats: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -334,15 +315,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radii.sm / 4,
     borderTopRightRadius: radii.sm / 4
   },
-  group: {
-    gap: spacing.sm
-  },
   groupRow: {
     gap: 3
-  },
-  groupHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
   }
 });

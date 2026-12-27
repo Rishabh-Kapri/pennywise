@@ -1,47 +1,60 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
-	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
+
+	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
-type TransactionHandler interface {
-	List(c *gin.Context)
-	ListNormalized(c *gin.Context)
-	Facets(c *gin.Context)
-	Create(c *gin.Context)
-	Update(c *gin.Context)
-	UpdateLocation(c *gin.Context)
-	UpdateStatus(c *gin.Context)
-	BackfillLearning(c *gin.Context)
-	LearningStatus(c *gin.Context)
-	// DeleteById deletes a transaction by its ID.
-	// It retrieves the budget context and the transaction ID from the request parameters,
-	// parses the ID, and then calls the service to perform the deletion.
-	// Returns appropriate HTTP status and message based on the outcome.
-	DeleteById(c *gin.Context)
-	// BulkDelete is POST /transactions/bulk-delete.
-	BulkApprove(c *gin.Context)
-	BulkDelete(c *gin.Context)
+type transactionQueries interface {
+	GetAll(ctx context.Context) ([]model.Transaction, error)
+	GetAllNormalized(
+		ctx context.Context,
+		filter *model.TransactionFilter,
+	) (model.PaginatedResponse[model.Transaction], error)
+	GetFacets(ctx context.Context, filter *model.TransactionFilter) (model.TransactionFacets, error)
 }
 
-type transactionHandler struct {
-	service service.TransactionService
+type transactionWriter interface {
+	Create(ctx context.Context, txn model.Transaction) ([]model.Transaction, error)
+	Update(ctx context.Context, id uuid.UUID, txn model.Transaction, ifMatch *int64) (int64, error)
 }
 
-func NewTransactionHandler(service service.TransactionService) TransactionHandler {
-	return &transactionHandler{service: service}
+type transactionReview interface {
+	UpdateStatus(ctx context.Context, id uuid.UUID, status model.TransactionStatus, ifMatch *int64) (int64, error)
+	BulkApprove(ctx context.Context, versions map[uuid.UUID]int64) error
+}
+
+type transactionLocations interface {
+	UpdateLocation(
+		ctx context.Context,
+		id uuid.UUID,
+		req model.TransactionLocationReq,
+		ifMatch *int64,
+	) (*model.Transaction, error)
+}
+
+type transactionDeletion interface {
+	DeleteById(ctx context.Context, id uuid.UUID, ifMatch *int64) error
+	BulkDelete(ctx context.Context, ids []uuid.UUID) (int, error)
+}
+
+type TransactionHandler struct {
+	Queries   transactionQueries
+	Writer    transactionWriter
+	Review    transactionReview
+	Locations transactionLocations
+	Deletion  transactionDeletion
 }
 
 // transactionIDURI is the :id path param of the transaction routes.
@@ -53,7 +66,7 @@ type transactionIDURI struct {
 func bindTransactionID(c *gin.Context) (uuid.UUID, bool) {
 	var uri transactionIDURI
 	if err := c.ShouldBindUri(&uri); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid transaction id"})
+		refuse(c, http.StatusBadRequest, "invalid transaction id")
 		return uuid.Nil, false
 	}
 	// The uuid rule already checked the format.
@@ -72,21 +85,27 @@ func bindIfMatch(c *gin.Context) (*int64, bool) {
 	}
 	unquoted, err := strconv.Unquote(raw)
 	if err != nil || !strings.HasPrefix(raw, `"`) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": `If-Match must be one strong ETag, like "7"`})
+		refuse(c, http.StatusBadRequest, `If-Match must be one strong ETag, like "7"`)
 		return nil, false
 	}
 	version, err := strconv.ParseInt(unquoted, 10, 64)
 	if err != nil || version < 1 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "If-Match must hold a transaction version"})
+		refuse(c, http.StatusBadRequest, "If-Match must hold a transaction version")
 		return nil, false
 	}
 	return &version, true
 }
 
-// setVersionETag sends the transaction's version as its ETag, the value the
-// client puts in If-Match on its next write.
-func setVersionETag(c *gin.Context, version int64) {
-	c.Header("ETag", strconv.Quote(strconv.FormatInt(version, 10)))
+// answerVersion sends the written transaction with its new version as the ETag,
+// the value the client puts in If-Match on its next write.
+func answerVersion(c *gin.Context, version int64, body any, err error, errStatus int) {
+	if versionConflict(c, err) {
+		return
+	}
+	if err == nil {
+		c.Header("ETag", strconv.Quote(strconv.FormatInt(version, 10)))
+	}
+	answer(c, http.StatusOK, body, err, errStatus)
 }
 
 // versionConflict answers 412 when err says the client's copy is stale, and
@@ -144,15 +163,9 @@ func bindingError(err error) string {
 	return err.Error()
 }
 
-func (h *transactionHandler) List(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	transactions, err := h.service.GetAll(ctx)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, transactions)
+func (h TransactionHandler) List(c *gin.Context) {
+	transactions, err := h.Queries.GetAll(c.Request.Context())
+	answer(c, http.StatusOK, transactions, err, http.StatusInternalServerError)
 }
 
 func stringToUUIDs(ids []string) ([]uuid.UUID, error) {
@@ -182,265 +195,121 @@ func stringToUUIDs(ids []string) ([]uuid.UUID, error) {
 func bindTransactionFilter(c *gin.Context) (model.TransactionFilter, bool) {
 	var q listTransactionsQuery
 	if err := c.ShouldBindQuery(&q); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": bindingError(err)})
+		refuse(c, http.StatusBadRequest, bindingError(err))
 		return model.TransactionFilter{}, false
 	}
 
-	txnIds := idParam(q.IDs, q.ID)
-	accountIds := idParam(q.AccountIDs, q.AccountID)
-	categoryIds := idParam(q.CategoryIDs, q.CategoryID)
-	payeeIds := idParam(q.PayeeIDs, q.PayeeID)
-	tagIds := idParam(q.TagIDs, q.TagID)
-
-	txnFilter := model.TransactionFilter{
+	filter := model.TransactionFilter{
 		Limit:        q.Limit,
 		GroupBy:      &q.GroupBy,
 		SortOrder:    q.SortOrder,
 		CursorString: q.Cursor,
 	}
-
-	if len(txnIds) > 0 {
-		ids, err := stringToUUIDs(txnIds)
+	for _, param := range []struct {
+		name string
+		ids  []string
+		into *[]uuid.UUID
+	}{
+		{"id", idParam(q.IDs, q.ID), &filter.IDs},
+		{"accountId", idParam(q.AccountIDs, q.AccountID), &filter.AccountIDs},
+		{"categoryId", idParam(q.CategoryIDs, q.CategoryID), &filter.CategoryIDs},
+		{"payeeId", idParam(q.PayeeIDs, q.PayeeID), &filter.PayeeIDs},
+		{"tagId", idParam(q.TagIDs, q.TagID), &filter.TagIDs},
+	} {
+		ids, err := stringToUUIDs(param.ids)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Error while parsing id"})
+			refuse(c, http.StatusBadRequest, "Error while parsing "+param.name)
 			return model.TransactionFilter{}, false
 		}
-		txnFilter.IDs = ids
+		*param.into = ids
 	}
-
-	if len(accountIds) > 0 {
-		ids, err := stringToUUIDs(accountIds)
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Error while parsing accountId"})
-			return model.TransactionFilter{}, false
-		}
-		txnFilter.AccountIDs = ids
-	}
-
-	if len(categoryIds) > 0 {
-		ids, err := stringToUUIDs(categoryIds)
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Error while parsing categoryId"})
-			return model.TransactionFilter{}, false
-		}
-		txnFilter.CategoryIDs = ids
-	}
-
-	if len(payeeIds) > 0 {
-		ids, err := stringToUUIDs(payeeIds)
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Error while parsing payeeId"})
-			return model.TransactionFilter{}, false
-		}
-		txnFilter.PayeeIDs = ids
-	}
-
-	if len(tagIds) > 0 {
-		ids, err := stringToUUIDs(tagIds)
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Error while parsing tagId"})
-			return model.TransactionFilter{}, false
-		}
-		txnFilter.TagIDs = ids
-	}
-
 	if note := strings.TrimSpace(q.Note); note != "" {
-		txnFilter.Note = &note
+		filter.Note = &note
 	}
 	if q.StartDate != "" {
-		txnFilter.StartDate = &q.StartDate
+		filter.StartDate = &q.StartDate
 	}
 	if q.EndDate != "" {
-		txnFilter.EndDate = &q.EndDate
+		filter.EndDate = &q.EndDate
 	}
 	if q.Status != "" {
 		status := model.TransactionStatus(q.Status)
-		txnFilter.Status = &status
+		filter.Status = &status
 	}
-
-	return txnFilter, true
+	return filter, true
 }
 
-func (h *transactionHandler) ListNormalized(c *gin.Context) {
-	txnFilter, ok := bindTransactionFilter(c)
-	if !ok {
-		return
+func (h TransactionHandler) ListNormalized(c *gin.Context) {
+	if filter, ok := bindTransactionFilter(c); ok {
+		transactions, err := h.Queries.GetAllNormalized(c.Request.Context(), &filter)
+		answer(c, http.StatusOK, transactions, err, http.StatusInternalServerError)
 	}
-	transactions, err := h.service.GetAllNormalized(c.Request.Context(), &txnFilter)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, transactions)
 }
 
 // Facets is GET /transactions/facets: the payees, accounts, categories and tags found in
 // the transactions the same filters as ListNormalized match.
-func (h *transactionHandler) Facets(c *gin.Context) {
-	txnFilter, ok := bindTransactionFilter(c)
-	if !ok {
-		return
+func (h TransactionHandler) Facets(c *gin.Context) {
+	if filter, ok := bindTransactionFilter(c); ok {
+		facets, err := h.Queries.GetFacets(c.Request.Context(), &filter)
+		answer(c, http.StatusOK, facets, err, http.StatusInternalServerError)
 	}
-	facets, err := h.service.GetFacets(c.Request.Context(), &txnFilter)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, facets)
 }
 
-func (h *transactionHandler) Create(c *gin.Context) {
-	ctx := c.Request.Context()
-
+func (h TransactionHandler) Create(c *gin.Context) {
 	var body model.Transaction
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !bindJSON(c, &body) {
 		return
 	}
-	createdTxns, err := h.service.Create(ctx, body)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusCreated, createdTxns)
+	created, err := h.Writer.Create(c.Request.Context(), body)
+	answer(c, http.StatusCreated, created, err, http.StatusBadRequest)
 }
 
-func (h *transactionHandler) Update(c *gin.Context) {
-	ctx := c.Request.Context()
-	parsedId, ok := bindTransactionID(c)
-	if !ok {
-		return
+// bindVersioned reads what every versioned write takes: the transaction's id
+// and the If-Match version.
+func bindVersioned(c *gin.Context) (id uuid.UUID, ifMatch *int64, ok bool) {
+	if id, ok = bindTransactionID(c); ok {
+		ifMatch, ok = bindIfMatch(c)
 	}
+	return id, ifMatch, ok
+}
 
-	ifMatch, ok := bindIfMatch(c)
-	if !ok {
-		return
-	}
-
+func (h TransactionHandler) Update(c *gin.Context) {
 	var body model.Transaction
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	id, ifMatch, ok := bindVersioned(c)
+	if !ok || !bindJSON(c, &body) {
 		return
 	}
-
-	version, err := h.service.Update(ctx, parsedId, body, ifMatch)
-	if err != nil {
-		if versionConflict(c, err) {
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	body.ID = parsedId
-	body.Version = version
-	setVersionETag(c, version)
-	c.JSON(http.StatusOK, body)
+	version, err := h.Writer.Update(c.Request.Context(), id, body, ifMatch)
+	body.ID, body.Version = id, version
+	answerVersion(c, version, body, err, http.StatusBadRequest)
 }
 
-func (h *transactionHandler) UpdateLocation(c *gin.Context) {
-	ctx := c.Request.Context()
-	parsedId, ok := bindTransactionID(c)
-	if !ok {
-		return
-	}
-
-	ifMatch, ok := bindIfMatch(c)
-	if !ok {
-		return
-	}
-
+func (h TransactionHandler) UpdateLocation(c *gin.Context) {
 	var body model.TransactionLocationReq
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	id, ifMatch, ok := bindVersioned(c)
+	if !ok || !bindJSON(c, &body) {
 		return
 	}
-
-	updated, err := h.service.UpdateLocation(ctx, parsedId, body, ifMatch)
-	if err != nil {
-		if versionConflict(c, err) {
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	updated, err := h.Locations.UpdateLocation(c.Request.Context(), id, body, ifMatch)
+	var version int64
+	if updated != nil {
+		version = updated.Version
 	}
-	setVersionETag(c, updated.Version)
-	c.JSON(http.StatusOK, updated)
+	answerVersion(c, version, updated, err, http.StatusBadRequest)
 }
 
-func (h *transactionHandler) UpdateStatus(c *gin.Context) {
-	ctx := c.Request.Context()
-	parsedId, ok := bindTransactionID(c)
-	if !ok {
-		return
-	}
-
-	ifMatch, ok := bindIfMatch(c)
-	if !ok {
-		return
-	}
-
+func (h TransactionHandler) UpdateStatus(c *gin.Context) {
 	var body model.TransactionStatusReq
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	id, ifMatch, ok := bindVersioned(c)
+	if !ok || !bindJSON(c, &body) {
 		return
 	}
-	version, err := h.service.UpdateStatus(ctx, parsedId, body.Status, ifMatch)
-	if err != nil {
-		if versionConflict(c, err) {
-			return
-		}
-		if errs.HasCode(err, errs.CodeTransactionInvalidStatus) {
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": errs.CodeTransactionInvalidStatus})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	version, err := h.Review.UpdateStatus(c.Request.Context(), id, body.Status, ifMatch)
+	if errs.HasCode(err, errs.CodeTransactionInvalidStatus) {
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": errs.CodeTransactionInvalidStatus})
 		return
 	}
-	setVersionETag(c, version)
-	c.JSON(http.StatusOK, gin.H{"version": version})
-}
-
-// LearningStatus reports how many of the budget's predictions have taught the
-// pipeline, so the UI can show whether a backfill is worth running.
-func (h *transactionHandler) LearningStatus(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	stats, err := h.service.LearningStatus(ctx)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, stats)
-}
-
-// BackfillLearning kicks off learning over past predictions that never taught
-// the pipeline. Returns as soon as the work is queued -- it runs in the
-// background because every item costs two LLM round-trips and a page of them
-// runs well past the proxy's request timeout. Poll LearningStatus for progress.
-func (h *transactionHandler) BackfillLearning(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	var body model.LearningBackfillRequest
-	// An empty body is the common case: backfill the next page with defaults.
-	if c.Request.ContentLength > 0 {
-		if err := c.ShouldBindJSON(&body); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
-	}
-
-	result, err := h.service.BackfillLearning(ctx, body)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	if result.Started {
-		c.JSON(http.StatusAccepted, result)
-		return
-	}
-	// Nothing queued: either a run is already in flight or there is nothing
-	// left to learn. Both are fine, neither started work.
-	c.JSON(http.StatusOK, result)
+	answerVersion(c, version, gin.H{"version": version}, err, http.StatusBadRequest)
 }
 
 // maxBulkDelete bounds one request, which runs in a single database transaction.
@@ -450,61 +319,42 @@ type bulkDeleteRequest struct {
 	IDs []uuid.UUID `json:"ids" binding:"required,min=1,dive,required"`
 }
 
-func (h *transactionHandler) BulkDelete(c *gin.Context) {
+func (h TransactionHandler) BulkDelete(c *gin.Context) {
 	var body bulkDeleteRequest
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": bindingError(err)})
+		refuse(c, http.StatusBadRequest, bindingError(err))
 		return
 	}
 	if len(body.IDs) > maxBulkDelete {
-		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("at most %d transactions at a time", maxBulkDelete)})
+		refuse(c, http.StatusBadRequest, fmt.Sprintf("at most %d transactions at a time", maxBulkDelete))
 		return
 	}
-
-	deleted, err := h.service.BulkDelete(c.Request.Context(), body.IDs)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
+	deleted, err := h.Deletion.BulkDelete(c.Request.Context(), body.IDs)
+	answer(c, http.StatusOK, gin.H{"deleted": deleted}, err, http.StatusInternalServerError)
 }
 
-func (h *transactionHandler) DeleteById(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	parsedId, ok := bindTransactionID(c)
+func (h TransactionHandler) DeleteById(c *gin.Context) {
+	id, ifMatch, ok := bindVersioned(c)
 	if !ok {
 		return
 	}
-
-	ifMatch, ok := bindIfMatch(c)
-	if !ok {
-		return
+	err := h.Deletion.DeleteById(c.Request.Context(), id, ifMatch)
+	if !versionConflict(c, err) {
+		answer(c, http.StatusOK, nil, err, http.StatusInternalServerError)
 	}
-
-	err := h.service.DeleteById(ctx, parsedId, ifMatch)
-	if err != nil {
-		if versionConflict(c, err) {
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, nil)
 }
 
-func (h *transactionHandler) BulkApprove(c *gin.Context) {
+func (h TransactionHandler) BulkApprove(c *gin.Context) {
 	var body struct {
 		Versions map[uuid.UUID]int64 `json:"versions"`
 	}
 	if c.ShouldBindJSON(&body) != nil || len(body.Versions) == 0 || len(body.Versions) > maxBulkDelete {
-		c.JSON(400, gin.H{"error": "Select 1–500 transactions"})
+		refuse(c, http.StatusBadRequest, "Select 1–500 transactions")
 		return
 	}
-	if err := h.service.BulkApprove(c.Request.Context(), body.Versions); err != nil {
-		c.JSON(409, gin.H{"error": "Approval failed. Refresh and check the selected transactions."})
+	if err := h.Review.BulkApprove(c.Request.Context(), body.Versions); err != nil {
+		refuse(c, http.StatusConflict, "Approval failed. Refresh and check the selected transactions.")
 		return
 	}
-	c.JSON(200, gin.H{"approved": len(body.Versions)})
+	c.JSON(http.StatusOK, gin.H{"approved": len(body.Versions)})
 }

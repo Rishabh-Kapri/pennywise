@@ -3,191 +3,86 @@ package handler
 import (
 	"net/http"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-	utils "github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
 // BudgetSharingHandler serves the budget's members and invites
 // (/budget-members, /budget-invites: budget-scoped) and the invitee's side
 // (/invites, /budgets/:id/leave: user-scoped, because they aren't a member).
-type BudgetSharingHandler interface {
-	ListMembers(c *gin.Context)
-	UpdateMember(c *gin.Context)
-	RemoveMember(c *gin.Context)
-
-	ListInvites(c *gin.Context)
-	CreateInvite(c *gin.Context)
-	RevokeInvite(c *gin.Context)
-
-	ListMyInvites(c *gin.Context)
-	AcceptInvite(c *gin.Context)
-	DeclineInvite(c *gin.Context)
-	Leave(c *gin.Context)
+type BudgetSharingHandler struct {
+	Service *service.BudgetSharingService
 }
 
-type budgetSharingHandler struct {
-	service service.BudgetSharingService
+func (h BudgetSharingHandler) ListMembers(c *gin.Context) {
+	members, err := h.Service.Members(c.Request.Context())
+	answerStatus(c, http.StatusOK, members, err)
 }
 
-func NewBudgetSharingHandler(service service.BudgetSharingService) BudgetSharingHandler {
-	return &budgetSharingHandler{service: service}
-}
-
-// uuidParam parses a UUID path parameter, answering 400 when it isn't one.
-func uuidParam(c *gin.Context, name string) (uuid.UUID, bool) {
-	id, err := uuid.Parse(c.Param(name))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid " + name})
-		return uuid.Nil, false
-	}
-	return id, true
-}
-
-// currentUser reads the authenticated user, answering 401 without one.
-func currentUser(c *gin.Context) (uuid.UUID, bool) {
-	userID, err := utils.UserIDFromContext(c.Request.Context())
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
-		return uuid.Nil, false
-	}
-	return userID, true
-}
-
-func (h *budgetSharingHandler) ListMembers(c *gin.Context) {
-	members, err := h.service.Members(c.Request.Context())
-	if err != nil {
-		writeStatusError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, members)
-}
-
-func (h *budgetSharingHandler) UpdateMember(c *gin.Context) {
-	userID, ok := uuidParam(c, "userId")
-	if !ok {
-		return
-	}
+func (h BudgetSharingHandler) UpdateMember(c *gin.Context) {
 	var body model.UpdateBudgetMemberRequest
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	if userID, ok := pathUUID(c, "userId", "invalid userId"); ok && bindJSON(c, &body) {
+		answerStatus(c, http.StatusNoContent, nil, h.Service.ChangeRole(c.Request.Context(), userID, body.Role))
 	}
-	if err := h.service.ChangeRole(c.Request.Context(), userID, body.Role); err != nil {
-		writeStatusError(c, err)
-		return
-	}
-	c.Status(http.StatusNoContent)
 }
 
-func (h *budgetSharingHandler) RemoveMember(c *gin.Context) {
-	userID, ok := uuidParam(c, "userId")
-	if !ok {
-		return
+func (h BudgetSharingHandler) RemoveMember(c *gin.Context) {
+	if userID, ok := pathUUID(c, "userId", "invalid userId"); ok {
+		answerStatus(c, http.StatusNoContent, nil, h.Service.RemoveMember(c.Request.Context(), userID))
 	}
-	if err := h.service.RemoveMember(c.Request.Context(), userID); err != nil {
-		writeStatusError(c, err)
-		return
-	}
-	c.Status(http.StatusNoContent)
 }
 
-func (h *budgetSharingHandler) ListInvites(c *gin.Context) {
-	invites, err := h.service.Invites(c.Request.Context())
-	if err != nil {
-		writeStatusError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, invites)
+func (h BudgetSharingHandler) ListInvites(c *gin.Context) {
+	invites, err := h.Service.Invites(c.Request.Context())
+	answerStatus(c, http.StatusOK, invites, err)
 }
 
-func (h *budgetSharingHandler) CreateInvite(c *gin.Context) {
+func (h BudgetSharingHandler) CreateInvite(c *gin.Context) {
 	var body model.CreateBudgetInviteRequest
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	if bindJSON(c, &body) {
+		invite, err := h.Service.Invite(c.Request.Context(), body)
+		answerStatus(c, http.StatusCreated, invite, err)
 	}
-	invite, err := h.service.Invite(c.Request.Context(), body)
-	if err != nil {
-		writeStatusError(c, err)
-		return
-	}
-	c.JSON(http.StatusCreated, invite)
 }
 
-func (h *budgetSharingHandler) RevokeInvite(c *gin.Context) {
-	id, ok := uuidParam(c, "id")
-	if !ok {
-		return
+func (h BudgetSharingHandler) RevokeInvite(c *gin.Context) {
+	if id, ok := pathID(c, "id"); ok {
+		answerStatus(c, http.StatusNoContent, nil, h.Service.RevokeInvite(c.Request.Context(), id))
 	}
-	if err := h.service.RevokeInvite(c.Request.Context(), id); err != nil {
-		writeStatusError(c, err)
-		return
-	}
-	c.Status(http.StatusNoContent)
 }
 
-func (h *budgetSharingHandler) ListMyInvites(c *gin.Context) {
-	userID, ok := currentUser(c)
-	if !ok {
-		return
+func (h BudgetSharingHandler) ListMyInvites(c *gin.Context) {
+	if userID, ok := currentUser(c); ok {
+		invites, err := h.Service.MyInvites(c.Request.Context(), userID)
+		answerStatus(c, http.StatusOK, invites, err)
 	}
-	invites, err := h.service.MyInvites(c.Request.Context(), userID)
-	if err != nil {
-		writeStatusError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, invites)
 }
 
-func (h *budgetSharingHandler) AcceptInvite(c *gin.Context) {
-	userID, ok := currentUser(c)
-	if !ok {
-		return
+func (h BudgetSharingHandler) AcceptInvite(c *gin.Context) {
+	if userID, id, ok := inviteeAndID(c); ok {
+		budgetID, err := h.Service.AcceptInvite(c.Request.Context(), userID, id)
+		answerStatus(c, http.StatusOK, gin.H{"budgetId": budgetID}, err)
 	}
-	id, ok := uuidParam(c, "id")
-	if !ok {
-		return
-	}
-	budgetID, err := h.service.AcceptInvite(c.Request.Context(), userID, id)
-	if err != nil {
-		writeStatusError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"budgetId": budgetID})
 }
 
-func (h *budgetSharingHandler) DeclineInvite(c *gin.Context) {
-	userID, ok := currentUser(c)
-	if !ok {
-		return
+func (h BudgetSharingHandler) DeclineInvite(c *gin.Context) {
+	if userID, id, ok := inviteeAndID(c); ok {
+		answerStatus(c, http.StatusNoContent, nil, h.Service.DeclineInvite(c.Request.Context(), userID, id))
 	}
-	id, ok := uuidParam(c, "id")
-	if !ok {
-		return
-	}
-	if err := h.service.DeclineInvite(c.Request.Context(), userID, id); err != nil {
-		writeStatusError(c, err)
-		return
-	}
-	c.Status(http.StatusNoContent)
 }
 
-func (h *budgetSharingHandler) Leave(c *gin.Context) {
-	userID, ok := currentUser(c)
-	if !ok {
-		return
+func (h BudgetSharingHandler) Leave(c *gin.Context) {
+	if userID, budgetID, ok := inviteeAndID(c); ok {
+		answerStatus(c, http.StatusNoContent, nil, h.Service.Leave(c.Request.Context(), userID, budgetID))
 	}
-	budgetID, ok := uuidParam(c, "id")
-	if !ok {
-		return
+}
+
+func inviteeAndID(c *gin.Context) (userID, id uuid.UUID, ok bool) {
+	if userID, ok = currentUser(c); ok {
+		id, ok = pathID(c, "id")
 	}
-	if err := h.service.Leave(c.Request.Context(), userID, budgetID); err != nil {
-		writeStatusError(c, err)
-		return
-	}
-	c.Status(http.StatusNoContent)
+	return userID, id, ok
 }

@@ -1,7 +1,7 @@
 import { EditOnly } from '../../sharing/EditOnly';
 import { useEffect, useState } from 'react';
 import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
-import { Button } from '@/components/common';
+import { Button, IconButton } from '@/components/common';
 import { formatBudgetAmount, formatCurrency } from '@/utils/format';
 import {
   isDay,
@@ -13,8 +13,8 @@ import {
   type LoanQuote,
 } from '../useLoanLinks';
 import { Card } from '@/components/common/Card/Card';
-import { day } from '../day';
-import styles from './LoanOverview.module.css';
+import { shortDay } from '@/utils/date.utils';
+import styles from './LoanParts.module.css';
 
 /** Extra payments to principal, and whether each shortens the loan or lowers its EMI. */
 export function Prepayments({ links: l }: { links: LoanLinks }) {
@@ -49,42 +49,36 @@ export function Prepayments({ links: l }: { links: LoanLinks }) {
             {marked.map((p) => (
               <tr key={p.id}>
                 <td>
-                  {day(p.date)}
+                  {shortDay(p.date)}
                   <span className={styles.sub}>
                     {p.effect === 'emi' && p.emiFrom
-                      ? `EMI ${formatBudgetAmount(p.emi ?? 0)} from ${day(p.emiFrom)}`
+                      ? `EMI ${formatBudgetAmount(p.emi ?? 0)} from ${shortDay(p.emiFrom)}`
                       : 'Shorter term'}
                   </span>
                 </td>
                 <td className={styles.num}>{formatBudgetAmount(p.prepaid)}</td>
                 <td className={styles.tools}>
-                  <EditOnly><Button
+                  <EditOnly><IconButton
+                    label="Edit"
                     size="sm"
-                    variant="ghost"
-                    iconOnly
-                    aria-label="Edit"
                     disabled={l.busy}
+                    icon={<PencilSimpleIcon size={16} />}
                     onClick={() => l.setPrepaying(p.id)}
-                  >
-                    <PencilSimpleIcon size={16} />
-                  </Button></EditOnly>
-                  <EditOnly><Button
+                  /></EditOnly>
+                  <EditOnly><IconButton
+                    label="Unmark"
                     size="sm"
-                    variant="ghost"
-                    iconOnly
-                    aria-label="Unmark"
                     disabled={l.busy}
+                    icon={<TrashIcon size={16} />}
                     onClick={() => void l.removePrepayment(p)}
-                  >
-                    <TrashIcon size={16} />
-                  </Button></EditOnly>
+                  /></EditOnly>
                 </td>
               </tr>
             ))}
             {suggested.map((p) => (
               <tr key={p.id}>
                 <td>
-                  {day(p.date)}
+                  {shortDay(p.date)}
                   <span className={styles.sub}>Looks like an extra payment</span>
                 </td>
                 <td className={styles.num}>{formatBudgetAmount(p.amount)}</td>
@@ -159,7 +153,7 @@ export function PrepaymentForm({
           >
             {options.map((o) => (
               <option key={o.id} value={o.id}>
-                {day(o.date)} · {formatCurrency(o.amount)}
+                {shortDay(o.date)} · {formatCurrency(o.amount)}
               </option>
             ))}
           </select>

@@ -27,28 +27,6 @@ var (
 // MaxModelSlugLength bounds a typed-in model name.
 const MaxModelSlugLength = 200
 
-// AIModelService manages the models a user runs with their saved keys. A
-// model is tested (through cipher, which holds the keys' decryption) before
-// it's saved or changed.
-type AIModelService interface {
-	List(ctx context.Context, userID uuid.UUID) ([]model.UserLLMModel, error)
-	Create(ctx context.Context, userID uuid.UUID, req model.CreateUserLLMModelRequest) (*model.UserLLMModel, error)
-	Update(ctx context.Context, userID, id uuid.UUID, req model.UpdateUserLLMModelRequest) (*model.UserLLMModel, error)
-	SetDefault(ctx context.Context, userID, id uuid.UUID) (*model.UserLLMModel, error)
-	// SetPricing replaces what the user says the model costs and reprices its
-	// past calls that had no provider cost.
-	SetPricing(ctx context.Context, userID, id uuid.UUID, pricing model.LLMModelPricing) (*model.UserLLMModel, error)
-	// SetPrivacy replaces what the model may be sent for each task.
-	SetPrivacy(ctx context.Context, userID, id uuid.UUID, privacy model.LLMPrivacy) (*model.UserLLMModel, error)
-	// SetEnabled switches one model on or off without deleting it.
-	SetEnabled(ctx context.Context, userID, id uuid.UUID, enabled bool) (*model.UserLLMModel, error)
-	// Reorder sets the order of the kind's models. ids must list all of them.
-	Reorder(ctx context.Context, userID uuid.UUID, req model.ReorderUserLLMModelsRequest) error
-	Delete(ctx context.Context, userID, id uuid.UUID) error
-	// Test re-tests a saved model; cipher records the result on it.
-	Test(ctx context.Context, userID, id uuid.UUID) (*model.TestUserLLMModelResponse, error)
-}
-
 // ModelTester runs a test call. The real one posts to cipher.
 type ModelTester func(ctx context.Context, req model.TestUserLLMModelRequest) (*model.TestUserLLMModelResponse, error)
 
@@ -63,21 +41,24 @@ func NewCipherModelTester(cipher *transport.Client) ModelTester {
 	}
 }
 
-type aiModelService struct {
+// AIModelService manages the models a user runs with their saved keys. A
+// model is tested (through cipher, which holds the keys' decryption) before
+// it's saved or changed.
+type AIModelService struct {
 	repo       repository.UserLLMModelRepository
 	test       ModelTester
 	isDemoUser IsDemoUser
 }
 
-func NewAIModelService(repo repository.UserLLMModelRepository, test ModelTester, isDemoUser IsDemoUser) AIModelService {
-	return &aiModelService{repo: repo, test: test, isDemoUser: isDemoUser}
+func NewAIModelService(repo repository.UserLLMModelRepository, test ModelTester, isDemoUser IsDemoUser) *AIModelService {
+	return &AIModelService{repo: repo, test: test, isDemoUser: isDemoUser}
 }
 
-func (s *aiModelService) List(ctx context.Context, userID uuid.UUID) ([]model.UserLLMModel, error) {
+func (s *AIModelService) List(ctx context.Context, userID uuid.UUID) ([]model.UserLLMModel, error) {
 	return s.repo.ListByUser(ctx, userID)
 }
 
-func (s *aiModelService) Create(
+func (s *AIModelService) Create(
 	ctx context.Context,
 	userID uuid.UUID,
 	req model.CreateUserLLMModelRequest,
@@ -112,7 +93,7 @@ func (s *aiModelService) Create(
 	})
 }
 
-func (s *aiModelService) Update(
+func (s *AIModelService) Update(
 	ctx context.Context,
 	userID, id uuid.UUID,
 	req model.UpdateUserLLMModelRequest,
@@ -138,14 +119,15 @@ func (s *aiModelService) Update(
 	return s.repo.Update(ctx, userID, id, slug, endpoint)
 }
 
-func (s *aiModelService) SetDefault(ctx context.Context, userID, id uuid.UUID) (*model.UserLLMModel, error) {
+func (s *AIModelService) SetDefault(ctx context.Context, userID, id uuid.UUID) (*model.UserLLMModel, error) {
 	if s.isDemoUser(ctx, userID) {
 		return nil, ErrAIProviderReadOnly
 	}
 	return s.repo.SetDefault(ctx, userID, id)
 }
 
-func (s *aiModelService) SetEnabled(
+// SetEnabled switches one model on or off without deleting it.
+func (s *AIModelService) SetEnabled(
 	ctx context.Context,
 	userID, id uuid.UUID,
 	enabled bool,
@@ -156,7 +138,9 @@ func (s *aiModelService) SetEnabled(
 	return s.repo.SetEnabled(ctx, userID, id, enabled)
 }
 
-func (s *aiModelService) SetPricing(
+// SetPricing replaces what the user says the model costs and reprices its
+// past calls that had no provider cost.
+func (s *AIModelService) SetPricing(
 	ctx context.Context,
 	userID, id uuid.UUID,
 	pricing model.LLMModelPricing,
@@ -170,7 +154,8 @@ func (s *aiModelService) SetPricing(
 	return s.repo.SetPricing(ctx, userID, id, pricing)
 }
 
-func (s *aiModelService) SetPrivacy(
+// SetPrivacy replaces what the model may be sent for each task.
+func (s *AIModelService) SetPrivacy(
 	ctx context.Context,
 	userID, id uuid.UUID,
 	privacy model.LLMPrivacy,
@@ -184,7 +169,8 @@ func (s *aiModelService) SetPrivacy(
 	return s.repo.SetPrivacy(ctx, userID, id, privacy)
 }
 
-func (s *aiModelService) Reorder(
+// Reorder sets the order of the kind's models. ids must list all of them.
+func (s *AIModelService) Reorder(
 	ctx context.Context,
 	userID uuid.UUID,
 	req model.ReorderUserLLMModelsRequest,
@@ -205,14 +191,15 @@ func (s *aiModelService) Reorder(
 	return s.repo.Reorder(ctx, userID, req.Kind, req.IDs)
 }
 
-func (s *aiModelService) Delete(ctx context.Context, userID, id uuid.UUID) error {
+func (s *AIModelService) Delete(ctx context.Context, userID, id uuid.UUID) error {
 	if s.isDemoUser(ctx, userID) {
 		return ErrAIProviderReadOnly
 	}
 	return s.repo.Delete(ctx, userID, id)
 }
 
-func (s *aiModelService) Test(ctx context.Context, userID, id uuid.UUID) (*model.TestUserLLMModelResponse, error) {
+// Test re-tests a saved model; cipher records the result on it.
+func (s *AIModelService) Test(ctx context.Context, userID, id uuid.UUID) (*model.TestUserLLMModelResponse, error) {
 	m, err := s.repo.Get(ctx, userID, id)
 	if err != nil {
 		return nil, err
@@ -222,7 +209,7 @@ func (s *aiModelService) Test(ctx context.Context, userID, id uuid.UUID) (*model
 	})
 }
 
-func (s *aiModelService) mustPass(ctx context.Context, req model.TestUserLLMModelRequest) error {
+func (s *AIModelService) mustPass(ctx context.Context, req model.TestUserLLMModelRequest) error {
 	res, err := s.test(ctx, req)
 	if err != nil {
 		return err

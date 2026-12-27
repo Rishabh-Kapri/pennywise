@@ -7,13 +7,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/pipeline"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/google/uuid"
 )
 
 type reviewAccounts struct {
@@ -54,7 +56,7 @@ type parkedAtPredict struct {
 	store                                *fakeJobStore
 	messages                             *fakeMessages
 	broker                               *runAgainBroker
-	svc                                  JobService
+	svc                                  testJobs
 	received, predict, report            job.Job
 	haiku                                model.UserLLMModel
 }
@@ -101,11 +103,15 @@ func newParkedAtPredict(t *testing.T) *parkedAtPredict {
 	f.messageID = f.messages.rows[msg.Key(f.budget)].ID
 	f.broker = &runAgainBroker{}
 	f.haiku = model.UserLLMModel{ID: uuid.New(), Kind: model.LLMModelChat, Slug: "claude-haiku"}
-	f.svc = NewJobService(f.store, f.broker, fakeConnections{}, f.messages, WithReview(ReviewDeps{
-		Accounts:   reviewAccounts{id: f.account},
-		Categories: createCategories{id: f.category},
-		LLMModels:  reviewModels{models: []model.UserLLMModel{f.haiku}},
-	}))
+	f.svc = newTestJobsFrom(JobDeps{
+		Store:       f.store,
+		Broker:      f.broker,
+		Connections: fakeConnections{},
+		Messages:    f.messages,
+		Accounts:    reviewAccounts{id: f.account},
+		Categories:  createCategories{id: f.category},
+		LLMModels:   reviewModels{models: []model.UserLLMModel{f.haiku}},
+	})
 	return f
 }
 
@@ -122,16 +128,12 @@ func (f *parkedAtPredict) choice() ReviewChoice {
 
 func TestCreateFromReviewQueuesThePersonsTransaction(t *testing.T) {
 	f := newParkedAtPredict(t)
-	if err := f.svc.CreateFromReview(f.ctx(), f.messageID, f.choice()); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, f.svc.CreateFromReview(f.ctx(), f.messageID, f.choice()))
 	if f.broker.jobType != model.JobTypeTransactionCreate || f.broker.opts.Queue != model.QueuePennywise {
 		t.Fatalf("queued %s on %s", f.broker.jobType, f.broker.opts.Queue)
 	}
 	var p model.TransactionCreatePayload
-	if err := json.Unmarshal(f.broker.payload, &p); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(f.broker.payload, &p))
 	if p.Prediction.PayeeName != "Cab" || p.Prediction.Source != model.MessagePredictionPerson ||
 		*p.CategoryID != f.category || *p.AccountID != f.account || p.Verdict.Type != "debit" || p.Entities.Amount != 236 {
 		t.Fatalf("payload %+v", p)
@@ -208,9 +210,7 @@ func TestCreateFromReviewMovesTheDate(t *testing.T) {
 	f := newParkedAtPredict(t)
 	c := f.choice()
 	c.Date, c.Direction = "2026-12-08", "credit"
-	if err := f.svc.CreateFromReview(f.ctx(), f.messageID, c); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, f.svc.CreateFromReview(f.ctx(), f.messageID, c))
 	var p model.TransactionCreatePayload
 	_ = json.Unmarshal(f.broker.payload, &p)
 	if !p.Entities.Date.Equal(time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)) || p.Verdict.Type != "credit" {
@@ -264,9 +264,7 @@ func TestRerunFromPredictWithAPickedModel(t *testing.T) {
 		t.Fatalf("queued %s on %s", f.broker.jobType, f.broker.opts.Queue)
 	}
 	var p model.MessageEntitiesPayload
-	if err := json.Unmarshal(f.broker.payload, &p); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(f.broker.payload, &p))
 	if p.Entities.Merchant != "RAMESH KUMAR" || p.Message.Choice == nil ||
 		p.Message.Choice.Step != "predict" || *p.Message.Choice.ModelID != f.haiku.ID {
 		t.Fatalf("payload %+v", p)
@@ -335,9 +333,7 @@ func TestRerunRefusesABadPick(t *testing.T) {
 
 func TestMessageActionsByID(t *testing.T) {
 	f := newParkedAtPredict(t)
-	if err := f.svc.DismissMessage(f.ctx(), f.messageID); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, f.svc.DismissMessage(f.ctx(), f.messageID))
 	if got := f.messages.status(f.budget); got != model.InboundMessageDismissed {
 		t.Fatalf("message is %s", got)
 	}
@@ -352,7 +348,7 @@ func TestRerunRefetchGmail(t *testing.T) {
 	f.store.jobs[f.received.ID].Payload, _ = json.Marshal(msg)
 	in := RerunInput{MessageIDs: []uuid.UUID{f.messageID}, From: pipeline.StepCheck, RefetchGmail: true}
 	calls := 0
-	f.svc.(*jobService).review.RefetchGmail = func(ctx context.Context, account, id string) (model.ReceivedMessage, error) {
+	f.svc.refetchGmail = func(ctx context.Context, account, id string) (model.ReceivedMessage, error) {
 		calls++
 		if account != msg.MailAccount || id != msg.ExternalID {
 			t.Fatal("unexpected Gmail identity")

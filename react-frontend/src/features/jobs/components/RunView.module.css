@@ -1,0 +1,68 @@
+.runHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.5rem 0.25rem;
+  border-radius: 0.5rem;
+  color: var(--color-text-secondary);
+}
+
+.runIcon {
+  display: flex;
+  flex: none;
+}
+
+.runActive .runIcon {
+  color: var(--color-primary-light);
+}
+
+.runText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.runTitle {
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runMeta {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.runBodyWrap {
+  overflow: hidden;
+}
+
+.runBody {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem 0 0.125rem;
+}
+
+.runColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* wide enough for both: the emails that matter, and the folded ones beside them */
+@container (min-width: 56rem) {
+  .runBodySplit {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+    align-items: start;
+  }
+}
+
+.runHeader:hover {
+  background: rgb(255 255 255 / 0.04);
+}

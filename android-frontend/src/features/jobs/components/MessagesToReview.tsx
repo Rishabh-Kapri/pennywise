@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet } from 'react-native';
 import { ChevronRight, Inbox } from 'lucide-react-native';
+import { layout } from '../../../components/layout';
 import { AppText } from '../../../components/AppText';
 import { colors, radii, spacing } from '../../../theme';
 import { useReviewInbox } from '../hooks/useReviewInbox';
@@ -11,9 +12,9 @@ export function MessagesToReview({ onPress }: { onPress: () => void }) {
   const { count } = useReviewInbox(1);
   if (count === 0) return null;
   return (
-    <Pressable accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={onPress}>
+    <Pressable accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && layout.pressed]} onPress={onPress}>
       <Inbox size={18} color={colors.primary} />
-      <AppText weight="medium" numberOfLines={1} style={styles.text}>
+      <AppText weight="medium" numberOfLines={1} style={layout.grow}>
         {plural(count, 'bank message', 'bank messages')} to review
       </AppText>
       <ChevronRight size={16} color={colors.muted} />
@@ -30,7 +31,5 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     borderRadius: radii.lg,
     backgroundColor: colors.surface
-  },
-  pressed: { opacity: 0.7 },
-  text: { flex: 1, minWidth: 0 }
+  }
 });

@@ -1,0 +1,43 @@
+@media (max-width: 768px) {
+  .table th,
+.table td { padding: 0.6rem 0.65rem; }
+}
+
+.negative { color: var(--color-budget-negative); }
+
+.positive { color: var(--color-budget-positive); }
+
+/* Activity Tab */
+.section {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.table th {
+  text-align: left;
+  padding: 0.75rem 1rem;
+  color: var(--color-text-secondary);
+  border-bottom: 1px solid var(--color-border);
+  font-weight: 600;
+}
+
+.table td {
+  padding: 0.75rem 1rem;
+  color: var(--color-text);
+  border-bottom: 1px solid var(--color-surface-secondary);
+}
+
+.table tbody tr:hover {
+  background: var(--color-surface-secondary);
+}
+
+.amount {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

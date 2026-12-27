@@ -21,13 +21,8 @@ func TestMoney_BalanceMigration(t *testing.T) {
 	t.Cleanup(drop)
 	ctx := context.Background()
 	m := seedMoneyBudget(t, pool)
-	exec := func(query string, args ...any) {
-		t.Helper()
-		_, err := pool.Exec(ctx, query, args...)
-		require.NoError(t, err)
-	}
-	exec(`UPDATE accounts SET type='creditCard' WHERE id=$1`, m.savings)
-	exec(`INSERT INTO transactions (budget_id,account_id,category_id,date,amount,status,deleted) VALUES
+	mustExec(t, pool, `UPDATE accounts SET type='creditCard' WHERE id=$1`, m.savings)
+	mustExec(t, pool, `INSERT INTO transactions (budget_id,account_id,category_id,date,amount,status,deleted) VALUES
         ($1,$2,$5,'2025-12-01',5000,'MANUAL',false),
         ($1,$3,$6,'2025-12-31',-1200.25,'APPROVED',false),
         ($1,$2,NULL,'2026-01-02',-300,'MANUAL',false),
@@ -40,7 +35,7 @@ func TestMoney_BalanceMigration(t *testing.T) {
         ($1,$2,NULL,'2026-03-01',-75,'MANUAL',false)`,
 		m.budgetID, m.checking, m.savings, m.loan, m.inflowID, m.categories[0], m.categories[1])
 	// The second category's January carryover deliberately missed the 100 purchase.
-	exec(`INSERT INTO monthly_budgets (budget_id,category_id,month,budgeted,carryover_balance) VALUES
+	mustExec(t, pool, `INSERT INTO monthly_budgets (budget_id,category_id,month,budgeted,carryover_balance) VALUES
         ($1,$2,'2025-12',1000,-200.25), ($1,$3,'2025-12',500,500),
         ($1,$4,'2025-12',0,3500), ($1,$2,'2026-01',200,50),
         ($1,$3,'2026-01',0,500), ($1,$4,'2026-01',0,3300)`,

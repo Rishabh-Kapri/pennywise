@@ -1,0 +1,134 @@
+.warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px 32px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--color-error) 11%, var(--card-bg));
+  transition: background 0.3s;
+}
+
+.warning[data-ok] {
+  background: color-mix(in srgb, var(--color-success) 10%, var(--card-bg));
+}
+
+.warning p {
+  font-size: 19px;
+}
+
+.warning small {
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.chart {
+  position: relative;
+  margin: 40px 32px 0;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: 340px;
+}
+
+.chart path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart .grid {
+  stroke: var(--line);
+}
+
+.chart .zero {
+  stroke: var(--muted);
+  stroke-dasharray: 4 5;
+}
+
+.chart .area {
+  fill: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.chart .balance {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.mark {
+  position: absolute;
+  transform: translate(-50%, 14px);
+  color: var(--muted);
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.mark b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.mark[data-tone='late'] b {
+  color: color-mix(in srgb, var(--color-error) 70%, var(--text));
+}
+
+.mark i {
+  position: absolute;
+  left: 50%;
+  top: -19px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border: 2px solid var(--card-bg);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.mark[data-tone='late'] i {
+  background: var(--color-error);
+}
+
+.mark[data-side='right'] {
+  padding-left: 14px;
+  transform: translateY(-30%);
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 32px 32px 0;
+  padding: 14px 0 24px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 15px;
+}
+
+@media (max-width: 640px) {
+  .warning {
+    padding-inline: 20px;
+  }
+
+  .warning {
+    flex-direction: column;
+    align-items: start;
+  }
+
+  .chart,
+.axis {
+    margin-inline: 20px;
+  }
+
+  .chart svg {
+    height: 240px;
+  }
+
+  .mark {
+    font-size: 14px;
+  }
+
+  .mark[data-side='right'] b {
+    display: block;
+  }
+}

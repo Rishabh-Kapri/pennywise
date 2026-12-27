@@ -1,0 +1,65 @@
+package worker
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/jobrunner"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
+)
+
+// statementImport handles model.JobTypeStatementImport, queued by ingest for
+// a PDF fetched from a statement email: it creates the import and queues its
+// extract, like an upload.
+func statementImport(deps Deps) jobrunner.HandlerFunc {
+	return jobrunner.ForBudget(func(
+		ctx context.Context, _ *job.Job, _ uuid.UUID,
+		p model.StatementImportPayload,
+	) (any, error) {
+		imp, err := deps.StatementUploads.ImportFromEmail(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"importId": imp.ID}, nil
+	})
+}
+
+// billSave handles model.JobTypeBillSave, queued by cipher for a bill it read.
+// Repeating it is safe: a notice updates the bill of its period.
+func billSave(deps Deps) jobrunner.HandlerFunc {
+	return jobrunner.ForBudget(func(
+		ctx context.Context, _ *job.Job, budgetID uuid.UUID,
+		p model.BillSavePayload,
+	) (any, error) {
+		if m := p.Message; m.ExternalID != "" {
+			p.Bill.SourceKey = m.Source + ":" + m.Provider + ":" + m.ExternalID
+		}
+		return nil, deps.Bills.SaveNotice(ctx, budgetID, p.Bill)
+	})
+}
+
+// statementSave handles model.JobTypeStatementSave, queued by cipher's
+// statement.extract: it saves the rows onto their import, which turns it
+// ready (or failed, when nothing was found). Errors: CodeJobInvalidPayload,
+// and whatever StatementExtraction.Save returns.
+func statementSave(deps Deps) jobrunner.HandlerFunc {
+	return jobrunner.ForBudget(func(
+		ctx context.Context, _ *job.Job, _ uuid.UUID,
+		p model.StatementSavePayload,
+	) (any, error) {
+		return nil, deps.StatementExtraction.Save(ctx, p)
+	})
+}
+
+// receiptSave handles model.JobTypeReceiptSave, queued by cipher for a bill it
+// read. The service makes repeating it safe.
+func receiptSave(deps Deps) jobrunner.HandlerFunc {
+	return jobrunner.ForBudget(func(
+		ctx context.Context, _ *job.Job, _ uuid.UUID,
+		p model.ReceiptSavePayload,
+	) (any, error) {
+		return nil, deps.Receipts.Save(ctx, p.UploadID)
+	})
+}

@@ -1,0 +1,67 @@
+/* ── The CSV beside the rows ───────────────────────────────────── */
+
+/* The export as the bank wrote it: line numbers in a gutter that stays put,
+   the reader's transactions in full ink, the bank's summary lines quieter. */
+.csvBody {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.csvTable {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.csvTable th,
+.csvTable td {
+  padding: 0.3rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.csvTable td {
+  max-width: 22rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.csvTable th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 2.75rem;
+  padding-right: 0.6rem;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-weight: 400;
+  text-align: right;
+  user-select: none;
+}
+
+.csvTable td:empty {
+  padding: 0;
+}
+
+.csvAside td {
+  color: var(--color-text-secondary);
+}
+
+.csvTable tr:hover td {
+  background: color-mix(in srgb, var(--color-text) 4%, transparent);
+}
+
+.csvTable .csvHit td,
+.csvTable .csvHit th {
+  background: var(--primary-tint);
+  color: var(--color-text);
+}
+
+.csvTable .csvHit th {
+  color: var(--color-primary);
+  font-weight: 600;
+}

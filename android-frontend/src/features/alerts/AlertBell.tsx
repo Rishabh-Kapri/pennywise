@@ -1,15 +1,14 @@
 import { StyleSheet, View } from 'react-native';
 import { Bell } from 'lucide-react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { CircleButton } from '../../components/Blocks';
-import type { RootStackParamList } from '../../navigation/types';
+import type { RootNavigation } from '../../navigation/types';
 import { colors } from '../../theme';
 import { useAlerts } from './useAlerts';
 
 /** Home's way into notifications, dotted while a reminder is unread. */
 export function AlertBell() {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<RootNavigation>();
   const { unread, reload } = useAlerts();
   useFocusEffect(reload);
   return (

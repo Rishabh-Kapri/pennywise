@@ -11,42 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func (r *auditRepo) OriginalKind(ctx context.Context, budget, id uuid.UUID) (string, error) {
-	var kind string
-	err := r.Executor(ctx).QueryRow(ctx, `SELECT operation_type FROM audit_operations o
- WHERE budget_id=$1 AND id=$2 AND NOT EXISTS(SELECT FROM audit_operations u WHERE u.budget_id=$1 AND u.reverses_operation_id=o.id)`, budget, id).Scan(&kind)
-	if errors.Is(err, repository.ErrNotFound) {
-		return "", repository.ErrAuditConflict
-	}
-	return kind, err
+type undoRepo struct {
+	BaseRepository
+}
+
+func (r *undoRepo) OriginalKind(ctx context.Context, budget, id uuid.UUID) (string, error) {
+	kind, err := queryValue[string](ctx, r, `SELECT operation_type FROM audit_operations o
+ WHERE budget_id=$1 AND id=$2 AND NOT EXISTS(SELECT FROM audit_operations u WHERE u.budget_id=$1 AND u.reverses_operation_id=o.id)`, budget, id)
+	return kind, orNotFound(err, repository.ErrAuditConflict)
 }
 
 // Collapse repeated writes (e.g. inserting and then linking a transfer).
 // Lock by UUID before inspecting later history so a waiting reader sees
 // the newly committed revisions in the second statement.
-func (r *auditRepo) TransactionInverse(ctx context.Context, budget, id uuid.UUID) ([]model.UndoStep, error) {
-	db := r.Executor(ctx)
-	rows, err := db.Query(ctx, `SELECT t.id,t.version,coalesce(p.name,'Transaction')||' · '||t.date||' · ₹'||t.amount
+func (r *undoRepo) TransactionInverse(ctx context.Context, budget, id uuid.UUID) ([]model.UndoStep, error) {
+	steps, err := queryAll(ctx, r, byName[model.UndoStep], `
+ SELECT t.id AS transaction_id,t.version,coalesce(p.name,'Transaction')||' · '||t.date||' · ₹'||t.amount AS label
  FROM transactions t LEFT JOIN payees p ON p.budget_id=t.budget_id AND p.id=t.payee_id
  WHERE t.budget_id=$1 AND t.id IN (SELECT entity_id FROM audit_history WHERE budget_id=$1 AND operation_id=$2 AND entity_type='transactions')
  ORDER BY t.id FOR UPDATE OF t`, budget, id)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var steps []model.UndoStep
-	for rows.Next() {
-		var s model.UndoStep
-		if err := rows.Scan(&s.TransactionID, &s.Version, &s.Label); err != nil {
-			return nil, err
-		}
-		steps = append(steps, s)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	var count int
-	err = db.QueryRow(ctx, `SELECT count(DISTINCT entity_id) FROM audit_history WHERE budget_id=$1 AND operation_id=$2`, budget, id).Scan(&count)
+	count, err := queryValue[int](ctx, r, `SELECT count(DISTINCT entity_id) FROM audit_history WHERE budget_id=$1 AND operation_id=$2`, budget, id)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +42,7 @@ func (r *auditRepo) TransactionInverse(ctx context.Context, budget, id uuid.UUID
 	}
 	for i, s := range steps {
 		var conflict bool
-		err = db.QueryRow(ctx, `
+		err = r.Executor(ctx).QueryRow(ctx, `
  WITH original AS (
  SELECT * FROM audit_history WHERE budget_id=$1 AND operation_id=$2 AND entity_id=$3 AND entity_type='transactions'
  ), fields AS (
@@ -79,15 +66,14 @@ func (r *auditRepo) TransactionInverse(ctx context.Context, budget, id uuid.UUID
 	return steps, nil
 }
 
-func (r *auditRepo) RestoreTransactions(ctx context.Context, budget uuid.UUID, steps []model.UndoStep) error {
-	db := r.Executor(ctx)
+func (r *undoRepo) RestoreTransactions(ctx context.Context, budget uuid.UUID, steps []model.UndoStep) error {
 	ids := make([]uuid.UUID, 0, len(steps))
 	for _, s := range steps {
 		ids = append(ids, s.Key())
 		// The delete paths stamp both rows with the same transaction time.
 		// Only revive predictions that were deleted with this transaction.
 		if string(s.Patch["deleted"]) == "false" {
-			_, err := db.Exec(ctx, `UPDATE cipher_predictions p SET deleted=false,updated_at=now()
+			err := r.exec(ctx, `UPDATE cipher_predictions p SET deleted=false,updated_at=now()
  FROM transactions t WHERE t.id=$1 AND t.budget_id=$2 AND t.deleted AND p.transaction_id=t.id
  AND p.budget_id=t.budget_id AND p.deleted AND p.updated_at=t.updated_at`, s.Key(), budget)
 			if err != nil {
@@ -100,7 +86,7 @@ func (r *auditRepo) RestoreTransactions(ctx context.Context, budget uuid.UUID, s
 		}
 		// Explicit column list keeps history from changing identity, ownership,
 		// dedupe keys or unrelated ingestion metadata.
-		tag, err := db.Exec(ctx, `UPDATE transactions t SET
+		err = r.execOne(ctx, repository.ErrAuditConflict, `UPDATE transactions t SET
  (amount,date,category_id,category_parts,account_id,payee_id,note,status,tag_ids,deleted,transfer_account_id,transfer_transaction_id,
  location_lat,location_lng,location_name,location_source,person_id,attribution_type,attribution_source)=
  (SELECT amount,date,category_id,category_parts,account_id,payee_id,note,status,tag_ids,deleted,transfer_account_id,transfer_transaction_id,
@@ -114,14 +100,10 @@ func (r *auditRepo) RestoreTransactions(ctx context.Context, budget uuid.UUID, s
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() != 1 {
-			return repository.ErrAuditConflict
-		}
 	}
 	// Validate the final group as a whole, after both transfer halves have
 	// been restored. Any conflict rolls the entire operation back.
-	var invalid bool
-	err := db.QueryRow(ctx, `SELECT EXISTS(
+	invalid, err := queryValue[bool](ctx, r, `SELECT EXISTS(
  SELECT FROM transactions t JOIN budgets b ON b.id=t.budget_id
  LEFT JOIN accounts a ON a.id=t.account_id AND a.budget_id=b.id AND NOT a.deleted
  LEFT JOIN payees p ON p.id=t.payee_id AND p.budget_id=b.id AND NOT p.deleted
@@ -138,14 +120,13 @@ func (r *auditRepo) RestoreTransactions(ctx context.Context, budget uuid.UUID, s
  OR (t.transfer_account_id IS NULL)<>(t.transfer_transaction_id IS NULL)
  OR (t.transfer_transaction_id IS NOT NULL AND (dest.id IS NULL OR other.id IS NULL OR other.transfer_transaction_id IS DISTINCT FROM t.id
  OR other.amount<>-t.amount OR other.account_id<>dest.id OR other.transfer_account_id IS DISTINCT FROM a.id))
- ))`, budget, ids).Scan(&invalid)
+ ))`, budget, ids)
 	if err != nil {
 		return err
 	}
 	if invalid {
 		return repository.ErrAuditConflict
 	}
-	_, err = db.Exec(ctx, `UPDATE cipher_predictions p SET deleted=true,updated_at=now() FROM transactions t
+	return r.exec(ctx, `UPDATE cipher_predictions p SET deleted=true,updated_at=now() FROM transactions t
  WHERE p.transaction_id=t.id AND t.budget_id=$1 AND p.budget_id=$1 AND t.id=ANY($2) AND t.deleted AND NOT p.deleted`, budget, ids)
-	return err
 }

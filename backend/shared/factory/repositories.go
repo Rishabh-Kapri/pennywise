@@ -126,7 +126,6 @@ type Repositories struct {
 	MonthlyBudget        repository.MonthlyBudgetRepository
 	Payee                repository.PayeesRepository
 	PayeeRule            repository.PayeeRuleRepository
-	PipelineRun          repository.PipelineRunRepository
 	PipelineStep         repository.PipelineStepRepository
 	CounterpartyAlias    repository.CounterpartyAliasRepository
 	TransactionSource    repository.TransactionSourceRepository
@@ -192,7 +191,6 @@ func newPostgresRepositories(pool *pgxpool.Pool) *Repositories {
 		MonthlyBudget:        postgres.NewMonthlyBudgetRepository(pool),
 		Payee:                postgres.NewPayeesRepository(pool),
 		PayeeRule:            postgres.NewPayeeRuleRepository(pool),
-		PipelineRun:          postgres.NewPipelineRunRepository(pool),
 		PipelineStep:         postgres.NewPipelineStepRepository(pool),
 		CounterpartyAlias:    postgres.NewCounterpartyAliasRepository(pool),
 		TransactionSource:    postgres.NewTransactionSourceRepository(pool),

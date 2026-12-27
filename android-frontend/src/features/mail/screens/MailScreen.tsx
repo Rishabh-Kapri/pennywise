@@ -1,9 +1,10 @@
 import { DocumentSharing } from '../../sharing/DocumentSharing';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { CircleAlert, CircleCheck, CirclePause, Mail, Square, SquareCheck } from 'lucide-react-native';
 import { useAppSelector } from '../../../app/hooks';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { EmptyState } from '../../../components/EmptyState';
@@ -12,6 +13,7 @@ import { Screen } from '../../../components/Screen';
 import { Sheet } from '../../../components/Sheet';
 import { StackHeader } from '../../../components/StackHeader';
 import { colors, spacing } from '../../../theme';
+import { confirmDestructive } from '../../../utils/confirm';
 import { apiClient } from '../../../utils/api';
 import { errorMessage } from '../../../utils/errors';
 import { BACKFILL_DAYS, type BackfillCandidate, type MailConnection } from '../types';
@@ -91,21 +93,15 @@ function BackfillSheet({ connection, onClose }: { connection: MailConnection; on
     body = <ErrorNote>{loadError}</ErrorNote>;
   } else if (!candidates) {
     body = (
-      <AppText variant="caption" muted>
-        Looking for emails from the last {BACKFILL_DAYS} days…
-      </AppText>
+      <Caption>Looking for emails from the last {BACKFILL_DAYS} days…</Caption>
     );
   } else if (candidates.length === 0) {
     body = (
-      <AppText variant="caption" muted>
-        No emails in the last {BACKFILL_DAYS} days. New ones will still be picked up as they arrive.
-      </AppText>
+      <Caption>No emails in the last {BACKFILL_DAYS} days. New ones will still be picked up as they arrive.</Caption>
     );
   } else if (started) {
     body = (
-      <AppText variant="caption" muted>
-        Import started. Follow it in Settings → Jobs.
-      </AppText>
+      <Caption>Import started. Follow it in Settings → Jobs.</Caption>
     );
   } else {
     body = (
@@ -139,12 +135,12 @@ function BackfillSheet({ connection, onClose }: { connection: MailConnection; on
                   style={styles.email}
                 >
                   {on ? <SquareCheck size={20} color={colors.primary} /> : <Square size={20} color={colors.faint} />}
-                  <View style={styles.grow}>
+                  <View style={layout.grow}>
                     <AppText numberOfLines={1}>{candidate.subject || '(no subject)'}</AppText>
-                    <AppText variant="caption" muted numberOfLines={1}>
+                    <Caption numberOfLines={1}>
                       {senderName(candidate.sender)} ·{' '}
                       {new Date(candidate.receivedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
-                    </AppText>
+                    </Caption>
                   </View>
                 </Pressable>
               );
@@ -214,22 +210,23 @@ function MailRow({
   };
 
   const confirmDisconnect = () =>
-    Alert.alert('Disconnect this mailbox?', `${connection.account} stops syncing to this budget. Imported transactions stay.`, [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Disconnect', style: 'destructive', onPress: () => void run(onDisconnect) }
-    ]);
+    confirmDestructive(
+      'Disconnect this mailbox?',
+      `${connection.account} stops syncing to this budget. Imported transactions stay.`,
+      'Disconnect',
+      () => void run(onDisconnect),
+      'Keep'
+    );
 
   return (
-    <View style={[styles.row, divider && styles.divider]}>
-      <View style={styles.rowTop}>
+    <View style={[styles.row, divider && layout.dividerTop]}>
+      <View style={layout.rowMd}>
         <StatusIcon connection={connection} />
-        <View style={styles.grow}>
+        <View style={layout.grow}>
           <AppText weight="medium" numberOfLines={1}>
             {connection.account}
           </AppText>
-          <AppText variant="caption" muted>
-            {statusText(connection, lastImportAt)}
-          </AppText>
+          <Caption>{statusText(connection, lastImportAt)}</Caption>
         </View>
       </View>
       <DocumentSharing connectionId={connection.id} />
@@ -268,7 +265,7 @@ export function MailScreen() {
 
   return (
     <Screen
-      style={styles.screen}
+      style={layout.gapLg}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}
     >
       <StackHeader title="Email sync" subtitle="Gmail accounts Pennywise reads bank alerts from" />
@@ -276,9 +273,7 @@ export function MailScreen() {
       {loadError ? <ErrorNote>{loadError}</ErrorNote> : null}
       {!connections && !loadError ? (
         <Card>
-          <AppText variant="caption" muted>
-            Loading…
-          </AppText>
+          <Caption>Loading…</Caption>
         </Card>
       ) : null}
 
@@ -291,7 +286,7 @@ export function MailScreen() {
       ) : null}
 
       {connections && connections.length > 0 ? (
-        <Card style={styles.listCard}>
+        <Card style={layout.padYXs}>
           {connections.map((connection, index) => (
             <MailRow
               key={connection.id}
@@ -326,28 +321,9 @@ export function MailScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    gap: spacing.lg
-  },
-  grow: {
-    flex: 1,
-    minWidth: 0
-  },
-  listCard: {
-    paddingVertical: spacing.xs
-  },
   row: {
     gap: spacing.sm,
     paddingVertical: spacing.md
-  },
-  divider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border
-  },
-  rowTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md
   },
   actions: {
     flexDirection: 'row',

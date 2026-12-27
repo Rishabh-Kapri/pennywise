@@ -1,14 +1,13 @@
 import { useCanEdit } from '../../sharing/useCanEdit';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { AppText } from '../../../components/AppText';
+import { View } from 'react-native';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { PillButton, TextField } from '../../../components/Form';
-import { spacing } from '../../../theme';
-import { formatCurrency } from '../../../utils/date';
-import { DateField } from '../../loans/screens/DateField';
-import { today } from '../../loans/useLoanLinks';
+import { formatCurrency, todayKey } from '../../../utils/date';
+import { DateField } from '../../../components/DateField';
 import type { Account } from '../types';
 import { useAssetValues } from '../useAssetValues';
 
@@ -19,10 +18,10 @@ export function AssetValues({ account, onSaved }: { account: Account; onSaved: (
   const canEdit = useCanEdit();
   const { values, busy, error, save, retry } = useAssetValues(account.id ?? '', account.balance ?? 0, onSaved);
   const [open, setOpen] = useState(false);
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(() => todayKey());
   const [amount, setAmount] = useState('');
   const [all, setAll] = useState(false);
-  const dated = date <= today();
+  const dated = date <= todayKey();
   const valid = /^\d+(\.\d{1,2})?$/.test(amount) && dated;
   const moneyIn = account.balance ?? 0;
   const submit = async () => {
@@ -32,13 +31,13 @@ export function AssetValues({ account, onSaved }: { account: Account; onSaved: (
     }
   };
   return (
-    <Card style={styles.card}>
+    <Card style={layout.gapMd}>
       <AppText variant="heading">Value</AppText>
-      <AppText variant="caption" muted>
+      <Caption>
         {account.value === undefined
           ? "Update this when the asset's worth changes. It counts in net worth, never as income, spending or money to assign."
           : `${formatCurrency(moneyIn)} moved in · ${signed(account.value - moneyIn)} change in value`}
-      </AppText>
+      </Caption>
       {!canEdit ? null : open ? (
         <>
           <TextField label="Worth ₹" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
@@ -61,12 +60,12 @@ export function AssetValues({ account, onSaved }: { account: Account; onSaved: (
         </Button>
       )}
       {(all ? values : values?.slice(0, 3))?.map((v, i) => (
-        <View key={v.asOf} style={styles.row}>
-          <View style={styles.grow}>
+        <View key={v.asOf} style={layout.rowSm}>
+          <View style={layout.growTight}>
             <AppText tabular>{formatCurrency(v.value)}</AppText>
-            <AppText variant="caption" muted>
+            <Caption>
               {v.asOf} · {i === (values?.length ?? 0) - 1 ? 'First value' : `${signed(v.change)} since the last`}
-            </AppText>
+            </Caption>
           </View>
           {canEdit && <PillButton label="Remove" tone="danger" disabled={busy} onPress={() => void save(v.asOf, null)} />}
         </View>
@@ -84,9 +83,3 @@ export function AssetValues({ account, onSaved }: { account: Account; onSaved: (
     </Card>
   );
 }
-
-const styles = StyleSheet.create({
-  card: { gap: spacing.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  grow: { flex: 1, minWidth: 0, gap: 2 }
-});

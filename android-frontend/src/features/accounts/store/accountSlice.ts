@@ -1,6 +1,5 @@
-import { createAsyncThunk, createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSelector, createSlice } from '@reduxjs/toolkit';
 import { apiClient } from '../../../utils/api';
-import { LoadingState } from '../../../utils/constants';
 import type { RootState } from '../../../app/store';
 import {
   BudgetAccountType,
@@ -14,12 +13,11 @@ import {
 import { fetchAllPayees } from '../../payees/store/payeeSlice';
 
 const initialState: AccountState = {
-  selectedAccount: null,
   allAccounts: [],
   trackingAccounts: [],
   budgetAccounts: [],
   loanAccounts: [],
-  loading: LoadingState.IDLE,
+  loading: 'idle',
   error: null
 };
 
@@ -70,45 +68,28 @@ export const updateAccount = createAsyncThunk<Account, { id: string; edits: Acco
 const accountSlice = createSlice({
   name: 'accounts',
   initialState,
-  reducers: {
-    setSelectedAccount: (state, action: PayloadAction<Account | null>) => {
-      state.selectedAccount = action.payload;
-    }
-  },
+  reducers: {},
   extraReducers: (builder) => {
     builder
       .addCase(fetchAllAccounts.pending, (state) => {
-        state.loading = LoadingState.PENDING;
+        state.loading = 'pending';
         state.error = null;
       })
       .addCase(fetchAllAccounts.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
+        state.loading = 'success';
         state.allAccounts = action.payload;
         state.budgetAccounts = filterBudgetAccounts(action.payload);
         state.trackingAccounts = filterTrackingAccounts(action.payload);
         state.loanAccounts = filterLoanAccounts(action.payload);
       })
       .addCase(fetchAllAccounts.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
+        state.loading = 'error';
         state.error = action.error.message ?? 'Failed to load accounts';
       });
   }
 });
 
-export const { setSelectedAccount } = accountSlice.actions;
 export default accountSlice.reducer;
-
-export const selectAccountInfoFromId = (state: RootState, id?: string) => {
-  if (!id) {
-    return {
-      id: '',
-      name: 'All Accounts',
-      balance: state.accounts.allAccounts.reduce((sum, account) => sum + (account.balance ?? 0), 0)
-    };
-  }
-  const account = state.accounts.allAccounts.find((item) => item.id === id);
-  return { id: account?.id ?? '', name: account?.name ?? '', balance: account?.balance ?? 0 };
-};
 
 export const selectLoanAccounts = (state: RootState) => state.accounts.loanAccounts;
 

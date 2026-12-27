@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/google/uuid"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
@@ -31,9 +33,7 @@ func TestMetadataRoundTrip(t *testing.T) {
 	// Through the database as JSON and back.
 	raw, _ := json.Marshal(m)
 	var stored Metadata
-	if err := json.Unmarshal(raw, &stored); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(raw, &stored))
 
 	workerCtx := stored.Context(context.Background())
 	got := utils.RequestMetadataFromContext(workerCtx)
@@ -55,7 +55,5 @@ func TestMetadataWithoutRequestGetsCorrelationID(t *testing.T) {
 	if m.CorrelationID == "" {
 		t.Fatal("want a new correlation ID")
 	}
-	if m.OriginService != "cipher" {
-		t.Fatalf("origin = %q, want the enqueuing service", m.OriginService)
-	}
+	require.EqualValues(t, "cipher", m.OriginService, "origin")
 }

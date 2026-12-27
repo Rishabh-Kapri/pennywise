@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { Sheet } from '../../../components/Sheet';
 import { colors, radii, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
-import { errorText } from '../../ai/llmSetup';
 import { formatDuration, rowReason, rowTitle } from '../jobText';
 import { buildAttempts, focusJob, isReceiptRow, isStatementRow, jobLabel, jobState, messageSteps, rowJobs, rowReceipt, shortSteps, waitingForServer, type JobRow, type MessageStep } from '../jobTree';
 import type { JobDetail, MessageStepResult } from '../types';
+import { errorText } from '../../../utils/errors';
 
 function stepColor(state: MessageStep['state']): string {
   if (state === 'done') return colors.success;
@@ -34,7 +35,7 @@ function JsonSection({ title, value }: { title: string; value: unknown }) {
   const [open, setOpen] = useState(false);
   if (value === undefined || value === null) return null;
   return (
-    <View style={styles.section}>
+    <View style={layout.gapXs}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
         <AppText variant="caption" tone="primary" weight="medium">{open ? 'Hide' : 'Show'} {title.toLowerCase()}</AppText>
       </Pressable>
@@ -88,7 +89,7 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
       onChanged();
       onClose();
     } catch (err) {
-      Alert.alert(`Couldn't ${action} the job`, errorText(err, 'Please try again.'));
+      Alert.alert(`Couldn't ${action} the job`, errorText(err));
     } finally {
       setBusy(false);
     }
@@ -102,23 +103,23 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
       onClose={onClose}
       footer={dead ? <Button disabled={busy} onPress={() => void act(dead.id, 'retry')}>{busy ? 'Queueing…' : 'Retry'}</Button> : undefined}
     >
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={layout.gapLg}>
         {isMessage ? <StepLine steps={messageSteps(row)} /> : null}
         {isStatementRow(row) || (isReceiptRow(row) && rowReceipt(row)?.status !== 'attached') ? <StepLine steps={shortSteps(row)} /> : null}
 
-        <View style={styles.section}>
+        <View style={layout.gapXs}>
           <AppText variant="label" tone="faint">What happened</AppText>
           <AppText>{rowReason(row, reason)}</AppText>
           {['failed', 'retrying'].includes(jobState(focus)) && !waitingForServer(focus) && focus.lastError ? (
             <AppText variant="caption" tone="danger" selectable>{focus.lastError}</AppText>
           ) : null}
           {models.map((job) => (
-            <AppText key={job.id} variant="caption" muted>
+            <Caption key={job.id}>
               {jobLabel(job.type)}: {job.usage?.model ?? 'AI'} · {job.usage?.cloud ? 'cloud' : 'your server'}
               {job.usage?.failed ? ` · ${job.usage.failed} of ${job.usage.calls} calls failed` : ''}
-            </AppText>
+            </Caption>
           ))}
-          {!details[focus.id] && failed ? <AppText variant="caption" muted>Couldn't load the details of this job.</AppText> : null}
+          {!details[focus.id] && failed ? <Caption>Couldn't load the details of this job.</Caption> : null}
         </View>
 
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: technical }} onPress={() => setTechnical(!technical)}>
@@ -126,7 +127,7 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
         </Pressable>
 
         {technical ? (
-          <View style={styles.technical}>
+          <View style={layout.gapMd}>
             {jobs.length > 1 ? (
               <View style={styles.picker}>
                 {jobs.map((job) => (
@@ -134,7 +135,7 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
                     key={job.id}
                     accessibilityRole="button"
                     accessibilityState={{ selected: job.id === pickedId }}
-                    style={[styles.pick, job.id === pickedId && styles.pickOn]}
+                    style={[styles.pick, job.id === pickedId && layout.tintPrimary]}
                     onPress={() => setPickedId(job.id)}
                   >
                     <AppText variant="caption" weight="medium" tone={job.id === pickedId ? 'primary' : 'muted'}>{jobLabel(job.type)}</AppText>
@@ -146,7 +147,7 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
               <>
                 {shown.private ? <AppText variant="caption" muted>It's about something private, so its details aren't shown.</AppText> : null}
                 {attempts.map((attempt, index) => (
-                  <View key={attempt.startedAt} style={styles.section}>
+                  <View key={attempt.startedAt} style={layout.gapXs}>
                     <AppText variant="caption">
                       Attempt {index + 1}
                       {attempt.durationMs !== null ? ` · ${formatDuration(attempt.durationMs)}` : ''}
@@ -158,7 +159,7 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
                 <JsonSection title="Input" value={shown.payload} />
                 <JsonSection title="Output" value={stepResult?.output ?? shown.result} />
                 {stepResult?.nextJobType ? (
-                  <AppText variant="caption" muted>Next step: {jobLabel(stepResult.nextJobType)}</AppText>
+                  <Caption>Next step: {jobLabel(stepResult.nextJobType)}</Caption>
                 ) : null}
                 <AppText variant="caption" tone="faint" selectable>{shown.type} on {shown.queue} · {shown.id}</AppText>
                 {shown.status === 'queued' ? (
@@ -166,7 +167,7 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
                 ) : null}
               </>
             ) : (
-              <AppText variant="caption" muted>Loading…</AppText>
+              <Caption>Loading…</Caption>
             )}
           </View>
         ) : null}
@@ -176,15 +177,11 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
 }
 
 const styles = StyleSheet.create({
-  body: { gap: spacing.lg },
-  section: { gap: spacing.xs },
   track: { flexDirection: 'row', gap: 2 },
   trackStep: { flex: 1, minWidth: 0, alignItems: 'center', gap: spacing.xs },
   node: { width: 12, height: 12, borderRadius: 6 },
-  technical: { gap: spacing.md },
   picker: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   pick: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radii.full, backgroundColor: colors.surfaceStrong },
-  pickOn: { backgroundColor: colors.primaryMuted },
   json: { padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceStrong },
   mono: { fontFamily: 'monospace' }
 });

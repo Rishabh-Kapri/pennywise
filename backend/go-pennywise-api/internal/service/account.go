@@ -8,13 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
+	"github.com/google/uuid"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	utils "github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-
-	"github.com/google/uuid"
 )
 
 // ErrAccountNotEmpty: an account can't close while it holds money or a
@@ -45,13 +44,11 @@ func NewAccountService(r repository.AccountRepository, payeeRepo repository.Paye
 }
 
 func (s *accountService) GetAll(ctx context.Context) ([]model.Account, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.GetAll(ctx, budgetId)
+	return s.repo.GetAll(ctx, utils.MustBudgetID(ctx))
 }
 
 func (s *accountService) Search(ctx context.Context, query string) ([]model.Account, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.Search(ctx, budgetId, query)
+	return s.repo.Search(ctx, utils.MustBudgetID(ctx), query)
 }
 
 // validAccountTypes mirrors the account types the clients offer.

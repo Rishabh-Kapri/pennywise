@@ -1,44 +1,40 @@
 package handler
 
 import (
-	"errors"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
 type EMIPlans struct{ Service service.EMIPlans }
 
+var emiErrors = errorMap{cases: []errorCase{
+	{service.ErrInvalidEMI, 400, ""},
+	{repository.ErrAuditConflict, 409, "This credit already belongs to another EMI"},
+	{repository.ErrNotFound, 404, "Not found. An EMI needs a credit card purchase, and its credit must be on the same card."},
+}, fallback: "Could not update the EMI", logOther: true}
+
 // List returns every EMI, or the one ?transactionId= belongs to.
 func (h EMIPlans) List(c *gin.Context) {
-	var transaction *uuid.UUID
-	if raw := c.Query("transactionId"); raw != "" {
-		id, err := uuid.Parse(raw)
-		if err != nil {
-			c.JSON(400, gin.H{"error": "invalid transaction id"})
-			return
-		}
-		transaction = &id
+	if transaction, ok := queryUUID(c, "transactionId", "invalid transaction id"); ok {
+		list, err := h.Service.List(c.Request.Context(), transaction)
+		emiErrors.answer(c, 200, list, err)
 	}
-	list, err := h.Service.List(c.Request.Context(), transaction)
-	emiAnswer(c, list, err)
 }
 
 func (h EMIPlans) Save(c *gin.Context) {
 	var in model.EMIPlanInput
-	if c.ShouldBindJSON(&in) != nil {
-		c.JSON(400, gin.H{"error": "Invalid EMI"})
-		return
+	if bindJSONAs(c, &in, "Invalid EMI") {
+		emiErrors.answer(c, 200, gin.H{"saved": true}, h.Service.Save(c.Request.Context(), in))
 	}
-	emiAnswer(c, gin.H{"saved": true}, h.Service.Save(c.Request.Context(), in))
 }
 
 func (h EMIPlans) Delete(c *gin.Context) {
 	if id, ok := pathID(c, "id"); ok {
-		emiAnswer(c, gin.H{"saved": true}, h.Service.Delete(c.Request.Context(), id))
+		emiErrors.answer(c, 200, gin.H{"saved": true}, h.Service.Delete(c.Request.Context(), id))
 	}
 }
 
@@ -56,32 +52,22 @@ func (h EMIPlans) SetCredit(c *gin.Context) {
 		}
 		credit = &transaction
 	}
-	emiAnswer(c, gin.H{"saved": true}, h.Service.SetCredit(c.Request.Context(), id, credit, c.Query("useCategory") == "true"))
+	err := h.Service.SetCredit(c.Request.Context(), id, credit, c.Query("useCategory") == "true")
+	emiErrors.answer(c, 200, gin.H{"saved": true}, err)
 }
 
 // SetInstalment links a debit (PUT) or says it isn't an instalment (DELETE).
 func (h EMIPlans) SetInstalment(c *gin.Context) {
-	id, ok := pathID(c, "id")
-	if !ok {
-		return
-	}
-	if transaction, ok := pathID(c, "transactionId"); ok {
-		emiAnswer(c, gin.H{"saved": true}, h.Service.SetInstalment(c.Request.Context(), id, transaction, c.Request.Method == "PUT"))
+	if id, transaction, ok := idAndTransaction(c); ok {
+		err := h.Service.SetInstalment(c.Request.Context(), id, transaction, c.Request.Method == "PUT")
+		emiErrors.answer(c, 200, gin.H{"saved": true}, err)
 	}
 }
 
-func emiAnswer(c *gin.Context, body any, err error) {
-	switch {
-	case errors.Is(err, service.ErrInvalidEMI):
-		c.JSON(400, gin.H{"error": err.Error()})
-	case errors.Is(err, repository.ErrAuditConflict):
-		c.JSON(409, gin.H{"error": "This credit already belongs to another EMI"})
-	case errors.Is(err, repository.ErrNotFound):
-		c.JSON(404, gin.H{"error": "Not found. An EMI needs a credit card purchase, and its credit must be on the same card."})
-	case err != nil:
-		_ = c.Error(err)
-		c.JSON(500, gin.H{"error": "Could not update the EMI"})
-	default:
-		c.JSON(200, body)
+// idAndTransaction reads the :id and :transactionId of a match route.
+func idAndTransaction(c *gin.Context) (id, transaction uuid.UUID, ok bool) {
+	if id, ok = pathID(c, "id"); ok {
+		transaction, ok = pathID(c, "transactionId")
 	}
+	return id, transaction, ok
 }

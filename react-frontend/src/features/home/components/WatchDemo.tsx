@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ArrowUUpLeft, Bell, CreditCard, Receipt, type Icon } from '@phosphor-icons/react';
 import { formatCurrency } from '@/utils/format';
-import styles from './HomeDemos.module.css';
+import demo from './DemoPanel.module.css';
+import styles from './WatchDemo.module.css';
 
 const ITEMS: { icon: Icon; title: string; text: string; when: string; tone?: 'late' }[] = [
   { icon: CreditCard, title: 'Travel Card bill is due in 5 days', text: `${formatCurrency(14200)} left to pay.`, when: '28 Dec' },
@@ -12,7 +13,7 @@ const ITEMS: { icon: Icon; title: string; text: string; when: string; tone?: 'la
 export function WatchDemo() {
   const [answer, setAnswer] = useState<'yes' | 'no'>();
   return (
-    <div className={styles.panel}>
+    <div className={demo.panel}>
       <ul className={styles.watch}>
         <li>
           <ArrowUUpLeft size={20} aria-hidden />
@@ -27,15 +28,15 @@ export function WatchDemo() {
             </small>
           </div>
           {answer ? (
-            <button type="button" className={styles.choice} onClick={() => setAnswer(undefined)}>
+            <button type="button" className={demo.choice} onClick={() => setAnswer(undefined)}>
               Undo
             </button>
           ) : (
             <span className={styles.choices}>
-              <button type="button" className={styles.choice} data-main onClick={() => setAnswer('yes')}>
+              <button type="button" className={demo.choice} data-main onClick={() => setAnswer('yes')}>
                 This is it
               </button>
-              <button type="button" className={styles.choice} onClick={() => setAnswer('no')}>
+              <button type="button" className={demo.choice} onClick={() => setAnswer('no')}>
                 Not this one
               </button>
             </span>

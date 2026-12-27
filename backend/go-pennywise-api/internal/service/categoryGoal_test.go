@@ -1,7 +1,6 @@
 package service
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -13,18 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
-
-type mockCategoryGoalRepo struct {
-	mock.Mock
-}
-
-func (m *mockCategoryGoalRepo) Upsert(ctx context.Context, budgetId, categoryId uuid.UUID, goal model.CategoryGoal) error {
-	return m.Called(ctx, budgetId, categoryId, goal).Error(0)
-}
-
-func (m *mockCategoryGoalRepo) Delete(ctx context.Context, budgetId, categoryId uuid.UUID) error {
-	return m.Called(ctx, budgetId, categoryId).Error(0)
-}
 
 func newTestGoalService(repo *mockCategoryGoalRepo) *categoryGoalService {
 	return &categoryGoalService{

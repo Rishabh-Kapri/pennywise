@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { apiClient } from '../../utils/api';
+import { useLoaded } from '../../utils/useLoaded';
 import { refundInto, type CategoryPart } from '../transactions/split';
 
 export type ExpectedKind = 'refund' | 'reimbursement' | 'lent';
@@ -63,41 +64,12 @@ export const offersCategory = (e: ExpectedPayment, credit: ExpectedTransaction) 
 
 /** Money expected back, for the whole budget or one transaction. */
 export function useExpectedPayments(transactionId?: string, onCategory?: () => void) {
-  const [list, setList] = useState<ExpectedPayment[]>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    let live = true;
-    apiClient
-      .get<ExpectedPayment[]>(transactionId ? `${path}?transactionId=${transactionId}` : path)
-      .then((items) => {
-        if (!live) return;
-        setList(items);
-        setError('');
-      })
-      .catch(() => {
-        if (live) setError('Could not load the money you expect.');
-      });
-    return () => {
-      live = false;
-    };
-  }, [transactionId, reload]);
-  const run = async (call: () => Promise<unknown>) => {
-    if (busy) return false;
-    setBusy(true);
-    setError('');
-    try {
-      await call();
-      setReload((v) => v + 1);
-      return true;
-    } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'Could not save this.');
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+  const load = useCallback(
+    () => apiClient.get<ExpectedPayment[]>(transactionId ? `${path}?transactionId=${transactionId}` : path),
+    [transactionId]
+  );
+  const { data: list, busy, error, reload, run } = useLoaded(load, () => 'Could not load the money you expect.');
+
   const update = (e: ExpectedPayment, change: Partial<ExpectedInput>) =>
     run(() =>
       apiClient.put(`${path}/${e.id}`, {
@@ -112,7 +84,8 @@ export function useExpectedPayments(transactionId?: string, onCategory?: () => v
     );
   /** part names one of a split purchase's categories, when the amount doesn't say which. */
   const match = async (e: ExpectedPayment, credit: string, useCategory: boolean, part = '') => {
-    const done = await run(() => apiClient.put(`${path}/${e.id}/matches/${credit}?useCategory=${useCategory}${part && `&category=${part}`}`, {}));
+    const query = `useCategory=${useCategory}${part && `&category=${part}`}`;
+    const done = await run(() => apiClient.put(`${path}/${e.id}/matches/${credit}?${query}`, {}));
     if (done && useCategory) onCategory?.();
     return done;
   };
@@ -120,7 +93,7 @@ export function useExpectedPayments(transactionId?: string, onCategory?: () => v
     list,
     busy,
     error,
-    retry: () => setReload((v) => v + 1),
+    retry: reload,
     create: (input: ExpectedInput) => run(() => apiClient.post(path, input)),
     update,
     remove: (e: ExpectedPayment) => run(() => apiClient.delete(`${path}/${e.id}`)),

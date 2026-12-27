@@ -1,8 +1,9 @@
 import { GearSix as Settings, SignOut, UserCircle } from '@phosphor-icons/react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppDispatch } from '@/app/hooks';
 import { logout } from '@/features/auth/store/authSlice';
+import { useCloseOutside } from '@/hooks/useCloseOutside';
 import { useAccountProfile } from '@/features/auth/hooks/useAccountProfile';
 import styles from './Navbar.module.css';
 
@@ -11,22 +12,10 @@ export function UserMenu() {
   const dispatch = useAppDispatch();
   const user = useAccountProfile();
   const [isOpen, setIsOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-
-    document.addEventListener('pointerdown', handlePointerDown);
-    return () => document.removeEventListener('pointerdown', handlePointerDown);
-  }, [isOpen]);
+  const menuRef = useCloseOutside<HTMLDivElement>(
+    isOpen,
+    useCallback(() => setIsOpen(false), []),
+  );
 
   const picture =
     user?.picture ||

@@ -65,10 +65,8 @@ func TestStatementImport_UpdateSectionsChecksVersion(t *testing.T) {
 	repo := NewStatementImportRepository(pool)
 
 	userID, budgetID, importID := newAuthUser(t, ctx), uuid.New(), uuid.New()
-	_, err := pool.Exec(ctx, `INSERT INTO budgets (id, user_id, name) VALUES ($1, $2, 'B')`, budgetID, userID)
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `INSERT INTO statement_imports (id, budget_id, file_name, file_hash) VALUES ($1, $2, 's.pdf', 'h')`, importID, budgetID)
-	require.NoError(t, err)
+	mustExec(t, pool, `INSERT INTO budgets (id, user_id, name) VALUES ($1, $2, 'B')`, budgetID, userID)
+	mustExec(t, pool, `INSERT INTO statement_imports (id, budget_id, file_name, file_hash) VALUES ($1, $2, 's.pdf', 'h')`, importID, budgetID)
 
 	a, err := repo.GetByID(ctx, budgetID, importID)
 	require.NoError(t, err)
@@ -104,8 +102,7 @@ func TestInboundMessage_DeletedTransactionsAreLeftOut(t *testing.T) {
 		{`INSERT INTO transactions (id, budget_id, account_id, amount, date) VALUES ($1, $2, $3, -1, '2026-01-01')`, []any{live, budgetID, accountID}},
 		{`INSERT INTO transactions (id, budget_id, account_id, amount, date, deleted) VALUES ($1, $2, $3, -2, '2026-01-01', TRUE)`, []any{gone, budgetID, accountID}},
 	} {
-		_, err := pool.Exec(ctx, q.sql, q.args...)
-		require.NoError(t, err)
+		mustExec(t, pool, q.sql, q.args...)
 	}
 	var id uuid.UUID
 	require.NoError(t, pool.QueryRow(ctx, `
@@ -133,8 +130,7 @@ func TestLoanMetadata_StaysInItsBudget(t *testing.T) {
 		{`INSERT INTO accounts (id, budget_id, name, type) VALUES ($1, $2, 'Home loan', 'mortgage')`, []any{loanAcc, theirs}},
 		{`INSERT INTO accounts (id, budget_id, name, type) VALUES ($1, $2, 'Bank', 'checking')`, []any{checking, mine}},
 	} {
-		_, err := pool.Exec(ctx, q.sql, q.args...)
-		require.NoError(t, err)
+		mustExec(t, pool, q.sql, q.args...)
 	}
 	loan := model.LoanMetadata{AccountID: loanAcc, InterestRate: 8.5, OriginalBalance: 100000}
 

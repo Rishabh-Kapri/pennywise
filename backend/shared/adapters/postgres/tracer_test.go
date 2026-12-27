@@ -42,8 +42,7 @@ func TestDBTracer_SpanInsideATracedRequest(t *testing.T) {
 	for _, a := range q.Attributes() {
 		assert.NotContains(t, a.Value.Emit(), "secret", "parameters must never be recorded")
 	}
-	_, queries := timing.DB()
-	assert.Equal(t, int64(1), queries)
+	assert.Equal(t, int64(1), timing.Queries.Load())
 }
 
 func TestDBTracer_MarksFailedQueries(t *testing.T) {

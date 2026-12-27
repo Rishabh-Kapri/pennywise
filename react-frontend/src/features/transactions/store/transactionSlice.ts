@@ -8,6 +8,7 @@ import type {
 } from '../types/transaction.types';
 import { TransactionStatus } from '../types/transaction.types';
 import { setSelectedBudget } from '@/features/budget/store/budgetSlice';
+import { addLoadingCases } from '@/utils/loadingCases';
 import { apiClient, errorMessage, LoadingState } from '@/utils';
 import { type PaginationResponse } from '@/utils/common.constants';
 
@@ -99,9 +100,7 @@ function queueWrite<T extends Written>(
 
 /** The server refused a write because the transaction changed after it was loaded. */
 export function isVersionConflict(error: unknown): boolean {
-  return (
-    !!error && typeof error === 'object' && 'code' in error && error.code === 'TRANSACTION_VERSION_CONFLICT'
-  );
+  return !!error && typeof error === 'object' && 'code' in error && error.code === 'TRANSACTION_VERSION_CONFLICT';
 }
 
 type ListRequest = FetchTransactionArgs | { firstPageQuery: string; cursor?: never };
@@ -110,34 +109,18 @@ type ListRequest = FetchTransactionArgs | { firstPageQuery: string; cursor?: nev
 export function transactionListQuery(args: ListRequest = {}): string {
   if ('firstPageQuery' in args) return args.firstPageQuery;
   const params = new URLSearchParams();
-
-  if (args.accountIds && args.accountIds.length > 0) {
-    params.set('accountId[]', args.accountIds.join(','));
-  }
-  if (args.categoryIds && args.categoryIds.length > 0) {
-    params.set('categoryId[]', args.categoryIds.join(','));
-  }
-  if (args.payeeIds && args.payeeIds.length > 0) {
-    params.set('payeeId[]', args.payeeIds.join(','));
-  }
-  if (args.tagIds && args.tagIds.length > 0) {
-    params.set('tagId[]', args.tagIds.join(','));
-  }
-  if (args.note && args.note.trim()) {
-    params.set('note', args.note);
-  }
-  if (args.startDate && args.startDate.trim()) {
-    params.set('startDate', args.startDate);
-  }
-  if (args.endDate && args.endDate.trim()) {
-    params.set('endDate', args.endDate);
-  }
-  if (args.status) {
-    params.set('status', args.status);
-  }
-  if (args.cursor) {
-    params.set('cursor', args.cursor);
-  }
+  const set = (key: string, value: string | undefined) => {
+    if (value) params.set(key, value);
+  };
+  set('accountId[]', args.accountIds?.join(','));
+  set('categoryId[]', args.categoryIds?.join(','));
+  set('payeeId[]', args.payeeIds?.join(','));
+  set('tagId[]', args.tagIds?.join(','));
+  if (args.note?.trim()) set('note', args.note);
+  if (args.startDate?.trim()) set('startDate', args.startDate);
+  if (args.endDate?.trim()) set('endDate', args.endDate);
+  set('status', args.status);
+  set('cursor', args.cursor);
   params.set('limit', String(args.limit ?? 30));
   return params.toString();
 }
@@ -145,9 +128,9 @@ export function transactionListQuery(args: ListRequest = {}): string {
 export const fetchAllTransaction = createAsyncThunk<
   PaginationResponse<Transaction[]>,
   ListRequest | undefined
->('transactions/fetchAllTransactions', async (args = {}) => {
-  return await apiClient.get<PaginationResponse<Transaction[]>>(`transactions/normalized?${transactionListQuery(args)}`);
-});
+>('transactions/fetchAllTransactions', (args = {}) =>
+  apiClient.get<PaginationResponse<Transaction[]>>(`transactions/normalized?${transactionListQuery(args)}`),
+);
 
 /** Read the active filters and account when a write finishes. Pagination never replaces this query. */
 export const refreshTransactionList =
@@ -203,10 +186,7 @@ export const bulkDeleteTransactions = createAsyncThunk<{ deleted: number }, stri
 
 export const createTransaction = createAsyncThunk<TransactionDTO, TransactionDTO>(
   'transactions/createTransaction',
-  async (transaction: TransactionDTO) => {
-    const url = `transactions`;
-    return await apiClient.post(url, transaction);
-  },
+  (transaction) => apiClient.post('transactions', transaction),
 );
 
 export const updateTransaction = createAsyncThunk<
@@ -302,25 +282,18 @@ const transactionSlice = createSlice({
 
         if (isLoadingMore) {
           state.transactions.push(...data);
-          state.loadingMore = LoadingState.SUCCESS;
         } else {
           state.transactions = data;
           state.loading = LoadingState.SUCCESS;
-          state.loadingMore = LoadingState.SUCCESS;
         }
-
+        state.loadingMore = LoadingState.SUCCESS;
         state.nextCursor = action.payload.pagination.nextCursor ?? '';
         state.total = action.payload.total;
         state.error = null;
       })
       .addCase(fetchAllTransaction.rejected, (state, action) => {
         if (state.requestId !== action.meta.requestId) return;
-        const isLoadingMore = Boolean(action.meta.arg?.cursor);
-        if (isLoadingMore) {
-          state.loadingMore = LoadingState.ERROR;
-        } else {
-          state.loading = LoadingState.ERROR;
-        }
+        state[action.meta.arg?.cursor ? 'loadingMore' : 'loading'] = LoadingState.ERROR;
         state.error = action.error.message ?? 'Failed to load transactions';
       })
       .addCase(fetchPendingApprovalCount.fulfilled, (state, action) => {
@@ -336,18 +309,6 @@ const transactionSlice = createSlice({
       .addCase(deleteTransactionById.rejected, (state, action) => {
         state.loading = LoadingState.ERROR;
         state.error = errorMessage(action.error, 'Failed to delete transaction');
-      })
-      .addCase(createTransaction.pending, (state) => {
-        state.loading = LoadingState.PENDING;
-        state.error = null;
-      })
-      .addCase(createTransaction.fulfilled, (state) => {
-        state.loading = LoadingState.SUCCESS;
-        state.error = null;
-      })
-      .addCase(createTransaction.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
-        state.error = action.error.message ?? 'Failed to create transaction';
       })
       .addCase(updateTransaction.pending, (state, action) => {
         state.loading = LoadingState.PENDING;
@@ -390,24 +351,18 @@ const transactionSlice = createSlice({
       })
       .addCase(updateTransactionLocation.rejected, (state, action) => {
         state.error = action.error.message ?? 'Failed to update transaction location';
-      })
-      .addCase(updateTransactionStatus.pending, (state) => {
-        state.loading = LoadingState.PENDING;
-        state.error = null;
-      })
-      .addCase(updateTransactionStatus.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
-        state.error = null;
-        const transaction = state.transactions.find((txn) => txn.id === action.payload.id);
-        if (transaction && (transaction.version ?? 0) < (action.payload.version ?? 0)) {
-          transaction.status = action.payload.status;
-          if (typeof action.payload.version === 'number') transaction.version = action.payload.version;
-        }
-      })
-      .addCase(updateTransactionStatus.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
-        state.error = action.error.message ?? 'Failed to update transaction status';
       });
+    addLoadingCases(builder, updateTransactionStatus, 'Failed to update transaction status', (state, action) => {
+      state.error = null;
+      const { id, status, version } = action.payload;
+      const transaction = state.transactions.find((txn) => txn.id === id);
+      if (!transaction || (transaction.version ?? 0) >= (version ?? 0)) return;
+      transaction.status = status;
+      if (typeof version === 'number') transaction.version = version;
+    });
+    addLoadingCases(builder, createTransaction, 'Failed to create transaction', (state) => {
+      state.error = null;
+    });
   },
 });
 

@@ -1,0 +1,70 @@
+/* ── Section ──────────────────────────────────────────────────── */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+/* where the tabs sit before they stick; cancels the section's gap */
+.tabsAnchor {
+  height: 0;
+  margin-bottom: -1.25rem;
+}
+
+/* Stays at the top while a long list scrolls, so switching tabs never
+   needs a scroll back up. */
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--color-surface);
+  display: flex;
+  gap: 1.75rem;
+  /* scrolls sideways on a narrow screen; the tabs' -1px overlap with the
+     border must not make it scroll up and down too */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: -1px;
+  padding: 0.8rem 0.1rem;
+  border: none;
+  border-bottom: 2.5px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font-size: 1.05rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--color-text);
+}
+
+.tabActive {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.countAttention {
+  background: color-mix(in srgb, var(--color-warning) 22%, transparent);
+  color: var(--color-warning);
+}

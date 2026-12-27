@@ -1,4 +1,4 @@
-.root .header {
+.header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -6,82 +6,26 @@
   margin-bottom: 1.25rem;
 }
 
-.root .title {
+.title {
   margin: 0;
   color: var(--color-text);
   font-size: 1.25rem;
   font-weight: 650;
 }
 
-.root .titleRow {
+.titleRow {
   display: flex;
   align-items: center;
   gap: 0.3rem;
 }
 
-/* The info popover renders in a portal, outside .root: doubled classes beat the index.css reset. */
-.infoBody.infoBody {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  padding: 1rem 1.1rem;
-  color: var(--color-text);
-  font-size: 0.9rem;
-  line-height: 1.45;
-}
-
-.infoTitle {
-  font-weight: 650;
-}
-
-.infoText {
-  color: var(--color-text-secondary);
-}
-
-.infoCode.infoCode {
-  padding: 0.05rem 0.3rem;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--color-text) 7%, transparent);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.82rem;
-}
-
-.infoExamples.infoExamples,
-.infoRules.infoRules {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  list-style: none;
-}
-
-.infoExamples li {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.infoArrow {
-  color: var(--color-text-secondary);
-}
-
-.infoRules.infoRules {
-  padding-top: 0.55rem;
-  border-top: 1px solid var(--color-border-muted);
-  color: var(--color-text-secondary);
-}
-
-.infoRules li::before {
-  content: '·';
-  margin-right: 0.4rem;
-}
-
-.root .subtitle {
+.subtitle {
   margin: 0.3rem 0 0;
   color: var(--color-text-secondary);
   font-size: 0.95rem;
 }
 
-.root .count {
+.count {
   flex-shrink: 0;
   padding: 0.25rem 0.7rem;
   border-radius: 999px;
@@ -93,13 +37,13 @@
 }
 
 /* Toolbar: one box that searches and creates */
-.root .toolbar {
+.toolbar {
   display: flex;
   gap: 0.6rem;
   margin-bottom: 1rem;
 }
 
-.root .searchBox {
+.searchBox {
   position: relative;
   flex: 1;
   display: flex;
@@ -113,18 +57,18 @@
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-.root .searchBox:focus-within {
+.searchBox:focus-within {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent);
 }
 
-.root .searchIcon {
+.searchIcon {
   flex-shrink: 0;
   margin: 0 0.15rem;
   color: var(--color-text-secondary);
 }
 
-.root .searchInput {
+.searchInput {
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -135,11 +79,11 @@
   font-size: 1rem;
 }
 
-.root .searchInput::placeholder {
+.searchInput::placeholder {
   color: var(--color-text-secondary);
 }
 
-.root .clearBtn {
+.clearBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -152,65 +96,7 @@
   cursor: pointer;
 }
 
-/* Colour dot + picker */
-.root .dotBtn {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: none;
-  border-radius: 999px;
-  background: none;
-  cursor: pointer;
-}
-
-.root .dotBtn:hover,
-.root .dotBtn[aria-expanded='true'] {
-  background: color-mix(in srgb, var(--color-text) 8%, transparent);
-}
-
-.root .dot {
-  width: 15px;
-  height: 15px;
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
-}
-
-.swatchGrid.swatchGrid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 0.6rem;
-  padding: 0.9rem;
-}
-
-.swatch.swatch {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: none;
-  border-radius: 999px;
-  color: #fff;
-  cursor: pointer;
-  transition: transform 0.1s;
-}
-
-.swatch.swatch:hover {
-  transform: scale(1.12);
-}
-
-.swatch.swatch[aria-checked='true'] {
-  box-shadow: 0 0 0 2px var(--color-popover, var(--color-surface)), 0 0 0 4px var(--color-text);
-  color: #fff;
-}
-
-/* List */
-.root .list {
+.list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -220,25 +106,17 @@
   border-radius: 12px;
 }
 
-.root .row {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  min-height: 3.4rem;
-  padding: 0.4rem 0.6rem 0.4rem 1rem;
-}
-
-.root .groupList {
+.groupList {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.root .group + .group {
+.group + .group {
   border-top: 1px solid var(--color-border-muted);
 }
 
-.root .groupHeader {
+.groupHeader {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -256,99 +134,13 @@
   text-transform: uppercase;
 }
 
-.root .groupCount {
+.groupCount {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   opacity: 0.7;
 }
 
-.root .month {
-  flex-shrink: 0;
-  width: 2.6rem;
-  color: var(--color-text-secondary);
-  font-size: 0.9rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.root .row + .row {
-  border-top: 1px solid var(--color-border-muted);
-}
-
-.root .row:hover,
-.root .rowEditing {
-  background: color-mix(in srgb, var(--color-text) 3%, transparent);
-}
-
-.root .name {
-  flex: 1;
-  min-width: 0;
-  padding: 0.4rem 0.5rem;
-  border: none;
-  border-radius: 6px;
-  background: none;
-  color: var(--color-text);
-  font-size: 1rem;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: text;
-}
-
-.root .renameWrap {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.root .renameInput {
-  flex: 1;
-  min-width: 0;
-  padding: 0.45rem 0.6rem;
-  border: 1px solid var(--color-primary);
-  border-radius: 8px;
-  outline: none;
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-size: 1rem;
-}
-
-.root .inputInvalid {
-  border-color: var(--color-warning);
-}
-
-.root .hint {
-  flex-shrink: 0;
-  color: var(--color-warning);
-  font-size: 0.82rem;
-}
-
-.root .actions {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 0.15rem;
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-
-.root .row:hover .actions,
-.root .row:focus-within .actions,
-.root .actionsVisible {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .root .actions {
-    opacity: 1;
-  }
-}
-
-/* Empty states */
-.root .empty {
+.empty {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -359,25 +151,25 @@
   text-align: center;
 }
 
-.root .emptyIcon {
+.emptyIcon {
   margin-bottom: 0.25rem;
   color: var(--color-text-secondary);
 }
 
-.root .emptyTitle {
+.emptyTitle {
   margin: 0;
   color: var(--color-text);
   font-size: 1rem;
   font-weight: 600;
 }
 
-.root .emptyText {
+.emptyText {
   margin: 0;
   color: var(--color-text-secondary);
   font-size: 0.95rem;
 }
 
-.root .kbd {
+.kbd {
   padding: 0.05rem 0.35rem;
   border: 1px solid var(--color-border-muted);
   border-radius: 4px;
@@ -386,20 +178,20 @@
 }
 
 @media (max-width: 640px) {
-  .root .header {
+  .header {
     flex-direction: column;
     gap: 0.4rem;
   }
 
-  .root .addBtn span {
+  .toolbar .addBtn span {
     display: none;
   }
 
-  .root .addBtn {
+  .toolbar .addBtn {
     padding: 0 0.65rem;
   }
 
-  .root .list {
+  .list {
     max-height: none;
   }
 }

@@ -1,0 +1,48 @@
+.importRow {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.05rem 1.1rem 1.05rem 1.25rem;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.importRow:hover {
+  background: var(--tint);
+}
+
+.importRow:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.rowActions {
+  display: flex;
+  gap: 0.15rem;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.importRow:hover .rowActions,
+.importRow:focus-within .rowActions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .rowActions {
+    opacity: 1;
+  }
+}
+
+.chevron {
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+}
+
+.importRowDone {
+  background: color-mix(in srgb, var(--color-success) 6%, transparent);
+}
+
+.importRowDone:hover {
+  background: color-mix(in srgb, var(--color-success) 11%, transparent);
+}

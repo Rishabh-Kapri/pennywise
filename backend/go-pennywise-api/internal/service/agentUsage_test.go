@@ -37,7 +37,7 @@ func (r *usageAgentRepo) ConversationUsage(
 
 func TestConversationUsageOnlyForTheOwner(t *testing.T) {
 	repo := &usageAgentRepo{owner: uuid.New(), budget: uuid.New(), conversation: uuid.New()}
-	svc := NewAgentService(nil, repo, nil)
+	svc := AgentConversations{Repo: repo}
 	ctx := utils.WithBudgetID(context.Background(), repo.budget)
 
 	got, err := svc.ConversationUsage(utils.WithUserID(ctx, repo.owner), repo.conversation)

@@ -11,6 +11,7 @@ import (
 const getTodayToolName = "get_today"
 
 type GetTodayTool struct {
+	toolLabels
 	Location *time.Location
 }
 
@@ -19,7 +20,7 @@ func NewGetTodayTool(location *time.Location) Tool {
 		location = time.Local
 	}
 
-	return GetTodayTool{Location: location}
+	return GetTodayTool{toolLabels: toolLabels{"Fetching date...", "Fetched date"}, Location: location}
 }
 
 func (t GetTodayTool) Definition() sharedModel.ToolDefiniton {
@@ -48,13 +49,6 @@ func (t GetTodayTool) Execute(ctx context.Context, call sharedModel.ToolCall) (*
 		"date":     now.Format(time.DateOnly),
 		"timezone": t.Location.String(),
 	})
-}
-
-func (t GetTodayTool) GetNormalizedName(isDone bool) string {
-	if isDone {
-		return "Fetched date"
-	}
-	return "Fetching date..."
 }
 
 func (t GetTodayTool) Normalize(call sharedModel.ToolCall, result json.RawMessage) (*sharedModel.ToolResultNormalized, error) {

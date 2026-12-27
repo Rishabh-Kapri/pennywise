@@ -8,7 +8,7 @@ import { formatAgo, formatTime } from '../jobTime';
 import { fetchJobSchedules } from '../scheduleApi';
 import type { JobStatus } from '../types/job.types';
 import type { JobSchedule, JobScheduleList, JobScheduleRun } from '../types/schedule.types';
-import jobStyles from './Jobs.module.css';
+import parts from './JobParts.module.css';
 import styles from './Schedules.module.css';
 
 const MAILBOX_RENEWAL = 'mailbox.watch.start';
@@ -102,16 +102,16 @@ export function ScheduleView() {
     };
   }, [budgetId]);
 
-  if (error) return <div className={jobStyles.empty}>{error}</div>;
-  if (!list) return <div className={jobStyles.empty}>Loading schedules…</div>;
+  if (error) return <div className={parts.empty}>{error}</div>;
+  if (!list) return <div className={parts.empty}>Loading schedules…</div>;
   if (!list.enabled) {
     return (
-      <div className={jobStyles.empty}>
+      <div className={parts.empty}>
         The job queue is off. Set <code>JOB_DRIVER=postgres</code> on the API to see schedules here.
       </div>
     );
   }
-  if (list.schedules.length === 0) return <div className={jobStyles.empty}>Nothing runs on a schedule yet.</div>;
+  if (list.schedules.length === 0) return <div className={parts.empty}>Nothing runs on a schedule yet.</div>;
 
   return (
     <div className={styles.root}>

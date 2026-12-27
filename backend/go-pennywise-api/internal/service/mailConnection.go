@@ -4,10 +4,11 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
+
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/transport"
-	"github.com/google/uuid"
 )
 
 const ingestConnectionsPath = "/api/ingest/connections"
@@ -143,6 +144,18 @@ func (s *mailConnectionService) Backfill(
 		map[string][]string{"externalIds": externalIDs})
 }
 
+// GmailRefetch reads one message from a mailbox again.
+type GmailRefetch func(ctx context.Context, account, externalID string) (model.ReceivedMessage, error)
+
+func NewGmailRefetch(client *transport.Client) GmailRefetch {
+	if client == nil {
+		return nil
+	}
+	return func(ctx context.Context, account, externalID string) (model.ReceivedMessage, error) {
+		return transport.Post[model.ReceivedMessage](ctx, client, "/api/ingest/gmail/refetch", nil, map[string]string{"account": account, "externalId": externalID})
+	}
+}
+
 // NewGmailFile downloads one file of an email from a mailbox of the budget.
 func NewGmailFile(client *transport.Client) func(context.Context, model.MailFileRequest) ([]byte, error) {
 	return func(ctx context.Context, in model.MailFileRequest) ([]byte, error) {
@@ -150,14 +163,5 @@ func NewGmailFile(client *transport.Client) func(context.Context, model.MailFile
 			return nil, errs.New(errs.CodeMailNotConfigured, "INGEST_SERVICE_URL not set")
 		}
 		return transport.PostBytes(ctx, client, "/api/ingest/gmail/file", in)
-	}
-}
-
-func NewGmailRefetch(client *transport.Client) func(context.Context, string, string) (model.ReceivedMessage, error) {
-	if client == nil {
-		return nil
-	}
-	return func(ctx context.Context, account, externalID string) (model.ReceivedMessage, error) {
-		return transport.Post[model.ReceivedMessage](ctx, client, "/api/ingest/gmail/refetch", nil, map[string]string{"account": account, "externalId": externalID})
 	}
 }

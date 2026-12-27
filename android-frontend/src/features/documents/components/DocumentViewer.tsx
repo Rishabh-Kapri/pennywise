@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Pdf from 'react-native-pdf';
 import { X } from 'lucide-react-native';
-import { AppText } from '../../../components/AppText';
-import { colors, radii, spacing } from '../../../theme';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
+import { colors, spacing } from '../../../theme';
 import { ensureDocumentCached, type DocumentFileRef } from '../documentFile';
+import { errorText } from '../../../utils/errors';
+import { PdfPageBadge } from './PdfPageBadge';
 
 /**
  * Full-screen, in-app view of one document. The body is read from the app's
@@ -39,7 +42,7 @@ export function DocumentViewer({
         if (!cancelled) setLocalUri(uri);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not open this document');
+        if (!cancelled) setError(errorText(err, 'Could not open this document'));
       });
     return () => {
       cancelled = true;
@@ -48,9 +51,9 @@ export function DocumentViewer({
 
   return (
     <Modal visible transparent={false} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.container}>
+      <View style={layout.canvas}>
         <View style={styles.header}>
-          <AppText variant="heading" numberOfLines={1} style={styles.title}>
+          <AppText variant="heading" numberOfLines={1} style={layout.fill}>
             {title}
           </AppText>
           <Pressable
@@ -58,7 +61,7 @@ export function DocumentViewer({
             accessibilityLabel="Close viewer"
             onPress={onClose}
             hitSlop={10}
-            style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+            style={({ pressed }) => [layout.iconButtonSm, pressed && layout.pressed]}
           >
             <X size={18} color={colors.text} />
           </Pressable>
@@ -66,18 +69,18 @@ export function DocumentViewer({
 
         {error ? (
           <View style={styles.centered}>
-            <AppText variant="caption" tone="danger" style={styles.centeredText}>
+            <AppText variant="caption" tone="danger" style={layout.textCenter}>
               {error}
             </AppText>
           </View>
         ) : !localUri ? (
           <View style={styles.centered}>
             <ActivityIndicator color={colors.primary} />
-            <AppText variant="caption" muted>Opening…</AppText>
+            <Caption>Opening…</Caption>
           </View>
         ) : isImage ? (
           <ScrollView
-            style={styles.imageScroll}
+            style={layout.fill}
             contentContainerStyle={styles.imageContent}
             maximumZoomScale={4}
             minimumZoomScale={1}
@@ -94,16 +97,10 @@ export function DocumentViewer({
               onLoadComplete={(pages) => setPageCount(pages)}
               onPageChanged={(current) => setPage(current)}
               onError={(err: unknown) =>
-                setError(err instanceof Error ? err.message : 'This document could not be opened')
+                setError(errorText(err, 'This document could not be opened'))
               }
             />
-            {pageCount > 1 ? (
-              <View style={styles.pageBadge}>
-                <AppText variant="caption" muted tabular>
-                  {page} / {pageCount}
-                </AppText>
-              </View>
-            ) : null}
+            <PdfPageBadge page={page} pageCount={pageCount} />
           </>
         )}
       </View>
@@ -112,10 +109,6 @@ export function DocumentViewer({
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background
-  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -124,17 +117,6 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xxl,
     paddingBottom: spacing.md
   },
-  title: {
-    flex: 1
-  },
-  close: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceStrong
-  },
   centered: {
     flex: 1,
     alignItems: 'center',
@@ -142,25 +124,10 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.xxl
   },
-  centeredText: {
-    textAlign: 'center'
-  },
   pdf: {
     flex: 1,
     width: '100%',
     backgroundColor: colors.background
-  },
-  pageBadge: {
-    position: 'absolute',
-    alignSelf: 'center',
-    bottom: spacing.xl,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.full,
-    backgroundColor: colors.scrim
-  },
-  imageScroll: {
-    flex: 1
   },
   imageContent: {
     flexGrow: 1,
@@ -169,8 +136,5 @@ const styles = StyleSheet.create({
   image: {
     width: '100%',
     height: '100%'
-  },
-  pressed: {
-    opacity: 0.7
   }
 });

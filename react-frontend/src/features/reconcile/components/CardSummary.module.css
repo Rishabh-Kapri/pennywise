@@ -1,0 +1,218 @@
+/* ── Card summary ─────────────────────────────────────────────── */
+
+/* One surface. Type and space do the grouping: no boxes inside it, no icons,
+   one accent (money in is green). */
+.cardSummary {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--color-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.cardSummary > * {
+  padding: 1.6rem 1.75rem;
+}
+
+.cardSummary > * + * {
+  border-top: 1px solid var(--line);
+}
+
+.figureLabel {
+  color: var(--color-text-secondary);
+  font-size: 0.95rem;
+}
+
+.figureNote {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--color-text-secondary);
+  font-size: 0.95rem;
+}
+
+/* what's due */
+.dues {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  align-items: end;
+  gap: 1.5rem 2.5rem;
+}
+
+.dues > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.dues strong {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.duesLead strong {
+  font-size: 2.5rem;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+.paise {
+  color: var(--color-text-secondary);
+  font-size: 0.55em;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.meter {
+  display: block;
+  width: 5rem;
+  height: 4px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--tint-strong);
+  overflow: hidden;
+}
+
+.meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-text);
+}
+
+/* cashback, charges, points: columns of plain figures */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  align-items: start;
+  gap: 2rem 3.5rem;
+}
+
+.figures header,
+.emis header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.cardSummary h4 {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.figures header strong {
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+.figures p,
+.emis p {
+  margin-top: 0.6rem;
+  color: var(--color-text-secondary);
+  font-size: 0.95rem;
+}
+
+.figures dl {
+  margin-top: 0.75rem;
+}
+
+.figures dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+  font-size: 1rem;
+}
+
+.figures dt {
+  color: var(--color-text-secondary);
+}
+
+.figures dt small {
+  margin-left: 0.5rem;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.figures dd {
+  font-weight: 500;
+}
+
+/* running EMIs */
+.emis header span {
+  color: var(--color-text-secondary);
+  font-size: 0.95rem;
+}
+
+.emis header strong {
+  color: var(--color-text);
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+.emis table {
+  width: 100%;
+  margin-top: 0.9rem;
+  border-collapse: collapse;
+  font-size: 1rem;
+}
+
+.emis th {
+  padding: 0 0 0.5rem;
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-align: left;
+}
+
+.emis td {
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.emis th + th,
+.emis td + td {
+  padding-left: 1.5rem;
+}
+
+.emis th.num,
+.emis td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.emis td:first-child,
+.emis td:last-child {
+  font-weight: 500;
+}
+
+.emiProgress {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.emis tr.emiDone td {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+@media (max-width: 700px) {
+  .cardSummary > * {
+    padding: 1.25rem 1.1rem;
+  }
+
+  .duesLead strong {
+    font-size: 2rem;
+  }
+
+  .emis {
+    overflow-x: auto;
+  }
+}

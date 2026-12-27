@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Delete } from 'lucide-react-native';
-import { AppText } from './AppText';
+import { layout } from './layout';
+import { AppText, Caption } from './AppText';
 import { Button } from './Button';
 import { Sheet } from './Sheet';
 import { colors, radii, spacing } from '../theme';
@@ -20,9 +21,9 @@ const KEYS = [
 /** Calculator keys for amount entry; no system keyboard, so nothing gets covered. */
 export function AmountKeypad({ onKey, onDone }: { onKey: (key: string) => void; onDone?: () => void }) {
   return (
-    <View style={styles.pad}>
+    <View style={layout.gapSm}>
       {KEYS.map((row, index) => (
-        <View key={index} style={styles.row}>
+        <View key={index} style={layout.columns}>
           {row.map((key) => {
             const operator = OPERATORS.has(key);
             return (
@@ -32,12 +33,12 @@ export function AmountKeypad({ onKey, onDone }: { onKey: (key: string) => void; 
                 accessibilityLabel={key === 'back' ? 'Delete' : key}
                 onPress={() => onKey(key)}
                 onLongPress={key === 'back' ? () => onKey('clear') : undefined}
-                style={({ pressed }) => [styles.key, operator && styles.operatorKey, pressed && styles.keyPressed]}
+                style={({ pressed }) => [styles.key, operator && layout.tintPrimary, pressed && styles.keyPressed]}
               >
                 {key === 'back' ? (
                   <Delete size={20} color={colors.text} />
                 ) : (
-                  <AppText style={[styles.keyText, operator && styles.operatorText]}>{key}</AppText>
+                  <AppText style={[styles.keyText, operator && layout.textPrimary]}>{key}</AppText>
                 )}
               </Pressable>
             );
@@ -45,22 +46,20 @@ export function AmountKeypad({ onKey, onDone }: { onKey: (key: string) => void; 
         </View>
       ))}
       {onDone ? (
-        <View style={styles.row}>
+        <View style={layout.columns}>
           <Pressable
             accessibilityRole="button"
             onPress={() => onKey('clear')}
             style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
           >
-            <AppText variant="caption" weight="semibold" muted>
-              Clear
-            </AppText>
+            <Caption weight="semibold">Clear</Caption>
           </Pressable>
           <Pressable
             accessibilityRole="button"
             onPress={() => onKey('=')}
-            style={({ pressed }) => [styles.key, styles.operatorKey, pressed && styles.keyPressed]}
+            style={({ pressed }) => [styles.key, layout.tintPrimary, pressed && styles.keyPressed]}
           >
-            <AppText style={[styles.keyText, styles.operatorText]}>=</AppText>
+            <AppText style={[styles.keyText, layout.textPrimary]}>=</AppText>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -96,7 +95,7 @@ export function ExpressionPreview({
         tabular
         numberOfLines={1}
         adjustsFontSizeToFit
-        style={[onDark && styles.onDark, !expression && (onDark ? styles.onDarkPlaceholder : styles.placeholder)]}
+        style={[onDark && layout.textOnHero, !expression && (onDark ? layout.textOnHeroMuted : layout.textFaint)]}
       >
         {expression || placeholder}
       </AppText>
@@ -168,13 +167,6 @@ export function AmountSheetBody({ initialValue, onSave }: { initialValue: number
 }
 
 const styles = StyleSheet.create({
-  pad: {
-    gap: spacing.sm
-  },
-  row: {
-    flexDirection: 'row',
-    gap: spacing.sm
-  },
   key: {
     flex: 1,
     height: 52,
@@ -182,9 +174,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surfaceStrong
-  },
-  operatorKey: {
-    backgroundColor: colors.primaryMuted
   },
   doneKey: {
     flex: 2,
@@ -198,17 +187,8 @@ const styles = StyleSheet.create({
     lineHeight: 28,
     fontWeight: '500'
   },
-  operatorText: {
-    color: colors.primary
-  },
   doneText: {
     color: colors.onPrimary
-  },
-  onDark: {
-    color: colors.onHero
-  },
-  onDarkPlaceholder: {
-    color: colors.onHeroMuted
   },
   onDarkResult: {
     color: colors.primaryLight
@@ -216,9 +196,6 @@ const styles = StyleSheet.create({
   preview: {
     alignItems: 'flex-end',
     gap: 2
-  },
-  placeholder: {
-    color: colors.faint
   },
   sheetBody: {
     gap: spacing.lg,

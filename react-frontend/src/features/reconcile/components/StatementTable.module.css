@@ -1,0 +1,363 @@
+/* ── Tables ───────────────────────────────────────────────────── */
+
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.98rem;
+}
+
+.table th {
+  padding: 0.9rem 1rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--color-text-secondary);
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.table tbody tr:hover {
+  background: var(--tint);
+}
+
+.table .rowSelected,
+.table .rowSelected:hover {
+  background: color-mix(in srgb, var(--color-primary) 9%, transparent);
+}
+
+.table a {
+  color: var(--color-text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.table a:hover {
+  text-decoration-color: currentColor;
+}
+
+.table .checkCell {
+  width: 1%;
+  padding-right: 0.25rem;
+}
+
+.table input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.table .dateCell {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Bank narrations are long; two lines, the rest on hover. */
+.description {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 26rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  word-break: break-word;
+}
+
+.table .num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table .actionCell {
+  width: 3rem;
+  text-align: right;
+}
+
+.table .linkRow > td {
+  padding-top: 0;
+  background: var(--tint);
+}
+
+.linkedOther {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+}
+
+.pageButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-right: 0.35rem;
+  padding: 0.1rem 0.5rem;
+  border: none;
+  border-radius: 999px;
+  background: var(--primary-tint);
+  color: var(--color-primary);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.pageButton:hover {
+  filter: brightness(1.15);
+}
+
+.rowTime {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Rows: calm lists, not forms ──────────────────────────────── */
+
+.table.missingTable {
+  table-layout: fixed;
+  min-width: 48rem;
+  font-size: 1rem;
+}
+
+.missingTable .colCheck {
+  width: 3.25rem;
+}
+
+.missingTable .colDate {
+  width: 5.75rem;
+}
+
+.missingTable .colPayee {
+  width: 17%;
+}
+
+.missingTable .colCategory {
+  width: 21%;
+}
+
+.missingTable .colAmount {
+  width: 7.25rem;
+}
+
+.missingTable .colActions {
+  width: 7.75rem;
+}
+
+.missingTable th,
+.missingTable td {
+  padding: 0.8rem 0.6rem;
+}
+
+.missingTable .checkCell {
+  padding-left: 1.1rem;
+}
+
+.missingTable tbody tr {
+  transition: background 0.12s ease;
+}
+
+/* the statement's words on one line, the small print under it */
+.textCell {
+  min-width: 0;
+}
+
+.rowTitle {
+  display: block;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMeta {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  margin-top: 0.15rem;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+
+.rowMeta:empty {
+  display: none;
+}
+
+/* its badges become plain words with a dot between */
+.table .rowMeta > * {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+
+.rowMeta > * + *::before {
+  content: '·';
+  margin: 0 0.5rem;
+  color: var(--color-text-secondary);
+  opacity: 0.6;
+}
+
+.table .rowMeta > [data-tone='warning'] {
+  color: var(--color-warning);
+}
+
+.table .rowMeta > [data-tone='accent'] {
+  color: var(--color-info);
+}
+
+.rowMeta > button {
+  cursor: pointer;
+}
+
+.rowMeta > button:hover {
+  color: var(--color-text);
+}
+
+.rowMeta > .metaNote {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-style: italic;
+  text-overflow: ellipsis;
+}
+
+/* Payee and category read as text; the field shows on hover and focus.
+   Pulled left by their padding so the text lines up with the header. */
+.missingTable .categoryCell,
+.missingTable .payeeCell {
+  min-width: 0;
+}
+
+.missingTable .payeeCell input,
+.missingTable .categoryCell button {
+  display: block;
+  width: calc(100% + 0.7rem);
+  max-width: none;
+  min-width: 0;
+  height: 2.5rem;
+  margin-left: -0.7rem;
+  padding: 0 0.7rem;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  box-shadow: none;
+  font-size: 1rem;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.missingTable tr:hover .payeeCell input,
+.missingTable tr:hover .categoryCell button {
+  border-color: var(--line-strong);
+}
+
+.missingTable .payeeCell input:hover,
+.missingTable .categoryCell button:hover {
+  background: var(--tint-strong);
+}
+
+.missingTable .payeeCell input:focus,
+.missingTable .categoryCell button:focus-visible,
+.missingTable .categoryCell button[aria-expanded='true'] {
+  border-color: var(--color-primary);
+  background: var(--color-background);
+  outline: none;
+}
+
+.missingTable .amountCell {
+  font-size: 1.05rem;
+}
+
+/* actions wait quietly until the row is the one in hand */
+.missingTable .actionCell {
+  padding-right: 0.9rem;
+}
+
+.rowActionsQuiet {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.15rem;
+  opacity: 0.45;
+  transition: opacity 0.12s ease;
+}
+
+.table tr:hover .rowActionsQuiet,
+.rowActionsQuiet:focus-within,
+.rowActionsQuiet:has([aria-pressed='true']) {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .rowActionsQuiet {
+    opacity: 1;
+  }
+
+  .missingTable .payeeCell input,
+.missingTable .categoryCell button {
+    border-color: var(--line-strong);
+  }
+}
+
+/* the note opens as a line of its own under the row */
+.table tr:has(+ .noteRow) td {
+  border-bottom: none;
+}
+
+.table .noteRow td {
+  padding-top: 0;
+  padding-bottom: 0.8rem;
+}
+
+.table .noteRow,
+.table .noteRow:hover {
+  background: none;
+}
+
+.noteField {
+  width: 100%;
+  height: 2.5rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.95rem;
+}
+
+.noteField:focus {
+  border-color: var(--color-primary);
+  outline: 2px solid var(--primary-tint);
+}

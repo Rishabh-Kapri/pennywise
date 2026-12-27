@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/google/uuid"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
@@ -20,9 +22,7 @@ func TestMailConnectionRepository(t *testing.T) {
 
 	// Connect: account is stored lowercase.
 	c, err := repo.Upsert(ctx, "Gmail", " Me@Gmail.com ", []byte("sealed-1"), b1)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	if c.Provider != "gmail" || c.Account != "me@gmail.com" || c.Status != model.MailConnectionActive ||
 		len(c.BudgetIDs) != 1 || c.BudgetIDs[0] != b1 || c.Cursor != "" || c.WatchExpiry != nil {
 		t.Fatalf("created = %+v", c)
@@ -34,9 +34,7 @@ func TestMailConnectionRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	c2, err := repo.Upsert(ctx, "gmail", "ME@gmail.com", []byte("sealed-3"), b2)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	if c2.ID != c.ID || len(c2.BudgetIDs) != 2 || string(c2.Credentials) != "sealed-3" {
 		t.Fatalf("after reconnect = %+v", c2)
 	}
@@ -63,39 +61,25 @@ func TestMailConnectionRepository(t *testing.T) {
 		t.Fatalf("expiring before watch = %+v, %v", due, err)
 	}
 	expires := time.Now().Add(7 * 24 * time.Hour).Truncate(time.Microsecond)
-	if err := repo.SaveWatch(ctx, c.ID, "1000", expires, nil); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, repo.SaveWatch(ctx, c.ID, "1000", expires, nil))
 	due, _ = repo.ListWatchesExpiring(ctx, time.Now().Add(24*time.Hour))
-	if len(due) != 0 {
-		t.Fatalf("watch not due yet, got %d", len(due))
-	}
+	require.Empty(t, due, "watch not due yet")
 	due, _ = repo.ListWatchesExpiring(ctx, time.Now().Add(8*24*time.Hour))
-	if len(due) != 1 {
-		t.Fatalf("watch due within 8 days, got %d", len(due))
-	}
+	require.Len(t, due, 1, "watch due within 8 days")
 
 	// Failure, then a successful sync clears it.
-	if err := repo.SaveFailure(ctx, c.ID, model.MailConnectionNeedsReconnect, "token revoked"); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, repo.SaveFailure(ctx, c.ID, model.MailConnectionNeedsReconnect, "token revoked"))
 	got, _ := repo.GetByID(ctx, c.ID)
 	if got.Status != model.MailConnectionNeedsReconnect || got.LastError != "token revoked" || got.Cursor != "1000" {
 		t.Fatalf("after failure = %+v", got)
 	}
 	due, _ = repo.ListWatchesExpiring(ctx, time.Now().Add(8*24*time.Hour))
-	if len(due) != 0 {
-		t.Fatal("needs_reconnect must not be offered for watch renewal")
-	}
+	require.Empty(t, due, "needs_reconnect must not be offered for watch renewal")
 	start := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
 	cp := repository.MailCheckpoint{Previous: "1000", Cursor: "1050", StartedAt: start}
-	if err := repo.SaveSync(ctx, c.ID, cp); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, repo.SaveSync(ctx, c.ID, cp))
 	// A renewal that read 1000 before the sync cannot roll it back.
-	if err := repo.SaveWatch(ctx, c.ID, "1000", expires.Add(-time.Hour), nil); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, repo.SaveWatch(ctx, c.ID, "1000", expires.Add(-time.Hour), nil))
 	cp.Cursor = "1010"
 	if err := repo.SaveSync(ctx, c.ID, cp); !errs.HasCode(err, errs.CodeConnectionUpdateFailed) {
 		t.Fatalf("stale sync: %v", err)
@@ -112,16 +96,10 @@ func TestMailConnectionRepository(t *testing.T) {
 		t.Fatalf("paused = %+v, %v", paused, err)
 	}
 	due, _ = repo.ListWatchesExpiring(ctx, time.Now().Add(8*24*time.Hour))
-	if len(due) != 0 {
-		t.Fatal("paused connection offered for renewal")
-	}
+	require.Empty(t, due, "paused connection offered for renewal")
 	resumeStart := time.Now().UTC().Truncate(time.Microsecond)
-	if err := repo.SaveWatch(ctx, c.ID, "2000", expires, &resumeStart); err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.SaveWatch(ctx, c.ID, "1000", expires, nil); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, repo.SaveWatch(ctx, c.ID, "2000", expires, &resumeStart))
+	require.NoError(t, repo.SaveWatch(ctx, c.ID, "1000", expires, nil))
 	resumed, err := repo.SetPaused(ctx, c.ID, false)
 	if err != nil || resumed.PausedAt != nil || resumed.Cursor != "2000" || resumed.LastSyncAt == nil || !resumed.LastSyncAt.Equal(resumeStart) {
 		t.Fatalf("resumed = %+v, %v", resumed, err)
@@ -186,16 +164,12 @@ func TestMailConnectionRepository(t *testing.T) {
 	if err != nil || len(disabled.BudgetIDs) != 0 {
 		t.Fatalf("after detaching all = %+v, %v", disabled, err)
 	}
-	if len(disabled.Credentials) != 0 {
-		t.Fatal("credentials kept after the last budget left")
-	}
+	require.Empty(t, disabled.Credentials, "credentials kept after the last budget left")
 	if _, err := repo.GetByID(ctx, c.ID); !errs.HasCode(err, errs.CodeConnectionNotFound) {
 		t.Fatalf("deleted connection: err = %v", err)
 	}
 	due, _ = repo.ListWatchesExpiring(ctx, time.Now().Add(8*24*time.Hour))
-	if len(due) != 0 {
-		t.Fatal("disabled connection offered for renewal")
-	}
+	require.Empty(t, due, "disabled connection offered for renewal")
 
 	// Updates on a missing connection say so.
 	if err := repo.SaveSync(ctx, uuid.New(), cp); !errs.HasCode(err, errs.CodeConnectionNotFound) {

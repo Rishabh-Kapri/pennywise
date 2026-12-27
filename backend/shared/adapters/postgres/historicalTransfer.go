@@ -6,13 +6,14 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // Bind the IDs on confirmation so the same eligibility rules run under lock.
 // Only expose a match flag, never original message text or bank references.
 const transferPairs = `
 WITH entries AS MATERIALIZED (
- SELECT t.id,t.version,t.account_id,t.date,t.amount,t.payee_id,t.category_id,a.type,a.name account,a.transfer_payee_id,
+ SELECT t.id,t.version,t.status,t.account_id,t.date,t.amount,t.payee_id,t.category_id,a.type,a.name account,a.transfer_payee_id,
  coalesce(p.name,'') payee,coalesce(c.name,'') category,
  (SELECT min(s.occurred_at) FROM transaction_sources s WHERE s.budget_id=t.budget_id AND s.transaction_id=t.id) posted,
  ARRAY(SELECT DISTINCT upper(trim(s.ref)) FROM transaction_sources s
@@ -37,6 +38,7 @@ WITH entries AS MATERIALIZED (
  c.amount::text amount,d.refs && c.refs matched,
  coalesce(abs(extract(epoch FROM d.posted-c.posted))<=300,false) close_time,
  (lower(trim(d.payee))=lower(trim(c.account)) OR lower(trim(c.payee))=lower(trim(d.account))) account_match,
+ 'UNAPPROVED' IN (d.status,c.status) AND d.status<>c.status one_pending,
  d.account_id debit_account,c.account_id credit_account,d.transfer_payee_id debit_payee,c.transfer_payee_id credit_payee
  FROM entries d JOIN entries c ON d.amount=-c.amount AND d.account_id<>c.account_id
  WHERE d.amount<0 AND abs(d.date::date-c.date::date)<=3
@@ -49,35 +51,25 @@ WITH entries AS MATERIALIZED (
  AND v.debit_version=d.version AND v.credit_version=c.version)
 )`
 
-func (r *auditRepo) TransferCandidates(ctx context.Context, b uuid.UUID) ([]model.HistoricalTransfer, error) {
-	rows, err := r.Executor(ctx).Query(ctx, transferPairs+`
- SELECT debit,dv,da,dd,dp,dc,credit,cv,ca,cd,cp,cc,amount,matched,close_time,account_match,
- count(*) OVER (PARTITION BY debit)>1 OR count(*) OVER (PARTITION BY credit)>1 FROM pairs
+func (r *transferRepo) TransferCandidates(ctx context.Context, b uuid.UUID) ([]model.HistoricalTransfer, error) {
+	return queryList(ctx, r, pgx.RowTo[model.HistoricalTransfer], transferPairs+`
+ SELECT json_build_object('debit',json_build_object('id',debit,'version',dv,'account',da,'date',dd,'payee',dp,'category',dc),
+ 'credit',json_build_object('id',credit,'version',cv,'account',ca,'date',cd,'payee',cp,'category',cc),
+ 'amount',amount,'referenceMatch',matched,'timeMatch',close_time,'accountMatch',account_match,
+ 'ambiguous',count(*) OVER (PARTITION BY debit)>1 OR count(*) OVER (PARTITION BY credit)>1) FROM pairs
  ORDER BY matched DESC,account_match DESC,close_time DESC,abs(dd::date-cd::date),dd DESC,debit,credit LIMIT 50`, b, nil, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := []model.HistoricalTransfer{}
-	for rows.Next() {
-		var pair model.HistoricalTransfer
-		d, c := &pair.Debit, &pair.Credit
-		if err := rows.Scan(&d.ID, &d.Version, &d.Account, &d.Date, &d.Payee, &d.Category, &c.ID, &c.Version, &c.Account, &c.Date, &c.Payee, &c.Category, &pair.Amount, &pair.ReferenceMatch, &pair.TimeMatch, &pair.AccountMatch, &pair.Ambiguous); err != nil {
-			return nil, err
-		}
-		result = append(result, pair)
-	}
-	return result, rows.Err()
 }
 
-func (r *auditRepo) ResolveTransfer(ctx context.Context, b uuid.UUID, p model.HistoricalTransfer, separate bool) error {
-	db := r.Executor(ctx)
+func (r *transferRepo) ResolveTransfer(ctx context.Context, b uuid.UUID, p model.HistoricalTransfer, separate bool) error {
 	d, c := p.Debit, p.Credit
-	if _, err := db.Exec(ctx, `SELECT id FROM transactions WHERE budget_id=$1 AND id IN ($2,$3) ORDER BY id FOR UPDATE`, b, d.ID, c.ID); err != nil {
+	if err := r.exec(ctx, `SELECT id FROM transactions WHERE budget_id=$1 AND id IN ($2,$3) ORDER BY id FOR UPDATE`, b, d.ID, c.ID); err != nil {
 		return err
 	}
 	const chosen = `, chosen AS (SELECT * FROM pairs WHERE debit=$2 AND credit=$3 AND dv=$4 AND cv=$5)`
+	// Linking to a settled entry confirms a pending half. When both are
+	// pending they can still be approved or rejected as a pair.
 	query := `UPDATE transactions t SET
+ status=CASE WHEN one_pending AND t.status='UNAPPROVED' THEN 'APPROVED' ELSE t.status END,
  transfer_transaction_id=CASE WHEN t.id=debit THEN credit ELSE debit END,
  transfer_account_id=CASE WHEN t.id=debit THEN credit_account ELSE debit_account END,
  payee_id=CASE WHEN t.id=debit THEN credit_payee ELSE debit_payee END,
@@ -90,7 +82,7 @@ func (r *auditRepo) ResolveTransfer(ctx context.Context, b uuid.UUID, p model.Hi
  DO UPDATE SET debit_version=excluded.debit_version,credit_version=excluded.credit_version`
 		expected = 1
 	}
-	tag, err := db.Exec(ctx, transferPairs+chosen+query, b, d.ID, c.ID, d.Version, c.Version)
+	tag, err := r.Executor(ctx).Exec(ctx, transferPairs+chosen+query, b, d.ID, c.ID, d.Version, c.Version)
 	if err != nil {
 		return err
 	}

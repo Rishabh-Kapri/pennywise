@@ -1,12 +1,8 @@
-import {
-  createAsyncThunk,
-  createSelector,
-  createSlice,
-  type PayloadAction,
-} from '@reduxjs/toolkit';
+import { createAsyncThunk, createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { Budget, BudgetState } from '../types/budget.types';
 import type { BudgetOnboarding } from '@/features/onboarding/types';
 import { LoadingState, apiClient, getCurrentMonthKey } from '@/utils';
+import { addLoadingCases } from '@/utils/loadingCases';
 import type { RootState } from '@/app/store';
 import { getSelectedMonthInHumanFormat } from '@/utils/date.utils';
 
@@ -70,36 +66,24 @@ const initialState: BudgetState = {
   error: null,
 };
 
-export const fetchAllBudgets = createAsyncThunk<Budget[]>(
-  'budgets/fetchAllBudgets',
-  async () => {
-    return await apiClient.get<Budget[]>('budgets');
-  },
+export const fetchAllBudgets = createAsyncThunk<Budget[]>('budgets/fetchAllBudgets', () =>
+  apiClient.get<Budget[]>('budgets'),
 );
 
-export const createBudget = createAsyncThunk<Budget, CreateBudgetPayload>(
-  'budgets/createBudget',
-  async (budget) => {
-    return await apiClient.post<Budget>(
-      'budgets',
-      budget,
-    );
-  },
+export const createBudget = createAsyncThunk<Budget, CreateBudgetPayload>('budgets/createBudget', (budget) =>
+  apiClient.post<Budget>('budgets', budget),
 );
 
-export const updateBudgetSelection = createAsyncThunk<
-  void,
-  UpdateBudgetSelectionPayload
->('budgets/updateBudgetSelection', async ({ budget, isSelected }) => {
-  // Selection is per member, and selecting one budget unselects the others,
-  // so only a select is sent. Sending the name too would read as a rename,
-  // which only the owner may do.
-  if (!budget.id || !isSelected) {
-    return;
-  }
-
-  await apiClient.patch<Budget, { isSelected: boolean }>(`budgets/${budget.id}`, { isSelected });
-});
+export const updateBudgetSelection = createAsyncThunk<void, UpdateBudgetSelectionPayload>(
+  'budgets/updateBudgetSelection',
+  async ({ budget, isSelected }) => {
+    // Selection is per member, and selecting one budget unselects the others,
+    // so only a select is sent. Sending the name too would read as a rename,
+    // which only the owner may do.
+    if (!budget.id || !isSelected) return;
+    await apiClient.patch<Budget, { isSelected: boolean }>(`budgets/${budget.id}`, { isSelected });
+  },
+);
 
 /** Reloads the budget list and opens budgetId, e.g. one just joined. */
 export const openBudget = createAsyncThunk<void, string, { state: RootState }>(
@@ -165,13 +149,8 @@ const budgetSlice = createSlice({
         state.listRequestId = undefined;
         state.loading = LoadingState.ERROR;
         state.error = action.error.message ?? 'Failed to load budgets';
-      })
-      .addCase(createBudget.pending, (state) => {
-        state.loading = LoadingState.PENDING;
-        state.error = null;
-      })
-      .addCase(createBudget.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
+      });
+    addLoadingCases(builder, createBudget, 'Failed to create budget', (state, action) => {
         state.isRestored = false;
         state.listRequestId = undefined;
         state.selectedBudget = { ...action.payload, isSelected: true };
@@ -181,11 +160,7 @@ const budgetSlice = createSlice({
         ];
         state.selectedMonth = getCurrentMonthKey();
         state.error = null;
-      })
-      .addCase(createBudget.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
-        state.error = action.error.message ?? 'Failed to create budget';
-      });
+    });
   },
 });
 
@@ -200,7 +175,4 @@ export const selectAllBudgets = (state: RootState) => state.budgets.allBudgets;
 export const selectBudgetLoading = (state: RootState) => state.budgets.loading;
 export const selectBudgetError = (state: RootState) => state.budgets.error;
 
-export const selectMonthInHumanFormat = createSelector(
-  [selectSelectedMonth],
-  (month) => getSelectedMonthInHumanFormat(month),
-);
+export const selectMonthInHumanFormat = createSelector([selectSelectedMonth], getSelectedMonthInHumanFormat);

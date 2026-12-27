@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Linking, StyleSheet, View } from 'react-native';
 import * as Updates from 'expo-updates';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
-import { colors, spacing } from '../../../theme';
+import { spacing } from '../../../theme';
 import { fetchLatestApk, isExpired, isNewer, type LatestApk } from '../latestApk';
+import { errorText } from '../../../utils/errors';
 
 const EXPIRED = 'The download link has expired. Ask for a new build.';
 
@@ -68,7 +70,7 @@ export function AppUpdates() {
         { text: 'Restart', onPress: () => void Updates.reloadAsync() }
       ]);
     } catch (err) {
-      Alert.alert("Couldn't check for updates", err instanceof Error ? err.message : 'Please try again.');
+      Alert.alert("Couldn't check for updates", errorText(err));
     } finally {
       setBusy(false);
     }
@@ -77,11 +79,11 @@ export function AppUpdates() {
   return (
     <>
       {newApk ? (
-        <View style={[styles.action, styles.divider]}>
+        <View style={[styles.action, layout.dividerTop]}>
           <AppText weight="medium">New APK available · {newApk.version}</AppText>
-          <AppText variant="caption" muted>
+          <Caption>
             {isExpired(newApk) ? EXPIRED : 'Install it to keep getting updates. This version no longer does.'}
-          </AppText>
+          </Caption>
           {isExpired(newApk) ? null : (
             <Button size="sm" onPress={() => download(newApk)}>
               Download
@@ -89,21 +91,21 @@ export function AppUpdates() {
           )}
         </View>
       ) : null}
-      <View style={[styles.row, styles.divider]}>
-        <AppText variant="caption" muted>Running</AppText>
+      <View style={[styles.row, layout.dividerTop]}>
+        <Caption>Running</Caption>
         <AppText variant="caption" weight="medium" tabular>
           {running}
           {Updates.channel ? ` (${Updates.channel})` : ''}
         </AppText>
       </View>
-      <View style={[styles.action, styles.divider]}>
-        <AppText variant="caption" muted>
+      <View style={[styles.action, layout.dividerTop]}>
+        <Caption>
           {!Updates.isEnabled
             ? 'Updates are off in development.'
             : Updates.channel === 'preview'
               ? 'Updates install on their own. Check here to get one now.'
               : 'Updates install only when you ask.'}
-        </AppText>
+        </Caption>
         <Button size="sm" variant="secondary" disabled={busy || !Updates.isEnabled} onPress={() => void check()}>
           {busy ? 'Checking…' : 'Check for updates'}
         </Button>
@@ -124,9 +126,5 @@ const styles = StyleSheet.create({
   action: {
     gap: spacing.sm,
     paddingVertical: spacing.md
-  },
-  divider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border
   }
 });

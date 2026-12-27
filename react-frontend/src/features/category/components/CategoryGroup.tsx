@@ -1,15 +1,13 @@
-import { CaretRight, Plus } from '@phosphor-icons/react';
+import { CaretRight } from '@phosphor-icons/react';
 import styles from './CategoryGroup.module.css';
 import CategoryItemList from './CategoryItemList';
 import type { Category, CategoryGroup } from '../types/category.types';
-import { CategoryFormDropdown } from './CategoryFormDropdown';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CategoryInfo } from './CategoryInfo';
 import { MonthSummary } from './MonthSummary';
-import { GroupRenameButton } from './CategoryActions';
+import { AddCategoryButton, GroupRenameButton } from './CategoryActions';
 import { useAppDispatch } from '@/app/hooks';
-import { createCategory, HIDDEN_GROUP_ID, isUserGroup, toggleGroupCollapse } from '@/features/category/store/categorySlice';
-import { toast } from '@/utils';
+import { HIDDEN_GROUP_ID, toggleGroupCollapse } from '@/features/category/store/categorySlice';
 import { formatBudgetAmount } from '@/utils/format';
 
 interface CategoryGroupProps {
@@ -18,7 +16,6 @@ interface CategoryGroupProps {
 }
 
 export default function CategoryGroup({ groups, month }: CategoryGroupProps) {
-  const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   // Keep the id, not the object: the category is re-read from the store so the
   // inspector reflects edits (assigned amounts, moves) as soon as they land.
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
@@ -53,25 +50,6 @@ export default function CategoryGroup({ groups, month }: CategoryGroupProps) {
     return () => document.removeEventListener('keydown', handleEscape);
   }, [selectedCategoryId, clearSelection]);
 
-  const handleAddCategory = async (category: Category) => {
-    try {
-      await dispatch(
-        createCategory({
-          name: category.name.trim(),
-          budgetId: category.budgetId,
-          categoryGroupId: category.categoryGroupId,
-          budgeted: category.budgeted,
-        }),
-      ).unwrap();
-      setOpenDropdownId(null);
-      toast.success('Category created');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to create category';
-      toast.error(message);
-      throw error;
-    }
-  };
-
   return (
     <div className={styles.layout}>
       <div className={styles.table} role="table" aria-label="Budget categories">
@@ -85,7 +63,6 @@ export default function CategoryGroup({ groups, month }: CategoryGroupProps) {
         <div className={styles.body}>
           {groups.map((group) => {
             const balance = group.balance?.[month] ?? 0;
-            const canAdd = isUserGroup(group);
             return (
               <section
                 key={group.id}
@@ -107,27 +84,7 @@ export default function CategoryGroup({ groups, month }: CategoryGroupProps) {
                     <span className={styles.groupActions}>
                       <GroupRenameButton group={group} />
                     </span>
-                    {canAdd && (
-                      <div
-                        className={`${styles.addCategory} ${openDropdownId === group.id ? styles.addOpen : ''}`}>
-                        <CategoryFormDropdown
-                          groupId={group.id}
-                          onSave={handleAddCategory}
-                          isOpen={openDropdownId === group.id}
-                          onOpenChange={(open) => setOpenDropdownId(open ? group.id! : null)}
-                          trigger={
-                            <span
-                              className={styles.addButton}
-                              role="button"
-                              tabIndex={0}
-                              aria-label={`Add category to ${group.name}`}
-                              title="Add category">
-                              <Plus size={13} weight="bold" />
-                            </span>
-                          }
-                        />
-                      </div>
-                    )}
+                    <AddCategoryButton group={group} />
                   </div>
                   <span className={`${styles.groupNum} ${styles.desktopOnly}`} role="cell">
                     {formatBudgetAmount(group.budgeted?.[month] ?? 0)}

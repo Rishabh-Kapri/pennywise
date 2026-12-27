@@ -4,7 +4,8 @@ import { useAppDispatch } from '@/app/hooks';
 import { Button, Field, Input } from '@/components/common';
 import { refreshTransactionList } from '@/features/transactions/store/transactionSlice';
 import { formatCurrency } from '@/utils/format';
-import { shortDay } from '../owed/shortDay';
+import { shortDay } from '@/utils/date.utils';
+import { EntryForm, PastList, Progress } from '../owed/OwedParts';
 import styles from '../owed/Owed.module.css';
 import {
   emiRemaining,
@@ -22,13 +23,7 @@ function EMIForm({ from, busy, onSave, onCancel }: { from?: EMIPlan; busy: boole
   const [firstDate, setFirstDate] = useState(from?.firstDate ?? '');
   const input = readEMI(months, instalment, firstDate);
   return (
-    <form
-      className={styles.form}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (input) void onSave(input).then((saved) => saved && onCancel());
-      }}
-    >
+    <EntryForm busy={busy} valid={input !== undefined} onSave={async () => input !== undefined && onSave(input)} onCancel={onCancel}>
       <Field label="Months">
         {(id) => <Input id={id} inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} />}
       </Field>
@@ -38,15 +33,7 @@ function EMIForm({ from, busy, onSave, onCancel }: { from?: EMIPlan; busy: boole
       <Field label="First instalment">
         {(id) => <Input id={id} type="date" value={firstDate} onChange={(e) => setFirstDate(e.target.value)} />}
       </Field>
-      <div className={`${styles.actions} ${styles.wide}`}>
-        <Button type="submit" size="sm" disabled={busy || !input}>
-          Save
-        </Button>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </form>
+    </EntryForm>
   );
 }
 
@@ -64,9 +51,7 @@ function EMICard({ plan, h }: { plan: EMIPlan; h: EMIPlans }) {
       <span className={styles.muted}>
         {plan.months} × {formatCurrency(plan.instalment)} from {shortDay(plan.firstDate)} · {plan.purchase.account}
       </span>
-      <div className={styles.track}>
-        <span style={{ width: `${Math.min(100, (plan.paid / plan.total) * 100)}%` }} />
-      </div>
+      <Progress done={plan.paid} total={plan.total} />
       <span className={plan.status === 'credit_missing' ? styles.overdue : styles.muted}>{emiSpending(plan)}</span>
       {canEdit && plan.creditCandidates.length > 0 && (
         <>
@@ -184,7 +169,6 @@ export function CardEMI({ id, canConvert }: { id: string; canConvert: boolean })
 export function CardEMIList() {
   const dispatch = useAppDispatch();
   const h = useEMIPlans(undefined, () => void dispatch(refreshTransactionList()));
-  const [past, setPast] = useState(false);
   const open = h.plans?.filter((p) => p.remaining > 0) ?? [];
   const done = h.plans?.filter((p) => p.remaining <= 0) ?? [];
   if (!h.plans?.length) return <Failed h={h} />;
@@ -197,12 +181,12 @@ export function CardEMIList() {
       {open.map((p) => (
         <EMICard key={p.id} plan={p} h={h} />
       ))}
-      {done.length > 0 && (
-        <Button size="sm" variant="ghost" aria-expanded={past} onClick={() => setPast(!past)}>
-          {past ? 'Hide finished EMIs' : `Show ${done.length} finished`}
-        </Button>
-      )}
-      {past && done.map((p) => <EMICard key={p.id} plan={p} h={h} />)}
+      <PastList
+        items={done}
+        word="finished"
+        hide="Hide finished EMIs"
+        render={(p) => <EMICard key={p.id} plan={p} h={h} />}
+      />
       <Failed h={h} />
     </>
   );

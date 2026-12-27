@@ -42,24 +42,24 @@ func TestCategorySplit(t *testing.T) {
  (SELECT available_balance FROM category_balances_by_month WHERE category_id=$2 AND month='2026-03')`, s.budgetID, inflow).
 			Scan(&out.Balance, &out.Available, &out.Ready))
 		spent = map[uuid.UUID]float64{}
-		rows, err := reports.GetSpendingRows(ctx, s.budgetID, "2026-03-01", "2026-04-01", nil, nil, nil)
+		rows, err := reports.GetExpenseRows(ctx, model.ReportParams{BudgetID: s.budgetID, Start: "2026-03-01", End: "2026-04-01"})
 		require.NoError(t, err)
 		for _, r := range rows {
 			spent[r.CategoryID] = r.Net
 			out.Spent += r.Net
 		}
-		months, err := reports.GetExpenseRows(ctx, s.budgetID, "2026-03-01", "2026-04-01", nil, nil, nil)
+		months, err := reports.GetExpenseRows(ctx, model.ReportParams{BudgetID: s.budgetID, Start: "2026-03-01", End: "2026-04-01"})
 		require.NoError(t, err)
 		for _, r := range months {
 			require.InDelta(t, spent[r.CategoryID], r.Net, 0.001)
 			out.Expense += r.Net
 		}
-		flows, err := reports.GetCashFlowSpendingRows(ctx, s.budgetID, "2026-03-01", "2026-04-01", nil, nil, nil)
+		flows, err := reports.GetCashFlowSpendingRows(ctx, model.ReportParams{BudgetID: s.budgetID, Start: "2026-03-01", End: "2026-04-01"})
 		require.NoError(t, err)
 		for _, r := range flows {
 			out.CashSpent += r.Net
 		}
-		earned, err := reports.GetIncomeRows(ctx, s.budgetID, "2026-03-01", "2026-04-01", nil, nil)
+		earned, err := reports.GetIncomeRows(ctx, model.ReportParams{BudgetID: s.budgetID, Start: "2026-03-01", End: "2026-04-01"})
 		require.NoError(t, err)
 		for _, r := range earned {
 			out.Income += r.Amount
@@ -149,18 +149,7 @@ func TestCategorySplit(t *testing.T) {
 		require.Error(t, err, name)
 	}
 
-	undo := func(original uuid.UUID) error {
-		return NewDBTxn(pool).Do(ctx, func(ctx context.Context) error {
-			steps, err := a.TransactionInverse(ctx, s.budgetID, original)
-			if err != nil {
-				return err
-			}
-			return a.Do(ctx, model.AuditOperation{ID: uuid.New(), BudgetID: s.budgetID, Kind: "UNDO", Reverses: &original}, func(ctx context.Context) error {
-				return a.RestoreTransactions(ctx, s.budgetID, steps)
-			})
-		})
-	}
-	require.NoError(t, undo(op.ID))
+	require.NoError(t, undo(a, s.budgetID, op.ID))
 	undone, spent := measure()
 	same(before, undone)
 	require.InDelta(t, -6500.30, spent[s.categoryID], 0.001)
@@ -176,7 +165,7 @@ func TestCategorySplit(t *testing.T) {
 		return repo.Update(ctx, s.budgetID, shop.ID, newTxn(s, "2026-03-10", -6000.30))
 	}))
 	exec(`UPDATE categories SET deleted=true WHERE id=$1`, s.category2)
-	require.ErrorIs(t, undo(removed.ID), repository.ErrAuditConflict)
+	require.ErrorIs(t, undo(a, s.budgetID, removed.ID), repository.ErrAuditConflict)
 }
 
 // Money coming back is filed the way the payment was.

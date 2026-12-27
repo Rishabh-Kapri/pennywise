@@ -1,5 +1,7 @@
 # Cipher: Financial Categorization Architecture
 
+> History: this describes the Temporal flow that the Postgres job queue replaced. Its code is on the `archive/old-code-2026-12-24` branch. For how it works now, see [job-queue.md](job-queue.md).
+
 This document outlines the comprehensive multi-tiered architecture designed to process, normalize, and categorize chaotic Indian bank and UPI transaction strings into clean, user-specific YNAB-style ledgers.
 
 Indian banking infrastructure produces highly fragmented transaction data. A single business might appear via multiple payment gateways (e.g., `PYU*Swiggy`, `Razorpay*Swiggy`), direct UPI handles, or varying Email/SMS templates depending on the bank. This architecture details the technical flow, database schemas, and critical engineering pivots made to tame this chaos efficiently using Go, PostgreSQL, and local edge-AI models.

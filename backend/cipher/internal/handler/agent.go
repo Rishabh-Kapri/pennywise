@@ -12,25 +12,19 @@ import (
 	"github.com/google/uuid"
 )
 
-type AgentHandler interface {
-	CreateRun(c *gin.Context)
-	CancelRun(c *gin.Context)
+type AgentHandler struct {
+	service *agentrun.AgentService
 }
 
-type agentHandler struct {
-	service agentrun.AgentService
+func NewAgentHandler(service *agentrun.AgentService) *AgentHandler {
+	return &AgentHandler{service: service}
 }
 
-func NewAgentHandler(agentService agentrun.AgentService) AgentHandler {
-	return &agentHandler{service: agentService}
-}
-
-func (h *agentHandler) CreateRun(c *gin.Context) {
+func (h *AgentHandler) CreateRun(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	var req sharedModel.AgentRunCreateRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !bind(c, &req) {
 		return
 	}
 
@@ -51,7 +45,7 @@ func (h *agentHandler) CreateRun(c *gin.Context) {
 	c.JSON(http.StatusOK, res)
 }
 
-func (h *agentHandler) CancelRun(c *gin.Context) {
+func (h *AgentHandler) CancelRun(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil || id == uuid.Nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid run ID"})

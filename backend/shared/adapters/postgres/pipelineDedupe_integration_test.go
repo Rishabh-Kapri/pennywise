@@ -70,8 +70,7 @@ func TestTransactionSourceRepo_FindCrossChannel(t *testing.T) {
 	assert.Empty(t, query("SMS", "a different sms"))
 	assert.Len(t, query("SMS", "the sms"), 1)
 
-	_, err := pool.Exec(ctx, `UPDATE transactions SET deleted = TRUE WHERE id = $1`, email.ID)
-	require.NoError(t, err)
+	mustExec(t, pool, `UPDATE transactions SET deleted = TRUE WHERE id = $1`, email.ID)
 	assert.Empty(t, query("SMS", "the sms"), "a deleted transaction isn't matched")
 }
 

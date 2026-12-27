@@ -9,7 +9,9 @@ import { ForecastDemo } from './ForecastDemo';
 import { PrivacyDemo } from './PrivacyDemo';
 import { SiteShell } from './SiteShell';
 import { WatchDemo } from './WatchDemo';
-import styles from './Site.module.css';
+import sections from './PageSections.module.css';
+import site from './Site.module.css';
+import styles from './FeaturePage.module.css';
 
 const PARTS: Record<Feature['id'], { Scene: ComponentType; Demo: ComponentType }> = {
   capture: { Scene: CaptureScene, Demo: CaptureDemo },
@@ -29,25 +31,25 @@ export default function FeaturePage() {
 
   return (
     <SiteShell key={feature.id} title={feature.name}>
-      <section className={styles.hero} data-size="feature" aria-labelledby="hero-title">
+      <section className={sections.hero} data-size="feature" aria-labelledby="hero-title">
         <Scene />
         <h1 id="hero-title">{feature.title}</h1>
-        <div className={styles.heroRow}>
+        <div className={sections.heroRow}>
           <p>{feature.lead}</p>
-          <div className={styles.actions}>
-            <Link to="/signup" className={styles.button}>
+          <div className={site.actions}>
+            <Link to="/signup" className={site.button}>
               Start budgeting
             </Link>
           </div>
         </div>
       </section>
 
-      <section className={styles.section} aria-labelledby="sample-title">
-        <h2 id="sample-title" className={styles.heading}>
+      <section className={sections.section} aria-labelledby="sample-title">
+        <h2 id="sample-title" className={sections.heading}>
           {feature.sample[0]} <span>{feature.sample[1]}</span>
         </h2>
         <Demo />
-        <div className={styles.points}>
+        <div className={sections.points}>
           {feature.points.map(([title, text]) => (
             <div key={title}>
               <h3>{title}</h3>
@@ -57,7 +59,7 @@ export default function FeaturePage() {
         </div>
       </section>
 
-      <section className={`${styles.section} ${styles.details}`} aria-labelledby="details-title">
+      <section className={`${sections.section} ${styles.details}`} aria-labelledby="details-title">
         <h2 id="details-title">In detail</h2>
         <dl>
           {feature.details.map(([title, text]) => (

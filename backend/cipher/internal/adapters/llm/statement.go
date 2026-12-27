@@ -1,6 +1,7 @@
 package llmAdapter
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -106,30 +107,18 @@ func mergeSection(sections []sharedModel.StatementSection, s sharedModel.Stateme
 			continue
 		}
 		have.Rows = append(have.Rows, s.Rows...)
-		if have.Currency == "" {
-			have.Currency = s.Currency
-		}
-		if have.Kind == "" {
-			have.Kind = s.Kind
-		}
-		fillString(&have.StatementDate, s.StatementDate)
-		fillString(&have.DueDate, s.DueDate)
-		fillNumber(&have.TotalDue, s.TotalDue)
-		fillNumber(&have.MinimumDue, s.MinimumDue)
-		fillNumber(&have.CreditLimit, s.CreditLimit)
+		have.Currency = cmp.Or(have.Currency, s.Currency)
+		have.Kind = cmp.Or(have.Kind, s.Kind)
+		have.PeriodStart = cmp.Or(have.PeriodStart, s.PeriodStart)
+		have.PeriodEnd = cmp.Or(have.PeriodEnd, s.PeriodEnd)
+		have.StatementDate = cmp.Or(have.StatementDate, s.StatementDate)
+		have.DueDate = cmp.Or(have.DueDate, s.DueDate)
+		have.TotalDue = cmp.Or(have.TotalDue, s.TotalDue)
+		have.MinimumDue = cmp.Or(have.MinimumDue, s.MinimumDue)
+		have.CreditLimit = cmp.Or(have.CreditLimit, s.CreditLimit)
 		have.Rewards = mergeRewards(have.Rewards, s.Rewards)
-		if have.PeriodStart == nil {
-			have.PeriodStart = s.PeriodStart
-		}
-		if have.PeriodEnd == nil {
-			have.PeriodEnd = s.PeriodEnd
-		}
-		if have.OpeningBalance == nil {
-			have.OpeningBalance = s.OpeningBalance
-		}
-		if s.ClosingBalance != nil {
-			have.ClosingBalance = s.ClosingBalance
-		}
+		have.OpeningBalance = cmp.Or(have.OpeningBalance, s.OpeningBalance)
+		have.ClosingBalance = cmp.Or(s.ClosingBalance, have.ClosingBalance)
 		return sections
 	}
 	return append(sections, s)
@@ -143,42 +132,18 @@ func mergeRewards(have, more *sharedModel.StatementRewards) *sharedModel.Stateme
 	if more == nil {
 		return have
 	}
-	for _, f := range []struct{ dst, src **int }{
-		{&have.Opening, &more.Opening},
-		{&have.Earned, &more.Earned},
-		{&have.Redeemed, &more.Redeemed},
-		{&have.Expired, &more.Expired},
-		{&have.Closing, &more.Closing},
-	} {
-		if *f.dst == nil {
-			*f.dst = *f.src
-		}
-	}
+	have.Opening = cmp.Or(have.Opening, more.Opening)
+	have.Earned = cmp.Or(have.Earned, more.Earned)
+	have.Redeemed = cmp.Or(have.Redeemed, more.Redeemed)
+	have.Expired = cmp.Or(have.Expired, more.Expired)
+	have.Closing = cmp.Or(have.Closing, more.Closing)
 	return have
-}
-
-// fillString and fillNumber keep what an earlier page printed and take a later
-// page's value only when the earlier ones printed none.
-func fillString(have **string, v *string) {
-	if *have == nil {
-		*have = v
-	}
-}
-
-func fillNumber(have **float64, v *float64) {
-	if *have == nil {
-		*have = v
-	}
 }
 
 func statementPageInput(page, total int, previous, text string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Page %d of %d of the statement.\n", page, total)
-	if previous != "" {
-		fmt.Fprintf(&b, "Previous section: %s\n", previous)
-	} else {
-		b.WriteString("Previous section: none (this is the first page)\n")
-	}
+	fmt.Fprintf(&b, "Previous section: %s\n", cmp.Or(previous, "none (this is the first page)"))
 	fmt.Fprintf(&b, "\nStatement text:\n=== Page %d ===\n%s", page, text)
 	return b.String()
 }
@@ -288,8 +253,7 @@ func nonBlank(s *string) *string {
 	if s == nil || strings.TrimSpace(*s) == "" {
 		return nil
 	}
-	v := strings.TrimSpace(*s)
-	return &v
+	return new(strings.TrimSpace(*s))
 }
 
 // statementNum decodes a JSON number or a numeric string. Anything unparseable
@@ -332,8 +296,7 @@ func (f *statementNum) ptr() *float64 {
 	if f == nil {
 		return nil
 	}
-	v := f.abs()
-	return &v
+	return new(f.abs())
 }
 
 // balance is a printed balance, signed the way StatementSection keeps it:
@@ -367,8 +330,7 @@ func (p *statementPoints) UnmarshalJSON(data []byte) error {
 	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 		return nil
 	}
-	v := int(math.Round(f))
-	p.v = &v
+	p.v = new(int(math.Round(f)))
 	return nil
 }
 

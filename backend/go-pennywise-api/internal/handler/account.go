@@ -5,89 +5,45 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
-type AccountHandler interface {
-	List(c *gin.Context)
-	Search(c *gin.Context)
-	Create(c *gin.Context)
-	Update(c *gin.Context)
+type AccountHandler struct{ Service service.AccountService }
+
+func (h AccountHandler) List(c *gin.Context) {
+	accounts, err := h.Service.GetAll(c.Request.Context())
+	answer(c, http.StatusOK, accounts, err, http.StatusInternalServerError)
 }
 
-type accountHandler struct {
-	service service.AccountService
+func (h AccountHandler) Search(c *gin.Context) {
+	accounts, err := h.Service.Search(c.Request.Context(), strings.TrimSpace(c.Query("name")))
+	answer(c, http.StatusOK, accounts, err, http.StatusBadRequest)
 }
 
-func NewAccountHandler(service service.AccountService) AccountHandler {
-	return &accountHandler{service: service}
-}
-
-func (h *accountHandler) List(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	accounts, err := h.service.GetAll(ctx)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, accounts)
-}
-
-func (h *accountHandler) Search(c *gin.Context) {
-	ctx := c.Request.Context()
-	name := strings.TrimSpace(c.Query("name"))
-	accounts, err := h.service.Search(ctx, name)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, accounts)
-}
-
-func (h *accountHandler) Create(c *gin.Context) {
-	ctx := c.Request.Context()
-
+func (h AccountHandler) Create(c *gin.Context) {
 	var body model.Account
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	if !bindJSONOr(c, &body, http.StatusInternalServerError) {
 		return
 	}
-	createdAcc, err := h.service.Create(ctx, body)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusCreated, createdAcc)
+	account, err := h.Service.Create(c.Request.Context(), body)
+	answer(c, http.StatusCreated, account, err, http.StatusBadRequest)
 }
 
-func (h *accountHandler) Update(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid account id"})
-		return
-	}
+func (h AccountHandler) Update(c *gin.Context) {
 	var body model.Account
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	id, ok := pathUUID(c, "id", "invalid account id")
+	if !ok || !bindJSON(c, &body) {
 		return
 	}
-	updated, err := h.service.Update(ctx, id, body)
+	updated, err := h.Service.Update(c.Request.Context(), id, body)
+	errStatus := http.StatusBadRequest
 	if errors.Is(err, service.ErrAccountNotEmpty) || errors.Is(err, service.ErrAccountState) {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-		return
+		errStatus = http.StatusConflict
 	}
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, updated)
+	answer(c, http.StatusOK, updated, err, errStatus)
 }
 
 type LoanAccounts struct{ Service service.LoanAccounts }

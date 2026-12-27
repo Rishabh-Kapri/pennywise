@@ -1,0 +1,17 @@
+/* same box as the payee/account editors (common/pickers/Picker.module.css .input) */
+.input {
+  width: 100%;
+  padding: 0.45rem 0.75rem;
+  border: 2px solid transparent;
+  border-radius: 0.5rem;
+  background: var(--color-surface-secondary);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--color-border-light);
+}

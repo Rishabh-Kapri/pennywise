@@ -1,0 +1,94 @@
+.columnHeader {
+  display: flex;
+  flex-direction: row;
+  gap: 1rem;
+  /* line up with the cells inside the cards: card pad + row inset + border */
+  padding: 0.2rem calc(0.35rem + 1rem + 1px) 0;
+  /* the list below reserves a scrollbar gutter; match it so columns align */
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-secondary);
+}
+
+.body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  flex: 1;
+  min-height: 0;
+  transition: all 0.3s ease;
+  overflow: hidden;
+  padding-bottom: 0.25rem;
+}
+
+.virtualList {
+  height: 100%;
+  scrollbar-gutter: stable;
+  scrollbar-color: color-mix(in srgb, var(--color-text-secondary) 65%, transparent) transparent;
+  scrollbar-width: thin;
+}
+
+.loadingMore .virtualList {
+  height: calc(100% - 2.75rem);
+}
+
+.virtualList::-webkit-scrollbar {
+  width: 0.45rem;
+}
+
+.virtualList::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.virtualList::-webkit-scrollbar-button {
+  width: 0;
+  height: 0;
+  background: transparent;
+  border: 0;
+}
+
+.virtualList::-webkit-scrollbar-button:single-button,
+.virtualList::-webkit-scrollbar-button:vertical:start:decrement,
+.virtualList::-webkit-scrollbar-button:vertical:end:increment {
+  width: 0;
+  height: 0;
+  background: transparent;
+  border: 0;
+}
+
+.virtualList::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text-secondary) 55%, transparent);
+}
+
+.virtualList::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--color-text-secondary) 75%, transparent);
+}
+
+.bottomLoader {
+  display: flex;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.loaderSpinner {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid color-mix(in srgb, var(--color-text-secondary) 25%, transparent);
+  border-top-color: var(--color-primary);
+  border-radius: 999px;
+  animation: loaderSpin 0.7s linear infinite;
+}
+
+@keyframes loaderSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}

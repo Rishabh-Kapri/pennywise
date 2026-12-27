@@ -16,29 +16,19 @@ func (d *BackfillDeps) backfillEmbedding(ctx context.Context, p resolvedPredicti
 	budgetID := d.BudgetID
 
 	// Resolve payee → UUID
-	foundPayee, err := d.getPayee(ctx, budgetID, p.Payee)
+	foundPayee, err := d.getPayee(ctx, p.Payee)
 	if err != nil {
 		return err
 	}
 
 	// Resolve category → UUID
-	foundCategory, err := d.getCategory(ctx, budgetID, p.Category)
+	foundCategory, err := d.getCategory(ctx, p.Category)
 	if err != nil {
 		return err
 	}
 
 	embeddingText := service.MatchKeysFor(parsed.MerchantString, p.Amount).EmbeddingText
-	log.Info(
-		"embedding",
-		"id",
-		p.ID,
-		"text",
-		embeddingText,
-		"payee",
-		foundPayee.Name,
-		"category",
-		foundCategory.Name,
-	)
+	log.Info("embedding", "id", p.ID, "text", embeddingText, "payee", foundPayee.Name, "category", foundCategory.Name)
 
 	// Generate bge-m3 embedding via Ollama
 	embedding, err := d.Ollama.embed(ctx, embeddingModel, embeddingText)

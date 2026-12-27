@@ -2,7 +2,8 @@ import { useCanEdit } from '../sharing/useCanEdit';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Plus } from 'lucide-react-native';
-import { AppText } from '../../components/AppText';
+import { layout } from '../../components/layout';
+import { AppText, Caption } from '../../components/AppText';
 import { CircleButton } from '../../components/Blocks';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -13,7 +14,7 @@ import { colors, radii, spacing } from '../../theme';
 import { formatCurrency, formatDayMonthYear, todayKey } from '../../utils/date';
 import { CardEMIList } from '../emi/CardEMI';
 import { SyncNotice } from '../mail/SyncNotice';
-import { DateField } from '../loans/screens/DateField';
+import { DateField } from '../../components/DateField';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
 import {
   billFilledIn,
@@ -53,7 +54,7 @@ function BillForm({
     if (await onSave({ party: party.trim(), amount: Number(amount), dueDate })) onSaved?.();
   };
   return (
-    <View style={styles.block}>
+    <View style={layout.gapMd}>
       <TextField label="Who to pay" maxLength={100} value={party} onChangeText={setParty} />
       <TextField label="Amount ₹" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
       <DateField label="Due" value={dueDate} onChange={setDueDate} />
@@ -72,14 +73,14 @@ function Payment({ bill, payment, h, onDone }: { bill: Bill; payment: ExpectedTr
     if (await h.pay(bill, payment.id)) onDone?.();
   };
   return (
-    <View style={[styles.row, styles.payment]}>
-      <View style={styles.grow}>
+    <View style={[layout.rowSm, styles.payment]}>
+      <View style={layout.grow}>
         <AppText numberOfLines={1}>
           {formatCurrency(-payment.amount)} to {payment.payee || 'no payee'}
         </AppText>
-        <AppText variant="caption" muted numberOfLines={1}>
+        <Caption numberOfLines={1}>
           {formatDayMonthYear(payment.date)} · {payment.account}
-        </AppText>
+        </Caption>
       </View>
       <PillButton label="This paid it" tone="primary" disabled={h.busy} onPress={() => void pay()} />
     </View>
@@ -104,9 +105,9 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
     h.candidates(bill.id).then(setFound, () => setFound([]));
   };
   return (
-    <Card style={styles.block}>
-      <View style={styles.row}>
-        <AppText weight="medium" style={styles.grow}>
+    <Card style={layout.gapMd}>
+      <View style={layout.rowSm}>
+        <AppText weight="medium" style={layout.grow}>
           {bill.party}
         </AppText>
         <AppText tabular>
@@ -114,12 +115,12 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
           {formatCurrency(bill.payment ? -bill.payment.amount : bill.amount)}
         </AppText>
       </View>
-      <AppText variant="caption" muted>
+      <Caption>
         {formatDayMonthYear(bill.dueDate)}
         {bill.account ? ` · ${bill.account}` : ''}
         {billNumber(bill)}
         {open && bill.estimated ? ' · waiting for the bill' : ''}
-      </AppText>
+      </Caption>
       <AppText
         variant="caption"
         muted={bill.status !== 'unconfirmed'}
@@ -129,9 +130,7 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
       </AppText>
       {canEdit && open && mode !== 'find' && bill.suggestion ? (
         <>
-          <AppText variant="caption" muted>
-            Could this be it? The amount or name is a little different.
-          </AppText>
+          <Caption>Could this be it? The amount or name is a little different.</Caption>
           <Payment bill={bill} payment={bill.suggestion} h={h} />
         </>
       ) : null}
@@ -147,9 +146,7 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
       {canEdit && mode === 'find' ? (
         <>
           {found?.length ? null : (
-            <AppText variant="caption" muted>
-              {found ? 'No payments around that date.' : 'Looking…'}
-            </AppText>
+            <Caption>{found ? 'No payments around that date.' : 'Looking…'}</Caption>
           )}
           {found?.map((p) => <Payment key={p.id} bill={bill} payment={p} h={h} onDone={() => setMode(undefined)} />)}
           <Button variant="ghost" size="sm" onPress={() => setMode(undefined)}>
@@ -158,7 +155,7 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
         </>
       ) : null}
       {!canEdit || mode ? null : (
-        <View style={styles.actions}>
+        <View style={layout.wrap}>
           {open ? (
             <>
               <PillButton
@@ -189,9 +186,9 @@ function UnclearCard({ bill, h }: { bill: Bill; h: Bills }) {
   const [editing, setEditing] = useState(!complete);
   const dismiss = () => void h.update(bill, { closed: 'dismissed' });
   return (
-    <Card style={styles.block}>
-      <View style={styles.row}>
-        <AppText weight="medium" style={styles.grow}>
+    <Card style={layout.gapMd}>
+      <View style={layout.rowSm}>
+        <AppText weight="medium" style={layout.grow}>
           {bill.party}
         </AppText>
         {bill.amount > 0 ? <AppText tabular>{formatCurrency(bill.amount)}</AppText> : null}
@@ -212,7 +209,7 @@ function UnclearCard({ bill, h }: { bill: Bill; h: Bills }) {
           onCancel={complete ? () => setEditing(false) : dismiss}
         />
       ) : (
-        <View style={styles.actions}>
+        <View style={layout.wrap}>
           <PillButton label="Keep it" tone="primary" disabled={h.busy} onPress={() => void h.update(bill, {})} />
           <PillButton label="Mark paid" disabled={h.busy} onPress={() => void h.update(bill, { closed: 'paid' })} />
           <PillButton label="Edit" onPress={() => setEditing(true)} />
@@ -234,17 +231,17 @@ function CardDueCard({ due, h }: { due: CardDue; h: Bills }) {
       ? 'Payment not seen yet'
       : `Due ${formatDayMonthYear(due.dueDate)}`;
   return (
-    <Card style={styles.block}>
-      <View style={styles.row}>
-        <AppText weight="medium" style={styles.grow}>
+    <Card style={layout.gapMd}>
+      <View style={layout.rowSm}>
+        <AppText weight="medium" style={layout.grow}>
           {due.card} statement
         </AppText>
         <AppText tabular>{formatCurrency(settled ? due.total : due.remaining)}</AppText>
       </View>
-      <AppText variant="caption" muted>
+      <Caption>
         {formatCurrency(due.paid)} of {formatCurrency(due.total)} paid
         {!settled && due.minimum ? ` · minimum ${formatCurrency(due.minimum)}` : ''}
-      </AppText>
+      </Caption>
       <AppText variant="caption" muted={due.status !== 'unconfirmed'} tone={due.status === 'unconfirmed' ? 'danger' : undefined}>
         {state}
       </AppText>
@@ -252,12 +249,10 @@ function CardDueCard({ due, h }: { due: CardDue; h: Bills }) {
         <View style={[styles.fill, { width: `${Math.min(100, (due.paid / due.total) * 100)}%` }]} />
       </View>
       {due.newSpending > 0 ? (
-        <AppText variant="caption" muted>
-          {formatCurrency(due.newSpending)} spent since goes on the next statement.
-        </AppText>
+        <Caption>{formatCurrency(due.newSpending)} spent since goes on the next statement.</Caption>
       ) : null}
       {canEdit && (!settled || due.confirmed) ? (
-        <View style={styles.actions}>
+        <View style={layout.wrap}>
           <PillButton
             label={settled ? 'Reopen' : 'Mark paid'}
             tone={settled ? 'default' : 'primary'}
@@ -275,9 +270,9 @@ function RepeatingCard({ r, h }: { r: Repeating; h: Bills }) {
   const [autopay, setAutopay] = useState(false);
   const [subscription, setSubscription] = useState(r.fixed);
   return (
-    <Card style={styles.block}>
-      <View style={styles.row}>
-        <AppText weight="medium" style={styles.grow}>
+    <Card style={layout.gapMd}>
+      <View style={layout.rowSm}>
+        <AppText weight="medium" style={layout.grow}>
           {r.payee}
         </AppText>
         <AppText tabular>
@@ -285,14 +280,14 @@ function RepeatingCard({ r, h }: { r: Repeating; h: Bills }) {
           {formatCurrency(-r.amount)}
         </AppText>
       </View>
-      <AppText variant="caption" muted>
+      <Caption>
         Paid every month from {r.account}, last on {formatDayMonthYear(r.lastDate)}.
-      </AppText>
+      </Caption>
       {canEdit && (
         <>
           <SwitchRow title="Taken automatically" value={autopay} onChange={setAutopay} />
           <SwitchRow title="Subscription" value={subscription} onChange={setSubscription} />
-          <View style={styles.actions}>
+          <View style={layout.wrap}>
             <PillButton label="Track it" tone="primary" disabled={h.busy} onPress={() => void h.track(r, autopay, subscription)} />
             <PillButton label="Don't ask again" disabled={h.busy} onPress={() => void h.dismiss(r)} />
           </View>
@@ -325,9 +320,7 @@ export function BillsScreen() {
         <AppText variant="heading" tabular>
           {formatCurrency(toPay(open, h.cards))}
         </AppText>
-        <AppText variant="caption" muted>
-          Expected in the next 5 weeks. Spending is counted when the payment arrives.
-        </AppText>
+        <Caption>Expected in the next 5 weeks. Spending is counted when the payment arrives.</Caption>
       </Card>
       <SyncNotice />
       {canEdit && adding ? (
@@ -371,10 +364,6 @@ export function BillsScreen() {
 }
 
 const styles = StyleSheet.create({
-  block: { gap: spacing.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  grow: { flex: 1, minWidth: 0 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   track: { height: 4, borderRadius: radii.full, backgroundColor: colors.surfaceStrong, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: colors.primary },
   payment: { padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceStrong }

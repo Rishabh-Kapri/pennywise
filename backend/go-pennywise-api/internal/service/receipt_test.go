@@ -7,12 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
 )
 
 type receiptStore struct {
@@ -107,12 +108,11 @@ func TestReceipts(t *testing.T) {
 	require.ErrorContains(t, err, "Only a payment")
 }
 
-type receiptFiles struct {
-	DocumentService
+type fakeReceiptFiles struct {
 	readers []uuid.UUID
 }
 
-func (f *receiptFiles) Content(ctx context.Context, id uuid.UUID) (*model.TransactionDocument, io.ReadSeekCloser, error) {
+func (f *fakeReceiptFiles) Content(ctx context.Context, id uuid.UUID) (*model.TransactionDocument, io.ReadSeekCloser, error) {
 	f.readers = utils.OriginalReaders(ctx)
 	return &model.TransactionDocument{ID: id}, nil, nil
 }
@@ -137,7 +137,7 @@ func TestReceiptFilesAreOnlyForAReadingUnderWay(t *testing.T) {
 		m.VerifiedInternal = true
 		return m
 	}())
-	files := &receiptFiles{}
+	files := &fakeReceiptFiles{}
 	store := &receiptStore{read: &model.ReceiptRead{DocumentIDs: []uuid.UUID{listed}, RequestedBy: asker}}
 	s := Receipts{Reads: store, Files: files, Access: &DocumentAccessPolicy{repo: noSharing{}}}
 

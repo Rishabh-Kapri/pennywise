@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import styles from './Site.module.css';
+import styles from './Brand.module.css';
 
 export function Brand() {
   return (

@@ -1,18 +1,20 @@
 import { EditOnly } from '../sharing/EditOnly';
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { useAppDispatch } from '../../app/hooks';
-import { AppText } from '../../components/AppText';
+import { AppText, Caption } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Legend } from '../../components/charts';
 import { ErrorNote, PillButton } from '../../components/Form';
 import { chartColors, colors } from '../../theme';
+import { confirmDestructive } from '../../utils/confirm';
 import { apiClient } from '../../utils/api';
 import { formatCurrency, getCurrentMonthKey, getSelectedMonthInHumanFormat } from '../../utils/date';
 import { fetchAllCategoryGroups } from '../category/store/categorySlice';
 import { GoalForm } from './GoalForm';
 import { goalDetail, goalHeadline, goalStatus, goalsShort, targetText, type Goal, type Goals } from './goals';
+import { layout } from '../../components/layout';
 import { planStyles as styles } from './planStyles';
 import { useResource } from './useResource';
 
@@ -27,10 +29,13 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
     if (await h.run(() => apiClient.post(`planning/goals/${g.id}/targets`, { targets }))) dispatch(fetchAllCategoryGroups(getCurrentMonthKey()));
   };
   const remove = () =>
-    Alert.alert('Remove this goal?', 'Its categories, money and targets stay.', [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => void h.run(() => apiClient.delete(`planning/goals/${g.id}`)) }
-    ]);
+    confirmDestructive(
+      'Remove this goal?',
+      'Its categories, money and targets stay.',
+      'Remove',
+      () => void h.run(() => apiClient.delete(`planning/goals/${g.id}`)),
+      'Keep'
+    );
   if (editing)
     return (
       <Card>
@@ -38,9 +43,9 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
       </Card>
     );
   return (
-    <Card style={styles.block}>
-      <View style={styles.row}>
-        <AppText variant="heading" style={styles.grow}>
+    <Card style={layout.gapMd}>
+      <View style={layout.rowSm}>
+        <AppText variant="heading" style={layout.grow}>
           {g.name}
         </AppText>
         <AppText variant="caption" tone={g.done || g.onTrack ? 'success' : 'danger'}>
@@ -62,9 +67,7 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
           ]}
         />
       ) : null}
-      <AppText variant="caption" muted>
-        {goalDetail(g, say)}
-      </AppText>
+      <Caption>{goalDetail(g, say)}</Caption>
       {g.changes.length && !g.done ? (
         <View style={styles.detail}>
           {g.changes.map((c) => (
@@ -77,7 +80,7 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
           </Button></EditOnly>
         </View>
       ) : null}
-      <View style={styles.row}>
+      <View style={layout.rowSm}>
         <EditOnly><PillButton label="Edit" onPress={() => setEditing(true)} /></EditOnly>
         <EditOnly><PillButton label="Remove" disabled={h.busy} onPress={remove} /></EditOnly>
       </View>
@@ -92,9 +95,9 @@ export function GoalsTab() {
   const data = h.data;
   return (
     <>
-      <AppText variant="caption" muted>
+      <Caption>
         {data ? goalsShort(data, formatCurrency) || 'A goal suggests category targets. Nothing changes until you approve them.' : 'Loading…'}
-      </AppText>
+      </Caption>
       {h.error ? <ErrorNote>{h.error}</ErrorNote> : null}
       {adding ? (
         <Card>

@@ -1,7 +1,8 @@
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { Square, SquareCheck } from 'lucide-react-native';
+import { layout } from '../../components/layout';
 import { Card } from '../../components/Card';
-import { AppText } from '../../components/AppText';
+import { AppText, Caption } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { Sheet } from '../../components/Sheet';
 import { PillButton, TextField } from '../../components/Form';
@@ -13,9 +14,7 @@ export function TransferReview() {
   return (
     <Card>
       <AppText weight="semibold">Historical transfers</AppText>
-      <AppText variant="caption" muted>
-        Compare opposite amounts in different accounts up to three days apart.
-      </AppText>
+      <Caption>Compare opposite amounts in different accounts up to three days apart.</Caption>
       <PillButton disabled={r.busy} label="Review transfers" onPress={() => void r.review()} />
       <Sheet
         visible={r.open}
@@ -31,7 +30,7 @@ export function TransferReview() {
         footer={
           <View style={s.footer}>
             <Button
-              style={s.grow}
+              style={layout.fill}
               size="sm"
               variant="secondary"
               disabled={r.busy || !r.count}
@@ -39,7 +38,7 @@ export function TransferReview() {
             >
               Keep separate
             </Button>
-            <Button style={s.grow} size="sm" disabled={r.busy || !r.count} onPress={() => void r.review('link')}>
+            <Button style={layout.fill} size="sm" disabled={r.busy || !r.count} onPress={() => void r.review('link')}>
               {'Link selected (' + r.count + ')'}
             </Button>
           </View>
@@ -64,9 +63,7 @@ export function TransferReview() {
             keyboardDismissMode="on-drag"
             keyExtractor={pairKey}
             ListHeaderComponent={
-              <AppText variant="caption" muted style={s.note}>
-                {explanation}
-              </AppText>
+              <Caption style={s.note}>{explanation}</Caption>
             }
             renderItem={({ item: p }) => {
               const checked = r.checked(p),
@@ -78,9 +75,9 @@ export function TransferReview() {
                   accessibilityState={{ checked, disabled: blocked || r.busy }}
                   disabled={r.busy || blocked}
                   onPress={() => r.toggle(p)}
-                  style={[s.pair, checked && s.selected, blocked && s.blocked]}
+                  style={[s.pair, checked && s.selected, blocked && layout.disabled]}
                 >
-                  <View style={s.head}>
+                  <View style={layout.rowSm}>
                     <Box color={checked ? colors.primary : colors.muted} size={21} />
                     <AppText variant="heading" tabular>
                       {amount(p)}
@@ -99,9 +96,7 @@ export function TransferReview() {
                       <AppText weight="semibold">
                         {i ? 'To' : 'From'} · {e.account}
                       </AppText>
-                      <AppText variant="caption" muted>
-                        {describe(e)}
-                      </AppText>
+                      <Caption>{describe(e)}</Caption>
                     </View>
                   ))}
                 </Pressable>
@@ -115,9 +110,7 @@ export function TransferReview() {
 }
 const s = StyleSheet.create({
   body: { flex: 1, paddingHorizontal: spacing.lg, gap: spacing.sm },
-  grow: { flex: 1 },
   footer: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md },
-  head: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
   note: { marginBottom: spacing.md },
   pair: {
     padding: spacing.md,
@@ -127,6 +120,5 @@ const s = StyleSheet.create({
     borderRadius: radii.md,
     marginBottom: spacing.sm
   },
-  selected: { backgroundColor: colors.primaryMuted, borderColor: colors.primary },
-  blocked: { opacity: 0.45 }
+  selected: { backgroundColor: colors.primaryMuted, borderColor: colors.primary }
 });

@@ -8,6 +8,11 @@ import (
 )
 
 type ReceiptUploadRepository interface {
+	ReceiptUploads
+	ReceiptPayments
+}
+
+type ReceiptUploads interface {
 	Create(ctx context.Context, u model.ReceiptUpload) (*model.ReceiptUpload, error)
 	// Get returns ErrNotFound for one the budget doesn't have.
 	Get(ctx context.Context, budgetID, id uuid.UUID) (*model.ReceiptUpload, error)
@@ -31,6 +36,10 @@ type ReceiptUploadRepository interface {
 	Delete(ctx context.Context, budgetID, id uuid.UUID) error
 	// Outcomes says what became of these bills. One that was discarded or whose file was deleted is left out.
 	Outcomes(ctx context.Context, budgetID uuid.UUID, ids []uuid.UUID) ([]model.ReceiptUploadOutcome, error)
+}
+
+// ReceiptPayments finds the payments a bill may belong to.
+type ReceiptPayments interface {
 	// Payments lists payments from account of about amount (within a rupee,
 	// without its sign) dated within days of date, the nearest amount first.
 	Payments(ctx context.Context, budgetID, account uuid.UUID, amount float64, date string, days int) ([]model.ReceiptPayment, error)

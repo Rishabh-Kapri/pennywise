@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Sparkle } from '@phosphor-icons/react';
 import { formatCurrency } from '@/utils/format';
-import styles from './HomeDemos.module.css';
+import demo from './DemoPanel.module.css';
+import styles from './AskDemo.module.css';
 
 const CHATS: { question: string; looked: [string, string][]; answer: string; more: string }[] = [
   {
@@ -34,8 +35,8 @@ export function AskDemo() {
   const [open, setOpen] = useState(0);
   const chat = CHATS[open];
   return (
-    <div className={`${styles.panel} ${styles.ask}`}>
-      <div className={styles.questions}>
+    <div className={`${demo.panel} ${demo.ask}`}>
+      <div className={demo.questions}>
         <p>Try one</p>
         {CHATS.map(({ question }, i) => (
           <button key={question} type="button" aria-pressed={open === i} onClick={() => setOpen(i)}>

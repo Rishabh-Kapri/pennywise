@@ -1,3 +1,4 @@
+import { getTodaysDate } from '@/utils/date.utils';
 import type { Account } from '@/features/accounts/types/account.types';
 import type { Category } from '@/features/category/types/category.types';
 import type { InboundMessage, MessageReview, MessageReviewReason, ReviewChoice } from './types/job.types';
@@ -61,12 +62,6 @@ function dateOnly(value?: string): string | undefined {
   return value && !value.startsWith('0001') ? value.slice(0, 10) : undefined;
 }
 
-function today(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
-
 /** The categories a transaction can go in. */
 export function choosableCategories(categories: Category[]): Category[] {
   return categories
@@ -113,7 +108,7 @@ export function prefill(message: InboundMessage, accounts: Account[], categories
     requiresINR,
     amount: !requiresINR && amount ? String(amount) : '',
     direction: draft?.verdict?.type === 'credit' ? 'credit' : 'debit',
-    date: dateOnly(entities?.date) ?? dateOnly(draft?.message?.receivedAt) ?? dateOnly(message.reportedAt) ?? today(),
+    date: dateOnly(entities?.date) ?? dateOnly(draft?.message?.receivedAt) ?? dateOnly(message.reportedAt) ?? getTodaysDate(),
   };
 }
 

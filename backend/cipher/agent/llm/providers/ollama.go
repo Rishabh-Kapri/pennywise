@@ -12,7 +12,6 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/httpclient"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/transport"
 )
@@ -82,19 +81,12 @@ func NewUserOllamaClient(baseURL, apiKey string, httpClient *http.Client) (llm.L
 	if baseURL == "" {
 		return nil, errs.New(errs.CodeInternalError, "no ollama url found")
 	}
-	opts := []transport.Option{transport.WithPropagateInternalHeaders(false)}
+	headers := map[string][]string{}
 	if apiKey != "" {
-		opts = append(opts, transport.WithDefaultHeaders(map[string][]string{
-			"Authorization": {"Bearer " + apiKey},
-		}))
+		headers["Authorization"] = []string{"Bearer " + apiKey}
 	}
-	return &ollamaClient{
-		httpClient: transport.NewClient(
-			"ollama",
-			httpclient.NewHttpTransportWithClient(baseURL, httpClient),
-			opts...,
-		),
-	}, nil
+	engine := httpclient.NewHttpTransportWithClient(baseURL, httpClient)
+	return &ollamaClient{httpClient: newProviderClient("ollama", engine, headers)}, nil
 }
 
 // defaultContextWindow is what a call gets that doesn't ask for more. Ollama's
@@ -124,8 +116,7 @@ func (c *ollamaClient) toOllamaReq(req sharedModel.ChatRequest) ollamaChatReq {
 	// when the caller asks for low effort. A model that can't think ignores it.
 	var think *bool
 	if format != nil || req.ReasoningEffort == "low" {
-		off := false
-		think = &off
+		think = new(false)
 	}
 
 	return ollamaChatReq{
@@ -148,33 +139,26 @@ func toOllamaMessages(messages []sharedModel.AgentMessage) []ollamaMessage {
 			out = append(out, ollamaMessage{
 				Role:     string(sharedModel.RoleTool),
 				ToolName: msg.ToolResult.Name,
-				Content:  contentBlocksText(msg.ToolResult.Content),
+				Content:  llm.JoinText(msg.ToolResult.Content, "\n\n"),
 			})
 			continue
 		}
 
 		ollamaMsg := ollamaMessage{
 			Role:    string(msg.Role),
-			Content: contentBlocksText(msg.Content),
+			Content: llm.JoinText(msg.Content, "\n\n"),
 			Images:  msg.Images,
 		}
 		for _, call := range msg.ToolCalls {
-			ollamaMsg.ToolCalls = append(ollamaMsg.ToolCalls, toOllamaToolCall(call))
+			ollamaMsg.ToolCalls = append(ollamaMsg.ToolCalls, ollamaToolCall{
+				Function: ollamaToolCallFunction{Name: call.Name, Arguments: call.Arguments},
+			})
 		}
 
 		out = append(out, ollamaMsg)
 	}
 
 	return out
-}
-
-func toOllamaToolCall(call sharedModel.ToolCall) ollamaToolCall {
-	return ollamaToolCall{
-		Function: ollamaToolCallFunction{
-			Name:      call.Name,
-			Arguments: call.Arguments,
-		},
-	}
 }
 
 func toOllamaTools(tools []sharedModel.ToolDefiniton) []ollamaTool {
@@ -192,7 +176,7 @@ func toOllamaTools(tools []sharedModel.ToolDefiniton) []ollamaTool {
 	return out
 }
 
-func (c *ollamaClient) fromOllamaRes(res ollamaChatRes) sharedModel.ChatResponse {
+func fromOllamaRes(res ollamaChatRes) *sharedModel.ChatResponse {
 	toolCalls := make([]sharedModel.ToolCall, 0, len(res.Message.ToolCalls))
 	for i, call := range res.Message.ToolCalls {
 		toolCalls = append(toolCalls, sharedModel.ToolCall{
@@ -207,7 +191,7 @@ func (c *ollamaClient) fromOllamaRes(res ollamaChatRes) sharedModel.ChatResponse
 		content = append(content, sharedModel.ContentBlock{Type: "text", Text: res.Message.Content})
 	}
 
-	return sharedModel.ChatResponse{
+	return &sharedModel.ChatResponse{
 		Model: res.Model,
 		Message: sharedModel.AgentMessage{
 			Role:      sharedModel.RoleAssistant,
@@ -219,8 +203,7 @@ func (c *ollamaClient) fromOllamaRes(res ollamaChatRes) sharedModel.ChatResponse
 			OutputTokens: res.EvalCount,
 			TotalTokens:  res.PromptEvalCount + res.EvalCount,
 		},
-		StopReason:  toOllamaStopReason(res),
-		RawProvider: res,
+		StopReason: toOllamaStopReason(res),
 	}
 }
 
@@ -246,20 +229,12 @@ func (c *ollamaClient) Chat(
 	req sharedModel.ChatRequest,
 	conversationID *string,
 ) (*sharedModel.ChatResponse, error) {
-	log := logger.Logger(ctx)
-
-	// reqJson, err := json.Marshal(c.toOllamaReq(req))
-	// log.Debug("ollama", "req", string(reqJson))
-
 	res, err := transport.Post[ollamaChatRes](ctx, c.httpClient, ollamaChatPath, nil, c.toOllamaReq(req))
 	if err != nil {
-		log.Error("error while sending /api/chat", "error", err)
+
 		return nil, err
 	}
-
-	chatRes := c.fromOllamaRes(res)
-	// log.Info("/api/chat", "res", chatRes)
-	return &chatRes, nil
+	return fromOllamaRes(res), nil
 }
 
 func (c *ollamaClient) Stream(
@@ -318,7 +293,7 @@ func (c *ollamaClient) Stream(
 				}
 				send(sharedModel.StreamChunk{
 					Type: sharedModel.ChunkEventCompleted, Model: part.Model,
-					StopReason: reason, Usage: c.fromOllamaRes(part).Usage,
+					StopReason: reason, Usage: fromOllamaRes(part).Usage,
 				})
 				return
 			}

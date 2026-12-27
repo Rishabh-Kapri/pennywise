@@ -1,7 +1,6 @@
 // Package progress lets long-running service and adapter code report progress
-// to whoever invoked it, without knowing who that is. A Temporal activity
-// forwards reports to activity.RecordHeartbeat, a job handler to the job's
-// progress; anywhere else reporting is a no-op.
+// to whoever invoked it, without knowing who that is. A job handler forwards
+// reports to the job's progress; anywhere else reporting is a no-op.
 package progress
 
 import "context"

@@ -1,5 +1,4 @@
 import { config } from '@/config/env';
-import { takeEarlyAnswer } from './earlyAnswers';
 
 /** A response from the server, as opposed to not reaching it at all. */
 export class ApiError extends Error {
@@ -55,6 +54,17 @@ export interface ApiSession {
 type Body = { json: unknown } | { form: FormData } | undefined;
 
 const PUBLIC_AUTH_ENDPOINTS = new Set(['auth/google', 'auth/refresh', 'auth/demo', 'auth/logout']);
+
+/** The answer to a request the page's HTML sent before the app's code had downloaded (`src/app/early.ts`). Given once. */
+function takeEarlyAnswer(endpoint: string, budgetId: string | undefined, sessionId: string | null | undefined): Promise<Response> | null {
+  const early = window.__earlyAnswers;
+  const answer = early?.answers[endpoint];
+  if (!early || !answer || early.sessionId !== sessionId) return null;
+  delete early.answers[endpoint];
+  if (Date.now() - early.startedAt > 10_000) return null;
+  if (answer.budgetId && answer.budgetId !== budgetId) return null;
+  return answer.response;
+}
 
 class ApiClient {
   private readonly baseUrl = config.apiBaseUrl;

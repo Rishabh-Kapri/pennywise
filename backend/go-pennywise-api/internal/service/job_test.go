@@ -12,6 +12,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 )
 
 type fakeJobStore struct {
@@ -101,8 +102,30 @@ func mailboxJob(account string) *job.Job {
 	return &job.Job{ID: uuid.New(), Type: model.JobTypeMailboxChanged, Payload: payload}
 }
 
+// testJobs are the job services wired together, with every method at hand.
+type testJobs struct {
+	*JobQueries
+	*JobActions
+	*MessageReview
+	*MessageRerun
+}
+
+func newTestJobsFrom(d JobDeps) testJobs {
+	s := NewJobs(d)
+	return testJobs{s.Queries, s.Actions, s.Review, s.Reruns}
+}
+
+func newTestJobs(
+	store job.JobStore,
+	broker job.Broker,
+	connections repository.MailConnectionRepository,
+	messages repository.InboundMessageRepository,
+) testJobs {
+	return newTestJobsFrom(JobDeps{Store: store, Broker: broker, Connections: connections, Messages: messages})
+}
+
 func TestJobListWithoutStore(t *testing.T) {
-	list, err := NewJobService(nil, nil, nil, nil).List(context.Background(), JobListInput{})
+	list, err := newTestJobs(nil, nil, nil, nil).List(context.Background(), JobListInput{})
 	if err != nil || list.Enabled || list.Trees == nil || list.Failures == nil {
 		t.Fatalf("%+v, %v", list, err)
 	}
@@ -120,12 +143,10 @@ func TestJobListScopeAndFilters(t *testing.T) {
 	store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{
 		id: {ID: id, Type: model.JobTypeMessageReceived, BudgetID: &budget, Payload: message},
 	}}
-	svc := NewJobService(store, nil, fakeConnections{accounts: []string{"Me@Gmail.com"}}, nil)
+	svc := newTestJobs(store, nil, fakeConnections{accounts: []string{"Me@Gmail.com"}}, nil)
 
 	list, err := svc.List(ctx, JobListInput{Status: "retrying", Limit: 1000})
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	if !list.Enabled || list.Counts.Failed != 2 || len(list.Failures) != 1 || list.Total != 1 {
 		t.Fatalf("%+v", list)
 	}
@@ -150,7 +171,7 @@ func TestJobListScopeAndFilters(t *testing.T) {
 func TestJobListHidesLearnJobsUnlessLookingForOne(t *testing.T) {
 	ctx := utils.WithBudgetID(context.Background(), uuid.New())
 	store := &fakeJobStore{}
-	svc := NewJobService(store, nil, fakeConnections{}, newFakeMessages())
+	svc := newTestJobs(store, nil, fakeConnections{}, newFakeMessages())
 
 	if _, err := svc.List(ctx, JobListInput{}); err != nil {
 		t.Fatal(err)
@@ -213,7 +234,7 @@ func TestJobVisibility(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{tt.target.ID: tt.target}, family: tt.family}
-			svc := NewJobService(store, nil, fakeConnections{accounts: []string{"me@gmail.com"}}, nil)
+			svc := newTestJobs(store, nil, fakeConnections{accounts: []string{"me@gmail.com"}}, nil)
 
 			_, getErr := svc.Get(ctx, tt.target.ID)
 			retryErr := svc.Retry(ctx, tt.target.ID)
@@ -255,12 +276,10 @@ func TestJobDetail(t *testing.T) {
 		Metadata: job.Metadata{CorrelationID: "corr-1", OriginService: "ingest"},
 	}
 	store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{j.ID: j}}
-	svc := NewJobService(store, nil, fakeConnections{}, newFakeMessages())
+	svc := newTestJobs(store, nil, fakeConnections{}, newFakeMessages())
 
 	detail, err := svc.Get(ownerAccessContext(budget), j.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	if detail.CorrelationID != "corr-1" || detail.LockedBy != worker || string(detail.Payload) != `{"a":1}` ||
 		string(detail.Result) != `{"b":2}` || len(detail.Events) != 1 || detail.Events[0].Error != "boom" {
 		t.Fatalf("%+v", detail)
@@ -311,18 +330,14 @@ func TestJobServiceRunAgain(t *testing.T) {
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		broker := &runAgainBroker{}
 		messages := newFakeMessages()
-		svc := NewJobService(store, broker, fakeConnections{}, messages)
+		svc := newTestJobs(store, broker, fakeConnections{}, messages)
 
-		if err := svc.RunAgain(ctx, msg.ID); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, svc.RunAgain(ctx, msg.ID))
 		if got := messages.status(budget); got != model.InboundMessageProcessing {
 			t.Fatalf("message is %s, want processing until the new run reports", got)
 		}
 		var sent model.ReceivedMessage
-		if err := json.Unmarshal(broker.payload, &sent); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, json.Unmarshal(broker.payload, &sent))
 		if sent.RunID != msg.ID.String() || broker.jobType != model.JobTypeMessageReceived {
 			t.Fatalf("queued %s %+v", broker.jobType, sent)
 		}
@@ -339,7 +354,7 @@ func TestJobServiceRunAgain(t *testing.T) {
 		_, msg, family := messageFamily(budget, model.MessageOutcomeTransactionCreated)
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		broker := &runAgainBroker{}
-		err := NewJobService(store, broker, fakeConnections{}, newFakeMessages()).RunAgain(ctx, msg.ID)
+		err := newTestJobs(store, broker, fakeConnections{}, newFakeMessages()).RunAgain(ctx, msg.ID)
 		if !errs.HasCode(err, errs.CodeJobInvalidState) || broker.jobType != "" {
 			t.Fatalf("err = %v, queued %q", err, broker.jobType)
 		}
@@ -354,9 +369,7 @@ func TestJobServiceDismiss(t *testing.T) {
 		_, msg, family := messageFamily(budget, model.MessageOutcomeUnverified)
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		messages := newFakeMessages()
-		if err := NewJobService(store, nil, fakeConnections{}, messages).Dismiss(ctx, msg.ID); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, newTestJobs(store, nil, fakeConnections{}, messages).Dismiss(ctx, msg.ID))
 		if len(store.dismissed) != 2 {
 			t.Fatalf("dismissed %v", store.dismissed)
 		}
@@ -368,12 +381,12 @@ func TestJobServiceDismiss(t *testing.T) {
 	t.Run("refuses a job that fanned out, or one still running", func(t *testing.T) {
 		root, msg, family := messageFamily(budget, model.MessageOutcomeUnverified)
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{root.ID: &root}, family: family}
-		if err := NewJobService(store, nil, fakeConnections{}, newFakeMessages()).Dismiss(ctx, root.ID); !errs.HasCode(err, errs.CodeJobInvalidState) {
+		if err := newTestJobs(store, nil, fakeConnections{}, newFakeMessages()).Dismiss(ctx, root.ID); !errs.HasCode(err, errs.CodeJobInvalidState) {
 			t.Fatalf("fan out: %v", err)
 		}
 		family[2].Status = job.RunningJobStatus
 		store = &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
-		if err := NewJobService(store, nil, fakeConnections{}, newFakeMessages()).Dismiss(ctx, msg.ID); !errs.HasCode(err, errs.CodeJobInvalidState) {
+		if err := newTestJobs(store, nil, fakeConnections{}, newFakeMessages()).Dismiss(ctx, msg.ID); !errs.HasCode(err, errs.CodeJobInvalidState) {
 			t.Fatalf("running: %v", err)
 		}
 		if len(store.dismissed) != 0 {
@@ -385,7 +398,7 @@ func TestJobServiceDismiss(t *testing.T) {
 func TestJobServiceRetryFailed(t *testing.T) {
 	ctx := utils.WithBudgetID(context.Background(), uuid.New())
 	store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{}}
-	got, err := NewJobService(store, nil, fakeConnections{}, newFakeMessages()).RetryFailed(ctx, "MESSAGE_EXTRACT_FAILED")
+	got, err := newTestJobs(store, nil, fakeConnections{}, newFakeMessages()).RetryFailed(ctx, "MESSAGE_EXTRACT_FAILED")
 	if err != nil || got != 3 || store.retriedCode != "MESSAGE_EXTRACT_FAILED" || store.retriedLimit != maxRetryFailed {
 		t.Fatalf("got %d, %v, store %+v", got, err, store)
 	}
@@ -418,9 +431,7 @@ func TestJobServiceContinue(t *testing.T) {
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		broker := &runAgainBroker{}
 		messages := newFakeMessages()
-		if err := NewJobService(store, broker, fakeConnections{}, messages).Continue(ctx, msg.ID); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, newTestJobs(store, broker, fakeConnections{}, messages).Continue(ctx, msg.ID))
 		if got := messages.status(budget); got != model.InboundMessageProcessing {
 			t.Fatalf("message is %s, want processing", got)
 		}
@@ -441,7 +452,7 @@ func TestJobServiceContinue(t *testing.T) {
 		t.Helper()
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		broker := &runAgainBroker{}
-		if err := NewJobService(store, broker, fakeConnections{}, newFakeMessages()).Continue(ctx, msg.ID); !errs.HasCode(err, errs.CodeJobInvalidState) {
+		if err := newTestJobs(store, broker, fakeConnections{}, newFakeMessages()).Continue(ctx, msg.ID); !errs.HasCode(err, errs.CodeJobInvalidState) {
 			t.Fatalf("err = %v", err)
 		}
 		if broker.jobType != "" || len(store.dismissed) != 0 {
@@ -466,10 +477,8 @@ func TestJobServiceContinue(t *testing.T) {
 		msg, _, family := parkedFamily(budget, resume)
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		broker := &countingBroker{}
-		svc := NewJobService(store, broker, fakeConnections{}, newFakeMessages())
-		if err := svc.Continue(ctx, msg.ID); err != nil {
-			t.Fatal(err)
-		}
+		svc := newTestJobs(store, broker, fakeConnections{}, newFakeMessages())
+		require.NoError(t, svc.Continue(ctx, msg.ID))
 		if err := svc.Continue(ctx, msg.ID); !errs.HasCode(err, errs.CodeJobInvalidState) {
 			t.Fatalf("second click: %v", err)
 		}
@@ -481,7 +490,7 @@ func TestJobServiceContinue(t *testing.T) {
 		msg, _, family := parkedFamily(budget, resume)
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		messages := newFakeMessages()
-		err := NewJobService(store, failingBroker{}, fakeConnections{}, messages).Continue(ctx, msg.ID)
+		err := newTestJobs(store, failingBroker{}, fakeConnections{}, messages).Continue(ctx, msg.ID)
 		if err == nil {
 			t.Fatal("want the queue error")
 		}
@@ -496,10 +505,8 @@ func TestJobServiceContinue(t *testing.T) {
 		msg, _, family := parkedFamily(budget, resume)
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		messages := newFakeMessages()
-		svc := NewJobService(store, &countingBroker{}, fakeConnections{}, messages)
-		if err := svc.Dismiss(ctx, msg.ID); err != nil {
-			t.Fatal(err)
-		}
+		svc := newTestJobs(store, &countingBroker{}, fakeConnections{}, messages)
+		require.NoError(t, svc.Dismiss(ctx, msg.ID))
 		if err := svc.Continue(ctx, msg.ID); !errs.HasCode(err, errs.CodeJobInvalidState) {
 			t.Fatalf("err = %v", err)
 		}
@@ -507,7 +514,7 @@ func TestJobServiceContinue(t *testing.T) {
 	t.Run("refuses another budget's message", func(t *testing.T) {
 		msg, _, family := parkedFamily(uuid.New(), resume)
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
-		if err := NewJobService(store, &runAgainBroker{}, fakeConnections{}, newFakeMessages()).Continue(ctx, msg.ID); !errs.HasCode(err, errs.CodeJobNotFound) {
+		if err := newTestJobs(store, &runAgainBroker{}, fakeConnections{}, newFakeMessages()).Continue(ctx, msg.ID); !errs.HasCode(err, errs.CodeJobNotFound) {
 			t.Fatalf("err = %v", err)
 		}
 	})
@@ -546,7 +553,7 @@ func TestEditorCannotManageMailboxViaJobs(t *testing.T) {
 	mailbox := mailboxJob("me@example.com")
 	backfill := &job.Job{ID: uuid.New(), Type: model.JobTypeMailboxBackfill, BudgetID: &budget}
 	store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{mailbox.ID: mailbox, backfill.ID: backfill}}
-	svc := NewJobService(store, nil, fakeConnections{accounts: []string{"me@example.com"}}, nil)
+	svc := newTestJobs(store, nil, fakeConnections{accounts: []string{"me@example.com"}}, nil)
 	for _, j := range []*job.Job{mailbox, backfill} {
 		if svc.Retry(ctx, j.ID) == nil || svc.Cancel(ctx, j.ID) == nil || svc.Dismiss(ctx, j.ID) == nil {
 			t.Fatal("editor managed mailbox")
@@ -563,9 +570,7 @@ func TestSMSJobPrivacy(t *testing.T) {
 	msg := model.ReceivedMessage{Source: model.MessageSourceSMS, SMSOrigin: &model.SMSOrigin{UserID: editor, DeviceID: "phone"}}
 	for kind, body := range map[string]any{model.JobTypeMessageReceived: msg, model.JobTypePipelineReport: model.PipelineReportPayload{Message: msg}} {
 		payload, err := json.Marshal(body)
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		j := job.Job{Type: kind, Payload: payload}
 		if a.inspect(&j) {
 			t.Fatal("private SMS exposed to owner")

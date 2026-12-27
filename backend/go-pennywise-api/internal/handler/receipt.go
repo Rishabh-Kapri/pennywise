@@ -5,12 +5,13 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
 type ReceiptHandler struct{ Receipts service.Receipts }
@@ -22,9 +23,8 @@ func (h ReceiptHandler) Read(c *gin.Context) { h.respond(c, http.StatusAccepted,
 func (h ReceiptHandler) View(c *gin.Context) { h.respond(c, http.StatusOK, h.Receipts.View) }
 
 func (h ReceiptHandler) respond(c *gin.Context, status int, run func(context.Context, uuid.UUID) (model.ReceiptView, error)) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Error while parsing id"})
+	id, ok := pathUUID(c, "id", "Error while parsing id")
+	if !ok {
 		return
 	}
 	view, err := run(c.Request.Context(), id)
@@ -33,26 +33,28 @@ func (h ReceiptHandler) respond(c *gin.Context, status int, run func(context.Con
 	case err == nil:
 		c.JSON(status, view)
 	case errors.As(err, &e) && e.Code == errs.CodeInvalidArgument:
-		c.JSON(http.StatusBadRequest, gin.H{"error": e.Message})
+		refuse(c, http.StatusBadRequest, e.Message)
 	case errs.HasCode(err, errs.CodeTransactionLookupFailed):
-		c.JSON(http.StatusNotFound, gin.H{"error": "transaction not found"})
+		refuse(c, http.StatusNotFound, "transaction not found")
 	default:
 		logger.Logger(c.Request.Context()).Error("receipt request failed", "transactionId", id, "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Couldn't read receipts right now. Try again."})
+		refuse(c, http.StatusInternalServerError, "Couldn't read receipts right now. Try again.")
 	}
 }
 
 // File is where cipher gets the documents of a reading it is doing.
 func (h ReceiptHandler) File(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	document, docErr := uuid.Parse(c.Param("docId"))
-	if err != nil || docErr != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Error while parsing id"})
+	id, ok := pathUUID(c, "id", "Error while parsing id")
+	if !ok {
+		return
+	}
+	document, ok := pathUUID(c, "docId", "Error while parsing id")
+	if !ok {
 		return
 	}
 	doc, reader, err := h.Receipts.File(c.Request.Context(), id, document)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "document not found"})
+		refuse(c, http.StatusNotFound, "document not found")
 		return
 	}
 	defer reader.Close()

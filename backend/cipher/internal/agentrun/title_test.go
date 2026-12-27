@@ -51,7 +51,7 @@ func TestTitleChatRequestModelParsing(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			req := titleChatRequest(tc.model, "How much did I spend on groceries?", nil)
+			req := titleChatRequest(tc.model, "How much did I spend on groceries?")
 
 			if req.Provider != tc.wantProvider {
 				t.Errorf("provider = %q, want %q", req.Provider, tc.wantProvider)

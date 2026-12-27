@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+
 	"github.com/google/uuid"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
@@ -23,23 +24,27 @@ type MessageList struct {
 	Counts map[model.InboundMessageStatus]int `json:"counts"`
 }
 
-// InboundMessageService answers where the budget's bank messages stand. The
-// budget comes from ctx.
-type InboundMessageService interface {
-	// List returns up to limit messages in status, newest change first.
-	// CodeInvalidArgument for an unknown status.
-	List(ctx context.Context, status model.InboundMessageStatus, limit int) (MessageList, error)
+// pageLimit is the asked limit, capped, or fallback when none was asked for.
+func pageLimit(limit, fallback, most int) int {
+	if limit <= 0 {
+		return fallback
+	}
+	return min(limit, most)
 }
 
-type inboundMessageService struct {
+// InboundMessageService answers where the budget's bank messages stand. The
+// budget comes from ctx.
+type InboundMessageService struct {
 	messages repository.InboundMessageRepository
 }
 
-func NewInboundMessageService(messages repository.InboundMessageRepository) InboundMessageService {
-	return &inboundMessageService{messages: messages}
+func NewInboundMessageService(messages repository.InboundMessageRepository) *InboundMessageService {
+	return &InboundMessageService{messages: messages}
 }
 
-func (s *inboundMessageService) List(
+// List returns up to limit messages in status, newest change first.
+// CodeInvalidArgument for an unknown status.
+func (s *InboundMessageService) List(
 	ctx context.Context,
 	status model.InboundMessageStatus,
 	limit int,
@@ -47,10 +52,7 @@ func (s *inboundMessageService) List(
 	if !status.Valid() {
 		return MessageList{}, errs.New(errs.CodeInvalidArgument, "unknown message status %q", status)
 	}
-	if limit <= 0 {
-		limit = defaultMessageListLimit
-	}
-	limit = min(limit, maxMessageListLimit)
+	limit = pageLimit(limit, defaultMessageListLimit, maxMessageListLimit)
 	budgetID := utils.MustBudgetID(ctx)
 
 	a := access(ctx)

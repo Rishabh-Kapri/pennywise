@@ -3,12 +3,13 @@ package service
 import (
 	"context"
 	"fmt"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 )
 
@@ -32,10 +33,15 @@ type categoryDescriptionResult struct {
 	Description string `json:"description"`
 }
 
+// CategoryDescriber writes category descriptions.
+type CategoryDescriber struct {
+	Chain *ModelChain
+}
+
 // SuggestCategoryDescription drafts a description for a budget category with
 // the same provider chain as the email pipeline, so an Ollama outage falls
 // through to the hosted provider here too.
-func (s *predictionService) SuggestCategoryDescription(
+func (d CategoryDescriber) SuggestCategoryDescription(
 	ctx context.Context,
 	req sharedModel.CategoryDescriptionContext,
 ) (string, error) {
@@ -43,38 +49,23 @@ func (s *predictionService) SuggestCategoryDescription(
 		return "", errs.New(errs.CodeInvalidArgument, "category name is required")
 	}
 
-	request := func(model string, req sharedModel.CategoryDescriptionContext) sharedModel.ChatRequest {
+	request := func(input sharedModel.CategoryDescriptionContext) sharedModel.ChatRequest {
 		return sharedModel.ChatRequest{
-			Model: model,
-			Messages: []sharedModel.AgentMessage{
-				{
-					Role:    sharedModel.RoleSystem,
-					Content: []sharedModel.ContentBlock{{Type: "text", Text: categoryDescriptionPrompt}},
-				},
-				{
-					Role:    sharedModel.RoleUser,
-					Content: []sharedModel.ContentBlock{{Type: "text", Text: categoryDescriptionInput(req)}},
-				},
-			},
-			Temperature: 0.4,
-			MaxTokens:   400,
-			Stream:      false,
-			Format:      "json",
+			Messages:    llm.Prompt(categoryDescriptionPrompt, categoryDescriptionInput(input)),
+			Temperature: 0.4, MaxTokens: 400, Format: "json",
 		}
 	}
-	res, err := s.chatWithFallback(ctx, "category:describe",
-		func(model string) sharedModel.ChatRequest { return request(model, req) },
-		func(model string) sharedModel.ChatRequest {
-			safe := safeCategoryContext(req)
-			if safe.CategoryName == "" {
-				return sharedModel.ChatRequest{}
-			}
-			return request(model, safe)
-		})
+	res, err := d.Chain.chat(ctx, "category:describe", request(req), func() sharedModel.ChatRequest {
+		safe := safeCategoryContext(req)
+		if safe.CategoryName == "" {
+			return sharedModel.ChatRequest{}
+		}
+		return request(safe)
+	})
 	if err != nil {
 		return "", err
 	}
-	if res == nil || len(res.Message.Content) == 0 {
+	if len(res.Message.Content) == 0 {
 		return "", errs.New(errs.CodeInternalError, "category description: no content returned")
 	}
 

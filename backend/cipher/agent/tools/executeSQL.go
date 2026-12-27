@@ -26,6 +26,7 @@ const (
 )
 
 type ExecuteSQLTool struct {
+	toolLabels
 	pool *pgxpool.Pool
 }
 
@@ -35,7 +36,7 @@ type executeSQLArgs struct {
 }
 
 func NewExecuteSQLTool(pool *pgxpool.Pool) Tool {
-	return ExecuteSQLTool{pool: pool}
+	return ExecuteSQLTool{toolLabels: toolLabels{"Querying data...", "Queried data"}, pool: pool}
 }
 
 func (t ExecuteSQLTool) Definition() sharedModel.ToolDefiniton {
@@ -201,52 +202,35 @@ func validateReadOnlyQuery(query string) (string, error) {
 	return query, nil
 }
 
-func (t ExecuteSQLTool) GetNormalizedName(isDone bool) string {
-	if isDone {
-		return "Queried data"
-	}
-	return "Querying data..."
-}
-
 func (t ExecuteSQLTool) Normalize(
 	call sharedModel.ToolCall,
 	result json.RawMessage,
 ) (*sharedModel.ToolResultNormalized, error) {
 	var args executeSQLArgs
-	if len(call.Arguments) > 0 {
-		if err := json.Unmarshal(call.Arguments, &args); err != nil {
-			return nil, errs.Wrap(errs.CodeInternalError, "parse execute_sql normalized arguments", err)
-		}
+	if err := decodeDisplayArgs(ExecuteSQLToolName, call.Arguments, &args); err != nil {
+		return nil, err
 	}
 
-	var toolResult sharedModel.ToolResult
-	if err := json.Unmarshal(result, &toolResult); err != nil {
-		return nil, errs.Wrap(errs.CodeInternalError, "parse execute_sql normalized result", err)
+	var raw json.RawMessage
+	if err := decodeToolResult(ExecuteSQLToolName, result, &raw); err != nil {
+		return nil, err
 	}
 
 	var data sqlResult
-	for _, block := range toolResult.Content {
-		if block.Type != "text" || strings.TrimSpace(block.Text) == "" {
-			continue
-		}
-		body := strings.TrimSpace(block.Text)
-		if strings.HasPrefix(body, "[") {
+	if len(raw) != 0 {
+		if raw[0] == '[' {
 			// Older stored tool results were just an array, with no cut flag.
-			if err := json.Unmarshal([]byte(body), &data.Rows); err != nil {
+			if err := json.Unmarshal(raw, &data.Rows); err != nil {
 				return nil, errs.Wrap(errs.CodeInternalError, "parse legacy execute_sql rows", err)
 			}
 			data.Truncated = len(data.Rows) >= executeSQLRowCap
-		} else if err := json.Unmarshal([]byte(body), &data); err != nil {
+		} else if err := json.Unmarshal(raw, &data); err != nil {
 			return nil, errs.Wrap(errs.CodeInternalError, "parse execute_sql result rows", err)
 		}
-		break
 	}
 
 	rowCount := len(data.Rows)
-	summary := fmt.Sprintf("Returned %d rows", rowCount)
-	if rowCount == 1 {
-		summary = "Returned 1 row"
-	}
+	summary := "Returned " + pluralizeCount(rowCount, "row", "rows")
 	if data.Truncated {
 		summary += " (truncated)"
 	}
@@ -264,14 +248,5 @@ func (t ExecuteSQLTool) Normalize(
 		}
 	}
 
-	normalizedJSON, err := json.Marshal(normalized)
-	if err != nil {
-		return nil, errs.Wrap(errs.CodeInternalError, "marshal execute_sql normalized result", err)
-	}
-
-	return &sharedModel.ToolResultNormalized{
-		DisplayName: t.GetNormalizedName(true),
-		Summary:     summary,
-		Result:      json.RawMessage(normalizedJSON),
-	}, nil
+	return normalizedResult(t, summary, normalized)
 }

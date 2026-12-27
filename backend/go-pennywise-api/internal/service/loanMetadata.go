@@ -31,8 +31,7 @@ func NewLoanMetadataService(r repository.LoanMetadataRepository) LoanMetadataSer
 }
 
 func (s *loanMetadataService) GetAll(ctx context.Context) ([]model.LoanMetadata, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.GetAllByBudgetId(ctx, budgetId)
+	return s.repo.GetAllByBudgetId(ctx, utils.MustBudgetID(ctx))
 }
 
 func (s *loanMetadataService) GetByAccountId(ctx context.Context, accountId uuid.UUID) (*model.LoanMetadata, error) {

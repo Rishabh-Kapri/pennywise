@@ -98,7 +98,7 @@ func cloudPipeline(t *testing.T, chat, decision sharedModel.UserLLMModel) (Messa
 	require.NoError(t, err)
 	clients := resolver.NewResolver(box, http.DefaultClient, tel, nil)
 	on := true
-	p, err := NewMessagePipeline(MessagePipelineDeps{
+	p, err := NewMessagePipeline(Deps{
 		PipelineSteps: stepOverrides{rows: []sharedModel.PipelineStepOverride{
 			{Pipeline: pipeline.MessagePipeline, Step: string(pipeline.StepExtract), Fallback: &on},
 		}},

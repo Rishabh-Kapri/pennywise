@@ -1,7 +1,7 @@
 # API collection
 
-`pennywise.postman_collection.json` holds every HTTP route of the backend: 125 in
-go-pennywise-api, 15 in cipher, 5 in go-gmail. It is a Postman v2.1 collection,
+`pennywise.postman_collection.json` holds the HTTP routes of the backend: 122 in
+go-pennywise-api and 13 in cipher. It is a Postman v2.1 collection,
 which Insomnia, Postman, Bruno and Hoppscotch all import.
 
 - **Insomnia:** Create → Import → From File, pick the JSON.
@@ -11,13 +11,13 @@ which Insomnia, Postman, Bruno and Hoppscotch all import.
 
 | Variable | Default | Set by |
 |---|---|---|
-| `apiUrl`, `cipherUrl`, `gmailUrl` | `http://localhost:5151`, `:5160`, `:5170` | docker-compose ports |
+| `apiUrl`, `cipherUrl` | `http://localhost:5151`, `:5160` | docker-compose ports |
 | `accessToken`, `refreshToken` | | `POST /auth/demo` or `POST /auth/google`; `POST /auth/refresh` renews `accessToken` |
 | `apiKey` | | `POST /keys` (the secret is returned only once) |
 | `userId` | | `GET /auth/users/me` |
 | `budgetId` | | `GET /budgets` (first budget, if unset) |
 | `accountId`, `payeeId`, `categoryId`, `transactionId`, `keyId`, ... | | you, from earlier responses |
-| `internalToken` | | your `INTERNAL_AUTH_TOKEN`, for cipher and gmail |
+| `internalToken` | | your `INTERNAL_AUTH_TOKEN`, for cipher |
 
 The token, key, user and budget scripts run in Postman and in Insomnia's scripting.
 Elsewhere, copy the values from the responses by hand.

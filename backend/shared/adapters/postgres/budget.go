@@ -20,54 +20,25 @@ func NewBudgetRepository(pool *pgxpool.Pool) repository.BudgetRepository {
 }
 
 func (r *budgetRepo) GetAll(ctx context.Context, userID uuid.UUID) ([]model.Budget, error) {
-	rows, err := r.Executor(ctx).Query(
-		ctx, `
+	return queryAll(ctx, r, byName[model.Budget], `
 			SELECT b.id, b.user_id, b.name, m.is_selected, b.created_at, b.updated_at,
-			       COALESCE(b.metadata, '{}'), b.onboarding, m.role,
-			       (SELECT count(*) FROM budget_members c WHERE c.budget_id = b.id)
+			       COALESCE(b.metadata, '{}') AS metadata, b.onboarding, m.role,
+			       (SELECT count(*) FROM budget_members c WHERE c.budget_id = b.id) AS member_count
 			FROM budget_members m
 			JOIN budgets b ON b.id = m.budget_id
 			WHERE m.user_id = $1 AND b.deleted = FALSE
 			ORDER BY b.created_at
-		`, userID,
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	defer rows.Close()
-
-	var budgets []model.Budget
-
-	for rows.Next() {
-		var b model.Budget
-		err := rows.Scan(
-			&b.ID, &b.UserID, &b.Name, &b.IsSelected, &b.CreatedAt, &b.UpdatedAt,
-			&b.Metadata, &b.Onboarding, &b.Role, &b.MemberCount,
-		)
-		if err != nil {
-			return nil, err
-		}
-		budgets = append(budgets, b)
-	}
-	return budgets, rows.Err()
+		`, userID)
 }
 
 // GetById reads the budget alone; IsSelected and Role belong to a member and
 // are left empty.
 func (r *budgetRepo) GetById(ctx context.Context, id uuid.UUID) (*model.Budget, error) {
-	var budget model.Budget
-	err := r.Executor(ctx).QueryRow(
-		ctx, `
-				SELECT id, user_id, name, created_at, updated_at, COALESCE(metadata, '{}'), onboarding
+	return queryOne(ctx, r, byName[model.Budget], `
+				SELECT id, user_id, name, created_at, updated_at, COALESCE(metadata, '{}') AS metadata, onboarding
 				FROM budgets
 				WHERE id = $1 AND deleted = FALSE
-			`, id,
-	).Scan(&budget.ID, &budget.UserID, &budget.Name, &budget.CreatedAt, &budget.UpdatedAt, &budget.Metadata, &budget.Onboarding)
-	if err != nil {
-		return nil, err
-	}
-	return &budget, nil
+			`, id)
 }
 
 func (r *budgetRepo) Create(ctx context.Context, name string, userID uuid.UUID) (*model.Budget, error) {
@@ -96,47 +67,20 @@ func (r *budgetRepo) Create(ctx context.Context, name string, userID uuid.UUID) 
 }
 
 func (r *budgetRepo) UpdateById(ctx context.Context, id uuid.UUID, budget model.Budget) error {
-	cmdTag, err := r.Executor(ctx).Exec(
-		ctx, `
+	return r.execOne(ctx, fmt.Errorf("budget not found for id %v", id), `
 			UPDATE budgets SET name = $1, metadata = $2, updated_at = NOW()
 			WHERE id = $3 AND deleted = FALSE
-			`, budget.Name, budget.Metadata, id,
-	)
-	if err != nil {
-		return err
-	}
-	if cmdTag.RowsAffected() == 0 {
-		return fmt.Errorf("budget not found for id %v", id)
-	}
-	return nil
+			`, budget.Name, budget.Metadata, id)
 }
 
 func (r *budgetRepo) Rename(ctx context.Context, id uuid.UUID, name string) error {
-	cmdTag, err := r.Executor(ctx).Exec(
-		ctx,
-		`UPDATE budgets SET name = $1, updated_at = NOW() WHERE id = $2 AND deleted = FALSE`,
-		name, id,
+	return r.execOne(ctx, repository.ErrNotFound,
+		`UPDATE budgets SET name = $1, updated_at = NOW() WHERE id = $2 AND deleted = FALSE`, name, id,
 	)
-	if err != nil {
-		return err
-	}
-	if cmdTag.RowsAffected() == 0 {
-		return repository.ErrNotFound
-	}
-	return nil
 }
 
 func (r *budgetRepo) UpdateOnboarding(ctx context.Context, id uuid.UUID, onboarding model.BudgetOnboarding) error {
-	cmdTag, err := r.Executor(ctx).Exec(
-		ctx,
-		`UPDATE budgets SET onboarding = $1, updated_at = NOW() WHERE id = $2 AND deleted = FALSE`,
-		onboarding, id,
+	return r.execOne(ctx, fmt.Errorf("budget not found for id %v", id),
+		`UPDATE budgets SET onboarding = $1, updated_at = NOW() WHERE id = $2 AND deleted = FALSE`, onboarding, id,
 	)
-	if err != nil {
-		return err
-	}
-	if cmdTag.RowsAffected() == 0 {
-		return fmt.Errorf("budget not found for id %v", id)
-	}
-	return nil
 }

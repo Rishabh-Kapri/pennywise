@@ -2,7 +2,8 @@ import { useCanEdit } from '../../sharing/useCanEdit';
 import { useEffect, useState, type ReactNode } from 'react';
 import { BackHandler, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Check, Code, Inbox, Mail, MessageSquareText } from 'lucide-react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Card } from '../../../components/Card';
 import { EmptyState } from '../../../components/EmptyState';
 import { Screen } from '../../../components/Screen';
@@ -54,7 +55,7 @@ function ReviewRow({
     <Pressable
       accessibilityRole={selecting ? 'checkbox' : 'button'}
       accessibilityState={selecting ? { checked: selected } : undefined}
-      style={({ pressed }) => [styles.row, divider && styles.divider, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.row, divider && layout.dividerTop, pressed && layout.pressed]}
       onPress={onPress}
       onLongPress={onLongPress}
     >
@@ -67,9 +68,9 @@ function ReviewRow({
           <Icon size={16} color={colors.muted} />
         </View>
       )}
-      <View style={styles.flex}>
+      <View style={layout.grow}>
         <AppText weight="medium" numberOfLines={1}>{messageTitle(message)}</AppText>
-        <AppText variant="caption" muted numberOfLines={2}>{detail(message)}</AppText>
+        <Caption numberOfLines={2}>{detail(message)}</Caption>
       </View>
       {amount ? <AppText weight="semibold" tabular>{amount}</AppText> : null}
     </Pressable>
@@ -136,9 +137,9 @@ export function ReviewView({
   };
 
   return (
-    <View style={styles.flex}>
+    <View style={layout.grow}>
       <Screen
-        style={styles.screen}
+        style={layout.gapMd}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}
       >
         <StackHeader
@@ -160,7 +161,7 @@ export function ReviewView({
             </Card>
           </Pressable>
         ) : null}
-        {!loaded && !error ? <AppText variant="caption" muted>Loading…</AppText> : null}
+        {!loaded && !error ? <Caption>Loading…</Caption> : null}
         {loaded && items.length === 0 ? (
           <EmptyState
             icon={<Inbox color={colors.faint} size={24} />}
@@ -169,24 +170,24 @@ export function ReviewView({
           />
         ) : null}
         {count > items.length && items.length > 0 ? (
-          <AppText variant="caption" muted>The newest {items.length} of {count}.</AppText>
+          <Caption>The newest {items.length} of {count}.</Caption>
         ) : null}
 
         {groups.map(({ reason, messages }) => {
           const all = messages.every((message) => picked?.has(message.id));
           return (
-            <View key={reason} style={styles.group}>
+            <View key={reason} style={layout.gapSm}>
               <View style={styles.groupHead}>
-                <AppText weight="semibold" style={styles.flex}>{REASON_LABELS[reason]}</AppText>
+                <AppText weight="semibold" style={layout.grow}>{REASON_LABELS[reason]}</AppText>
                 {selecting ? (
                   <Pressable accessibilityRole="button" hitSlop={10} onPress={() => toggle(messages, !all)}>
                     <AppText variant="caption" weight="semibold" tone="primary">{all ? 'Clear group' : 'Select group'}</AppText>
                   </Pressable>
                 ) : (
-                  <AppText variant="caption" muted tabular>{messages.length}</AppText>
+                  <Caption tabular>{messages.length}</Caption>
                 )}
               </View>
-              <Card style={styles.card}>
+              <Card style={layout.padYXs}>
                 {messages.map((message, index) => (
                   <ReviewRow
                     key={message.id}
@@ -209,14 +210,8 @@ export function ReviewView({
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0 },
-  screen: { gap: spacing.md },
-  pressed: { opacity: 0.7 },
-  group: { gap: spacing.sm },
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xs },
-  card: { paddingVertical: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10 },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   tile: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceStrong },
   box: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.faint },
   boxOn: { backgroundColor: colors.primary, borderColor: colors.primary }

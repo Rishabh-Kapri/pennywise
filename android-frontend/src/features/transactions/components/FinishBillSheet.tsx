@@ -1,14 +1,16 @@
 import { useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useAppSelector } from '../../../app/hooks';
+import { layout } from '../../../components/layout';
 import { AmountSheetBody } from '../../../components/AmountKeypad';
-import { AppText } from '../../../components/AppText';
+import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { DatePickerOverlay } from '../../../components/DatePicker';
 import { PickerOverlay } from '../../../components/Picker';
 import { SheetOverlay } from '../../../components/Sheet';
 import { colors, radii, spacing } from '../../../theme';
-import { formatDayMonthYear } from '../../../utils/date';
+import { confirmDestructive } from '../../../utils/confirm';
+import { formatDayMonthYear, todayKey } from '../../../utils/date';
 import { DocumentViewer } from '../../documents/components/DocumentViewer';
 import { FormRow, TextAction } from '../../jobs/components/ReviewParts';
 import { useReviewChoices } from '../../jobs/hooks/useReviewChoices';
@@ -18,11 +20,6 @@ import { rupees } from '../split';
 import { paidFrom } from './AddBillSheet';
 
 type Overlay = 'payee' | 'category' | 'account' | 'amount' | 'date' | null;
-
-const today = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-};
 
 /** What was read off a bill, to check and complete. */
 export function FinishBillSheet({ bill, bills, onClose }: { bill: Bill; bills: Bills; onClose: () => void }) {
@@ -52,10 +49,7 @@ export function FinishBillSheet({ bill, bills, onClose }: { bill: Bill; bills: B
     else void run(bills.finish(bill.id, body));
   };
   const discard = () =>
-    Alert.alert('Discard this bill?', 'Its file is deleted too.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: () => void run(bills.clear(bill.id)) }
-    ]);
+    confirmDestructive('Discard this bill?', 'Its file is deleted too.', 'Discard', () => void run(bills.clear(bill.id)));
 
   return (
     <Modal
@@ -81,10 +75,10 @@ export function FinishBillSheet({ bill, bills, onClose }: { bill: Bill; bills: B
           </View>
         }
       >
-        <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={layout.gapMd} showsVerticalScrollIndicator={false}>
           {bill.problem ? <AppText variant="caption">{bill.problem}</AppText> : null}
           {bill.payments?.length ? (
-            <View style={styles.payments}>
+            <View style={layout.gapSm}>
               <AppText weight="medium">Is it one of these?</AppText>
               {bill.payments.map((payment) => (
                 <Pressable
@@ -92,14 +86,14 @@ export function FinishBillSheet({ bill, bills, onClose }: { bill: Bill; bills: B
                   accessibilityRole="button"
                   accessibilityLabel={`Attach to ${payment.payee}, ${rupees(payment.amount)}`}
                   disabled={busy}
-                  style={({ pressed }) => [styles.payment, pressed && styles.pressed]}
+                  style={({ pressed }) => [styles.payment, pressed && layout.pressed]}
                   onPress={() => void run(bills.finish(bill.id, { transactionId: payment.id }))}
                 >
-                  <View style={styles.flex}>
+                  <View style={layout.grow}>
                     <AppText numberOfLines={1}>{`${payment.payee || 'No payee'}, ${rupees(payment.amount)}`}</AppText>
-                    <AppText variant="caption" muted>
+                    <Caption>
                       {`${formatDayMonthYear(payment.date)}${payment.hasDocuments ? ' · has a receipt' : ''}`}
-                    </AppText>
+                    </Caption>
                   </View>
                   <AppText variant="caption" tone="primary" weight="semibold">Attach here</AppText>
                 </Pressable>
@@ -160,7 +154,11 @@ export function FinishBillSheet({ bill, bills, onClose }: { bill: Bill; bills: B
         </SheetOverlay>
       ) : null}
       {overlay === 'date' ? (
-        <DatePickerOverlay value={form.date || today()} onSelect={(date) => pick({ date })} onClose={() => setOverlay(null)} />
+        <DatePickerOverlay
+          value={form.date || todayKey()}
+          onSelect={(date) => pick({ date })}
+          onClose={() => setOverlay(null)}
+        />
       ) : null}
       {viewing ? (
         <DocumentViewer
@@ -179,11 +177,8 @@ export function FinishBillSheet({ bill, bills, onClose }: { bill: Bill; bills: B
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0 },
-  body: { gap: spacing.md },
   error: { paddingBottom: spacing.sm },
   actions: { flexDirection: 'row' },
-  payments: { gap: spacing.sm },
   payment: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -191,6 +186,5 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderRadius: radii.md,
     backgroundColor: colors.surfaceStrong
-  },
-  pressed: { opacity: 0.7 }
+  }
 });

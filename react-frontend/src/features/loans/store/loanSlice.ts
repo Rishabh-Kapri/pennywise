@@ -1,46 +1,22 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSlice, isFulfilled, isRejected } from '@reduxjs/toolkit';
 import type { LoanMetadata, LoanState } from '../types/loan.types';
 import { apiClient, LoadingState } from '@/utils';
+import { addLoadingCases } from '@/utils/loadingCases';
 import type { RootState } from '@/app/store';
 
-// Async thunks for API calls
 export const fetchAllLoanMetadata = createAsyncThunk<LoanMetadata[]>(
   'loans/fetchAllLoanMetadata',
-  async () => {
-    const data = await apiClient.get<LoanMetadata[] | null>('loan-metadata');
-    return data ?? [];
-  },
+  async () => (await apiClient.get<LoanMetadata[] | null>('loan-metadata')) ?? [],
 );
 
-export const createLoanMetadata = createAsyncThunk<LoanMetadata, LoanMetadata>(
-  'loans/createLoanMetadata',
-  async (loan) => {
-    return await apiClient.post<LoanMetadata>('loan-metadata', loan);
-  },
+export const createLoanMetadata = createAsyncThunk<LoanMetadata, LoanMetadata>('loans/createLoanMetadata', (loan) =>
+  apiClient.post<LoanMetadata>('loan-metadata', loan),
 );
 
-export const updateLoanMetadata = createAsyncThunk<
-  LoanMetadata,
-  { accountId: string; updates: Partial<LoanMetadata> }
->('loans/updateLoanMetadata', async ({ accountId, updates }) => {
-  return await apiClient.patch<LoanMetadata>(`loan-metadata/${accountId}`, updates);
-});
-
-export const deleteLoanMetadata = createAsyncThunk<string, string>(
-  'loans/deleteLoanMetadata',
-  async (accountId) => {
-    await apiClient.delete(`loan-metadata/${accountId}`);
-    return accountId;
-  },
+export const updateLoanMetadata = createAsyncThunk<LoanMetadata, { accountId: string; updates: Partial<LoanMetadata> }>(
+  'loans/updateLoanMetadata',
+  ({ accountId, updates }) => apiClient.patch<LoanMetadata>(`loan-metadata/${accountId}`, updates),
 );
-
-function buildMetadataMap(loans: LoanMetadata[]): Record<string, LoanMetadata> {
-  const map: Record<string, LoanMetadata> = {};
-  for (const loan of loans) {
-    map[loan.accountId] = loan;
-  }
-  return map;
-}
 
 const initialState: LoanState = {
   loanMetadata: {},
@@ -53,33 +29,15 @@ const loanSlice = createSlice({
   initialState,
   reducers: {},
   extraReducers: (builder) => {
+    addLoadingCases(builder, fetchAllLoanMetadata, null, (state, action) => {
+      state.loanMetadata = Object.fromEntries(action.payload.map((loan) => [loan.accountId, loan]));
+      state.error = null;
+    });
     builder
-      // fetchAll
-      .addCase(fetchAllLoanMetadata.pending, (state) => {
-        state.loading = LoadingState.PENDING;
-        state.error = null;
-      })
-      .addCase(fetchAllLoanMetadata.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
-        state.loanMetadata = buildMetadataMap(action.payload);
-        state.error = null;
-      })
-      .addCase(fetchAllLoanMetadata.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
-        state.error = action.error.message ?? null;
-      })
-      // create
-      .addCase(createLoanMetadata.fulfilled, (state, action) => {
+      .addMatcher(isFulfilled(createLoanMetadata, updateLoanMetadata), (state, action) => {
         state.loanMetadata[action.payload.accountId] = action.payload;
       })
-      .addCase(createLoanMetadata.rejected, (state, action) => {
-        state.error = action.error.message ?? null;
-      })
-      // update
-      .addCase(updateLoanMetadata.fulfilled, (state, action) => {
-        state.loanMetadata[action.payload.accountId] = action.payload;
-      })
-      .addCase(updateLoanMetadata.rejected, (state, action) => {
+      .addMatcher(isRejected(createLoanMetadata, updateLoanMetadata), (state, action) => {
         state.error = action.error.message ?? null;
       });
   },
@@ -88,6 +46,4 @@ const loanSlice = createSlice({
 export default loanSlice.reducer;
 
 // Selectors
-export const selectAllLoanMetadata = (state: RootState) =>
-  state.loans.loanMetadata;
-
+export const selectAllLoanMetadata = (state: RootState) => state.loans.loanMetadata;

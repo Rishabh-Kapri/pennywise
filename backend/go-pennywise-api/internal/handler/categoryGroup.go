@@ -5,101 +5,49 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
-
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
-type CategoryGroupHandler interface {
-	List(c *gin.Context)
-	Create(c *gin.Context)
-	Update(c *gin.Context)
-	DeleteById(c *gin.Context)
+type CategoryGroupHandler struct {
+	Service service.CategoryGroupService
 }
 
-type categoryGroupHandler struct {
-	service service.CategoryGroupService
+func (h CategoryGroupHandler) List(c *gin.Context) {
+	groups, err := h.Service.GetAll(c.Request.Context(), strings.TrimSpace(c.Query("month")))
+	answer(c, http.StatusOK, groups, err, http.StatusInternalServerError)
 }
 
-func NewCategoryGroupHandler(service service.CategoryGroupService) CategoryGroupHandler {
-	return &categoryGroupHandler{service: service}
-}
-
-func (h *categoryGroupHandler) List(c *gin.Context) {
-	ctx := c.Request.Context()
-	month := strings.TrimSpace(c.Query("month"))
-	groups, err := h.service.GetAll(ctx, month)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, groups)
-}
-
-func (h *categoryGroupHandler) Create(c *gin.Context) {
-	ctx := c.Request.Context()
-
+func (h CategoryGroupHandler) Create(c *gin.Context) {
 	var body model.CategoryGroup
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	if !bindJSONOr(c, &body, http.StatusInternalServerError) {
 		return
 	}
-	createdGroup, err := h.service.Create(ctx, body)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusCreated, createdGroup)
+	group, err := h.Service.Create(c.Request.Context(), body)
+	answer(c, http.StatusCreated, group, err, http.StatusBadRequest)
 }
 
-func (h *categoryGroupHandler) Update(c *gin.Context) {
-	ctx := c.Request.Context()
-	id, ok := c.Params.Get("id")
-	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "ID is required"})
-		return
-	}
-	parsedId, err := uuid.Parse(id)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
+func (h CategoryGroupHandler) Update(c *gin.Context) {
 	var body model.CategoryGroup
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	id, ok := pathUUID(c, "id", "Error while parsing id")
+	if !ok || !bindJSON(c, &body) {
 		return
 	}
-	err = h.service.Update(ctx, parsedId, body)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, body)
+	answer(c, http.StatusOK, body, h.Service.Update(c.Request.Context(), id, body), http.StatusBadRequest)
 }
 
-func (h *categoryGroupHandler) DeleteById(c *gin.Context) {
-	ctx := c.Request.Context()
-	id, ok := c.Params.Get("id")
+func (h CategoryGroupHandler) DeleteById(c *gin.Context) {
+	id, ok := pathUUID(c, "id", "Error while parsing id")
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "id is required"})
 		return
 	}
-	parsedId, err := uuid.Parse(id)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	err = h.service.DeleteById(ctx, parsedId)
+	err := h.Service.DeleteById(c.Request.Context(), id)
 	if errors.Is(err, repository.ErrInUse) {
-		c.JSON(http.StatusConflict, gin.H{"error": "move or delete this group's categories first; system groups can't be deleted"})
+		refuse(c, http.StatusConflict, "move or delete this group's categories first; system groups can't be deleted")
 		return
 	}
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"message": "deleted"})
+	answer(c, http.StatusOK, gin.H{"message": "deleted"}, err, http.StatusBadRequest)
 }

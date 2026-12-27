@@ -22,11 +22,9 @@ func NewUserService(r repository.UserRepository) UserService {
 }
 
 func (s *userService) Search(ctx context.Context, query string) ([]model.User, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.Search(ctx, budgetId, query)
+	return s.repo.Search(ctx, utils.MustBudgetID(ctx), query)
 }
 
 func (s *userService) Update(ctx context.Context, user model.User) (*model.User, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.Update(ctx, budgetId, user)
+	return s.repo.Update(ctx, utils.MustBudgetID(ctx), user)
 }

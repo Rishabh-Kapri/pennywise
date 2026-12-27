@@ -1,4 +1,3 @@
-import type { EarlyAnswer } from '@/utils/earlyAnswers';
 import { getCurrentMonthKey } from '@/utils/date.utils';
 import { pageRequests } from './startupRequests';
 
@@ -16,10 +15,17 @@ interface SavedBudget {
 /** Filled in at build time: each page's files, and those every page needs. */
 declare const __PAGE_FILES__: Record<string, string[]>;
 
+interface EarlyAnswer {
+  budgetId?: string;
+  response: Promise<Response>;
+}
+
 declare global {
   interface Window {
     /** Attaches the page's styles. Called once the app's own stylesheet is in, so theirs come after it. */
     __addPageStyles?: () => void;
+    /** Answers `apiClient` takes in place of asking again, with the budget each was asked for if it's about one. */
+    __earlyAnswers?: { startedAt: number; sessionId: string; answers: Record<string, EarlyAnswer> };
   }
 }
 
@@ -47,6 +53,7 @@ function start() {
   const answers: Record<string, EarlyAnswer> = {};
   const sessionId = auth.sessionId ?? auth.user.id;
   window.__earlyAnswers = { startedAt: Date.now(), sessionId, answers };
+  window.setTimeout(() => delete window.__earlyAnswers, 10_000);
   const send = (endpoint: string, budgetId?: string) => {
     const response = fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5151/api'}/${endpoint}`, {
       // the same headers `apiClient` sends, so the browser reuses its preflight

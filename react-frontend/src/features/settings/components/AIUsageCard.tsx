@@ -4,8 +4,7 @@ import { Coins } from '@phosphor-icons/react';
 import { Segmented } from '@/components/common';
 import { apiClient, errorMessage } from '@/utils';
 import { formatCount, formatTokens, formatUsd } from '@/utils/format';
-import settingsStyles from './Settings.module.css';
-import aiStyles from './AISettings.module.css';
+import { SettingsCard } from './ai/SettingsCard';
 import styles from './AIUsageCard.module.css';
 
 interface UsageTotals {
@@ -183,19 +182,11 @@ export function AIUsageCard() {
   const loading = !summary && !error;
 
   return (
-    <section className={`${settingsStyles.card} ${aiStyles.card}`}>
-      <header className={aiStyles.cardHeader}>
-        <span className={aiStyles.cardIcon}>
-          <Coins size={18} />
-        </span>
-        <div className={aiStyles.cardTitle}>
-          <h3>AI usage & cost</h3>
-          <p>Every model call this budget made, priced as your providers reported it.</p>
-        </div>
-        <div className={aiStyles.cardAside}>
-          <Segmented label="Usage range" options={RANGES} value={range} onChange={setRange} />
-        </div>
-      </header>
+    <SettingsCard
+      icon={<Coins size={18} />}
+      title="AI usage & cost"
+      description="Every model call this budget made, priced as your providers reported it."
+      aside={<Segmented label="Usage range" options={RANGES} value={range} onChange={setRange} />}>
 
       {error && <p className={styles.empty}>{error}</p>}
       {loading && <div className={styles.placeholder} aria-busy="true" />}
@@ -313,6 +304,6 @@ export function AIUsageCard() {
           </div>
         </>
       )}
-    </section>
+    </SettingsCard>
   );
 }

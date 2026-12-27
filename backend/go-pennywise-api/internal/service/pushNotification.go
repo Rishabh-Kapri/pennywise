@@ -19,18 +19,7 @@ import (
 // PushNotificationService manages device push tokens and sends transaction
 // pushes through Expo. Sends are best-effort: they log failures and never
 // return an error to callers on the pipeline path.
-type PushNotificationService interface {
-	RegisterToken(ctx context.Context, req model.DevicePushTokenReq) (*model.DevicePushToken, error)
-	UnregisterToken(ctx context.Context, req model.DevicePushTokenReq) error
-	// NotifyTransactionsCreated pushes a "transaction.created" notification for
-	// each transaction to every device of the budget's owner. The mobile app
-	// uses the data payload to attach the device's current location.
-	NotifyTransactionsCreated(ctx context.Context, budgetId uuid.UUID, txns []model.Transaction)
-	// NotifyAlerts pushes new reminders to the members who can see them.
-	NotifyAlerts(ctx context.Context, budgetId uuid.UUID, alerts []model.Alert)
-}
-
-type pushNotificationService struct {
+type PushNotificationService struct {
 	repo       repository.DevicePushTokenRepository
 	expoClient client.ExpoPushClient
 }
@@ -38,11 +27,11 @@ type pushNotificationService struct {
 func NewPushNotificationService(
 	repo repository.DevicePushTokenRepository,
 	expoClient client.ExpoPushClient,
-) PushNotificationService {
-	return &pushNotificationService{repo: repo, expoClient: expoClient}
+) *PushNotificationService {
+	return &PushNotificationService{repo: repo, expoClient: expoClient}
 }
 
-func (s *pushNotificationService) RegisterToken(
+func (s *PushNotificationService) RegisterToken(
 	ctx context.Context,
 	req model.DevicePushTokenReq,
 ) (*model.DevicePushToken, error) {
@@ -57,7 +46,7 @@ func (s *pushNotificationService) RegisterToken(
 	return s.repo.Upsert(ctx, userId, req.ExpoPushToken, platform)
 }
 
-func (s *pushNotificationService) UnregisterToken(ctx context.Context, req model.DevicePushTokenReq) error {
+func (s *PushNotificationService) UnregisterToken(ctx context.Context, req model.DevicePushTokenReq) error {
 	userId := utils.MustUserID(ctx)
 	if req.ExpoPushToken == "" {
 		return errs.New(errs.CodeInvalidArgument, "expoPushToken is required")
@@ -65,7 +54,10 @@ func (s *pushNotificationService) UnregisterToken(ctx context.Context, req model
 	return s.repo.DeleteByToken(ctx, userId, req.ExpoPushToken)
 }
 
-func (s *pushNotificationService) NotifyTransactionsCreated(
+// NotifyTransactionsCreated pushes a "transaction.created" notification for
+// each transaction to every device of the budget's owner. The mobile app
+// uses the data payload to attach the device's current location.
+func (s *PushNotificationService) NotifyTransactionsCreated(
 	ctx context.Context,
 	budgetId uuid.UUID,
 	txns []model.Transaction,
@@ -121,7 +113,8 @@ func (s *pushNotificationService) NotifyTransactionsCreated(
 // a single push.
 const maxAlertPushes = 2
 
-func (s *pushNotificationService) NotifyAlerts(ctx context.Context, budgetId uuid.UUID, alerts []model.Alert) {
+// NotifyAlerts pushes new reminders to the members who can see them.
+func (s *PushNotificationService) NotifyAlerts(ctx context.Context, budgetId uuid.UUID, alerts []model.Alert) {
 	if len(alerts) == 0 {
 		return
 	}

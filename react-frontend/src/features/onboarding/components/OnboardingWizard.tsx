@@ -1,10 +1,10 @@
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, type ComponentType } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check } from '@phosphor-icons/react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAttempt } from '@/hooks/useAttempt';
 import { fetchAllAccounts } from '@/features/accounts/store/accountSlice';
 import { fetchInflowAmount } from '@/features/category/store/categorySlice';
-import { errorMessage, toast } from '@/utils';
 import { nextStep, previousStep, useOnboarding } from '../hooks/useOnboarding';
 import { ONBOARDING_STEPS, type OnboardingStep } from '../types';
 import { WelcomeStep } from './steps/WelcomeStep';
@@ -18,7 +18,7 @@ import styles from './OnboardingWizard.module.css';
 
 export interface StepProps {
   /** Moves on; `skipped` records the step for the getting-started checklist. */
-  onNext: (options?: { skipped?: boolean }) => Promise<void>;
+  onNext: (options?: { skipped?: boolean }) => Promise<unknown>;
   onBack: () => void;
   /** Jumps to another step (the email step links back to AI). */
   goTo: (step: OnboardingStep) => void;
@@ -54,7 +54,7 @@ export default function OnboardingWizard() {
   const navigate = useNavigate();
   const { onboarding, step: savedStep, update } = useOnboarding();
   const hasAccounts = useAppSelector((state) => state.accounts.allAccounts.length > 0);
-  const [busy, setBusy] = useState(false);
+  const [busy, attempt] = useAttempt();
 
   useEffect(() => {
     dispatch(fetchAllAccounts());
@@ -65,17 +65,11 @@ export default function OnboardingWizard() {
   const skipped = onboarding?.skippedSteps ?? [];
   const stepIndex = VISIBLE_STEPS.indexOf(step);
 
-  const goTo = async (target: OnboardingStep, extraSkipped: OnboardingStep[] = []) => {
-    setBusy(true);
-    try {
+  const goTo = (target: OnboardingStep, extraSkipped: OnboardingStep[] = []) =>
+    attempt('Could not save your progress', async () => {
       await update({ step: target, skippedSteps: extraSkipped.length ? extraSkipped : undefined });
       if (target === 'done') navigate('/dashboard', { replace: true });
-    } catch (err) {
-      toast.error('Could not save your progress', { description: errorMessage(err, 'Try again.') });
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   const onNext = (options?: { skipped?: boolean }) => goTo(nextStep(step), options?.skipped ? [step] : []);
 

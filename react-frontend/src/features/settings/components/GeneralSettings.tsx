@@ -6,7 +6,8 @@ import { Modal } from '@/components/common/Modal/Modal';
 import { apiClient } from '@/utils';
 import { useAccountProfile, type ConnectedProvider } from '@/features/auth/hooks/useAccountProfile';
 import { Button } from '@/components/common';
-import styles from './Settings.module.css';
+import card from './Card.module.css';
+import styles from './GeneralSettings.module.css';
 
 /** One sign-in has a row per app (web, Android) with the same provider ID. */
 function uniqueProviders(providers: ConnectedProvider[] = []): ConnectedProvider[] {
@@ -51,7 +52,7 @@ export function GeneralSettings() {
 
   return (
     <>
-      <div className={styles.card}>
+      <div className={card.card}>
         <div className={styles.cardHeader}>
           <h2>Connected providers</h2>
           <span>{providers.length} connected</span>
@@ -80,7 +81,7 @@ export function GeneralSettings() {
         )}
       </div>
 
-      <div className={`${styles.card} ${styles.dangerZone}`}>
+      <div className={`${card.card} ${styles.dangerZone}`}>
         <div className={styles.cardHeader}>
           <h2>Danger Zone</h2>
         </div>

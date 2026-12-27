@@ -33,12 +33,9 @@ func (b *bulkInserter) BulkInsert(ctx context.Context, table string, columns []s
 	// including when the caller's policies allow every row. Use a regular
 	// INSERT batch for those tables so callers can bulk-load inside DBTxn.Do
 	// without bypassing RLS. Keep COPY for ordinary tables, where it is faster.
-	executor := b.Executor(ctx)
-	var hasRLS bool
-	if err := executor.QueryRow(ctx,
-		`SELECT COALESCE((SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass($1)), false)`,
-		table,
-	).Scan(&hasRLS); err != nil {
+	hasRLS, err := queryValue[bool](ctx, b,
+		`SELECT COALESCE((SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass($1)), false)`, table)
+	if err != nil {
 		return 0, fmt.Errorf("check row-level security for %s: %w", table, err)
 	}
 	if hasRLS {
@@ -59,10 +56,6 @@ func (b *bulkInserter) insertBatch(ctx context.Context, table string, columns []
 	quotedColumns := make([]string, len(columns))
 	for i, column := range columns {
 		quotedColumns[i] = pgx.Identifier{column}.Sanitize()
-	}
-	placeholders := make([]string, len(columns))
-	for i := range columns {
-		placeholders[i] = fmt.Sprintf("$%d", i+1)
 	}
 	values := make([]string, len(rows))
 	args := make([]any, 0, len(rows)*len(columns))

@@ -1,6 +1,7 @@
 package llmAdapter
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
@@ -66,10 +67,7 @@ func (a *adapter) ask(
 		Model:     a.cfg.Model,
 		MaxTokens: a.cfg.MaxTokens,
 		Format:    "json",
-		Messages: []sharedModel.AgentMessage{
-			{Role: sharedModel.RoleSystem, Content: []sharedModel.ContentBlock{{Type: "text", Text: system}}},
-			{Role: sharedModel.RoleUser, Content: []sharedModel.ContentBlock{{Type: "text", Text: user}}},
-		},
+		Messages:  llm.Prompt(system, user),
 	}
 	for _, t := range tune {
 		t(&req)
@@ -98,6 +96,19 @@ func (a *adapter) ask(
 	return text, usage, nil
 }
 
+// askJSON is ask for a reply that is JSON.
+func askJSON[T any](
+	ctx context.Context, a *adapter, failCode errs.Code, system, user string,
+) (T, *ports.Usage, error) {
+	text, usage, err := a.ask(ctx, failCode, system, user)
+	if err != nil {
+		var zero T
+		return zero, nil, err
+	}
+	value, err := sharedUtils.UnmarshalResponse[T]([]byte(text))
+	return value, usage, err
+}
+
 // replyText returns the reply's text. A cut-off reply is reported as that, not
 // as broken JSON: reasoning models spend the same token budget before answering.
 func replyText(res *sharedModel.ChatResponse, model string, failCode errs.Code) (string, error) {
@@ -114,11 +125,7 @@ func replyText(res *sharedModel.ChatResponse, model string, failCode errs.Code) 
 
 // Check implements [ports.CheckTransaction]
 func (a *adapter) Check(ctx context.Context, msg ports.Message) (ports.TxnVerdict, error) {
-	text, usage, err := a.ask(ctx, errs.CodeMessageCheckFailed, checkTransactionPrompt, msg.Text())
-	if err != nil {
-		return ports.TxnVerdict{}, err
-	}
-	res, err := sharedUtils.UnmarshalResponse[ports.TxnVerdict]([]byte(text))
+	res, usage, err := askJSON[ports.TxnVerdict](ctx, a, errs.CodeMessageCheckFailed, checkTransactionPrompt, msg.Text())
 	if err != nil {
 		return ports.TxnVerdict{}, err
 	}
@@ -195,12 +202,8 @@ func toEntities(e extraction) (ports.ExtractedEntities, error) {
 	if err != nil {
 		return ports.ExtractedEntities{}, errs.Wrap(errs.CodeMessageExtractFailed, "reading the extracted date", err)
 	}
-	account := e.Account
-	if account == "" {
-		account = e.AccountCard
-	}
 	return ports.ExtractedEntities{
-		Account:   account,
+		Account:   cmp.Or(e.Account, e.AccountCard),
 		Merchant:  e.Merchant,
 		Currency:  e.Currency,
 		Amount:    float64(e.Amount),
@@ -210,11 +213,7 @@ func toEntities(e extraction) (ports.ExtractedEntities, error) {
 
 // Extract implements [ports.ExtractTxn].
 func (a *adapter) Extract(ctx context.Context, msg ports.Message) (ports.ExtractedEntities, error) {
-	text, usage, err := a.ask(ctx, errs.CodeMessageExtractFailed, extractionPrompt, msg.Text())
-	if err != nil {
-		return ports.ExtractedEntities{}, err
-	}
-	parsed, err := sharedUtils.UnmarshalResponse[extraction]([]byte(text))
+	parsed, usage, err := askJSON[extraction](ctx, a, errs.CodeMessageExtractFailed, extractionPrompt, msg.Text())
 	if err != nil {
 		return ports.ExtractedEntities{}, err
 	}
@@ -302,14 +301,8 @@ func (a *adapter) Predict(
 			"suggested", parsed.SuggestedTag, "model", a.cfg.Model)
 		retry := append(slices.Clone(tune), func(r *sharedModel.ChatRequest) {
 			r.Messages = append(r.Messages,
-				sharedModel.AgentMessage{
-					Role:    sharedModel.RoleAssistant,
-					Content: []sharedModel.ContentBlock{{Type: "text", Text: text}},
-				},
-				sharedModel.AgentMessage{
-					Role:    sharedModel.RoleUser,
-					Content: []sharedModel.ContentBlock{{Type: "text", Text: retryReason(parsed.SuggestedTag) + " " + predictionRetryPrompt}},
-				},
+				llm.TextMessage(sharedModel.RoleAssistant, text),
+				llm.TextMessage(sharedModel.RoleUser, retryReason(parsed.SuggestedTag)+" "+predictionRetryPrompt),
 			)
 		})
 		againText, againUsage, err := a.ask(ctx, errs.CodeMessagePredictFailed, system, user, retry...)
@@ -369,12 +362,8 @@ func toPrediction(
 	category, extractedMerchant, model string,
 	usage *ports.Usage,
 ) ports.PredictionResult {
-	payee := parsed.MerchantName
-	if payee == "" {
-		payee = extractedMerchant
-	}
 	result := ports.PredictionResult{
-		PayeeName:    payee,
+		PayeeName:    cmp.Or(parsed.MerchantName, extractedMerchant),
 		CategoryName: category,
 		Confidence:   float64(parsed.Confidence) / 100,
 		Reasoning:    strings.TrimSpace(parsed.Reasoning),

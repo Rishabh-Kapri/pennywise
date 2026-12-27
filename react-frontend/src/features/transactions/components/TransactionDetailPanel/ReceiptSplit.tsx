@@ -5,7 +5,7 @@ import { apiClient, errorMessage } from '@/utils';
 import { applyLabel, RECEIPT_POLL_MS, sharedNote, suggestedParts, type ReceiptItem, type ReceiptView } from '../../receipt';
 import { rupees } from '../../split';
 import type { Transaction } from '../../types/transaction.types';
-import { useSplit, type SplitHandlers } from './useSplit';
+import { useSplit } from './useSplit';
 import styles from './ReceiptSplit.module.css';
 
 /** The latest reading of a payment's receipts, followed while one is being read. */
@@ -57,8 +57,8 @@ function Items({ items }: { items: ReceiptItem[] }) {
 }
 
 /** Reads the receipts attached to a payment and offers the split they suggest. Nothing is saved here. */
-export function ReceiptSplit({ txn, ...handlers }: SplitHandlers & { txn: Transaction }) {
-  const { canSplit, total, change, nameOf } = useSplit(txn, handlers);
+export function ReceiptSplit({ txn, onChange }: { txn: Transaction; onChange: (changes: Partial<Transaction>) => void }) {
+  const { canSplit, total, change, nameOf } = useSplit(txn, onChange);
   const { view, read } = useReceipt(txn.id ?? '');
   if (!canSplit || total > 0 || !view) return null;
 

@@ -1,0 +1,186 @@
+.pageTop {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin-bottom: 1.25rem;
+}
+
+.pageTop h1 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 1.85rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titleBlock {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+/* the accent tile gives the page title the same anchor the account pages get from their logo */
+.titleIcon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.85rem;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--color-primary) 78%, #fff), var(--color-primary));
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.2), inset 0 1px 0 rgb(255 255 255 / 0.18);
+  color: #fff;
+}
+
+.titleText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  min-width: 0;
+}
+
+.titleEyebrow {
+  overflow: hidden;
+  color: var(--color-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pageStats {
+  display: flex;
+  gap: 2.5rem;
+  margin: 0;
+}
+
+.pageStats > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.3rem;
+}
+
+.pageStats dt {
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.pageStats dd {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 1.3rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.negative {
+  color: var(--color-error) !important;
+}
+
+/* Filtered total: hover or focus shows money in and out */
+.pageStats > .filteredStat {
+  position: relative;
+  cursor: help;
+  outline: none;
+}
+
+.filteredStat dt {
+  border-bottom: 1px dashed color-mix(in srgb, var(--color-text-secondary) 60%, transparent);
+}
+
+.filteredStat .totalsTooltip {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 15rem;
+  padding: 0.8rem 0.95rem;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 12px;
+  background: var(--color-popover);
+  box-shadow: var(--shadow-popover);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition: opacity 0.12s, transform 0.12s, visibility 0.12s;
+}
+
+.filteredStat:hover .totalsTooltip,
+.filteredStat:focus-within .totalsTooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+.totalsLine {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+}
+
+.totalsLine span:last-child {
+  color: var(--color-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.totalsLine .inflow {
+  color: var(--color-success);
+}
+
+.totalsLine .outflow {
+  color: var(--color-error);
+}
+
+.totalsTooltip .totalsDivided {
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--color-border-muted);
+}
+
+.pageStats .pointsStat {
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.totalsCount {
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 768px) {
+  .pageTop {
+    margin-bottom: 0.75rem;
+  }
+
+  .pageTop h1 {
+    font-size: 1.5rem;
+  }
+
+  .titleIcon {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 0.7rem;
+  }
+
+  .pageStats dd {
+    font-size: 1.05rem;
+  }
+}

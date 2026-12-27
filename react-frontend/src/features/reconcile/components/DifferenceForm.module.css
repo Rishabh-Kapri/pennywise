@@ -1,0 +1,24 @@
+.differenceForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.8rem;
+  padding: 0.7rem 0.2rem 0.5rem;
+  font-size: 0.95rem;
+}
+
+.differenceForm > input {
+  width: 12rem;
+  min-width: 10rem;
+  height: 2.5rem;
+  padding: 0 0.8rem;
+  border-color: var(--color-border-muted);
+  border-radius: 0.6rem;
+  background: var(--color-surface);
+  font-size: 0.92rem;
+}
+
+.categoryField {
+  width: 13rem;
+  min-width: 12rem;
+}

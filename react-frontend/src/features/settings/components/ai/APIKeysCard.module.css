@@ -1,0 +1,102 @@
+/* ── API keys ────────────────────────────────────────────────── */
+
+.keyList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.keyItem {
+  padding: 0.75rem 0.9rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 10px;
+}
+
+.keyMain {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.keyMain code,
+.keyValue {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+}
+
+.keyMain code {
+  color: var(--color-text-secondary);
+}
+
+.keyMeta {
+  margin: 0;
+  display: flex;
+  gap: 1.25rem;
+  font-size: 0.8rem;
+}
+
+.keyMeta dt {
+  color: var(--color-text-secondary);
+}
+
+.keyMeta dd {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.newKey {
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 10px;
+  background: var(--color-budget-positive-bg);
+  color: var(--color-budget-positive-fg);
+  font-size: 0.85rem;
+}
+
+.newKey > div {
+  display: grid;
+}
+
+.keyValue {
+  min-width: 0;
+  flex: 1;
+  padding: 0.45rem 0.6rem;
+  overflow-x: auto;
+  border-radius: 7px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  white-space: nowrap;
+  user-select: all;
+}
+
+.createKey {
+  display: flex;
+  gap: 0.5rem;
+}
+
+@media (max-width: 768px) {
+  .createKey {
+    flex-direction: column;
+  }
+}
+
+.grow {
+  flex: 1;
+}
+
+.muted {
+  color: var(--color-text-secondary);
+}

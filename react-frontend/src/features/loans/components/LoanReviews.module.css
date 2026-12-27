@@ -1,0 +1,31 @@
+/* ── Payments to check ── */
+.reviews { display: grid; margin: 0; padding: 0; list-style: none; }
+
+.reviews > li { display: grid; gap: .9rem; padding: 1.1rem 0; border-top: 1px solid var(--color-border-muted); }
+
+.reviews > li:last-child { padding-bottom: 0; }
+
+.reviewHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .75rem; font-size: .95rem; }
+
+.reviewHead > :last-child { flex-basis: 100%; }
+
+.reviewAmount { font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.reviewSplit { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 14rem)); gap: .75rem 1rem; }
+
+.check { display: flex; align-items: flex-start; gap: .6rem; font-size: .9rem; line-height: 1.4; cursor: pointer; }
+
+.check input { margin-top: .2rem; }
+
+.reviewActions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem .75rem; }
+
+.dates { font-size: .9rem; }
+
+.dates[open] { flex-basis: 100%; }
+
+.dates summary { padding: .4rem 0; color: var(--color-text-secondary); cursor: pointer; }
+
+.dates ul { display: grid; gap: .25rem; margin: .25rem 0 .5rem; padding: 0; list-style: none; }
+
+@media (max-width: 768px) {
+  .reviewSplit { grid-template-columns: 1fr; } }

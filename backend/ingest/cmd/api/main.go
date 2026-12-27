@@ -107,16 +107,22 @@ func run(cfg config.Config) error {
 
 	queue := service.NewEnqueuer(broker)
 	ingestService := service.NewIngestService(queue)
-	// One mailbox service: the push receiver queues mailbox.changed jobs
-	// (Changed), the worker runs them (Sync).
-	mailboxService := service.NewMailboxService(service.MailboxDeps{
-		Queue:       queue,
-		Schedules:   schedules,
-		Connections: database.MailConnection,
-		Budgets:     database.Budget,
-		Providers:   mailProviders,
-		Ingest:      ingestService,
-	})
+	connections := database.MailConnection
+	// The push receiver and the API queue mailbox.changed jobs (syncRequests);
+	// the worker runs them (syncService).
+	syncRequests := &service.SyncRequests{Queue: queue, Connections: connections}
+	syncService := &service.SyncService{
+		Connections: connections, Budgets: database.Budget, Providers: mailProviders, Ingest: ingestService,
+	}
+	watchService := &service.WatchService{
+		Connections: connections, Providers: mailProviders, Schedules: schedules, Syncs: syncRequests,
+	}
+	connectionService := &service.ConnectionService{
+		Connections: connections, Providers: mailProviders, Watches: watchService, Syncs: syncRequests,
+	}
+	backfillService := &service.BackfillService{
+		Queue: queue, Connections: connections, Providers: mailProviders, Ingest: ingestService,
+	}
 
 	// Gmail push receiver: each push becomes a mailbox.changed job.
 	var subscriber *pubsub.GmailSubscriber
@@ -131,7 +137,7 @@ func run(cfg config.Config) error {
 			ProjectID:       cfg.GoogleProjectID,
 			Subscription:    cfg.GooglePubsubSubscription,
 			CredentialsJSON: cfg.GoogleCredentialsJSON,
-		}, mailboxService)
+		}, syncRequests)
 	}
 
 	router := gin.New()
@@ -146,8 +152,18 @@ func run(cfg config.Config) error {
 	})
 	// Callers are a user (API key or JWT) or a verified service, writing to
 	// the budget in X-Budget-ID.
-	handler.NewAPIHandler(ingestService, mailboxService).
-		Register(api.Group("/ingest", userAuth, sharedMiddleware.InternalUserIDMiddleware(), sharedMiddleware.BudgetIdMiddleware(database.BudgetMember)))
+	ingestRoutes := api.Group("/ingest",
+		userAuth,
+		sharedMiddleware.InternalUserIDMiddleware(),
+		sharedMiddleware.BudgetIdMiddleware(database.BudgetMember),
+	)
+	handler.Register(ingestRoutes, handler.Deps{
+		Ingest:      ingestService,
+		Connections: connectionService,
+		Syncs:       syncRequests,
+		Backfills:   backfillService,
+		Refetch:     &service.RefetchService{Connections: connections, Providers: mailProviders},
+	})
 	server := &http.Server{Addr: ":" + cfg.Port, Handler: router}
 
 	// The server, the job worker, the scheduler and the push receiver run
@@ -169,7 +185,13 @@ func run(cfg config.Config) error {
 		return server.Shutdown(shutdownCtx)
 	})
 	group.Go(func() error {
-		return worker.Run(groupCtx, worker.Deps{Broker: broker, Mailbox: mailboxService})
+		return worker.Run(groupCtx, worker.Deps{
+			Broker:     broker,
+			Syncs:      syncService,
+			Backfills:  backfillService,
+			Watches:    watchService,
+			Statements: &service.StatementService{Queue: queue, Connections: connections, Providers: mailProviders},
+		})
 	})
 	if schedules != nil {
 		group.Go(func() error {

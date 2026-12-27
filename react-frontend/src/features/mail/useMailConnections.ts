@@ -1,5 +1,6 @@
 import { useAppSelector } from '@/app/hooks';
-import { apiClient, errorMessage, toast } from '@/utils';
+import { useAttempt } from '@/hooks/useAttempt';
+import { apiClient, attempt, errorMessage, toast } from '@/utils';
 import { useGoogleOAuth } from '@react-oauth/google';
 import { useEffect, useState } from 'react';
 
@@ -41,7 +42,7 @@ export function useMailConnections() {
   const email = useAppSelector((state) => state.auth.user?.email);
   const [connections, setConnections] = useState<MailConnection[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [connecting, setConnecting] = useState(false);
+  const [connecting, attemptConnect] = useAttempt();
   const { clientId, scriptLoadedSuccessfully } = useGoogleOAuth();
 
   useEffect(() => {
@@ -65,17 +66,12 @@ export function useMailConnections() {
       toast.error("Couldn't connect Gmail", { description: 'Google sign-in failed. Please try again.' });
       return;
     }
-    setConnecting(true);
-    try {
+    await attemptConnect("Couldn't connect Gmail", async () => {
       const connected = await apiClient.post<MailConnection, { code: string }>('mail-connections', { code });
       saveConnection(connected);
       setLoadError(null);
       toast.success('Gmail connected', { description: connected.account });
-    } catch (err) {
-      toast.error("Couldn't connect Gmail", { description: errorMessage(err, 'Please try again.') });
-    } finally {
-      setConnecting(false);
-    }
+    }, 'Please try again.');
   };
 
   /**
@@ -116,24 +112,18 @@ export function useMailConnections() {
   };
 
   /** Reads what arrived since the last check. Mail already imported isn't added again. */
-  const syncNow = async (connection: MailConnection) => {
-    try {
+  const syncNow = (connection: MailConnection) =>
+    attempt("Couldn't start a sync", async () => {
       await apiClient.post(`mail-connections/${connection.id}/sync`, {});
       toast.success('Checking for new mail', { description: 'New transactions appear as they are read.' });
-    } catch (err) {
-      toast.error("Couldn't start a sync", { description: errorMessage(err, 'Please try again.') });
-    }
-  };
+    }, 'Please try again.');
 
-  const disconnect = async (connection: MailConnection) => {
-    try {
+  const disconnect = (connection: MailConnection) =>
+    attempt("Couldn't disconnect this mailbox", async () => {
       await apiClient.delete(`mail-connections/${connection.id}`);
       setConnections((current) => (current ?? []).filter(({ id }) => id !== connection.id));
       toast.success('Gmail disconnected', { description: connection.account });
-    } catch (err) {
-      toast.error("Couldn't disconnect this mailbox", { description: errorMessage(err, 'Please try again.') });
-    }
-  };
+    }, 'Please try again.');
 
   return { connections, loadError, connecting, connect, setPaused, syncNow, disconnect };
 }

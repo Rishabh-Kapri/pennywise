@@ -87,7 +87,6 @@ The agent's LLM provider is configurable per user in Settings → AI Configurati
 | Shared Go module | [`backend/shared`](backend/shared/README.md) | Active | Repositories, models, transport, internal auth, observability |
 | React frontend | [`react-frontend`](react-frontend/README.md) | Active development | Main web app |
 | Android app | [`android-frontend`](android-frontend/README.md) | Active development | Expo React Native client |
-| File parser | [`backend/file-parser`](backend/file-parser/README.md) | Experimental | Clojure scaffold for bulk uploads |
 
 Cipher and the API share the Go repository layer. Jobs carry correlation and origin metadata. Service calls authenticate separately. See [AGENTS.md](AGENTS.md) for the service map.
 

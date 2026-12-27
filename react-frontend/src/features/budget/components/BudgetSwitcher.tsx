@@ -6,11 +6,12 @@ import {
   UsersThree,
   Wallet as WalletCards,
 } from '@phosphor-icons/react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { selectIsDemoUser } from '@/features/auth/store/authSlice';
 import { selectAllBudgets, selectSelectedBudget, setSelectedBudget, updateBudgetSelection } from '@/features/budget/store/budgetSlice';
 import { useNavigate } from 'react-router-dom';
+import { useCloseOutside } from '@/hooks/useCloseOutside';
 import { useMyInvites } from '@/features/sharing/hooks/useMyInvites';
 import { ROLE_LABELS } from '@/features/sharing/types';
 import type { Budget } from '../types/budget.types';
@@ -32,22 +33,13 @@ export default function BudgetSwitcher() {
   const [isOpen, setIsOpen] = useState(false);
   const { invites, reload: reloadInvites } = useMyInvites();
   const inviteCount = invites?.length ?? 0;
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useCloseOutside<HTMLDivElement>(
+    isOpen,
+    useCallback(() => setIsOpen(false), []),
+  );
 
   useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-    void reloadInvites();
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-
-    document.addEventListener('pointerdown', handlePointerDown);
-    return () => document.removeEventListener('pointerdown', handlePointerDown);
+    if (isOpen) void reloadInvites();
   }, [isOpen, reloadInvites]);
 
   const handleSelectBudget = (budgetId?: string) => {

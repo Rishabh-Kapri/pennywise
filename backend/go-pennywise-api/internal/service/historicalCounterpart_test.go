@@ -2,17 +2,19 @@ package service
 
 import (
 	"context"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"testing"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
-	"testing"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
 func TestHistoricalCounterpartAlreadyRecorded(t *testing.T) {
 	for _, statement := range []bool{true, false} {
 		repo := new(mockTransactionRepo)
-		svc := transactionService{repo: repo}
+		svc := newTestTransactions(TransactionDeps{Transactions: repo})
 		b, target := uuid.New(), uuid.New()
 		ctx := context.Background()
 		start := "2026-12-21"
@@ -23,23 +25,35 @@ func TestHistoricalCounterpartAlreadyRecorded(t *testing.T) {
 		}
 		from, to := "2026-12-09", "2026-12-15"
 		repo.On("GetAll", ctx, b, &model.TransactionFilter{AccountIDs: []uuid.UUID{target}, StartDate: &from, EndDate: &to}).Return([]model.Transaction{{ID: uuid.New(), Amount: 68.39, Date: "2026-12-12", Status: model.TransactionStatusApproved}}, nil).Once()
-		_, err := svc.createCounterpartTxn(ctx, b, uuid.New(), model.Transaction{Date: "2026-12-12", Amount: -68.39}, account, model.Payee{TransferAccountID: &target})
+		_, err := svc.Writer.transfers.create(ctx, b, uuid.New(), model.Transaction{Date: "2026-12-12", Amount: -68.39}, account, model.Payee{TransferAccountID: &target})
 		require.ErrorContains(t, err, "Possible existing transfer")
 		repo.AssertExpectations(t)
 	}
 }
 
-// Moving the same amount twice in three days is two transfers.
-func TestCounterpartBesideAnotherTransfer(t *testing.T) {
+// An entry already linked to another transfer isn't this one's other half.
+func TestRepeatTransferNextToALinkedOne(t *testing.T) {
 	repo := new(mockTransactionRepo)
-	svc := transactionService{repo: repo}
-	b, target, half, made := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	svc := newTestTransactions(TransactionDeps{Transactions: repo})
+	b, target, linkedTo, created := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	ctx := WithAuditSource(context.Background(), "STATEMENT")
-	repo.On("GetAll", ctx, b, mock.Anything).Return([]model.Transaction{
-		{ID: uuid.New(), Amount: 10000, Date: "2026-12-01", TransferTransactionID: &half, Status: model.TransactionStatusApproved},
-	}, nil)
-	repo.On("Create", ctx, mock.Anything).Return([]model.Transaction{{ID: made}}, nil)
-	id, err := svc.createCounterpartTxn(ctx, b, uuid.New(), model.Transaction{Date: "2026-12-03", Amount: -10000}, model.Account{}, model.Payee{TransferAccountID: &target})
+	from, to := "2026-12-09", "2026-12-15"
+	filter := &model.TransactionFilter{AccountIDs: []uuid.UUID{target}, StartDate: &from, EndDate: &to}
+	linked := model.Transaction{ID: uuid.New(), Amount: 5000, Date: "2026-12-10", Status: model.TransactionStatusApproved, TransferTransactionID: &linkedTo}
+	unlinked := model.Transaction{ID: uuid.New(), Amount: 5000, Date: "2026-12-11", Status: model.TransactionStatusApproved}
+	txn := model.Transaction{Date: "2026-12-12", Amount: -5000}
+	payee := model.Payee{TransferAccountID: &target}
+
+	repo.On("GetAll", ctx, b, filter).Return([]model.Transaction{linked}, nil).Once()
+	repo.On("Create", ctx, mock.MatchedBy(func(c model.Transaction) bool {
+		return c.Amount == 5000 && *c.AccountID == target
+	})).Return([]model.Transaction{{ID: created}}, nil).Once()
+	id, err := svc.Writer.transfers.create(ctx, b, uuid.New(), txn, model.Account{}, payee)
 	require.NoError(t, err)
-	require.Equal(t, made, id)
+	require.Equal(t, created, id)
+
+	repo.On("GetAll", ctx, b, filter).Return([]model.Transaction{linked, unlinked}, nil).Once()
+	_, err = svc.Writer.transfers.create(ctx, b, uuid.New(), txn, model.Account{}, payee)
+	require.ErrorContains(t, err, "Possible existing transfer on 2026-12-11")
+	repo.AssertExpectations(t)
 }

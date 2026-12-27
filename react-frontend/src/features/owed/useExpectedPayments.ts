@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
+import { useLoadAndSave } from '../../hooks/useLoadAndSave';
 import { apiClient } from '../../utils/api';
 import { refundInto, type CategoryPart } from '../transactions/split';
 
@@ -63,41 +64,16 @@ export const offersCategory = (e: ExpectedPayment, credit: ExpectedTransaction) 
 
 /** Money expected back, for the whole budget or one transaction. */
 export function useExpectedPayments(transactionId?: string, onCategory?: () => void) {
-  const [list, setList] = useState<ExpectedPayment[]>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    let live = true;
-    apiClient
-      .get<ExpectedPayment[]>(transactionId ? `${path}?transactionId=${transactionId}` : path)
-      .then((items) => {
-        if (!live) return;
-        setList(items);
-        setError('');
-      })
-      .catch(() => {
-        if (live) setError('Could not load the money you expect.');
-      });
-    return () => {
-      live = false;
-    };
-  }, [transactionId, reload]);
-  const run = async (call: () => Promise<unknown>) => {
-    if (busy) return false;
-    setBusy(true);
-    setError('');
-    try {
-      await call();
-      setReload((v) => v + 1);
-      return true;
-    } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'Could not save this.');
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+  const url = transactionId ? `${path}?transactionId=${transactionId}` : path;
+  const {
+    data: list,
+    busy,
+    error,
+    reload,
+    run,
+  } = useLoadAndSave(url, () => apiClient.get<ExpectedPayment[]>(url), {
+    loadFailed: 'Could not load the money you expect.',
+  });
   const update = (e: ExpectedPayment, change: Partial<ExpectedInput>) =>
     run(() =>
       apiClient.put(`${path}/${e.id}`, {
@@ -120,7 +96,7 @@ export function useExpectedPayments(transactionId?: string, onCategory?: () => v
     list,
     busy,
     error,
-    retry: () => setReload((v) => v + 1),
+    retry: reload,
     create: (input: ExpectedInput) => run(() => apiClient.post(path, input)),
     update,
     remove: (e: ExpectedPayment) => run(() => apiClient.delete(`${path}/${e.id}`)),

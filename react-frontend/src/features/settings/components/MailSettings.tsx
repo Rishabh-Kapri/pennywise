@@ -35,9 +35,9 @@ interface MailRowProps {
   connecting: boolean;
   readOnly: boolean;
   onReconnect: () => void;
-  onSyncNow: () => Promise<void>;
-  onSetPaused: (paused: boolean) => Promise<void>;
-  onDisconnect: () => Promise<void>;
+  onSyncNow: () => Promise<unknown>;
+  onSetPaused: (paused: boolean) => Promise<unknown>;
+  onDisconnect: () => Promise<unknown>;
 }
 
 function MailRow({ connection, lastImportAt, connecting, readOnly, onReconnect, onSyncNow, onSetPaused, onDisconnect }: MailRowProps) {
@@ -45,7 +45,7 @@ function MailRow({ connection, lastImportAt, connecting, readOnly, onReconnect, 
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
 
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
     try {
       await action();

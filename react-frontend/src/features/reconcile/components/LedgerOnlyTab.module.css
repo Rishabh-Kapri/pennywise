@@ -1,0 +1,52 @@
+.setAside a {
+  color: var(--color-text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.setAside a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ── Set aside from Not on statement ─────────────────────────── */
+
+.setAside {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.setAside summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.setAside .setAsideHint {
+  color: var(--color-text-secondary);
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+
+.setAside ul {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.setAside li {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+}
+
+.setAside li + li {
+  border-top: 1px solid var(--line);
+}

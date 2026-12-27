@@ -2,10 +2,10 @@ import { EditOnly } from '../../sharing/EditOnly';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/common';
 import { formatCurrency } from '@/utils/format';
-import { isDay, isMoney, today, type LoanLinks, type LoanQuote } from '../useLoanLinks';
+import { isDay, isMoney, type LoanLinks, type LoanQuote } from '../useLoanLinks';
 import { Card } from '@/components/common/Card/Card';
-import { day } from '../day';
-import styles from './LoanOverview.module.css';
+import { getTodaysDate, shortDay } from '@/utils/date.utils';
+import styles from './LoanParts.module.css';
 
 const difference = (calculated: number, lender: number) => {
   const gap = calculated - lender;
@@ -17,13 +17,13 @@ const difference = (calculated: number, lender: number) => {
 /** Closes a loan on the lender's figures. */
 export function SettleLoan({ links: l, onSettled }: { links: LoanLinks; onSettled: () => void }) {
   const [open, setOpen] = useState(false);
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(getTodaysDate);
   const [amounts, setAmounts] = useState({ principal: '', interest: '', charges: '' });
   const [reference, setReference] = useState('');
   const [payment, setPayment] = useState('');
   const [quote, setQuote] = useState<LoanQuote | null>();
   const load = l.quote;
-  const dated = isDay(date) && date >= l.start && date <= today();
+  const dated = isDay(date) && date >= l.start && date <= getTodaysDate();
   useEffect(() => {
     if (!open || !dated) return;
     let live = true;
@@ -79,7 +79,7 @@ export function SettleLoan({ links: l, onSettled }: { links: LoanLinks; onSettle
           <div className={styles.linkRow}>
             <label>
               Settled on{' '}
-              <input type="date" value={date} min={l.start} max={today()} onChange={(e) => setDate(e.target.value)} />
+              <input type="date" value={date} min={l.start} max={getTodaysDate()} onChange={(e) => setDate(e.target.value)} />
             </label>
             {field('principal', 'Principal')}
           </div>
@@ -104,7 +104,7 @@ export function SettleLoan({ links: l, onSettled }: { links: LoanLinks; onSettle
                   <option value="">None, or not recorded</option>
                   {payments.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {day(p.date)} · {formatCurrency(p.amount)}
+                      {shortDay(p.date)} · {formatCurrency(p.amount)}
                     </option>
                   ))}
                 </select>
@@ -137,7 +137,7 @@ export function SettlementDetails({ links: l, onReopened }: { links: LoanLinks; 
   const s = l.settlement;
   if (!l.ready) return null;
   return (
-    <Card title={s ? `Settled on ${day(s.settledOn)}` : 'Closed'} className={styles.links}>
+    <Card title={s ? `Settled on ${shortDay(s.settledOn)}` : 'Closed'} className={styles.links}>
       {!s && <small>This loan was closed without settlement details. Reopen it from Accounts.</small>}
       {s && (
         <>

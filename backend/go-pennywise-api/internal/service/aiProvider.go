@@ -24,21 +24,9 @@ var (
 // IsDemoUser reports whether userID is the shared demo account.
 type IsDemoUser func(ctx context.Context, userID uuid.UUID) bool
 
-type AIProviderService interface {
-	List(ctx context.Context, userID uuid.UUID) ([]model.UserLLMProvider, error)
-	Upsert(
-		ctx context.Context,
-		userID uuid.UUID,
-		provider model.LLMProviderName,
-		req model.UpsertUserLLMProviderRequest,
-	) (*model.UserLLMProvider, error)
-	// Delete removes the key and every model that used it.
-	Delete(ctx context.Context, userID uuid.UUID, provider model.LLMProviderName) error
-}
-
-// aiProviderService manages a user's keys, one per provider. Models used with
+// AIProviderService manages a user's keys, one per provider. Models used with
 // the keys are AIModelService's.
-type aiProviderService struct {
+type AIProviderService struct {
 	repo       repository.UserLLMProviderRepository
 	box        *utils.SecretBox // nil when LLM_CREDENTIALS_KEY is unset
 	isDemoUser IsDemoUser
@@ -48,15 +36,15 @@ func NewAIProviderService(
 	repo repository.UserLLMProviderRepository,
 	box *utils.SecretBox,
 	isDemoUser IsDemoUser,
-) AIProviderService {
-	return &aiProviderService{repo: repo, box: box, isDemoUser: isDemoUser}
+) *AIProviderService {
+	return &AIProviderService{repo: repo, box: box, isDemoUser: isDemoUser}
 }
 
-func (s *aiProviderService) List(ctx context.Context, userID uuid.UUID) ([]model.UserLLMProvider, error) {
+func (s *AIProviderService) List(ctx context.Context, userID uuid.UUID) ([]model.UserLLMProvider, error) {
 	return s.repo.ListByUser(ctx, userID)
 }
 
-func (s *aiProviderService) Upsert(
+func (s *AIProviderService) Upsert(
 	ctx context.Context,
 	userID uuid.UUID,
 	provider model.LLMProviderName,
@@ -75,7 +63,7 @@ func (s *aiProviderService) Upsert(
 	return s.repo.Upsert(ctx, userID, *in)
 }
 
-func (s *aiProviderService) buildUpsert(
+func (s *AIProviderService) buildUpsert(
 	ctx context.Context,
 	userID uuid.UUID,
 	provider model.LLMProviderName,
@@ -128,7 +116,7 @@ func (s *aiProviderService) buildUpsert(
 	return &in, nil
 }
 
-func (s *aiProviderService) findExisting(
+func (s *AIProviderService) findExisting(
 	ctx context.Context,
 	userID uuid.UUID,
 	provider model.LLMProviderName,
@@ -145,7 +133,8 @@ func (s *aiProviderService) findExisting(
 	return nil, nil
 }
 
-func (s *aiProviderService) Delete(ctx context.Context, userID uuid.UUID, provider model.LLMProviderName) error {
+// Delete removes the key and every model that used it.
+func (s *AIProviderService) Delete(ctx context.Context, userID uuid.UUID, provider model.LLMProviderName) error {
 	if s.isDemoUser(ctx, userID) {
 		return ErrAIProviderReadOnly
 	}

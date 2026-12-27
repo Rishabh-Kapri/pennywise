@@ -28,8 +28,6 @@ const (
 
 type APIKeyService interface {
 	Generate() (fullKey, keyID string, err error)
-	ParseKey(fullKey string) (prefix, version, base64String string, err error)
-	ValidateFormat(fullKey string) bool
 	// repository methods
 	Create(ctx context.Context, apiKey *model.APIKey) (string, error)
 	GetAll(ctx context.Context) ([]model.APIKey, error)
@@ -83,19 +81,6 @@ func (s *apiKeyService) Generate() (fullKey string, keyID string, err error) {
 	keyID = KeyIDPrefix + hex.EncodeToString(idBytes)
 
 	return fullKey, keyID, nil
-}
-
-func (s *apiKeyService) ParseKey(fullKey string) (prefix, version, base64String string, err error) {
-	prefix, version, base64String, ok := model.ParseAPIKey(fullKey)
-	if !ok {
-		return "", "", "", errs.New(errs.CodeInvalidArgument, "invalid api key format")
-	}
-	return prefix, version, base64String, nil
-}
-
-// ValidateFormat never logs fullKey: it is the secret.
-func (s *apiKeyService) ValidateFormat(fullKey string) bool {
-	return model.ValidAPIKeyFormat(fullKey)
 }
 
 func (s *apiKeyService) Create(ctx context.Context, apiKey *model.APIKey) (string, error) {

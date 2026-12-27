@@ -1,6 +1,5 @@
 import { BudgetHistory } from './BudgetHistory';
-import { useEffect, useMemo } from 'react';
-import { useHeader } from '@/components/layout/slots';
+import { useMemo } from 'react';
 import { Skeleton } from '@/components/common/Skeleton/Skeleton';
 import DateSelector from './DateSelector';
 import styles from './Budget.module.css';
@@ -25,7 +24,6 @@ function readyToAssignCopy(amount: number) {
 }
 
 export default function Budget() {
-  const { setHeaderContent } = useHeader();
 
   const { allCategoryGroups: groups, groupsMonth } = useAppSelector(selectCategoryGroups);
   const inflowAmount = useAppSelector(selectInflowAmount);
@@ -46,11 +44,6 @@ export default function Budget() {
       ),
     [groups, month],
   );
-
-  // The month picker lives in the page heading, so the shared header slot stays empty.
-  useEffect(() => {
-    setHeaderContent(null);
-  }, [setHeaderContent]);
 
   const ready = readyToAssignCopy(inflowAmount);
   // A reload of the month on screen keeps its figures up until the new ones land.

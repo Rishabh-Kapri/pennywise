@@ -1,22 +1,21 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, TextInput, View, type TextInputProps } from 'react-native';
-import { AppText } from './AppText';
+import { layout } from './layout';
+import { AppText, Caption } from './AppText';
 import { colors, radii, spacing } from '../theme';
 
 /** Labelled single-line text input. */
 export function TextField({ label, ...props }: TextInputProps & { label?: string }) {
   return (
-    <View style={styles.field}>
+    <View style={layout.gapSm}>
       {label ? (
-        <AppText variant="caption" muted>
-          {label}
-        </AppText>
+        <Caption>{label}</Caption>
       ) : null}
       <TextInput
         placeholderTextColor={colors.faint}
         accessibilityLabel={label}
         {...props}
-        style={[styles.input, props.style]}
+        style={[layout.input, props.style]}
       />
     </View>
   );
@@ -44,9 +43,9 @@ export function PillButton({
       style={({ pressed }) => [
         styles.pill,
         tone === 'primary' && styles.pillPrimary,
-        tone === 'danger' && styles.pillDanger,
-        pressed && styles.pressed,
-        disabled && styles.disabled
+        tone === 'danger' && layout.tintDanger,
+        pressed && layout.pressed,
+        disabled && layout.disabled
       ]}
     >
       <AppText
@@ -71,7 +70,7 @@ export function ChoiceChips<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <View style={styles.chips}>
+    <View style={layout.wrap}>
       {options.map((option) => {
         const on = option.value === value;
         return (
@@ -80,7 +79,7 @@ export function ChoiceChips<T extends string>({
             accessibilityRole="radio"
             accessibilityState={{ selected: on }}
             onPress={() => onChange(option.value)}
-            style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.chip, on && layout.tintPrimary, pressed && layout.pressed]}
           >
             <AppText variant="caption" weight="semibold" tone={on ? 'primary' : undefined} muted={!on}>
               {option.label}
@@ -107,13 +106,11 @@ export function SwitchRow({
   disabled?: boolean;
 }) {
   return (
-    <View style={styles.switchRow}>
+    <View style={layout.rowMd}>
       <View style={styles.switchText}>
         <AppText weight="medium">{title}</AppText>
         {detail ? (
-          <AppText variant="caption" muted>
-            {detail}
-          </AppText>
+          <Caption>{detail}</Caption>
         ) : null}
       </View>
       <Switch
@@ -139,17 +136,6 @@ export function ErrorNote({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  field: {
-    gap: spacing.sm
-  },
-  input: {
-    minHeight: 46,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceStrong,
-    color: colors.text,
-    fontSize: 15
-  },
   pill: {
     minHeight: 32,
     paddingHorizontal: spacing.md,
@@ -161,14 +147,6 @@ const styles = StyleSheet.create({
   pillPrimary: {
     backgroundColor: colors.primary
   },
-  pillDanger: {
-    backgroundColor: colors.dangerMuted
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm
-  },
   chip: {
     minHeight: 34,
     paddingHorizontal: spacing.md,
@@ -176,14 +154,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surfaceStrong
-  },
-  chipOn: {
-    backgroundColor: colors.primaryMuted
-  },
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md
   },
   switchText: {
     flex: 1,
@@ -193,11 +163,5 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderRadius: radii.md,
     backgroundColor: colors.dangerMuted
-  },
-  pressed: {
-    opacity: 0.7
-  },
-  disabled: {
-    opacity: 0.45
   }
 });

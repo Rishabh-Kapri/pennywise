@@ -3,58 +3,30 @@ package handler
 import (
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-
-	"github.com/gin-gonic/gin"
 )
 
-type DeviceHandler interface {
-	RegisterPushToken(c *gin.Context)
-	UnregisterPushToken(c *gin.Context)
+type DeviceHandler struct {
+	Service *service.PushNotificationService
 }
 
-type deviceHandler struct {
-	service service.PushNotificationService
-}
-
-func NewDeviceHandler(service service.PushNotificationService) DeviceHandler {
-	return &deviceHandler{service: service}
-}
-
-func (h *deviceHandler) RegisterPushToken(c *gin.Context) {
-	ctx := c.Request.Context()
-
+func (h DeviceHandler) RegisterPushToken(c *gin.Context) {
 	var body model.DevicePushTokenReq
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	if bindJSON(c, &body) {
+		token, err := h.Service.RegisterToken(c.Request.Context(), body)
+		answer(c, http.StatusOK, token, err, http.StatusBadRequest)
 	}
-
-	token, err := h.service.RegisterToken(ctx, body)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, token)
 }
 
-func (h *deviceHandler) UnregisterPushToken(c *gin.Context) {
-	ctx := c.Request.Context()
-
+func (h DeviceHandler) UnregisterPushToken(c *gin.Context) {
 	// token comes as a query param (DELETEs don't reliably carry bodies) with a
 	// JSON body fallback
 	body := model.DevicePushTokenReq{ExpoPushToken: c.Query("expoPushToken")}
-	if body.ExpoPushToken == "" {
-		if err := c.ShouldBindJSON(&body); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
-	}
-
-	if err := h.service.UnregisterToken(ctx, body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if body.ExpoPushToken == "" && !bindJSON(c, &body) {
 		return
 	}
-	c.JSON(http.StatusOK, nil)
+	answer(c, http.StatusOK, nil, h.Service.UnregisterToken(c.Request.Context(), body), http.StatusBadRequest)
 }

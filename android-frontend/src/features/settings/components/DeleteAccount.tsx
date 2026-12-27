@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { TriangleAlert } from 'lucide-react-native';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { ErrorNote, TextField } from '../../../components/Form';
@@ -45,14 +46,14 @@ export function DeleteAccount() {
 
   return (
     <>
-      <Card style={styles.card}>
+      <Card style={layout.gapMd}>
         <View style={styles.text}>
           <AppText weight="medium" tone="danger">
             Delete account
           </AppText>
-          <AppText variant="caption" muted>
+          <Caption>
             Permanently delete your account and all its budgets, transactions and data. This can't be undone.
-          </AppText>
+          </Caption>
         </View>
         <Button variant="danger" size="sm" onPress={() => setOpen(true)}>
           Delete account
@@ -71,9 +72,7 @@ export function DeleteAccount() {
         }
       >
         <View style={styles.sheetBody}>
-          <AppText variant="caption" muted>
-            Budgets you own will be deleted for everyone. You will lose access to budgets others shared with you. Their financial history will stay intact.
-          </AppText>
+          <Caption>Budgets you own will be deleted for everyone. You will lose access to budgets others shared with you. Their financial history will stay intact.</Caption>
           <TextField
             label={`Type ${email ?? 'your email'} to confirm`}
             value={confirmEmail}
@@ -92,9 +91,6 @@ export function DeleteAccount() {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    gap: spacing.md
-  },
   text: {
     gap: 2
   },

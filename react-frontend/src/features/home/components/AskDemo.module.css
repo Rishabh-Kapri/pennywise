@@ -1,0 +1,85 @@
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 440px;
+  padding: 32px;
+}
+
+.mine {
+  align-self: end;
+  max-width: 85%;
+  padding: 13px 18px;
+  border-radius: 16px 6px 16px 16px;
+  background: var(--brand);
+  color: #ffffff;
+  font-size: 17px;
+}
+
+.penny {
+  display: grid;
+  gap: 10px;
+  max-width: 520px;
+  padding: 18px;
+  border-radius: 6px 16px 16px 16px;
+  background: var(--raised-bg);
+}
+
+.looked {
+  display: flex;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-bg);
+  font-size: 16px;
+}
+
+.looked svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--accent);
+}
+
+.looked small {
+  display: block;
+  color: var(--muted);
+}
+
+.answer {
+  padding: 6px 2px 2px;
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .penny > * {
+    animation: appear 0.35s ease-out both;
+  }
+
+  .penny > :nth-child(2) {
+    animation-delay: 0.18s;
+  }
+
+  .penny > :nth-child(3) {
+    animation-delay: 0.36s;
+  }
+}
+
+@media (max-width: 640px) {
+  .chat {
+    padding-inline: 20px;
+  }
+
+  .chat {
+    min-height: 520px;
+    padding-block: 24px;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}

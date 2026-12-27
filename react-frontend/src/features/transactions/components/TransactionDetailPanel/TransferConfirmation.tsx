@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/common';
 import { apiClient } from '@/utils';
-import styles from './TransactionDetailPanel.module.css';
+import { Fact } from './Fact';
+import parts from './PanelParts.module.css';
 
 const labels = {
   PENDING: 'Awaiting confirmation',
@@ -56,30 +57,27 @@ export function TransferConfirmation({ id }: { id: string }) {
   }
 
   return (
-    <section className={styles.section} aria-label="Transfer confirmation">
-      <span className={styles.sectionTitle}>Transfer confirmation</span>
+    <section className={parts.section} aria-label="Transfer confirmation">
+      <span className={parts.sectionTitle}>Transfer confirmation</span>
       {error ? (
         <>
-          <span role="alert" className={styles.errorText}>{error}</span>
+          <span role="alert" className={parts.errorText}>{error}</span>
           <Button size="sm" variant="secondary" onClick={() => setRevision((r) => r + 1)}>Refresh</Button>
         </>
       ) : !transfer ? (
-        <span className={styles.emptyValue}>Checking both accounts…</span>
+        <span className={parts.emptyValue}>Checking both accounts…</span>
       ) : transfer.problem ? (
-        <span role="alert" className={styles.errorText}>{transfer.problem}</span>
+        <span role="alert" className={parts.errorText}>{transfer.problem}</span>
       ) : (
-        <dl className={styles.facts}>
+        <dl className={parts.facts}>
           {transfer.entries?.map((entry) => (
-            <div className={styles.fact} key={entry.id}>
-              <dt>{entry.account}</dt>
-              <dd className={styles.factWrap}>
-                {labels[entry.confirmation]}{entry.cutoff && ` · ${entry.cutoff}`}
-                {entry.confirmation === 'PENDING' && transfer.canConfirm && (
-                  <Button size="sm" variant="secondary" disabled={busy} aria-label={`Confirm posting on ${entry.account}`}
-                    onClick={() => void confirm(entry)}>Confirm manually</Button>
-                )}
-              </dd>
-            </div>
+            <Fact key={entry.id} label={entry.account}>
+              {labels[entry.confirmation]}{entry.cutoff && ` · ${entry.cutoff}`}
+              {entry.confirmation === 'PENDING' && transfer.canConfirm && (
+                <Button size="sm" variant="secondary" disabled={busy} aria-label={`Confirm posting on ${entry.account}`}
+                  onClick={() => void confirm(entry)}>Confirm manually</Button>
+              )}
+            </Fact>
           ))}
         </dl>
       )}

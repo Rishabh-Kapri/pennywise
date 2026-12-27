@@ -1,82 +1,58 @@
 package handler
 
 import (
-	"errors"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
-func (h LoanLinks) Postings(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("accountId"))
-	if err != nil {
-		c.JSON(400, gin.H{"error": "invalid account ID"})
-		return
-	}
-	postings, err := h.Service.Postings(c.Request.Context(), id)
-	if err != nil {
-		c.JSON(500, gin.H{"error": "Could not load loan payments"})
-		return
-	}
-	c.JSON(200, postings)
-}
+type LoanPrepayments struct{ Service service.LoanPrepayments }
 
-func (h LoanLinks) Quote(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("accountId"))
-	if err != nil {
-		c.JSON(400, gin.H{"error": "invalid account ID"})
-		return
-	}
-	quote, err := h.Service.Quote(c.Request.Context(), id, c.Query("on"))
-	switch {
-	case errors.Is(err, service.ErrInvalidPrepayment):
-		c.JSON(400, gin.H{"error": "Choose a loan and a valid date"})
-	case err != nil:
-		c.JSON(500, gin.H{"error": "Could not calculate the loan balance"})
-	default:
-		c.JSON(200, quote)
+func (h LoanPrepayments) Postings(c *gin.Context) {
+	if id, ok := pathUUID(c, "accountId", "invalid account ID"); ok {
+		postings, err := h.Service.Postings(c.Request.Context(), id)
+		errorMap{fallback: "Could not load loan payments"}.answer(c, 200, postings, err)
 	}
 }
 
-func (h LoanLinks) SavePrepayment(c *gin.Context) {
-	account, err := uuid.Parse(c.Param("accountId"))
-	payment, paymentErr := uuid.Parse(c.Param("paymentId"))
+func (h LoanPrepayments) Quote(c *gin.Context) {
+	if id, ok := pathUUID(c, "accountId", "invalid account ID"); ok {
+		quote, err := h.Service.Quote(c.Request.Context(), id, c.Query("on"))
+		errorMap{cases: []errorCase{
+			{service.ErrInvalidPrepayment, 400, "Choose a loan and a valid date"},
+		}, fallback: "Could not calculate the loan balance"}.answer(c, 200, quote, err)
+	}
+}
+
+func (h LoanPrepayments) Save(c *gin.Context) {
 	var p model.LoanPrepayment
-	if err != nil || paymentErr != nil || c.ShouldBindJSON(&p) != nil {
-		c.JSON(400, gin.H{"error": "Invalid prepayment"})
+	account, payment, ok := prepaymentIDs(c)
+	if !ok || !bindJSONAs(c, &p, "Invalid prepayment") {
 		return
 	}
 	p.AccountID, p.PaymentID = account, payment
-	err = h.Service.SavePrepayment(c.Request.Context(), p)
-	switch {
-	case errors.Is(err, service.ErrInvalidPrepayment):
-		c.JSON(400, gin.H{"error": err.Error()})
-	case errors.Is(err, repository.ErrAuditConflict):
-		c.JSON(409, gin.H{"error": "Refresh, then check the payment, its amount and the new EMI's date."})
-	case err != nil:
-		c.JSON(500, gin.H{"error": "Could not save the prepayment"})
-	default:
-		c.JSON(200, gin.H{"saved": true})
+	err := h.Service.Save(c.Request.Context(), p)
+	errorMap{cases: []errorCase{
+		{service.ErrInvalidPrepayment, 400, ""},
+		{repository.ErrAuditConflict, 409, "Refresh, then check the payment, its amount and the new EMI's date."},
+	}, fallback: "Could not save the prepayment"}.answer(c, 200, gin.H{"saved": true}, err)
+}
+
+func (h LoanPrepayments) Remove(c *gin.Context) {
+	if account, payment, ok := prepaymentIDs(c); ok {
+		err := h.Service.Remove(c.Request.Context(), account, payment)
+		errorMap{cases: []errorCase{
+			{repository.ErrNotFound, 404, "This payment isn't marked as a prepayment."},
+		}, fallback: "Could not remove the prepayment"}.answer(c, 200, gin.H{"saved": true}, err)
 	}
 }
 
-func (h LoanLinks) RemovePrepayment(c *gin.Context) {
-	account, err := uuid.Parse(c.Param("accountId"))
-	payment, paymentErr := uuid.Parse(c.Param("paymentId"))
-	if err != nil || paymentErr != nil {
-		c.JSON(400, gin.H{"error": "Invalid prepayment"})
-		return
+func prepaymentIDs(c *gin.Context) (account, payment uuid.UUID, ok bool) {
+	if account, ok = pathUUID(c, "accountId", "Invalid prepayment"); ok {
+		payment, ok = pathUUID(c, "paymentId", "Invalid prepayment")
 	}
-	err = h.Service.RemovePrepayment(c.Request.Context(), account, payment)
-	switch {
-	case errors.Is(err, repository.ErrNotFound):
-		c.JSON(404, gin.H{"error": "This payment isn't marked as a prepayment."})
-	case err != nil:
-		c.JSON(500, gin.H{"error": "Could not remove the prepayment"})
-	default:
-		c.JSON(200, gin.H{"saved": true})
-	}
+	return account, payment, ok
 }

@@ -1,0 +1,140 @@
+.messageParts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.loadingMessage {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 1.5rem;
+}
+
+.loadingSpinner {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex: 0 0 auto;
+  border: 2px solid color-mix(in srgb, var(--color-primary-light) 26%, transparent);
+  border-top-color: var(--color-primary-light);
+  border-radius: 999px;
+  animation: agentChatSpin 0.8s linear infinite;
+}
+
+.loadingText {
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.toolPart {
+  padding: 0.48rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--color-border-muted) 72%, transparent);
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, var(--color-background) 64%, transparent);
+}
+
+.toolPartHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.toolPartHeader::-webkit-details-marker { display: none; }
+
+.toolDetails {
+  margin: 0.55rem 0 0;
+  padding: 0.55rem;
+  overflow-x: auto;
+  border-top: 1px solid var(--color-border-muted);
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.reasoningPart {
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+}
+
+.reasoningPart summary { cursor: pointer; }
+
+.reasoningPart > div { margin-top: 0.5rem; }
+
+.toolPartPending {
+  border-color: color-mix(in srgb, var(--color-primary-light) 58%, var(--color-border-muted));
+}
+
+.toolIcon {
+  flex: 0 0 auto;
+  margin-top: 0.12rem;
+  color: color-mix(in srgb, var(--color-primary-light) 76%, var(--color-text-secondary));
+}
+
+.toolText {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.toolPartPending .toolText {
+  color: var(--color-text-secondary);
+  background: linear-gradient(
+    90deg,
+    var(--color-text-secondary) 0%,
+    var(--color-text-secondary) 35%,
+    var(--color-text) 50%,
+    var(--color-text-secondary) 65%,
+    var(--color-text-secondary) 100%
+  );
+  background-size: 220% 100%;
+  background-clip: text;
+  animation: toolTextColorSweep 1.35s linear infinite;
+  -webkit-text-fill-color: transparent;
+}
+
+.toolName {
+  color: var(--color-text);
+  font-size: 0.92rem;
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.toolSummary {
+  color: var(--color-text-secondary);
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loadingSpinner,
+  .toolPartPending .toolText { animation: none; }
+
+  .toolPartPending .toolText {
+    background: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
+@keyframes agentChatSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes toolTextColorSweep {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}

@@ -44,9 +44,10 @@ func (f *fakeJobService) Rerun(context.Context, service.RerunInput) (service.Rer
 	return service.RerunResult{Queued: 1, Skipped: []service.RerunSkip{}}, f.err
 }
 
-func jobRouter(svc service.JobService) *gin.Engine {
+func jobRouter(svc *fakeJobService) *gin.Engine {
 	gin.SetMode(gin.TestMode)
-	h := NewJobHandler(svc)
+	h := JobHandler{Queries: svc, Actions: svc}
+	review := ReviewHandler{Review: svc, Reruns: svc}
 	r := gin.New()
 	r.GET("/jobs", h.List)
 	r.GET("/jobs/:id", h.Get)
@@ -55,10 +56,10 @@ func jobRouter(svc service.JobService) *gin.Engine {
 	r.POST("/jobs/retry-failed", h.RetryFailed)
 	r.POST("/jobs/:id/run-again", h.RunAgain)
 	r.POST("/jobs/:id/dismiss", h.Dismiss)
-	r.POST("/messages/rerun", h.Rerun)
-	r.POST("/messages/:id/create", h.CreateFromReview)
-	r.POST("/messages/:id/continue", h.ContinueMessage)
-	r.POST("/messages/:id/dismiss", h.DismissMessage)
+	r.POST("/messages/rerun", review.Rerun)
+	r.POST("/messages/:id/create", review.CreateFromReview)
+	r.POST("/messages/:id/continue", review.ContinueMessage)
+	r.POST("/messages/:id/dismiss", review.DismissMessage)
 	return r
 }
 

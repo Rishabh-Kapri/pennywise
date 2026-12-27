@@ -1,20 +1,24 @@
 import { memo, useDeferredValue, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ChartBar, Info, Scales } from '@phosphor-icons/react';
+import { Bar, BarChart, Tooltip } from 'recharts';
+import { Info, Scales } from '@phosphor-icons/react';
 import { Card } from '@/components/common/Card/Card';
-import { Segmented } from '@/components/common';
 import { formatCurrency } from '@/utils/format';
 import { formatPercent, monthLabel, shareOfIncome, type CashFlowSummary } from '../cashFlow';
 import { useCashFlowSummary } from '../hooks/useCashFlowSummary';
-import { AXIS_TICK, COLORS, CURSOR_FILL, GRID_COLOR, axisCurrency, formatMonthTick } from '../chartTheme';
-import { EmptyState, FlowBar, MonthTable, Note, Stat, StatRow, TooltipCard, type FlowSegment } from './ReportParts';
+import { COLORS, CURSOR_FILL } from '../chartTheme';
+import { ChartFrame, MonthAxes, TrendCard } from './ReportCharts';
+import {
+  EmptyState,
+  FlowBar,
+  Legend,
+  Note,
+  ReportStack,
+  Stat,
+  StatRow,
+  TooltipCard,
+  type FlowSegment,
+} from './ReportParts';
 import styles from './OverviewReport.module.css';
-
-type View = 'chart' | 'table';
-const VIEW_OPTIONS = [
-  { value: 'chart', label: 'Chart' },
-  { value: 'table', label: 'Table' },
-] as const;
 
 export default function OverviewReport() {
   const { summary, loading } = useCashFlowSummary();
@@ -31,7 +35,7 @@ export default function OverviewReport() {
   const netInvested = summary.invested - summary.withdrawn;
 
   return (
-    <div className={styles.stack}>
+    <ReportStack>
       <StatRow>
         <Stat
           label="Earned income"
@@ -92,7 +96,7 @@ export default function OverviewReport() {
       <MonthlyCard summary={summary} />
 
       <TransferNote summary={summary} />
-    </div>
+    </ReportStack>
   );
 }
 
@@ -218,18 +222,9 @@ const MonthlyChart = memo(function MonthlyChart({ summary, everydayOnly }: Month
   const showOneOff = hasOneOff && !everydayOnly;
 
   return (
-    <ResponsiveContainer width="100%" height={CHART_HEIGHT} initialDimension={{ width: 600, height: CHART_HEIGHT }}>
+    <ChartFrame height={CHART_HEIGHT}>
       <BarChart data={data} barGap={2} barCategoryGap="24%">
-        <CartesianGrid vertical={false} stroke={GRID_COLOR} />
-        <XAxis
-          dataKey="month"
-          tickFormatter={formatMonthTick}
-          axisLine={{ stroke: GRID_COLOR }}
-          tickLine={false}
-          tick={AXIS_TICK}
-          minTickGap={8}
-        />
-        <YAxis axisLine={false} tickLine={false} width={56} tick={AXIS_TICK} tickFormatter={axisCurrency} />
+        <MonthAxes />
         <Tooltip
           cursor={{ fill: CURSOR_FILL }}
           content={({ active, payload }) => {
@@ -274,83 +269,65 @@ const MonthlyChart = memo(function MonthlyChart({ summary, everydayOnly }: Month
           isAnimationActive={false}
         />
       </BarChart>
-    </ResponsiveContainer>
+    </ChartFrame>
   );
 });
 
 function MonthlyCard({ summary }: { summary: CashFlowSummary }) {
-  const [view, setView] = useState<View>('chart');
   // one big purchase (a house) flattens every other month; let it be hidden
   const [everydayOnly, setEverydayOnly] = useState(false);
   const hasOneOff = summary.oneOff > 0;
   const showOneOff = hasOneOff && !everydayOnly;
 
   const drawn = useDeferredValue(summary, null);
-  const rate = (month: string | null) => spentOfIncome(summary, month);
 
   return (
-    <Card
+    <TrendCard
       title="Month by month"
-      icon={<ChartBar size={18} />}
-      actions={<Segmented label="View" options={VIEW_OPTIONS} value={view} onChange={setView} />}
+      months={summary.months}
+      rows={[
+        { key: 'income', label: 'Earned income', monthly: summary.incomeMonthly },
+        { key: 'spending', label: 'Spending', monthly: summary.spendingMonthly },
+        ...(hasOneOff ? [{ key: 'oneOff', label: 'One-off', monthly: summary.oneOffMonthly }] : []),
+        {
+          key: 'rate',
+          label: 'Spent of income',
+          monthly: {},
+          format: (_value: number, month: string | null) => spentOfIncome(summary, month),
+          total: 0,
+          emphasis: true,
+        },
+        {
+          key: 'invested',
+          label: 'Net invested',
+          monthly: Object.fromEntries(
+            summary.months.map((m) => [m, (summary.investedMonthly[m] ?? 0) - (summary.withdrawnMonthly[m] ?? 0)]),
+          ),
+        },
+      ]}
     >
-      {view === 'chart' ? (
-        <>
-          <div className={styles.chartBar}>
-            <div className={styles.legend}>
-              <LegendItem color={COLORS.income} label="Earned income" />
-              <LegendItem color={COLORS.spending} label="Spending" />
-              {showOneOff && <LegendItem color={COLORS.oneOff} label="One-off" />}
-            </div>
-            {hasOneOff && (
-              <label className={styles.toggle}>
-                <input type="checkbox" checked={everydayOnly} onChange={(e) => setEverydayOnly(e.target.checked)} />
-                Hide one-offs
-              </label>
-            )}
-          </div>
-          {/* Drawn after the figures, which it would otherwise hold up. */}
-          {drawn ? (
-            <MonthlyChart summary={drawn} everydayOnly={everydayOnly} />
-          ) : (
-            <div style={{ height: CHART_HEIGHT }} />
-          )}
-        </>
-      ) : (
-        <MonthTable
-          months={summary.months}
-          rows={[
-            { key: 'income', label: 'Earned income', monthly: summary.incomeMonthly },
-            { key: 'spending', label: 'Spending', monthly: summary.spendingMonthly },
-            ...(hasOneOff ? [{ key: 'oneOff', label: 'One-off', monthly: summary.oneOffMonthly }] : []),
-            {
-              key: 'rate',
-              label: 'Spent of income',
-              monthly: {},
-              format: (_value: number, month: string | null) => rate(month),
-              total: 0,
-              emphasis: true,
-            },
-            {
-              key: 'invested',
-              label: 'Net invested',
-              monthly: Object.fromEntries(
-                summary.months.map((m) => [m, (summary.investedMonthly[m] ?? 0) - (summary.withdrawnMonthly[m] ?? 0)]),
-              ),
-            },
+      <div className={styles.chartBar}>
+        <Legend
+          items={[
+            { name: 'Earned income', color: COLORS.income },
+            { name: 'Spending', color: COLORS.spending },
+            ...(showOneOff ? [{ name: 'One-off', color: COLORS.oneOff }] : []),
           ]}
         />
+        {hasOneOff && (
+          <label className={styles.toggle}>
+            <input type="checkbox" checked={everydayOnly} onChange={(e) => setEverydayOnly(e.target.checked)} />
+            Hide one-offs
+          </label>
+        )}
+      </div>
+      {/* Drawn after the figures, which it would otherwise hold up. */}
+      {drawn ? (
+        <MonthlyChart summary={drawn} everydayOnly={everydayOnly} />
+      ) : (
+        <div style={{ height: CHART_HEIGHT }} />
       )}
-    </Card>
-  );
-}
-
-function LegendItem({ color, label }: { color: string; label: string }) {
-  return (
-    <span className={styles.legendItem}>
-      <span className={styles.legendSwatch} style={{ background: color }} />
-      {label}
-    </span>
+    </TrendCard>
   );
 }
 

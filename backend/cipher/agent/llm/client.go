@@ -1,15 +1,16 @@
 package llm
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/telemetry"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/otelSDK"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -31,7 +32,27 @@ func traceable(traced bool, messages []sharedModel.AgentMessage) []sharedModel.A
 	}}
 }
 
-func recordLLMContext(ctx context.Context, span trace.Span, req sharedModel.ChatRequest, conversationID *string) {
+// startGeneration opens the span of one model call, with its input on it.
+func (o *ObservedLLM) startGeneration(
+	ctx context.Context,
+	req sharedModel.ChatRequest,
+	conversationID *string,
+	traced bool,
+) (context.Context, trace.Span) {
+	ctx, span := o.telemetry.TraceStartWithScope(ctx, otelSDK.LLMScope, "chat "+req.Model)
+	input, err := telemetry.JSON(observationInput(traceable(traced, req.Messages)), spanContentLimit)
+	if err != nil {
+		span.RecordError(err)
+	}
+	span.SetAttributes(
+		attribute.String("langfuse.observation.type", "generation"),
+		attribute.String("gen_ai.request.model", req.Model),
+		attribute.Int("gen_ai.request.max_tokens", req.MaxTokens),
+		attribute.Int("gen_ai.request.tool_count", len(req.Tools)),
+		attribute.String("gen_ai.prompt", input),
+		attribute.String("langfuse.observation.input", input),
+	)
+
 	if conversationID != nil && *conversationID != "" {
 		span.SetAttributes(attribute.String("langfuse.session.id", *conversationID))
 	}
@@ -48,6 +69,33 @@ func recordLLMContext(ctx context.Context, span trace.Span, req sharedModel.Chat
 	}
 	if userID, err := utils.UserIDFromContext(ctx); err == nil {
 		span.SetAttributes(attribute.String("langfuse.user.id", userID.String()))
+	}
+	return ctx, span
+}
+
+func recordOutput(span trace.Span, text string, calls []sharedModel.ToolCall) {
+	output, err := telemetry.JSON(observationOutput(text, calls), spanContentLimit)
+	if err != nil {
+		span.RecordError(err)
+		return
+	}
+	span.SetAttributes(
+		attribute.String("gen_ai.completion", output),
+		attribute.String("langfuse.observation.output", output),
+	)
+}
+
+// recordModel notes the model that answered, which may not be the one asked for.
+func recordModel(span trace.Span, requested, answered string) {
+	if answered == "" {
+		return
+	}
+	span.SetAttributes(
+		attribute.String("gen_ai.response.model", answered),
+		attribute.String("langfuse.observation.model.name", answered),
+	)
+	if answered != requested {
+		span.SetName("chat " + answered)
 	}
 }
 
@@ -139,64 +187,30 @@ func (o *ObservedLLM) chat(
 	conversationID *string,
 	traced bool,
 ) (*sharedModel.ChatResponse, error) {
-	ctx, span := o.telemetry.TraceStartWithScope(ctx, otelSDK.LLMScope, "chat "+req.Model)
+	ctx, span := o.startGeneration(ctx, req, conversationID, traced)
 	defer span.End()
 
-	serializedMessages, marshalErr := telemetry.JSON(observationInput(traceable(traced, req.Messages)), spanContentLimit)
-	if marshalErr != nil {
-		span.RecordError(marshalErr)
-	}
-
-	recordLLMContext(ctx, span, req, conversationID)
-
-	span.SetAttributes(
-		attribute.String("langfuse.observation.type", "generation"),
-		attribute.String("gen_ai.request.model", req.Model),
-		attribute.Int("gen_ai.request.max_tokens", req.MaxTokens),
-		attribute.Int("gen_ai.request.tool_count", len(req.Tools)),
-		attribute.String("gen_ai.prompt", serializedMessages),
-		attribute.String("langfuse.observation.input", serializedMessages),
-	)
-
 	res, err := o.client.Chat(ctx, req, conversationID)
-	if err != nil && !traced {
-		// A provider's error can quote the request.
+	if err != nil {
+		// Provider errors may quote requests, even when tracing was enabled.
 		span.SetStatus(codes.Error, "model call failed")
 		return nil, err
 	}
-	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		return nil, err
-	}
 
-	output, reasoning := observationOutput(contentText(res.Message.Content), res.Message.ToolCalls), res.Reasoning
-	if !traced {
-		output, reasoning = notTraced, ""
+	if traced {
+		recordOutput(span, contentText(res.Message.Content), res.Message.ToolCalls)
+	} else {
+		recordOutput(span, notTraced, nil)
 	}
-	serializedMessage, marshalErr := telemetry.JSON(output, spanContentLimit)
-	if marshalErr != nil {
-		span.RecordError(marshalErr)
-	}
-
+	recordModel(span, req.Model, res.Model)
+	recordUsage(span, res.Usage)
 	span.SetAttributes(
-		attribute.String("gen_ai.completion", serializedMessage),
-		attribute.String("langfuse.observation.output", serializedMessage),
-		attribute.String("gen_ai.response.model", res.Model),
 		attribute.String("gen_ai.response.finish_reason", string(res.StopReason)),
 		attribute.Int("gen_ai.response.tool_call_count", len(res.Message.ToolCalls)),
 	)
-	if res.Model != "" {
-		span.SetAttributes(attribute.String("langfuse.observation.model.name", res.Model))
+	if traced && res.Reasoning != "" {
+		span.SetAttributes(attribute.String("langfuse.observation.metadata.reasoning", bounded(res.Reasoning, spanContentLimit)))
 	}
-	if reasoning != "" {
-		span.SetAttributes(attribute.String("langfuse.observation.metadata.reasoning", boundedText(reasoning)))
-	}
-	if res.Model != "" && res.Model != req.Model {
-		span.SetName("chat " + res.Model)
-	}
-	recordUsage(span, res.Usage)
-
 	span.SetStatus(codes.Ok, "")
 
 	return res, nil
@@ -208,25 +222,9 @@ func (o *ObservedLLM) stream(
 	conversationID *string,
 	traced bool,
 ) <-chan sharedModel.StreamChunk {
-	ctx, span := o.telemetry.TraceStartWithScope(ctx, otelSDK.LLMScope, "chat "+req.Model)
-
-	serializedMessages, marshalErr := telemetry.JSON(observationInput(traceable(traced, req.Messages)), spanContentLimit)
-	if marshalErr != nil {
-		span.RecordError(marshalErr)
-	}
-
+	ctx, span := o.startGeneration(ctx, req, conversationID, traced)
 	logger.Logger(ctx).
 		Info("Chatting with agent", "chat_type", req.ChatType, "spanId", span.SpanContext().SpanID(), "model", req.Model)
-
-	recordLLMContext(ctx, span, req, conversationID)
-	span.SetAttributes(
-		attribute.String("langfuse.observation.type", "generation"),
-		attribute.String("gen_ai.request.model", req.Model),
-		attribute.Int("gen_ai.request.max_tokens", req.MaxTokens),
-		attribute.Int("gen_ai.request.tool_count", len(req.Tools)),
-		attribute.String("gen_ai.prompt", serializedMessages),
-		attribute.String("langfuse.observation.input", serializedMessages),
-	)
 
 	upstream := o.client.Stream(ctx, req, conversationID)
 	out := make(chan sharedModel.StreamChunk)
@@ -236,7 +234,7 @@ func (o *ObservedLLM) stream(
 		defer span.End()
 		var output strings.Builder
 		var reasoning strings.Builder
-		toolCalls := make(map[int]*streamedToolCall)
+		toolCalls := make(streamedToolCalls)
 		completed := false
 		firstToken := false
 		defer func() {
@@ -244,18 +242,7 @@ func (o *ObservedLLM) stream(
 				return
 			}
 			if completed || output.Len() > 0 || len(toolCalls) > 0 {
-				serializedOutput, err := telemetry.JSON(
-					observationOutput(output.String(), orderedStreamToolCalls(toolCalls)),
-					spanContentLimit,
-				)
-				if err != nil {
-					span.RecordError(err)
-				} else {
-					span.SetAttributes(
-						attribute.String("langfuse.observation.output", serializedOutput),
-						attribute.String("gen_ai.completion", serializedOutput),
-					)
-				}
+				recordOutput(span, output.String(), toolCalls.ordered())
 			}
 			if reasoning.Len() > 0 {
 				span.SetAttributes(attribute.String("langfuse.observation.metadata.reasoning", reasoning.String()))
@@ -267,57 +254,27 @@ func (o *ObservedLLM) stream(
 				// Keep reasoning separate from the answer and first-answer-token timing.
 				writeBounded(&reasoning, chunk.Text)
 			case sharedModel.ChunkEventText:
-				if chunk.Text != "" {
-					if !firstToken {
-						span.SetAttributes(
-							attribute.String(
-								"langfuse.observation.completion_start_time",
-								time.Now().UTC().Format(time.RFC3339Nano),
-							),
-						)
-						firstToken = true
-					}
-					writeBounded(&output, chunk.Text)
+				if chunk.Text != "" && !firstToken {
+					firstToken = true
+					span.SetAttributes(attribute.String(
+						"langfuse.observation.completion_start_time",
+						time.Now().UTC().Format(time.RFC3339Nano),
+					))
 				}
+				writeBounded(&output, chunk.Text)
 			case sharedModel.ChunkEventToolCallStart:
-				tool := toolCalls[chunk.OutputIndex]
-				if tool == nil {
-					tool = &streamedToolCall{}
-					toolCalls[chunk.OutputIndex] = tool
-				}
-				if chunk.ToolCallID != "" {
-					tool.id = chunk.ToolCallID
-				}
-				if chunk.ToolName != "" {
-					tool.name = chunk.ToolName
-				}
+				tool := toolCalls.at(chunk.OutputIndex)
+				tool.id = cmp.Or(chunk.ToolCallID, tool.id)
+				tool.name = cmp.Or(chunk.ToolName, tool.name)
 			case sharedModel.ChunkEventToolCallDelta:
-				tool := toolCalls[chunk.OutputIndex]
-				if tool == nil {
-					tool = &streamedToolCall{}
-					toolCalls[chunk.OutputIndex] = tool
-				}
-				writeBounded(&tool.args, chunk.ToolArgsDelta)
+				writeBounded(&toolCalls.at(chunk.OutputIndex).args, chunk.ToolArgsDelta)
 			case sharedModel.ChunkEventCompleted:
 				completed = true
 				recordUsage(span, chunk.Usage)
-				if chunk.Model != "" {
-					span.SetAttributes(
-						attribute.String("gen_ai.response.model", chunk.Model),
-						attribute.String("langfuse.observation.model.name", chunk.Model),
-					)
-					if chunk.Model != req.Model {
-						span.SetName("chat " + chunk.Model)
-					}
-				}
+				recordModel(span, req.Model, chunk.Model)
 				span.SetStatus(codes.Ok, "")
 			case sharedModel.ChunkEventError:
-				if !traced {
-					span.SetStatus(codes.Error, "model call failed")
-					break
-				}
-				span.SetAttributes(attribute.String("gen_ai.stream.error", chunk.Text))
-				span.SetStatus(codes.Error, chunk.Text)
+				span.SetStatus(codes.Error, "model call failed")
 			}
 			select {
 			case out <- chunk:

@@ -1,13 +1,13 @@
 import { StyleSheet, View } from 'react-native';
 import { colors, spacing } from '../theme';
-import { AppText } from './AppText';
+import { Caption } from './AppText';
 import { PennywiseMark } from './PennywiseMark';
 
 export function LoadingStateView({ label = 'Loading' }: { label?: string }) {
   return (
     <View style={styles.container}>
       <PennywiseMark size={56} animated />
-      <AppText variant="caption" muted>{label}</AppText>
+      <Caption>{label}</Caption>
     </View>
   );
 }

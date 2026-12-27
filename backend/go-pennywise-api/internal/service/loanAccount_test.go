@@ -5,11 +5,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 )
 
 type savedLoanTerms struct {
@@ -37,7 +38,7 @@ func TestLoanRetryRequiresTheSameBudgetDraftAndTerms(t *testing.T) {
 	terms := req.Metadata
 	terms.AccountID = id
 	saved := &model.Account{ID: id, BudgetID: budget, Name: req.Name, Type: req.Type}
-	accounts := new(svcAccountRepo)
+	accounts := new(mockAccountRepo)
 	accounts.On("Create", mock.Anything, mock.MatchedBy(func(a model.Account) bool {
 		return a.ID == id && a.BudgetID == budget
 	})).Return(nil, errors.New("duplicate account")).Twice()

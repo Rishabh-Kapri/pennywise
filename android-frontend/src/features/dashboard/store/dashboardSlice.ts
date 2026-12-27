@@ -1,7 +1,7 @@
 import { createAsyncThunk, createSelector, createSlice, isAnyOf } from '@reduxjs/toolkit';
 import type { RootState } from '../../../app/store';
 import { apiClient } from '../../../utils/api';
-import { LoadingState, type PaginationResponse } from '../../../utils/constants';
+import type { LoadingState, PaginationResponse } from '../../../utils/constants';
 import { addDays, shiftMonth, todayKey } from '../../../utils/date';
 import { BudgetAccountType, TrackingAccountType, type Account } from '../../accounts/types';
 import { setSelectedBudget } from '../../budget/store/budgetSlice';
@@ -13,7 +13,7 @@ import {
   updateTransaction,
   updateTransactionStatus
 } from '../../transactions/store/transactionSlice';
-import { TransactionStatus, type Transaction } from '../../transactions/types';
+import type { Transaction } from '../../transactions/types';
 
 // Port of react-frontend `features/dashboard/store`. The dashboard keeps its
 // own transaction window: other screens reload the shared transactions slice
@@ -45,11 +45,11 @@ const initialState: DashboardState = {
   activity: [],
   activityTruncated: false,
   activityStart: '',
-  activityLoading: LoadingState.IDLE,
+  activityLoading: 'idle',
   activityRequestId: null,
   cashFlow: null,
   cashFlowMonth: '',
-  cashFlowLoading: LoadingState.IDLE,
+  cashFlowLoading: 'idle',
   revision: 0,
   listIsNewer: false,
   error: null
@@ -83,7 +83,7 @@ const dashboardSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(fetchDashboardActivity.pending, (state, action) => {
-        state.activityLoading = LoadingState.PENDING;
+        state.activityLoading = 'pending';
         state.activityRequestId = action.meta.requestId;
         state.listIsNewer = false;
       })
@@ -92,27 +92,27 @@ const dashboardSlice = createSlice({
         state.activity = action.payload.transactions;
         state.activityTruncated = action.payload.truncated;
         state.activityStart = action.payload.startDate;
-        state.activityLoading = LoadingState.SUCCESS;
+        state.activityLoading = 'success';
         state.error = null;
       })
       .addCase(fetchDashboardActivity.rejected, (state, action) => {
         if (state.activityRequestId !== action.meta.requestId) return;
-        state.activityLoading = LoadingState.ERROR;
+        state.activityLoading = 'error';
         state.error = action.error.message ?? 'Failed to load recent activity';
       })
       .addCase(fetchDashboardCashFlow.pending, (state, action) => {
-        state.cashFlowLoading = LoadingState.PENDING;
+        state.cashFlowLoading = 'pending';
         state.cashFlowMonth = action.meta.arg;
       })
       .addCase(fetchDashboardCashFlow.fulfilled, (state, action) => {
         // a slower response for a month the user already stepped past
         if (state.cashFlowMonth !== action.meta.arg) return;
         state.cashFlow = action.payload;
-        state.cashFlowLoading = LoadingState.SUCCESS;
+        state.cashFlowLoading = 'success';
       })
       .addCase(fetchDashboardCashFlow.rejected, (state, action) => {
         if (state.cashFlowMonth !== action.meta.arg) return;
-        state.cashFlowLoading = LoadingState.ERROR;
+        state.cashFlowLoading = 'error';
         state.error = action.error.message ?? 'Failed to load cash flow';
       })
       // another budget's numbers must not linger while the new ones load
@@ -294,7 +294,7 @@ export function buildBalanceHistory(
 
 export const selectNeedsReviewCount = createSelector(
   [(state: RootState) => state.dashboard.activity],
-  (activity) => activity.filter((txn) => txn.status === TransactionStatus.UNAPPROVED).length
+  (activity) => activity.filter((txn) => txn.status === 'UNAPPROVED').length
 );
 
 export interface MonthSpending {

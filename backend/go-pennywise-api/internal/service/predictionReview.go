@@ -11,39 +11,36 @@ import (
 	"github.com/google/uuid"
 )
 
-type PredictionReviewService interface {
-	GetQueue(ctx context.Context, includeReviewed bool, limit int) ([]model.PredictionReviewItem, error)
-	Review(ctx context.Context, id uuid.UUID, req model.PredictionReviewRequest) (*model.PredictionReviewItem, error)
-}
-
-type predictionReviewService struct {
-	repo               repository.PredictionReviewRepository
-	transactionRepo    repository.TransactionRepository
-	transactionService TransactionService
+type PredictionReviewService struct {
+	repo            repository.PredictionReviewRepository
+	transactionRepo repository.TransactionRepository
+	transactions    *TransactionWriter
+	feedback        *PredictionFeedback
 }
 
 func NewPredictionReviewService(
 	repo repository.PredictionReviewRepository,
 	transactionRepo repository.TransactionRepository,
-	transactionService TransactionService,
-) PredictionReviewService {
-	return &predictionReviewService{
-		repo:               repo,
-		transactionRepo:    transactionRepo,
-		transactionService: transactionService,
+	transactions *TransactionWriter,
+	feedback *PredictionFeedback,
+) *PredictionReviewService {
+	return &PredictionReviewService{
+		repo:            repo,
+		transactionRepo: transactionRepo,
+		transactions:    transactions,
+		feedback:        feedback,
 	}
 }
 
-func (s *predictionReviewService) GetQueue(
+func (s *PredictionReviewService) GetQueue(
 	ctx context.Context,
 	includeReviewed bool,
 	limit int,
 ) ([]model.PredictionReviewItem, error) {
-	budgetID := utils.MustBudgetID(ctx)
-	return s.repo.GetQueue(ctx, budgetID, includeReviewed, limit)
+	return s.repo.GetQueue(ctx, utils.MustBudgetID(ctx), includeReviewed, limit)
 }
 
-func (s *predictionReviewService) Review(
+func (s *PredictionReviewService) Review(
 	ctx context.Context,
 	id uuid.UUID,
 	req model.PredictionReviewRequest,
@@ -71,7 +68,7 @@ func (s *predictionReviewService) Review(
 			return nil, errs.Wrap(errs.CodeTransactionLookupFailed, "error getting transaction", err)
 		}
 		if txn != nil {
-			s.transactionService.LearnFromTransaction(ctx, *txn)
+			s.feedback.LearnFromTransaction(ctx, *txn)
 		}
 
 	case model.PredictionReviewCorrect:
@@ -98,7 +95,7 @@ func (s *predictionReviewService) Review(
 
 		// Update owns the correction side effects: it marks the cipher
 		// prediction user-corrected and queues the payee-rule learning
-		if _, err := s.transactionService.Update(ctx, item.TransactionID, *txn, nil); err != nil {
+		if _, err := s.transactions.Update(ctx, item.TransactionID, *txn, nil); err != nil {
 			return nil, err
 		}
 		if err := s.repo.MarkReviewed(ctx, budgetID, id, nil, nil); err != nil {

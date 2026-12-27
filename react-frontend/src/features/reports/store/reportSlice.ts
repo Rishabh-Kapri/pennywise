@@ -1,4 +1,10 @@
-import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import {
+  createAsyncThunk,
+  createSlice,
+  type ActionReducerMapBuilder,
+  type AsyncThunk,
+  type PayloadAction,
+} from '@reduxjs/toolkit';
 import {
   EMPTY_REPORT_FILTERS,
   type CashFlowReport,
@@ -90,6 +96,32 @@ const initialState: ReportState = {
   error: null,
 };
 
+/** Keeps a report's answer under `key`, ignoring those that a newer request has replaced. */
+function addReportCases<Key extends 'cashFlow' | 'netWorth'>(
+  builder: ActionReducerMapBuilder<ReportState>,
+  thunk: AsyncThunk<NonNullable<ReportState[Key]>, ReportQueryArgs, object>,
+  key: Key,
+) {
+  const request = `${key}Request` as const;
+  const loading = `${key}Loading` as const;
+  builder
+    .addCase(thunk.pending, (state, action) => {
+      state[request] = action.meta.requestId;
+      state[loading] = LoadingState.PENDING;
+      state.error = null;
+    })
+    .addCase(thunk.fulfilled, (state, action) => {
+      if (state[request] !== action.meta.requestId) return;
+      state[loading] = LoadingState.SUCCESS;
+      (state as ReportState)[key] = action.payload;
+    })
+    .addCase(thunk.rejected, (state, action) => {
+      if (state[request] !== action.meta.requestId) return;
+      state[loading] = LoadingState.ERROR;
+      state.error = action.error.message ?? null;
+    });
+}
+
 const reportSlice = createSlice({
   name: 'reports',
   initialState,
@@ -116,37 +148,8 @@ const reportSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
-    builder
-      .addCase(fetchCashFlowReport.pending, (state, action) => {
-        state.cashFlowRequest = action.meta.requestId;
-        state.cashFlowLoading = LoadingState.PENDING;
-        state.error = null;
-      })
-      .addCase(fetchCashFlowReport.fulfilled, (state, action) => {
-        if (state.cashFlowRequest !== action.meta.requestId) return;
-        state.cashFlowLoading = LoadingState.SUCCESS;
-        state.cashFlow = action.payload;
-      })
-      .addCase(fetchCashFlowReport.rejected, (state, action) => {
-        if (state.cashFlowRequest !== action.meta.requestId) return;
-        state.cashFlowLoading = LoadingState.ERROR;
-        state.error = action.error.message ?? null;
-      })
-      .addCase(fetchNetWorthReport.pending, (state, action) => {
-        state.netWorthRequest = action.meta.requestId;
-        state.netWorthLoading = LoadingState.PENDING;
-        state.error = null;
-      })
-      .addCase(fetchNetWorthReport.fulfilled, (state, action) => {
-        if (state.netWorthRequest !== action.meta.requestId) return;
-        state.netWorthLoading = LoadingState.SUCCESS;
-        state.netWorth = action.payload;
-      })
-      .addCase(fetchNetWorthReport.rejected, (state, action) => {
-        if (state.netWorthRequest !== action.meta.requestId) return;
-        state.netWorthLoading = LoadingState.ERROR;
-        state.error = action.error.message ?? null;
-      });
+    addReportCases(builder, fetchCashFlowReport, 'cashFlow');
+    addReportCases(builder, fetchNetWorthReport, 'netWorth');
   },
 });
 

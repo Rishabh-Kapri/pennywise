@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 )
 
 // fakeRecurringRepo keeps one rule and moves it on like the real MarkRun.
@@ -33,9 +33,12 @@ func (f *fakeRecurringRepo) MarkRun(_ context.Context, rule model.RecurringTrans
 // fakeCreatingTxnService records the transactions it is asked to create and
 // whether each was inside the caller's database transaction.
 type fakeCreatingTxnService struct {
-	TransactionService
 	dates []model.Date
 	inTx  []bool
+}
+
+func (f *fakeCreatingTxnService) ValidateBooking(context.Context, model.Transaction) error {
+	return nil
 }
 
 func (f *fakeCreatingTxnService) Create(ctx context.Context, txn model.Transaction) ([]model.Transaction, error) {
@@ -59,7 +62,7 @@ func TestRecurringMaterialize_CatchesUpOnTheAnchorDay(t *testing.T) {
 	repo := &fakeRecurringRepo{rule: monthlyRule("2027-01-31", 31)}
 	txns := &fakeCreatingTxnService{}
 	db := &recordingDBTxn{}
-	svc := &recurringTransactionService{repo: repo, transactionService: txns, dbTxn: db}
+	svc := &RecurringTransactionService{repo: repo, transactions: txns, dbTxn: db}
 
 	created, err := svc.materializeRule(context.Background(), repo.rule, "2027-05-31")
 
@@ -67,8 +70,7 @@ func TestRecurringMaterialize_CatchesUpOnTheAnchorDay(t *testing.T) {
 	assert.Equal(t, 5, created)
 	assert.Equal(t, []model.Date{"2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"}, txns.dates)
 	assert.Equal(t, []bool{true, true, true, true, true}, txns.inTx)
-	begun, committed, rolledBack := db.counts()
-	assert.Equal(t, [3]int{5, 5, 0}, [3]int{begun, committed, rolledBack})
+	assert.Equal(t, txCounts{begun: 5, committed: 5}, db.counts())
 }
 
 // C10: when another run already moved the rule on, this run's transaction is
@@ -77,7 +79,7 @@ func TestRecurringMaterialize_StopsWhenAnotherRunGotThereFirst(t *testing.T) {
 	repo := &fakeRecurringRepo{rule: monthlyRule("2027-01-15", 15), stolenAt: "2027-02-15"}
 	txns := &fakeCreatingTxnService{}
 	db := &recordingDBTxn{}
-	svc := &recurringTransactionService{repo: repo, transactionService: txns, dbTxn: db}
+	svc := &RecurringTransactionService{repo: repo, transactions: txns, dbTxn: db}
 
 	created, err := svc.materializeRule(context.Background(), repo.rule, "2027-04-30")
 
@@ -85,6 +87,5 @@ func TestRecurringMaterialize_StopsWhenAnotherRunGotThereFirst(t *testing.T) {
 	assert.Equal(t, 1, created)
 	assert.Equal(t, []model.Date{"2027-01-15"}, repo.marks)
 	assert.Equal(t, repo.marks, txns.dates, "lost reservation must not invoke Create")
-	_, committed, rolledBack := db.counts()
-	assert.Equal(t, [2]int{1, 1}, [2]int{committed, rolledBack}, "the second occurrence's transaction was rolled back")
+	assert.Equal(t, txCounts{begun: 2, committed: 1, rolledBack: 1}, db.counts(), "the second occurrence's transaction was rolled back")
 }

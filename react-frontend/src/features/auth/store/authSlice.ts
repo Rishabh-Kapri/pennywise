@@ -1,61 +1,39 @@
 import {
-  createSlice,
   createAsyncThunk,
+  createSlice,
+  isPending,
+  isFulfilled,
+  isRejected,
   type PayloadAction,
 } from '@reduxjs/toolkit';
 import type { RootState } from '@/app/store';
 import { LoadingState } from '@/utils';
-import type {
-  AuthState,
-  AuthTokens,
-  LoginResponse,
-} from '../types/auth.types';
+import type { AuthState, LoginResponse } from '../types/auth.types';
 import { apiClient, type RefreshedToken } from '@/utils/api';
 import { signedOut, storedRefreshToken } from './session';
 
-const initialState: AuthState = {
-  ...signedOut,
-  loading: LoadingState.IDLE,
-  error: null,
+const initialState: AuthState = { ...signedOut, loading: LoadingState.IDLE, error: null };
+
+const login = async (path: string, body: object, failed: string, reject: (message: string) => unknown) => {
+  try {
+    return await apiClient.post<LoginResponse>(path, body);
+  } catch (error) {
+    return reject(error instanceof Error ? error.message : failed) as never;
+  }
 };
 
-// Async thunk to authenticate with Google
-export const loginWithGoogle = createAsyncThunk<
-  LoginResponse,
-  string, // Google credential (JWT token)
-  { rejectValue: string }
->('auth/loginWithGoogle', async (code, { rejectWithValue }) => {
-  try {
-    const response = await apiClient.post<LoginResponse>('auth/google', {
-      code,
-    });
-    return response;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Login failed';
-    return rejectWithValue(message);
-  }
-});
+/** Signs in with a Google authorization code. */
+export const loginWithGoogle = createAsyncThunk<LoginResponse, string, { rejectValue: string }>(
+  'auth/loginWithGoogle',
+  (code, { rejectWithValue }) => login('auth/google', { code }, 'Login failed', rejectWithValue),
+);
 
-// Async thunk to log into the seeded demo account (no Google required)
-export const loginAsDemo = createAsyncThunk<
-  LoginResponse,
-  void,
-  { rejectValue: string }
->('auth/loginAsDemo', async (_, { rejectWithValue }) => {
-  try {
-    const response = await apiClient.post<LoginResponse>(
-      'auth/demo',
-      {},
-    );
-    return response;
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : 'Demo login failed';
-    return rejectWithValue(message);
-  }
-});
+/** Signs in to the seeded demo account (no Google required). */
+export const loginAsDemo = createAsyncThunk<LoginResponse, void, { rejectValue: string }>(
+  'auth/loginAsDemo',
+  (_, { rejectWithValue }) => login('auth/demo', {}, 'Demo login failed', rejectWithValue),
+);
 
-// Async thunk to logout
 export const logout = createAsyncThunk<void, void, { state: RootState }>(
   'auth/logout',
   async (_, { dispatch, getState }) => {
@@ -79,49 +57,26 @@ const authSlice = createSlice({
       state.tokens.expiresAt = Date.now() + action.payload.expiresIn * 1000;
     },
     /** Signed out, here or because the session ended on the server. */
-    sessionEnded: () => ({ ...signedOut, loading: LoadingState.IDLE, error: null }),
+    sessionEnded: () => initialState,
   },
   extraReducers: (builder) => {
-    // Shared login handlers (Google and demo logins behave identically)
-    const loginPending = (state: AuthState) => {
-      state.loading = LoadingState.PENDING;
-      state.error = null;
-    };
-    const loginFulfilled = (
-      state: AuthState,
-      action: PayloadAction<LoginResponse, string, { requestId: string }>,
-    ) => {
-      const { user, accessToken, refreshToken, expiresIn } = action.payload;
-      const tokens: AuthTokens = {
-        accessToken,
-        refreshToken,
-        expiresAt: Date.now() + expiresIn * 1000,
-      };
-      state.sessionId = action.meta.requestId;
-      state.user = user;
-      state.tokens = tokens;
-      state.loading = LoadingState.SUCCESS;
-      state.error = null;
-    };
-    const loginRejected = (
-      state: AuthState,
-      action: { payload?: string },
-    ) => {
-      state.loading = LoadingState.ERROR;
-      state.error = action.payload ?? 'Login failed';
-    };
-
-    // Login with Google
     builder
-      .addCase(loginWithGoogle.pending, loginPending)
-      .addCase(loginWithGoogle.fulfilled, loginFulfilled)
-      .addCase(loginWithGoogle.rejected, loginRejected);
-
-    // Login as demo user
-    builder
-      .addCase(loginAsDemo.pending, loginPending)
-      .addCase(loginAsDemo.fulfilled, loginFulfilled)
-      .addCase(loginAsDemo.rejected, loginRejected);
+      .addMatcher(isPending(loginWithGoogle, loginAsDemo), (state) => {
+        state.loading = LoadingState.PENDING;
+        state.error = null;
+      })
+      .addMatcher(isFulfilled(loginWithGoogle, loginAsDemo), (state, action) => {
+        const { user, accessToken, refreshToken, expiresIn } = action.payload;
+        state.sessionId = action.meta.requestId;
+        state.user = user;
+        state.tokens = { accessToken, refreshToken, expiresAt: Date.now() + expiresIn * 1000 };
+        state.loading = LoadingState.SUCCESS;
+        state.error = null;
+      })
+      .addMatcher(isRejected(loginWithGoogle, loginAsDemo), (state, action) => {
+        state.loading = LoadingState.ERROR;
+        state.error = action.payload ?? 'Login failed';
+      });
   },
 });
 
@@ -130,12 +85,10 @@ export const selectUser = (state: RootState) => state.auth.user;
 export const selectIsAuthenticated = (state: RootState) => !!state.auth.tokens;
 export const selectAuthLoading = (state: RootState) => state.auth.loading;
 export const selectAuthError = (state: RootState) => state.auth.error;
-export const selectAccessToken = (state: RootState) =>
-  state.auth.tokens?.accessToken;
+export const selectAccessToken = (state: RootState) => state.auth.tokens?.accessToken;
 /** The shared demo account: destructive/config actions are disabled for it. */
 export const DEMO_USER_EMAIL = 'demo@pennywise.local';
-export const selectIsDemoUser = (state: RootState) =>
-  state.auth.user?.email === DEMO_USER_EMAIL;
+export const selectIsDemoUser = (state: RootState) => state.auth.user?.email === DEMO_USER_EMAIL;
 
 export const { tokenRefreshed, sessionEnded } = authSlice.actions;
 export default authSlice.reducer;

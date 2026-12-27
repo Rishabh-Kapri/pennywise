@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { layout } from '../../../components/layout';
 import { AppText } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { colors, radii, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
+import { errorText } from '../../../utils/errors';
 import { applyLabel, RECEIPT_POLL_MS, sharedNote, suggestedParts, type ReceiptItem, type ReceiptView } from '../receipt';
 import { rupees, type CategoryPart } from '../split';
 
@@ -43,7 +45,7 @@ function useReceipt(transactionId: string) {
     try {
       setView(await apiClient.post<ReceiptView>(path, {}));
     } catch (err) {
-      setView({ status: 'failed', error: err instanceof Error ? err.message : "The receipt couldn't be read. Try again." });
+      setView({ status: 'failed', error: errorText(err, "The receipt couldn't be read. Try again.") });
     }
   };
   return { view, read };
@@ -52,7 +54,7 @@ function useReceipt(transactionId: string) {
 function Line({ name, amount, strong }: { name: string; amount: number; strong?: boolean }) {
   return (
     <View style={styles.line}>
-      <AppText variant={strong ? undefined : 'caption'} tone={strong ? undefined : 'muted'} style={styles.name}>
+      <AppText variant={strong ? undefined : 'caption'} tone={strong ? undefined : 'muted'} style={layout.grow}>
         {name}
       </AppText>
       <AppText variant={strong ? undefined : 'caption'} tone={strong ? undefined : 'muted'} style={styles.number}>
@@ -79,7 +81,7 @@ export function ReceiptSplit({ transactionId, current, nameOf, onUse }: ReceiptS
   if (!suggestion) {
     const reading = view.status === 'reading';
     return (
-      <View style={styles.group}>
+      <View style={layout.gapXs}>
         <Button variant="secondary" size="sm" disabled={reading} onPress={() => void read()}>
           {reading ? 'Reading the receipt…' : 'Suggest a split'}
         </Button>
@@ -92,8 +94,8 @@ export function ReceiptSplit({ transactionId, current, nameOf, onUse }: ReceiptS
   const note = sharedNote(suggestion);
   return (
     <View style={styles.card}>
-      <View style={styles.header}>
-        <AppText weight="medium" numberOfLines={1} style={styles.name}>
+      <View style={layout.rowSm}>
+        <AppText weight="medium" numberOfLines={1} style={layout.grow}>
           {suggestion.shop || 'From the receipt'}
         </AppText>
         <Button variant="ghost" size="sm" onPress={() => void read()}>
@@ -101,14 +103,14 @@ export function ReceiptSplit({ transactionId, current, nameOf, onUse }: ReceiptS
         </Button>
       </View>
       {suggestion.problem ? (
-        <View style={styles.group}>
+        <View style={layout.gapXs}>
           <AppText variant="caption">{suggestion.problem}</AppText>
           <Items items={suggestion.items ?? []} />
         </View>
       ) : (
         <>
           {suggestion.parts.map((part) => (
-            <View key={part.categoryId ?? 'none'} style={styles.group}>
+            <View key={part.categoryId ?? 'none'} style={layout.gapXs}>
               <Line
                 strong
                 name={part.categoryId ? (nameOf(part.categoryId) ?? 'Category') : 'No matching category'}
@@ -141,22 +143,10 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border
   },
-  group: {
-    gap: spacing.xs
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
   line: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.lg
-  },
-  name: {
-    flex: 1,
-    minWidth: 0
   },
   number: {
     fontVariant: ['tabular-nums']

@@ -56,11 +56,9 @@ func (s *categoryGroupService) Create(
 }
 
 func (s *categoryGroupService) Update(ctx context.Context, id uuid.UUID, categoryGroup model.CategoryGroup) error {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.Update(ctx, budgetId, id, categoryGroup)
+	return s.repo.Update(ctx, utils.MustBudgetID(ctx), id, categoryGroup)
 }
 
 func (s *categoryGroupService) DeleteById(ctx context.Context, id uuid.UUID) error {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.DeleteById(ctx, budgetId, id)
+	return s.repo.DeleteById(ctx, utils.MustBudgetID(ctx), id)
 }

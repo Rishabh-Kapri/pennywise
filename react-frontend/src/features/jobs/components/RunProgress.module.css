@@ -1,0 +1,93 @@
+/* progress */
+
+.progressWrap {
+  overflow: hidden;
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin-top: 0.75rem;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: var(--color-surface-secondary);
+}
+
+.progressText {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.875rem;
+}
+
+.bar {
+  overflow: hidden;
+  height: 0.5rem;
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 0.08);
+}
+
+.bar span {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+}
+
+/* a highlight sweeping along the filled part, so the bar looks alive between polls */
+.bar span::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.4), transparent);
+  transform: translateX(-100%);
+  animation: sweep 1.6s ease-in-out infinite;
+}
+
+.barReading span {
+  width: 30%;
+  animation: reading 1.4s ease-in-out infinite;
+}
+
+.now {
+  position: relative;
+  overflow: hidden;
+  padding-top: 0.5rem;
+}
+
+.nowInner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.nowTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar span::after,
+.barReading span {
+    animation: none;
+  }
+}
+
+@keyframes sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes reading {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}

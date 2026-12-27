@@ -30,18 +30,15 @@ func NewTagService(repo repository.TagRepository) TagService {
 }
 
 func (s *tagService) GetAll(ctx context.Context) ([]model.Tag, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.GetAll(ctx, budgetId)
+	return s.repo.GetAll(ctx, utils.MustBudgetID(ctx))
 }
 
 func (s *tagService) Search(ctx context.Context, query string) ([]model.Tag, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.Search(ctx, budgetId, query)
+	return s.repo.Search(ctx, utils.MustBudgetID(ctx), query)
 }
 
 func (s *tagService) GetById(ctx context.Context, id uuid.UUID) (*model.Tag, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.GetById(ctx, budgetId, id)
+	return s.repo.GetById(ctx, utils.MustBudgetID(ctx), id)
 }
 
 var (
@@ -67,8 +64,7 @@ func (s *tagService) Create(ctx context.Context, tag model.Tag) (*model.Tag, err
 }
 
 func (s *tagService) DeleteById(ctx context.Context, id uuid.UUID) error {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.DeleteById(ctx, budgetId, id)
+	return s.repo.DeleteById(ctx, utils.MustBudgetID(ctx), id)
 }
 
 func (s *tagService) Update(ctx context.Context, id uuid.UUID, tag model.Tag) error {

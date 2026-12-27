@@ -1,12 +1,12 @@
 import { EditOnly } from '../../sharing/EditOnly';
 import { useState } from 'react';
 import { PencilSimpleIcon } from '@phosphor-icons/react';
-import { Button, Field, Input, Select } from '@/components/common';
+import { Button, Field, IconButton, InputField, Select } from '@/components/common';
 import { formatBudgetAmount } from '@/utils/format';
-import { changeShare, isDay, isMoney, today, type LoanLinks, type LoanPaymentEntry } from '../useLoanLinks';
+import { changeShare, isDay, isMoney, type LoanLinks, type LoanPaymentEntry } from '../useLoanLinks';
 import { Card } from '@/components/common/Card/Card';
-import { day } from '../day';
-import styles from './LoanOverview.module.css';
+import { getTodaysDate, shortDay } from '@/utils/date.utils';
+import styles from './LoanParts.module.css';
 
 /** Loans that share one bank payment. Each loan's share is its own EMI on that date. */
 export function LinkedLoans({ links: l }: { links: LoanLinks }) {
@@ -53,7 +53,7 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
         quiet && (
           <>
             {l.plan && (
-              <EditOnly><Button size="sm" variant="ghost" onClick={() => setEnding(today())}>
+              <EditOnly><Button size="sm" variant="ghost" onClick={() => setEnding(getTodaysDate())}>
                 Stop combining
               </Button></EditOnly>
             )}
@@ -68,15 +68,18 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
     >
       <p className={styles.muted}>
         {l.plan
-          ? `One payment to ${l.name(l.source)} has covered these loans since ${day(l.plan.effectiveOn)}.`
+          ? `One payment to ${l.name(l.source)} has covered these loans since ${shortDay(l.plan.effectiveOn)}.`
           : `If one bank payment covers two loans, link them and record it once to ${l.name(l.id)}.`}
       </p>
       {ending !== undefined && (
         <div className={styles.box}>
           <div className={styles.fields}>
-            <Field label="Paid separately from">
-              {(id) => <Input id={id} type="date" value={ending} onChange={(e) => setEnding(e.target.value)} />}
-            </Field>
+            <InputField
+              label="Paid separately from"
+              type="date"
+              value={ending}
+              onChange={(e) => setEnding(e.target.value)}
+            />
           </div>
           <p className={styles.muted}>
             Earlier payments keep their split. From this day, a payment to {l.name(l.source)} counts only toward that
@@ -115,21 +118,17 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
                 )}
               </Field>
             )}
-            <Field label="First combined payment">
-              {(id) => (
-                <Input
-                  id={id}
-                  type="date"
-                  value={draft.date}
-                  onChange={(e) => setDraft({ ...draft, date: e.target.value })}
-                />
-              )}
-            </Field>
+            <InputField
+              label="First combined payment"
+              type="date"
+              value={draft.date}
+              onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+            />
           </div>
           <p className={styles.muted}>
             {canLink
               ? `On that date: ${draft.ids.map((k) => `${l.name(k)} ${formatBudgetAmount(share(k)?.amount ?? 0)}`).join(' + ')} = ${formatBudgetAmount(shared)}. Change a share in that loan's rate and EMI history.`
-              : `Choose a date on or after ${day(l.linkableFrom(draft.ids))}.`}
+              : `Choose a date on or after ${shortDay(l.linkableFrom(draft.ids))}.`}
           </p>
           <div className={styles.formActions}>
             <Button
@@ -151,20 +150,17 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
       {entry && (
         <div className={styles.box}>
           <p>
-            Split {formatBudgetAmount(entry.total)} on {day(entry.date)}
+            Split {formatBudgetAmount(entry.total)} on {shortDay(entry.date)}
           </p>
           <div className={styles.fields}>
             {entry.parts.map((x) => (
-              <Field key={x.accountId} label={`${l.name(x.accountId)} (₹)`}>
-                {(id) => (
-                  <Input
-                    id={id}
-                    inputMode="decimal"
-                    value={amounts[x.accountId] ?? ''}
-                    onChange={(e) => setAmounts(changeShare(entry, amounts, x.accountId, e.target.value))}
-                  />
-                )}
-              </Field>
+              <InputField
+                key={x.accountId}
+                label={`${l.name(x.accountId)} (₹)`}
+                inputMode="decimal"
+                value={amounts[x.accountId] ?? ''}
+                onChange={(e) => setAmounts(changeShare(entry, amounts, x.accountId, e.target.value))}
+              />
             ))}
           </div>
           <p className={canSplit ? styles.muted : styles.bad}>
@@ -233,7 +229,7 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
               {recent.map((p) => (
                 <tr key={p.id} aria-current={entry?.id === p.id || undefined}>
                   <td>
-                    {day(p.date)}
+                    {shortDay(p.date)}
                     {(p.review
                       ? ['Not split yet']
                       : p.parts.map((x) => `${l.name(x.accountId)} ${formatBudgetAmount(x.amount)}`)
@@ -256,16 +252,13 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
                   )}
                   <td className={styles.num}>{formatBudgetAmount(p.total)}</td>
                   <td className={styles.tools}>
-                    <EditOnly><Button
+                    <EditOnly><IconButton
+                      label={`Adjust ${shortDay(p.date)}`}
                       size="sm"
-                      variant="ghost"
-                      iconOnly
-                      aria-label={`Adjust ${day(p.date)}`}
                       disabled={!quiet}
+                      icon={<PencilSimpleIcon size={16} />}
                       onClick={() => review(p)}
-                    >
-                      <PencilSimpleIcon size={16} />
-                    </Button></EditOnly>
+                    /></EditOnly>
                   </td>
                 </tr>
               ))}

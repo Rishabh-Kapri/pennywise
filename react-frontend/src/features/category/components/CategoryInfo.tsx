@@ -1,6 +1,6 @@
 import { ArrowsClockwise, CircleNotch, Sparkle, X } from '@phosphor-icons/react';
 import type { Category } from '../types/category.types';
-import { Button } from '@/components/common';
+import { Button, IconButton } from '@/components/common';
 import styles from './CategoryInfo.module.css';
 import { ActivityPopover } from './ActivityModal';
 import { AmountCell } from './AmountCell';
@@ -139,9 +139,7 @@ export function CategoryInfo({ category, groupName, onClose }: CategoryInfoProps
         </div>
         <div className={styles.headerActions}>
           <CategoryActions category={category} />
-          <Button variant="ghost" size="sm" iconOnly aria-label="Close" onClick={onClose}>
-            <X size={18} />
-          </Button>
+          <IconButton label="Close" size="sm" icon={<X size={18} />} onClick={onClose} />
         </div>
       </header>
 

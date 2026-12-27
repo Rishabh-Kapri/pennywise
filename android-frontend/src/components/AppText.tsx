@@ -36,6 +36,11 @@ export function AppText({ children, variant = 'body', tone, muted, tabular, weig
   );
 }
 
+/** Small muted text: details, subtitles and hints. */
+export function Caption(props: Omit<Props, 'variant' | 'tone' | 'muted'>) {
+  return <AppText variant="caption" muted {...props} />;
+}
+
 const styles = StyleSheet.create({
   base: {
     color: colors.text

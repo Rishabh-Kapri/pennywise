@@ -3,16 +3,13 @@ package handler
 import (
 	"net/http"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
-	utils "github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/gin-gonic/gin"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 )
 
-type WebsocketHandler interface {
-	Connect(c *gin.Context)
-	GetSessions(c *gin.Context)
-	SendTestEvent(c *gin.Context)
-}
+type WebsocketHandler struct{ Service service.WebsocketService }
 
 type websocketTestEventRequest struct {
 	EventName string  `json:"eventName" binding:"required"`
@@ -20,45 +17,25 @@ type websocketTestEventRequest struct {
 	RoomID    *string `json:"roomId,omitempty"`
 }
 
-type websocketHandler struct {
-	service service.WebsocketService
+func (h WebsocketHandler) Connect(c *gin.Context) {
+	h.Service.Connect(c.Request.Context(), c.Writer, c.Request)
 }
 
-func NewWebsocketHandler(service service.WebsocketService) WebsocketHandler {
-	return &websocketHandler{service: service}
-}
-
-func (h *websocketHandler) Connect(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	w := c.Writer
-	r := c.Request
-	h.service.Connect(ctx, w, r)
-}
-
-func (h *websocketHandler) GetSessions(c *gin.Context) {
-	ctx := c.Request.Context()
-	c.JSON(http.StatusOK, h.service.GetSessions(ctx))
+func (h WebsocketHandler) GetSessions(c *gin.Context) {
+	c.JSON(http.StatusOK, h.Service.GetSessions(c.Request.Context()))
 }
 
 // SendTestEvent handles POST /ws/test-event, for verified internal callers
 // only: any event it sends reaches every socket on the budget.
-func (h *websocketHandler) SendTestEvent(c *gin.Context) {
+func (h WebsocketHandler) SendTestEvent(c *gin.Context) {
 	ctx := c.Request.Context()
 	if !utils.VerifiedInternalFromContext(ctx) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "internal callers only"})
+		refuse(c, http.StatusForbidden, "internal callers only")
 		return
 	}
 	var req websocketTestEventRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	if bindJSON(c, &req) {
+		err := h.Service.SendTestEvent(ctx, req.EventName, req.Data, req.RoomID)
+		answer(c, http.StatusAccepted, gin.H{"status": "sent"}, err, http.StatusInternalServerError)
 	}
-
-	if err := h.service.SendTestEvent(ctx, req.EventName, req.Data, req.RoomID); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusAccepted, gin.H{"status": "sent"})
 }

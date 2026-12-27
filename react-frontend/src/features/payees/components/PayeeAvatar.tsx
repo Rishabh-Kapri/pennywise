@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { ArrowsLeftRight } from '@phosphor-icons/react';
 import { payeeHue, payeeInitials } from '../payeeUtils';
-import styles from './Payees.module.css';
+import styles from './PayeeAvatar.module.css';
 
 export function PayeeAvatar({ name, transfer, size = 'md' }: { name: string; transfer?: boolean; size?: 'md' | 'lg' }) {
   return (

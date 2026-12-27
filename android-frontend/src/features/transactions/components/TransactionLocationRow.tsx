@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Crosshair, MapPin, Trash2 } from 'lucide-react-native';
 import * as Location from 'expo-location';
+import { layout } from '../../../components/layout';
 import { AppText } from '../../../components/AppText';
 import { LocationPickerModal } from './LocationPickerModal';
 import { colors, radii, spacing } from '../../../theme';
 import { useAppDispatch } from '../../../app/hooks';
 import { updateTransactionLocation } from '../store/transactionSlice';
-import { LocationSource } from '../types';
+import type { LocationSource } from '../types';
 
 export type DraftLocation = {
   lat: number | null;
@@ -57,7 +58,7 @@ export function TransactionLocationRow({
         updateTransactionLocation({
           id: transactionId,
           version,
-          location: { lat: next.lat, lng: next.lng, source: next.source ?? LocationSource.MANUAL }
+          location: { lat: next.lat, lng: next.lng, source: next.source ?? 'manual' }
         })
       );
     }
@@ -68,7 +69,7 @@ export function TransactionLocationRow({
     const coords = await getCurrentCoords();
     setIsLocating(false);
     if (!coords) return;
-    apply({ lat: coords.lat, lng: coords.lng, name: null, source: LocationSource.MANUAL });
+    apply({ lat: coords.lat, lng: coords.lng, name: null, source: 'manual' });
   };
 
   // A pin the user placed deliberately is manual, whatever put it there before.
@@ -76,7 +77,7 @@ export function TransactionLocationRow({
   // to reverse-geocode a coordinate it was already given a name for.
   const applyPickedPin = (coords: { lat: number; lng: number }, name: string | null) => {
     setIsPicking(false);
-    apply({ lat: coords.lat, lng: coords.lng, name, source: LocationSource.MANUAL });
+    apply({ lat: coords.lat, lng: coords.lng, name, source: 'manual' });
   };
 
   const openInMaps = () => {
@@ -86,10 +87,10 @@ export function TransactionLocationRow({
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.labelRow}>
+    <View style={layout.gapSm}>
+      <View style={layout.rowSm}>
         <AppText weight="semibold">Location</AppText>
-        {location.source === LocationSource.AUTO && (
+        {location.source === 'auto' && (
           <View style={styles.autoBadge}>
             <AppText style={styles.autoBadgeText}>AUTO</AppText>
           </View>
@@ -101,14 +102,14 @@ export function TransactionLocationRow({
           <AppText muted numberOfLines={2}>
             {location.name ?? `${location.lat?.toFixed(5)}, ${location.lng?.toFixed(5)}`}
             {'  '}
-            <AppText style={styles.mapsLink}>Open in Maps</AppText>
+            <AppText style={layout.textPrimary}>Open in Maps</AppText>
           </AppText>
         </Pressable>
       )}
 
-      <View style={styles.actionsRow}>
+      <View style={layout.rowSm}>
         <Pressable
-          style={[styles.actionBtn, isLocating && styles.actionBtnDisabled]}
+          style={[styles.actionBtn, isLocating && layout.disabled]}
           onPress={() => void useCurrentLocation()}
           disabled={isLocating}>
           <Crosshair size={16} color={colors.text} />
@@ -122,14 +123,14 @@ export function TransactionLocationRow({
         </Pressable>
         {hasLocation && (
           <Pressable
-            style={[styles.actionBtn, styles.actionBtnDanger]}
+            style={[styles.actionBtn, layout.tintDanger]}
             onPress={() => apply({ lat: null, lng: null, name: null, source: null })}>
             <Trash2 size={16} color={colors.danger} />
-            <AppText weight="medium" style={styles.labelDanger}>Remove</AppText>
+            <AppText weight="medium" style={layout.textDanger}>Remove</AppText>
           </Pressable>
         )}
         {!hasLocation && (
-          <View style={styles.hintRow}>
+          <View style={layout.rowXs}>
             <MapPin size={14} color={colors.muted} />
             <AppText muted style={styles.hintText}>
               No location attached
@@ -151,14 +152,6 @@ export function TransactionLocationRow({
 }
 
 const styles = StyleSheet.create({
-  container: {
-    gap: spacing.sm
-  },
-  labelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
   autoBadge: {
     paddingHorizontal: spacing.sm,
     paddingVertical: 3,
@@ -172,14 +165,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     color: colors.primary
   },
-  mapsLink: {
-    color: colors.primary
-  },
-  actionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
   // mirrors the shared Button's small "secondary"/"danger" variants: borderless
   // pill on a raised surface, tonal fill for destructive
   actionBtn: {
@@ -191,20 +176,6 @@ const styles = StyleSheet.create({
     minHeight: 38,
     borderRadius: radii.full,
     backgroundColor: colors.surfaceStrong
-  },
-  actionBtnDanger: {
-    backgroundColor: colors.dangerMuted
-  },
-  actionBtnDisabled: {
-    opacity: 0.45
-  },
-  labelDanger: {
-    color: colors.danger
-  },
-  hintRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs
   },
   hintText: {
     fontSize: 12

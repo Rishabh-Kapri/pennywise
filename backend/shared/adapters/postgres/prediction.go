@@ -17,133 +17,38 @@ type predictionRepo struct {
 	BaseRepository
 }
 
+const predictionColumns = `
+	id, budget_id, transaction_id, email_text, amount, account, account_prediction,
+	payee, payee_prediction, category, category_prediction, has_user_corrected,
+	user_corrected_account, user_corrected_payee, user_corrected_category, created_at, updated_at`
+
 func NewPredictionRepository(pool *pgxpool.Pool) repository.PredictionRepository {
 	return &predictionRepo{BaseRepository: NewBaseRepository(pool)}
 }
 
 // @TODO: add support for search query
 func (r *predictionRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.Prediction, error) {
-	rows, err := r.Executor(ctx).Query(
-		ctx,
-		`SELECT 
-				id,
-				budget_id,
-				transaction_id,
-				email_text,
-				amount,
-				account,
-				account_prediction,
-				payee,
-				payee_prediction,
-				category,
-				category_prediction,
-				has_user_corrected,
-				user_corrected_account,
-				user_corrected_payee,
-				user_corrected_category,
-				created_at,
-				updated_at
+	return queryAll(ctx, r, byName[model.Prediction], `
+		 SELECT `+predictionColumns+`
 		 FROM predictions
-		 WHERE budget_id = $1 AND deleted = FALSE;`,
-		budgetId,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var predictions []model.Prediction
-	for rows.Next() {
-		var p model.Prediction
-		err := rows.Scan(
-			&p.ID,
-			&p.BudgetID,
-			&p.TransactionID,
-			&p.EmailText,
-			&p.Amount,
-			&p.Account,
-			&p.AccountPrediction,
-			&p.Payee,
-			&p.PayeePrediction,
-			&p.Category,
-			&p.CategoryPrediction,
-			&p.HasUserCorrected,
-			&p.UserCorrectedAccount,
-			&p.UserCorrectedPayee,
-			&p.UserCorrectedCategory,
-			&p.CreatedAt,
-			&p.UpdatedAt,
-		)
-		if err != nil {
-			return nil, err
-		}
-		predictions = append(predictions, p)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return predictions, nil
+		 WHERE budget_id = $1 AND deleted = FALSE;`, budgetId)
 }
 
 func (r *predictionRepo) GetByTxnId(ctx context.Context, budgetId uuid.UUID, txnId uuid.UUID) (*model.Prediction, error) {
-	var p model.Prediction
-	err := r.Executor(ctx).QueryRow(
-		ctx, `
-		  SELECT *
+	return queryOne(ctx, r, byName[model.Prediction], `
+		  SELECT `+predictionColumns+`
 		  FROM predictions
-		  WHERE budget_id = $1 AND transaction_id = $2 AND deleted = FALSE
-		`, budgetId, txnId,
-	).Scan(
-		&p.ID,
-		&p.BudgetID,
-		&p.TransactionID,
-		&p.EmailText,
-		&p.Amount,
-		&p.Account,
-		&p.AccountPrediction,
-		&p.Payee,
-		&p.PayeePrediction,
-		&p.Category,
-		&p.CategoryPrediction,
-		&p.HasUserCorrected,
-		&p.UserCorrectedPayee,
-		&p.UserCorrectedAccount,
-		&p.UserCorrectedCategory,
-		&p.CreatedAt,
-		&p.UpdatedAt,
-		&p.Deleted,
-	)
-	if err != nil {
-		return nil, err
-	}
-	return &p, nil
+		  WHERE budget_id = $1 AND transaction_id = $2 AND deleted = FALSE`, budgetId, txnId)
 }
 
-// Create inserts a new Prediction record into the predictions table.
-// It sets prediction fields, initializes has_user_corrected to false, and user-corrected fields to nil.
-// Returns any error encountered during the database operation.
+// Create inserts the prediction as not yet corrected by the user.
 func (r *predictionRepo) Create(ctx context.Context, prediction model.Prediction) ([]model.Prediction, error) {
-	var createdPrediction model.Prediction
-	err := r.Executor(ctx).QueryRow(
-		ctx,
-		`INSERT INTO predictions (
-				budget_id,
-				transaction_id,
-				email_text,
-				amount,
-				account,
-				account_prediction,
-				payee,
-				payee_prediction,
-				category,
-				category_prediction,
-				has_user_corrected,
-				user_corrected_account,
-				user_corrected_payee,
-				user_corrected_category,
-				created_at,
-				updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+	now := time.Now()
+	return queryList(ctx, r, byName[model.Prediction], `
+		INSERT INTO predictions (
+				budget_id, transaction_id, email_text, amount, account, account_prediction,
+				payee, payee_prediction, category, category_prediction, has_user_corrected, created_at, updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, FALSE, $11, $11)
 		RETURNING id, budget_id, transaction_id, email_text, amount, account, account_prediction, payee, payee_prediction, category, category_prediction, has_user_corrected, created_at`,
 		prediction.BudgetID,
 		prediction.TransactionID,
@@ -155,32 +60,8 @@ func (r *predictionRepo) Create(ctx context.Context, prediction model.Prediction
 		prediction.PayeePrediction,
 		prediction.Category,
 		prediction.CategoryPrediction,
-		false,
-		nil,
-		nil,
-		nil,
-		time.Now(),
-		time.Now(),
-	).Scan(
-		&createdPrediction.ID,
-		&createdPrediction.BudgetID,
-		&createdPrediction.TransactionID,
-		&createdPrediction.EmailText,
-		&createdPrediction.Amount,
-		&createdPrediction.Account,
-		&createdPrediction.AccountPrediction,
-		&createdPrediction.Payee,
-		&createdPrediction.PayeePrediction,
-		&createdPrediction.Category,
-		&createdPrediction.CategoryPrediction,
-		&createdPrediction.HasUserCorrected,
-		&createdPrediction.CreatedAt,
+		now,
 	)
-	if err != nil {
-		return nil, err
-	}
-	predictions := make([]model.Prediction, 0)
-	return append(predictions, createdPrediction), nil
 }
 
 // Update modifies an existing Prediction record in the predictions table.
@@ -188,8 +69,7 @@ func (r *predictionRepo) Create(ctx context.Context, prediction model.Prediction
 // Returns any error encountered during the database operation.
 // Run it inside repository.DBTxn.Do to make it part of a larger transaction.
 func (r *predictionRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UUID, prediction model.Prediction) error {
-	cmdTag, err := r.Executor(ctx).Exec(
-		ctx, `
+	return r.execOne(ctx, fmt.Errorf("No active prediction found with the given id: %v", id), `
 		  UPDATE predictions SET
 				transaction_id = $1,
 				email_text = $2,
@@ -222,28 +102,12 @@ func (r *predictionRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid
 		budgetId,
 		id,
 	)
-	if err != nil {
-		return err
-	}
-	if cmdTag.RowsAffected() == 0 {
-		return fmt.Errorf("No active prediction found with the given id: %v", id)
-	}
-
-	return nil
 }
 
 // DeleteById marks the prediction entry as deleted (soft delete) with the specified budgetId and id.
 func (r *predictionRepo) DeleteByTxnId(ctx context.Context, budgetId uuid.UUID, txnId uuid.UUID) error {
-	cmdTag, err := r.Executor(ctx).Exec(
-		ctx,
+	return r.execOne(ctx, errors.New("No active prediction found with the given id and budgetId"),
 		`UPDATE predictions SET deleted = TRUE WHERE budget_id = $1 AND transaction_id = $2 AND deleted = FALSE`,
 		budgetId, txnId,
 	)
-	if err != nil {
-		return err
-	}
-	if cmdTag.RowsAffected() == 0 {
-		return errors.New("No active prediction found with the given id and budgetId")
-	}
-	return nil
 }

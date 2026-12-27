@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, ToastAndroid, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { ErrorNote } from '../../../components/Form';
 import { SheetOverlay } from '../../../components/Sheet';
-import type { RootStackParamList } from '../../../navigation/types';
+import type { RootNavigation } from '../../../navigation/types';
 import { colors, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
 import { formatCurrency, formatDayMonthYear } from '../../../utils/date';
@@ -51,7 +51,7 @@ export function DeleteAccountOverlay({
   onDeleted: () => void;
 }) {
   const dispatch = useAppDispatch();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<RootNavigation>();
   const month = useAppSelector((state) => state.budgets.selectedMonth);
   const [usage, setUsage] = useState<Usage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -123,7 +123,7 @@ export function DeleteAccountOverlay({
         </Button>
       }
     >
-      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={layout.sheetBody} showsVerticalScrollIndicator={false}>
         {!usage && !error ? <ActivityIndicator color={colors.primary} /> : null}
         {usage && !usage.canDelete ? (
           <>
@@ -134,34 +134,28 @@ export function DeleteAccountOverlay({
             </AppText>
             {usage.inUse.map((use) => (
               <View key={use.kind} style={styles.group}>
-                <View style={styles.row}>
-                  <AppText weight="medium" style={styles.grow}>
+                <View style={layout.rowMd}>
+                  <AppText weight="medium" style={layout.grow}>
                     {`${kinds[use.kind]?.title ?? use.kind} · ${use.count}`}
                   </AppText>
                   <Pressable accessibilityRole="button" hitSlop={10} onPress={() => view(use.kind)}>
                     <AppText tone="primary">View</AppText>
                   </Pressable>
                 </View>
-                <AppText variant="caption" muted>
-                  {kinds[use.kind]?.hint}
-                </AppText>
+                <Caption>{kinds[use.kind]?.hint}</Caption>
                 {use.items.map((item) => (
-                  <View key={item.id} style={styles.row}>
-                    <AppText numberOfLines={1} style={styles.grow}>
+                  <View key={item.id} style={layout.rowMd}>
+                    <AppText numberOfLines={1} style={layout.grow}>
                       {item.label}
                     </AppText>
                     {item.date ? (
-                      <AppText variant="caption" muted>
-                        {formatDayMonthYear(item.date)}
-                      </AppText>
+                      <Caption>{formatDayMonthYear(item.date)}</Caption>
                     ) : null}
                     {item.amount !== undefined ? <AppText tabular>{formatCurrency(item.amount)}</AppText> : null}
                   </View>
                 ))}
                 {use.count > use.items.length ? (
-                  <AppText variant="caption" muted>
-                    {`and ${use.count - use.items.length} more`}
-                  </AppText>
+                  <Caption>{`and ${use.count - use.items.length} more`}</Caption>
                 ) : null}
               </View>
             ))}
@@ -189,13 +183,10 @@ export function DeleteAccountOverlay({
 }
 
 const styles = StyleSheet.create({
-  body: { gap: spacing.lg, paddingBottom: spacing.lg },
   group: {
     gap: spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
     paddingTop: spacing.md
-  },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  grow: { flex: 1, minWidth: 0 }
+  }
 });

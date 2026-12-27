@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -15,22 +17,16 @@ func ptr[T any](v T) *T { return &v }
 
 func TestEmbeddedPipelinesLoad(t *testing.T) {
 	c, err := Load()
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
+	require.NoError(t, err, "Load")
 	msg, ok := c.Pipeline(MessagePipeline)
-	if !ok {
-		t.Fatal("no message pipeline")
-	}
+	require.True(t, ok, "no message pipeline")
 	for _, id := range []StepID{StepCheck, StepExtract, StepVerify, StepLookup, StepPredict, StepCreate} {
 		if _, ok := msg.Step(id); !ok {
 			t.Errorf("message pipeline has no %q step", id)
 		}
 	}
 	stmt, ok := c.Pipeline(StatementPipeline)
-	if !ok {
-		t.Fatal("no statement pipeline")
-	}
+	require.True(t, ok, "no statement pipeline")
 	for _, id := range []StepID{StepStatementExtract, StepStatementFallback, StepStatementSave} {
 		if _, ok := stmt.Step(id); !ok {
 			t.Errorf("statement pipeline has no %q step", id)
@@ -41,9 +37,7 @@ func TestEmbeddedPipelinesLoad(t *testing.T) {
 func mustSchema(t *testing.T) *jsonschema.Schema {
 	t.Helper()
 	s, err := compileSchema()
-	if err != nil {
-		t.Fatalf("compileSchema: %v", err)
-	}
+	require.NoError(t, err, "compileSchema")
 	return s
 }
 
@@ -109,9 +103,7 @@ func TestParse(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := parse(schema, []byte(tt.json))
 			if tt.want == "" {
-				if err != nil {
-					t.Fatalf("unexpected error: %v", err)
-				}
+				require.NoError(t, err, "unexpected error")
 				return
 			}
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -450,9 +442,7 @@ func TestResolvePrefersTheAdaptersModel(t *testing.T) {
 	if view.Effective.Model == nil || view.Effective.Model.ID != qwen.ID {
 		t.Fatalf("model = %+v, want qwen", view.Effective.Model)
 	}
-	if view.Warning != "" {
-		t.Fatalf("warning = %q, want none", view.Warning)
-	}
+	require.EqualValues(t, "", view.Warning, "warning")
 
 	// A chosen model still wins.
 	view = Resolve(read, &model.PipelineStepOverride{ModelID: &sonnet.ID}, models)
@@ -473,9 +463,7 @@ func TestValidateRerun(t *testing.T) {
 	p := &Pipeline{ID: "demo", Steps: []Step{read, again}}
 
 	// Defaults differ: ocr+qwen, then llm+sonnet.
-	if err := ValidateRerun(p, "again", nil, nil, models); err != nil {
-		t.Fatalf("defaults: %v", err)
-	}
+	require.NoError(t, ValidateRerun(p, "again", nil, nil, models), "defaults")
 	// Rerun switched to the first step's adapter: same adapter, same model.
 	same := &model.PipelineStepOverride{Pipeline: "demo", Step: "again", Adapter: ptr("ocr")}
 	if err := ValidateRerun(p, "again", same, nil, models); !errs.HasCode(err, errs.CodePipelineInvalidOverride) {
@@ -483,14 +471,10 @@ func TestValidateRerun(t *testing.T) {
 	}
 	// Same adapter, another model is fine.
 	other := &model.PipelineStepOverride{Pipeline: "demo", Step: "again", Adapter: ptr("ocr"), ModelID: &sonnet.ID}
-	if err := ValidateRerun(p, "again", other, nil, models); err != nil {
-		t.Fatalf("other model: %v", err)
-	}
+	require.NoError(t, ValidateRerun(p, "again", other, nil, models), "other model")
 	// Changing the first step to match the stored rerun is caught too.
 	stored := []model.PipelineStepOverride{{Pipeline: "demo", Step: "again", Adapter: ptr("ocr")}}
-	if err := ValidateRerun(p, "read", nil, stored, models); err == nil {
-		t.Fatal("first step matching the stored rerun: want an error")
-	}
+	require.Error(t, ValidateRerun(p, "read", nil, stored, models), "first step matching the stored rerun: want an error")
 }
 
 func TestOptionalSteps(t *testing.T) {
@@ -509,9 +493,7 @@ func TestOptionalSteps(t *testing.T) {
 	if !opt.Editable() {
 		t.Fatal("an optional step with one plain adapter is still editable: it can be turned off")
 	}
-	if err := ValidateOverride(opt, off, models); err != nil {
-		t.Fatalf("turning off an optional step: %v", err)
-	}
+	require.NoError(t, ValidateOverride(opt, off, models), "turning off an optional step")
 
 	required := opt
 	required.Optional = false
@@ -528,11 +510,7 @@ func TestValidateRerunIgnoresARerunThatsOff(t *testing.T) {
 	again := read
 	again.ID, again.Label, again.DefaultAdapter, again.RerunOf, again.Optional = "again", "Again", "ocr", "read", true
 	p := &Pipeline{ID: "demo", Steps: []Step{read, again}}
-	if err := ValidateRerun(p, "again", nil, nil, models); err == nil {
-		t.Fatal("same reader in both: want an error")
-	}
+	require.Error(t, ValidateRerun(p, "again", nil, nil, models), "same reader in both: want an error")
 	off := &model.PipelineStepOverride{Pipeline: "demo", Step: "again", Enabled: ptr(false)}
-	if err := ValidateRerun(p, "again", off, nil, models); err != nil {
-		t.Fatalf("rerun turned off: %v", err)
-	}
+	require.NoError(t, ValidateRerun(p, "again", off, nil, models), "rerun turned off")
 }

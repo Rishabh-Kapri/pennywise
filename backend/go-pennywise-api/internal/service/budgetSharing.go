@@ -21,30 +21,7 @@ import (
 // budget argument act on the request's budget (BudgetIdMiddleware); the
 // invitee's side (MyInvites, AcceptInvite, DeclineInvite, Leave) works from
 // the user, because the invitee isn't a member yet.
-type BudgetSharingService interface {
-	Members(ctx context.Context) ([]model.BudgetMember, error)
-	// ChangeRole and RemoveMember are for the owner. The owner's own row can't
-	// be changed or removed.
-	ChangeRole(ctx context.Context, userID uuid.UUID, role model.BudgetRole) error
-	RemoveMember(ctx context.Context, userID uuid.UUID) error
-
-	// Invites lists the budget's open invites; Invite and RevokeInvite are for
-	// the owner.
-	Invites(ctx context.Context) ([]model.BudgetInvite, error)
-	Invite(ctx context.Context, req model.CreateBudgetInviteRequest) (*model.BudgetInvite, error)
-	RevokeInvite(ctx context.Context, inviteID uuid.UUID) error
-
-	// MyInvites lists the open invites to any of userID's login emails.
-	MyInvites(ctx context.Context, userID uuid.UUID) ([]model.BudgetInvite, error)
-	// AcceptInvite makes userID a member with the invite's role and returns
-	// the budget's ID.
-	AcceptInvite(ctx context.Context, userID, inviteID uuid.UUID) (uuid.UUID, error)
-	DeclineInvite(ctx context.Context, userID, inviteID uuid.UUID) error
-	// Leave takes userID out of a budget they don't own.
-	Leave(ctx context.Context, userID, budgetID uuid.UUID) error
-}
-
-type budgetSharingService struct {
+type BudgetSharingService struct {
 	household  repository.HouseholdRepository
 	members    repository.BudgetMemberRepository
 	invites    repository.BudgetInviteRepository
@@ -63,8 +40,8 @@ func NewBudgetSharingService(
 	household repository.HouseholdRepository,
 	isDemoUser IsDemoUser,
 	onRemoved func(budgetID, userID uuid.UUID),
-) BudgetSharingService {
-	return &budgetSharingService{
+) *BudgetSharingService {
+	return &BudgetSharingService{
 		household:  household,
 		members:    members,
 		invites:    invites,
@@ -104,11 +81,13 @@ func requireOwner(ctx context.Context) error {
 	return errOwnerOnly
 }
 
-func (s *budgetSharingService) Members(ctx context.Context) ([]model.BudgetMember, error) {
+func (s *BudgetSharingService) Members(ctx context.Context) ([]model.BudgetMember, error) {
 	return s.members.List(ctx, utils.MustBudgetID(ctx))
 }
 
-func (s *budgetSharingService) ChangeRole(ctx context.Context, userID uuid.UUID, role model.BudgetRole) error {
+// ChangeRole and RemoveMember are for the owner. The owner's own row can't
+// be changed or removed.
+func (s *BudgetSharingService) ChangeRole(ctx context.Context, userID uuid.UUID, role model.BudgetRole) error {
 	if err := requireOwner(ctx); err != nil {
 		return err
 	}
@@ -122,7 +101,7 @@ func (s *budgetSharingService) ChangeRole(ctx context.Context, userID uuid.UUID,
 	return err
 }
 
-func (s *budgetSharingService) RemoveMember(ctx context.Context, userID uuid.UUID) error {
+func (s *BudgetSharingService) RemoveMember(ctx context.Context, userID uuid.UUID) error {
 	if err := requireOwner(ctx); err != nil {
 		return err
 	}
@@ -131,7 +110,7 @@ func (s *budgetSharingService) RemoveMember(ctx context.Context, userID uuid.UUI
 
 // remove takes a non-owner out of a budget and closes any open invite to
 // their emails, so an old invite can't bring them back.
-func (s *budgetSharingService) remove(ctx context.Context, budgetID, userID uuid.UUID) error {
+func (s *BudgetSharingService) remove(ctx context.Context, budgetID, userID uuid.UUID) error {
 	emails, err := s.members.EmailsOfUser(ctx, userID)
 	if err != nil {
 		return err
@@ -152,14 +131,16 @@ func (s *budgetSharingService) remove(ctx context.Context, budgetID, userID uuid
 	return err
 }
 
-func (s *budgetSharingService) Invites(ctx context.Context) ([]model.BudgetInvite, error) {
+// Invites lists the budget's open invites; Invite and RevokeInvite are for
+// the owner.
+func (s *BudgetSharingService) Invites(ctx context.Context) ([]model.BudgetInvite, error) {
 	if err := requireOwner(ctx); err != nil {
 		return nil, err
 	}
 	return s.invites.ListByBudget(ctx, utils.MustBudgetID(ctx))
 }
 
-func (s *budgetSharingService) Invite(
+func (s *BudgetSharingService) Invite(
 	ctx context.Context,
 	req model.CreateBudgetInviteRequest,
 ) (*model.BudgetInvite, error) {
@@ -211,7 +192,7 @@ func (s *budgetSharingService) Invite(
 }
 
 // memberWithEmail reports whether any member of the budget logs in with email.
-func (s *budgetSharingService) memberWithEmail(ctx context.Context, budgetID uuid.UUID, email string) (bool, error) {
+func (s *BudgetSharingService) memberWithEmail(ctx context.Context, budgetID uuid.UUID, email string) (bool, error) {
 	members, err := s.members.List(ctx, budgetID)
 	if err != nil {
 		return false, err
@@ -239,7 +220,7 @@ func normalizeInviteEmail(raw string) (string, error) {
 	return email, nil
 }
 
-func (s *budgetSharingService) RevokeInvite(ctx context.Context, inviteID uuid.UUID) error {
+func (s *BudgetSharingService) RevokeInvite(ctx context.Context, inviteID uuid.UUID) error {
 	if err := requireOwner(ctx); err != nil {
 		return err
 	}
@@ -250,7 +231,8 @@ func (s *budgetSharingService) RevokeInvite(ctx context.Context, inviteID uuid.U
 	return err
 }
 
-func (s *budgetSharingService) MyInvites(ctx context.Context, userID uuid.UUID) ([]model.BudgetInvite, error) {
+// MyInvites lists the open invites to any of userID's login emails.
+func (s *BudgetSharingService) MyInvites(ctx context.Context, userID uuid.UUID) ([]model.BudgetInvite, error) {
 	emails, err := s.members.EmailsOfUser(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -260,7 +242,7 @@ func (s *budgetSharingService) MyInvites(ctx context.Context, userID uuid.UUID) 
 
 // openInviteFor returns an open invite addressed to one of userID's emails.
 // An invite to someone else reads as not found, so IDs reveal nothing.
-func (s *budgetSharingService) openInviteFor(
+func (s *BudgetSharingService) openInviteFor(
 	ctx context.Context,
 	userID, inviteID uuid.UUID,
 ) (*model.BudgetInvite, error) {
@@ -281,7 +263,9 @@ func (s *budgetSharingService) openInviteFor(
 	return invite, nil
 }
 
-func (s *budgetSharingService) AcceptInvite(ctx context.Context, userID, inviteID uuid.UUID) (uuid.UUID, error) {
+// AcceptInvite makes userID a member with the invite's role and returns
+// the budget's ID.
+func (s *BudgetSharingService) AcceptInvite(ctx context.Context, userID, inviteID uuid.UUID) (uuid.UUID, error) {
 	if s.isDemoUser(ctx, userID) {
 		return uuid.Nil, errDemoSharing
 	}
@@ -320,7 +304,7 @@ func (s *budgetSharingService) AcceptInvite(ctx context.Context, userID, inviteI
 	return invite.BudgetID, nil
 }
 
-func (s *budgetSharingService) DeclineInvite(ctx context.Context, userID, inviteID uuid.UUID) error {
+func (s *BudgetSharingService) DeclineInvite(ctx context.Context, userID, inviteID uuid.UUID) error {
 	invite, err := s.openInviteFor(ctx, userID, inviteID)
 	if err != nil {
 		return err
@@ -332,7 +316,8 @@ func (s *budgetSharingService) DeclineInvite(ctx context.Context, userID, invite
 	return err
 }
 
-func (s *budgetSharingService) Leave(ctx context.Context, userID, budgetID uuid.UUID) error {
+// Leave takes userID out of a budget they don't own.
+func (s *BudgetSharingService) Leave(ctx context.Context, userID, budgetID uuid.UUID) error {
 	role, err := s.members.Role(ctx, budgetID, userID)
 	if errors.Is(err, repository.ErrNotFound) {
 		return errs.NewWith(errs.CodeBudgetNotFound, "budget not found", errs.WithStatus(http.StatusNotFound))

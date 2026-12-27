@@ -198,7 +198,7 @@ export interface MonthGroupStats {
 
 export type ListItem =
   | { type: 'header'; key: string; label: string; stats: MonthGroupStats }
-  | { type: 'row'; txn: Transaction; originalIndex: number };
+  | { type: 'row'; txn: Transaction };
 
 /** A column of the transactions table. */
 export interface TransactionColumns {
@@ -210,7 +210,6 @@ export interface TransactionColumns {
     minWidth?: number | string;
     overflow?: string;
   };
-  className?: string[];
-  headerClassName?: string[];
+  className?: string;
   render?: (txn: Transaction) => ReactNode;
 }

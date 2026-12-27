@@ -5,14 +5,18 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/storage"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
-	"github.com/google/uuid"
 )
 
 type UserRemoval struct {
-	Auth       AuthService
+	Auth interface {
+		GetCurrentUser(context.Context, uuid.UUID) (*model.CurrentAuthUserResponse, error)
+	}
 	Repo       repository.UserRemovalRepository
 	LocalFiles storage.Store
 }

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Alert, Modal, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { PickerModal } from '../../../components/Picker';
 import { colors, radii, spacing } from '../../../theme';
-import { errorText } from '../../ai/llmSetup';
+import { confirmDestructive } from '../../../utils/confirm';
 import type { RerunOptions } from '../hooks/useRerunOptions';
 import { useReviewChoices } from '../hooks/useReviewChoices';
 import { plural } from '../jobText';
@@ -15,6 +16,7 @@ import { messageTitle } from '../reviewList';
 import type { InboundMessage, RerunInput } from '../types';
 import { RerunOverlay } from './RerunOverlay';
 import { FormRow, TextAction } from './ReviewParts';
+import { errorText } from '../../../utils/errors';
 
 /** How many problems an alert spells out. */
 const PROBLEMS_SHOWN = 3;
@@ -87,10 +89,12 @@ export function BulkBar({
   };
 
   const dismiss = () =>
-    Alert.alert(`Mark ${count} as not transactions?`, "They leave Review and won't come back here.", [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Not transactions', style: 'destructive', onPress: () => void each(dismissMessage) }
-    ]);
+    confirmDestructive(
+      `Mark ${count} as not transactions?`,
+      "They leave Review and won't come back here.",
+      'Not transactions',
+      () => void each(dismissMessage)
+    );
 
   const rerun = async (choice: Omit<RerunInput, 'messageIds'>) => {
     setProgress('Starting…');
@@ -100,7 +104,7 @@ export function BulkBar({
       onSettled(messages.filter((m) => !skipped.has(m.id)));
       report(messages.filter((m) => skipped.has(m.id)).map((m) => `${messageTitle(m)}: ${skipped.get(m.id)}`));
     } catch (err) {
-      Alert.alert("Couldn't run them again", errorText(err, 'Please try again.'));
+      Alert.alert("Couldn't run them again", errorText(err));
     } finally {
       setProgress(null);
       setOpen(null);
@@ -110,20 +114,20 @@ export function BulkBar({
   return (
     <View style={[styles.bar, { paddingBottom: insets.bottom + spacing.sm }]}>
       {count === 0 ? (
-        <AppText variant="caption" muted style={styles.hint}>Tap messages, or select a whole group.</AppText>
+        <Caption style={styles.hint}>Tap messages, or select a whole group.</Caption>
       ) : (
         <View>
           <FormRow label={`Payee for ${count}`} value={payeeName} divider={false} onPress={() => setOpen('payee')} />
           <FormRow label={`Category for ${count}`} value={category?.name} onPress={() => setOpen('category')} />
         </View>
       )}
-      <View style={styles.actions}>
+      <View style={layout.columns}>
         <Button style={styles.button} disabled={disabled} onPress={create}>{progress ?? `Create ${count || ''}`.trim()}</Button>
         <Button variant="secondary" style={styles.button} disabled={disabled} onPress={() => setOpen('rerun')}>
           {`Run ${count || ''} again`.replace('  ', ' ')}
         </Button>
       </View>
-      <View style={styles.actions}>
+      <View style={layout.columns}>
         <TextAction tone="danger" disabled={disabled} onPress={dismiss}>Not transactions</TextAction>
       </View>
 
@@ -180,6 +184,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface
   },
   hint: { textAlign: 'center', paddingVertical: spacing.sm },
-  actions: { flexDirection: 'row', gap: spacing.sm },
   button: { flex: 1, paddingHorizontal: spacing.md }
 });

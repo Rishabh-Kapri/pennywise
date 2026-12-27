@@ -8,14 +8,9 @@ import (
 )
 
 func reasoningReq(model, provider, effort string) sharedModel.ChatRequest {
-	return sharedModel.ChatRequest{
-		Model:           model,
-		Provider:        provider,
-		ReasoningEffort: effort,
-		Messages: []sharedModel.AgentMessage{
-			{Role: sharedModel.RoleUser, Content: []sharedModel.ContentBlock{{Type: "text", Text: "hello"}}},
-		},
-	}
+	req := userSays(model, "hello")
+	req.Provider, req.ReasoningEffort = provider, effort
+	return req
 }
 
 // Unset effort must leave the request untouched so every existing step keeps

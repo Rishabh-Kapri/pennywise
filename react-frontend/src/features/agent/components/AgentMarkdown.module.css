@@ -1,0 +1,144 @@
+.copyCodeButton {
+  margin-top: 0.45rem;
+  padding: 0.2rem 0.35rem;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.copyCodeButton:hover { color: var(--color-text); }
+
+.codeBlock { position: relative; }
+
+.copyCodeButton { position: absolute; top: 0.25rem; right: 0.45rem; }
+
+.codeBlock pre { padding-top: 1.8rem; }
+
+.markdownMessage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.markdownMessage :where(p) {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.markdownMessage :where(h1, h2, h3, h4, h5, h6) {
+  margin: 0.45rem 0 0;
+  color: var(--color-text);
+  font-size: 0.92rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.markdownMessage :where(ul, ol) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.markdownMessage :where(ul) {
+  list-style: disc;
+}
+
+.markdownMessage :where(ol) {
+  list-style: decimal;
+}
+
+.markdownMessage :where(li) {
+  margin: 0;
+  line-height: 1.42;
+}
+
+.markdownMessage :where(li)::marker {
+  color: color-mix(in srgb, var(--color-primary-light) 70%, var(--color-text-secondary));
+}
+
+.markdownMessage :where(li > p) {
+  display: inline;
+}
+
+.markdownMessage :where(strong) {
+  color: var(--color-text);
+  font-weight: 750;
+}
+
+.markdownMessage :where(em) {
+  color: var(--color-text);
+}
+
+.markdownMessage :where(a) {
+  color: var(--color-primary-light);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.markdownMessage :where(code) {
+  border: 1px solid var(--color-border-muted);
+  border-radius: 0.35rem;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: ui-monospace, SFMono-Regular, Consolas, Liberation Mono, Menlo, monospace;
+  font-size: 0.84em;
+  padding: 0.08rem 0.28rem;
+}
+
+.markdownMessage :where(pre) {
+  max-width: 100%;
+  margin: 0;
+  overflow-x: auto;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 0.55rem;
+  background: var(--color-background);
+  padding: 0.65rem;
+}
+
+.markdownMessage :where(pre code) {
+  display: block;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.markdownMessage :where(blockquote) {
+  margin: 0;
+  border-left: 3px solid var(--color-primary-light);
+  color: var(--color-text-secondary);
+  padding-left: 0.75rem;
+}
+
+.tableScroll {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.tableScroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.tableScroll th,
+.tableScroll td {
+  border: 1px solid var(--color-border-muted);
+  padding: 0.4rem 0.55rem;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tableScroll th {
+  background: var(--color-surface-secondary);
+  font-weight: 700;
+}

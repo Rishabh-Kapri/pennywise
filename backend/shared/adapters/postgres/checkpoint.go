@@ -8,7 +8,11 @@ import (
 	"github.com/google/uuid"
 )
 
-func (r *auditRepo) Checkpoint(ctx context.Context, budget uuid.UUID, c *model.Checkpoint) error {
+type checkpointRepo struct {
+	BaseRepository
+}
+
+func (r *checkpointRepo) Checkpoint(ctx context.Context, budget uuid.UUID, c *model.Checkpoint) error {
 	return r.Executor(ctx).QueryRow(ctx, `
  SELECT account_balance_at($1,$2,$3::text::date),
  coalesce((SELECT max(cutoff)::text FROM valid_balance_checkpoints WHERE budget_id=$1 AND account_id=$2),''),
@@ -17,11 +21,11 @@ func (r *auditRepo) Checkpoint(ctx context.Context, budget uuid.UUID, c *model.C
  FROM accounts WHERE budget_id=$1 AND id=$2 AND NOT deleted`, budget, c.AccountID, c.Cutoff, c.StatementID, c.Section, c.Version, c.Expected).Scan(&c.Actual, &c.Latest, &c.Verified)
 }
 
-func (r *auditRepo) Verify(ctx context.Context, op model.AuditOperation, c model.Checkpoint) error {
-	if _, err := r.Executor(ctx).Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('anchor:'||$1::uuid::text,0))`, c.AccountID); err != nil {
+func (r *checkpointRepo) Verify(ctx context.Context, op model.AuditOperation, c model.Checkpoint) error {
+	if err := r.exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('anchor:'||$1::uuid::text,0))`, c.AccountID); err != nil {
 		return err
 	}
-	tag, err := r.Executor(ctx).Exec(ctx, `
+	return r.execOne(ctx, repository.ErrAuditConflict, `
  WITH saved AS (
  INSERT INTO balance_checkpoints(budget_id,account_id,statement_id,section_index,statement_version,cutoff,balance,verified_by,trusted)
  SELECT $1,$2,i.id,$4,i.version,$6::text::date,$7::numeric,$8,true
@@ -35,8 +39,4 @@ func (r *auditRepo) Verify(ctx context.Context, op model.AuditOperation, c model
  jsonb_build_object('balance',jsonb_build_object('type','set','from',null,'to',balance),
  'cutoff',jsonb_build_object('type','set','from',null,'to',cutoff))
  FROM saved`, op.BudgetID, c.AccountID, c.StatementID, c.Section, c.Version, c.Cutoff, c.Expected, op.UserID, op.ID)
-	if err == nil && tag.RowsAffected() != 1 {
-		return repository.ErrAuditConflict
-	}
-	return err
 }

@@ -8,24 +8,30 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
+
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/receipt"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/google/uuid"
 )
 
 // receiptWait is how long a reading may take before it counts as lost, so a
 // worker that stopped can't leave a receipt being read for good.
 const receiptWait = 10 * time.Minute
 
+// receiptFiles opens attached documents.
+type receiptFiles interface {
+	Content(ctx context.Context, id uuid.UUID) (*model.TransactionDocument, io.ReadSeekCloser, error)
+}
+
 // Receipts reads the receipts attached to a payment and suggests a split. It
 // never changes the payment: the user saves the split like any other.
 type Receipts struct {
 	Documents    repository.TransactionDocumentRepository
-	Files        DocumentService
+	Files        receiptFiles
 	Access       *DocumentAccessPolicy
 	Transactions repository.TransactionRepository
 	Reads        repository.ReceiptReadRepository

@@ -6,11 +6,12 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
-	"github.com/google/uuid"
 )
 
 type fakeAgentRuns struct {
@@ -49,7 +50,7 @@ func TestWithAgentRunLinksCallsAndCompletes(t *testing.T) {
 	j := &job.Job{ID: uuid.New(), BudgetID: &budgetID, Type: model.JobTypeMessageExtract}
 
 	var seen uuid.UUID
-	h := withAgentRun(WorkerDeps{AgentRuns: runs}, func(ctx context.Context, _ *job.Job) (json.RawMessage, error) {
+	h := withAgentRun(runs, func(ctx context.Context, _ *job.Job) (json.RawMessage, error) {
 		seen, _ = llmusage.AgentRunFrom(ctx)
 		return json.RawMessage(`{}`), nil
 	})
@@ -76,7 +77,7 @@ func TestWithAgentRunFailsWithTheHandler(t *testing.T) {
 	j := &job.Job{ID: uuid.New(), BudgetID: &budgetID}
 	want := errors.New("extract failed")
 
-	h := withAgentRun(WorkerDeps{AgentRuns: runs}, func(context.Context, *job.Job) (json.RawMessage, error) {
+	h := withAgentRun(runs, func(context.Context, *job.Job) (json.RawMessage, error) {
 		return nil, want
 	})
 	if _, err := h(context.Background(), j); !errors.Is(err, want) {
@@ -94,7 +95,7 @@ func TestWithAgentRunStillRunsWhenStartFails(t *testing.T) {
 	runs := &fakeAgentRuns{startErr: errors.New("db down")}
 	budgetID := uuid.New()
 	ran := false
-	h := withAgentRun(WorkerDeps{AgentRuns: runs}, func(ctx context.Context, _ *job.Job) (json.RawMessage, error) {
+	h := withAgentRun(runs, func(ctx context.Context, _ *job.Job) (json.RawMessage, error) {
 		ran = true
 		if _, ok := llmusage.AgentRunFrom(ctx); ok {
 			t.Fatal("no run should be linked")

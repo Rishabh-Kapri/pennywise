@@ -1,9 +1,8 @@
 import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { AppText } from '../../components/AppText';
 import { Card } from '../../components/Card';
 import { PillButton } from '../../components/Form';
-import type { RootStackParamList } from '../../navigation/types';
+import type { RootNavigation } from '../../navigation/types';
 import { spacing } from '../../theme';
 import { formatDayMonth, todayKey } from '../../utils/date';
 import { useSyncStatus } from './useSyncStatus';
@@ -11,7 +10,7 @@ import { useSyncStatus } from './useSyncStatus';
 /** Beside numbers built from imports: says when some may be missing. */
 export function SyncNotice() {
   const status = useSyncStatus();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<RootNavigation>();
   if (!status || (!status.incompleteSince && !status.failed)) return null;
   return (
     <Card style={{ gap: spacing.md, alignItems: 'flex-start' }}>

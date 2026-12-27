@@ -3,7 +3,8 @@ import { Keyboard, Modal, Pressable, StyleSheet, View, useWindowDimensions } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 import { useHoldUpdates } from '../utils/autoUpdate';
-import { AppText } from './AppText';
+import { layout } from './layout';
+import { AppText, Caption } from './AppText';
 import { colors, radii, spacing } from '../theme';
 
 /**
@@ -66,16 +67,14 @@ export function SheetOverlay({ title, subtitle, onClose, children, footer, heade
         <View style={styles.handle} />
         {title || headerRight ? (
           <View style={styles.header}>
-            <View style={styles.headerText}>
+            <View style={layout.grow}>
               {title ? (
                 <AppText variant="heading" numberOfLines={1}>
                   {title}
                 </AppText>
               ) : null}
               {subtitle ? (
-                <AppText variant="caption" muted numberOfLines={1}>
-                  {subtitle}
-                </AppText>
+                <Caption numberOfLines={1}>{subtitle}</Caption>
               ) : null}
             </View>
             {headerRight}
@@ -83,7 +82,7 @@ export function SheetOverlay({ title, subtitle, onClose, children, footer, heade
               accessibilityRole="button"
               accessibilityLabel="Close"
               hitSlop={8}
-              style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}
+              style={({ pressed }) => [layout.iconButtonSm, pressed && layout.pressed]}
               onPress={onClose}
             >
               <X size={18} color={colors.muted} />
@@ -142,21 +141,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     paddingHorizontal: spacing.xs
-  },
-  headerText: {
-    flex: 1,
-    minWidth: 0
-  },
-  closeButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceStrong
-  },
-  pressed: {
-    opacity: 0.7
   },
   bodyTall: {
     flex: 1,

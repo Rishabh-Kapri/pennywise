@@ -7,7 +7,6 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -28,11 +27,11 @@ const predictionReviewSelect = `
 		cp.source, cp.has_user_corrected,
 		cp.actual_payee_id, cp.actual_category_id, cp.reviewed_at,
 		cp.created_at, cp.updated_at, cp.deleted,
-		t.date, t.amount, COALESCE(t.note, ''),
-		a.name,
-		t.payee_id, cur_p.name,
-		t.category_id, cur_c.name,
-		pred_p.name, pred_c.name
+		t.date AS transaction_date, t.amount AS transaction_amount, COALESCE(t.note, '') AS transaction_note,
+		a.name AS account_name,
+		t.payee_id AS current_payee_id, cur_p.name AS current_payee_name,
+		t.category_id AS current_category_id, cur_c.name AS current_category_name,
+		pred_p.name AS predicted_payee_name, pred_c.name AS predicted_category_name
 	FROM cipher_predictions cp
 	JOIN transactions t ON t.id = cp.transaction_id AND t.deleted = FALSE
 	LEFT JOIN accounts a ON a.id = t.account_id
@@ -41,45 +40,6 @@ const predictionReviewSelect = `
 	LEFT JOIN payees pred_p ON pred_p.id = cp.predicted_payee_id
 	LEFT JOIN categories pred_c ON pred_c.id = cp.predicted_category_id
 `
-
-func scanPredictionReviewItem(rows pgx.Rows) (model.PredictionReviewItem, error) {
-	var item model.PredictionReviewItem
-	err := rows.Scan(
-		&item.ID,
-		&item.BudgetID,
-		&item.TransactionID,
-		&item.EmailText,
-		&item.LLMReasoning,
-		&item.Metadata,
-		&item.Amount,
-		&item.ExtractedAccount,
-		&item.ExtractedPayee,
-		&item.PredictedPayeeID,
-		&item.PredictedCategoryID,
-		&item.AccountConfidence,
-		&item.PayeeConfidence,
-		&item.CategoryConfidence,
-		&item.Source,
-		&item.HasUserCorrected,
-		&item.ActualPayeeID,
-		&item.ActualCategoryID,
-		&item.ReviewedAt,
-		&item.CreatedAt,
-		&item.UpdatedAt,
-		&item.Deleted,
-		&item.TransactionDate,
-		&item.TransactionAmount,
-		&item.TransactionNote,
-		&item.AccountName,
-		&item.CurrentPayeeID,
-		&item.CurrentPayeeName,
-		&item.CurrentCategoryID,
-		&item.CurrentCategoryName,
-		&item.PredictedPayeeName,
-		&item.PredictedCategoryName,
-	)
-	return item, err
-}
 
 func (r *predictionReviewRepo) GetQueue(
 	ctx context.Context,
@@ -103,21 +63,7 @@ func (r *predictionReviewRepo) GetQueue(
 		) ASC, cp.created_at DESC
 		LIMIT $2`
 
-	rows, err := r.Executor(ctx).Query(ctx, query, budgetID, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	items := make([]model.PredictionReviewItem, 0)
-	for rows.Next() {
-		item, err := scanPredictionReviewItem(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, rows.Err()
+	return queryList(ctx, r, byName[model.PredictionReviewItem], query, budgetID, limit)
 }
 
 func (r *predictionReviewRepo) GetByID(
@@ -125,28 +71,8 @@ func (r *predictionReviewRepo) GetByID(
 	budgetID uuid.UUID,
 	id uuid.UUID,
 ) (*model.PredictionReviewItem, error) {
-	rows, err := r.Executor(ctx).Query(
-		ctx,
-		predictionReviewSelect+` WHERE cp.budget_id = $1 AND cp.id = $2 AND cp.deleted = FALSE`,
-		budgetID,
-		id,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-		return nil, errNoRows
-	}
-	item, err := scanPredictionReviewItem(rows)
-	if err != nil {
-		return nil, err
-	}
-	return &item, nil
+	return queryOne(ctx, r, byName[model.PredictionReviewItem],
+		predictionReviewSelect+` WHERE cp.budget_id = $1 AND cp.id = $2 AND cp.deleted = FALSE`, budgetID, id)
 }
 
 func (r *predictionReviewRepo) MarkReviewed(
@@ -156,24 +82,10 @@ func (r *predictionReviewRepo) MarkReviewed(
 	actualPayeeID *uuid.UUID,
 	actualCategoryID *uuid.UUID,
 ) error {
-	cmdTag, err := r.Executor(ctx).Exec(
-		ctx,
-		`UPDATE cipher_predictions
+	return r.execOne(ctx, errNoRows, `UPDATE cipher_predictions
 		 SET reviewed_at = NOW(),
 		     actual_payee_id = COALESCE($1, actual_payee_id),
 		     actual_category_id = COALESCE($2, actual_category_id),
 		     updated_at = NOW()
-		 WHERE budget_id = $3 AND id = $4 AND deleted = FALSE`,
-		actualPayeeID,
-		actualCategoryID,
-		budgetID,
-		id,
-	)
-	if err != nil {
-		return err
-	}
-	if cmdTag.RowsAffected() == 0 {
-		return errNoRows
-	}
-	return nil
+		 WHERE budget_id = $3 AND id = $4 AND deleted = FALSE`, actualPayeeID, actualCategoryID, budgetID, id)
 }

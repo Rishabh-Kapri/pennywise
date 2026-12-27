@@ -4,15 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestErrorStringUnchangedByStatusAndDetails(t *testing.T) {
 	cause := errors.New("boom")
 	plain := Wrap(CodeInternalError, "do thing", cause)
 	rich := Wrap(CodeInternalError, "do thing", cause, WithStatus(429), WithDetail("model", "m"))
-	if plain.Error() != "INTERNAL_ERROR: do thing: boom" {
-		t.Fatalf("Wrap message changed: %q", plain.Error())
-	}
+	require.EqualValues(t, "INTERNAL_ERROR: do thing: boom", plain.Error(), "Wrap message changed")
 	if rich.Error() != plain.Error() {
 		t.Fatalf("options leaked into Error(): %q", rich.Error())
 	}
@@ -69,9 +69,7 @@ func TestDetailsOfMergesOuterFirst(t *testing.T) {
 	}
 	// DetailsOf returns a copy: changing it must not touch the error.
 	d["model"] = "changed"
-	if DetailsOf(outer)["model"] != "outer" {
-		t.Fatal("DetailsOf leaked the error's map")
-	}
+	require.EqualValues(t, "outer", DetailsOf(outer)["model"], "DetailsOf leaked the error's map")
 }
 
 func TestErrorsAsStillFindsTheCode(t *testing.T) {

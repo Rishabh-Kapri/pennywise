@@ -2,14 +2,11 @@ package factory
 
 import (
 	"context"
-	"time"
 
 	receiptAdapter "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/receipt"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/resolver"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/pipeline"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	"github.com/google/uuid"
 )
@@ -22,18 +19,7 @@ type ReceiptPipeline interface {
 	Bill(ctx context.Context, budgetID uuid.UUID) (ports.BillReader, error)
 }
 
-type ReceiptPipelineDeps struct {
-	PipelineSteps repository.PipelineStepRepository
-	LLMModels     repository.UserLLMModelRepository
-	Clients       resolver.Resolver
-	// LLMCallTimeout bounds each model call (CIPHER_LLM_CALL_TIMEOUT).
-	LLMCallTimeout time.Duration
-}
-
-type receiptPipeline struct {
-	steps stepSource
-	deps  ReceiptPipelineDeps
-}
+type receiptPipeline struct{ stepSource }
 
 type receiptModel interface {
 	ports.BillReader
@@ -42,44 +28,27 @@ type receiptModel interface {
 }
 
 var (
-	receiptReaders = builders[*receiptPipeline, ports.ReceiptReader]{
-		"llm": func(p *receiptPipeline, a pipeline.Attempt) (ports.ReceiptReader, error) { return p.llm(a) },
+	receiptReaders = builders[ports.ReceiptReader]{
+		"llm": func(d Deps, a pipeline.Attempt) (ports.ReceiptReader, error) { return d.receiptLLM(a) },
 	}
-	billReaders = builders[*receiptPipeline, ports.BillReader]{
-		"llm": func(p *receiptPipeline, a pipeline.Attempt) (ports.BillReader, error) {
+	billReaders = builders[ports.BillReader]{
+		"llm": func(d Deps, a pipeline.Attempt) (ports.BillReader, error) {
 			// A bill has the owner's name and address on it. Allowing a cloud
 			// model for receipts doesn't allow this.
 			if !a.Model.Local() {
 				return nil, privacy.ErrNotRebuilt
 			}
-			return p.llm(a)
+			return d.receiptLLM(a)
 		},
 	}
-	receiptSorters = builders[*receiptPipeline, ports.ReceiptSorter]{
-		"llm": func(p *receiptPipeline, a pipeline.Attempt) (ports.ReceiptSorter, error) { return p.llm(a) },
+	receiptSorters = builders[ports.ReceiptSorter]{
+		"llm": func(d Deps, a pipeline.Attempt) (ports.ReceiptSorter, error) { return d.receiptLLM(a) },
 	}
 )
 
-func receiptKnownAdapters() stepAdapters {
-	return stepAdapters{
-		pipeline.StepReceiptRead:       ids(receiptReaders),
-		pipeline.StepReceiptCategorize: ids(receiptSorters),
-	}
-}
-
-func NewReceiptPipeline(deps ReceiptPipelineDeps) (ReceiptPipeline, error) {
-	p, err := loadPipeline(pipeline.ReceiptPipeline)
-	if err != nil {
-		return nil, err
-	}
-	return &receiptPipeline{
-		steps: stepSource{pipeline: p, pipelineSteps: deps.PipelineSteps, llmModels: deps.LLMModels},
-		deps:  deps,
-	}, nil
-}
-
-func (p *receiptPipeline) llm(attempt pipeline.Attempt) (receiptModel, error) {
-	client, err := p.deps.Clients.ResolveLLM(*attempt.Model)
+// receiptLLM reads and sorts receipts with the owner's chat model.
+func (d Deps) receiptLLM(attempt pipeline.Attempt) (receiptModel, error) {
+	client, err := d.Clients.ResolveLLM(*attempt.Model)
 	if err != nil {
 		return nil, err
 	}
@@ -88,24 +57,32 @@ func (p *receiptPipeline) llm(attempt pipeline.Attempt) (receiptModel, error) {
 		Provider:    string(attempt.Model.Provider),
 		Model:       attempt.Model.Slug,
 		MaxTokens:   attempt.MaxTokens,
-		CallTimeout: p.deps.LLMCallTimeout,
+		CallTimeout: d.LLMCallTimeout,
 	}), nil
 }
 
+func NewReceiptPipeline(deps Deps) (ReceiptPipeline, error) {
+	steps, err := loadPipeline(pipeline.ReceiptPipeline, deps)
+	if err != nil {
+		return nil, err
+	}
+	return receiptPipeline{steps}, nil
+}
+
 // Read returns the reader for this budget's read step.
-func (p *receiptPipeline) Read(ctx context.Context, budgetID uuid.UUID) (ports.ReceiptReader, error) {
-	return buildStep(ctx, p.steps, p, budgetID, pipeline.StepReceiptRead, receiptReaders,
+func (p receiptPipeline) Read(ctx context.Context, budgetID uuid.UUID) (ports.ReceiptReader, error) {
+	return buildStep(ctx, p.stepSource, budgetID, pipeline.StepReceiptRead, receiptReaders,
 		func(links []chainLink[ports.ReceiptReader]) ports.ReceiptReader { return receiptReadChain{links} })
 }
 
 // Sort returns the sorter for this budget's categorize step.
-func (p *receiptPipeline) Sort(ctx context.Context, budgetID uuid.UUID) (ports.ReceiptSorter, error) {
-	return buildStep(ctx, p.steps, p, budgetID, pipeline.StepReceiptCategorize, receiptSorters,
+func (p receiptPipeline) Sort(ctx context.Context, budgetID uuid.UUID) (ports.ReceiptSorter, error) {
+	return buildStep(ctx, p.stepSource, budgetID, pipeline.StepReceiptCategorize, receiptSorters,
 		func(links []chainLink[ports.ReceiptSorter]) ports.ReceiptSorter { return receiptSortChain{links} })
 }
 
-func (p *receiptPipeline) Bill(ctx context.Context, budgetID uuid.UUID) (ports.BillReader, error) {
-	return buildStep(ctx, p.steps, p, budgetID, pipeline.StepReceiptRead, billReaders,
+func (p receiptPipeline) Bill(ctx context.Context, budgetID uuid.UUID) (ports.BillReader, error) {
+	return buildStep(ctx, p.stepSource, budgetID, pipeline.StepReceiptRead, billReaders,
 		func(links []chainLink[ports.BillReader]) ports.BillReader { return billReadChain{links} })
 }
 

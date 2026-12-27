@@ -52,7 +52,7 @@ func (d *BackfillDeps) handleUPIMerchant(
 	log.Info("creating payee match", "match", upiText)
 
 	// Look up category
-	foundCategory, err := d.getCategory(ctx, budgetID, predictedCategory)
+	foundCategory, err := d.getCategory(ctx, predictedCategory)
 	if err != nil {
 		return err
 	}

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
 import { CalendarClock } from 'lucide-react-native';
 import { useAppSelector } from '../../../app/hooks';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Card } from '../../../components/Card';
 import { EmptyState } from '../../../components/EmptyState';
 import { Screen } from '../../../components/Screen';
@@ -98,9 +99,7 @@ export function ScheduleView({ tabs }: { tabs: ReactNode }) {
   } else if (!list) {
     body = (
       <Card>
-        <AppText variant="caption" muted>
-          Loading schedules…
-        </AppText>
+        <Caption>Loading schedules…</Caption>
       </Card>
     );
   } else if (!list.enabled) {
@@ -117,16 +116,16 @@ export function ScheduleView({ tabs }: { tabs: ReactNode }) {
     body = (
       <>
         {list.schedules.some((schedule) => schedule.type === MAILBOX_RENEWAL) ? (
-          <AppText variant="caption" muted style={styles.intro}>
+          <Caption style={styles.intro}>
             Each mailbox renews its link with Gmail once a day so new emails keep arriving. Pause a mailbox in Settings →
             Email sync to turn its renewal off.
-          </AppText>
+          </Caption>
         ) : null}
-        <Card style={styles.listCard}>
+        <Card style={layout.padYXs}>
           {list.schedules.map((schedule, index) => (
-            <View key={schedule.id} style={[styles.row, index > 0 && styles.divider]}>
-              <View style={styles.head}>
-                <AppText weight="medium" numberOfLines={1} style={styles.title}>
+            <View key={schedule.id} style={[styles.row, index > 0 && layout.dividerTop]}>
+              <View style={layout.rowMd}>
+                <AppText weight="medium" numberOfLines={1} style={layout.fill}>
                   {TITLES[schedule.type] ?? schedule.type}
                   {schedule.label ? <AppText muted> · {schedule.label}</AppText> : null}
                 </AppText>
@@ -134,10 +133,10 @@ export function ScheduleView({ tabs }: { tabs: ReactNode }) {
                   {schedule.enabled ? 'On' : 'Off'}
                 </AppText>
               </View>
-              <AppText variant="caption" muted>
+              <Caption>
                 {describeTiming(schedule)}
                 {schedule.enabled ? ` · Next ${formatTime(schedule.nextRunAt)}` : ''}
-              </AppText>
+              </Caption>
               <LastRun run={schedule.lastRun} />
             </View>
           ))}
@@ -148,7 +147,7 @@ export function ScheduleView({ tabs }: { tabs: ReactNode }) {
 
   return (
     <Screen
-      style={styles.screen}
+      style={layout.gapLg}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}
     >
       <StackHeader title="Jobs" />
@@ -159,29 +158,11 @@ export function ScheduleView({ tabs }: { tabs: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    gap: spacing.lg
-  },
   intro: {
     marginHorizontal: spacing.xs
-  },
-  listCard: {
-    paddingVertical: spacing.xs
   },
   row: {
     gap: 2,
     paddingVertical: spacing.md
-  },
-  divider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border
-  },
-  head: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md
-  },
-  title: {
-    flex: 1
   }
 });

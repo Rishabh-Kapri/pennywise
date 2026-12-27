@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Check } from 'lucide-react-native';
-import { AppText } from '../../components/AppText';
+import { AppText, Caption } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { ChoiceChips, PillButton, TextField } from '../../components/Form';
 import { colors } from '../../theme';
 import { formatCurrency, getCurrentMonthKey, getSelectedMonthInHumanFormat } from '../../utils/date';
-import { DateField } from '../loans/screens/DateField';
+import { DateField } from '../../components/DateField';
 import { KINDS, draftBaseline, draftInput, draftOf, newDraft, type Goal, type GoalInput, type GoalOptions } from './goals';
+import { layout } from '../../components/layout';
 import { planStyles as styles } from './planStyles';
 import { useResource } from './useResource';
 
@@ -29,10 +30,8 @@ function CategoryChecks({
         return (
           <Pressable key={c.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} style={styles.checkRow} onPress={() => onToggle(c.id)}>
             <View style={styles.checkMark}>{on ? <Check size={16} color={colors.primary} /> : null}</View>
-            <AppText style={styles.grow}>{c.name}</AppText>
-            <AppText variant="caption" muted tabular>
-              {value(c)}
-            </AppText>
+            <AppText style={layout.grow}>{c.name}</AppText>
+            <Caption tabular>{value(c)}</Caption>
           </Pressable>
         );
       })}
@@ -57,7 +56,7 @@ export function GoalForm({ from, busy, onSave, onCancel }: { from?: Goal; busy: 
     set({ funds });
   };
   return (
-    <View style={styles.block}>
+    <View style={layout.gapMd}>
       {from ? null : <ChoiceChips options={KINDS} value={d.kind} onChange={(kind) => setD({ ...newDraft(kind), name: d.name })} />}
       <TextField label="Name" maxLength={100} value={d.name} onChangeText={(name) => set({ name })} />
       {d.kind === 'emergency' ? (
@@ -79,11 +78,11 @@ export function GoalForm({ from, busy, onSave, onCancel }: { from?: Goal; busy: 
               onToggle={(id) => set({ expenses: d.expenses.includes(id) ? d.expenses.filter((x) => x !== id) : [...d.expenses, id] })}
             />
           ) : null}
-          <AppText variant="caption" muted>
+          <Caption>
             {formatCurrency(baseline)} a month over the last three months
             {options.loanPayments > 0 ? `, including ${formatCurrency(options.loanPayments)} of loan payments` : ''}. {d.months || 0} months is{' '}
             {formatCurrency(baseline * (Number(d.months) || 0))}.
-          </AppText>
+          </Caption>
         </>
       ) : null}
       {d.kind === 'loan' ? (
@@ -94,10 +93,10 @@ export function GoalForm({ from, busy, onSave, onCancel }: { from?: Goal; busy: 
         )
       ) : null}
       {loan ? (
-        <AppText variant="caption" muted>
+        <Caption>
           {formatCurrency(loan.balance)} left.{' '}
           {loan.payoff ? `With the EMI alone it ends in ${getSelectedMonthInHumanFormat(loan.payoff)}.` : 'The EMI doesn’t cover its interest.'}
-        </AppText>
+        </Caption>
       ) : null}
       <DateField
         label={d.kind === 'loan' ? 'Paid off by (the month counts)' : 'By (optional, the month counts)'}
@@ -107,13 +106,13 @@ export function GoalForm({ from, busy, onSave, onCancel }: { from?: Goal; busy: 
       {d.deadline && d.kind !== 'loan' ? <PillButton label="No date" onPress={() => set({ deadline: '' })} /> : null}
       <View>
         <AppText>{d.kind === 'loan' ? 'Where the extra payments are set aside' : d.kind === 'spend' ? 'What it’s made of' : 'Where the money is kept'}</AppText>
-        <AppText variant="caption" muted>
+        <Caption>
           {d.kind === 'spend'
             ? 'Choose the categories and how much each needs.'
             : d.kind === 'loan'
               ? 'One category. The loan’s own category works too.'
               : 'What these categories hold already counts.'}
-        </AppText>
+        </Caption>
       </View>
       <CategoryChecks
         options={options.categories}
@@ -134,7 +133,7 @@ export function GoalForm({ from, busy, onSave, onCancel }: { from?: Goal; busy: 
               />
             ))
         : null}
-      <View style={styles.row}>
+      <View style={layout.rowSm}>
         <Button size="sm" disabled={busy || !input} onPress={() => input && void onSave(input).then((ok) => ok && onCancel())}>
           Save goal
         </Button>

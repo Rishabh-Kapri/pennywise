@@ -53,7 +53,7 @@ func TestMailConnectionConnect(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := gin.New()
-			r.POST("/", NewMailConnectionHandler(&fakeMailConnections{err: tt.err}).Connect)
+			r.POST("/", MailConnectionHandler{Service: &fakeMailConnections{err: tt.err}}.Connect)
 			w := httptest.NewRecorder()
 			r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tt.body)))
 			if w.Code != tt.status {
@@ -70,7 +70,7 @@ func TestMailConnectionConnectForwardsAppGrant(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	fake := &fakeMailConnections{}
 	r := gin.New()
-	r.POST("/", NewMailConnectionHandler(fake).Connect)
+	r.POST("/", MailConnectionHandler{Service: fake}.Connect)
 	w := httptest.NewRecorder()
 	body := `{"code":"abc","redirectUri":"dev.app:/oauthredirect","codeVerifier":"v"}`
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
@@ -98,7 +98,7 @@ func TestMailConnectionUpdate(t *testing.T) {
 		f := &fakeMailConnections{}
 		w, c := makeReq("PATCH", "/mail-connections/"+id.String(), map[string]bool{"paused": false})
 		c.Params = gin.Params{{Key: "id", Value: id.String()}}
-		NewMailConnectionHandler(f).Update(c)
+		MailConnectionHandler{Service: f}.Update(c)
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.NotNil(t, f.paused)
 		assert.False(t, *f.paused)
@@ -107,7 +107,7 @@ func TestMailConnectionUpdate(t *testing.T) {
 		f := &fakeMailConnections{}
 		w, c := makeReq("PATCH", "/mail-connections/"+id.String(), map[string]bool{})
 		c.Params = gin.Params{{Key: "id", Value: id.String()}}
-		NewMailConnectionHandler(f).Update(c)
+		MailConnectionHandler{Service: f}.Update(c)
 		assert.Equal(t, http.StatusBadRequest, w.Code)
 		assert.Nil(t, f.paused)
 	})
@@ -118,7 +118,7 @@ func TestMailConnectionDisconnect(t *testing.T) {
 	id := uuid.New()
 	_, c := makeReq("DELETE", "/mail-connections/"+id.String(), nil)
 	c.Params = gin.Params{{Key: "id", Value: id.String()}}
-	NewMailConnectionHandler(f).Disconnect(c)
+	MailConnectionHandler{Service: f}.Disconnect(c)
 	assert.Equal(t, http.StatusNoContent, c.Writer.Status())
 	assert.True(t, f.disconnected)
 }

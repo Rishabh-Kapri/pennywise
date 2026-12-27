@@ -1,0 +1,61 @@
+.panel {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem 0.75rem 0.5rem;
+  border-bottom: 1px solid var(--payees-hairline);
+}
+
+.headerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.selectAll {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding-left: 0.4rem;
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.35rem 0.4rem 0.6rem;
+  outline: none;
+}
+
+/* duplicate suggestions */
+.group {
+  margin: 0.25rem 0 0.6rem;
+  padding: 0.25rem;
+  border: 1px dashed color-mix(in srgb, var(--color-warning) 45%, transparent);
+  border-radius: 0.75rem;
+}
+
+.groupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.4rem 0.35rem 0.55rem;
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+}
+
+.groupHeader strong {
+  color: var(--color-text);
+}

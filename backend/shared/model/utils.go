@@ -47,14 +47,6 @@ func ptrToString(s *string) string {
 	return fmt.Sprintf("%q", *s)
 }
 
-// ptrToUUIDString returns "<nil>" if the pointer is nil
-func ptrToUUIDString(u *uuid.UUID) string {
-	if u == nil {
-		return "<nil>"
-	}
-	return u.String()
-}
-
 // ptrToInt64String returns "<nil>" if the pointer is nil
 func ptrToFloat64String(f *float64) string {
 	if f == nil {

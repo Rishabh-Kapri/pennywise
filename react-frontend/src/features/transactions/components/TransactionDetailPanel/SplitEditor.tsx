@@ -5,16 +5,12 @@ import { Button, Input } from '@/components/common';
 import { CategoryDropdown } from '@/features/category/components/CategoryDropdown';
 import { evaluateAmount } from '@/utils/expression';
 import {
-  isSplit,
   removePart,
   setPartAmount,
   splitProblem,
-  startSplit,
   unassigned,
   type CategoryPart,
 } from '../../split';
-import type { Transaction } from '../../types/transaction.types';
-import { useSplit, type SplitHandlers } from './useSplit';
 import styles from './SplitEditor.module.css';
 
 /** One part's amount. Keeps what was typed, so "12." and sums like 450+120 survive while typing. */
@@ -49,7 +45,13 @@ function PartAmount({ label, amount, onChange }: { label: string; amount: number
   );
 }
 
-function SplitEditor({ total, parts, onChange }: { total: number; parts: CategoryPart[]; onChange: (parts: CategoryPart[]) => void }) {
+interface Props {
+  total: number;
+  parts: CategoryPart[];
+  onChange: (parts: CategoryPart[]) => void;
+}
+
+export function SplitEditor({ total, parts, onChange }: Props) {
   const categories = useAppSelector((state) => state.categories.allCategories);
   const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? '';
   const problem = splitProblem(total, parts);
@@ -97,38 +99,6 @@ function SplitEditor({ total, parts, onChange }: { total: number; parts: Categor
           Remove split
         </Button>
       </div>
-    </div>
-  );
-}
-
-/** A transaction's category, or the several a split payment has. */
-export function CategoryField({
-  txn,
-  variant,
-  onChange,
-  onCategory,
-}: SplitHandlers & {
-  txn: Transaction;
-  variant: 'form' | 'inline';
-}) {
-  const inflowId = useAppSelector((state) => state.budgets.selectedBudget?.metadata?.inflowCategoryId);
-  const { total, canSplit, change } = useSplit(txn, { onChange, onCategory });
-
-  if (isSplit(txn.categoryParts)) return <SplitEditor total={total} parts={txn.categoryParts} onChange={change} />;
-
-  return (
-    <div className={`${styles.single} ${variant === 'form' ? styles.singleForm : ''}`}>
-      <CategoryDropdown value={txn.categoryName ?? ''} onClick={onCategory} variant={variant} />
-      {canSplit && (
-        <Button
-          variant="ghost"
-          size="sm"
-          title="Divide this over several categories"
-          onClick={() => change(startSplit(total, txn.categoryId === inflowId ? '' : (txn.categoryId ?? '')))}
-        >
-          Split
-        </Button>
-      )}
     </div>
   );
 }

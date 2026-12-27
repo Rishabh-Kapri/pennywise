@@ -4,7 +4,8 @@ import { nanoid } from '@reduxjs/toolkit';
 import { fetchAllPayees } from '@/features/payees/store/payeeSlice';
 import { fetchAllAccounts } from '@/features/accounts/store/accountSlice';
 import { selectSelectedMonth } from '@/features/budget/store/budgetSlice';
-import { isDay, isLoanNumber, today } from '../useLoanLinks';
+import { getTodaysDate } from '@/utils/date.utils';
+import { isDay, isLoanNumber } from '../useLoanLinks';
 import { fetchAllLoanMetadata, updateLoanMetadata } from '../store/loanSlice';
 import { LoanAccountNames, type Account, type LoanAccountType } from '@/features/accounts/types/account.types';
 import { apiClient, errorMessage, toast } from '@/utils';
@@ -82,7 +83,7 @@ export default function LoanAccountForm({ isOpen, onClose, onCreated, editData }
     parseFloat(interestRate) >= 0 &&
     parseFloat(monthlyPayment) > 0 &&
     isDay(startDate) &&
-    startDate <= today() &&
+    startDate <= getTodaysDate() &&
     isDay(firstEmi) &&
     firstEmi >= startDate &&
     (!paymentsFrom || isDay(paymentsFrom)) &&
@@ -238,7 +239,7 @@ export default function LoanAccountForm({ isOpen, onClose, onCreated, editData }
           </div>
           <div className={styles.row}>
             <Field label="Disbursed on">
-              {(id) => <Input id={id} type="date" max={today()} value={startDate} onChange={(e) => setStartDate(e.target.value)} />}
+              {(id) => <Input id={id} type="date" max={getTodaysDate()} value={startDate} onChange={(e) => setStartDate(e.target.value)} />}
             </Field>
             <Field label="First EMI on">
               {(id) => <Input id={id} type="date" min={startDate} value={firstEmi} onChange={(e) => setFirstEmi(e.target.value)} />}

@@ -14,16 +14,11 @@ func TestUnlinkAndSettleLoans(t *testing.T) {
 	ctx := context.Background()
 	m := newMoneyBudget(t)
 	b, other := m.budgetID, uuid.New()
-	_, err := m.pool.Exec(ctx, `INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Top up','loan')`, other, b)
-	require.NoError(t, err)
-	_, err = m.pool.Exec(ctx, `INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date)
+	addAccount(t, m.pool, b, other, "Top up", "loan")
+	mustExec(t, m.pool, `INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date)
  VALUES ($1,8,50000,300,'2026-01-01'),($2,9,20000,100,'2026-01-01')`, m.loan, other)
-	require.NoError(t, err)
 	repo := NewLoanLinks(m.pool)
-	audited := func(work func(context.Context, model.AuditOperation) error) error {
-		op := model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "TEST"}
-		return NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return work(ctx, op) })
-	}
+	audited := m.audited
 	links := func() model.LoanLinks {
 		t.Helper()
 		state, err := repo.Links(ctx, b)
@@ -36,7 +31,7 @@ func TestUnlinkAndSettleLoans(t *testing.T) {
 	}
 	input := func(account uuid.UUID) model.LoanBalanceInput {
 		t.Helper()
-		rows, err := NewReportRepository(m.pool).GetLoanBalanceInputs(ctx, b, "2026-12-01", []uuid.UUID{account})
+		rows, err := NewReportRepository(m.pool).GetLoanBalanceInputs(ctx, model.ReportParams{BudgetID: b, End: "2026-12-01", AccountIDs: []uuid.UUID{account}})
 		require.NoError(t, err)
 		require.Len(t, rows, 1)
 		return rows[0]
@@ -75,7 +70,7 @@ func TestUnlinkAndSettleLoans(t *testing.T) {
 
 	var closed bool
 	accounts := NewAccountRepository(m.pool)
-	_, err = accounts.Update(ctx, b, other, model.Account{Name: "Top up", Closed: false})
+	_, err := accounts.Update(ctx, b, other, model.Account{Name: "Top up", Closed: false})
 	require.ErrorIs(t, err, repository.ErrInUse)
 	require.NoError(t, reopen())
 	require.NoError(t, m.pool.QueryRow(ctx, `SELECT closed FROM accounts WHERE id=$1`, other).Scan(&closed))

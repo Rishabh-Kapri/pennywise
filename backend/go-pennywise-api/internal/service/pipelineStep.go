@@ -25,19 +25,7 @@ type UpdatePipelineStepRequest struct {
 
 // PipelineStepService serves the system pipelines with a budget's overrides
 // applied, and stores those overrides.
-type PipelineStepService interface {
-	List(ctx context.Context, budgetID uuid.UUID) (pipeline.CatalogView, error)
-	Update(
-		ctx context.Context,
-		budgetID uuid.UUID,
-		pipelineID string,
-		step pipeline.StepID,
-		req UpdatePipelineStepRequest,
-	) (pipeline.StepView, error)
-	Reset(ctx context.Context, budgetID uuid.UUID, pipelineID string, step pipeline.StepID) (pipeline.StepView, error)
-}
-
-type pipelineStepService struct {
+type PipelineStepService struct {
 	catalog   *pipeline.Catalog
 	overrides repository.PipelineStepRepository
 	models    repository.UserLLMModelRepository
@@ -47,11 +35,11 @@ func NewPipelineStepService(
 	catalog *pipeline.Catalog,
 	overrides repository.PipelineStepRepository,
 	models repository.UserLLMModelRepository,
-) PipelineStepService {
-	return &pipelineStepService{catalog: catalog, overrides: overrides, models: models}
+) *PipelineStepService {
+	return &PipelineStepService{catalog: catalog, overrides: overrides, models: models}
 }
 
-func (s *pipelineStepService) List(ctx context.Context, budgetID uuid.UUID) (pipeline.CatalogView, error) {
+func (s *PipelineStepService) List(ctx context.Context, budgetID uuid.UUID) (pipeline.CatalogView, error) {
 	overrides, err := s.overrides.ListByBudget(ctx, budgetID)
 	if err != nil {
 		return pipeline.CatalogView{}, err
@@ -63,7 +51,7 @@ func (s *pipelineStepService) List(ctx context.Context, budgetID uuid.UUID) (pip
 	return pipeline.BuildCatalogView(s.catalog, overrides, models), nil
 }
 
-func (s *pipelineStepService) step(pipelineID string, stepID pipeline.StepID) (*pipeline.Pipeline, pipeline.Step, error) {
+func (s *PipelineStepService) step(pipelineID string, stepID pipeline.StepID) (*pipeline.Pipeline, pipeline.Step, error) {
 	p, ok := s.catalog.Pipeline(pipelineID)
 	if !ok {
 		return nil, pipeline.Step{}, ErrUnknownPipelineStep
@@ -77,7 +65,7 @@ func (s *pipelineStepService) step(pipelineID string, stepID pipeline.StepID) (*
 
 // validateRerun checks that o (nil: back to the defaults) doesn't leave stepID
 // and a step that reruns it, or that it reruns, reading the same way.
-func (s *pipelineStepService) validateRerun(
+func (s *PipelineStepService) validateRerun(
 	ctx context.Context,
 	budgetID uuid.UUID,
 	p *pipeline.Pipeline,
@@ -92,7 +80,7 @@ func (s *pipelineStepService) validateRerun(
 	return pipeline.ValidateRerun(p, stepID, o, stored, models)
 }
 
-func (s *pipelineStepService) Update(
+func (s *PipelineStepService) Update(
 	ctx context.Context,
 	budgetID uuid.UUID,
 	pipelineID string,
@@ -148,7 +136,7 @@ func (s *pipelineStepService) Update(
 	return pipeline.Resolve(step, saved, models), nil
 }
 
-func (s *pipelineStepService) Reset(
+func (s *PipelineStepService) Reset(
 	ctx context.Context,
 	budgetID uuid.UUID,
 	pipelineID string,

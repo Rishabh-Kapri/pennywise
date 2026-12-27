@@ -1,0 +1,32 @@
+/* bulk selection bar, floating over the bottom of the list */
+.bar {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  left: 0.6rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.45rem 0.45rem 0.9rem;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 0.75rem;
+  background: var(--color-popover);
+  color: var(--color-text);
+  box-shadow: var(--shadow-popover, var(--shadow-lg));
+  font-size: 0.95rem;
+  animation: rise 0.18s ease-out;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}

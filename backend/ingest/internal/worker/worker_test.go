@@ -15,7 +15,6 @@ import (
 )
 
 type fakeMailbox struct {
-	service.MailboxService
 	opts   []job.EnqueueOption
 	budget uuid.UUID
 	ids    []string
@@ -61,7 +60,7 @@ func TestMailboxChangedSyncsUnderItself(t *testing.T) {
 	m := &fakeMailbox{}
 	j := &job.Job{ID: uuid.New(), Payload: payload(t, model.MailboxChanged{Provider: "gmail", Account: "a@b.c"})}
 
-	result, err := mailboxChanged(Deps{Mailbox: m})(context.Background(), j)
+	result, err := mailboxChanged(m)(context.Background(), j)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +76,7 @@ func TestMailboxChangedSyncsUnderItself(t *testing.T) {
 func TestMailboxChangedRetriesSyncFailures(t *testing.T) {
 	boom := errors.New("gmail down")
 	j := &job.Job{ID: uuid.New(), Payload: payload(t, model.MailboxChanged{})}
-	if _, err := mailboxChanged(Deps{Mailbox: &fakeMailbox{err: boom}})(context.Background(), j); !errors.Is(err, boom) {
+	if _, err := mailboxChanged(&fakeMailbox{err: boom})(context.Background(), j); !errors.Is(err, boom) {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -90,7 +89,7 @@ func TestMailboxBackfillImportsUnderItself(t *testing.T) {
 		Payload: payload(t, model.MailboxBackfill{ConnectionID: uuid.New(), ExternalIDs: []string{"a", "b"}}),
 	}
 
-	if _, err := mailboxBackfill(Deps{Mailbox: m})(context.Background(), j); err != nil {
+	if _, err := mailboxBackfill(m)(context.Background(), j); err != nil {
 		t.Fatal(err)
 	}
 	if m.budget != budget || len(m.ids) != 2 {
@@ -103,7 +102,7 @@ func TestMailboxBackfillImportsUnderItself(t *testing.T) {
 
 func TestMailboxBackfillNeedsABudget(t *testing.T) {
 	j := &job.Job{ID: uuid.New(), Payload: payload(t, model.MailboxBackfill{})}
-	if _, err := mailboxBackfill(Deps{Mailbox: &fakeMailbox{}})(context.Background(), j); !errs.HasCode(err, errs.CodeJobInvalidPayload) {
+	if _, err := mailboxBackfill(&fakeMailbox{})(context.Background(), j); !errs.HasCode(err, errs.CodeJobInvalidPayload) {
 		t.Fatalf("got %v", err)
 	}
 }

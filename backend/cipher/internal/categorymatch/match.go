@@ -4,6 +4,7 @@
 package categorymatch
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"unicode"
@@ -74,13 +75,13 @@ func Match(
 		}
 	}
 
-	names := []string{suggested}
-	if name, _, cut := strings.Cut(suggested, ":"); cut && strings.TrimSpace(name) != "" {
-		names = append(names, strings.TrimSpace(name))
-	}
-	for _, name := range names {
-		if c, found := sameName(categories, name); found {
-			return Result{ID: c.ID, Name: c.Name, Kind: Exact, Score: 1}, true, nil
+	name, _, _ := strings.Cut(suggested, ":")
+	name = cmp.Or(strings.TrimSpace(name), suggested)
+	sameName := byCleanName(categories)
+	for _, n := range []string{suggested, name} {
+		// Two categories that clean to the same name can't be told apart.
+		if same := sameName[nameKey(n)]; len(same) == 1 && nameKey(n) != "" {
+			return Result{ID: same[0].ID, Name: same[0].Name, Kind: Exact, Score: 1}, true, nil
 		}
 	}
 
@@ -88,36 +89,23 @@ func Match(
 	// byte-identical: dropping the emoji prefix, changing case or spacing.
 	// A copied description would drag the score down, so the name alone goes
 	// to the trigram search when there is one.
-	matches, err := repo.FindClosestSimplified(ctx, budgetID, names[len(names)-1], 2)
-	if err != nil {
+	matches, err := repo.FindClosestSimplified(ctx, budgetID, name, 2)
+	if err != nil || len(matches) == 0 || matches[0].Score < minScore ||
+		len(matches) > 1 && matches[0].Score-matches[1].Score < minMargin {
 		return Result{}, false, err
-	}
-	if len(matches) == 0 || matches[0].Score < minScore {
-		return Result{}, false, nil
-	}
-	if len(matches) > 1 && matches[0].Score-matches[1].Score < minMargin {
-		return Result{}, false, nil
 	}
 	best := matches[0]
 	return Result{ID: best.ID, Name: best.Name, Kind: Fuzzy, Score: best.Score}, true, nil
 }
 
-// sameName finds the one category whose name is name once both are cleaned
-// (CleanName) and case is ignored. Two categories that clean to the same name
-// can't be told apart, so neither is returned.
-func sameName(categories []sharedModel.CategorySimplified, name string) (sharedModel.CategorySimplified, bool) {
-	key := nameKey(name)
-	var (
-		found sharedModel.CategorySimplified
-		count int
-	)
+// byCleanName groups the categories that read the same once cleaned
+// (CleanName) and case is ignored.
+func byCleanName(categories []sharedModel.CategorySimplified) map[string][]sharedModel.CategorySimplified {
+	named := map[string][]sharedModel.CategorySimplified{}
 	for _, c := range categories {
-		if key != "" && nameKey(c.Name) == key {
-			found = c
-			count++
-		}
+		named[nameKey(c.Name)] = append(named[nameKey(c.Name)], c)
 	}
-	return found, count == 1
+	return named
 }
 
 func nameKey(name string) string {
@@ -137,17 +125,14 @@ func CleanName(name string) string {
 
 // PromptNames maps each category's name to how a prompt shows it (PromptList).
 func PromptNames(categories []sharedModel.CategorySimplified) map[string]string {
-	cleaned := make(map[string]int, len(categories))
-	for _, c := range categories {
-		cleaned[nameKey(c.Name)]++
-	}
 	names := make(map[string]string, len(categories))
-	for _, c := range categories {
-		name := CleanName(c.Name)
-		if name == "" || cleaned[nameKey(c.Name)] > 1 {
-			name = c.Name
+	for key, same := range byCleanName(categories) {
+		for _, c := range same {
+			names[c.Name] = c.Name
+			if key != "" && len(same) == 1 {
+				names[c.Name] = CleanName(c.Name)
+			}
 		}
-		names[c.Name] = name
 	}
 	return names
 }
@@ -162,13 +147,11 @@ func PromptList(categories []sharedModel.CategorySimplified) string {
 	names := PromptNames(categories)
 	lines := make([]string, 0, len(categories))
 	for _, c := range categories {
-		name := names[c.Name]
-		desc := strings.Join(strings.Fields(c.Description), " ")
-		if desc == "" {
-			lines = append(lines, "- "+name)
-			continue
+		line := "- " + names[c.Name]
+		if desc := strings.Join(strings.Fields(c.Description), " "); desc != "" {
+			line += ": " + desc
 		}
-		lines = append(lines, "- "+name+": "+desc)
+		lines = append(lines, line)
 	}
 	return strings.Join(lines, "\n")
 }

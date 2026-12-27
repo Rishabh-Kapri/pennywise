@@ -7,7 +7,6 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -21,34 +20,11 @@ func NewPipelineStepRepository(pool *pgxpool.Pool) repository.PipelineStepReposi
 
 const pipelineStepColumns = `budget_id, pipeline, step, adapter, model_id, fallback, enabled, updated_at`
 
-func scanPipelineStep(row pgx.Row) (*model.PipelineStepOverride, error) {
-	var o model.PipelineStepOverride
-	if err := row.Scan(&o.BudgetID, &o.Pipeline, &o.Step, &o.Adapter, &o.ModelID, &o.Fallback, &o.Enabled, &o.UpdatedAt); err != nil {
-		return nil, err
-	}
-	return &o, nil
-}
-
 func (r *pipelineStepRepo) ListByBudget(ctx context.Context, budgetID uuid.UUID) ([]model.PipelineStepOverride, error) {
-	rows, err := r.Executor(ctx).Query(ctx, `
+	return queryList(ctx, r, byName[model.PipelineStepOverride], `
 		SELECT `+pipelineStepColumns+`
 		FROM budget_pipeline_steps
-		WHERE budget_id = $1
-	`, budgetID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	overrides := []model.PipelineStepOverride{}
-	for rows.Next() {
-		o, err := scanPipelineStep(rows)
-		if err != nil {
-			return nil, err
-		}
-		overrides = append(overrides, *o)
-	}
-	return overrides, rows.Err()
+		WHERE budget_id = $1`, budgetID)
 }
 
 func (r *pipelineStepRepo) ListByBudgetAndPipeline(
@@ -56,29 +32,14 @@ func (r *pipelineStepRepo) ListByBudgetAndPipeline(
 	budgetID uuid.UUID,
 	pipeline string,
 ) ([]model.PipelineStepOverride, error) {
-	rows, err := r.Executor(ctx).Query(ctx, `
+	return queryList(ctx, r, byName[model.PipelineStepOverride], `
 		SELECT `+pipelineStepColumns+`
 		FROM budget_pipeline_steps
-		WHERE budget_id = $1 AND pipeline = $2
-	`, budgetID, pipeline)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	overrides := []model.PipelineStepOverride{}
-	for rows.Next() {
-		o, err := scanPipelineStep(rows)
-		if err != nil {
-			return nil, err
-		}
-		overrides = append(overrides, *o)
-	}
-	return overrides, rows.Err()
+		WHERE budget_id = $1 AND pipeline = $2`, budgetID, pipeline)
 }
 
 func (r *pipelineStepRepo) Upsert(ctx context.Context, in model.PipelineStepOverride) (*model.PipelineStepOverride, error) {
-	return scanPipelineStep(r.Executor(ctx).QueryRow(ctx, `
+	return queryOne(ctx, r, byName[model.PipelineStepOverride], `
 		INSERT INTO budget_pipeline_steps (budget_id, pipeline, step, adapter, model_id, fallback, enabled)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (budget_id, pipeline, step) DO UPDATE SET
@@ -88,13 +49,11 @@ func (r *pipelineStepRepo) Upsert(ctx context.Context, in model.PipelineStepOver
 			enabled    = EXCLUDED.enabled,
 			updated_at = now()
 		RETURNING `+pipelineStepColumns,
-		in.BudgetID, in.Pipeline, in.Step, in.Adapter, in.ModelID, in.Fallback, in.Enabled,
-	))
+		in.BudgetID, in.Pipeline, in.Step, in.Adapter, in.ModelID, in.Fallback, in.Enabled)
 }
 
 func (r *pipelineStepRepo) Delete(ctx context.Context, budgetID uuid.UUID, pipeline, step string) error {
-	_, err := r.Executor(ctx).Exec(ctx, `
+	return r.exec(ctx, `
 		DELETE FROM budget_pipeline_steps WHERE budget_id = $1 AND pipeline = $2 AND step = $3
 	`, budgetID, pipeline, step)
-	return err
 }

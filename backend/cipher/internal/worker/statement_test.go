@@ -9,30 +9,28 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/pipeline"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 )
 
 type fakeReader struct {
 	res   model.StatementExtractResponse
 	err   error
-	calls *int
+	calls int
 }
 
-func (f fakeReader) ExtractStatement(context.Context, []byte, []string) (model.StatementExtractResponse, error) {
-	*f.calls++
+func (f *fakeReader) ExtractStatement(context.Context, []byte, []string) (model.StatementExtractResponse, error) {
+	f.calls++
 	return f.res, f.err
 }
 
 type fakeStatementPipeline struct {
 	extract, fallback ports.StatementImport
 	fallbackErr       error
-	fallbackOff       bool
-	emailOff          bool
+	off               pipeline.StepID // the step the budget turned off
 }
 
 func (f fakeStatementPipeline) Enabled(_ context.Context, _ uuid.UUID, step pipeline.StepID) (bool, error) {
-	off := (f.fallbackOff && step == pipeline.StepStatementFallback) ||
-		(f.emailOff && step == pipeline.StepStatementEmail)
-	return !off, nil
+	return step != f.off, nil
 }
 
 func (f fakeStatementPipeline) Extract(context.Context, uuid.UUID) (ports.StatementImport, error) {
@@ -58,53 +56,31 @@ var unchecked = model.StatementExtractResponse{Sections: []model.StatementSectio
 }}}
 
 func TestReadStatement(t *testing.T) {
-	tests := []struct {
+	const pdf, fallbackStep = "%PDF-1.7", pipeline.StepStatementFallback
+	for _, tt := range []struct {
 		name          string
-		first, second model.StatementExtractResponse
-		secondErr     error
+		first, second fakeReader
 		fallbackErr   error
-		fallbackOff   bool
-		file          string // default a PDF
+		off           pipeline.StepID
+		file          string
 		wantAccount   string
 		wantFallback  int // times the fallback reader ran
 	}{
-		{name: "first read checks out", first: checksOut, second: unchecked, wantAccount: "XX1"},
-		{name: "fallback checks out", first: unchecked, second: checksOut, wantAccount: "XX1", wantFallback: 1},
-		{
-			name: "fallback no better", first: unchecked, second: model.StatementExtractResponse{},
-			wantAccount: "XX2", wantFallback: 1,
-		},
-		{
-			name: "fallback fails", first: unchecked, secondErr: errors.New("model down"),
-			wantAccount: "XX2", wantFallback: 1,
-		},
-		{name: "fallback can't be built", first: unchecked, fallbackErr: errors.New("no model"), wantAccount: "XX2"},
-		{name: "fallback turned off", first: unchecked, second: checksOut, fallbackOff: true, wantAccount: "XX2"},
-		{name: "a CSV gets no fallback", first: unchecked, second: checksOut, file: "Date,Narration\n", wantAccount: "XX2"},
-	}
-	for _, tt := range tests {
+		{"first read checks out", fakeReader{res: checksOut}, fakeReader{res: unchecked}, nil, "", pdf, "XX1", 0},
+		{"fallback checks out", fakeReader{res: unchecked}, fakeReader{res: checksOut}, nil, "", pdf, "XX1", 1},
+		{"fallback no better", fakeReader{res: unchecked}, fakeReader{}, nil, "", pdf, "XX2", 1},
+		{"fallback fails", fakeReader{res: unchecked}, fakeReader{err: errors.New("model down")}, nil, "", pdf, "XX2", 1},
+		{"fallback can't be built", fakeReader{res: unchecked}, fakeReader{}, errors.New("no model"), "", pdf, "XX2", 0},
+		{"fallback turned off", fakeReader{res: unchecked}, fakeReader{res: checksOut}, nil, fallbackStep, pdf, "XX2", 0},
+		{"CSV has no fallback", fakeReader{res: unchecked}, fakeReader{res: checksOut}, nil, "", "Date,Narration\n", "XX2", 0},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
-			var firstCalls, secondCalls int
-			deps := WorkerDeps{StatementImport: fakeStatementPipeline{
-				extract:     fakeReader{res: tt.first, calls: &firstCalls},
-				fallback:    fakeReader{res: tt.second, err: tt.secondErr, calls: &secondCalls},
-				fallbackErr: tt.fallbackErr,
-				fallbackOff: tt.fallbackOff,
-			}}
-			file := "%PDF-1.7"
-			if tt.file != "" {
-				file = tt.file
-			}
-			res, err := readStatement(context.Background(), deps, uuid.New(), []byte(file), nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := res.Sections[0].AccountNumber; got != tt.wantAccount {
-				t.Errorf("kept %s, want %s", got, tt.wantAccount)
-			}
-			if firstCalls != 1 || secondCalls != tt.wantFallback {
-				t.Errorf("extract ran %d, fallback %d; want 1, %d", firstCalls, secondCalls, tt.wantFallback)
-			}
+			steps := fakeStatementPipeline{&tt.first, &tt.second, tt.fallbackErr, tt.off}
+			res, err := readStatement(context.Background(), steps, uuid.New(), []byte(tt.file), nil)
+			require.NoError(t, err)
+			require.Equal(t, tt.wantAccount, res.Sections[0].AccountNumber)
+			require.Equal(t, 1, tt.first.calls, "extract ran")
+			require.Equal(t, tt.wantFallback, tt.second.calls, "fallback ran")
 		})
 	}
 }

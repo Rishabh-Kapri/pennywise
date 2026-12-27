@@ -2,13 +2,14 @@ import { useCanEdit } from '../sharing/useCanEdit';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useAppDispatch } from '../../app/hooks';
-import { AppText } from '../../components/AppText';
+import { layout } from '../../components/layout';
+import { AppText, Caption } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { PillButton, SwitchRow, TextField } from '../../components/Form';
 import { colors, radii, spacing } from '../../theme';
 import { formatCurrency, formatDayMonthYear } from '../../utils/date';
-import { DateField } from '../loans/screens/DateField';
+import { DateField } from '../../components/DateField';
 import { fetchAllTransactions } from '../transactions/store/transactionSlice';
 import { emiRemaining, emiSpending, readEMI, useEMIPlans, type EMIPlan, type EMIPlanInput, type EMIPlans } from './useEMIPlans';
 
@@ -31,7 +32,7 @@ function EMIForm({
     if (input && (await onSave(input))) onCancel();
   };
   return (
-    <View style={styles.block}>
+    <View style={layout.gapMd}>
       <TextField label="Months" keyboardType="number-pad" value={months} onChangeText={setMonths} />
       <TextField label="Monthly instalment ₹" keyboardType="decimal-pad" value={instalment} onChangeText={setInstalment} />
       <DateField label="First instalment" value={firstDate} onChange={setFirstDate} />
@@ -48,12 +49,10 @@ function EMIForm({
 function Entry({ text, date, action, busy, onPress }: { text: string; date: string; action: string; busy: boolean; onPress: () => void }) {
   const canEdit = useCanEdit();
   return (
-    <View style={styles.row}>
-      <View style={styles.grow}>
+    <View style={layout.rowSm}>
+      <View style={layout.grow}>
         <AppText tabular>{text}</AppText>
-        <AppText variant="caption" muted>
-          {formatDayMonthYear(date)}
-        </AppText>
+        <Caption>{formatDayMonthYear(date)}</Caption>
       </View>
       {canEdit && <PillButton label={action} disabled={busy} onPress={onPress} />}
     </View>
@@ -67,16 +66,16 @@ function EMICard({ plan, h }: { plan: EMIPlan; h: EMIPlans }) {
   const [useCategory, setUseCategory] = useState(true);
   const missing = plan.status === 'credit_missing';
   return (
-    <Card style={styles.block}>
-      <View style={styles.row}>
-        <AppText weight="medium" style={styles.grow}>
+    <Card style={layout.gapMd}>
+      <View style={layout.rowSm}>
+        <AppText weight="medium" style={layout.grow}>
           {plan.purchase.payee || 'Card purchase'}
         </AppText>
         <AppText tabular>{formatCurrency(plan.remaining)} left</AppText>
       </View>
-      <AppText variant="caption" muted>
+      <Caption>
         {plan.months} × {formatCurrency(plan.instalment)} from {formatDayMonthYear(plan.firstDate)} · {plan.purchase.account}
-      </AppText>
+      </Caption>
       <View style={styles.track}>
         <View style={[styles.fill, { width: `${Math.min(100, (plan.paid / plan.total) * 100)}%` }]} />
       </View>
@@ -85,10 +84,16 @@ function EMICard({ plan, h }: { plan: EMIPlan; h: EMIPlans }) {
       </AppText>
       {canEdit && plan.creditCandidates.length ? (
         <>
-          <AppText variant="caption" muted>
-            Is this the bank’s EMI credit? It could also be a refund.
-          </AppText>
-          <SwitchRow title={plan.purchase.categoryParts ? 'Split it like the purchase, so the two cancel out' : 'Use the purchase’s category, so the two cancel out'} value={useCategory} onChange={setUseCategory} />
+          <Caption>Is this the bank’s EMI credit? It could also be a refund.</Caption>
+          <SwitchRow
+            title={
+              plan.purchase.categoryParts
+                ? 'Split it like the purchase, so the two cancel out'
+                : 'Use the purchase’s category, so the two cancel out'
+            }
+            value={useCategory}
+            onChange={setUseCategory}
+          />
           {plan.creditCandidates.map((c) => (
             <Entry
               key={c.id}
@@ -125,7 +130,7 @@ function EMICard({ plan, h }: { plan: EMIPlan; h: EMIPlans }) {
       {canEdit && editing ? (
         <EMIForm from={plan} busy={h.busy} onSave={(input) => h.save(plan.purchase.id, input)} onCancel={() => setEditing(false)} />
       ) : (
-        <View style={styles.actions}>
+        <View style={layout.wrap}>
           {plan.credit || plan.instalments.length ? (
             <PillButton label={open ? 'Hide entries' : 'Show entries'} onPress={() => setOpen(!open)} />
           ) : null}
@@ -184,11 +189,9 @@ export function CardEMIList() {
   if (!h.plans?.length) return <Failed h={h} />;
   return (
     <>
-      <View style={styles.row}>
-        <AppText style={styles.grow}>Card EMIs</AppText>
-        <AppText variant="caption" muted>
-          {formatCurrency(emiRemaining(open))} still to pay
-        </AppText>
+      <View style={layout.rowSm}>
+        <AppText style={layout.grow}>Card EMIs</AppText>
+        <Caption>{formatCurrency(emiRemaining(open))} still to pay</Caption>
       </View>
       {open.map((p) => (
         <EMICard key={p.id} plan={p} h={h} />
@@ -205,10 +208,6 @@ export function CardEMIList() {
 }
 
 const styles = StyleSheet.create({
-  block: { gap: spacing.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  grow: { flex: 1, minWidth: 0 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   track: { height: 4, borderRadius: radii.full, backgroundColor: colors.surfaceStrong, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: colors.primary }
 });

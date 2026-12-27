@@ -1,7 +1,8 @@
 import { Sparkle } from '@phosphor-icons/react';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
 import { Scene, Typed } from './Scene';
-import styles from './Scene.module.css';
+import table from './SceneTable.module.css';
+import styles from './FeatureScenes.module.css';
 import { useTicks } from './useTicks';
 
 /** One scene per feature page. `tick` thresholds are when each part happens. */
@@ -79,12 +80,12 @@ export function FollowUpScene() {
   ];
   return (
     <Scene>
-      <div className={styles.table} data-kind="watch">
+      <div className={table.table} data-kind="watch">
         {rows.map(([what, detail, when], i) => (
-          <div key={what} className={styles.row} data-in data-new={i === 2 || undefined}>
+          <div key={what} className={table.row} data-in data-new={i === 2 || undefined}>
             <div>
               <span>{what}</span>
-              <span className={i === 2 ? styles.status : undefined} data-on={(i === 2 && tick >= 26) || undefined}>
+              <span className={i === 2 ? table.status : undefined} data-on={(i === 2 && tick >= 26) || undefined}>
                 {detail}
               </span>
               <span>{when}</span>

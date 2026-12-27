@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ChevronRight, Pencil, Plus } from 'lucide-react-native';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
+import { layout } from '../../../components/layout';
 import { AppText } from '../../../components/AppText';
 import { ErrorNote } from '../../../components/Form';
 import { Sheet } from '../../../components/Sheet';
@@ -9,6 +10,7 @@ import { colors, radii, spacing } from '../../../theme';
 import { createCategory, createCategoryGroup, fetchAllCategoryGroups, renameCategoryGroup } from '../store/categorySlice';
 import type { CategoryGroup } from '../types';
 import { RenameForm } from './CategoryActionsSheet';
+import { errorText } from '../../../utils/errors';
 
 type Mode = 'menu' | 'add' | 'rename' | 'newGroup';
 
@@ -31,7 +33,7 @@ export function GroupSheet({ group, month, onClose }: { group: CategoryGroup | n
       dispatch(fetchAllCategoryGroups(month));
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Please try again.');
+      setError(errorText(err));
       setBusy(false);
     }
   };
@@ -72,9 +74,9 @@ export function GroupSheet({ group, month, onClose }: { group: CategoryGroup | n
 
 function Row({ icon, label, onPress }: { icon: React.ReactNode; label: string; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.row, pressed && layout.pressed]}>
       {icon}
-      <AppText weight="semibold" style={styles.grow}>
+      <AppText weight="semibold" style={layout.grow}>
         {label}
       </AppText>
       <ChevronRight size={16} color={colors.faint} />
@@ -91,7 +93,5 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.sm,
     borderRadius: radii.md
-  },
-  pressed: { opacity: 0.7 },
-  grow: { flex: 1, minWidth: 0 }
+  }
 });

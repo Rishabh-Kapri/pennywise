@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 
@@ -20,13 +22,7 @@ func TestLLMModelPricing(t *testing.T) {
 	models := NewUserLLMModelRepository(pool)
 	usage := NewLLMUsageRepository(pool)
 
-	userID, budgetID := uuid.New(), uuid.New()
-	if _, err := pool.Exec(ctx, `INSERT INTO auth_users (id) VALUES ($1)`, userID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO budgets (id, user_id, name) VALUES ($1, $2, 'B')`, budgetID, userID); err != nil {
-		t.Fatal(err)
-	}
+	userID, budgetID := newOwnedBudget(t, pool)
 	if _, err := keys.Upsert(ctx, userID, repository.UserLLMProviderUpsert{
 		Provider: model.LLMProviderTypeSafe, APIKeyEncrypted: []byte("sealed"), Enabled: true,
 	}); err != nil {
@@ -36,9 +32,7 @@ func TestLLMModelPricing(t *testing.T) {
 		Provider: model.LLMProviderTypeSafe, Kind: model.LLMModelDecision, Slug: "jev-latest",
 		Endpoint: "https://api.typesafe.ai/v1/systemone", VerifiedAt: true,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 
 	i64 := func(v int64) *int64 { return &v }
 	i := func(v int) *int { return &v }
@@ -54,12 +48,11 @@ func TestLLMModelPricing(t *testing.T) {
 	}
 	totals := func() model.LLMUsageTotals {
 		t.Helper()
-		var tt model.LLMUsageTotals
-		if err := pool.QueryRow(ctx, `SELECT `+usageTotalsSQL+` FROM llm_usage WHERE model_id = $1`, jev.ID).
-			Scan(usageTotalsDest(&tt)...); err != nil {
-			t.Fatal(err)
-		}
-		return tt
+		repo := NewBaseRepository(pool)
+		tt, err := queryOne(ctx, &repo, byName[model.LLMUsageTotals],
+			`SELECT `+usageTotalsSQL+` FROM llm_usage WHERE model_id = $1`, jev.ID)
+		require.NoError(t, err)
+		return *tt
 	}
 
 	// Before any price: unpriced, except the one the provider priced.
@@ -76,9 +69,7 @@ func TestLLMModelPricing(t *testing.T) {
 	saved, err := models.SetPricing(ctx, userID, jev.ID, model.LLMModelPricing{
 		PricePerCallMicros: i64(1000), PriceInputPerMTokMicros: i64(1_000_000),
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	if saved.PricePerCallMicros == nil || *saved.PricePerCallMicros != 1000 || saved.PriceOutputPerMTokMicros != nil {
 		t.Fatalf("saved = %+v", saved.LLMModelPricing)
 	}

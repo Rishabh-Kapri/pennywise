@@ -5,7 +5,6 @@ import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { headlessApi } from '../../utils/headlessApi';
 import { refreshWidgets, SPEND_SENSITIVE_WIDGETS } from '../widgets/refresh';
-import { LocationSource } from '../transactions/types';
 
 export const LOCATION_SNAP_TASK = 'pennywise-location-snap';
 
@@ -114,7 +113,7 @@ export async function snapLocationToTransaction(data: TransactionPushData): Prom
     const ok = await patchLocation(data.transactionId, data.budgetId, {
       lat: position.coords.latitude,
       lng: position.coords.longitude,
-      source: LocationSource.AUTO
+      source: 'auto'
     });
     console.log(`[location-snap] ${ok ? 'attached location to' : 'failed to tag'} transaction ${data.transactionId}`);
   } catch (error) {
@@ -150,7 +149,7 @@ function promptForPendingLocation(entry: PendingLocationPrompt): Promise<void> {
                 const ok = await patchLocation(entry.transactionId, entry.budgetId, {
                   lat: position.coords.latitude,
                   lng: position.coords.longitude,
-                  source: LocationSource.MANUAL
+                  source: 'manual'
                 });
                 console.log(`[location-snap] prompt ${ok ? 'tagged' : 'failed to tag'} ${entry.transactionId}`);
               } catch (error) {

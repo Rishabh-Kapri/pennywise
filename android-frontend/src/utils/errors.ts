@@ -5,3 +5,11 @@ export function errorMessage(err: unknown, fallback: string): string {
   }
   return fallback;
 }
+
+/**
+ * The message of a thrown Error, or `fallback`. Unlike errorMessage, a plain
+ * object with a message (a thunk's serialized error) gets the fallback.
+ */
+export function errorText(err: unknown, fallback = 'Please try again.'): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}

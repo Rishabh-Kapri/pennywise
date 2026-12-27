@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
-import styles from './HomeDemos.module.css';
+import demo from './DemoPanel.module.css';
+import styles from './ForecastDemo.module.css';
 
 /** Days after 23 Dec, and the balance from that day on. */
 const START = 31905;
@@ -28,7 +29,7 @@ export function ForecastDemo() {
   line += `H${W}`;
   const lowest = from - 36000;
   return (
-    <div className={styles.panel}>
+    <div className={demo.panel}>
       <div className={styles.warning} data-ok={covered || undefined} aria-live="polite">
         <div>
           <p>{covered ? 'Everyday Bank covers both bills' : 'Everyday Bank runs short on 30 Dec'}</p>
@@ -38,7 +39,7 @@ export function ForecastDemo() {
               : `It needs ${formatCurrency(SHORT)} more until money arrives on 1 Jan. Moving it from Rainy Day Savings would cover it.`}
           </small>
         </div>
-        <button type="button" className={styles.choice} aria-pressed={covered} onClick={() => setCovered(!covered)}>
+        <button type="button" className={demo.choice} aria-pressed={covered} onClick={() => setCovered(!covered)}>
           {covered ? 'Without the transfer' : 'See it with the transfer'}
         </button>
       </div>

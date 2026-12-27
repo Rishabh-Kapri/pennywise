@@ -1,0 +1,47 @@
+.title {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 34px 26px;
+  font-size: 40px;
+  letter-spacing: -0.02em;
+  filter: blur(2.5px);
+}
+
+.title span {
+  color: var(--muted);
+  font-size: 31px;
+  filter: blur(4px);
+}
+
+.chat {
+  display: grid;
+  gap: 18px;
+  width: 860px;
+  margin: 34px 0 0 480px;
+}
+
+.chat p {
+  justify-self: start;
+  padding: 24px 32px;
+  border: 1px solid var(--line);
+  border-radius: 10px 24px 24px 24px;
+  background: var(--card-bg);
+}
+
+.chat p:first-child {
+  border-radius: 24px 10px 24px 24px;
+  color: var(--muted);
+  margin-left: 90px;
+}
+
+@media (max-width: 960px) {
+  .chat {
+    margin-left: 380px;
+  }
+}
+
+@media (max-width: 640px) {
+  .chat {
+    margin: 20px 0 0 40px;
+  }
+}

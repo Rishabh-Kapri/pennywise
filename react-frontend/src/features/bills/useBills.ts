@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
 import { useAppDispatch } from '../../app/hooks';
+import { useCallback } from 'react';
+import { useLoadAndSave } from '../../hooks/useLoadAndSave';
 import { apiClient } from '../../utils/api';
 import { fetchRecurringTransactions } from '../recurring/store/recurringSlice';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
@@ -77,55 +78,24 @@ export function billWaiting(b: Bill, today: string): string {
 /** Upcoming bills and payments that look like they repeat. */
 export function useBills() {
   const dispatch = useAppDispatch();
-  const [bills, setBills] = useState<Bill[]>();
-  const [cards, setCards] = useState<CardDue[]>([]);
-  const [repeating, setRepeating] = useState<Repeating[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    let live = true;
-    Promise.all([
-      apiClient.get<Bill[]>('bills'),
-      apiClient.get<Repeating[]>('bills/suggestions'),
-      apiClient.get<CardDue[]>('bills/cards'),
-    ])
-      .then(([list, found, dues]) => {
-        if (!live) return;
-        setBills(list);
-        setRepeating(found);
-        setCards(dues);
-        setError('');
-      })
-      .catch(() => {
-        if (live) setError('Could not load your bills.');
-      });
-    return () => {
-      live = false;
-    };
-  }, [reload]);
-  const run = async (call: () => Promise<unknown>) => {
-    if (busy) return false;
-    setBusy(true);
-    setError('');
-    try {
-      await call();
-      setReload((v) => v + 1);
-      return true;
-    } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'Could not save this.');
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { data, busy, error, reload, run } = useLoadAndSave(
+    'bills',
+    () =>
+      Promise.all([
+        apiClient.get<Bill[]>('bills'),
+        apiClient.get<Repeating[]>('bills/suggestions'),
+        apiClient.get<CardDue[]>('bills/cards'),
+      ]),
+    { loadFailed: 'Could not load your bills.' },
+  );
+  const [bills, repeating = [], cards = []] = data ?? [];
   return {
     bills,
     cards,
     repeating,
     busy,
     error,
-    retry: () => setReload((v) => v + 1),
+    retry: reload,
     add: (input: BillInput) => run(() => apiClient.post('bills', input)),
     update: (b: Bill, change: Partial<BillInput>) =>
       run(() => apiClient.put(`bills/${b.id}`, { party: b.party, amount: b.amount, dueDate: b.dueDate, ...change })),

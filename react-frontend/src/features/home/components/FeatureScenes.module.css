@@ -1,0 +1,251 @@
+/* The feature pages' scenes. */
+.letter,
+.fields,
+.forecast {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--card-bg);
+  box-shadow: 0 30px 70px -20px rgb(0 0 0 / 0.35);
+}
+
+.letter {
+  width: 1180px;
+  margin: 200px 0 0 20px;
+  padding: 44px 52px 52px;
+  font-size: 38px;
+  line-height: 1.75;
+}
+
+.letter[data-wide] {
+  width: 1280px;
+  font-size: 44px;
+}
+
+.from {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  color: var(--muted);
+  font-size: 30px;
+}
+
+.from span {
+  filter: blur(4px);
+}
+
+.letter mark {
+  padding: 4px 3px;
+  margin-inline: -3px;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  transition: background 0.5s;
+}
+
+.letter mark[data-on] {
+  background: color-mix(in srgb, var(--sage) 34%, transparent);
+}
+
+.fields {
+  position: relative; /* over the letter's text */
+  width: 580px;
+  margin: -58px 0 0 540px;
+  padding: 12px 36px;
+  background: var(--raised-bg);
+}
+
+.fields p {
+  display: flex;
+  justify-content: space-between;
+  padding: 19px 0;
+}
+
+.fields p + p {
+  border-top: 1px solid var(--line);
+}
+
+.fields p > span:first-child {
+  color: var(--muted);
+}
+
+.fields p > span:last-child {
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.fields p[data-on] > span:last-child {
+  opacity: 1;
+}
+
+.talk {
+  display: grid;
+  justify-items: start;
+  gap: 22px;
+  width: 1180px;
+  margin: 200px 0 0 130px;
+  font-size: 38px;
+}
+
+.talk p {
+  padding: 26px 34px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--card-bg);
+}
+
+.talk .question {
+  margin-left: 40px;
+  color: var(--muted);
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+
+.step[data-on] {
+  opacity: 1;
+}
+
+.step svg {
+  color: var(--accent);
+}
+
+.step small {
+  margin-left: 60px;
+  color: var(--muted);
+  font-size: 32px;
+  filter: blur(2.5px);
+}
+
+.talk .reply {
+  margin-left: 150px;
+  font-size: 44px;
+}
+
+.forecast {
+  width: 1400px;
+  margin: 170px 0 0 0;
+  padding: 32px 48px 8px;
+}
+
+.forecast svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.forecast path {
+  fill: none;
+}
+
+.grid {
+  stroke: var(--line);
+}
+
+.zero {
+  stroke: var(--muted);
+  stroke-dasharray: 8 10;
+}
+
+.line {
+  stroke: var(--accent);
+  stroke-width: 5;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 3.4s cubic-bezier(0.4, 0.1, 0.3, 1);
+}
+
+.line[data-drawn] {
+  stroke-dashoffset: 0;
+}
+
+.forecast circle,
+.forecast text {
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+
+.forecast circle {
+  fill: var(--color-error);
+}
+
+.forecast text {
+  fill: var(--text);
+  font-size: 40px;
+}
+
+.forecast [data-on] {
+  opacity: 1;
+}
+
+.forecast .soft {
+  fill: var(--muted);
+  font-size: 34px;
+  filter: blur(2px);
+}
+
+.swap {
+  display: inline-grid;
+}
+
+.swap > span {
+  grid-area: 1 / 1;
+  justify-self: start;
+  padding: 0 8px;
+  border-radius: 10px;
+  line-height: 1.4;
+  transition:
+    opacity 0.45s,
+    filter 0.45s;
+}
+
+.swap > span:last-child {
+  background: color-mix(in srgb, var(--sage) 34%, transparent);
+  opacity: 0;
+}
+
+.swap[data-on] > span:first-child {
+  opacity: 0;
+  filter: blur(12px);
+}
+
+.swap[data-on] > span:last-child {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line,
+.swap > span {
+    transition: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .talk {
+    justify-items: start;
+    margin-left: -20px;
+  }
+
+  .talk .question {
+    margin-left: 60px;
+  }
+
+  .talk .reply {
+    margin-left: 40px;
+    font-size: 38px;
+  }
+
+  .step small {
+    display: none;
+  }
+
+  .fields {
+    width: 520px;
+    margin-left: 240px;
+  }
+}

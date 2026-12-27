@@ -1,0 +1,135 @@
+.steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  list-style: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.steps li + li {
+  border-left: 1px solid var(--line);
+}
+
+.steps button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 0 24px;
+  color: var(--muted);
+  transition: background 0.15s;
+}
+
+.steps button span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--raised-bg);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.steps button[data-done] {
+  color: var(--text);
+}
+
+.steps button[data-done] span {
+  background: color-mix(in srgb, var(--accent) 30%, var(--card-bg));
+}
+
+.steps button:hover,
+.steps button[aria-pressed='true'] {
+  background: var(--raised-bg);
+}
+
+.note {
+  padding: 28px 32px 0;
+  color: var(--muted);
+  font-size: 17px;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 32px;
+  padding: 28px 32px 32px;
+}
+
+.email {
+  padding: 28px;
+  border-radius: 12px;
+  background: var(--raised-bg);
+  font-size: 19px;
+  line-height: 1.75;
+}
+
+.from {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  font-size: 16px;
+}
+
+.from span {
+  color: var(--muted);
+}
+
+.email mark {
+  padding: 2px;
+  margin-inline: -2px;
+  border-radius: 4px;
+  box-decoration-break: clone;
+  background: transparent;
+  color: inherit;
+  transition: background 0.3s;
+}
+
+.email mark[data-on] {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.result {
+  padding-top: 18px;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.result[data-on] {
+  color: var(--color-success);
+}
+
+@media (max-width: 960px) {
+  .split {
+    grid-template-columns: 1fr;
+  }
+
+  .steps button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    padding: 12px 4px;
+  }
+}
+
+@media (max-width: 640px) {
+  .steps button {
+    font-size: 14px;
+  }
+
+  .note,
+.split {
+    padding-inline: 20px;
+  }
+
+  .split {
+    gap: 20px;
+    padding-block: 20px 24px;
+  }
+
+  .email {
+    padding: 20px;
+    font-size: 17px;
+  }
+}

@@ -1,6 +1,5 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { apiClient } from '../../../utils/api';
-import { LoadingState } from '../../../utils/constants';
 import type { RootState } from '../../../app/store';
 import type {
   PredictionReviewItem,
@@ -29,7 +28,7 @@ export const reviewPrediction = createAsyncThunk<
 
 const initialState: PredictionReviewState = {
   items: [],
-  loading: LoadingState.IDLE,
+  loading: 'idle',
   includeReviewed: false,
   submittingId: null,
   error: null,
@@ -41,21 +40,21 @@ const predictionReviewSlice = createSlice({
   reducers: {
     setIncludeReviewed: (state, action: PayloadAction<boolean>) => {
       state.includeReviewed = action.payload;
-      state.loading = LoadingState.IDLE;
+      state.loading = 'idle';
     },
   },
   extraReducers: (builder) => {
     builder
       .addCase(fetchReviewQueue.pending, (state) => {
-        state.loading = LoadingState.PENDING;
+        state.loading = 'pending';
         state.error = null;
       })
       .addCase(fetchReviewQueue.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
+        state.loading = 'success';
         state.items = action.payload;
       })
       .addCase(fetchReviewQueue.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
+        state.loading = 'error';
         state.error = action.error.message ?? 'Failed to load review queue';
       })
       .addCase(reviewPrediction.pending, (state, action) => {

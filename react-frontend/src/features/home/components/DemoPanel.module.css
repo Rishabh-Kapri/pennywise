@@ -1,0 +1,130 @@
+/* The home page's working samples. They sit in the page's theme, not the film's. */
+.panel {
+  margin-top: 64px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card-bg);
+}
+
+.panel :where(button) {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.panel :where(small) {
+  font-size: 15px;
+}
+
+.panel button:focus-visible {
+  outline-offset: -3px;
+}
+
+.fields > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 16px;
+}
+
+.fields dt {
+  color: var(--muted);
+}
+
+.fields dd {
+  color: var(--muted);
+}
+
+.fields [data-on] dd {
+  color: var(--text);
+}
+
+/* A column of questions beside what they lead to. */
+.ask {
+  display: grid;
+  grid-template-columns: 0.8fr 1.2fr;
+}
+
+.questions {
+  display: flex;
+  flex-direction: column;
+  padding: 28px 24px;
+  border-right: 1px solid var(--line);
+}
+
+.questions > p {
+  padding: 0 14px 12px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.questions button {
+  padding: 14px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 17px;
+  transition: background 0.15s;
+}
+
+.questions button:hover {
+  color: var(--text);
+}
+
+.questions button[aria-pressed='true'] {
+  background: var(--raised-bg);
+  color: var(--text);
+}
+
+.questions small {
+  margin-top: auto;
+  padding: 24px 14px 0;
+  color: var(--muted);
+}
+
+.panel .choice {
+  flex: none;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card-bg);
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+
+.panel .choice:hover {
+  background: var(--raised-bg);
+}
+
+.panel .choice[data-main] {
+  border-color: transparent;
+  background: var(--brand);
+  color: #ffffff;
+}
+
+@media (max-width: 960px) {
+  .panel {
+    margin-top: 40px;
+  }
+
+  .ask {
+    grid-template-columns: 1fr;
+  }
+
+  .questions {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 640px) {
+  .questions {
+    padding: 20px 8px;
+  }
+}

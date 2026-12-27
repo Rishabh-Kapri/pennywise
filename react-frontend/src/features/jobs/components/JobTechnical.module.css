@@ -1,0 +1,43 @@
+.technicalBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.attempts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.attemptLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.json {
+  overflow: auto;
+  max-height: 20rem;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 0.25);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  font-size: 0.875rem;
+}
+
+.facts dt {
+  color: var(--color-text-secondary);
+}
+
+.facts dd {
+  overflow-wrap: anywhere;
+}

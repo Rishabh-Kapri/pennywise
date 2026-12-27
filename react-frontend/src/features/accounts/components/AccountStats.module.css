@@ -1,0 +1,52 @@
+.stats {
+  display: flex;
+  gap: 2.5rem;
+  margin: 0;
+}
+
+.stats > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.3rem;
+}
+
+.stats dt {
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.stats dd {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 1.3rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.negative {
+  color: var(--color-error) !important;
+}
+
+@media (max-width: 1100px) {
+  .stats {
+    gap: 1.75rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .stats {
+    justify-content: space-between;
+    width: 100%;
+    gap: 1rem;
+  }
+
+  .stats > div {
+    align-items: flex-start;
+  }
+
+  .stats dd {
+    font-size: 1.05rem;
+  }
+}

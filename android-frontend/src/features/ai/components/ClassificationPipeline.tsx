@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
+import { layout } from '../../../components/layout';
 import { AppText } from '../../../components/AppText';
 import { Card } from '../../../components/Card';
 import { colors, radii, spacing } from '../../../theme';
@@ -19,17 +20,17 @@ export function ClassificationPipeline({ predictions }: { predictions: CipherPre
   ];
 
   return (
-    <View style={styles.section}>
+    <View style={layout.gapSm}>
       <AppText variant="label" tone="faint" style={styles.sectionLabel}>Classification pipeline</AppText>
       <Card style={styles.card}>
         {stages.map((stage, index) => (
-          <View key={stage.step} style={styles.stageWrap}>
+          <View key={stage.step} style={layout.gapXs}>
             {index > 0 ? (
               <View style={styles.arrowRow}>
                 <ChevronRight size={13} color={colors.faint} style={styles.arrow} />
               </View>
             ) : null}
-            <View style={styles.stage}>
+            <View style={layout.rowMd}>
               <View style={styles.stepBadge}>
                 <AppText variant="caption" weight="semibold" tone="primary">{stage.step}</AppText>
               </View>
@@ -51,28 +52,17 @@ function confidenceSub(predictions: CipherPrediction[], source: string): string 
 }
 
 const styles = StyleSheet.create({
-  section: {
-    gap: spacing.sm
-  },
   sectionLabel: {
     marginLeft: spacing.xs
   },
   card: {
     paddingVertical: spacing.md
   },
-  stageWrap: {
-    gap: spacing.xs
-  },
   arrowRow: {
     paddingLeft: 11
   },
   arrow: {
     transform: [{ rotate: '90deg' }]
-  },
-  stage: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md
   },
   stepBadge: {
     width: 24,

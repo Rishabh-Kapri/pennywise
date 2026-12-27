@@ -1,12 +1,12 @@
 import { EditOnly } from '../../sharing/EditOnly';
 import { useState } from 'react';
 import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
-import { Button, Field, Input } from '@/components/common';
+import { Button, IconButton, InputField } from '@/components/common';
 import { Card } from '@/components/common/Card/Card';
 import { useAppDispatch } from '@/app/hooks';
 import { toast } from '@/utils';
 import { formatBudgetAmount, formatCurrency } from '@/utils/format';
-import { day } from '../day';
+import { getTodaysDate, shortDay } from '@/utils/date.utils';
 import { updateLoanMetadata } from '../store/loanSlice';
 import {
   checkMatches,
@@ -14,11 +14,10 @@ import {
   isMoney,
   isRate,
   otherCycleFits,
-  today,
   type LoanLinks,
   type LoanTerm,
 } from '../useLoanLinks';
-import styles from './LoanOverview.module.css';
+import styles from './LoanParts.module.css';
 
 /** Rate and EMI from the loan's first day. */
 export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditStart: () => void }) {
@@ -26,7 +25,7 @@ export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditS
   if (!l.ready) return l.error ? <Button onClick={l.refresh}>{l.error} Retry</Button> : null;
   const begin = (t?: LoanTerm) =>
     setDraft({
-      date: t?.effectiveOn ?? today(),
+      date: t?.effectiveOn ?? getTodaysDate(),
       rate: String(t?.rate ?? l.current?.rate ?? ''),
       amount: String(t?.amount ?? l.current?.amount ?? ''),
       existing: !!t,
@@ -50,41 +49,29 @@ export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditS
       {draft && (
         <div className={styles.box}>
           <div className={styles.fields}>
-            <Field label="Effective from">
-              {(id) => (
-                <Input
-                  id={id}
-                  type="date"
-                  value={draft.date}
-                  disabled={draft.existing}
-                  onChange={(e) => setDraft({ ...draft, date: e.target.value })}
-                />
-              )}
-            </Field>
-            <Field label="Annual rate %">
-              {(id) => (
-                <Input
-                  id={id}
-                  inputMode="decimal"
-                  value={draft.rate}
-                  onChange={(e) => setDraft({ ...draft, rate: e.target.value })}
-                />
-              )}
-            </Field>
-            <Field label="EMI ₹">
-              {(id) => (
-                <Input
-                  id={id}
-                  inputMode="decimal"
-                  value={draft.amount}
-                  onChange={(e) => setDraft({ ...draft, amount: e.target.value })}
-                />
-              )}
-            </Field>
+            <InputField
+              label="Effective from"
+              type="date"
+              value={draft.date}
+              disabled={draft.existing}
+              onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+            />
+            <InputField
+              label="Annual rate %"
+              inputMode="decimal"
+              value={draft.rate}
+              onChange={(e) => setDraft({ ...draft, rate: e.target.value })}
+            />
+            <InputField
+              label="EMI ₹"
+              inputMode="decimal"
+              value={draft.amount}
+              onChange={(e) => setDraft({ ...draft, amount: e.target.value })}
+            />
           </div>
           <p className={styles.muted}>
             {draft.date <= l.start
-              ? `Choose a date after the loan started on ${day(l.start)}. Use Edit for the first rate.`
+              ? `Choose a date after the loan started on ${shortDay(l.start)}. Use Edit for the first rate.`
               : replaces
                 ? 'This replaces the change already on this date.'
                 : 'Earlier months keep their rate. If the lender changed only the rate, leave the EMI as it is.'}
@@ -112,35 +99,29 @@ export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditS
           {l.terms.map((t) => (
             <tr key={t.effectiveOn}>
               <td>
-                {day(t.effectiveOn)}
-                {(t.base || t.effectiveOn > today()) && (
+                {shortDay(t.effectiveOn)}
+                {(t.base || t.effectiveOn > getTodaysDate()) && (
                   <span className={styles.sub}>{t.base ? 'Start of the loan' : 'Upcoming'}</span>
                 )}
               </td>
               <td className={styles.num}>{t.rate}%</td>
               <td className={styles.num}>{formatBudgetAmount(t.amount)}</td>
               <td className={styles.tools}>
-                <EditOnly><Button
+                <EditOnly><IconButton
+                  label="Edit"
                   size="sm"
-                  variant="ghost"
-                  iconOnly
-                  aria-label="Edit"
                   disabled={l.busy}
+                  icon={<PencilSimpleIcon size={16} />}
                   onClick={() => (t.base ? onEditStart() : begin(t))}
-                >
-                  <PencilSimpleIcon size={16} />
-                </Button></EditOnly>
+                /></EditOnly>
                 {!t.base && (
-                  <EditOnly><Button
+                  <EditOnly><IconButton
+                    label="Remove"
                     size="sm"
-                    variant="ghost"
-                    iconOnly
-                    aria-label="Remove"
                     disabled={l.busy}
+                    icon={<TrashIcon size={16} />}
                     onClick={() => void l.removeTerm(t.effectiveOn)}
-                  >
-                    <TrashIcon size={16} />
-                  </Button></EditOnly>
+                  /></EditOnly>
                 )}
               </td>
             </tr>
@@ -166,7 +147,7 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
   const [amount, setAmount] = useState('');
   const [switching, setSwitching] = useState(false);
   if (!l.ready) return null;
-  const valid = isDay(date) && date >= l.start && date <= today() && isMoney(amount);
+  const valid = isDay(date) && date >= l.start && date <= getTodaysDate() && isMoney(amount);
   const save = async () => {
     if (valid && (await l.saveCheck(date, Number(amount)))) {
       setDate('');
@@ -199,21 +180,20 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
           void save();
         }}
       >
-        <Field label="Statement date">
-          {(id) => (
-            <Input
-              id={id}
-              type="date"
-              value={date}
-              min={l.start}
-              max={today()}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="Principal ₹">
-          {(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />}
-        </Field>
+        <InputField
+          label="Statement date"
+          type="date"
+          value={date}
+          min={l.start}
+          max={getTodaysDate()}
+          onChange={(e) => setDate(e.target.value)}
+        />
+        <InputField
+          label="Principal ₹"
+          inputMode="decimal"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+        />
         <Button type="submit" variant="secondary" disabled={l.busy || !valid}>
           Compare
         </Button>
@@ -235,7 +215,7 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
               return (
                 <tr key={c.asOf}>
                   <td>
-                    {day(c.asOf)}
+                    {shortDay(c.asOf)}
                     <span className={ok ? styles.good : styles.warn}>
                       {ok ? 'Matches' : `${formatCurrency(Math.abs(gap))} ${gap > 0 ? 'too high' : 'too low'}`}
                     </span>
@@ -243,16 +223,13 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
                   <td className={styles.num}>{formatCurrency(c.outstanding)}</td>
                   <td className={styles.num}>{formatCurrency(c.calculated)}</td>
                   <td className={styles.tools}>
-                    <EditOnly><Button
+                    <EditOnly><IconButton
+                      label="Remove"
                       size="sm"
-                      variant="ghost"
-                      iconOnly
-                      aria-label="Remove"
                       disabled={l.busy}
+                      icon={<TrashIcon size={16} />}
                       onClick={() => void l.saveCheck(c.asOf, null)}
-                    >
-                      <TrashIcon size={16} />
-                    </Button></EditOnly>
+                    /></EditOnly>
                   </td>
                 </tr>
               );

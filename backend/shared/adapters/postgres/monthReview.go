@@ -65,27 +65,24 @@ func (r *monthReviewRepo) MonthReview(ctx context.Context, b uuid.UUID, month st
 }
 
 func (r *monthReviewRepo) MonthDetail(ctx context.Context, b, category uuid.UUID, month string) (model.MonthDetail, error) {
-	var out model.MonthDetail
-	err := r.Executor(ctx).QueryRow(ctx, `SELECT jsonb_build_object(
+	return queryValue[model.MonthDetail](ctx, r, `SELECT jsonb_build_object(
  'changes',(SELECT coalesce(jsonb_agg(jsonb_build_object('at',o.created_at,'kind',o.operation_type,
    'amount',coalesce((h.changes->'budgeted'->>'delta')::numeric,(h.changes->'budgeted'->>'to')::numeric-coalesce((h.changes->'budgeted'->>'from')::numeric,0)),
    'other',coalesce((SELECT c.name FROM audit_history s JOIN categories c ON c.id=s.category_id WHERE s.budget_id=$1 AND s.operation_id=o.id AND s.category_id<>$2 LIMIT 1),'')) ORDER BY o.created_at),'[]')
   FROM audit_history h JOIN audit_operations o ON o.budget_id=h.budget_id AND o.id=h.operation_id
   WHERE h.budget_id=$1 AND h.entity_type='monthly_budgets' AND h.category_id=$2 AND h.month=$3 AND h.changes ? 'budgeted'),
  'transactions',(SELECT coalesce(jsonb_agg(`+expectedTransactionJSON+` ORDER BY t.date DESC,t.id),'[]') FROM transaction_lines t JOIN accounts a ON a.id=t.account_id AND NOT a.deleted AND a.type IN ('checking','savings','creditCard')
-  WHERE t.budget_id=$1 AND t.category_id=$2 AND left(t.date,7)=$3 AND NOT t.deleted AND t.status<>'REJECTED'))`, b, category, month).Scan(&out)
-	return out, err
+  WHERE t.budget_id=$1 AND t.category_id=$2 AND left(t.date,7)=$3 AND NOT t.deleted AND t.status<>'REJECTED'))`,
+		b, category, month,
+	)
 }
 
 func (r *monthReviewRepo) MarkReviewed(ctx context.Context, b uuid.UUID, user *uuid.UUID, month string) error {
-	_, err := r.Executor(ctx).Exec(ctx, `INSERT INTO month_reviews(budget_id,month,reviewed_by) VALUES($1,$2,$3)
+	return r.exec(ctx, `INSERT INTO month_reviews(budget_id,month,reviewed_by) VALUES($1,$2,$3)
  ON CONFLICT (budget_id,month) DO UPDATE SET reviewed_at=now(),reviewed_by=excluded.reviewed_by`, b, month, user)
-	return err
 }
 
 func (r *monthReviewRepo) Overspent(ctx context.Context, b uuid.UUID, month string) (int, error) {
-	var n int
-	err := r.Executor(ctx).QueryRow(ctx, `SELECT count(*) FROM category_balances_by_month WHERE budget_id=$1 AND month=$2 AND NOT is_system AND available_balance<0
- AND NOT EXISTS (SELECT FROM month_reviews WHERE budget_id=$1 AND month=$2)`, b, month).Scan(&n)
-	return n, err
+	return queryValue[int](ctx, r, `SELECT count(*) FROM category_balances_by_month WHERE budget_id=$1 AND month=$2 AND NOT is_system AND available_balance<0
+ AND NOT EXISTS (SELECT FROM month_reviews WHERE budget_id=$1 AND month=$2)`, b, month)
 }

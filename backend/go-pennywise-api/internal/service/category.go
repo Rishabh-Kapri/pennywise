@@ -92,46 +92,19 @@ func (s *categoryService) SuggestDescription(ctx context.Context, id uuid.UUID) 
 }
 
 func (s *categoryService) GetAll(ctx context.Context) ([]model.Category, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.GetAll(ctx, budgetId)
+	return s.repo.GetAll(ctx, utils.MustBudgetID(ctx))
 }
 
 func (s *categoryService) GetInflowBalance(ctx context.Context) (float64, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	// isSystem := true
-	// filter := model.CategoryFilter{
-	// 	IsSystem: &isSystem,
-	// }
-	// categories, err := s.repo.GetByFilter(ctx, budgetId, filter)
-	// if err != nil {
-	// 	return 0.0, err
-	// }
-	//
-	// balance := 0.0
-	// for _, cat := range categories {
-	// 	txnFilter := model.TransactionFilter{
-	// 		CategoryID: &cat.ID,
-	// 	}
-	// 	txns, err := s.transactionRepo.GetAll(ctx, budgetId, &txnFilter)
-	// 	if err != nil {
-	// 		return 0.0, err
-	// 	}
-	// 	for _, txn := range txns {
-	// 		balance += txn.Amount
-	// 	}
-	// }
-	// return balance, nil
-	return s.repo.GetInflowBalance(ctx, budgetId)
+	return s.repo.GetInflowBalance(ctx, utils.MustBudgetID(ctx))
 }
 
 func (s *categoryService) Search(ctx context.Context, query string) ([]model.Category, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.Search(ctx, budgetId, query)
+	return s.repo.Search(ctx, utils.MustBudgetID(ctx), query)
 }
 
 func (s *categoryService) GetById(ctx context.Context, id uuid.UUID) (*model.Category, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.GetById(ctx, budgetId, id)
+	return s.repo.GetById(ctx, utils.MustBudgetID(ctx), id)
 }
 
 func (s *categoryService) Create(ctx context.Context, category model.Category) (*model.Category, error) {
@@ -143,13 +116,11 @@ func (s *categoryService) Create(ctx context.Context, category model.Category) (
 }
 
 func (s *categoryService) DeleteById(ctx context.Context, id uuid.UUID) error {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.DeleteById(ctx, budgetId, id)
+	return s.repo.DeleteById(ctx, utils.MustBudgetID(ctx), id)
 }
 
 func (s *categoryService) Update(ctx context.Context, id uuid.UUID, category model.Category) error {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.Update(ctx, budgetId, id, category)
+	return s.repo.Update(ctx, utils.MustBudgetID(ctx), id, category)
 }
 
 var (

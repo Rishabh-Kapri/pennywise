@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"strings"
 	"sync"
 
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -22,6 +24,16 @@ type Tool interface {
 	GetNormalizedName(isDone bool) string
 	// return normalized result for ui
 	Normalize(call sharedModel.ToolCall, result json.RawMessage) (*sharedModel.ToolResultNormalized, error)
+}
+
+// toolLabels are what clients show while a tool runs and once it has.
+type toolLabels struct{ doing, done string }
+
+func (l toolLabels) GetNormalizedName(isDone bool) string {
+	if isDone {
+		return l.done
+	}
+	return l.doing
 }
 
 // decodeToolArgs unmarshals tool arguments, rejecting any field the target
@@ -51,9 +63,50 @@ func jsonToolResult(call sharedModel.ToolCall, name string, value any) (*sharedM
 	return &sharedModel.ToolResult{
 		ToolCallId: call.ID,
 		Name:       name,
-		Content: []sharedModel.ContentBlock{
-			{Type: "text", Text: string(data)},
-		},
+		Content:    llm.TextBlocks(string(data)),
+	}, nil
+}
+
+// decodeToolResult is the reverse of jsonToolResult, for Normalize: it reads
+// the tool's own value back from a stored result.
+func decodeToolResult(name string, raw json.RawMessage, value any) error {
+	var result sharedModel.ToolResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return errs.Wrap(errs.CodeInternalError, "parse "+name+" normalized result", err)
+	}
+	for _, block := range result.Content {
+		if block.Type != "text" || strings.TrimSpace(block.Text) == "" {
+			continue
+		}
+		if err := json.Unmarshal([]byte(block.Text), value); err != nil {
+			return errs.Wrap(errs.CodeInternalError, "parse "+name+" result", err)
+		}
+		break
+	}
+	return nil
+}
+
+// decodeDisplayArgs reads a stored call's arguments for Normalize. A call
+// without any leaves args as they are.
+func decodeDisplayArgs(name string, raw json.RawMessage, args any) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(raw, args); err != nil {
+		return errs.Wrap(errs.CodeInternalError, "parse "+name+" normalized arguments", err)
+	}
+	return nil
+}
+
+func normalizedResult(tool Tool, summary string, value map[string]any) (*sharedModel.ToolResultNormalized, error) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	return &sharedModel.ToolResultNormalized{
+		DisplayName: tool.GetNormalizedName(true),
+		Summary:     summary,
+		Result:      data,
 	}, nil
 }
 

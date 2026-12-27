@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLoadAndSave } from '../../hooks/useLoadAndSave';
 import { apiClient } from '../../utils/api';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
 
@@ -37,47 +37,24 @@ export function readEMI(months: string, instalment: string, firstDate: string): 
 
 /** Card purchases converted to EMI: all of them, or the one a transaction belongs to. */
 export function useEMIPlans(transactionId?: string, onChanged?: () => void) {
-  const [plans, setPlans] = useState<EMIPlan[]>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    let live = true;
-    apiClient.get<EMIPlan[]>(transactionId ? `emi-plans?transactionId=${transactionId}` : 'emi-plans').then(
-      (list) => {
-        if (!live) return;
-        setPlans(list);
-        setError('');
-      },
-      () => {
-        if (live) setError('Could not load card EMIs.');
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [transactionId, reload]);
+  const path = transactionId ? `emi-plans?transactionId=${transactionId}` : 'emi-plans';
+  const {
+    data: plans,
+    run: save,
+    busy,
+    error,
+    reload,
+  } = useLoadAndSave(path, () => apiClient.get<EMIPlan[]>(path), { loadFailed: 'Could not load card EMIs.' });
   const run = async (call: () => Promise<unknown>) => {
-    if (busy) return false;
-    setBusy(true);
-    setError('');
-    try {
-      await call();
-      setReload((v) => v + 1);
-      onChanged?.();
-      return true;
-    } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'Could not save this.');
-      return false;
-    } finally {
-      setBusy(false);
-    }
+    const saved = await save(call);
+    if (saved) onChanged?.();
+    return saved;
   };
   return {
     plans,
     busy,
     error,
-    retry: () => setReload((v) => v + 1),
+    retry: reload,
     save: (purchaseId: string, input: EMIPlanInput) => run(() => apiClient.put('emi-plans', { purchaseId, ...input })),
     remove: (p: EMIPlan) => run(() => apiClient.delete(`emi-plans/${p.id}`)),
     confirmCredit: (p: EMIPlan, creditId: string, useCategory: boolean) =>

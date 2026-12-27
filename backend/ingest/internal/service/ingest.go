@@ -39,6 +39,21 @@ func (noQueue) Enqueue(context.Context, string, []byte, ...job.EnqueueOption) (j
 	return job.EnqueueResult{}, errs.New(errs.CodeIngestQueueUnavailable, "no job queue configured")
 }
 
+// enqueue queues a job with payload as JSON.
+func enqueue(
+	ctx context.Context,
+	queue Enqueuer,
+	jobType string,
+	payload any,
+	opts ...job.EnqueueOption,
+) (job.EnqueueResult, error) {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return job.EnqueueResult{}, errs.Wrap(errs.CodeInternalError, "encode "+jobType+" payload", err)
+	}
+	return queue.Enqueue(ctx, jobType, raw, opts...)
+}
+
 // Queued is the job created (or found) for one budget.
 type Queued struct {
 	BudgetID  uuid.UUID `json:"budgetId"`

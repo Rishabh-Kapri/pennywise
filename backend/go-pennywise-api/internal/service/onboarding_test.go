@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/stretchr/testify/require"
 )
 
 func TestApplyOnboardingUpdate(t *testing.T) {
@@ -32,9 +33,7 @@ func TestApplyOnboardingUpdate(t *testing.T) {
 			model.UpdateBudgetOnboardingRequest{Step: step("email"), SkippedSteps: []string{"bills", "ai"}},
 			now,
 		)
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		if got.Step != "email" || len(got.SkippedSteps) != 2 || got.CompletedAt != nil {
 			t.Fatalf("got %+v", got)
 		}
@@ -47,9 +46,7 @@ func TestApplyOnboardingUpdate(t *testing.T) {
 			model.UpdateBudgetOnboardingRequest{Step: step("done")},
 			now,
 		)
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		if got.CompletedAt == nil || !got.CompletedAt.Equal(earlier) {
 			t.Fatalf("completedAt = %v", got.CompletedAt)
 		}
@@ -92,13 +89,9 @@ func TestApplyOnboardingUpdateStampsEmailsImportedOnce(t *testing.T) {
 	first := time.Date(2026, 11, 6, 0, 0, 0, 0, time.UTC)
 
 	current, err := applyOnboardingUpdate(model.BudgetOnboarding{}, model.UpdateBudgetOnboardingRequest{EmailsImported: &yes}, first)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	again, err := applyOnboardingUpdate(current, model.UpdateBudgetOnboardingRequest{EmailsImported: &yes}, first.Add(time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	if again.EmailsImportedAt == nil || !again.EmailsImportedAt.Equal(first) {
 		t.Fatalf("stamped %v", again.EmailsImportedAt)
 	}

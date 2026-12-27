@@ -7,7 +7,6 @@ const (
 	CodeInternalError   Code = "INTERNAL_ERROR"
 	CodeInvalidArgument Code = "INVALID_ARGUMENT"
 	// CodeNotImplemented: the code path exists but its logic isn't written yet.
-	CodeNotImplemented Code = "NOT_IMPLEMENTED"
 )
 
 // Auth error codes
@@ -45,7 +44,6 @@ const (
 	CodePredictionLookupFailed  Code = "PREDICTION_LOOKUP_FAILED"
 	CodePredictionCreateFailed  Code = "PREDICTION_CREATE_FAILED"
 	CodePredictionUpdateFailed  Code = "PREDICTION_UPDATE_FAILED"
-	CodePredictionDeleteFailed  Code = "PREDICTION_DELETE_FAILED"
 
 	// CodeTransactionInvalidStatus: the transaction's status can't move to the
 	// one asked for (model.TransactionStatus.CanMoveTo), e.g. approving a
@@ -65,12 +63,6 @@ const (
 	CodeAccountLookupFailed  Code = "ACCOUNT_LOOKUP_FAILED"
 	CodeAccountCreateFailed  Code = "ACCOUNT_CREATE_FAILED"
 	CodeCategoryLookupFailed Code = "CATEGORY_LOOKUP_FAILED"
-)
-
-// Monthly budget error codes
-const (
-	CodeMonthlyBudgetLookupFailed Code = "MONTHLY_BUDGET_LOOKUP_FAILED"
-	CodeMonthlyBudgetCreateFailed Code = "MONTHLY_BUDGET_CREATE_FAILED"
 )
 
 // Agent
@@ -209,10 +201,6 @@ const (
 const (
 	CodeWorkerCreateError Code = "WORKER_CREATE_FAILED"
 	CodeWorkerRunError    Code = "WORKER_RUN_FAILED"
-)
-
-const (
-	CodeCredentialsNotSet Code = "CREDENTIAL_KEY_NOT_SET"
 )
 
 // CodeReceiptReadFailed: a model's answer about a receipt can't be used.

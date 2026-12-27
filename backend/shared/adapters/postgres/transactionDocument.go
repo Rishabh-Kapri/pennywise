@@ -3,9 +3,10 @@ package postgres
 import (
 	"context"
 	"fmt"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"strconv"
 	"strings"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
@@ -27,74 +28,7 @@ func visibleDocument(arg int) string {
 	return fmt.Sprintf(` AND (transaction_documents.mime_type <> 'application/pdf' OR transaction_documents.uploaded_by=ANY($%d::uuid[]))`, arg)
 }
 
-const transactionDocumentColumns = `id, budget_id, transaction_id, file_name, mime_type, size_bytes, storage_path, deleted, created_at, updated_at`
-
-func scanTransactionDocument(row interface{ Scan(dest ...any) error }) (model.TransactionDocument, error) {
-	var doc model.TransactionDocument
-	err := row.Scan(
-		&doc.ID,
-		&doc.BudgetID,
-		&doc.TransactionID,
-		&doc.FileName,
-		&doc.MimeType,
-		&doc.SizeBytes,
-		&doc.StoragePath,
-		&doc.Deleted,
-		&doc.CreatedAt,
-		&doc.UpdatedAt,
-	)
-	return doc, err
-}
-
-func (r *transactionDocumentRepo) GetByTransactionId(
-	ctx context.Context,
-	budgetId uuid.UUID,
-	transactionId uuid.UUID,
-) ([]model.TransactionDocument, error) {
-	rows, err := r.Executor(ctx).Query(
-		ctx,
-		`SELECT `+transactionDocumentColumns+`
-		 FROM transaction_documents
-		 WHERE budget_id = $1 AND transaction_id = $2 AND deleted = FALSE`+visibleDocument(3)+` ORDER BY created_at ASC`,
-		budgetId, transactionId, utils.OriginalReaders(ctx),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	docs := []model.TransactionDocument{}
-	for rows.Next() {
-		doc, err := scanTransactionDocument(rows)
-		if err != nil {
-			return nil, err
-		}
-		docs = append(docs, doc)
-	}
-	return docs, rows.Err()
-}
-
-func (r *transactionDocumentRepo) GetById(
-	ctx context.Context,
-	budgetId uuid.UUID,
-	id uuid.UUID,
-) (*model.TransactionDocument, error) {
-	doc, err := scanTransactionDocument(r.Executor(ctx).QueryRow(
-		ctx,
-		`SELECT `+transactionDocumentColumns+`
-		 FROM transaction_documents
-		 WHERE budget_id = $1 AND id = $2 AND deleted = FALSE`+visibleDocument(3),
-		budgetId, id, utils.OriginalReaders(ctx),
-	))
-	if err != nil {
-		return nil, err
-	}
-	return &doc, nil
-}
-
-// documentLibraryColumns mirrors transactionDocumentColumns but qualified, so
-// the joined query can select the same fields without ambiguity.
-const documentLibraryColumns = `transaction_documents.id,
+const transactionDocumentColumns = `transaction_documents.id,
 	transaction_documents.budget_id,
 	transaction_documents.transaction_id,
 	transaction_documents.file_name,
@@ -104,6 +38,30 @@ const documentLibraryColumns = `transaction_documents.id,
 	transaction_documents.deleted,
 	transaction_documents.created_at,
 	transaction_documents.updated_at`
+
+func (r *transactionDocumentRepo) GetByTransactionId(
+	ctx context.Context,
+	budgetId uuid.UUID,
+	transactionId uuid.UUID,
+) ([]model.TransactionDocument, error) {
+	return queryList(ctx, r, byName[model.TransactionDocument],
+		`SELECT `+transactionDocumentColumns+`
+		 FROM transaction_documents
+		 WHERE budget_id = $1 AND transaction_id = $2 AND deleted = FALSE`+visibleDocument(3)+` ORDER BY created_at ASC`,
+		budgetId, transactionId, utils.OriginalReaders(ctx))
+}
+
+func (r *transactionDocumentRepo) GetById(
+	ctx context.Context,
+	budgetId uuid.UUID,
+	id uuid.UUID,
+) (*model.TransactionDocument, error) {
+	return queryOne(ctx, r, byName[model.TransactionDocument],
+		`SELECT `+transactionDocumentColumns+`
+		 FROM transaction_documents
+		 WHERE budget_id = $1 AND id = $2 AND deleted = FALSE`+visibleDocument(3),
+		budgetId, id, utils.OriginalReaders(ctx))
+}
 
 // documentSearchConditions builds the WHERE fragment shared by the page query
 // and its COUNT, so the two can never drift and report a total the page
@@ -162,12 +120,7 @@ func (r *transactionDocumentRepo) Search(
 	args = append(args, utils.OriginalReaders(ctx))
 	where += visibleDocument(len(args))
 
-	var total int
-	err := r.Executor(ctx).QueryRow(
-		ctx,
-		`SELECT COUNT(*) `+documentSearchJoins+` WHERE `+where,
-		args...,
-	).Scan(&total)
+	total, err := queryValue[int](ctx, r, `SELECT COUNT(*) `+documentSearchJoins+` WHERE `+where, args...)
 	if err != nil {
 		return model.DocumentLibraryResponse{}, err
 	}
@@ -176,22 +129,18 @@ func (r *transactionDocumentRepo) Search(
 	if limit <= 0 {
 		limit = 50
 	}
-	offset := filter.Offset
-	if offset < 0 {
-		offset = 0
-	}
+	offset := max(filter.Offset, 0)
 
 	// Fetch one past the page so HasMore is known without a second count
 	// against a total that a concurrent upload may already have moved.
 	pageArgs := append(append([]any{}, args...), limit+1, offset)
-	rows, err := r.Executor(ctx).Query(
-		ctx,
-		`SELECT `+documentLibraryColumns+`,
-			transactions.date,
-			transactions.amount,
-			payees.name,
-			accounts.name,
-			categories.name
+	items, err := queryList(ctx, r, byName[model.DocumentListItem],
+		`SELECT `+transactionDocumentColumns+`,
+			transactions.date AS transaction_date,
+			transactions.amount AS transaction_amount,
+			payees.name AS payee_name,
+			accounts.name AS account_name,
+			categories.name AS category_name
 		 `+documentSearchJoins+`
 		 WHERE `+where+`
 		 ORDER BY transactions.date DESC, transaction_documents.created_at DESC, transaction_documents.id DESC
@@ -201,37 +150,6 @@ func (r *transactionDocumentRepo) Search(
 	if err != nil {
 		return model.DocumentLibraryResponse{}, err
 	}
-	defer rows.Close()
-
-	items := []model.DocumentListItem{}
-	for rows.Next() {
-		var item model.DocumentListItem
-		err := rows.Scan(
-			&item.ID,
-			&item.BudgetID,
-			&item.TransactionID,
-			&item.FileName,
-			&item.MimeType,
-			&item.SizeBytes,
-			&item.StoragePath,
-			&item.Deleted,
-			&item.CreatedAt,
-			&item.UpdatedAt,
-			&item.TransactionDate,
-			&item.TransactionAmount,
-			&item.PayeeName,
-			&item.AccountName,
-			&item.CategoryName,
-		)
-		if err != nil {
-			return model.DocumentLibraryResponse{}, err
-		}
-		items = append(items, item)
-	}
-	if err := rows.Err(); err != nil {
-		return model.DocumentLibraryResponse{}, err
-	}
-
 	hasMore := len(items) > limit
 	if hasMore {
 		items = items[:limit]
@@ -249,28 +167,16 @@ func (r *transactionDocumentRepo) Create(
 	doc model.TransactionDocument,
 ) (*model.TransactionDocument, error) {
 	user, _ := utils.UserIDFromContext(ctx)
-	created, err := scanTransactionDocument(r.Executor(ctx).QueryRow(
-		ctx,
+	return queryOne(ctx, r, byName[model.TransactionDocument],
 		`INSERT INTO transaction_documents (
 			budget_id, transaction_id, file_name, mime_type, size_bytes, storage_path,uploaded_by
 		) VALUES ($1, $2, $3, $4, $5, $6,NULLIF($7::uuid,'00000000-0000-0000-0000-000000000000'))
 		RETURNING `+transactionDocumentColumns,
-		doc.BudgetID,
-		doc.TransactionID,
-		doc.FileName,
-		doc.MimeType,
-		doc.SizeBytes,
-		doc.StoragePath, user,
-	))
-	if err != nil {
-		return nil, err
-	}
-	return &created, nil
+		doc.BudgetID, doc.TransactionID, doc.FileName, doc.MimeType, doc.SizeBytes, doc.StoragePath, user)
 }
 
 func (r *transactionDocumentRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {
-	cmdTag, err := r.Executor(ctx).Exec(
-		ctx,
+	return r.execOne(ctx, notFoundError("Document"),
 		// what was read off it goes too
 		`WITH gone AS (UPDATE transaction_documents SET
 			deleted = TRUE,
@@ -283,11 +189,4 @@ func (r *transactionDocumentRepo) DeleteById(ctx context.Context, budgetId uuid.
 		 SELECT id FROM gone`,
 		budgetId, id, utils.OriginalReaders(ctx),
 	)
-	if err != nil {
-		return err
-	}
-	if cmdTag.RowsAffected() == 0 {
-		return notFoundError("Document")
-	}
-	return nil
 }

@@ -7,6 +7,7 @@ import {
   type DocumentLibraryResponse,
   type DocumentListItem
 } from '../types';
+import { errorText } from '../../../utils/errors';
 
 const PAGE_SIZE = 30;
 
@@ -80,7 +81,7 @@ export function useDocumentLibrary(filters: DocumentFilters): UseDocumentLibrary
         void loadThumbnails(page, requestId);
       } catch (err) {
         if (requestId !== requestIdRef.current) return;
-        setError(err instanceof Error ? err.message : 'Failed to load documents');
+        setError(errorText(err, 'Failed to load documents'));
       } finally {
         if (requestId === requestIdRef.current) {
           setIsLoading(false);
@@ -122,7 +123,7 @@ export function useDocumentLibrary(filters: DocumentFilters): UseDocumentLibrary
         return next;
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete document');
+      setError(errorText(err, 'Failed to delete document'));
     }
   }, []);
 

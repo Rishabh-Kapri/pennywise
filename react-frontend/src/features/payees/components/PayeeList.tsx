@@ -1,15 +1,21 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef } from 'react';
-import { CaretRight, GitMerge, ListChecks, Sparkle, Trash, X } from '@phosphor-icons/react';
-import { formatBudgetAmount } from '@/utils/format';
+import { GitMerge, Sparkle } from '@phosphor-icons/react';
 import type { Payee, PayeeRule, PayeeStats } from '../types/payee.types';
-import { type DuplicateGroup, formatLastUsed } from '../payeeUtils';
-import { PayeeAvatar } from './PayeeAvatar';
-import { compareNames } from '@/utils/compareNames';
-import { Button, Chip, ChipGroup, Pill, Select } from '@/components/common';
-import styles from './Payees.module.css';
-
-export type PayeeFilter = 'all' | 'rules' | 'norules' | 'unused' | 'duplicates' | 'transfers';
-export type PayeeSort = 'name' | 'used' | 'recent' | 'spend';
+import type { DuplicateGroup } from '../payeeUtils';
+import {
+  countByFilter,
+  duplicateRows,
+  type PayeeFilter,
+  type PayeeListRow,
+  type PayeeSort,
+  payeeRows,
+} from '../payeeRows';
+import { PayeeBulkBar } from './PayeeBulkBar';
+import { PayeeRow } from './PayeeRow';
+import { Button, Chip, ChipGroup, Select } from '@/components/common';
+import parts from './PayeeParts.module.css';
+import row from './PayeeRow.module.css';
+import styles from './PayeeList.module.css';
 
 const FILTERS: { id: PayeeFilter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -39,33 +45,6 @@ interface PayeeListProps {
   onDelete: (ids: string[]) => void;
 }
 
-interface Row {
-  payee: Payee;
-  /** a rule string that matched the search when the name didn't */
-  ruleHit?: string;
-}
-
-function matchSearch(payee: Payee, rules: PayeeRule[], query: string): Row | null {
-  if (!query) return { payee };
-  if (payee.name.toLowerCase().includes(query)) return { payee };
-  const hit = rules.find(
-    (rule) => rule.matchString.toLowerCase().includes(query) || rule.categoryName?.toLowerCase().includes(query),
-  );
-  return hit ? { payee, ruleHit: hit.matchString } : null;
-}
-
-function Highlight({ text, query }: { text: string; query: string }) {
-  const index = query ? text.toLowerCase().indexOf(query) : -1;
-  if (index < 0) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, index)}
-      <mark>{text.slice(index, index + query.length)}</mark>
-      {text.slice(index + query.length)}
-    </>
-  );
-}
-
 export function PayeeList({
   payees,
   statsById,
@@ -87,69 +66,20 @@ export function PayeeList({
   const listRef = useRef<HTMLDivElement | null>(null);
   const query = search.trim().toLowerCase();
 
-  const counts = useMemo(() => {
-    const regular = payees.filter((payee) => !payee.transferAccountId);
-    return {
-      all: regular.length,
-      rules: regular.filter((payee) => (statsById[payee.id!]?.ruleCount ?? 0) > 0).length,
-      norules: regular.filter((payee) => !(statsById[payee.id!]?.ruleCount ?? 0)).length,
-      unused: regular.filter((payee) => !(statsById[payee.id!]?.transactionCount ?? 0)).length,
-      duplicates: duplicateGroups.reduce((sum, group) => sum + group.payees.length, 0),
-      transfers: payees.length - regular.length,
-    } satisfies Record<PayeeFilter, number>;
-  }, [payees, statsById, duplicateGroups]);
-
-  const rows = useMemo(() => {
-    const stat = (payee: Payee) => statsById[payee.id!];
-    const keep = (payee: Payee) => {
-      switch (filter) {
-        case 'transfers':
-          return Boolean(payee.transferAccountId);
-        case 'rules':
-          return !payee.transferAccountId && (stat(payee)?.ruleCount ?? 0) > 0;
-        case 'norules':
-          return !payee.transferAccountId && !(stat(payee)?.ruleCount ?? 0);
-        case 'unused':
-          return !payee.transferAccountId && !(stat(payee)?.transactionCount ?? 0);
-        default:
-          return !payee.transferAccountId;
-      }
-    };
-    const compare = (a: Payee, b: Payee) => {
-      const sa = stat(a);
-      const sb = stat(b);
-      switch (sort) {
-        case 'used':
-          return (sb?.transactionCount ?? 0) - (sa?.transactionCount ?? 0) || a.name.localeCompare(b.name);
-        case 'recent':
-          return (sb?.lastUsed ?? '').localeCompare(sa?.lastUsed ?? '') || a.name.localeCompare(b.name);
-        case 'spend':
-          return (sb?.totalOutflow ?? 0) - (sa?.totalOutflow ?? 0) || a.name.localeCompare(b.name);
-        default:
-          return compareNames(a.name, b.name);
-      }
-    };
-    return payees
-      .filter((payee) => payee.id && keep(payee))
-      .sort(compare)
-      .map((payee) => matchSearch(payee, rulesByPayee[payee.id!] ?? [], query))
-      .filter((row): row is Row => row !== null);
-  }, [payees, statsById, rulesByPayee, filter, sort, query]);
-
-  const visibleGroups = useMemo(() => {
-    if (filter !== 'duplicates') return [];
-    return duplicateGroups
-      .map((group) => ({
-        ...group,
-        rows: group.payees
-          .map((payee) => matchSearch(payee, rulesByPayee[payee.id!] ?? [], query))
-          .filter((row): row is Row => row !== null),
-      }))
-      .filter((group) => group.rows.length > 0);
-  }, [filter, duplicateGroups, rulesByPayee, query]);
-
+  const counts = useMemo(
+    () => countByFilter(payees, statsById, duplicateGroups),
+    [payees, statsById, duplicateGroups],
+  );
+  const rows = useMemo(
+    () => payeeRows(payees, statsById, rulesByPayee, filter, sort, query),
+    [payees, statsById, rulesByPayee, filter, sort, query],
+  );
+  const visibleGroups = useMemo(
+    () => (filter === 'duplicates' ? duplicateRows(duplicateGroups, rulesByPayee, query) : []),
+    [filter, duplicateGroups, rulesByPayee, query],
+  );
   const flatRows = filter === 'duplicates' ? visibleGroups.flatMap((group) => group.rows) : rows;
-  const checkable = flatRows.filter((row) => !row.payee.transferAccountId).map((row) => row.payee.id!);
+  const checkable = flatRows.filter(({ payee }) => !payee.transferAccountId).map(({ payee }) => payee.id!);
   const allChecked = checkable.length > 0 && checkable.every((id) => checkedIds.includes(id));
 
   useEffect(() => {
@@ -163,76 +93,31 @@ export function PayeeList({
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     if ((event.target as HTMLElement).tagName === 'INPUT') return;
     event.preventDefault();
-    const index = flatRows.findIndex((row) => row.payee.id === selectedId);
+    const index = flatRows.findIndex(({ payee }) => payee.id === selectedId);
     const next = flatRows[Math.min(Math.max(index + (event.key === 'ArrowDown' ? 1 : -1), 0), flatRows.length - 1)];
     if (next) onSelect(next.payee.id!);
   };
 
-  const renderRow = ({ payee, ruleHit }: Row) => {
-    const id = payee.id!;
-    const stats = statsById[id];
-    const isTransfer = Boolean(payee.transferAccountId);
-    const isChecked = checkedIds.includes(id);
-    const lastUsed = formatLastUsed(stats?.lastUsed);
-    const count = stats?.transactionCount ?? 0;
+  const renderRow = (item: PayeeListRow) => {
+    const id = item.payee.id!;
     return (
-      <div
+      <PayeeRow
         key={id}
-        role="option"
-        aria-selected={id === selectedId}
-        data-selected={id === selectedId}
-        className={`${styles.payeeRow} ${id === selectedId ? styles.payeeRowSelected : ''} ${isChecked ? styles.payeeRowChecked : ''}`}
-        onClick={() => onSelect(id)}>
-        {isTransfer ? (
-          <span className={styles.checkSpacer} />
-        ) : (
-          <input
-            type="checkbox"
-            className={`${styles.checkbox} ${checkedIds.length > 0 ? styles.checkboxVisible : ''}`}
-            checked={isChecked}
-            aria-label={`Select ${payee.name}`}
-            onClick={(event) => event.stopPropagation()}
-            onChange={() => toggle(id)}
-          />
-        )}
-        <PayeeAvatar name={payee.name} transfer={isTransfer} />
-        <div className={styles.payeeRowText}>
-          <span className={styles.payeeRowName}>
-            <Highlight text={payee.name} query={query} />
-          </span>
-          <span className={styles.payeeRowMeta}>
-            {ruleHit ? (
-              <>
-                Rule <code><Highlight text={ruleHit} query={query} /></code>
-              </>
-            ) : count > 0 ? (
-              `${count} ${count === 1 ? 'transaction' : 'transactions'}${lastUsed ? ` · ${lastUsed}` : ''}`
-            ) : isTransfer ? (
-              'Account transfer'
-            ) : (
-              'Not used yet'
-            )}
-          </span>
-        </div>
-        <div className={styles.payeeRowEnd}>
-          {(stats?.totalOutflow ?? 0) > 0 && (
-            <span className={styles.payeeRowAmount}>{formatBudgetAmount(stats!.totalOutflow)}</span>
-          )}
-          {(stats?.ruleCount ?? 0) > 0 && (
-            <Pill tone="accent" size="sm" title={`${stats!.ruleCount} rules`}>
-              <ListChecks size={12} weight="bold" />
-              {stats!.ruleCount}
-            </Pill>
-          )}
-        </div>
-        <CaretRight size={14} className={styles.payeeRowCaret} />
-      </div>
+        row={item}
+        stats={statsById[id]}
+        query={query}
+        selected={id === selectedId}
+        checked={checkedIds.includes(id)}
+        anyChecked={checkedIds.length > 0}
+        onSelect={() => onSelect(id)}
+        onToggle={() => toggle(id)}
+      />
     );
   };
 
   return (
-    <div className={styles.listPanel}>
-      <div className={styles.listToolbar}>
+    <div className={`${parts.card} ${styles.panel}`}>
+      <div className={styles.toolbar}>
         <ChipGroup role="tablist" aria-label="Filter payees">
           {FILTERS.filter((item) => item.id === 'all' || item.id === filter || counts[item.id] > 0).map((item) => (
             <Chip
@@ -249,12 +134,12 @@ export function PayeeList({
             </Chip>
           ))}
         </ChipGroup>
-        <div className={styles.listHeaderRow}>
+        <div className={styles.headerRow}>
           {filter !== 'transfers' && checkable.length > 0 ? (
             <label className={styles.selectAll}>
               <input
                 type="checkbox"
-                className={`${styles.checkbox} ${styles.checkboxVisible}`}
+                className={`${row.checkbox} ${row.checkboxVisible}`}
                 checked={allChecked}
                 onChange={() =>
                   onCheckedChange(
@@ -284,14 +169,14 @@ export function PayeeList({
         </div>
       </div>
 
-      <div className={styles.payeeList} ref={listRef} role="listbox" tabIndex={0} onKeyDown={handleKeyDown}>
+      <div className={styles.list} ref={listRef} role="listbox" tabIndex={0} onKeyDown={handleKeyDown}>
         {loading && payees.length === 0 &&
-          Array.from({ length: 8 }, (_, index) => <div key={index} className={styles.rowSkeleton} />)}
+          Array.from({ length: 8 }, (_, index) => <div key={index} className={parts.rowSkeleton} />)}
 
         {filter === 'duplicates'
           ? visibleGroups.map((group) => (
-              <div key={group.key} className={styles.dupGroup}>
-                <div className={styles.dupGroupHeader}>
+              <div key={group.key} className={styles.group}>
+                <div className={styles.groupHeader}>
                   <span>
                     {group.payees.length} payees look like <strong>{group.payees[0].name}</strong>
                   </span>
@@ -314,7 +199,7 @@ export function PayeeList({
           : rows.map(renderRow)}
 
         {!loading && flatRows.length === 0 && (
-          <div className={styles.listEmpty}>
+          <div className={parts.listEmpty}>
             {query
               ? `Nothing matches “${search.trim()}”.`
               : filter === 'duplicates'
@@ -325,27 +210,12 @@ export function PayeeList({
       </div>
 
       {checkedIds.length > 0 && (
-        <div className={styles.bulkBar} role="toolbar" aria-label="Selected payees">
-          <span>
-            <strong>{checkedIds.length}</strong> selected
-          </span>
-          <div className={styles.bulkActions}>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={checkedIds.length < 2}
-              title={checkedIds.length < 2 ? 'Select at least two payees to merge' : undefined}
-              onClick={() => onMerge(checkedIds)}>
-              <GitMerge size={15} /> Merge
-            </Button>
-            <Button variant="dangerGhost" size="sm" onClick={() => onDelete(checkedIds)}>
-              <Trash size={15} /> Delete
-            </Button>
-            <Button variant="ghost" size="sm" iconOnly aria-label="Clear selection" onClick={() => onCheckedChange([])}>
-              <X size={15} />
-            </Button>
-          </div>
-        </div>
+        <PayeeBulkBar
+          count={checkedIds.length}
+          onMerge={() => onMerge(checkedIds)}
+          onDelete={() => onDelete(checkedIds)}
+          onClear={() => onCheckedChange([])}
+        />
       )}
     </div>
   );

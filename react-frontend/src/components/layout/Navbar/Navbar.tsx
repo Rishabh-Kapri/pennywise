@@ -50,6 +50,25 @@ function renderNavIcon(icon: NavIcon, isActive: boolean) {
   return cloneElement(icon, { weight: isActive ? 'fill' : 'regular' });
 }
 
+/** A link per item, with its label beside the icon. */
+function LabelledLinks({ items, className, activeClass }: { items: typeof NAV_ITEMS; className: string; activeClass: string }) {
+  return items.map((item) => (
+    <NavLink
+      key={item.key}
+      to={item.path}
+      end={item.exact}
+      className={({ isActive }) => `${className} ${isActive ? activeClass : ''}`}
+    >
+      {({ isActive }) => (
+        <>
+          {renderNavIcon(item.icon, isActive)}
+          <span>{item.label}</span>
+        </>
+      )}
+    </NavLink>
+  ));
+}
+
 export function Navbar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const location = useLocation();
@@ -104,40 +123,16 @@ export function Navbar() {
         />
       )}
       <div className={`${styles.mobileDrawer} ${isMobileMenuOpen ? styles.mobileDrawerOpen : ''}`}>
-        {NAV_ITEMS.map((item) => (
-          <NavLink
-            key={item.key}
-            to={item.path}
-            end={item.exact}
-            className={({ isActive }) => `${styles.mobileNavItem} ${isActive ? styles.mobileNavItemActive : ''}`}
-          >
-            {({ isActive }) => (
-              <>
-                {renderNavIcon(item.icon, isActive)}
-                <span>{item.label}</span>
-              </>
-            )}
-          </NavLink>
-        ))}
+        <LabelledLinks items={NAV_ITEMS} className={styles.mobileNavItem} activeClass={styles.mobileNavItemActive} />
       </div>
 
       {/* Bottom mobile nav bar */}
       <nav className={styles.bottomNav}>
-        {NAV_ITEMS.filter((item) => item.inBottomBar).map((item) => (
-          <NavLink
-            key={item.key}
-            to={item.path}
-            end={item.exact}
-            className={({ isActive }) => `${styles.bottomNavItem} ${isActive ? styles.bottomNavItemActive : ''}`}
-          >
-            {({ isActive }) => (
-              <>
-                {renderNavIcon(item.icon, isActive)}
-                <span>{item.label}</span>
-              </>
-            )}
-          </NavLink>
-        ))}
+        <LabelledLinks
+          items={NAV_ITEMS.filter((item) => item.inBottomBar)}
+          className={styles.bottomNavItem}
+          activeClass={styles.bottomNavItemActive}
+        />
       </nav>
     </>
   );

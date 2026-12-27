@@ -57,6 +57,20 @@ export function Select({ size = 'md', invalid, className, ...rest }: SelectProps
   );
 }
 
+type OptionItem = { value: string; label: string } | { id?: string; name: string };
+
+/** The options of a Select, from a list of values with labels or of things with ids and names. */
+export function Options({ items }: { items: readonly OptionItem[] }) {
+  return items.map((item) => {
+    const [value, text] = 'value' in item ? [item.value, item.label] : [item.id, item.name];
+    return (
+      <option key={value} value={value}>
+        {text}
+      </option>
+    );
+  });
+}
+
 export interface FieldProps {
   label: ReactNode;
   /** Shown under the control while there is no error. */
@@ -65,6 +79,15 @@ export interface FieldProps {
   className?: string;
   /** Receives the id to put on the control, so the label points at it. */
   children: (id: string) => ReactNode;
+}
+
+/** A Field around one Input. */
+export function InputField({ label, hint, error, ...input }: Omit<FieldProps, 'children' | 'className'> & InputProps) {
+  return (
+    <Field label={label} hint={hint} error={error}>
+      {(id) => <Input id={id} {...input} />}
+    </Field>
+  );
 }
 
 /** A label above a control, with a hint or an error under it. */

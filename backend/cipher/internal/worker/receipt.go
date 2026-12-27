@@ -2,7 +2,6 @@ package worker
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/factory"
@@ -39,15 +38,7 @@ type ReceiptDeps struct {
 // the user hears of it without waiting for the retries; one that succeeds
 // replaces it. The job's own result is only a count: jobs are kept.
 func receiptRead(deps ReceiptDeps) jobrunner.HandlerFunc {
-	return func(ctx context.Context, j *job.Job) (json.RawMessage, error) {
-		ctx, budgetID, err := jobrunner.BudgetContext(ctx, j)
-		if err != nil {
-			return nil, err
-		}
-		p, err := jobrunner.DecodePayload[model.ReceiptReadPayload](j)
-		if err != nil {
-			return nil, err
-		}
+	return jobrunner.ForBudget(func(ctx context.Context, j *job.Job, budgetID uuid.UUID, p model.ReceiptReadPayload) (any, error) {
 		saveNext := func() error {
 			_, err := jobrunner.EnqueueNext(ctx, deps.Broker, j, model.JobTypeReceiptSave, model.QueuePennywise,
 				model.JobTypeReceiptSave+":"+j.ID.String(), model.ReceiptSavePayload{UploadID: *p.UploadID})
@@ -87,8 +78,8 @@ func receiptRead(deps ReceiptDeps) jobrunner.HandlerFunc {
 				return nil, err
 			}
 		}
-		return jobrunner.EncodeResult(map[string]any{"items": len(receipt.Items)})
-	}
+		return map[string]any{"items": len(receipt.Items)}, nil
+	})
 }
 
 // finish saves the reading where it was asked for. It is false when that no

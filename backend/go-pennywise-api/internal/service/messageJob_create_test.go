@@ -8,11 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/google/uuid"
 )
 
 type fakeRunNotifier struct {
@@ -72,7 +74,6 @@ func (f *createPayees) Create(_ context.Context, p model.Payee) (*model.Payee, e
 }
 
 type createTransactions struct {
-	TransactionService
 	created bool
 	got     model.Transaction
 }
@@ -188,7 +189,7 @@ func (f *createSources) LookupKey(context.Context, uuid.UUID, uuid.UUID) (*model
 }
 
 type createFixture struct {
-	svc          MessageJobService
+	svc          MessageJobs
 	transactions *createTransactions
 	repo         *createTransactionRepo
 	predRepo     *createPredictionRepo
@@ -212,7 +213,7 @@ func newCreateFixture(account *model.Account, created bool) createFixture {
 		sources:      &createSources{},
 		notifier:     &fakeRunNotifier{},
 	}
-	f.svc = NewMessageJobService(MessageJobDeps{
+	f.svc = NewMessageJobs(MessageJobDeps{
 		Transactions:        f.transactions,
 		TransactionRepo:     f.repo,
 		Payees:              f.payees,
@@ -226,6 +227,14 @@ func newCreateFixture(account *model.Account, created bool) createFixture {
 		CipherPredictions:   f.predRepo,
 	})
 	return f
+}
+
+// create runs the job, which must succeed.
+func (f createFixture) create(t *testing.T, p model.TransactionCreatePayload) model.TransactionCreateResult {
+	t.Helper()
+	res, err := f.svc.CreateTransaction(createContext(), p)
+	require.NoError(t, err)
+	return res
 }
 
 func createPayload() model.TransactionCreatePayload {
@@ -245,10 +254,7 @@ func createContext() context.Context {
 
 func TestCreateTransactionSavesAndSaysWhatToLearn(t *testing.T) {
 	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
-	res, err := f.svc.CreateTransaction(createContext(), createPayload())
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := f.create(t, createPayload())
 	if len(res.TransactionIDs) != 1 || res.Learn == nil || res.Learn.Source == nil || res.Learn.PayeeID != f.payees.id {
 		t.Fatalf("result = %+v, learn = %+v", res, res.Learn)
 	}
@@ -351,9 +357,7 @@ func learnPayload() model.TransactionLearnPayload {
 
 func TestLearnTransactionFromSource(t *testing.T) {
 	f := newCreateFixture(nil, true)
-	if err := f.svc.LearnTransaction(createContext(), learnPayload()); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, f.svc.LearnTransaction(createContext(), learnPayload()))
 	if len(f.sources.recorded) != 1 || len(f.aliases.learned) != 1 || f.aliases.learned[0].Merchant != "SWIGGY" {
 		t.Fatalf("sources %+v, aliases %+v", f.sources.recorded, f.aliases.learned)
 	}
@@ -362,9 +366,7 @@ func TestLearnTransactionFromSource(t *testing.T) {
 func TestLearnTransactionRetryDoesntCountTwice(t *testing.T) {
 	f := newCreateFixture(nil, true)
 	f.predRepo.alreadyLearned = true
-	if err := f.svc.LearnTransaction(createContext(), learnPayload()); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, f.svc.LearnTransaction(createContext(), learnPayload()))
 	if len(f.aliases.learned) != 0 {
 		t.Fatalf("learned %+v", f.aliases.learned)
 	}
@@ -374,9 +376,7 @@ func TestLearnTransactionNoKeyStillSavesSource(t *testing.T) {
 	f := newCreateFixture(nil, true)
 	p := learnPayload()
 	p.Source = &model.MessageSource{Kind: "EMAIL", Text: "Payment received"}
-	if err := f.svc.LearnTransaction(createContext(), p); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, f.svc.LearnTransaction(createContext(), p))
 	if len(f.sources.recorded) != 1 || len(f.aliases.learned) != 0 {
 		t.Fatalf("sources %+v, aliases %+v", f.sources.recorded, f.aliases.learned)
 	}
@@ -387,9 +387,7 @@ func TestLearnTransactionConfirmed(t *testing.T) {
 	f.sources.key = &model.LookupKey{Channel: "UPI", Merchant: "SWIGGY"}
 	p := learnPayload()
 	p.Source, p.Confirmed = nil, true
-	if err := f.svc.LearnTransaction(createContext(), p); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, f.svc.LearnTransaction(createContext(), p))
 	if len(f.aliases.confirmed) != 1 || f.aliases.confirmed[0].PayeeID != p.PayeeID {
 		t.Fatalf("confirmed %+v", f.aliases.confirmed)
 	}
@@ -408,9 +406,7 @@ func TestCreateTransactionDedupesOnRefAcrossSources(t *testing.T) {
 		f := newCreateFixture(account, true)
 		p := createPayload()
 		p.Source.Text, p.Entities.Amount, p.Entities.Ref = text, amount, ref
-		if _, err := f.svc.CreateTransaction(createContext(), p); err != nil {
-			t.Fatal(err)
-		}
+		f.create(t, p)
 		return *f.transactions.got.DedupeHash
 	}
 
@@ -446,10 +442,7 @@ func TestCreateTransactionMatchesTheOldRefHashOnlyForTheSameAmount(t *testing.T)
 		f.repo.onlyHash = func(h string) bool { return len(f.repo.hashes) == 2 } // the legacy lookup
 		p := createPayload()
 		p.Entities.Ref = "900000000001"
-		res, err := f.svc.CreateTransaction(createContext(), p)
-		if err != nil {
-			t.Fatal(err)
-		}
+		res := f.create(t, p)
 		if matched := !res.Created && len(res.TransactionIDs) == 1 && res.TransactionIDs[0] == f.repo.existing.ID; matched != tc.same {
 			t.Fatalf("existing %v: matched = %v, want %v (res %+v)", tc.existing, matched, tc.same, res)
 		}
@@ -458,9 +451,7 @@ func TestCreateTransactionMatchesTheOldRefHashOnlyForTheSameAmount(t *testing.T)
 
 func TestCreateTransactionWithoutARefSkipsTheOlderHashCheck(t *testing.T) {
 	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
-	if _, err := f.svc.CreateTransaction(createContext(), createPayload()); err != nil {
-		t.Fatal(err)
-	}
+	f.create(t, createPayload())
 	if len(f.repo.hashes) != 0 {
 		t.Fatalf("looked up %v", f.repo.hashes)
 	}
@@ -473,10 +464,7 @@ func TestCreateTransactionFindsARowSavedBeforeRefs(t *testing.T) {
 	p := createPayload()
 	p.Entities.Ref = "900000000001"
 
-	res, err := f.svc.CreateTransaction(createContext(), p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := f.create(t, p)
 	if res.Created || len(res.TransactionIDs) != 1 || res.TransactionIDs[0] != f.repo.existing.ID {
 		t.Fatalf("result %+v", res)
 	}
@@ -511,10 +499,7 @@ func TestCreateTransactionJoinsTheOtherChannelsTransaction(t *testing.T) {
 	p := createPayload()
 	p.Source = cardSource("SMS", istClock(20, 41, 10))
 
-	res, err := f.svc.CreateTransaction(createContext(), p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := f.create(t, p)
 	if res.Created || !res.Duplicate || len(res.TransactionIDs) != 1 || res.TransactionIDs[0] != existing || res.Learn != nil {
 		t.Fatalf("result %+v", res)
 	}
@@ -539,10 +524,7 @@ func TestCreateTransactionKeepsPaymentsMinutesApart(t *testing.T) {
 	p := createPayload()
 	p.Source = cardSource("SMS", istClock(20, 41, 10))
 
-	res, err := f.svc.CreateTransaction(createContext(), p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := f.create(t, p)
 	if !res.Created || res.Duplicate || res.PossibleDuplicateOf != nil {
 		t.Fatalf("result %+v", res)
 	}
@@ -563,10 +545,7 @@ func TestCreateTransactionAsksWhenATimeIsMissing(t *testing.T) {
 			p := createPayload()
 			p.Source = cardSource("SMS", times[0])
 
-			res, err := f.svc.CreateTransaction(createContext(), p)
-			if err != nil {
-				t.Fatal(err)
-			}
+			res := f.create(t, p)
 			if res.PossibleDuplicateOf == nil || *res.PossibleDuplicateOf != maybe || res.Created || len(res.TransactionIDs) != 0 {
 				t.Fatalf("result %+v", res)
 			}
@@ -589,10 +568,7 @@ func TestCreateTransactionGoesByTheRefFirst(t *testing.T) {
 		p.Source = cardSource("SMS", istClock(20, 41, 10))
 		p.Source.Ref = "123456"
 
-		res, err := f.svc.CreateTransaction(createContext(), p)
-		if err != nil {
-			t.Fatal(err)
-		}
+		res := f.create(t, p)
 		if !res.Duplicate || len(res.TransactionIDs) != 1 || res.TransactionIDs[0] != existing {
 			t.Fatalf("result %+v", res)
 		}
@@ -604,10 +580,7 @@ func TestCreateTransactionGoesByTheRefFirst(t *testing.T) {
 		p.Source = cardSource("SMS", nil)
 		p.Source.Ref = "123456"
 
-		res, err := f.svc.CreateTransaction(createContext(), p)
-		if err != nil {
-			t.Fatal(err)
-		}
+		res := f.create(t, p)
 		if !res.Created || res.Duplicate || res.PossibleDuplicateOf != nil {
 			t.Fatalf("result %+v", res)
 		}
@@ -622,10 +595,7 @@ func TestCreateTransactionSaysWhichTransactionItMayRepeat(t *testing.T) {
 	p := createPayload()
 	p.Source = cardSource("SMS", nil)
 
-	res, err := f.svc.CreateTransaction(createContext(), p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := f.create(t, p)
 	want := "This may be the same payment as Policybazaar, 450.00 on 10 Nov 2026, which was added from an email."
 	if !strings.HasPrefix(res.PossibleDuplicateReason, want) {
 		t.Fatalf("reason %q", res.PossibleDuplicateReason)
@@ -638,10 +608,7 @@ func TestCreateTransactionAllowDuplicateSkipsTheMatch(t *testing.T) {
 	p := createPayload()
 	p.Source, p.AllowDuplicate = cardSource("SMS", nil), true
 
-	res, err := f.svc.CreateTransaction(createContext(), p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := f.create(t, p)
 	if !res.Created || len(f.sources.queries) != 0 {
 		t.Fatalf("result %+v, queries %d", res, len(f.sources.queries))
 	}
@@ -669,10 +636,7 @@ func TestCreateTransactionLearnsOnlyWhatItCanTrust(t *testing.T) {
 	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
 	p := createPayload()
 	p.Prediction.Confidence = 0.45
-	res, err := f.svc.CreateTransaction(createContext(), p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := f.create(t, p)
 	if !res.Created || res.Learn != nil || len(f.sources.recorded) != 1 {
 		t.Fatalf("result %+v, sources %d: the source is saved even when nothing is learned", res, len(f.sources.recorded))
 	}
@@ -688,9 +652,7 @@ func TestCreateTransactionRecordsWhatEachStepSaid(t *testing.T) {
 	p.Prediction.PayeeName, p.Prediction.PayeeConfidence = "PolicyBazaar", &payeeSure
 	p.Prediction.Reasoning, p.Prediction.Model = "Insurance premium.", "haiku"
 
-	if _, err := f.svc.CreateTransaction(createContext(), p); err != nil {
-		t.Fatal(err)
-	}
+	f.create(t, p)
 	r := f.predictions.records[0]
 	if *r.ExtractedPayee != "POLICYBAZAAR COM" || *r.AccountConfidence != 97 || *r.PayeeConfidence != 60 ||
 		*r.CategoryConfidence != 90 || *r.LLMReasoning != "Insurance premium." {
@@ -700,9 +662,7 @@ func TestCreateTransactionRecordsWhatEachStepSaid(t *testing.T) {
 		MessageSource          string `json:"messageSource"`
 		Check, Verify, Predict map[string]any
 	}
-	if err := json.Unmarshal(r.Metadata, &trail); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(r.Metadata, &trail))
 	if trail.MessageSource != "sms" || trail.Check["model"] != "jev" || trail.Verify["confidence"] != 0.97 ||
 		trail.Predict["model"] != "haiku" {
 		t.Fatalf("metadata %s", r.Metadata)
@@ -711,9 +671,7 @@ func TestCreateTransactionRecordsWhatEachStepSaid(t *testing.T) {
 
 func TestCreateTransactionWithoutAVerifyScoreLeavesAccountConfidenceEmpty(t *testing.T) {
 	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
-	if _, err := f.svc.CreateTransaction(createContext(), createPayload()); err != nil {
-		t.Fatal(err)
-	}
+	f.create(t, createPayload())
 	if f.predictions.records[0].AccountConfidence != nil {
 		t.Fatal("account confidence without a verify score")
 	}
@@ -724,9 +682,7 @@ func TestLearnTransactionConfirmedStampsLearned(t *testing.T) {
 	f.sources.key = &model.LookupKey{Channel: "CARD", Merchant: "POLICYBAZAAR COM"}
 	p := learnPayload()
 	p.Source, p.Confirmed = nil, true
-	if err := f.svc.LearnTransaction(createContext(), p); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, f.svc.LearnTransaction(createContext(), p))
 	if len(f.predRepo.marked) != 1 || f.predRepo.marked[0] != p.TransactionID {
 		t.Fatalf("marked %v", f.predRepo.marked)
 	}
@@ -737,10 +693,7 @@ func TestCreateTransactionAsksAboutOneAddedByHand(t *testing.T) {
 	hand := uuid.New()
 	f.sources.unsourced = []model.UnsourcedMatch{{TransactionID: hand, Date: "2026-11-07", PayeeName: "Swiggy", Amount: -449.60}}
 
-	res, err := f.svc.CreateTransaction(createContext(), createPayload())
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := f.create(t, createPayload())
 	if res.PossibleDuplicateOf == nil || *res.PossibleDuplicateOf != hand || res.Created || len(res.TransactionIDs) != 0 {
 		t.Fatalf("result %+v", res)
 	}
@@ -762,10 +715,7 @@ func TestCreateTransactionAllowDuplicateSkipsTheHandCheck(t *testing.T) {
 	p := createPayload()
 	p.AllowDuplicate = true
 
-	res, err := f.svc.CreateTransaction(createContext(), p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := f.create(t, p)
 	if !res.Created || len(f.sources.handQueries) != 0 {
 		t.Fatalf("result %+v, hand queries %d", res, len(f.sources.handQueries))
 	}
@@ -777,10 +727,7 @@ func TestCreateTransactionWithoutADateSkipsTheHandCheck(t *testing.T) {
 	p := createPayload()
 	p.Entities.Date = time.Time{}
 
-	res, err := f.svc.CreateTransaction(createContext(), p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := f.create(t, p)
 	if res.PossibleDuplicateOf != nil || len(f.sources.handQueries) != 0 {
 		t.Fatalf("result %+v", res)
 	}
@@ -795,10 +742,7 @@ func TestCreateTransactionParksACategoryThatCantBeUsed(t *testing.T) {
 	hidden := uuid.New()
 	p.Prediction.CategoryID = &hidden
 	p.Prediction.CategoryName = "Inflow: Ready to Assign"
-	res, err := f.svc.CreateTransaction(createContext(), p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := f.create(t, p)
 	if res.UnknownCategory == nil || *res.UnknownCategory != "Inflow: Ready to Assign" || len(res.TransactionIDs) != 0 {
 		t.Fatalf("res = %+v", res)
 	}
@@ -810,9 +754,7 @@ func TestCreateTransactionUsesThePredictionsCategoryID(t *testing.T) {
 	p := createPayload()
 	p.Prediction.CategoryID = &f.categoryID
 	p.Prediction.CategoryName = "a renamed category"
-	if _, err := f.svc.CreateTransaction(createContext(), p); err != nil {
-		t.Fatal(err)
-	}
+	f.create(t, p)
 	if got := f.transactions.got.CategoryID; got == nil || *got != f.categoryID {
 		t.Fatalf("category = %v, want %s", got, f.categoryID)
 	}
@@ -843,10 +785,7 @@ func TestCreateTransactionParksAForeignCurrency(t *testing.T) {
 	}
 	p.Entities.Currency = ""
 	p.Source.Currency = "USD"
-	res, err := f.svc.CreateTransaction(createContext(), p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := f.create(t, p)
 	if res.ForeignCurrency == nil || *res.ForeignCurrency != "USD" || f.transactions.got.AccountID != nil {
 		t.Fatalf("res = %+v, created %+v", res, f.transactions.got)
 	}
@@ -870,16 +809,13 @@ func TestCreateTransactionParksAnUnverifiedSender(t *testing.T) {
 	p := createPayload()
 	no := false
 	p.Message.Source, p.Message.Sender, p.Message.SenderVerified = "email", "alerts@bank.example", &no
-	res, err := f.svc.CreateTransaction(createContext(), p)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := f.create(t, p)
 	if res.UnverifiedSender == nil || f.transactions.got.AccountID != nil {
 		t.Fatalf("res = %+v, created %+v", res, f.transactions.got)
 	}
 
 	p.AllowUnverifiedSender = true
-	res, err = f.svc.CreateTransaction(createContext(), p)
+	res, err := f.svc.CreateTransaction(createContext(), p)
 	if err != nil || res.UnverifiedSender != nil || len(res.TransactionIDs) != 1 {
 		t.Fatalf("allowed: res = %+v, err = %v", res, err)
 	}

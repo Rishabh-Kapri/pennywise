@@ -1,12 +1,11 @@
 import { EditOnly } from '../sharing/EditOnly';
 import { useState } from 'react';
 import { useAppSelector } from '@/app/hooks';
-import { Button, Field, Input, Select } from '@/components/common';
+import { Button, Field, Input, Options, Select } from '@/components/common';
 import { Card } from '@/components/common/Card/Card';
 import { apiClient } from '@/utils/api';
-import { getSelectedMonthInHumanFormat, getTodaysDate } from '@/utils/date.utils';
+import { getSelectedMonthInHumanFormat, getTodaysDate, shortDay } from '@/utils/date.utils';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
-import { shortDay } from '../owed/shortDay';
 import { BalanceChart } from './BalanceChart';
 import {
   comparePath,
@@ -133,11 +132,7 @@ function Editor({ from, onDone, h }: { from?: Scenario; onDone: () => void; h: R
                 {(id) => (
                   <Select id={id} value={r.accountId} onChange={(e) => set(n, { accountId: e.target.value })}>
                     <option value="">Main account</option>
-                    {accounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
+                    <Options items={accounts} />
                   </Select>
                 )}
               </Field>

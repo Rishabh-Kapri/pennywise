@@ -29,7 +29,7 @@ func (s LoanLinks) Settle(ctx context.Context, settlement model.LoanSettlement) 
 	if len(settlement.Reference) > 200 {
 		return ErrInvalidSettlement
 	}
-	quote, err := s.Quote(ctx, settlement.AccountID, settlement.SettledOn)
+	quote, err := loanQuote(ctx, s.Report, settlement.AccountID, settlement.SettledOn)
 	if errors.Is(err, ErrInvalidPrepayment) {
 		return ErrInvalidSettlement
 	}

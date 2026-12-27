@@ -10,12 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
 )
 
 // billWorld is everything a bill touches, in memory.
@@ -86,10 +87,7 @@ func (b billBroker) Enqueue(_ context.Context, _ string, payload []byte, _ ...jo
 	return job.EnqueueResult{JobID: uuid.New()}, nil
 }
 
-type billTxns struct {
-	TransactionService
-	w *billWorld
-}
+type billTxns struct{ w *billWorld }
 
 func (s billTxns) CreateInTx(_ context.Context, txn model.Transaction) ([]model.Transaction, error) {
 	txn.ID = uuid.New()
@@ -112,10 +110,7 @@ func (billTxnRepo) GetById(_ context.Context, _, id uuid.UUID) (*model.Transacti
 	return &model.Transaction{ID: id, Amount: -100}, nil
 }
 
-type billDocs struct {
-	DocumentService
-	w *billWorld
-}
+type billDocs struct{ w *billWorld }
 
 func (d billDocs) Attach(_ context.Context, txn uuid.UUID, _, _ string, _ int64) (*model.TransactionDocument, error) {
 	d.w.attached = append(d.w.attached, txn)
@@ -156,13 +151,23 @@ func (billSharing) MailOwners(context.Context, uuid.UUID) (map[string]uuid.UUID,
 	return nil, nil
 }
 
-func newBills() (ReceiptUploads, *billWorld, context.Context) {
+// testBills are the services wired together, with every method at hand.
+type testBills struct {
+	ReceiptIntake
+	ReceiptMatching
+	ReceiptAnswers
+	ReceiptInbox
+	receiptShelf
+}
+
+func newBills() (testBills, *billWorld, context.Context) {
 	w := &billWorld{files: map[string][]byte{}}
-	return ReceiptUploads{
+	s := NewReceiptUploads(ReceiptUploadDeps{
 		Uploads: billUploads{billWorld: w}, Reads: billReads{w: w}, Accounts: billAccounts{}, TransactionRepo: billTxnRepo{},
 		Transactions: billTxns{w: w}, Payees: billPayees{}, Documents: billDocs{w: w}, Store: billStore{w},
 		Access: NewDocumentAccessPolicy(billSharing{}, nil, nil), Broker: billBroker{w: w}, DBTxn: fakeDBTxn{},
-	}, w, utils.WithUserID(utils.WithBudgetID(context.Background(), uuid.New()), uuid.New())
+	})
+	return testBills{s.Intake, s.Matching, s.Answers, s.Inbox, s.Intake.shelf}, w, utils.WithUserID(utils.WithBudgetID(context.Background(), uuid.New()), uuid.New())
 }
 
 func pngFile(t *testing.T, w, h int) []byte {
@@ -184,7 +189,7 @@ func TestReceiptUploads(t *testing.T) {
 		return r
 	}
 	// read adds a bill and settles it as if cipher had read r.
-	read := func(t *testing.T, r *model.Receipt, payments ...model.ReceiptPayment) (ReceiptUploads, *billWorld, context.Context, model.ReceiptUploadView) {
+	read := func(t *testing.T, r *model.Receipt, payments ...model.ReceiptPayment) (testBills, *billWorld, context.Context, model.ReceiptUploadView) {
 		t.Helper()
 		s, w, ctx := newBills()
 		added, err := s.Add(ctx, uuid.New(), []ScanPage{{Name: "a.png", Data: pngFile(t, 4, 4)}})
@@ -291,7 +296,7 @@ func TestReceiptUploads(t *testing.T) {
 		s, w, ctx, view := read(t, bill(func(r *model.Receipt) { r.Date = "" }))
 		in := ReceiptFinish{AccountID: uuid.New(), PayeeName: "Shop", Date: today, Amount: 499.6, CategoryID: &food}
 		bank := model.ReceiptPayment{ID: uuid.New(), Amount: 500}
-		s.TransactionRepo = billTxnRepo{onLock: func(id uuid.UUID, amount float64) {
+		s.ReceiptAnswers.payments = billTxnRepo{onLock: func(id uuid.UUID, amount float64) {
 			require.Equal(t, in.AccountID, id)
 			require.Equal(t, -499.6, amount)
 			w.payments = []model.ReceiptPayment{bank}

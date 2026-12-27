@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ChevronRight, FileText } from 'lucide-react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Card } from '../../../components/Card';
-import type { RootStackParamList } from '../../../navigation/types';
+import type { RootNavigation } from '../../../navigation/types';
 import { apiClient } from '../../../utils/api';
 import { colors, radii, spacing } from '../../../theme';
 import { ensureDocumentCached } from '../documentFile';
@@ -19,7 +19,7 @@ const PREVIEW_COUNT = 6;
  * newest receipts are worth surfacing where the user already lands.
  */
 export function RecentDocumentsCard() {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<RootNavigation>();
   const [documents, setDocuments] = useState<DocumentListItem[]>([]);
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
   const [total, setTotal] = useState(0);
@@ -62,22 +62,22 @@ export function RecentDocumentsCard() {
   if (!hasLoaded || documents.length === 0) return null;
 
   return (
-    <Card style={styles.card}>
-      <Pressable style={styles.headerRow} onPress={() => navigation.navigate('Documents')}>
+    <Card style={layout.gapMd}>
+      <Pressable style={layout.rowBetween} onPress={() => navigation.navigate('Documents')}>
         <View style={styles.headerText}>
           <AppText weight="semibold">Recent receipts</AppText>
-          <AppText variant="caption" muted>
+          <Caption>
             {total} {total === 1 ? 'document' : 'documents'} saved
-          </AppText>
+          </Caption>
         </View>
         <ChevronRight size={18} color={colors.muted} />
       </Pressable>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={layout.gapSm}>
         {documents.map((doc) => (
           <Pressable
             key={doc.id}
-            style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.tile, pressed && layout.pressed]}
             onPress={() => navigation.navigate('Documents')}
           >
             {thumbnails[doc.id] ? (
@@ -87,9 +87,9 @@ export function RecentDocumentsCard() {
                 <FileText size={20} color={colors.muted} />
               </View>
             )}
-            <AppText variant="caption" muted numberOfLines={1} style={styles.tileLabel}>
+            <Caption numberOfLines={1} style={styles.tileLabel}>
               {doc.payeeName || doc.fileName}
-            </AppText>
+            </Caption>
           </Pressable>
         ))}
       </ScrollView>
@@ -98,21 +98,9 @@ export function RecentDocumentsCard() {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    gap: spacing.md
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md
-  },
   headerText: {
     flex: 1,
     gap: 1
-  },
-  strip: {
-    gap: spacing.sm
   },
   tile: {
     width: 78,
@@ -134,8 +122,5 @@ const styles = StyleSheet.create({
   },
   tileLabel: {
     fontSize: 10
-  },
-  pressed: {
-    opacity: 0.7
   }
 });

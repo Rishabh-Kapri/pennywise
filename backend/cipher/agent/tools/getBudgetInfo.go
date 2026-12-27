@@ -22,31 +22,24 @@ const GetBudgetInfoToolName = "get_budget_info"
 // of payees, and dumping all of them into context crowds out the actual answer.
 const budgetInfoNameCap = 200
 
-type BudgetInfo struct {
+// budgetInfo is also the query's row: keep the fields in its column order.
+type budgetInfo struct {
 	Categories []string `json:"categories"`
 	PayeeNames []string `json:"payeeNames"`
 	TagNames   []string `json:"tagNames"`
 }
 
-type budgetNamesRow struct {
-	Categories []string `json:"categories"`
-	PayeeNames []string `json:"payeeNames"`
-	TagNames   []string `json:"tagNames"`
-}
-
-type BudgetToolArgs struct {
-	DateRange struct {
-		Start string `json:"start"`
-		End   string `json:"end"`
-	} `json:"dateRange"`
+type budgetToolArgs struct {
+	DateRange dateRange `json:"dateRange"`
 }
 
 type GetBudgetInfoTool struct {
+	toolLabels
 	db *pgxpool.Pool
 }
 
 func NewGetBudgetInfoTool(db *pgxpool.Pool) Tool {
-	return GetBudgetInfoTool{db: db}
+	return GetBudgetInfoTool{toolLabels: toolLabels{"Loading budget context...", "Loaded budget context"}, db: db}
 }
 
 func (t GetBudgetInfoTool) Definition() sharedModel.ToolDefiniton {
@@ -76,19 +69,14 @@ func (t GetBudgetInfoTool) Definition() sharedModel.ToolDefiniton {
 	}
 }
 
-func (t GetBudgetInfoTool) budgetNamesQuery(
-	budgetID uuid.UUID,
-	start string,
-	end string,
-	limit uint64,
-) sq.SelectBuilder {
+func budgetNamesQuery(budgetID uuid.UUID, dates dateRange, limit uint64) sq.SelectBuilder {
 	base := func(columns ...string) sq.SelectBuilder {
 		return sq.
 			Select(columns...).
 			From("transaction_lines t").
 			Where(sq.Eq{"t.budget_id": budgetID}).
-			Where(sq.GtOrEq{"t.date": start}).
-			Where(sq.LtOrEq{"t.date": end}).
+			Where(sq.GtOrEq{"t.date": dates.Start}).
+			Where(sq.LtOrEq{"t.date": dates.End}).
 			Where(sq.Eq{"t.deleted": false})
 	}
 
@@ -137,40 +125,19 @@ func (t GetBudgetInfoTool) budgetNamesQuery(
 }
 
 func (t GetBudgetInfoTool) Execute(ctx context.Context, call sharedModel.ToolCall) (*sharedModel.ToolResult, error) {
-	var args BudgetToolArgs
+	var args budgetToolArgs
 	if err := decodeToolArgs(GetBudgetInfoToolName, call.Arguments, &args); err != nil {
 		return nil, err
 	}
-	if args.DateRange.Start == "" || args.DateRange.End == "" {
+	if !args.DateRange.isComplete() {
 		return nil, errs.New(errs.CodeToolExecuteFail, "date range is required")
 	}
 
-	var limit uint64 = budgetInfoNameCap
-
 	budgetID := utils.MustBudgetID(ctx)
-
-	querySQL, queryArgs, err := t.budgetNamesQuery(budgetID, args.DateRange.Start, args.DateRange.End, limit).ToSql()
-	if err != nil {
-		return nil, errs.Wrap(errs.CodeInternalError, "build budgetNamesQuery query", err)
-	}
-
-	var result []budgetNamesRow
-
-	err = withBudgetScopedTx(ctx, t.db, budgetID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, querySQL, queryArgs...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-
-		for rows.Next() {
-			var row budgetNamesRow
-			if err := rows.Scan(&row.Categories, &row.PayeeNames, &row.TagNames); err != nil {
-				return err
-			}
-			result = append(result, row)
-		}
-		return rows.Err()
+	var result []budgetInfo
+	err := withBudgetScopedTx(ctx, t.db, budgetID, func(tx pgx.Tx) (err error) {
+		result, err = queryRows[budgetInfo](ctx, tx, budgetNamesQuery(budgetID, args.DateRange, budgetInfoNameCap))
+		return err
 	})
 	if err != nil {
 		return nil, errs.Wrap(errs.CodeToolExecuteFail, "failed to execute tool get_budget_info", err)
@@ -179,48 +146,22 @@ func (t GetBudgetInfoTool) Execute(ctx context.Context, call sharedModel.ToolCal
 	return jsonToolResult(call, GetBudgetInfoToolName, result)
 }
 
-func (t GetBudgetInfoTool) GetNormalizedName(isDone bool) string {
-	if isDone {
-		return "Loaded budget context"
-	}
-	return "Loading budget context..."
-}
-
 func (t GetBudgetInfoTool) Normalize(
 	call sharedModel.ToolCall,
 	result json.RawMessage,
 ) (*sharedModel.ToolResultNormalized, error) {
-	var args struct {
-		DateRange struct {
-			Start string `json:"start"`
-			End   string `json:"end"`
-		} `json:"dateRange"`
+	var args budgetToolArgs
+	if err := decodeDisplayArgs(GetBudgetInfoToolName, call.Arguments, &args); err != nil {
+		return nil, err
 	}
-	if len(call.Arguments) > 0 {
-		if err := json.Unmarshal(call.Arguments, &args); err != nil {
-			return nil, errs.Wrap(errs.CodeInternalError, "parse get_budget_info normalized arguments", err)
-		}
+	var info budgetInfo
+	if err := decodeToolResult(GetBudgetInfoToolName, result, &info); err != nil {
+		return nil, err
 	}
 
-	var toolResult sharedModel.ToolResult
-	if err := json.Unmarshal(result, &toolResult); err != nil {
-		return nil, errs.Wrap(errs.CodeInternalError, "parse get_budget_info normalized result", err)
-	}
-
-	var budgetInfo BudgetInfo
-	for _, block := range toolResult.Content {
-		if block.Type != "text" || block.Text == "" {
-			continue
-		}
-		if err := json.Unmarshal([]byte(block.Text), &budgetInfo); err != nil {
-			return nil, errs.Wrap(errs.CodeInternalError, "parse get_budget_info result", err)
-		}
-		break
-	}
-
-	categoryCount := len(budgetInfo.Categories)
-	payeeCount := len(budgetInfo.PayeeNames)
-	tagCount := len(budgetInfo.TagNames)
+	categoryCount := len(info.Categories)
+	payeeCount := len(info.PayeeNames)
+	tagCount := len(info.TagNames)
 
 	found := make([]string, 0, 3)
 	if categoryCount > 0 {
@@ -243,23 +184,10 @@ func (t GetBudgetInfoTool) Normalize(
 		"payeeCount":    payeeCount,
 		"tagCount":      tagCount,
 	}
-	if args.DateRange.Start != "" || args.DateRange.End != "" {
-		normalized["dateRange"] = map[string]string{
-			"start": args.DateRange.Start,
-			"end":   args.DateRange.End,
-		}
+	if args.DateRange != (dateRange{}) {
+		normalized["dateRange"] = args.DateRange
 	}
-
-	normalizedJSON, err := json.Marshal(normalized)
-	if err != nil {
-		return nil, errs.Wrap(errs.CodeInternalError, "marshal get_budget_info normalized result", err)
-	}
-
-	return &sharedModel.ToolResultNormalized{
-		DisplayName: t.GetNormalizedName(true),
-		Summary:     summary,
-		Result:      json.RawMessage(normalizedJSON),
-	}, nil
+	return normalizedResult(t, summary, normalized)
 }
 
 func pluralizeCount(count int, singular string, plural string) string {

@@ -6,6 +6,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -76,15 +77,15 @@ func (r *accountRemovalRepo) Usage(ctx context.Context, budget, account uuid.UUI
 // Delete marks the account deleted rather than dropping its row: a dropped row
 // would cascade into deleted transactions, which history still shows.
 func (r *accountRemovalRepo) Delete(ctx context.Context, op model.AuditOperation, account uuid.UUID) error {
-	db, budget := r.Executor(ctx), op.BudgetID
+	budget := op.BudgetID
 	// Linking loans takes the same lock, so a link can't appear mid-delete.
-	if _, err := db.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('loans:'||$1::uuid::text,0))`, budget); err != nil {
+	if err := lockLoans(ctx, r, budget); err != nil {
 		return err
 	}
 	// New rows need a key lock on the account, so FOR UPDATE holds them off
 	// while the usage is checked again.
-	if err := db.QueryRow(ctx, `SELECT id FROM accounts WHERE budget_id=$1 AND id=$2 AND NOT deleted FOR UPDATE`,
-		budget, account).Scan(&account); err != nil {
+	if _, err := queryValue[uuid.UUID](ctx, r,
+		`SELECT id FROM accounts WHERE budget_id=$1 AND id=$2 AND NOT deleted FOR UPDATE`, budget, account); err != nil {
 		return err
 	}
 	u, err := r.Usage(ctx, budget, account)
@@ -94,21 +95,9 @@ func (r *accountRemovalRepo) Delete(ctx context.Context, op model.AuditOperation
 	if !u.CanDelete {
 		return repository.ErrInUse
 	}
-	rows, err := db.Query(ctx, `SELECT id FROM payees WHERE budget_id=$1 AND transfer_account_id=$2 AND NOT deleted`, budget, account)
+	payees, err := queryAll(ctx, r, pgx.RowTo[uuid.UUID],
+		`SELECT id FROM payees WHERE budget_id=$1 AND transfer_account_id=$2 AND NOT deleted`, budget, account)
 	if err != nil {
-		return err
-	}
-	var payees []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		payees = append(payees, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return err
 	}
 	for _, id := range payees {
@@ -116,17 +105,16 @@ func (r *accountRemovalRepo) Delete(ctx context.Context, op model.AuditOperation
 			return err
 		}
 	}
-	if _, err := db.Exec(ctx, `DELETE FROM account_statement_passwords WHERE account_id=$1`, account); err != nil {
+	if err := r.exec(ctx, `DELETE FROM account_statement_passwords WHERE account_id=$1`, account); err != nil {
 		return err
 	}
 	// The row stays, so foreign keys to it never fire. The biller still asks.
-	if _, err := db.Exec(ctx, `UPDATE bills SET account_id=NULL,updated_at=now() WHERE budget_id=$1 AND account_id=$2`, budget, account); err != nil {
+	if err := r.exec(ctx, `UPDATE bills SET account_id=NULL,updated_at=now() WHERE budget_id=$1 AND account_id=$2`, budget, account); err != nil {
 		return err
 	}
-	_, err = db.Exec(ctx, `WITH gone AS (
+	return r.exec(ctx, `WITH gone AS (
   UPDATE accounts SET deleted=TRUE,updated_at=now() WHERE budget_id=$1 AND id=$2 RETURNING id
  )
  INSERT INTO audit_history(budget_id,operation_id,entity_type,entity_id,entity_version,action,changes)
  SELECT $1,$3,'accounts',id,1,'DELETE','{}' FROM gone`, budget, account, op.ID)
-	return err
 }

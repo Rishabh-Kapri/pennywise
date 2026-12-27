@@ -4,13 +4,13 @@ import { Button, Pill } from '@/components/common';
 import { errorMessage } from '@/utils';
 import { apiClient } from '@/utils/api';
 import { LocationSource, type Transaction, type TransactionLocationDTO } from '../../types/transaction.types';
-import styles from './TransactionDetailPanel.module.css';
+import parts from './PanelParts.module.css';
+import styles from './TransactionLocationSection.module.css';
 
 // fallback map center when picking a pin with no location yet (India)
 const DEFAULT_CENTER: [number, number] = [20.5937, 78.9629];
 
 type PlaceResult = { name: string; lat: number; lng: number };
-
 
 const LocationMap = lazy(() => import('./LocationMap'));
 
@@ -108,9 +108,9 @@ export function TransactionLocationSection({ txn, onSave }: {
   const markerPosition = draftPin ?? position;
 
   return (
-    <section className={styles.locationSection}>
-      <div className={styles.sectionHeader}>
-        <span className={styles.sectionTitle}>Location</span>
+    <section className={parts.section}>
+      <div className={parts.sectionHeader}>
+        <span className={parts.sectionTitle}>Location</span>
         {txn.locationSource === LocationSource.AUTO && (
           <Pill tone="accent" title="Attached automatically from your phone's location">
             Auto
@@ -119,22 +119,22 @@ export function TransactionLocationSection({ txn, onSave }: {
       </div>
 
       {hasLocation && !isPicking && (
-        <div className={styles.locationNameRow}>
-          <span className={styles.locationName}>
+        <div className={styles.nameRow}>
+          <span className={styles.name}>
             {txn.locationName || `${txn.locationLat?.toFixed(5)}, ${txn.locationLng?.toFixed(5)}`}
           </span>
         </div>
       )}
 
       {isPicking && (
-        <div className={styles.locationSearch}>
-          <form onSubmit={searchPlaces} className={styles.locationSearchForm}>
+        <div className={styles.search}>
+          <form onSubmit={searchPlaces} className={styles.searchForm}>
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search a place"
-              className={styles.locationSearchInput}
+              className={styles.searchInput}
             />
             <Button variant="secondary" size="sm" type="submit" disabled={isSearching}>
               <MagnifyingGlassIcon size={14} />
@@ -142,12 +142,12 @@ export function TransactionLocationSection({ txn, onSave }: {
             </Button>
           </form>
           {results.length > 0 && (
-            <ul className={styles.locationResults}>
+            <ul className={styles.results}>
               {results.map((place) => (
                 <li key={`${place.lat},${place.lng}`}>
                   <button
                     type="button"
-                    className={styles.locationResult}
+                    className={styles.result}
                     disabled={saving}
                     onClick={() => void placePin(place.lat, place.lng, place.name)}>
                     <MapPinIcon size={13} />
@@ -161,8 +161,8 @@ export function TransactionLocationSection({ txn, onSave }: {
       )}
 
       {showMap && (
-        <div className={styles.locationMapWrap}>
-          <Suspense fallback={<div className={styles.locationMap} />}>
+        <div className={styles.mapWrap}>
+          <Suspense fallback={<div className={styles.map} />}>
             <LocationMap
               key={`${mapCenter[0]},${mapCenter[1]},${isPicking}`}
               center={mapCenter}
@@ -171,11 +171,11 @@ export function TransactionLocationSection({ txn, onSave }: {
               onPick={isPicking ? (lat, lng) => setDraftPin([lat, lng]) : undefined}
             />
           </Suspense>
-          {isPicking && <span className={styles.locationHint}>Click the map to place the pin</span>}
+          {isPicking && <span className={styles.hint}>Click the map to place the pin</span>}
         </div>
       )}
 
-      <div className={styles.locationActions}>
+      <div className={styles.actions}>
         {isPicking ? (
           <>
             <Button
@@ -215,7 +215,7 @@ export function TransactionLocationSection({ txn, onSave }: {
         )}
       </div>
 
-      {localError && <span className={styles.errorText}>{localError}</span>}
+      {localError && <span className={parts.errorText}>{localError}</span>}
     </section>
   );
 }

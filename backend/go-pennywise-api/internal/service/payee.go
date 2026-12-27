@@ -17,15 +17,10 @@ type PayeeService interface {
 	GetAll(ctx context.Context) ([]model.Payee, error)
 	Search(ctx context.Context, query string) ([]model.Payee, error)
 	GetById(ctx context.Context, id uuid.UUID) (*model.Payee, error)
-	GetRules(ctx context.Context, id uuid.UUID) ([]model.PayeeRuleDetails, error)
-	CreateRule(ctx context.Context, id uuid.UUID, payeeRule model.PayeeRule) error
-	UpdateRule(ctx context.Context, id uuid.UUID, ruleId uuid.UUID, payeeRule model.PayeeRule) error
-	DeleteRule(ctx context.Context, ruleId uuid.UUID) error
 	Create(ctx context.Context, payee model.Payee) (*model.Payee, error)
 	DeleteById(ctx context.Context, id uuid.UUID) error
 	Update(ctx context.Context, id uuid.UUID, payee model.Payee) error
 	GetStats(ctx context.Context) ([]model.PayeeStats, error)
-	GetAllRules(ctx context.Context) ([]model.PayeeRuleDetails, error)
 	Merge(ctx context.Context, req model.PayeeMergeRequest) (*model.PayeeMergeResult, error)
 }
 
@@ -39,53 +34,31 @@ var (
 )
 
 type payeeService struct {
-	repo          repository.PayeesRepository
-	payeeRuleRepo repository.PayeeRuleRepository
-	dbTxn         repository.DBTxn
+	repo  repository.PayeesRepository
+	dbTxn repository.DBTxn
 }
 
-func NewPayeeService(repo repository.PayeesRepository, payeeRuleRepo repository.PayeeRuleRepository, dbTxn repository.DBTxn) PayeeService {
-	return &payeeService{dbTxn: dbTxn, repo: repo, payeeRuleRepo: payeeRuleRepo}
+func NewPayeeService(repo repository.PayeesRepository, dbTxn repository.DBTxn) PayeeService {
+	return &payeeService{dbTxn: dbTxn, repo: repo}
 }
 
 func (s *payeeService) GetAll(ctx context.Context) ([]model.Payee, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.GetAll(ctx, budgetId)
+	return s.repo.GetAll(ctx, utils.MustBudgetID(ctx))
 }
 
 func (s *payeeService) Search(ctx context.Context, query string) ([]model.Payee, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.Search(ctx, budgetId, query)
+	return s.repo.Search(ctx, utils.MustBudgetID(ctx), query)
 }
 
 func (s *payeeService) GetById(ctx context.Context, id uuid.UUID) (*model.Payee, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.GetById(ctx, budgetId, id)
+	return s.repo.GetById(ctx, utils.MustBudgetID(ctx), id)
 }
 
-func (s *payeeService) GetRules(ctx context.Context, id uuid.UUID) ([]model.PayeeRuleDetails, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.payeeRuleRepo.FindByPayeeID(ctx, budgetId, id)
-}
-
-func (s *payeeService) CreateRule(ctx context.Context, id uuid.UUID, payeeRule model.PayeeRule) error {
-	budgetId := utils.MustBudgetID(ctx)
-	payeeRule.BudgetID = budgetId
-	payeeRule.PayeeID = id
-	if payeeRule.MatchType == "" {
-		payeeRule.MatchType = "EXACT"
-	}
-	if err := s.checkRulePayee(ctx, budgetId, id); err != nil {
-		return err
-	}
-	return s.payeeRuleRepo.CreatePayeeRule(ctx, payeeRule)
-}
-
-// checkRulePayee: a rule's payee is a live, ordinary payee of the budget. A
-// rule naming a deleted or transfer payee would make every matching email
-// fail or file it as a transfer.
-func (s *payeeService) checkRulePayee(ctx context.Context, budgetId, payeeId uuid.UUID) error {
-	payee, err := s.repo.GetById(ctx, budgetId, payeeId)
+// checkOrdinaryPayee refuses a payee that isn't in the budget, or that belongs to an
+// account. A rule naming one would make every matching email fail or file it
+// as a transfer.
+func checkOrdinaryPayee(ctx context.Context, payees repository.PayeesRepository, budgetId, payeeId uuid.UUID) error {
+	payee, err := payees.GetById(ctx, budgetId, payeeId)
 	if errors.Is(err, repository.ErrNotFound) {
 		return ErrPayeeNotFound
 	}
@@ -96,24 +69,6 @@ func (s *payeeService) checkRulePayee(ctx context.Context, budgetId, payeeId uui
 		return ErrTransferPayee
 	}
 	return nil
-}
-
-func (s *payeeService) UpdateRule(ctx context.Context, id uuid.UUID, ruleId uuid.UUID, payeeRule model.PayeeRule) error {
-	budgetId := utils.MustBudgetID(ctx)
-	payeeRule.BudgetID = budgetId
-	payeeRule.PayeeID = id
-	if payeeRule.MatchType == "" {
-		payeeRule.MatchType = "EXACT"
-	}
-	if err := s.checkRulePayee(ctx, budgetId, id); err != nil {
-		return err
-	}
-	return s.payeeRuleRepo.Update(ctx, budgetId, ruleId, payeeRule)
-}
-
-func (s *payeeService) DeleteRule(ctx context.Context, ruleId uuid.UUID) error {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.payeeRuleRepo.DeleteByID(ctx, budgetId, ruleId)
 }
 
 // Create joins the caller's transaction when ctx carries one (repository.DBTxn).
@@ -131,17 +86,10 @@ func (s *payeeService) Create(ctx context.Context, payee model.Payee) (*model.Pa
 
 func (s *payeeService) DeleteById(ctx context.Context, id uuid.UUID) error {
 	budgetId := utils.MustBudgetID(ctx)
-	payee, err := s.repo.GetById(ctx, budgetId, id)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return ErrPayeeNotFound
-		}
+	if err := checkOrdinaryPayee(ctx, s.repo, budgetId, id); err != nil {
 		return err
 	}
-	if payee.TransferAccountID != nil {
-		return ErrTransferPayee
-	}
-	err = s.repo.DeleteById(ctx, budgetId, id)
+	err := s.repo.DeleteById(ctx, budgetId, id)
 	if errors.Is(err, repository.ErrInUse) {
 		return ErrPayeeInUse
 	}
@@ -156,27 +104,14 @@ func (s *payeeService) Update(ctx context.Context, id uuid.UUID, payee model.Pay
 	if payee.Name == "" {
 		return ErrPayeeNameRequired
 	}
-	current, err := s.repo.GetById(ctx, budgetId, id)
-	if errors.Is(err, repository.ErrNotFound) {
-		return ErrPayeeNotFound
-	}
-	if err != nil {
+	if err := checkOrdinaryPayee(ctx, s.repo, budgetId, id); err != nil {
 		return err
-	}
-	if current.TransferAccountID != nil {
-		return ErrTransferPayee
 	}
 	return s.repo.Update(ctx, budgetId, id, payee)
 }
 
 func (s *payeeService) GetStats(ctx context.Context) ([]model.PayeeStats, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.GetStats(ctx, budgetId)
-}
-
-func (s *payeeService) GetAllRules(ctx context.Context) ([]model.PayeeRuleDetails, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.payeeRuleRepo.GetAll(ctx, budgetId)
+	return s.repo.GetStats(ctx, utils.MustBudgetID(ctx))
 }
 
 // Merge folds the source payees into the target in one transaction:
@@ -201,15 +136,12 @@ func (s *payeeService) Merge(ctx context.Context, req model.PayeeMergeRequest) (
 	var result *model.PayeeMergeResult
 	err := write(ctx, s.dbTxn, "MERGE_PAYEES", func(ctx context.Context) error {
 		for _, id := range append([]uuid.UUID{req.TargetID}, sourceIds...) {
-			payee, err := s.repo.GetById(ctx, budgetId, id)
-			if err != nil {
-				if errors.Is(err, repository.ErrNotFound) {
-					return fmt.Errorf("%w: %s", ErrPayeeNotFound, id)
-				}
-				return err
+			err := checkOrdinaryPayee(ctx, s.repo, budgetId, id)
+			if errors.Is(err, ErrPayeeNotFound) {
+				return fmt.Errorf("%w: %s", err, id)
 			}
-			if payee.TransferAccountID != nil {
-				return ErrTransferPayee
+			if err != nil {
+				return err
 			}
 		}
 		var err error

@@ -3,11 +3,11 @@ package service
 import (
 	"testing"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
 // Made-up card statement lines.

@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
 import { SyncNotice } from '../../mail/SyncNotice';
 import { useReportPeople } from '../useReportPeople';
+import { layout } from '../../../components/layout';
 import { ChoiceChips, PillButton } from '../../../components/Form';
-import { AppText } from '../../../components/AppText';
+import { AppText, Caption } from '../../../components/AppText';
 import { Screen } from '../../../components/Screen';
-import type { RootStackParamList } from '../../../navigation/types';
+import type { RootNavigation } from '../../../navigation/types';
 import { colors, radii, spacing } from '../../../theme';
-import { LoadingState } from '../../../utils/constants';
 import { getSelectedMonthInHumanFormat } from '../../../utils/date';
-import { IncomeReport, InvestingReport, NetWorthReport, OverviewReport, SpendingReport } from '../components/ReportViews';
+import { IncomeReport } from '../components/IncomeReport';
+import { InvestingReport } from '../components/InvestingReport';
+import { NetWorthReport } from '../components/NetWorthReport';
+import { OverviewReport } from '../components/OverviewReport';
+import { SpendingReport } from '../components/SpendingReport';
 import {
   fetchCashFlowReport,
   fetchNetWorthReport,
@@ -40,9 +43,12 @@ const PRESETS: { key: RangePreset; label: string }[] = [
   { key: 'all', label: 'All' }
 ];
 
+// Mobile take on react-frontend's Reports tabs: same numbers from the same
+// `reports/cashflow` classification, with tap-to-inspect charts and lists in
+// place of the wide month tables.
 export function ReportsScreen() {
   const dispatch = useAppDispatch();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<RootNavigation>();
   const [tab, setTab] = useState<ReportTab>('overview');
   const { range, preset, person, cashFlowLoading, netWorthLoading, error } = useAppSelector((state) => state.reports);
   const budgetId = useAppSelector((state) => state.budgets.selectedBudget?.id);
@@ -58,33 +64,33 @@ export function ReportsScreen() {
   useEffect(() => {
     if (!budgetId) return;
     if (tab === 'networth') {
-      if (netWorthLoading === LoadingState.IDLE) dispatch(fetchNetWorthReport({ ...range, person }));
-    } else if (cashFlowLoading === LoadingState.IDLE) {
+      if (netWorthLoading === 'idle') dispatch(fetchNetWorthReport({ ...range, person }));
+    } else if (cashFlowLoading === 'idle') {
       dispatch(fetchCashFlowReport({ ...range, person }));
     }
   }, [dispatch, tab, range, person, cashFlowLoading, netWorthLoading, budgetId]);
 
-  const refreshing = (tab === 'networth' ? netWorthLoading : cashFlowLoading) === LoadingState.PENDING;
+  const refreshing = (tab === 'networth' ? netWorthLoading : cashFlowLoading) === 'pending';
 
   return (
     <Screen
-      style={styles.screen}
+      style={layout.gapLg}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={() => dispatch(invalidateReports())} tintColor={colors.primary} />
       }
     >
       <View>
         <AppText variant="title">Reports</AppText>
-        <AppText variant="caption" muted>
+        <Caption>
           {getSelectedMonthInHumanFormat(range.startMonth)} – {getSelectedMonthInHumanFormat(range.endMonth)}
-        </AppText>
+        </Caption>
       </View>
 
       <ChoiceChips options={people.options} value={person} onChange={(value) => dispatch(setPerson(value))} />
       {people.failed && <PillButton label="Couldn’t load people. Retry" onPress={people.retry} />}
-      {!!person && <AppText variant="caption" muted>
+      {!!person && <Caption>
         Income and spending follow the saved recipient or payer. Investments, debt and net worth use current ownership.
-      </AppText>}
+      </Caption>}
 
       <View style={styles.presets}>
         {PRESETS.map((option) => {
@@ -92,10 +98,10 @@ export function ReportsScreen() {
           return (
             <Pressable
               key={option.key}
-              style={[styles.preset, active && styles.presetActive]}
+              style={[styles.preset, active && layout.tintPrimary]}
               onPress={() => dispatch(setRangePreset(option.key))}
             >
-              <AppText variant="caption" weight="semibold" style={active ? styles.activeText : styles.inactiveText}>
+              <AppText variant="caption" weight="semibold" style={active ? layout.textPrimary : layout.textMuted}>
                 {option.label}
               </AppText>
             </Pressable>
@@ -103,12 +109,12 @@ export function ReportsScreen() {
         })}
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={layout.gapLg}>
         {TABS.map((option) => {
           const active = option.key === tab;
           return (
             <Pressable key={option.key} style={[styles.tab, active && styles.tabActive]} onPress={() => setTab(option.key)}>
-              <AppText weight="semibold" style={active ? styles.activeText : styles.inactiveText}>
+              <AppText weight="semibold" style={active ? layout.textPrimary : layout.textMuted}>
                 {option.label}
               </AppText>
             </Pressable>
@@ -133,9 +139,6 @@ export function ReportsScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    gap: spacing.lg
-  },
   presets: {
     flexDirection: 'row',
     backgroundColor: colors.surface,
@@ -149,12 +152,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radii.full
   },
-  presetActive: {
-    backgroundColor: colors.primaryMuted
-  },
-  tabs: {
-    gap: spacing.lg
-  },
   tab: {
     paddingVertical: spacing.sm,
     borderBottomWidth: 2,
@@ -162,11 +159,5 @@ const styles = StyleSheet.create({
   },
   tabActive: {
     borderBottomColor: colors.primary
-  },
-  activeText: {
-    color: colors.primary
-  },
-  inactiveText: {
-    color: colors.muted
   }
 });
