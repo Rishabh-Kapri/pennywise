@@ -105,6 +105,35 @@ func (h ExpectedPayments) Unmatch(c *gin.Context) {
 	}
 }
 
+// Notices lists the refunds shops announced that wait for an answer.
+func (h ExpectedPayments) Notices(c *gin.Context) {
+	list, err := h.Service.Notices(c.Request.Context())
+	expectedAnswer(c, list, err)
+}
+
+// AcceptNotice expects an announced refund, of {"transactionId"} or of nothing known.
+func (h ExpectedPayments) AcceptNotice(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	var in struct {
+		TransactionID *uuid.UUID `json:"transactionId"`
+	}
+	if c.ShouldBindJSON(&in) != nil {
+		c.JSON(400, gin.H{"error": "Invalid purchase"})
+		return
+	}
+	expected, err := h.Service.AcceptNotice(c.Request.Context(), id, in.TransactionID)
+	expectedAnswer(c, gin.H{"id": expected}, err)
+}
+
+func (h ExpectedPayments) DismissNotice(c *gin.Context) {
+	if id, ok := pathID(c, "id"); ok {
+		expectedAnswer(c, gin.H{"id": id}, h.Service.DismissNotice(c.Request.Context(), id))
+	}
+}
+
 // pathID reads a uuid path parameter and answers 400 when it isn't one.
 func pathID(c *gin.Context, name string) (uuid.UUID, bool) {
 	id, err := uuid.Parse(c.Param(name))

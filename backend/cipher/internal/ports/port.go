@@ -46,6 +46,8 @@ const (
 	PaymentFailedMessageType MessageType = "payment_failed"
 	// ReceiptMessageType confirms something already paid for or ordered.
 	ReceiptMessageType MessageType = "receipt"
+	// RefundMessageType is a shop saying it is sending money back.
+	RefundMessageType MessageType = "refund"
 )
 
 type TxnVerdict struct {
@@ -99,6 +101,9 @@ type ExtractTxn interface {
 	// ExtractBill reads who asks for how much by when. A zero amount or a blank
 	// date means the message doesn't say.
 	ExtractBill(ctx context.Context, msg Message) (model.BillNotice, error)
+	// ExtractRefund reads who is sending how much back. What the message
+	// doesn't say is left blank.
+	ExtractRefund(ctx context.Context, msg Message) (model.RefundRead, error)
 }
 
 type VerifyResult struct {

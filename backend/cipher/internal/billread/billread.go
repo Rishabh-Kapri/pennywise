@@ -52,7 +52,7 @@ func Parse(answer []byte) (model.BillNotice, error) {
 	}
 	n := model.BillNotice{
 		Biller: strings.Join(strings.Fields(got.Company), " "), Connection: Connection(got.Connection),
-		DueDate: cmp.Or(day(got.Due), day(got.Start)), Autopay: got.Autopay,
+		DueDate: cmp.Or(Day(got.Due), Day(got.Start)), Autopay: got.Autopay,
 	}
 	// Some models write the number as text ("1,840.50").
 	amount, err := strconv.ParseFloat(strings.ReplaceAll(strings.Trim(string(got.Amount), `"`), ",", ""), 64)
@@ -62,7 +62,8 @@ func Parse(answer []byte) (model.BillNotice, error) {
 	return n, nil
 }
 
-func day(s string) string {
+// Day is a printed date as YYYY-MM-DD, or "".
+func Day(s string) string {
 	for _, layout := range []string{time.DateOnly, "02-01-2006", "02/01/2006", "2 Jan 2006", "2-Jan-2006"} {
 		if t, err := time.Parse(layout, strings.TrimSpace(s)); err == nil {
 			return t.Format(time.DateOnly)

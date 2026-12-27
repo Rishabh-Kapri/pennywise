@@ -112,4 +112,9 @@ const (
 	// bills. Queued on [QueuePennywise] by message.extract or bill.read; payload
 	// BillSavePayload. Nothing follows it.
 	JobTypeBillSave = "bill.save"
+
+	// JobTypeRefundSave: ask whether to expect the refund a shop announced.
+	// Queued on [QueuePennywise] by message.extract; payload RefundSavePayload.
+	// Safe to repeat. Nothing follows it.
+	JobTypeRefundSave = "refund.save"
 )

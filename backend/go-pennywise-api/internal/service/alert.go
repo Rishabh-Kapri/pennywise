@@ -46,6 +46,7 @@ type alertInput struct {
 	Bills     []model.Bill
 	Cards     []model.CardDue
 	Owed      []model.ExpectedPayment
+	Refunds   []model.RefundNotice
 	Repeating []model.RecurringSuggestion
 	Gaps      []model.MailGap
 	Balances  map[uuid.UUID]float64
@@ -163,6 +164,9 @@ func currentAlerts(in alertInput, today string) []model.Alert {
 			add("owed", key, title, body)
 		}
 	}
+	for _, n := range in.Refunds {
+		add("owed", "refund:"+n.ID.String(), fmt.Sprintf("%s says %s is coming back", n.Party, rupees(n.Amount)), "Expect it, and you'll be told when it arrives or if it's late.")
+	}
 	for _, r := range in.Repeating {
 		add("repeat", "repeat:"+r.PayeeID.String(), r.Payee+" looks like a monthly payment",
 			fmt.Sprintf("About %s from %s. Track it to be told when it's due.", rupees(math.Round(-r.Amount)), r.Account))
@@ -213,6 +217,8 @@ func (s Alerts) refresh(ctx context.Context, budget uuid.UUID) error {
 	in.Repeating, err = s.Bills.Repo.Suggestions(ctx, budget, today)
 	failed = errors.Join(failed, err)
 	in.Owed, err = s.Expected.ExpectedPayments(ctx, budget, nil, today)
+	failed = errors.Join(failed, err)
+	in.Refunds, err = s.Expected.RefundNotices(ctx, budget)
 	failed = errors.Join(failed, err)
 	in.Gaps, err = s.Repo.MailGaps(ctx, budget)
 	failed = errors.Join(failed, err)

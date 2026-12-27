@@ -60,4 +60,6 @@ type ExpectedPaymentInput struct {
 	Note          string     `json:"note"`
 	TransactionID *uuid.UUID `json:"transactionId"`
 	Closed        bool       `json:"closed"`
+	// Announced is a refund the shop itself told of, which needs no purchase.
+	Announced bool `json:"-"`
 }
