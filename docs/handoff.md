@@ -43,7 +43,7 @@ On `feature/memory`.
 - **Backfill done on `dev`**: 442 payments, 249 merchants, 9 of them unsettled.
 - **Refund messages** (`feature/refund-notices`, migration `00079`): when a shop, app or travel site writes that money is coming back, **Money owed to me** asks which payment it's for and whether to expect it, on web and Android, with a reminder. Nothing counts until the bank's own alert arrives. Refunds in other currencies or to a shop's wallet are skipped.
   - Tried with made-up emails and Gemma 4 26B, which copied every field right. The check step's new `refund` choice hasn't been tried on the real decision model. The Android card is type-checked only.
-  - Older refund emails were already read as "not a transaction". Rerun one from Jobs to have it asked about.
+  - Refund emails from before this stay "not a transaction": a rerun only takes messages waiting for review or stopped early. Add those refunds by hand under Money owed to me.
 
 ### 26 December 2026
 
