@@ -163,16 +163,15 @@ type Catchup struct {
 	Settled, Open, Depends, Unanswered int
 }
 
-// Backfill learns from payments confirmed in the past: those before memory
-// existed (ids nil), or that a statement has just named the merchant of. Each
+// Backfill learns from the payments confirmed before memory existed. Each
 // answer has its payment's date. A payment memory once held an answer about is
 // left alone, so running it again adds nothing and brings nothing back. dry
 // only counts.
-func (m Merchants) Backfill(ctx context.Context, budgetID uuid.UUID, ids []uuid.UUID, dry bool) (Catchup, error) {
+func (m Merchants) Backfill(ctx context.Context, budgetID uuid.UUID, dry bool) (Catchup, error) {
 	var out Catchup
 	err := m.change(ctx, budgetID, func(ctx context.Context) error {
 		out = Catchup{} // the transaction may run again
-		payments, err := m.Store.Payments(ctx, budgetID, ids, true)
+		payments, err := m.Store.Payments(ctx, budgetID, nil, true)
 		if err != nil {
 			return err
 		}

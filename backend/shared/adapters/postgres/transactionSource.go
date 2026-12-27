@@ -267,15 +267,21 @@ func (r *transactionSourceRepo) PastStatementChoices(
 		return out, nil
 	}
 	rows, err := r.Executor(ctx).Query(ctx, `
-		SELECT DISTINCT ON (k.key) k.key, p.name, CASE WHEN t.category_parts IS NULL THEN t.category_id END
-		FROM transaction_sources ts
-		CROSS JOIN LATERAL (
-			SELECT regexp_replace(lower(ts.raw_text), '[^a-z]', '', 'g') AS key
-		) k
-		JOIN transactions t ON t.id = ts.transaction_id AND t.deleted = FALSE
-		JOIN payees p ON p.id = t.payee_id AND p.deleted = FALSE
-		WHERE ts.budget_id = $1 AND ts.kind = 'STATEMENT_LINE' AND k.key = ANY($2)
-		ORDER BY k.key, t.date DESC, t.created_at DESC
+		SELECT key, payees[1],
+			CASE WHEN cardinality(categories) = 1 OR categories[1] IN (categories[2], categories[3]) THEN categories[1] END
+		FROM (
+			SELECT k.key, array_agg(p.name ORDER BY t.date DESC, t.created_at DESC) AS payees,
+				array_agg(CASE WHEN t.category_parts IS NULL THEN t.category_id END ORDER BY t.date DESC, t.created_at DESC) AS categories
+			FROM transaction_sources ts
+			CROSS JOIN LATERAL (
+				SELECT regexp_replace(lower(ts.raw_text), '[^a-z]', '', 'g') AS key
+			) k
+			JOIN transactions t ON t.id = ts.transaction_id AND t.deleted = FALSE
+			JOIN payees p ON p.id = t.payee_id AND p.deleted = FALSE
+			WHERE ts.budget_id = $1 AND ts.kind = 'STATEMENT_LINE' AND k.key = ANY($2)
+				AND t.status IN ('APPROVED', 'MANUAL')
+			GROUP BY k.key
+		) past
 	`, budgetID, keys)
 	if err != nil {
 		return nil, err

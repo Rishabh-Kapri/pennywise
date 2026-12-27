@@ -199,6 +199,9 @@ func TestBackfill(t *testing.T) {
 	split := x.pay(t, "2025-05-01", "APPROVED", x.homeware, nil)
 	x.exec(t, `UPDATE transactions SET category_parts=jsonb_build_array(jsonb_build_object('categoryId',category_id,'amount',-200),jsonb_build_object('categoryId',$2::uuid,'amount',-300)) WHERE id=$1`, split, x.health)
 	x.pay(t, "2025-06-01", "REJECTED", x.homeware, nil)
+	// Only a statement names this one, with the bank's own line.
+	tax := x.pay(t, "2025-06-02", "MANUAL", x.health, nil)
+	x.exec(t, `UPDATE transaction_sources SET kind='STATEMENT_LINE',merchant='IGST-REF 0001' WHERE transaction_id=$1`, tax)
 	// The partner made this one, says its history.
 	theirs := x.pay(t, "2025-07-01", "APPROVED", x.purchases, nil)
 	op := uuid.New()
@@ -206,7 +209,7 @@ func TestBackfill(t *testing.T) {
 	x.exec(t, `INSERT INTO audit_history(budget_id,operation_id,entity_type,entity_id,entity_version,action,changes) VALUES($1,$2,'transactions',$3,1,'UPDATE','{"status":{}}')`, x.budget, op, theirs)
 
 	want := Catchup{Payments: 5, Merchants: 1, Accepted: 2, Corrected: 1, Stated: 2, Once: 1, Settled: 1}
-	got, err := x.m.Backfill(ctx, x.budget, nil, true)
+	got, err := x.m.Backfill(ctx, x.budget, true)
 	require.NoError(t, err)
 	require.Equal(t, want, got)
 	require.Equal(t, "unknown", x.match(t), "a dry run saves nothing")
@@ -214,10 +217,14 @@ func TestBackfill(t *testing.T) {
 	// Something was learned before the backfill ran.
 	live := x.pay(t, "2024-01-01", "APPROVED", x.purchases, nil)
 	require.NoError(t, x.m.Remember(ctx, x.budget, []uuid.UUID{live}))
-	got, err = x.m.Backfill(ctx, x.budget, nil, false)
+	got, err = x.m.Backfill(ctx, x.budget, false)
 	require.NoError(t, err)
 	require.Equal(t, want, got)
 	require.Equal(t, "Purchases", x.match(t))
+	require.NoError(t, x.m.Remember(ctx, x.budget, []uuid.UUID{tax}))
+	taught, err := x.Store.PaymentFeedback(ctx, x.budget, []uuid.UUID{tax})
+	require.NoError(t, err)
+	require.Empty(t, taught, "a statement line teaches nothing, now or later")
 	feedback, err := x.Store.FeedbackAbout(ctx, x.budget, aboutMerchant(amazonKey))
 	require.NoError(t, err)
 	require.Len(t, feedback, 6)
@@ -229,7 +236,7 @@ func TestBackfill(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 5, learned[0].Places[0].Answers, "the exception isn't one of them")
 	require.NoError(t, x.Forget(ctx, x.budget, x.me, learned[0].ID))
-	got, err = x.m.Backfill(ctx, x.budget, nil, false)
+	got, err = x.m.Backfill(ctx, x.budget, false)
 	require.NoError(t, err)
 	require.Equal(t, Catchup{}, got, "what was forgotten stays so")
 }

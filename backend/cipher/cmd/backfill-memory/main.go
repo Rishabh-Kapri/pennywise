@@ -89,7 +89,7 @@ func run(only string, apply, again bool, months int) error {
 			}
 			continue
 		}
-		got, err := merchants.Backfill(ctx, id, nil, !apply)
+		got, err := merchants.Backfill(ctx, id, !apply)
 		if err != nil {
 			return err
 		}
