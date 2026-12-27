@@ -39,7 +39,7 @@ func TestRememberPayments(t *testing.T) {
 		t.Fatal(err)
 	}
 	if broker.jobType != model.JobTypePaymentRemember || broker.opts.Queue != model.QueueCipher || *broker.opts.BudgetID != budget ||
-		len(got.TransactionIDs) != 2 || got.Past {
+		len(got.TransactionIDs) != 2 {
 		t.Fatalf("queued %s with %+v: %+v", broker.jobType, broker.opts, got)
 	}
 

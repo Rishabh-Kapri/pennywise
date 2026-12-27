@@ -631,14 +631,6 @@ func (s *statementService) recordSources(ctx context.Context, id uuid.UUID) {
 		return
 	}
 	logger.Logger(ctx).Info("statement sources recorded", "statementId", id, "lines", len(lines))
-	// The statement names merchants of payments that had none until now.
-	ids := make([]uuid.UUID, 0, len(lines))
-	for _, l := range lines {
-		ids = append(ids, l.TransactionID)
-	}
-	if err := queuePaymentMemory(ctx, s.broker, model.PaymentRememberPayload{TransactionIDs: ids, Past: true}); err != nil {
-		logger.Logger(ctx).Warn("couldn't queue remembering a statement's payments", "statementId", id, "error", err)
-	}
 }
 
 // statementLines are the sources a reconciled statement gives its
@@ -1024,7 +1016,7 @@ func (s *statementService) reconcileImport(
 }
 
 // suggestFromPast fills each missing row's payee and category with what the
-// budget gave the same line on an earlier statement (a "10% Swiggy CashBack"
+// budget gave the same line on earlier statements (a "10% Swiggy CashBack"
 // filed under Swiggy and Cashbacks last month). It only suggests: the user
 // still picks. A failure is logged and the rows keep their own guesses.
 func (s *statementService) suggestFromPast(

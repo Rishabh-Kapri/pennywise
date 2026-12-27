@@ -38,6 +38,8 @@ On `feature/memory`.
 - `counterparty_aliases` is only read now, for merchants memory was never told about.
 - Tried with made-up card alerts and bills, and Gemma 4 26B. The Android screens are type-checked only.
 - Replayed on the owner's payments: level with the old rule, 85% against 84% of 213 at known merchants. 305 of 518 payments were at merchants not seen before, which this can't help.
+- **Memory no longer learns from statements** (`fix/statement-learning`). The first backfill on a local copy learned card taxes and fees as over 200 merchants, one for each reference number.
+- **Statement suggestions** use only confirmed payments, and suggest a category only if it was the only one, or also one of the two before it. On past statements that is right 84% of the time it answers, against 79% for always taking the last.
 - Still to do: `cmd/backfill-memory -apply` on a local copy, then on `dev` when the owner agrees.
 
 ### 26 December 2026

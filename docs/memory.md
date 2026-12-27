@@ -39,6 +39,7 @@ An episode has the day it happened, not the day it was saved.
 - **Settled** means lookup answers, with no model. **Open, disputed or "it depends"** means predict decides, shown the past choices with their dates and amounts (not the "just this once" ones: a small model counted them anyway), and its confidence is capped at 0.75. Either way the payment waits for approval.
 - **Past choices are payment history**, so a cloud model that gets redacted messages isn't shown them.
 - **No channel, no memory.** The verify step reads the channel. With verify off, or no decision model, a payment has no key and teaches nothing.
+- **Statement lines teach nothing.** They include the bank's own charges, worded with a new number each time. Of 444 payments from emails and texts, statements would have named the merchant of 10 that nothing else had. A payment with both an email and a statement line is learned by its email. Statement screens have their own suggestions from past statements (`PastStatementChoices`).
 - **Older learning.** `counterparty_aliases` is read only for merchants memory was never told about, and written no more. `cipher_predictions` records what was suggested.
 - **Backfill.** `cmd/backfill-memory` teaches it the payments confirmed before it existed, on their own dates, with old one-offs marked "just this once". It copies no bank text, and changes nothing without `-apply`. `-replay` measures how often memory would have been right.
 

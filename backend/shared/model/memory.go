@@ -271,7 +271,4 @@ type MemoryPast struct {
 // PaymentRememberPayload is the payment.remember payload.
 type PaymentRememberPayload struct {
 	TransactionIDs []uuid.UUID `json:"transactionIds"`
-	// Past: these were confirmed long ago and only now have a merchant, so each
-	// answer takes its payment's date.
-	Past bool `json:"past,omitempty"`
 }

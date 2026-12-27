@@ -317,7 +317,9 @@ func (r *memoryRepo) Payments(ctx context.Context, budgetID uuid.UUID, ids []uui
 	if unseen {
 		only = ` AND NOT EXISTS (SELECT 1 FROM memory_feedback f WHERE f.transaction_id=t.id)`
 	}
-	// A hidden category still says where the merchant went.
+	// A hidden category still says where the merchant went. Statement lines don't
+	// name a merchant: their text can be the bank's own charge, and its wording
+	// rarely matches a message's. PastStatementChoices suggests for them.
 	rows, err := r.Executor(ctx).Query(ctx, `SELECT t.id,s.lookup_key,s.merchant,t.payee_id,t.category_id,g.predicted_payee_id,g.predicted_category_id,
   t.date::date,t.amount::float8,COALESCE(a.actor_user_id,b.user_id)
  FROM transactions t
@@ -325,7 +327,7 @@ func (r *memoryRepo) Payments(ctx context.Context, budgetID uuid.UUID, ids []uui
  JOIN payees p ON p.id=t.payee_id AND NOT p.deleted
  JOIN categories c ON c.id=t.category_id AND NOT c.deleted AND NOT c.is_system AND lower(btrim(c.name))<>'uncategorized'
  JOIN LATERAL (SELECT lookup_key,merchant FROM transaction_sources
-  WHERE transaction_id=t.id AND budget_id=t.budget_id AND lookup_key IS NOT NULL ORDER BY created_at LIMIT 1) s ON true
+  WHERE transaction_id=t.id AND budget_id=t.budget_id AND lookup_key IS NOT NULL AND kind<>'STATEMENT_LINE' ORDER BY created_at LIMIT 1) s ON true
  LEFT JOIN LATERAL (SELECT predicted_payee_id,predicted_category_id FROM cipher_predictions
   WHERE transaction_id=t.id AND budget_id=t.budget_id AND NOT deleted ORDER BY created_at LIMIT 1) g ON true
  LEFT JOIN LATERAL (SELECT o.actor_user_id FROM audit_history h JOIN audit_operations o ON o.budget_id=h.budget_id AND o.id=h.operation_id
