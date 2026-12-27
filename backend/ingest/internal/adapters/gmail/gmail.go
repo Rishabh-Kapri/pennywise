@@ -223,7 +223,7 @@ func (a *adapter) FetchSince(ctx context.Context, conn model.MailConnection) ([]
 		}
 		for _, h := range page.History {
 			for _, added := range h.MessagesAdded {
-				if added.Message == nil || seen[added.Message.Id] {
+				if !received(added.Message) || seen[added.Message.Id] {
 					continue
 				}
 				seen[added.Message.Id] = true
@@ -246,22 +246,40 @@ func (a *adapter) FetchSince(ctx context.Context, conn model.MailConnection) ([]
 	return messages, strconv.FormatUint(latest, 10), nil
 }
 
-// Search implements [ports.MailProvider]: everything in the mailbox newer than
-// q.Days, newest first. Gmail leaves out Spam and Trash.
+// Incoming mail may be archived by a filter, so INBOX isn't required. History
+// can omit labels, and labels can change. Check the fetched message too.
+func received(m *gmailv1.Message) bool {
+	if m == nil {
+		return false
+	}
+	for _, label := range m.LabelIds {
+		switch label {
+		case "SENT", "DRAFT", "SPAM", "TRASH":
+			return false
+		}
+	}
+	return true
+}
+
+// Search lists recent incoming mail, newest first.
 func (a *adapter) Search(ctx context.Context, conn model.MailConnection, q ports.Query) ([]ports.InboundMessage, error) {
 	mb, err := a.mailboxFor(ctx, conn)
 	if err != nil {
 		return nil, err
 	}
-	found, err := mb.search(ctx, fmt.Sprintf("newer_than:%dd", q.Days), q.MaxResults)
+	ids, err := searchIDs(ctx, mb, conn, fmt.Sprintf("newer_than:%dd", q.Days), q.MaxResults)
 	if err != nil {
-		return nil, googleError("search messages", conn, err)
-	}
-	ids := make([]string, 0, len(found))
-	for _, m := range found {
-		ids = append(ids, m.Id)
+		return nil, err
 	}
 	return a.fetchMessages(ctx, conn, ids, mb.headers)
+}
+
+func (a *adapter) SearchIDs(ctx context.Context, conn model.MailConnection, q ports.Query) ([]string, error) {
+	mb, err := a.mailboxFor(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	return searchIDs(ctx, mb, conn, fmt.Sprintf("newer_than:%dd", q.Days), q.MaxResults)
 }
 
 // RecoveryIDs has no interactive backfill limit. Include the boundary second.
@@ -270,13 +288,21 @@ func (a *adapter) RecoveryIDs(ctx context.Context, conn model.MailConnection, si
 	if err != nil {
 		return nil, err
 	}
-	found, err := mb.search(ctx, fmt.Sprintf("-in:sent -in:drafts after:%d", since.Unix()-1), 1<<63-1)
+	return searchIDs(ctx, mb, conn, fmt.Sprintf("after:%d", since.Unix()-1), 1<<63-1)
+}
+
+func searchIDs(ctx context.Context, mb mailbox, conn model.MailConnection, window string, limit int64) ([]string, error) {
+	// Gmail's messages.list omits spam and trash by default. Exclude sent
+	// messages and drafts before applying the backfill limit.
+	found, err := mb.search(ctx, "-in:sent -in:drafts "+window, limit)
 	if err != nil {
-		return nil, googleError("recover mailbox", conn, err)
+		return nil, googleError("search messages", conn, err)
 	}
 	ids := make([]string, 0, len(found))
 	for _, m := range found {
-		ids = append(ids, m.Id)
+		if received(m) {
+			ids = append(ids, m.Id)
+		}
 	}
 	return ids, nil
 }
@@ -303,6 +329,9 @@ func (a *adapter) Attachment(ctx context.Context, conn model.MailConnection, mes
 	}
 	// Recheck on the fresh message too. A queued fetch may predate the
 	// sender gate in Cipher.
+	if !received(msg) {
+		return nil, errs.New(errs.CodeIngestInvalidMessage, "original Gmail message unavailable")
+	}
 	if msg.Payload == nil || !senderVerified(msg.Payload.Headers) {
 		return nil, errs.New(errs.CodeIngestInvalidMessage, "cannot download a statement from an unverified sender")
 	}
@@ -355,7 +384,7 @@ func (a *adapter) fetchMessages(
 
 	messages := make([]ports.InboundMessage, 0, len(ids))
 	for _, msg := range loaded {
-		if msg != nil {
+		if received(msg) {
 			messages = append(messages, toInbound(conn, msg))
 		}
 	}
@@ -418,10 +447,19 @@ func (a *adapter) oauthConfig(clientType model.GoogleOAuthClientType) (*oauth2.C
 func googleError(action string, conn model.MailConnection, err error) error {
 	if retrieve, ok := errors.AsType[*oauth2.RetrieveError](err); ok {
 		errOpts := []errs.Option{connDetails(conn)}
+		status := 0
 		if retrieve.Response != nil {
-			errOpts = append(errOpts, errs.WithStatus(retrieve.Response.StatusCode))
+			status = retrieve.Response.StatusCode
+			errOpts = append(errOpts, errs.WithStatus(status))
 		}
-		return errs.Wrap(errs.CodeMailAuthFailed, action+": google refused the stored grant", err, errOpts...)
+		// Only an explicit grant refusal warrants user action. A rate limit,
+		// outage or misconfigured client does not invalidate a refresh token.
+		// Don't persist the request URL or token endpoint response in last_error.
+		if status != http.StatusTooManyRequests && status < 500 &&
+			(retrieve.ErrorCode == "invalid_grant" || retrieve.ErrorCode == "access_denied") {
+			return errs.NewWith(errs.CodeMailAuthFailed, action+": google refused the grant", errOpts...)
+		}
+		return errs.NewWith(errs.CodeMailRequestFailed, action+": google token request failed", errOpts...)
 	}
 	if apiErr, ok := errors.AsType[*googleapi.Error](err); ok {
 		return errs.Wrap(errs.CodeMailRequestFailed, action, err, connDetails(conn), errs.WithStatus(apiErr.Code))

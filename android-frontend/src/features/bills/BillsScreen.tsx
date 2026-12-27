@@ -1,3 +1,4 @@
+import { useCanEdit } from '../sharing/useCanEdit';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Plus } from 'lucide-react-native';
@@ -86,6 +87,7 @@ function Payment({ bill, payment, h, onDone }: { bill: Bill; payment: ExpectedTr
 }
 
 function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
+  const canEdit = useCanEdit();
   const [mode, setMode] = useState<'edit' | 'find'>();
   const [found, setFound] = useState<ExpectedTransaction[]>();
   const open = billOpen(bill);
@@ -125,7 +127,7 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
       >
         {state}
       </AppText>
-      {open && mode !== 'find' && bill.suggestion ? (
+      {canEdit && open && mode !== 'find' && bill.suggestion ? (
         <>
           <AppText variant="caption" muted>
             Could this be it? The amount or name is a little different.
@@ -133,7 +135,7 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
           <Payment bill={bill} payment={bill.suggestion} h={h} />
         </>
       ) : null}
-      {mode === 'edit' ? (
+      {canEdit && mode === 'edit' ? (
         <BillForm
           from={bill}
           busy={h.busy}
@@ -142,7 +144,7 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
           onCancel={() => setMode(undefined)}
         />
       ) : null}
-      {mode === 'find' ? (
+      {canEdit && mode === 'find' ? (
         <>
           {found?.length ? null : (
             <AppText variant="caption" muted>
@@ -155,7 +157,7 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
           </Button>
         </>
       ) : null}
-      {mode ? null : (
+      {!canEdit || mode ? null : (
         <View style={styles.actions}>
           {open ? (
             <>
@@ -182,6 +184,7 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
 
 /** A bill whose email couldn't be read in full, or that may be one already listed. */
 function UnclearCard({ bill, h }: { bill: Bill; h: Bills }) {
+  const canEdit = useCanEdit();
   const complete = billFilledIn(bill);
   const [editing, setEditing] = useState(!complete);
   const dismiss = () => void h.update(bill, { closed: 'dismissed' });
@@ -200,7 +203,7 @@ function UnclearCard({ bill, h }: { bill: Bill; h: Bills }) {
         </AppText>
       ) : null}
       <AppText>{bill.problem}</AppText>
-      {editing ? (
+      {!canEdit ? null : editing ? (
         <BillForm
           from={bill}
           busy={h.busy}
@@ -221,6 +224,7 @@ function UnclearCard({ bill, h }: { bill: Bill; h: Bills }) {
 }
 
 function CardDueCard({ due, h }: { due: CardDue; h: Bills }) {
+  const canEdit = useCanEdit();
   const settled = due.status === 'paid';
   const state = settled
     ? due.confirmed
@@ -252,7 +256,7 @@ function CardDueCard({ due, h }: { due: CardDue; h: Bills }) {
           {formatCurrency(due.newSpending)} spent since goes on the next statement.
         </AppText>
       ) : null}
-      {!settled || due.confirmed ? (
+      {canEdit && (!settled || due.confirmed) ? (
         <View style={styles.actions}>
           <PillButton
             label={settled ? 'Reopen' : 'Mark paid'}
@@ -267,6 +271,7 @@ function CardDueCard({ due, h }: { due: CardDue; h: Bills }) {
 }
 
 function RepeatingCard({ r, h }: { r: Repeating; h: Bills }) {
+  const canEdit = useCanEdit();
   const [autopay, setAutopay] = useState(false);
   const [subscription, setSubscription] = useState(r.fixed);
   return (
@@ -283,18 +288,23 @@ function RepeatingCard({ r, h }: { r: Repeating; h: Bills }) {
       <AppText variant="caption" muted>
         Paid every month from {r.account}, last on {formatDayMonthYear(r.lastDate)}.
       </AppText>
-      <SwitchRow title="Taken automatically" value={autopay} onChange={setAutopay} />
-      <SwitchRow title="Subscription" value={subscription} onChange={setSubscription} />
-      <View style={styles.actions}>
-        <PillButton label="Track it" tone="primary" disabled={h.busy} onPress={() => void h.track(r, autopay, subscription)} />
-        <PillButton label="Don't ask again" disabled={h.busy} onPress={() => void h.dismiss(r)} />
-      </View>
+      {canEdit && (
+        <>
+          <SwitchRow title="Taken automatically" value={autopay} onChange={setAutopay} />
+          <SwitchRow title="Subscription" value={subscription} onChange={setSubscription} />
+          <View style={styles.actions}>
+            <PillButton label="Track it" tone="primary" disabled={h.busy} onPress={() => void h.track(r, autopay, subscription)} />
+            <PillButton label="Don't ask again" disabled={h.busy} onPress={() => void h.dismiss(r)} />
+          </View>
+        </>
+      )}
     </Card>
   );
 }
 
 /** Bills read from email and payments being tracked, until each is paid. */
 export function BillsScreen() {
+  const canEdit = useCanEdit();
   const h = useBills();
   const [adding, setAdding] = useState(false);
   const [past, setPast] = useState(false);
@@ -305,11 +315,11 @@ export function BillsScreen() {
     <Screen style={{ gap: spacing.lg }}>
       <StackHeader
         title="Upcoming bills"
-        right={
+        right={canEdit && (
           <CircleButton label="Add a bill" size={38} onPress={() => setAdding(true)}>
             <Plus size={18} color={colors.text} />
           </CircleButton>
-        }
+        )}
       />
       <Card style={{ gap: spacing.xs }}>
         <AppText variant="heading" tabular>
@@ -320,7 +330,7 @@ export function BillsScreen() {
         </AppText>
       </Card>
       <SyncNotice />
-      {adding ? (
+      {canEdit && adding ? (
         <Card>
           <BillForm busy={h.busy} onSave={h.add} onSaved={() => setAdding(false)} onCancel={() => setAdding(false)} />
         </Card>
@@ -346,7 +356,7 @@ export function BillsScreen() {
         <BillCard key={b.id} bill={b} h={h} />
       ))}
       <CardEMIList />
-      {h.repeating.length ? <AppText>These look like they repeat. Track them?</AppText> : null}
+      {h.repeating.length ? <AppText>These look like they repeat.{canEdit && " Track them?"}</AppText> : null}
       {h.repeating.map((r) => (
         <RepeatingCard key={r.payeeId} r={r} h={h} />
       ))}

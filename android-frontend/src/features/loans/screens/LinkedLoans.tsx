@@ -1,3 +1,4 @@
+import { EditOnly } from '../../sharing/EditOnly';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Pencil } from 'lucide-react-native';
@@ -133,14 +134,14 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
       ) : (
         <>
           {l.plan || l.choices.length ? (
-            <Button variant="secondary" onPress={begin}>
+            <EditOnly><Button variant="secondary" onPress={begin}>
               {l.plan ? 'Start earlier' : 'Link another loan'}
-            </Button>
+            </Button></EditOnly>
           ) : null}
           {l.plan ? (
-            <Button variant="ghost" onPress={() => setEnding(today())}>
+            <EditOnly><Button variant="ghost" onPress={() => setEnding(today())}>
               Stop combining
-            </Button>
+            </Button></EditOnly>
           ) : null}
           {(expanded ? l.payments : l.payments.slice(0, 4)).map((p) => (
             <View key={p.id} style={styles.payment}>
@@ -166,7 +167,7 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
                   ))
                 )}
               </View>
-              <IconAction icon={Pencil} label={`Adjust ${formatDayMonthYear(p.date)}`} onPress={() => review(p)} />
+              <EditOnly><IconAction icon={Pencil} label={`Adjust ${formatDayMonthYear(p.date)}`} onPress={() => review(p)} /></EditOnly>
             </View>
           ))}
           {l.payments.length > 4 ? (

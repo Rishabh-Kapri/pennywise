@@ -1,3 +1,4 @@
+import { useCanEdit } from '@/features/sharing/useCanEdit';
 import { useState } from 'react';
 import { useAppSelector } from '@/app/hooks';
 import { Button, Field, Input, Select } from '@/components/common';
@@ -156,6 +157,7 @@ function Credit({ e, credit, h, suggested, onDone }: { e: ExpectedPayment; credi
 
 /** One expected payment: what's left, what came in, and how to match the rest. */
 export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: ExpectedPayments; inTransaction?: boolean }) {
+  const canEdit = useCanEdit();
   const [mode, setMode] = useState<'edit' | 'find' | 'remove'>();
   const [found, setFound] = useState<ExpectedTransaction[]>();
   const open = isOpen(e);
@@ -204,16 +206,18 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
           <span className={styles.muted}>
             {formatCurrency(m.amount)} on {shortDay(m.date)}, {m.payee || m.account}
           </span>
-          <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.unmatch(e, m.id)}>
-            Unlink
-          </Button>
+          {canEdit && (
+            <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.unmatch(e, m.id)}>
+              Unlink
+            </Button>
+          )}
         </div>
       ))}
       {e.follow && <span className={styles.muted}>{e.follow.text}</span>}
-      {open && e.suggestion && mode !== 'find' && (
+      {canEdit && open && e.suggestion && mode !== 'find' && (
         <Credit key={e.suggestion.id} e={e} credit={e.suggestion} h={h} suggested />
       )}
-      {mode === 'edit' && (
+      {canEdit && mode === 'edit' && (
         <ExpectedForm
           from={{ ...e, dueDate: e.dueDate ?? null }}
           transactionId={e.transaction?.id}
@@ -223,7 +227,7 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
           onCancel={() => setMode(undefined)}
         />
       )}
-      {mode === 'find' && (
+      {canEdit && mode === 'find' && (
         <>
           {!found && <span className={styles.muted}>Looking…</span>}
           {found?.length === 0 && <span className={styles.muted}>No money has come in that could be this.</span>}
@@ -235,7 +239,7 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
           </div>
         </>
       )}
-      {mode === 'remove' && (
+      {canEdit && mode === 'remove' && (
         <div className={styles.row}>
           <span>Remove this? Transactions stay as they are.</span>
           <div className={styles.actions}>
@@ -248,7 +252,7 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
           </div>
         </div>
       )}
-      {!mode && (
+      {canEdit && !mode && (
         <div className={styles.actions}>
           {open && (
             <Button size="sm" variant="secondary" onClick={find}>

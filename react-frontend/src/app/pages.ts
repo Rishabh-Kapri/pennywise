@@ -56,7 +56,7 @@ export function preloadCurrentPage(signedIn: boolean): Promise<unknown> {
   return Promise.all([load('layout'), load(path in pages && path !== 'layout' ? (path as Page) : 'dashboard')]);
 }
 
-const DAILY_PAGES: Page[] = ['dashboard', 'transactions', 'budget', 'accounts', 'payees', 'reports'];
+const DAILY_PAGES: Page[] = ['dashboard', 'transactions', 'budget', 'accounts', 'payees', 'reports', 'plan'];
 
 /** Fetches the navbar's other pages while the browser is idle, so opening one doesn't wait on the network. */
 export function preloadDailyPages() {

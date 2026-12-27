@@ -57,19 +57,42 @@ func (s *recurringTransactionService) GetAll(ctx context.Context) ([]model.Recur
 	return s.repo.GetAll(ctx, budgetId)
 }
 
-func (s *recurringTransactionService) Create(
-	ctx context.Context,
-	rule model.RecurringTransaction,
-) (*model.RecurringTransaction, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	rule.BudgetID = budgetId
+func recurringBooking(rule model.RecurringTransaction, occurrence model.Date) model.Transaction {
+	return model.Transaction{
+		BudgetID:   rule.BudgetID,
+		Date:       occurrence,
+		AccountID:  &rule.AccountID,
+		PayeeID:    rule.PayeeID,
+		CategoryID: rule.CategoryID,
+		Amount:     rule.Amount,
+		Note:       rule.Note,
+		Status:     model.TransactionStatusManual,
+	}
+}
+
+func (s *recurringTransactionService) validateRule(ctx context.Context, rule *model.RecurringTransaction) error {
+	rule.BudgetID = utils.MustBudgetID(ctx)
 	if rule.IntervalCount == 0 {
 		rule.IntervalCount = 1
 	}
 	if err := rule.Validate(); err != nil {
+		return err
+	}
+	err := s.transactionService.ValidateBooking(ctx, recurringBooking(*rule, rule.NextDate))
+	if errors.Is(err, repository.ErrNotFound) {
+		return ErrRecurringRefs
+	}
+	return err
+}
+
+func (s *recurringTransactionService) Create(
+	ctx context.Context,
+	rule model.RecurringTransaction,
+) (*model.RecurringTransaction, error) {
+	if err := s.validateRule(ctx, &rule); err != nil {
 		return nil, err
 	}
-	created, err := s.repo.Create(ctx, budgetId, rule)
+	created, err := s.repo.Create(ctx, rule.BudgetID, rule)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, ErrRecurringRefs
 	}
@@ -81,14 +104,10 @@ func (s *recurringTransactionService) Update(
 	id uuid.UUID,
 	rule model.RecurringTransaction,
 ) (*model.RecurringTransaction, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	rule.BudgetID = budgetId
-	if rule.IntervalCount == 0 {
-		rule.IntervalCount = 1
-	}
-	if err := rule.Validate(); err != nil {
+	if err := s.validateRule(ctx, &rule); err != nil {
 		return nil, err
 	}
+	budgetId := rule.BudgetID
 	if err := s.repo.Update(ctx, budgetId, id, rule); err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			// the rule itself may be the missing one
@@ -135,6 +154,11 @@ func (s *recurringTransactionService) runDue(
 		if err != nil {
 			// one bad rule must not stop the rest of the run
 			result.Skipped++
+			if budgetId != nil {
+				result.Failures = append(result.Failures, model.RecurringRunFailure{
+					RuleID: rule.ID, Name: rule.Name, Reason: recurringFailureReason(err),
+				})
+			}
 			logger.Logger(ctx).Error(
 				"failed to materialize recurring transaction",
 				"ruleId", rule.ID,
@@ -144,6 +168,18 @@ func (s *recurringTransactionService) runDue(
 		}
 	}
 	return result, nil
+}
+
+// Do not send database errors or wrapped causes back in a run report.
+func recurringFailureReason(err error) string {
+	var problem *errs.Error
+	if errors.As(err, &problem) && problem.Code == errs.CodeInvalidArgument {
+		return problem.Message
+	}
+	if errors.Is(err, repository.ErrNotFound) {
+		return "Check that the account, payee and category still exist in this budget."
+	}
+	return "Could not book the transaction. Try again later."
 }
 
 // materializeRule creates every occurrence that is due on or before today.
@@ -173,16 +209,7 @@ func (s *recurringTransactionService) materializeRule(
 		if err != nil {
 			return created, err
 		}
-		txn := model.Transaction{
-			BudgetID:   rule.BudgetID,
-			Date:       occurrence,
-			AccountID:  &rule.AccountID,
-			PayeeID:    rule.PayeeID,
-			CategoryID: rule.CategoryID,
-			Amount:     rule.Amount,
-			Note:       rule.Note,
-			Status:     model.TransactionStatusManual,
-		}
+		txn := recurringBooking(rule, occurrence)
 		err = s.dbTxn.Do(ruleCtx, func(ctx context.Context) error {
 			// Reserve under the rule lock before Create can emit side effects.
 			rule.NextDate = occurrence
@@ -194,6 +221,9 @@ func (s *recurringTransactionService) materializeRule(
 				return errRuleAlreadyRun
 			}
 			if _, err := s.transactionService.Create(ctx, txn); err != nil {
+				if errs.HasCode(err, errs.CodeInvalidArgument) {
+					return err
+				}
 				return errs.Wrap(errs.CodeTransactionCreateFailed, "failed to create recurring transaction", err)
 			}
 			return nil

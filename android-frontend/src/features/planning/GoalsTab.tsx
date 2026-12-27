@@ -1,3 +1,4 @@
+import { EditOnly } from '../sharing/EditOnly';
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { useAppDispatch } from '../../app/hooks';
@@ -33,7 +34,7 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
   if (editing)
     return (
       <Card>
-        <GoalForm from={g} busy={h.busy} onSave={(input) => h.run(() => apiClient.put(`planning/goals/${g.id}`, input))} onCancel={() => setEditing(false)} />
+        <EditOnly><GoalForm from={g} busy={h.busy} onSave={(input) => h.run(() => apiClient.put(`planning/goals/${g.id}`, input))} onCancel={() => setEditing(false)} /></EditOnly>
       </Card>
     );
   return (
@@ -71,14 +72,14 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
               {c.name}: {targetText(c.from, say)} → {targetText(c.to, say)}
             </AppText>
           ))}
-          <Button size="sm" disabled={h.busy} onPress={() => void approve()}>
+          <EditOnly><Button size="sm" disabled={h.busy} onPress={() => void approve()}>
             {g.changes.length > 1 ? 'Set these targets' : 'Set this target'}
-          </Button>
+          </Button></EditOnly>
         </View>
       ) : null}
       <View style={styles.row}>
-        <PillButton label="Edit" onPress={() => setEditing(true)} />
-        <PillButton label="Remove" disabled={h.busy} onPress={remove} />
+        <EditOnly><PillButton label="Edit" onPress={() => setEditing(true)} /></EditOnly>
+        <EditOnly><PillButton label="Remove" disabled={h.busy} onPress={remove} /></EditOnly>
       </View>
     </Card>
   );
@@ -97,12 +98,12 @@ export function GoalsTab() {
       {h.error ? <ErrorNote>{h.error}</ErrorNote> : null}
       {adding ? (
         <Card>
-          <GoalForm busy={h.busy} onSave={(g) => h.run(() => apiClient.post('planning/goals', g))} onCancel={() => setAdding(false)} />
+          <EditOnly><GoalForm busy={h.busy} onSave={(g) => h.run(() => apiClient.post('planning/goals', g))} onCancel={() => setAdding(false)} /></EditOnly>
         </Card>
       ) : (
-        <Button size="sm" variant="secondary" onPress={() => setAdding(true)}>
+        <EditOnly><Button size="sm" variant="secondary" onPress={() => setAdding(true)}>
           Add a goal
-        </Button>
+        </Button></EditOnly>
       )}
       {data?.goals.map((g) => (
         <GoalCard key={g.id} g={g} h={h} />

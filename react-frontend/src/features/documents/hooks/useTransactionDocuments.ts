@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '@/utils';
 import type { DocumentFile } from '../types/document.types';
 import { openDocument, useImagePreviews } from './useImagePreviews';
@@ -28,28 +28,35 @@ export function useTransactionDocuments(transactionId: string | undefined): UseT
   const [error, setError] = useState<string | null>(null);
   const { previews: previewUrls, load: loadPreviews, forget, clear } = useImagePreviews();
 
-  const refresh = useCallback(async () => {
-    if (!transactionId) {
-      setDocuments([]);
-      return;
-    }
-    setIsLoading(true);
-    setError(null);
-    try {
-      const docs = await apiClient.get<DocumentFile[]>(`transactions/${transactionId}/documents`);
-      setDocuments(docs ?? []);
-      void loadPreviews(docs ?? []);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load documents');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [transactionId, loadPreviews]);
+  const active = useRef<string | undefined>(undefined);
 
   useEffect(() => {
+    active.current = transactionId;
+    let cancelled = false;
+    const current = () => !cancelled;
     clear();
-    void refresh();
-  }, [refresh, clear]);
+    setDocuments([]);
+    if (!transactionId) return;
+    setIsLoading(true);
+    setError(null);
+    apiClient.get<DocumentFile[]>(`transactions/${transactionId}/documents`)
+      .then((docs) => {
+        if (cancelled) return;
+        const owned = (docs ?? []).filter((doc) => doc.transactionId === transactionId);
+        setDocuments(owned);
+        void loadPreviews(owned, current);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load documents');
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      active.current = undefined;
+    };
+  }, [transactionId, loadPreviews, clear]);
 
   /**
    * Uploads one file per request (the API takes a single `file` part), so a
@@ -64,12 +71,15 @@ export function useTransactionDocuments(transactionId: string | undefined): UseT
       const failed: string[] = [];
 
       for (const [index, file] of files.entries()) {
+        if (active.current !== transactionId) return;
         try {
           const form = new FormData();
           form.append('file', file);
-          const doc = await apiClient.postForm<DocumentFile>(`transactions/${transactionId}/documents`, form);
+          const doc: DocumentFile = await apiClient.postForm<DocumentFile>(`transactions/${transactionId}/documents`, form);
+          if (active.current !== transactionId) return;
+          if (doc.transactionId !== transactionId) throw new Error('Unexpected receipt transaction');
           setDocuments((docs) => [...docs, doc]);
-          void loadPreviews([doc]);
+          void loadPreviews([doc], () => active.current === transactionId);
         } catch (err: unknown) {
           failed.push(file.name);
           console.error('Failed to upload', file.name, err);
@@ -99,10 +109,12 @@ export function useTransactionDocuments(transactionId: string | undefined): UseT
         const form = new FormData();
         // order matters — parts become pages in the order appended
         for (const file of files) form.append('pages', file);
-        const doc = await apiClient.postForm<DocumentFile>(
+        const doc: DocumentFile = await apiClient.postForm<DocumentFile>(
           `transactions/${transactionId}/documents/scan`,
           form,
         );
+        if (active.current !== transactionId) return;
+        if (doc.transactionId !== transactionId) throw new Error('Unexpected receipt transaction');
         setDocuments((docs) => [...docs, doc]);
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : 'Failed to build PDF');
@@ -114,6 +126,8 @@ export function useTransactionDocuments(transactionId: string | undefined): UseT
   );
 
   const remove = useCallback(async (documentId: string) => {
+    if (!transactionId || active.current !== transactionId ||
+      !documents.some((doc) => doc.id === documentId && doc.transactionId === transactionId)) return;
     setError(null);
     try {
       await apiClient.delete(`documents/${documentId}`);
@@ -122,15 +136,16 @@ export function useTransactionDocuments(transactionId: string | undefined): UseT
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to delete document');
     }
-  }, [forget]);
+  }, [forget, documents, transactionId]);
 
   const open = useCallback(async (doc: DocumentFile) => {
+    if (!transactionId || active.current !== transactionId || doc.transactionId !== transactionId) return;
     try {
       await openDocument(doc);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to open document');
     }
-  }, []);
+  }, [transactionId]);
 
   return {
     documents,

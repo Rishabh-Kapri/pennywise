@@ -3,9 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { shallowEqual } from 'react-redux';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react';
-import { createTransaction, deleteTransactionById, fetchAllTransaction, loadTransactionList, updateTransaction, updateTransactionStatus, bulkApproveTransactions, bulkDeleteTransactions, fetchPendingApprovalCount, isVersionConflict } from '@/features/transactions/store/transactionSlice';
+import { createTransaction, deleteTransactionById, fetchAllTransaction, loadTransactionList, updateTransaction, updateTransactionStatus, bulkApproveTransactions, bulkDeleteTransactions, fetchPendingApprovalCount, isVersionConflict, selectTransactionRows, updateTransactionLocation, locationFields, refreshTransactionList } from '@/features/transactions/store/transactionSlice';
 import { LoadingState } from '@/utils';
-import { apiClient, errorMessage, toast } from '@/utils';
+import { apiClient, errorMessage, errorText, toast } from '@/utils';
 import type { PaginationResponse } from '@/utils/common.constants';
 import { Button } from '@/components/common';
 import styles from './Transaction.module.css';
@@ -21,6 +21,7 @@ import {
 import {
   TransactionStatus,
   type Transaction,
+  type TransactionLocationDTO,
   type MonthGroupStats,
   type TransactionStatus as TransactionStatusType,
 } from '../../types/transaction.types';
@@ -124,7 +125,8 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
   // Only the Transactions page puts the open transaction in the URL.
   const syncUrl = !embedded && !accountId;
   const dispatch = useAppDispatch();
-  const { loading, transactions, loadingMore, nextCursor, error, pendingApprovalCount } = useAppSelector(
+  const transactions = useAppSelector(selectTransactionRows);
+  const { loading, loadingMore, nextCursor, error, pendingApprovalCount } = useAppSelector(
     (state) => state.transactions,
   );
   const { name: accountName, balance: accountBal, type: accountType, bank: accountBank } = useAppSelector(
@@ -133,7 +135,9 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
   );
   const selectedBudget = useAppSelector(selectSelectedBudget);
   const selectedBudgetId = selectedBudget?.id ?? '';
+  const selectedId = useRef<string | undefined>(undefined);
   const [selectedTxn, setSelectedTxn] = useState<Transaction | null>(null);
+  selectedId.current = selectedTxn?.id;
   const [inlineEditingTxnId, setInlineEditingTxnId] = useState<string | null>(null);
   const [isDetailPanelOpen, setIsDetailPanelOpen] = useState(false);
   const [isAddingNew, setIsAddingNew] = useState(false);
@@ -232,6 +236,7 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
     (index: number, txn: Transaction | null) => {
       if (isAddingNew) return;
       setInlineEditingTxnId(txn?.id ?? null);
+      setIsDetailPanelOpen(false);
       setIsAddingNew(false);
       setSelectedTxn(txn);
       void index;
@@ -323,38 +328,59 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
     });
   }, []);
 
-  // A save refused because the transaction changed elsewhere: load the list
-  // again so the next save starts from the current version.
-  const reloadIfStale = useCallback(
+  // Reload the list on conflict. Keep the open draft pinned to its original
+  // version until the user reopens the transaction.
+  const writeError = useCallback(
     (err: unknown) => {
-      if (isVersionConflict(err)) dispatch(fetchAllTransaction(listArgs));
+      if (!isVersionConflict(err)) return errorMessage(err, 'Please try again.');
+      dispatch(refreshTransactionList());
+      return errorText('TRANSACTION_VERSION_CONFLICT');
     },
-    [dispatch, listArgs],
+    [dispatch],
   );
+
+  const handleLocationChange = useCallback(async (location: TransactionLocationDTO) => {
+    if (!selectedTxn?.id) return;
+    const { id, version, pendingEditId } = selectedTxn;
+    try {
+      const saved = await dispatch(updateTransactionLocation({ id, version, pendingEditId, location })).unwrap();
+      setSelectedTxn((current) => {
+        if (current?.id !== id || saved.id !== id || !saved.version || (current.version ?? 0) >= saved.version) return current;
+        return { ...current, ...locationFields(saved), pendingEditId: undefined };
+      });
+    } catch (err) {
+      throw new Error(writeError(err));
+    }
+  }, [dispatch, selectedTxn, writeError]);
 
   const handleAutoSave = useCallback(
     (overrides: Partial<Transaction>) => {
-      if (!selectedTxn || isAddingNew || !selectedTxn.id) return;
+      if (!selectedTxn?.id || isAddingNew) return;
+      if (Object.entries(overrides).every(([key, value]) => (selectedTxn[key as keyof Transaction] ?? '') === (value ?? ''))) return;
       const optimisticTxn = approvedByEdit({ ...selectedTxn, ...overrides });
-      dispatch(
-        updateTransaction({
-          payload: buildTransactionPayload(optimisticTxn),
-          optimisticTransaction: optimisticTxn,
-        }),
-      )
-        .unwrap()
-        .then(() => toast.success('Changes saved', { description: describeTxn(optimisticTxn) }))
+      const request = dispatch(updateTransaction({
+        payload: buildTransactionPayload(optimisticTxn),
+        optimisticTransaction: optimisticTxn,
+      }));
+      request.unwrap()
+        .then((saved) => {
+          // Another editor might have opened from this optimistic row while
+          // the save was running. Only that editor has incorporated this edit.
+          setSelectedTxn((current) => current?.pendingEditId === request.requestId
+            ? { ...current, version: saved.version, pendingEditId: undefined }
+            : current);
+          toast.success('Changes saved', { description: describeTxn(optimisticTxn) });
+        })
         .catch((err) => {
-          reloadIfStale(err);
-          toast.error("Couldn't save your change", { description: errorMessage(err, 'Please try again.') });
+          toast.error("Couldn't save your change", { description: writeError(err) });
         });
     },
-    [selectedTxn, isAddingNew, dispatch, reloadIfStale],
+    [selectedTxn, isAddingNew, dispatch, writeError],
   );
 
   const handleInputBlur = useCallback(
     (key: keyof Transaction, value: string | number) => {
-      if (!selectedTxn || !value) return;
+      if (!selectedTxn || (key !== 'note' && !value)) return;
       let changes: Partial<Transaction>;
       try {
         changes = parseInputValue(key, value);
@@ -362,7 +388,6 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
         toast.error("That amount doesn't add up", { description: 'Use a number or a sum like 1200+300.' });
         return;
       }
-      setSelectedTxn({ ...selectedTxn, ...changes });
       handleAutoSave(changes);
     },
     [selectedTxn, handleAutoSave],
@@ -420,27 +445,25 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
         ).unwrap();
         toast.success('Transaction updated', { description: describeTxn(selectedTxn) });
       }
-      resetSelectedTxn();
+      if (selectedId.current === selectedTxn.id) resetSelectedTxn();
     } catch (err) {
-      reloadIfStale(err);
       toast.error(isAddingNew ? "Couldn't add the transaction" : "Couldn't update the transaction", {
-        description: errorMessage(err, 'Please try again.'),
+        description: writeError(err),
       });
     }
-  }, [selectedTxn, isAddingNew, dispatch, listArgs, resetSelectedTxn, reloadIfStale]);
+  }, [selectedTxn, isAddingNew, dispatch, listArgs, resetSelectedTxn, writeError]);
 
   const handleDelete = useCallback(async () => {
     if (!selectedTxn?.id) return;
     try {
-      await dispatch(deleteTransactionById(selectedTxn.id)).unwrap();
+      await dispatch(deleteTransactionById({ id: selectedTxn.id, version: selectedTxn.version, pendingEditId: selectedTxn.pendingEditId })).unwrap();
       dispatch(fetchAllTransaction(listArgs));
       toast.success('Transaction deleted', { description: describeTxn(selectedTxn) });
-      resetSelectedTxn();
+      if (selectedId.current === selectedTxn.id) resetSelectedTxn();
     } catch (err) {
-      reloadIfStale(err);
-      toast.error("Couldn't delete the transaction", { description: errorMessage(err, 'Please try again.') });
+      toast.error("Couldn't delete the transaction", { description: writeError(err) });
     }
-  }, [selectedTxn, dispatch, listArgs, resetSelectedTxn, reloadIfStale]);
+  }, [selectedTxn, dispatch, listArgs, resetSelectedTxn, writeError]);
 
   const handleStatusChange = useCallback(
     async (
@@ -448,20 +471,19 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
     ) => {
       if (!selectedTxn?.id) return;
       try {
-        await dispatch(updateTransactionStatus({ id: selectedTxn.id, status })).unwrap();
+        await dispatch(updateTransactionStatus({ id: selectedTxn.id, version: selectedTxn.version, pendingEditId: selectedTxn.pendingEditId, status })).unwrap();
         toast.success(status === TransactionStatus.APPROVED ? 'Transaction approved' : 'Transaction rejected', {
           description: describeTxn(selectedTxn),
         });
-        resetSelectedTxn();
+        if (selectedId.current === selectedTxn.id) resetSelectedTxn();
       } catch (err) {
-        reloadIfStale(err);
         toast.error(
           status === TransactionStatus.APPROVED ? "Couldn't approve the transaction" : "Couldn't reject the transaction",
-          { description: errorMessage(err, 'Please try again.') },
+          { description: writeError(err) },
         );
       }
     },
-    [selectedTxn, dispatch, resetSelectedTxn, reloadIfStale],
+    [selectedTxn, dispatch, resetSelectedTxn, writeError],
   );
 
   const handlePanelSelectChange = useCallback(
@@ -536,7 +558,6 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
       inlineEditingTxnId,
       handleTxnSelect,
       handleInlineTxnEdit,
-      handleSelectedTxnChange,
       handleInputBlur,
       onAutoSave: handleAutoSave,
       bulkSelectedIds,
@@ -551,7 +572,6 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
       inlineEditingTxnId,
       handleTxnSelect,
       handleInlineTxnEdit,
-      handleSelectedTxnChange,
       handleInputBlur,
       handleAutoSave,
       bulkSelectedIds,
@@ -652,6 +672,8 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
     }
     setSidePanelContent(
       <TransactionDetailPanel
+        key={selectedTxn?.id}
+        onLocationChange={handleLocationChange}
         selectedTxn={selectedTxn}
         isAddingNew={isAddingNew}
         onChange={handleSelectedTxnChange}
@@ -671,6 +693,7 @@ export function Transaction({ accountId, embedded = false }: { accountId?: strin
     setSidePanelContent,
     handleSelectedTxnChange,
     handlePanelSelectChange,
+    handleLocationChange,
     handleSave,
     handleDelete,
     resetSelectedTxn,

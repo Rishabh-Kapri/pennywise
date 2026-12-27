@@ -136,6 +136,20 @@ func TestAcceptSanitizesEmailOnly(t *testing.T) {
 	}
 }
 
+func TestEmailWithNoVisibleHTMLIsStillQueued(t *testing.T) {
+	msg := message()
+	msg.Source, msg.Subject = model.MessageSourceEmail, "Card used"
+	msg.Body = `<div style="display:none">secret</div><img src="x.png">`
+	msg.PlainText = "Rs 10 debited"
+	for _, want := range []string{"Rs 10 debited", "Card used"} {
+		got, err := prepareMessage([]uuid.UUID{uuid.New()}, msg)
+		if err != nil || got.Body != want {
+			t.Fatalf("body = %q, %v; want %q", got.Body, err, want)
+		}
+		msg.PlainText = "" // next: only the subject is left
+	}
+}
+
 func TestAcceptDerivesAnIDFromContent(t *testing.T) {
 	broker := &fakeBroker{byKey: map[string]uuid.UUID{}}
 	s := NewIngestService(broker)

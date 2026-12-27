@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -643,6 +644,16 @@ func transactionCursor(txn model.Transaction, pointsNext bool) model.Cursor {
 	}
 }
 
+// Match invalidate_account_anchor's keys and lock order across both inserts.
+// Otherwise opposite transfers can each hold the lock the other needs next.
+func (r *transactionRepo) LockTransferAccounts(ctx context.Context, budgetID uuid.UUID, accountIDs []uuid.UUID) error {
+	_, err := r.Executor(ctx).Exec(ctx, `
+		SELECT pg_advisory_xact_lock(hashtextextended('anchor:' || id::text, 0))
+		FROM accounts WHERE budget_id = $1 AND id = ANY($2::uuid[])
+		ORDER BY id`, budgetID, accountIDs)
+	return err
+}
+
 func (r *transactionRepo) Create(ctx context.Context, txn model.Transaction) ([]model.Transaction, error) {
 	var createdTxn model.Transaction
 	err := r.Executor(ctx).QueryRow(
@@ -778,15 +789,23 @@ func (r *transactionRepo) CreateDeduped(
 }
 
 // LockForDedupe implements [repository.TransactionRepository]. The lock is a
-// transaction-level advisory lock, so it does nothing outside a transaction.
+// transaction-level advisory lock, so it does nothing outside a transaction. It
+// takes the amount's rupee and the next one up, so two amounts within a rupee
+// (a bill and its rounded payment) always share a lock. Smaller first, or two
+// callers could wait on each other.
 func (r *transactionRepo) LockForDedupe(
 	ctx context.Context,
 	budgetID, accountID uuid.UUID,
 	amount float64,
 ) error {
-	key := fmt.Sprintf("dedupe|%s|%s|%.2f", budgetID, accountID, amount)
-	_, err := r.Executor(ctx).Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, key)
-	return err
+	rupee := int64(math.Floor(math.Round(amount*100) / 100))
+	for _, n := range []int64{rupee, rupee + 1} {
+		key := fmt.Sprintf("dedupe|%s|%s|%d", budgetID, accountID, n)
+		if _, err := r.Executor(ctx).Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, key); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // LockVersion implements [repository.TransactionRepository].

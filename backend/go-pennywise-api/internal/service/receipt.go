@@ -58,7 +58,15 @@ func (s Receipts) Read(ctx context.Context, transactionID uuid.UUID) (model.Rece
 		return view, err
 	}
 	payload := model.ReceiptReadPayload{TransactionID: transactionID}
+	if len(documents) > receipt.MaxPages {
+		return model.ReceiptView{}, errs.New(errs.CodeInvalidArgument, "At most %d receipt pages can be read.", receipt.MaxPages)
+	}
+	var total int64
 	for _, d := range documents {
+		total += d.SizeBytes
+		if total > receipt.MaxBytes {
+			return model.ReceiptView{}, errs.New(errs.CodeInvalidArgument, "A receipt can be up to %d MB.", receipt.MaxBytes>>20)
+		}
 		payload.DocumentIDs = append(payload.DocumentIDs, d.ID)
 	}
 	user, err := utils.UserIDFromContext(ctx)

@@ -1,3 +1,4 @@
+import { useCanEdit } from '@/features/sharing/useCanEdit';
 import { ArrowRight, ArrowsClockwise, CaretDown, CaretRight, ChatCenteredText, Code, EnvelopeSimple } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -15,6 +16,9 @@ import { fetchPipelines } from '../pipelineApi';
 import { REVIEW_LIMIT, continueMessage, createFromReview, dismissMessage, rerunMessages, samePayment } from '../reviewApi';
 import {
   REASON_LABELS,
+  canContinueReview,
+  foreignCurrency,
+  needsINR,
   choosableAccounts,
   choosableCategories,
   prefill,
@@ -43,7 +47,11 @@ function title(message: InboundMessage): string {
   const review = message.review;
   const e = review?.draft?.entities ?? review?.entities;
   const merchant = e?.merchant || review?.suggestion?.payeeName;
-  const amount = e?.amount ? formatCurrency(Math.abs(e.amount)) : '';
+  const amount = e?.amount
+    ? needsINR(review)
+      ? [foreignCurrency(review), Math.abs(e.amount)].filter(Boolean).join(' ')
+      : formatCurrency(Math.abs(e.amount))
+    : '';
   if (merchant && amount) return `${merchant} · ${amount}`;
   if (merchant || amount) return merchant || amount;
   const firstLine = review?.text?.split('\n').find((line) => line.trim() !== '');
@@ -181,7 +189,7 @@ function ReviewFormFields({ form, onChange, bulk = false }: ReviewFormFieldsProp
             </Select>
           </label>
           <label className={view.field}>
-            <span>Amount</span>
+            <span>Amount in INR</span>
             <Input inputMode="decimal" value={form.amount} onChange={(event) => set({ amount: event.target.value })} />
           </label>
           <label className={view.field}>
@@ -256,6 +264,7 @@ function RefetchGmail({ messages, busy, run, onQueued }: Pick<ReviewItemProps, '
 
 function ReviewItem({ message, open, onToggle, selected, onSelect, busy, run, steps, models }: ReviewItemProps) {
   const isDemoUser = useAppSelector(selectIsDemoUser);
+  const canEdit = useCanEdit() && !isDemoUser;
   const accounts = useAppSelector((state) => state.accounts.allAccounts);
   const categories = useAppSelector((state) => state.categories.allCategories);
   const [form, setForm] = useState<ReviewForm | null>(null);
@@ -264,7 +273,7 @@ function ReviewItem({ message, open, onToggle, selected, onSelect, busy, run, st
   const review = message.review;
   const Icon = SOURCE_ICON[message.source as keyof typeof SOURCE_ICON] ?? EnvelopeSimple;
   const canCreate = Boolean(review?.draft);
-  const canContinue = Boolean(review?.resume);
+  const canContinue = canContinueReview(review);
 
   // Filled once it opens, from what the pipeline knew then.
   useEffect(() => {
@@ -303,7 +312,7 @@ function ReviewItem({ message, open, onToggle, selected, onSelect, busy, run, st
   return (
     <li className={view.item}>
       <div className={view.itemRow}>
-        {!isDemoUser && (
+        {canEdit && (
           <input
             type="checkbox"
             className={view.check}
@@ -327,7 +336,7 @@ function ReviewItem({ message, open, onToggle, selected, onSelect, busy, run, st
             <Explanation message={message} />
           </MessageReviewPanel>
 
-          {!isDemoUser && (
+          {canEdit && (
             <div className={view.side}>
               {canCreate && form ? (
                 <>
@@ -346,6 +355,7 @@ function ReviewItem({ message, open, onToggle, selected, onSelect, busy, run, st
                       </Link>
                     </div>
                   )}
+                  {form.requiresINR && <p>Enter the amount charged or received in INR.</p>}
                   <ReviewFormFields form={form} onChange={setForm} />
                   <div className={styles.actions}>
                     <Button variant={review?.duplicateOf ? 'secondary' : 'primary'} disabled={busy} onClick={create}>
@@ -419,6 +429,7 @@ function ReviewItem({ message, open, onToggle, selected, onSelect, busy, run, st
  */
 export function ReviewView() {
   const isDemoUser = useAppSelector(selectIsDemoUser);
+  const canEdit = useCanEdit() && !isDemoUser;
   const accounts = useAppSelector((state) => state.accounts.allAccounts);
   const categories = useAppSelector((state) => state.categories.allCategories);
   const { items, count, loaded, reload } = useReviewInbox(REVIEW_LIMIT);
@@ -439,14 +450,14 @@ export function ReviewView() {
   const [bulkModel, setBulkModel] = useState('');
 
   useEffect(() => {
-    if (isDemoUser) return;
+    if (!canEdit) return;
     fetchPipelines()
       .then((catalog) => setSteps(catalog.pipelines.find((p) => p.id === 'message')?.steps ?? []))
       .catch(() => undefined);
     fetchAIModels()
       .then(setModels)
       .catch(() => undefined);
-  }, [isDemoUser]);
+  }, [canEdit]);
 
   // Selections of messages that have left Review go with them.
   useEffect(() => {
@@ -531,6 +542,7 @@ export function ReviewView() {
       return;
     }
     void each(async (message) => {
+      if (needsINR(message.review)) throw new Error('Open this message and enter the amount in INR.');
       if (!message.review?.draft) throw new Error("its details weren't read");
       const own = prefill(message, choosableAccounts(accounts), choosableCategories(categories));
       const choice = toChoice({ ...own, payeeName: bulkForm.payeeName, categoryId: bulkForm.categoryId });
@@ -578,7 +590,7 @@ export function ReviewView() {
         {count > items.length ? `The newest ${items.length} of ${count} to review.` : `${count} to review.`}
       </p>
 
-      {chosen.length > 0 && (
+      {canEdit && chosen.length > 0 && (
         <div className={view.bulk} role="region" aria-label="Selected messages">
           <strong>{chosen.length} selected</strong>
           <ReviewFormFields form={bulkForm} onChange={setBulkForm} bulk />
@@ -615,7 +627,7 @@ export function ReviewView() {
         return (
           <section key={reason} className={view.group}>
             <header className={view.groupHeader}>
-              {!isDemoUser && (
+              {canEdit && (
                 <input
                   type="checkbox"
                   className={view.check}
@@ -630,7 +642,7 @@ export function ReviewView() {
             <ul className={view.list}>
               {messages.map((message) => (
                 <ReviewItem
-                  key={message.id}
+                  key={`${message.id}:${message.reportJobId}`}
                   message={message}
                   open={openId === message.id}
                   onToggle={() => setOpenId((current) => (current === message.id ? null : message.id))}

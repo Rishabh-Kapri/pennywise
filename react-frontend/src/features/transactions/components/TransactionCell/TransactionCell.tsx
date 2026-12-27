@@ -40,7 +40,6 @@ interface Props {
   col: TransactionColumns;
   txn: Transaction;
   selectedTxn: Transaction | null;
-  onFieldChange: (key: keyof Transaction, value: string | number) => void;
   onSelectChange: (
     idKey: keyof Transaction,
     nameKey: keyof Transaction,
@@ -56,7 +55,6 @@ export function TransactionCell({
   col,
   txn,
   selectedTxn,
-  onFieldChange,
   onSelectChange,
   onBlur,
   autoFocus,
@@ -84,13 +82,12 @@ export function TransactionCell({
       />
     );
   }
-  // regular input fields
+  // Keep the opening row intact for the comparison and version check on blur.
   return (
     <input
       type={INPUT_TYPES[col.key] ?? 'text'}
-      value={value}
+      defaultValue={value}
       placeholder={col.label}
-      onChange={(e) => onFieldChange(col.key, e.target.value)}
       onBlur={(e) => onBlur?.(col.key, e.target.value)}
       className={styles.input}
       autoFocus={autoFocus}

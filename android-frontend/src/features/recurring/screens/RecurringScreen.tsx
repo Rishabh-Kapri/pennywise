@@ -1,3 +1,5 @@
+import { useCanEdit } from '../../sharing/useCanEdit';
+import { EditOnly } from '../../sharing/EditOnly';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Pause, Pencil, Play, Plus, Repeat, Trash2 } from 'lucide-react-native';
@@ -367,6 +369,7 @@ function RuleRow({
   divider: boolean;
   onEdit: () => void;
 }) {
+  const canEdit = useCanEdit();
   const dispatch = useAppDispatch();
   const due = rule.mode !== 'track' && !rule.paused && rule.nextDate.slice(0, 10) <= today;
 
@@ -381,6 +384,7 @@ function RuleRow({
 
   return (
     <Pressable
+      disabled={!canEdit}
       onPress={onEdit}
       android_ripple={{ color: colors.surfaceStrong }}
       style={[styles.rule, divider && styles.divider, rule.paused && styles.paused]}
@@ -408,15 +412,15 @@ function RuleRow({
         </AppText>
       </View>
       <View style={styles.ruleActions}>
-        <CircleButton label={rule.paused ? 'Resume rule' : 'Pause rule'} onPress={togglePaused}>
+        <EditOnly><CircleButton label={rule.paused ? 'Resume rule' : 'Pause rule'} onPress={togglePaused}>
           {rule.paused ? <Play size={15} color={colors.text} /> : <Pause size={15} color={colors.text} />}
-        </CircleButton>
-        <CircleButton label="Edit rule" onPress={onEdit}>
+        </CircleButton></EditOnly>
+        <EditOnly><CircleButton label="Edit rule" onPress={onEdit}>
           <Pencil size={15} color={colors.text} />
-        </CircleButton>
-        <CircleButton label="Delete rule" onPress={confirmDelete}>
+        </CircleButton></EditOnly>
+        <EditOnly><CircleButton label="Delete rule" onPress={confirmDelete}>
           <Trash2 size={15} color={colors.danger} />
-        </CircleButton>
+        </CircleButton></EditOnly>
       </View>
     </Pressable>
   );
@@ -483,9 +487,9 @@ export function RecurringScreen() {
         title="Recurring"
         subtitle="Payments that repeat"
         right={
-          <CircleButton label="New recurring transaction" size={38} onPress={() => setEditor({ form: emptyForm(), id: null })}>
+          <EditOnly><CircleButton label="New recurring transaction" size={38} onPress={() => setEditor({ form: emptyForm(), id: null })}>
             <Plus size={18} color={colors.text} />
-          </CircleButton>
+          </CircleButton></EditOnly>
         }
       />
 
@@ -498,9 +502,12 @@ export function RecurringScreen() {
               : 'Due rules also run on their own every day.'}
           </AppText>
         </View>
-        <PillButton label={running ? 'Running…' : 'Run due'} tone="primary" disabled={running} onPress={() => void runDue()} />
+        <EditOnly><PillButton label={running ? 'Running…' : 'Run due'} tone="primary" disabled={running} onPress={() => void runDue()} /></EditOnly>
       </Card>
 
+      {lastRun?.failures?.map(({ ruleId, name, reason }) => (
+        <ErrorNote key={ruleId}>{name} — {reason}</ErrorNote>
+      ))}
       {error ? <ErrorNote>{error}</ErrorNote> : null}
 
       {rules.some((rule) => rule.subscription) ? (
@@ -541,7 +548,7 @@ export function RecurringScreen() {
       )}
 
       {editor ? (
-        <RuleEditor key={editor.id ?? 'new'} initial={editor.form} editingId={editor.id} onClose={() => setEditor(null)} />
+        <EditOnly><RuleEditor key={editor.id ?? 'new'} initial={editor.form} editingId={editor.id} onClose={() => setEditor(null)} /></EditOnly>
       ) : null}
     </Screen>
   );

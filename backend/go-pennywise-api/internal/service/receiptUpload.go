@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,7 +28,7 @@ import (
 
 const (
 	// MaxReceiptPages is how many pages of one bill are read (cipher's limit).
-	MaxReceiptPages = 8
+	MaxReceiptPages = receipt.MaxPages
 	// receiptMatchDays is how far apart a bill and its payment can be dated.
 	receiptMatchDays = 2
 	// receiptMaxAge is how old a bill may be before its date is checked by a
@@ -137,8 +138,7 @@ func receiptFile(files []ScanPage) (data []byte, mimeType, ext string, err error
 	if len(files) > MaxReceiptPages {
 		return refuse("A bill can have up to %d pages.", MaxReceiptPages)
 	}
-	pages := make([]ScanPage, len(files))
-	for i, f := range files {
+	for _, f := range files {
 		if len(f.Data) == 0 {
 			return refuse("%s is empty.", f.Name)
 		}
@@ -155,17 +155,16 @@ func receiptFile(files []ScanPage) (data []byte, mimeType, ext string, err error
 		case int64(len(f.Data)) > MaxDocumentSizeBytes:
 			return refuse("Each file can be up to %d MB.", MaxDocumentSizeBytes>>20)
 		}
-		pages[i] = f
 	}
 	if len(files) == 1 {
+		if mimeType != "application/pdf" && photo.TooLarge(files[0].Data) {
+			return refuse("This photo is too large to read. Add a smaller one.")
+		}
 		return files[0].Data, mimeType, allowedDocumentMimeTypes[mimeType], nil
 	}
-	for i := range pages {
-		pages[i].Data = photo.Upright(pages[i].Data)
-	}
-	data, err = buildScannedPDF(pages)
+	data, err = buildScannedPDF(files)
 	if err != nil {
-		return refuse("One of the photos looks damaged. Add them again.")
+		return refuse("Can't assemble these photos: %v.", err)
 	}
 	return data, "application/pdf", ".pdf", nil
 }
@@ -283,6 +282,13 @@ func receiptDraft(u model.ReceiptUpload) (d model.ReceiptDraft, missing string) 
 			most, d.CategoryID = spent[*it.CategoryID], it.CategoryID
 		}
 	}
+	if d.Amount == 0 && len(r.Items) == 0 {
+		return d, "This doesn't look like a bill."
+	}
+	if problem := receipt.CurrencyProblem(r.Currency); problem != "" {
+		d.Amount = 0 // do not prefill an INR form or look up matches in another currency
+		return d, problem
+	}
 	suggested := receipt.Suggest(r, d.Amount)
 	if suggested.Problem == "" && len(suggested.Parts) > 1 {
 		for _, p := range suggested.Parts {
@@ -294,9 +300,6 @@ func receiptDraft(u model.ReceiptUpload) (d model.ReceiptDraft, missing string) 
 		}
 	}
 
-	if d.Amount == 0 && len(r.Items) == 0 {
-		return d, "This doesn't look like a bill."
-	}
 	var blank []string
 	for _, field := range []struct {
 		name string
@@ -339,26 +342,26 @@ func (s ReceiptUploads) Save(ctx context.Context, id uuid.UUID) error {
 			return nil, nil
 		}
 		draft, missing := receiptDraft(*u)
-		if draft.Amount > 0 {
-			// The bank's message can arrive while this looks for its payment.
-			if err := s.TransactionRepo.LockForDedupe(ctx, budgetID, u.AccountID, -draft.Amount); err != nil {
-				return nil, err
-			}
+		// A payment with the same number cannot validate a misread total.
+		// The waiting view still offers candidate payments for manual linking.
+		if missing != "" {
+			u.Problem = missing
+			return nil, nil
+		}
+		if err := s.TransactionRepo.LockForDedupe(ctx, budgetID, u.AccountID, -draft.Amount); err != nil {
+			return nil, err
 		}
 		payments, err := s.payments(ctx, *u, draft)
 		if err != nil {
 			return nil, err
 		}
-		if draft.Date != "" && len(payments) > 0 {
+		if len(payments) > 0 {
 			only := len(payments) == 1 || !samePaise(payments[1].Amount, draft.Amount)
 			if p := payments[0]; only && samePaise(p.Amount, draft.Amount) && !p.HasDocuments {
 				u.Matched = true
 				return &p.ID, nil
 			}
-			missing = "This may be a payment you already have."
-		}
-		if missing != "" {
-			u.Problem = missing
+			u.Problem = "This may be a payment you already have."
 			return nil, nil
 		}
 		return s.create(ctx, *u, draft, model.TransactionStatusUnapproved)
@@ -444,6 +447,29 @@ func (s ReceiptUploads) create(ctx context.Context, u model.ReceiptUpload, d mod
 	return &created[0].ID, nil
 }
 
+// createSeparate is for an explicit decision to add a new payment. Respect
+// that choice for existing candidates, but ask again if a bank alert won the
+// race while we waited. If we win, the alert will find the attached receipt.
+func (s ReceiptUploads) createSeparate(ctx context.Context, u model.ReceiptUpload, d model.ReceiptDraft, status model.TransactionStatus) (*uuid.UUID, error) {
+	before, err := s.payments(ctx, u, d)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.TransactionRepo.LockForDedupe(ctx, u.BudgetID, u.AccountID, -d.Amount); err != nil {
+		return nil, err
+	}
+	after, err := s.payments(ctx, u, d)
+	if err != nil {
+		return nil, err
+	}
+	for _, payment := range after {
+		if !slices.ContainsFunc(before, func(p model.ReceiptPayment) bool { return p.ID == payment.ID }) {
+			return nil, errs.New(errs.CodeJobInvalidState, "A matching payment just arrived. Reload the bill and check the payment before adding it.")
+		}
+	}
+	return s.create(ctx, u, d, status)
+}
+
 // payee finds the shop by name, or adds it.
 func (s ReceiptUploads) payee(ctx context.Context, name string) (uuid.UUID, error) {
 	found, err := s.Payees.Search(ctx, name)
@@ -523,7 +549,7 @@ func (s ReceiptUploads) Finish(ctx context.Context, id uuid.UUID, in ReceiptFini
 			}
 		}
 		u.AccountID, u.Matched = in.AccountID, false
-		return s.create(ctx, *u, draft, model.TransactionStatusManual)
+		return s.createSeparate(ctx, *u, draft, model.TransactionStatusManual)
 	})
 	if err != nil {
 		return none, err
@@ -555,7 +581,7 @@ func (s ReceiptUploads) Separate(ctx context.Context, id uuid.UUID) (model.Recei
 			u.Problem = missing
 			return nil, nil
 		}
-		return s.create(ctx, *u, draft, model.TransactionStatusUnapproved)
+		return s.createSeparate(ctx, *u, draft, model.TransactionStatusUnapproved)
 	})
 	if err != nil {
 		return model.ReceiptUploadView{}, err

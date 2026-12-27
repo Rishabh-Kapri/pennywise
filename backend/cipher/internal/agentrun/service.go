@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	agentPrompts "github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/context"
@@ -22,6 +23,7 @@ import (
 )
 
 type AgentService interface {
+	CancelRun(ctx context.Context, id uuid.UUID) error
 	CreateRun(ctx context.Context, req sharedModel.AgentRunCreateRequest) (*sharedModel.AgentRun, error)
 }
 
@@ -33,7 +35,17 @@ type ClarifyError struct {
 
 func (e *ClarifyError) Error() string { return e.Prompt }
 
+type RunReader interface {
+	GetRun(ctx context.Context, userID, budgetID, id uuid.UUID) (*sharedModel.AgentRun, error)
+}
+
+type runKey struct {
+	user, budget, id uuid.UUID
+}
+
 type agentService struct {
+	runs          RunReader
+	active        sync.Map // runKey -> context.CancelFunc
 	agent         *agent.Agent
 	pennywiseAPI  *transport.Client
 	memoryService memory.Memory
@@ -45,8 +57,10 @@ func NewAgentService(
 	pennywiseClient *transport.Client,
 	memoryService memory.Memory,
 	llmResolver llm.LLMResolver,
+	runs RunReader,
 ) AgentService {
 	return &agentService{
+		runs:          runs,
 		agent:         a,
 		pennywiseAPI:  pennywiseClient,
 		memoryService: memoryService,
@@ -440,24 +454,108 @@ func agentRunToChatRequest(req sharedModel.AgentRunCreateRequest) sharedModel.Ch
 	}
 }
 
+// CancelRun interrupts the provider request on this instance. The API has
+// already persisted cancellation, so retries and a different replica are safe.
+func (s *agentService) CancelRun(ctx context.Context, id uuid.UUID) error {
+	userID, err := utils.UserIDFromContext(ctx)
+	if err != nil {
+		return err
+	}
+	key := runKey{userID, utils.MustBudgetID(ctx), id}
+	if cancel, ok := s.active.Load(key); ok {
+		cancel.(context.CancelFunc)()
+	}
+	return nil
+}
+
+// Watch for a Stop delivered to another replica or a lost cancel request.
+func (s *agentService) watchRun(ctx context.Context, key runKey, cancel context.CancelFunc) {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			run, err := s.runs.GetRun(ctx, key.user, key.budget, key.id)
+			if err == nil && run.Status == sharedModel.AgentRunStatusCancelled {
+				cancel()
+				return
+			}
+		}
+	}
+}
+
 func (s *agentService) CreateRun(
 	ctx context.Context,
 	req sharedModel.AgentRunCreateRequest,
 ) (*sharedModel.AgentRun, error) {
-	log := logger.Logger(ctx)
-
-	if req.RunID == nil {
-		return nil, &ClarifyError{Prompt: "runId is required"}
+	if req.RunID == nil || req.ConversationID == nil || req.MessageID == nil {
+		return nil, &ClarifyError{Prompt: "runId, conversationId and messageId are required"}
 	}
-
-	budgetID := utils.MustBudgetID(ctx)
-	userID, _ := utils.UserIDFromContext(ctx)
-
-	// A hung provider stream must not leave the run RUNNING forever: the
-	// whole run, every turn and tool call included, gets one deadline.
+	userID, err := utils.UserIDFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	key := runKey{userID, utils.MustBudgetID(ctx), *req.RunID}
 	ctx, cancel := context.WithTimeout(ctx, AgentRunTimeout)
 	defer cancel()
+	if _, exists := s.active.LoadOrStore(key, cancel); exists {
+		return nil, fmt.Errorf("run already active")
+	}
+	defer s.active.Delete(key)
 
+	// Register before reading so a concurrent Stop cannot fall in the gap.
+	current, err := s.runs.GetRun(ctx, key.user, key.budget, key.id)
+	if err != nil {
+		return nil, err
+	}
+	if current.AgentKey != sharedModel.AgentKeyChat || current.ConversationID == nil || *current.ConversationID != *req.ConversationID {
+		return nil, fmt.Errorf("invalid chat run")
+	}
+	if current.Status != sharedModel.AgentRunStatusRunning && current.Status != sharedModel.AgentRunStatusQueued {
+		return current, nil
+	}
+	go s.watchRun(ctx, key, cancel)
+
+	run, err := s.executeRun(ctx, req, key.budget, key.user)
+	event := "run_completed"
+	var message any = map[string]any{"runId": key.id}
+	if err != nil || ctx.Err() != nil {
+		run = &sharedModel.AgentRun{ID: key.id, Status: sharedModel.AgentRunStatusFailed}
+		reason := "Penny could not finish this answer. Please try again."
+		switch ctx.Err() {
+		case context.Canceled:
+			run.Status = sharedModel.AgentRunStatusCancelled
+			event = "run_cancelled"
+		case context.DeadlineExceeded:
+			reason = "Penny timed out. Please try again."
+		default:
+			logger.Logger(ctx).Error("chat run failed", "runId", key.id, "error", err)
+		}
+		if run.Status == sharedModel.AgentRunStatusFailed {
+			run.Error = &reason
+			event, message = "error", reason
+		}
+	} else {
+		message = map[string]any{"runId": key.id, "stopReason": run.StopReason}
+	}
+	if req.Stream {
+		// Redis must still receive the terminal event after the run deadline.
+		finish, stop := context.WithTimeout(utils.DetachedRequestContext(ctx), 5*time.Second)
+		defer stop()
+		s.agent.PublishChatEvent(llmusage.WithAgentRun(finish, key.id), key.budget, key.user,
+			req.ConversationID.String(), req.MessageID.String(), event, message)
+	}
+	return run, nil
+}
+
+func (s *agentService) executeRun(
+	ctx context.Context,
+	req sharedModel.AgentRunCreateRequest,
+	budgetID, userID uuid.UUID,
+) (*sharedModel.AgentRun, error) {
+	log := logger.Logger(ctx)
 	chatReq := agentRunToChatRequest(req)
 	// Every model call made for this run (turns, embeddings, the title) is
 	// linked to it in llm_usage.
@@ -496,6 +594,9 @@ func (s *agentService) CreateRun(
 		return nil, err
 	}
 
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	// generate conversation title if not present
 	if req.ConversationID != nil &&
 		(req.Title == nil || (req.Title != nil && *req.Title == "")) &&
@@ -561,6 +662,8 @@ func (s *agentService) CreateRun(
 		run.UserID = &userID
 	}
 	if res != nil {
+		stopReason := string(res.StopReason)
+		run.StopReason = &stopReason
 		finalMessage := messageText(res.Message.Content)
 		if finalMessage != "" {
 			run.FinalMessage = &finalMessage

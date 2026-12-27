@@ -1,9 +1,11 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import { createAccount } from '@/features/accounts/store/accountSlice';
+import { nanoid } from '@reduxjs/toolkit';
+import { fetchAllPayees } from '@/features/payees/store/payeeSlice';
+import { fetchAllAccounts } from '@/features/accounts/store/accountSlice';
 import { selectSelectedMonth } from '@/features/budget/store/budgetSlice';
 import { isDay, isLoanNumber, today } from '../useLoanLinks';
-import { createLoanMetadata, updateLoanMetadata } from '../store/loanSlice';
+import { fetchAllLoanMetadata, updateLoanMetadata } from '../store/loanSlice';
 import { LoanAccountNames, type Account, type LoanAccountType } from '@/features/accounts/types/account.types';
 import { apiClient, errorMessage, toast } from '@/utils';
 import { fetchAllCategoryGroups } from '@/features/category/store/categorySlice';
@@ -30,6 +32,7 @@ export default function LoanAccountForm({ isOpen, onClose, onCreated, editData }
   const selectedMonth = useAppSelector(selectSelectedMonth);
   const isEditMode = !!editData;
 
+  const [requestId, setRequestId] = useState(() => nanoid());
   const [name, setName] = useState('');
   const [loanType, setLoanType] = useState<LoanAccountType>(LoanAccountNames[0].value);
   const [balance, setBalance] = useState('');
@@ -56,6 +59,7 @@ export default function LoanAccountForm({ isOpen, onClose, onCreated, editData }
       setNumber(editData.metadata.accountNumber ?? '');
       setByMonth(editData.metadata.interestByMonth ?? false);
     } else {
+      setRequestId(nanoid());
       setName('');
       setBalance('');
       setInterestRate('');
@@ -112,50 +116,24 @@ export default function LoanAccountForm({ isOpen, onClose, onCreated, editData }
         toast.success('Loan details updated');
         onClose();
       } else {
-        // Create mode — create account + category group + category + loan metadata
-        const absBalance = Math.abs(parseFloat(balance));
-
-        // 1. Create the account (a loan's balance is negative); this also
-        //    reloads accounts and payees, the transfer payee included
-        const account = await dispatch(
-          createAccount({ name: name.trim(), type: loanType, balance: -absBalance }),
-        ).unwrap();
-
-        // 2. Create a paired budget category group for loan payments
-        let categoryId: string | undefined;
-        try {
-          const group = await apiClient.post<Record<string, unknown>>('category-groups', {
-            name: `${name.trim()}: Loan`,
-          });
-
-          // 3. Create a "Loan Payment" category in the group
-          const category = await apiClient.post<Record<string, unknown>>('categories', {
-            name: 'Loan Payment',
-            categoryGroupId: group.id,
-          });
-          categoryId = category.id as string;
-        } catch (catErr) {
-          console.error('Failed to create loan category group:', catErr);
-          // Non-fatal — loan account was still created
-        }
-
-        // 4. Store loan metadata via API
-        await dispatch(
-          createLoanMetadata({
-            accountId: account.id as string,
+        const { account } = await apiClient.post<{ account: Account }>('accounts/loan', {
+          requestId,
+          name: name.trim(),
+          type: loanType,
+          metadata: {
             interestRate: parseFloat(interestRate),
-            originalBalance: absBalance,
+            originalBalance: Math.abs(parseFloat(balance)),
             monthlyPayment: parseFloat(monthlyPayment),
             loanStartDate: startDate,
             firstPaymentDate: firstEmi,
             paymentsFrom: paymentsFrom || null,
             accountNumber: number.trim(),
             interestByMonth: byMonth,
-            categoryId,
-          }),
-        ).unwrap();
-
-        // 5. Show the new loan category group on the budget
+          },
+        });
+        dispatch(fetchAllAccounts());
+        dispatch(fetchAllPayees());
+        dispatch(fetchAllLoanMetadata());
         dispatch(fetchAllCategoryGroups(selectedMonth));
 
         toast.success('Loan account created');

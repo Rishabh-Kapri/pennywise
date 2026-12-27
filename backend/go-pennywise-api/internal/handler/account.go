@@ -89,3 +89,22 @@ func (h *accountHandler) Update(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, updated)
 }
+
+type LoanAccounts struct{ Service service.LoanAccounts }
+
+func (h LoanAccounts) Create(c *gin.Context) {
+	var in service.NewLoan
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": service.ErrInvalidLoan.Error()})
+		return
+	}
+	result, err := h.Service.Create(c.Request.Context(), in)
+	switch {
+	case errors.Is(err, service.ErrLoanAlreadySaved):
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+	case err != nil:
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	default:
+		c.JSON(http.StatusCreated, result)
+	}
+}

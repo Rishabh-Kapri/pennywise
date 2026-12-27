@@ -99,7 +99,9 @@ func (c *connectConns) Upsert(
 }
 
 func (c *connectConns) SaveWatch(_ context.Context, _ uuid.UUID, cursor string, _ time.Time, _ *time.Time) error {
-	c.cursor = cursor
+	if cursor != "" {
+		c.cursor = cursor
+	}
 	return nil
 }
 
@@ -187,13 +189,24 @@ func (c *backfillConns) GetByID(context.Context, uuid.UUID) (*model.MailConnecti
 
 type backfillProvider struct {
 	ports.MailProvider
-	query ports.Query
-	msgs  []ports.InboundMessage
+	query          ports.Query
+	headerSearches int
+	msgs           []ports.InboundMessage
 }
 
 func (p *backfillProvider) Search(_ context.Context, _ model.MailConnection, q ports.Query) ([]ports.InboundMessage, error) {
+	p.headerSearches++
 	p.query = q
 	return p.msgs, nil
+}
+
+func (p *backfillProvider) SearchIDs(_ context.Context, _ model.MailConnection, q ports.Query) ([]string, error) {
+	p.query = q
+	var ids []string
+	for _, msg := range p.msgs {
+		ids = append(ids, msg.ExternalID)
+	}
+	return ids, nil
 }
 
 func (p *backfillProvider) Fetch(_ context.Context, _ model.MailConnection, ids []string) ([]ports.InboundMessage, error) {
@@ -213,7 +226,8 @@ func TestQueueBackfill(t *testing.T) {
 		ID: uuid.New(), Provider: "gmail", Account: "me@example.com", BudgetIDs: []uuid.UUID{budget},
 	}}
 	broker := &fakeBroker{byKey: map[string]uuid.UUID{}}
-	s := NewMailboxService(MailboxDeps{Queue: broker, Connections: conns, Providers: oneProvider{&backfillProvider{msgs: []ports.InboundMessage{{ExternalID: "a"}, {ExternalID: "b"}}}}})
+	provider := &backfillProvider{msgs: []ports.InboundMessage{{ExternalID: "a"}, {ExternalID: "b"}}}
+	s := NewMailboxService(MailboxDeps{Queue: broker, Connections: conns, Providers: oneProvider{provider}})
 	if _, err := s.QueueBackfill(ctx, budget, conns.conn.ID, []string{"a", "outside"}); !errs.HasCode(err, errs.CodeIngestInvalidMessage) || len(broker.calls) != 0 {
 		t.Fatalf("unlisted email: %v", err)
 	}
@@ -224,6 +238,9 @@ func TestQueueBackfill(t *testing.T) {
 	again, err := s.QueueBackfill(ctx, budget, uuid.New(), []string{"a", "b", "a"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if provider.query != candidateQuery() || provider.headerSearches != 0 {
+		t.Fatalf("unexpected search: %+v, with headers %d", provider.query, provider.headerSearches)
 	}
 	if !again.Duplicate || again.JobID != first.JobID {
 		t.Fatalf("same choice made a new job: %+v vs %+v", again, first)
@@ -580,7 +597,7 @@ func TestRenewWatch(t *testing.T) {
 	t.Run("extends the watch and keeps the sync position", func(t *testing.T) {
 		conns := &renewConns{conn: active()}
 		res, err := run(conns, &renewProvider{}, &fakeSchedules{})
-		if err != nil || !res.Renewed || conns.savedCur != "stored" || !conns.savedUntil.Equal(time.Unix(1000, 0)) {
+		if err != nil || !res.Renewed || conns.savedCur != "" || conns.conn.Cursor != "stored" || !conns.savedUntil.Equal(time.Unix(1000, 0)) {
 			t.Fatalf("%+v, %v, saved %q", res, err, conns.savedCur)
 		}
 		if len(queue.calls) != 1 || queue.calls[0].Type != model.JobTypeMailboxChanged {
@@ -628,8 +645,9 @@ func TestRenewWatch(t *testing.T) {
 	})
 
 	t.Run("a temporary failure retries", func(t *testing.T) {
-		if _, err := run(&renewConns{conn: active()}, &renewProvider{err: errors.New("503")}, &fakeSchedules{}); err == nil {
-			t.Fatal("want an error")
+		conns := &renewConns{conn: active()}
+		if _, err := run(conns, &renewProvider{err: errs.NewWith(errs.CodeMailRequestFailed, "503", errs.WithStatus(503))}, &fakeSchedules{}); err == nil || conns.status != "" || conns.savedCur != "" {
+			t.Fatalf("want retry without changing connection, got %v, %+v", err, conns)
 		}
 	})
 }

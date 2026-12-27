@@ -1,3 +1,4 @@
+import { EditOnly } from '../../sharing/EditOnly';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
@@ -89,14 +90,14 @@ export function BudgetHistory({ month, refresh }: { month: string; refresh: () =
               <Button variant="secondary" disabled={h.busy} onPress={h.cancel}>
                 Cancel
               </Button>
-              <Button style={styles.fill} disabled={h.busy} onPress={() => void h.confirm()}>
+              <EditOnly><Button style={styles.fill} disabled={h.busy} onPress={() => void h.confirm()}>
                 Confirm undo
-              </Button>
+              </Button></EditOnly>
             </View>
           ) : (
-            <Button variant="secondary" disabled={h.busy} onPress={() => void h.review(current.id)}>
+            <EditOnly><Button variant="secondary" disabled={h.busy} onPress={() => void h.review(current.id)}>
               {h.busy ? 'Loading…' : 'Preview undo'}
-            </Button>
+            </Button></EditOnly>
           ))
         }
       >

@@ -5,7 +5,7 @@ import { useAppSelector } from '@/app/hooks';
 import { LoadingState } from '@/utils';
 import { Card } from '@/components/common/Card/Card';
 import { Segmented } from '@/components/common';
-import { formatCurrency } from '@/utils/format';
+import { formatCurrency, formatSignedCurrency } from '@/utils/format';
 import { monthLabel } from '../cashFlow';
 import { selectNetWorthLoading, selectNetWorthReport } from '../store/reportSlice';
 import { AXIS_TICK, COLORS, GRID_COLOR, SERIES, axisCurrency, formatMonthTick } from '../chartTheme';
@@ -148,7 +148,7 @@ export default function NetworthReport() {
                         rows={SERIES_DEFS.map((s) => ({
                           name: s.name,
                           color: s.color,
-                          value: formatCurrency(datum[s.key]),
+                          value: formatSignedCurrency(datum[s.key]),
                         }))}
                       />
                     );

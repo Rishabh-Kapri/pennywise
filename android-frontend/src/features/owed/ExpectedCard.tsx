@@ -1,3 +1,4 @@
+import { useCanEdit } from '../sharing/useCanEdit';
 import { useState } from 'react';
 import { useAppSelector } from '../../app/hooks';
 import { Alert, StyleSheet, View } from 'react-native';
@@ -148,6 +149,7 @@ function Credit({
 
 /** One expected payment: what's left, what came in, and how to match the rest. */
 export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: ExpectedPayments; inTransaction?: boolean }) {
+  const canEdit = useCanEdit();
   const [mode, setMode] = useState<'edit' | 'find'>();
   const [found, setFound] = useState<ExpectedTransaction[]>();
   const open = isOpen(e);
@@ -205,7 +207,7 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
           <AppText variant="caption" muted style={styles.grow}>
             {formatCurrency(m.amount)} on {formatDayMonthYear(m.date)}, {m.payee || m.account}
           </AppText>
-          <PillButton label="Unlink" disabled={h.busy} onPress={() => void h.unmatch(e, m.id)} />
+          {canEdit && <PillButton label="Unlink" disabled={h.busy} onPress={() => void h.unmatch(e, m.id)} />}
         </View>
       ))}
       {e.follow ? (
@@ -213,10 +215,10 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
           {e.follow.text}
         </AppText>
       ) : null}
-      {open && e.suggestion && mode !== 'find' ? (
+      {canEdit && open && e.suggestion && mode !== 'find' ? (
         <Credit key={e.suggestion.id} e={e} credit={e.suggestion} h={h} suggested />
       ) : null}
-      {mode === 'edit' ? (
+      {canEdit && mode === 'edit' ? (
         <ExpectedForm
           from={{ ...e, dueDate: e.dueDate ?? null }}
           transactionId={e.transaction?.id}
@@ -226,7 +228,7 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
           onCancel={() => setMode(undefined)}
         />
       ) : null}
-      {mode === 'find' ? (
+      {canEdit && mode === 'find' ? (
         <>
           {found?.length ? null : (
             <AppText variant="caption" muted>
@@ -239,7 +241,7 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
           </Button>
         </>
       ) : null}
-      {mode ? null : (
+      {!canEdit || mode ? null : (
         <View style={styles.actions}>
           {open ? <PillButton label="Find the payment" tone="primary" onPress={find} /> : null}
           {e.follow?.state === 'check' ? (

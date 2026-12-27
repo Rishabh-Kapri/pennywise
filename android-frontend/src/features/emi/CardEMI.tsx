@@ -1,3 +1,4 @@
+import { useCanEdit } from '../sharing/useCanEdit';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useAppDispatch } from '../../app/hooks';
@@ -45,6 +46,7 @@ function EMIForm({
 }
 
 function Entry({ text, date, action, busy, onPress }: { text: string; date: string; action: string; busy: boolean; onPress: () => void }) {
+  const canEdit = useCanEdit();
   return (
     <View style={styles.row}>
       <View style={styles.grow}>
@@ -53,12 +55,13 @@ function Entry({ text, date, action, busy, onPress }: { text: string; date: stri
           {formatDayMonthYear(date)}
         </AppText>
       </View>
-      <PillButton label={action} disabled={busy} onPress={onPress} />
+      {canEdit && <PillButton label={action} disabled={busy} onPress={onPress} />}
     </View>
   );
 }
 
 function EMICard({ plan, h }: { plan: EMIPlan; h: EMIPlans }) {
+  const canEdit = useCanEdit();
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(false);
   const [useCategory, setUseCategory] = useState(true);
@@ -80,7 +83,7 @@ function EMICard({ plan, h }: { plan: EMIPlan; h: EMIPlans }) {
       <AppText variant="caption" muted={!missing} tone={missing ? 'danger' : undefined}>
         {emiSpending(plan)}
       </AppText>
-      {plan.creditCandidates.length ? (
+      {canEdit && plan.creditCandidates.length ? (
         <>
           <AppText variant="caption" muted>
             Is this the bank’s EMI credit? It could also be a refund.
@@ -119,15 +122,19 @@ function EMICard({ plan, h }: { plan: EMIPlan; h: EMIPlans }) {
             />
           ))
         : null}
-      {editing ? (
+      {canEdit && editing ? (
         <EMIForm from={plan} busy={h.busy} onSave={(input) => h.save(plan.purchase.id, input)} onCancel={() => setEditing(false)} />
       ) : (
         <View style={styles.actions}>
           {plan.credit || plan.instalments.length ? (
             <PillButton label={open ? 'Hide entries' : 'Show entries'} onPress={() => setOpen(!open)} />
           ) : null}
-          <PillButton label="Edit" onPress={() => setEditing(true)} />
-          <PillButton label="Not an EMI" disabled={h.busy} onPress={() => void h.remove(plan)} />
+          {canEdit && (
+            <>
+            <PillButton label="Edit" onPress={() => setEditing(true)} />
+            <PillButton label="Not an EMI" disabled={h.busy} onPress={() => void h.remove(plan)} />
+            </>
+          )}
         </View>
       )}
     </Card>
@@ -144,11 +151,12 @@ function Failed({ h }: { h: EMIPlans }) {
 
 /** In a card transaction's details: the EMI it was converted to or belongs to. */
 export function CardEMI({ id, canConvert }: { id: string; canConvert: boolean }) {
+  const canEdit = useCanEdit();
   const dispatch = useAppDispatch();
   const h = useEMIPlans(id, () => void dispatch(fetchAllTransactions({})));
   const [adding, setAdding] = useState(false);
   const none = h.plans?.length === 0;
-  if (none && !canConvert) return null;
+  if (none && (!canEdit || !canConvert)) return null;
   return (
     <View style={{ gap: spacing.sm }}>
       {none && !adding ? (

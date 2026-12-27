@@ -1,5 +1,5 @@
 import { Outlet, useLocation } from 'react-router-dom';
-import { lazy, Suspense, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import { Navbar } from '../Navbar/Navbar';
 import { LayoutSlotContentContext, LayoutSlotSettersContext } from '../slots';
 import styles from './Layout.module.css';
@@ -63,6 +63,7 @@ export default function Layout() {
   const budgets = useAppSelector(selectAllBudgets);
   const onboarding = useAppSelector(selectOnboarding);
   const isDemoUser = useAppSelector(selectIsDemoUser);
+  const visit = useAppSelector((state) => state.budgets.visit);
   const selectedRole = useAppSelector(selectSelectedBudget)?.role;
   const [hasLoadedBudgets, setHasLoadedBudgets] = useState(false);
 
@@ -91,17 +92,18 @@ export default function Layout() {
   // member can't change. Someone who joined an unfinished budget gets the app.
   if (hasLoadedBudgets && onboarding && onboarding.step !== 'done' && !isDemoUser && isOwner(selectedRole)) {
     return (
-      <>
+      <Fragment key={visit}>
         <WebSocketProvider />
         <Suspense fallback={<AppLoader fullScreen />}>
           <OnboardingWizard />
         </Suspense>
-      </>
+      </Fragment>
     );
   }
 
+  // Drop local editors, panels, socket subscriptions and page requests together.
   return (
-    <div className={styles.layout}>
+    <div className={styles.layout} key={visit}>
       <WebSocketProvider />
       <Navbar />
       <LayoutSlotsProvider>

@@ -38,6 +38,19 @@ var (
 	moneyBeforeRe = regexp.MustCompile(`(?i)(?:₹|\$|€|£|\brs\.?|\binr|\busd)\s*$`)
 	moneyAfterRe  = regexp.MustCompile(`(?i)^(?:[.,]\d|\s*(?:rupees|inr|rs)\b)`)
 
+	// What shows a number near a code word is the alert's own after all: money,
+	// or the end of an account or card. A bare "account 482913" is too close to
+	// "to verify your account 482913", so it takes four digits at most.
+	// A period before a digit also occurs in Rs. 500 and in decimals.
+	sentenceEndRe   = regexp.MustCompile(`[.!?][\s"')]*(?:[A-Z]|$)|\n`)
+	codeFollowsRe   = regexp.MustCompile(`(?i)^\s*(?:is\b|as\b|:|-)`)
+	amountLabelRe   = regexp.MustCompile(`(?i)\b(?:bal|lmt|amt|amount)[ \t.:=-]*$`)
+	amountWordRe    = regexp.MustCompile(`(?i)\b(?:(?:bal(?:ance)?|lmt|limit|amt|amount)(?:[ \t]+is)?|dues?|paid|spent|debited|credited|withdrawn|(?:payment|purchase|transaction|txn|transfer|withdrawal|emi|bill|sum)[ \t]+of)[ \t.:=-]*(?:(?:of|by|for|with)[ \t]+)?$`)
+	amountVerbRe    = regexp.MustCompile(`(?i)^[ \t]*(?:(?:has been|have been|was|were|is)[ \t]+)?(?:debited|credited|spent|paid|withdrawn|transferred|received)\b`)
+	accountLabelRe  = regexp.MustCompile(`(?i)(?:a/c|\bacct?\b|\b(?:account|card)[ \t]+(?:no\b|number|ending))[ \t.:]*(?:no\b|number|in\b|with\b)?[ \t.:]*$`)
+	accountEndingRe = regexp.MustCompile(`(?i)\b(?:account|card)[ \t]+$`)
+	signInRe        = regexp.MustCompile(`(?i)\b(?:verify|confirm|access|activate|unlock|secure|log[ -]?in|sign[ -]?in)\b[^.\n]*$`)
+
 	addressRe = regexp.MustCompile(`[A-Za-z0-9](?:[A-Za-z0-9._%+-]*[A-Za-z0-9_%+-])?@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9-]*[A-Za-z0-9])*`)
 	panRe     = regexp.MustCompile(`\b[A-Z]{3}[ABCFGHLJPT][A-Z]\d{4}[A-Z]`)
 	phoneRe   = regexp.MustCompile(`(?:\+91|\b91|\b0)?[ -]?[6-9]\d{4}[ -]?\d{5}`)
@@ -64,10 +77,12 @@ type aliases struct {
 	// key makes aliases that depend only on the value, for text whose masked
 	// form is stored and compared later. Empty numbers them in order.
 	key []byte
+	// secrets are the values removed for good. They have no alias.
+	secrets map[string]bool
 }
 
 func newAliases() *aliases {
-	return &aliases{byValue: map[string]string{}, values: map[string]string{}, counts: map[string]int{}}
+	return &aliases{byValue: map[string]string{}, values: map[string]string{}, counts: map[string]int{}, secrets: map[string]bool{}}
 }
 
 func (a *aliases) next(kind, value string) string {
@@ -157,29 +172,56 @@ func keep(text string, res ...*regexp.Regexp) spans {
 	return out
 }
 
+// secretSpans is shared by identifier masking and the cloud allow-list.
+// A credential is never a reversible alias or a restorable blank.
+func secretSpans(text, replacement string) spans {
+	done := keep(text, uuidRe, dateRe, aliasRe)
+	remove := func(start, end int) {
+		if !done.covers(start, end) {
+			done = append(done, span{start, end, replacement})
+		}
+	}
+	for _, m := range secretRe.FindAllStringIndex(text, -1) {
+		remove(m[0], m[1])
+	}
+	// An extracted field can repeat a code far from its label. Hide it there
+	// too, including when the bank grouped the original digits in threes.
+	hidden := map[string]bool{}
+	for _, m := range codes(text) {
+		hidden[digitsOf(text[m[0]:m[1]])] = true
+	}
+	if len(hidden) > 0 {
+		for _, m := range codeRe.FindAllStringIndex(text, -1) {
+			if hidden[digitsOf(text[m[0]:m[1]])] {
+				remove(m[0], m[1])
+			}
+		}
+	}
+	for _, m := range labelledSecretRe.FindAllStringSubmatchIndex(text, -1) {
+		// "password is required" isn't one; "password: hunter" is.
+		if strings.ContainsAny(text[m[2]:m[3]], "0123456789") || strings.ContainsAny(text[m[0]:m[2]], ":=") {
+			remove(m[2], m[3])
+		}
+	}
+	return done
+}
+
 // identifiers masks what says whose money it is: account and card numbers,
 // phone numbers, email and UPI addresses, PANs, and any credential.
 func (a *aliases) identifiers(text string) string {
 	if text == "" {
 		return text
 	}
-	done := keep(text, uuidRe, dateRe, aliasRe)
+	done := secretSpans(text, "[secret removed]")
+	for _, m := range done {
+		if m.with != "" {
+			a.secrets[text[m.start:m.end]] = true
+		}
+	}
 	add := func(start, end int, with string) {
 		if !done.covers(start, end) {
 			done = append(done, span{start, end, with})
 		}
-	}
-	for _, m := range secretRe.FindAllStringIndex(text, -1) {
-		add(m[0], m[1], "[secret removed]")
-	}
-	for _, m := range labelledSecretRe.FindAllStringSubmatchIndex(text, -1) {
-		// "password is required" isn't one; "password: hunter" is.
-		if strings.ContainsAny(text[m[2]:m[3]], "0123456789") || strings.ContainsAny(text[m[0]:m[2]], ":=") {
-			add(m[2], m[3], "[secret removed]")
-		}
-	}
-	for _, m := range codes(text) {
-		add(m[0], m[1], "[secret removed]")
 	}
 	for _, m := range addressRe.FindAllStringIndex(text, -1) {
 		value := text[m[0]:m[1]]
@@ -200,6 +242,9 @@ func (a *aliases) identifiers(text string) string {
 	}
 	for _, m := range numberRe.FindAllStringIndex(text, -1) {
 		start, end := m[0], m[1]
+		if done.covers(start, end) {
+			continue
+		}
 		value := text[start:end]
 		digits := digitsOf(value)
 		// Part of a decimal or a grouped amount isn't an identifier.
@@ -249,6 +294,55 @@ func (a *aliases) identifiers(text string) string {
 	return done.apply(text)
 }
 
+// choice masks text offered as an answer about a question masked before it. It
+// must hide what the question hides, though it lacks the words around it that
+// said what the value was. ok is false for a secret or part of a masked value.
+func (a *aliases) choice(text, question, masked string) (_ string, ok bool) {
+	if text == "" {
+		return "", false
+	}
+	if !strings.ContainsAny(text, "0123456789@") {
+		return text, !a.secrets[text]
+	}
+	// A candidate must come from the message. In particular, never re-add a
+	// raw value that disappeared when the cloud adapter rebuilt the text.
+	if !strings.Contains(question, text) {
+		return "", false
+	}
+	for secret := range a.secrets {
+		if containsValue(text, secret) || containsValue(secret, text) {
+			return "", false
+		}
+	}
+	longest := "" // a payment address can hold a phone number with its own alias
+	for value := range a.byValue {
+		if len(value) > len(longest) && containsValue(text, value) {
+			longest = value
+		}
+	}
+	if longest != "" {
+		text = strings.Replace(text, longest, a.byValue[longest], 1)
+	}
+	return text, containsValue(masked, text)
+}
+
+// containsValue reports whether text has value in it, not as part of a longer
+// number.
+func containsValue(text, value string) bool {
+	for at := 0; ; {
+		i := strings.Index(text[at:], value)
+		if i < 0 {
+			return false
+		}
+		start, end := at+i, at+i+len(value)
+		if (!isDigit(value[0]) || start == 0 || !isDigit(text[start-1])) &&
+			(!isDigit(value[len(value)-1]) || end == len(text) || !isDigit(text[end])) {
+			return true
+		}
+		at = start + 1
+	}
+}
+
 // codes finds one-time codes and card or UPI pins: a short number near a word
 // for one, on either side, that isn't an amount, a year or an account ending.
 func codes(text string) [][]int {
@@ -265,7 +359,9 @@ func codes(text string) [][]int {
 		near := false
 		for _, w := range words {
 			// "OTP482913" gives the word the code's first digit.
-			near = near || m[0] >= w[1]-1 && m[0]-w[1] <= 90 || m[1] <= w[0] && w[0]-m[1] <= 40
+			if m[0] >= w[1]-1 && m[0]-w[1] <= 90 || m[1] <= w[0] && w[0]-m[1] <= 40 {
+				near = near || !ownNumber(text, m, w)
+			}
 		}
 		if !near || tails.covers(m[0], m[1]) || yearRe.MatchString(text[m[0]:m[1]]) ||
 			moneyBeforeRe.MatchString(text[:m[0]]) || moneyAfterRe.MatchString(text[m[1]:]) ||
@@ -275,6 +371,25 @@ func codes(text string) [][]int {
 		out = append(out, m)
 	}
 	return out
+}
+
+// ownNumber reports whether the number at m is the message's own (an amount,
+// or the end of an account) and only happens to be near the code word at w, as
+// in "A/c 1234 debited. Never share your OTP". When unsure it says no.
+func ownNumber(text string, m, w []int) bool {
+	before, after := text[max(0, m[0]-80):m[0]], text[m[1]:]
+	if m[0] >= w[1]-1 {
+		if !sentenceEndRe.MatchString(text[w[1]:max(w[1], m[0])]) {
+			return amountLabelRe.MatchString(before)
+		}
+	} else if between := text[m[1]:w[0]]; codeFollowsRe.MatchString(between) &&
+		!sentenceEndRe.MatchString(between) && !amountVerbRe.MatchString(after) {
+		return false // "482913 is your OTP"
+	}
+	if amountWordRe.MatchString(before) || amountVerbRe.MatchString(after) || accountLabelRe.MatchString(before) {
+		return true
+	}
+	return m[1]-m[0] <= 4 && accountEndingRe.MatchString(before) && !signInRe.MatchString(before)
 }
 
 // touchesDigit reports whether text[start:end] is part of a longer number.

@@ -1,3 +1,4 @@
+import { useCanEdit } from '../../sharing/useCanEdit';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -64,6 +65,7 @@ function AccountRow({ account, onPress }: { account: Account; onPress: () => voi
  * Tapping one opens its page; New adds an account.
  */
 export function AccountsScreen() {
+  const canEdit = useCanEdit();
   const dispatch = useAppDispatch();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const all = useAppSelector((state) => state.accounts.allAccounts);
@@ -111,7 +113,7 @@ export function AccountsScreen() {
       <StackHeader
         title="Accounts"
         subtitle={`${accounts.length - closed.length} open${closed.length ? ` · ${closed.length} closed` : ''}`}
-        right={
+        right={canEdit && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="New account"
@@ -120,7 +122,7 @@ export function AccountsScreen() {
           >
             <Plus size={18} color={colors.onPrimary} />
           </Pressable>
-        }
+        )}
       />
 
       {accounts.length ? (
@@ -202,7 +204,7 @@ export function AccountsScreen() {
         />
       )}
 
-      {creating ? (
+      {canEdit && creating ? (
         <AccountForm
           onClose={() => setCreating(false)}
           onSaved={(account) => account.id && navigation.navigate('Account', { id: account.id })}

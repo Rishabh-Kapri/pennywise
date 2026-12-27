@@ -147,7 +147,11 @@ func ProcessStream(
 
 				text.Reset()
 
-				if hasFunctionCall || len(stepResult.ToolCalls) > 0 {
+				if event.StopReason == sharedModel.StopReasonMaxTokens {
+					// Never execute a call from a truncated response.
+					stepResult.ToolCalls = nil
+					stepResult.StopReason = event.StopReason
+				} else if hasFunctionCall || len(stepResult.ToolCalls) > 0 {
 					stepResult.StopReason = sharedModel.StopReasonToolUse
 				} else if event.StopReason != "" {
 					stepResult.StopReason = event.StopReason

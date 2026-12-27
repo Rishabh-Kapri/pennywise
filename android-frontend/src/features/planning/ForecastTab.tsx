@@ -1,3 +1,4 @@
+import { EditOnly } from '../sharing/EditOnly';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { AppText } from '../../components/AppText';
@@ -40,7 +41,7 @@ export function ItemRow({ item, onRemove }: { item: PlanItem; onRemove?: () => v
         </AppText>
       </View>
       <AppText tabular>{formatCurrency(item.amount, { signed: true })}</AppText>
-      {onRemove && item.billId ? <PillButton label="Remove" onPress={onRemove} /> : null}
+      {onRemove && item.billId ? <EditOnly><PillButton label="Remove" onPress={onRemove} /></EditOnly> : null}
     </View>
   );
 }
@@ -93,10 +94,10 @@ function AccountRow({ account, busy, onSave }: { account: AccountForecast; busy:
           </AppText>
         </View>
         {value === undefined ? (
-          <PillButton
+          <EditOnly><PillButton
             label={account.minimum > 0 ? `Keeps ${formatCurrency(account.minimum)}` : 'Set a minimum'}
             onPress={() => setValue(account.minimum ? String(account.minimum) : '')}
-          />
+          /></EditOnly>
         ) : null}
       </View>
       {value === undefined ? null : (
@@ -242,9 +243,9 @@ export function ForecastTab() {
         {adding ? (
           <PlanPayment f={f} busy={h.busy} onSave={(b) => h.run(() => apiClient.post('bills', b))} onCancel={() => setAdding(false)} />
         ) : (
-          <Button size="sm" variant="secondary" onPress={() => setAdding(true)}>
+          <EditOnly><Button size="sm" variant="secondary" onPress={() => setAdding(true)}>
             Add a one-off payment
-          </Button>
+          </Button></EditOnly>
         )}
       </Card>
       <Card style={styles.block}>

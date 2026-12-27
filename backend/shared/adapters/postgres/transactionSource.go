@@ -113,7 +113,13 @@ func (r *transactionSourceRepo) FindCrossChannel(
 		JOIN transactions t ON t.id = s.transaction_id AND t.deleted = FALSE
 		LEFT JOIN payees p ON p.id = t.payee_id
 		WHERE s.budget_id = $1 AND t.budget_id = $1 AND t.account_id = $2
-		  AND t.amount = round($3::numeric, 2)
+		  AND (t.amount = round($3::numeric, 2)
+			-- "Same payment" keeps the bill's amount. The next bank
+			-- message must agree exactly with the confirmed bank amount.
+			OR (t.amount < 0 AND $3 < 0 AND abs(t.amount - round($3::numeric, 2)) <= 1
+			  AND s.amount = -round($3::numeric, 2) AND s.direction = 'DEBIT'
+			  AND COALESCE(s.currency, 'INR') = 'INR'
+			  AND EXISTS (SELECT 1 FROM receipt_uploads u WHERE u.budget_id = $1 AND u.transaction_id = t.id)))
 		  AND s.kind IN ('EMAIL', 'SMS') AND s.kind <> $4
 		  AND s.occurred_on = $5::date
 		  AND NOT EXISTS (
@@ -196,17 +202,22 @@ func (r *transactionSourceRepo) FindUnsourced(
 	days int,
 ) ([]model.UnsourcedMatch, error) {
 	rows, err := r.Executor(ctx).Query(ctx, `
-		SELECT t.id, t.date::date::text, COALESCE(p.name, '')
+		SELECT t.id, t.date::date::text, COALESCE(p.name, ''), t.amount::float8
 		FROM transactions t
 		LEFT JOIN payees p ON p.id = t.payee_id
 		WHERE t.budget_id = $1 AND t.account_id = $2 AND t.deleted = FALSE
-		  AND t.amount = round($3::numeric, 2)
+		  AND (t.amount = round($3::numeric, 2)
+			-- A shop rounds to the rupee and its bill doesn't always say so.
+			-- receiptUploadRepo.Payments allows the same the other way round.
+			OR (t.amount < 0 AND $3 < 0 AND abs(t.amount - round($3::numeric, 2)) <= 1
+			  AND t.transfer_account_id IS NULL AND t.status IS DISTINCT FROM 'REJECTED'
+			  AND EXISTS (SELECT 1 FROM receipt_uploads u WHERE u.budget_id = $1 AND u.transaction_id = t.id)))
 		  AND t.date::date BETWEEN $4::date - $5::int AND $4::date + $5::int
 		  AND NOT EXISTS (
 			SELECT 1 FROM transaction_sources s
 			WHERE s.transaction_id = t.id AND s.kind IN ('EMAIL', 'SMS')
 		  )
-		ORDER BY abs(t.date::date - $4::date), t.created_at
+		ORDER BY abs(t.amount - round($3::numeric, 2)), abs(t.date::date - $4::date), t.created_at
 		LIMIT 10
 	`, q.BudgetID, q.AccountID, q.Amount, q.On.Format(time.DateOnly), days)
 	if err != nil {
@@ -217,7 +228,7 @@ func (r *transactionSourceRepo) FindUnsourced(
 	var found []model.UnsourcedMatch
 	for rows.Next() {
 		var m model.UnsourcedMatch
-		if err := rows.Scan(&m.TransactionID, &m.Date, &m.PayeeName); err != nil {
+		if err := rows.Scan(&m.TransactionID, &m.Date, &m.PayeeName, &m.Amount); err != nil {
 			return nil, err
 		}
 		found = append(found, m)

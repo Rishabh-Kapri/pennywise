@@ -1,3 +1,4 @@
+import { EditOnly } from '../../sharing/EditOnly';
 import { useEffect, useState } from 'react';
 import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
 import { Button } from '@/components/common';
@@ -30,9 +31,9 @@ export function Prepayments({ links: l }: { links: LoanLinks }) {
       actions={
         !open &&
         !!unmarked.length && (
-          <Button size="sm" variant="secondary" onClick={() => l.setPrepaying((suggested[0] ?? unmarked[0]).id)}>
+          <EditOnly><Button size="sm" variant="secondary" onClick={() => l.setPrepaying((suggested[0] ?? unmarked[0]).id)}>
             Mark a payment
-          </Button>
+          </Button></EditOnly>
         )
       }
     >
@@ -41,7 +42,7 @@ export function Prepayments({ links: l }: { links: LoanLinks }) {
           ? 'A prepayment reduces principal from the day you paid it. Unmarked payments count on the EMI date.'
           : `Record the payment as a transfer to ${l.name(l.id)} first, then mark it here.`}
       </p>
-      {open && <PrepaymentForm key={open.id} links={l} payment={open} options={open.prepaid ? [open] : unmarked} />}
+      {open && <EditOnly><PrepaymentForm key={open.id} links={l} payment={open} options={open.prepaid ? [open] : unmarked} /></EditOnly>}
       {!open && marked.length + suggested.length > 0 && (
         <table className={styles.table}>
           <tbody>
@@ -57,7 +58,7 @@ export function Prepayments({ links: l }: { links: LoanLinks }) {
                 </td>
                 <td className={styles.num}>{formatBudgetAmount(p.prepaid)}</td>
                 <td className={styles.tools}>
-                  <Button
+                  <EditOnly><Button
                     size="sm"
                     variant="ghost"
                     iconOnly
@@ -66,8 +67,8 @@ export function Prepayments({ links: l }: { links: LoanLinks }) {
                     onClick={() => l.setPrepaying(p.id)}
                   >
                     <PencilSimpleIcon size={16} />
-                  </Button>
-                  <Button
+                  </Button></EditOnly>
+                  <EditOnly><Button
                     size="sm"
                     variant="ghost"
                     iconOnly
@@ -76,7 +77,7 @@ export function Prepayments({ links: l }: { links: LoanLinks }) {
                     onClick={() => void l.removePrepayment(p)}
                   >
                     <TrashIcon size={16} />
-                  </Button>
+                  </Button></EditOnly>
                 </td>
               </tr>
             ))}
@@ -88,9 +89,9 @@ export function Prepayments({ links: l }: { links: LoanLinks }) {
                 </td>
                 <td className={styles.num}>{formatBudgetAmount(p.amount)}</td>
                 <td className={styles.tools}>
-                  <Button size="sm" variant="ghost" onClick={() => l.setPrepaying(p.id)}>
+                  <EditOnly><Button size="sm" variant="ghost" onClick={() => l.setPrepaying(p.id)}>
                     Check
-                  </Button>
+                  </Button></EditOnly>
                 </td>
               </tr>
             ))}

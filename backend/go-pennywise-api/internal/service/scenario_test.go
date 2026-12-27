@@ -44,6 +44,23 @@ func TestScenarioLeavesTheLivePlanAlone(t *testing.T) {
 	c = compareScenario(in, facts(food, fund), goals, []model.ScenarioItem{{Name: "Raise", Amount: 20000, Date: "2026-07-01", Monthly: true}}, until)
 	require.Equal(t, 25000., c.With.MonthlyLeft)
 	require.Equal(t, c.Live.Goals, c.With.Goals)
+
+	c = compareScenario(in, facts(food, fund), goals, []model.ScenarioItem{
+		{Name: "Bike", Amount: -35000, Date: "2026-06-09"},
+		{Name: "Expired", Amount: -5000, Date: "2020-05-31", Monthly: true, Until: "2026-05"},
+		{Name: "Last payment yesterday", Amount: -6000, Date: "2026-02-09", Monthly: true, Until: "2026-06"},
+		{Name: "Outside projection", Amount: -7000, Date: addDays(until, 1), Monthly: true},
+	}, until)
+	require.Equal(t, c.Live, c.With, "inactive items affect neither balances nor goals")
+
+	c = compareScenario(in, facts(food, fund), goals, []model.ScenarioItem{
+		{Name: "Today", Amount: -500, Date: in.Today},
+		{Name: "Ongoing", Amount: -3000, Date: "2021-01-31", Monthly: true, Until: "2026-07"},
+	}, until)
+	require.Equal(t, 2000., c.With.MonthlyLeft)
+	require.Equal(t, 500., c.Live.Balances[0]-c.With.Balances[0])
+	require.Equal(t, 3500., c.Live.Balances[20]-c.With.Balances[20], "31st clamped to June 30")
+	require.InDelta(t, 6500., c.Live.Balances[last]-c.With.Balances[last], 0.01)
 }
 
 func TestCheckItems(t *testing.T) {

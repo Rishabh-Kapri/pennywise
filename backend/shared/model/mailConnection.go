@@ -17,7 +17,7 @@ type MailConnection struct {
 	// Credentials are sealed by the provider adapter; opaque everywhere else.
 	Credentials []byte
 	// Cursor is the provider's position (Gmail history ID): fetch after it.
-	// Empty until the first watch.
+	// Empty until the first watch, including a fresh start after a pause.
 	Cursor      string
 	WatchExpiry *time.Time // nil: not watched yet
 	Status      MailConnectionStatus

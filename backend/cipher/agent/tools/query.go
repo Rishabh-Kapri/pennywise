@@ -185,9 +185,10 @@ func withBudgetScopedTx(
 // SQL, or nil when it can. Row-level security only confines a role that is not
 // a superuser, can't bypass RLS, is a member of pennywise_agent_ro, is not a
 // member of the application's role (which policies exempt), and can't call
-// set_config (which would let it move app.budget_id).
+// set_config (which would let it move app.budget_id). The login is shared by
+// budgets, so it must also lack access to the SQL of other sessions.
 func CheckAgentRole(ctx context.Context, pool *pgxpool.Pool, appRole string) error {
-	var super, bypass, agentMember, isApp, appMember, canSetConfig, canLock bool
+	var super, bypass, agentMember, isApp, appMember, canSetConfig, canLock, canSeeActivity bool
 	err := pool.QueryRow(ctx, `
 		SELECT r.rolsuper, r.rolbypassrls,
 		       EXISTS (SELECT 1 FROM pg_roles g WHERE g.rolname = 'pennywise_agent_ro'
@@ -199,9 +200,12 @@ func CheckAgentRole(ctx context.Context, pool *pgxpool.Pool, appRole string) err
 		       EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'pg_catalog'::regnamespace
 		               AND p.proname IN ('pg_advisory_lock', 'pg_try_advisory_lock',
 		                                 'pg_advisory_lock_shared', 'pg_try_advisory_lock_shared')
-		               AND has_function_privilege(current_user, p.oid, 'EXECUTE'))
+		               AND has_function_privilege(current_user, p.oid, 'EXECUTE')),
+		       has_any_column_privilege(current_user, 'pg_catalog.pg_stat_activity', 'SELECT')
+		         OR has_function_privilege(current_user, 'pg_catalog.pg_stat_get_activity(integer)', 'EXECUTE')
+		         OR has_function_privilege(current_user, 'pg_catalog.pg_stat_get_backend_activity(integer)', 'EXECUTE')
 		FROM pg_roles r WHERE r.rolname = current_user`, appRole).
-		Scan(&super, &bypass, &agentMember, &isApp, &appMember, &canSetConfig, &canLock)
+		Scan(&super, &bypass, &agentMember, &isApp, &appMember, &canSetConfig, &canLock, &canSeeActivity)
 	if err != nil {
 		return fmt.Errorf("check agent role: %w", err)
 	}
@@ -220,6 +224,8 @@ func CheckAgentRole(ctx context.Context, pool *pgxpool.Pool, appRole string) err
 		return fmt.Errorf("agent role can acquire session advisory locks")
 	case canSetConfig:
 		return fmt.Errorf("agent role can call set_config; run migration 00035 as a superuser")
+	case canSeeActivity:
+		return fmt.Errorf("agent role can read session activity; check grants and run migration 00078 as a superuser")
 	}
 	return nil
 }

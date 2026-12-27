@@ -30,7 +30,7 @@ func total(s model.ReceiptSuggestion) (sum int64) {
 }
 
 func TestSuggestSharesTheDiscount(t *testing.T) {
-	s := Suggest(model.Receipt{Total: 900, Items: []model.ReceiptItem{
+	s := Suggest(model.Receipt{Currency: "INR", Total: 900, Items: []model.ReceiptItem{
 		item("atta", 300, food), item("pan", 500, home), item("milk", 200, food),
 	}, Extras: []model.ReceiptExtra{extra("coupon", -100)}}, 900)
 	require.Empty(t, s.Problem)
@@ -44,24 +44,23 @@ func TestSuggestSharesTheDiscount(t *testing.T) {
 
 // Thirds and paise must still come to what was paid.
 func TestSuggestAlwaysComesToThePayment(t *testing.T) {
-	s := Suggest(model.Receipt{Total: 100, Items: []model.ReceiptItem{
+	s := Suggest(model.Receipt{Currency: "INR", Total: 100, Items: []model.ReceiptItem{
 		item("a", 33.33, food), item("b", 33.33, home), item("c", 33.33, health),
 	}}, 100.4)
 	require.Empty(t, s.Problem)
 	require.Equal(t, int64(10040), total(s))
 }
 
-func TestSuggestIgnoresTaxAlreadyInThePrices(t *testing.T) {
-	s := Suggest(model.Receipt{Total: 5439, Items: []model.ReceiptItem{
+func TestSuggestRequiresReviewForAmbiguousTax(t *testing.T) {
+	s := Suggest(model.Receipt{Currency: "INR", Total: 5439, Items: []model.ReceiptItem{
 		item("drill", 3200, home), item("bedsheet", 1400, home), item("book", 799, food),
 	}, Extras: []model.ReceiptExtra{extra("shipping", 40), extra("tax", 560.9)}}, 5439)
-	require.Empty(t, s.Problem)
-	require.Equal(t, 40.0, s.Shared)
-	require.Equal(t, int64(543900), total(s))
+	require.NotEmpty(t, s.Problem)
+	require.Empty(t, s.Parts)
 }
 
 func TestSuggestKeepsItemsWithoutACategoryApart(t *testing.T) {
-	s := Suggest(model.Receipt{Total: 150, Items: []model.ReceiptItem{
+	s := Suggest(model.Receipt{Currency: "INR", Total: 150, Items: []model.ReceiptItem{
 		item("milk", 50, food), item("voucher", 100, uuid.Nil), item("free sample", 0, home),
 	}}, 150)
 	require.Len(t, s.Parts, 2)
@@ -76,11 +75,11 @@ func TestSuggestNothingWhenItDoesNotAddUp(t *testing.T) {
 		paid    float64
 		want    string
 	}{
-		"nothing read": {model.Receipt{Total: 100}, 100, "No items were found. Check that the photo shows the whole receipt."},
-		"no total":     {model.Receipt{Items: items}, 343, "The receipt's total couldn't be read."},
-		"item misread": {model.Receipt{Items: items, Total: 1343}, 1343,
+		"nothing read": {model.Receipt{Currency: "INR", Total: 100}, 100, "No items were found. Check that the photo shows the whole receipt."},
+		"no total":     {model.Receipt{Currency: "INR", Items: items}, 343, "The receipt's total couldn't be read."},
+		"item misread": {model.Receipt{Currency: "INR", Items: items, Total: 1343}, 1343,
 			"The items read come to ₹1,000 less than the receipt's total of ₹1,343, so one may be wrong or missing."},
-		"another payment": {model.Receipt{Items: items, Total: 343}, 125343.5,
+		"another payment": {model.Receipt{Currency: "INR", Items: items, Total: 343}, 125343.5,
 			"The receipt comes to ₹343, but this payment is ₹1,25,343.50."},
 	} {
 		s := Suggest(test.receipt, test.paid)

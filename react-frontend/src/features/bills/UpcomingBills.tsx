@@ -1,3 +1,4 @@
+import { useCanEdit } from '@/features/sharing/useCanEdit';
 import { useState } from 'react';
 import { Button, Field, Input } from '@/components/common';
 import { getTodaysDate } from '@/utils/date.utils';
@@ -76,6 +77,7 @@ function Payment({ bill, payment, h, onDone }: { bill: Bill; payment: ExpectedTr
 }
 
 function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
+  const canEdit = useCanEdit();
   const [mode, setMode] = useState<'edit' | 'find'>();
   const [found, setFound] = useState<ExpectedTransaction[]>();
   const open = billOpen(bill);
@@ -106,16 +108,16 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
           {bill.status === 'dismissed' && 'Dismissed'}
         </span>
       </div>
-      {open && mode !== 'find' && bill.suggestion && (
+      {canEdit && open && mode !== 'find' && bill.suggestion && (
         <>
           <span className={styles.muted}>Could this be it? The amount or name is a little different.</span>
           <Payment bill={bill} payment={bill.suggestion} h={h} />
         </>
       )}
-      {mode === 'edit' && (
+      {canEdit && mode === 'edit' && (
         <BillForm from={bill} busy={h.busy} onSave={(input) => h.update(bill, input)} onSaved={() => setMode(undefined)} onCancel={() => setMode(undefined)} />
       )}
-      {mode === 'find' && (
+      {canEdit && mode === 'find' && (
         <>
           {!found && <span className={styles.muted}>Looking…</span>}
           {found?.length === 0 && <span className={styles.muted}>No payments around that date.</span>}
@@ -127,7 +129,7 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
           </div>
         </>
       )}
-      {!mode && (
+      {canEdit && !mode && (
         <div className={styles.actions}>
           {open && (
             <>
@@ -163,6 +165,7 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
 
 /** A bill whose email couldn't be read in full, or that may be one already listed. */
 function UnclearCard({ bill, h }: { bill: Bill; h: Bills }) {
+  const canEdit = useCanEdit();
   const complete = billFilledIn(bill);
   const [editing, setEditing] = useState(!complete);
   return (
@@ -178,7 +181,7 @@ function UnclearCard({ bill, h }: { bill: Bill; h: Bills }) {
         </span>
       )}
       <span>{bill.problem}</span>
-      {editing ? (
+      {!canEdit ? null : editing ? (
         <BillForm
           from={bill}
           busy={h.busy}
@@ -207,6 +210,7 @@ function UnclearCard({ bill, h }: { bill: Bill; h: Bills }) {
 }
 
 function CardDueCard({ due, h }: { due: CardDue; h: Bills }) {
+  const canEdit = useCanEdit();
   const settled = due.status === 'paid';
   return (
     <section className={`${styles.section} ${styles.card}`} aria-label={`${due.card} statement`}>
@@ -229,7 +233,7 @@ function CardDueCard({ due, h }: { due: CardDue; h: Bills }) {
       {due.newSpending > 0 && (
         <span className={styles.muted}>{formatCurrency(due.newSpending)} spent since goes on the next statement.</span>
       )}
-      {(!settled || due.confirmed) && (
+      {canEdit && (!settled || due.confirmed) && (
         <div className={styles.actions}>
           <Button size="sm" variant={settled ? 'ghost' : 'secondary'} disabled={h.busy} onClick={() => void h.settleCard(due, !settled)}>
             {settled ? 'Reopen' : 'Mark paid'}
@@ -241,6 +245,7 @@ function CardDueCard({ due, h }: { due: CardDue; h: Bills }) {
 }
 
 function RepeatingCard({ r, h }: { r: Repeating; h: Bills }) {
+  const canEdit = useCanEdit();
   const [autopay, setAutopay] = useState(false);
   const [subscription, setSubscription] = useState(r.fixed);
   return (
@@ -255,26 +260,31 @@ function RepeatingCard({ r, h }: { r: Repeating; h: Bills }) {
       <span className={styles.muted}>
         Paid every month from {r.account}, last on {shortDay(r.lastDate)}.
       </span>
-      <label className={styles.check}>
-        <input type="checkbox" checked={autopay} onChange={(e) => setAutopay(e.target.checked)} /> Taken automatically
-      </label>
-      <label className={styles.check}>
-        <input type="checkbox" checked={subscription} onChange={(e) => setSubscription(e.target.checked)} /> Subscription
-      </label>
-      <div className={styles.actions}>
-        <Button size="sm" variant="secondary" disabled={h.busy} onClick={() => void h.track(r, autopay, subscription)}>
-          Track it
-        </Button>
-        <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.dismiss(r)}>
-          Don't ask again
-        </Button>
-      </div>
+      {canEdit && (
+        <>
+          <label className={styles.check}>
+            <input type="checkbox" checked={autopay} onChange={(e) => setAutopay(e.target.checked)} /> Taken automatically
+          </label>
+          <label className={styles.check}>
+            <input type="checkbox" checked={subscription} onChange={(e) => setSubscription(e.target.checked)} /> Subscription
+          </label>
+          <div className={styles.actions}>
+            <Button size="sm" variant="secondary" disabled={h.busy} onClick={() => void h.track(r, autopay, subscription)}>
+              Track it
+            </Button>
+            <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.dismiss(r)}>
+              Don't ask again
+            </Button>
+          </div>
+        </>
+      )}
     </section>
   );
 }
 
 /** Settings → Upcoming bills. */
 export default function UpcomingBills() {
+  const canEdit = useCanEdit();
   const h = useBills();
   const [adding, setAdding] = useState(false);
   const [past, setPast] = useState(false);
@@ -288,14 +298,14 @@ export default function UpcomingBills() {
           <div className={styles.total}>{formatCurrency(toPay(open, h.cards))}</div>
           <div className={styles.muted}>Expected in the next 5 weeks. Spending is counted when the payment arrives.</div>
         </div>
-        {!adding && (
+        {canEdit && !adding && (
           <Button size="sm" onClick={() => setAdding(true)}>
             Add a bill
           </Button>
         )}
       </div>
       <SyncNotice />
-      {adding && (
+      {canEdit && adding && (
         <section className={`${styles.section} ${styles.card}`} aria-label="Add a bill">
           <BillForm busy={h.busy} onSave={h.add} onSaved={() => setAdding(false)} onCancel={() => setAdding(false)} />
         </section>
@@ -322,7 +332,7 @@ export default function UpcomingBills() {
         <BillCard key={b.id} bill={b} h={h} />
       ))}
       <CardEMIList />
-      {h.repeating.length > 0 && <p>These look like they repeat. Track them?</p>}
+      {h.repeating.length > 0 && <p>These look like they repeat.{canEdit && " Track them?"}</p>}
       {h.repeating.map((r) => (
         <RepeatingCard key={r.payeeId} r={r} h={h} />
       ))}

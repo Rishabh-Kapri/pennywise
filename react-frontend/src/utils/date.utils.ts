@@ -94,7 +94,10 @@ export function getMonthKey(year: number, month: number): string {
  * Returns the today's date in format yyyy-mm-dd
  */
 export function getTodaysDate(): string {
-  const date = new Date();
+  return localDay(new Date());
+}
+
+export function localDay(date: Date): string {
   const month = pad((date.getMonth() + 1).toString());
   const day = pad(date.getDate().toString());
   return `${date.getFullYear()}-${month}-${day}`;

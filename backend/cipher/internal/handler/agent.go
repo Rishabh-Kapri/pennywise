@@ -9,10 +9,12 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 type AgentHandler interface {
 	CreateRun(c *gin.Context)
+	CancelRun(c *gin.Context)
 }
 
 type agentHandler struct {
@@ -47,4 +49,17 @@ func (h *agentHandler) CreateRun(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, res)
+}
+
+func (h *agentHandler) CancelRun(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil || id == uuid.Nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid run ID"})
+		return
+	}
+	if err := h.service.CancelRun(c.Request.Context(), id); err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "missing user context"})
+		return
+	}
+	c.Status(http.StatusNoContent)
 }

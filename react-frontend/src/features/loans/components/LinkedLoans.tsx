@@ -1,3 +1,4 @@
+import { EditOnly } from '../../sharing/EditOnly';
 import { useState } from 'react';
 import { PencilSimpleIcon } from '@phosphor-icons/react';
 import { Button, Field, Input, Select } from '@/components/common';
@@ -52,14 +53,14 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
         quiet && (
           <>
             {l.plan && (
-              <Button size="sm" variant="ghost" onClick={() => setEnding(today())}>
+              <EditOnly><Button size="sm" variant="ghost" onClick={() => setEnding(today())}>
                 Stop combining
-              </Button>
+              </Button></EditOnly>
             )}
             {(l.plan || !!l.choices.length) && (
-              <Button size="sm" variant="secondary" onClick={begin}>
+              <EditOnly><Button size="sm" variant="secondary" onClick={begin}>
                 {l.plan ? 'Start earlier' : 'Link another loan'}
-              </Button>
+              </Button></EditOnly>
             )}
           </>
         )
@@ -255,7 +256,7 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
                   )}
                   <td className={styles.num}>{formatBudgetAmount(p.total)}</td>
                   <td className={styles.tools}>
-                    <Button
+                    <EditOnly><Button
                       size="sm"
                       variant="ghost"
                       iconOnly
@@ -264,7 +265,7 @@ export function LinkedLoans({ links: l }: { links: LoanLinks }) {
                       onClick={() => review(p)}
                     >
                       <PencilSimpleIcon size={16} />
-                    </Button>
+                    </Button></EditOnly>
                   </td>
                 </tr>
               ))}

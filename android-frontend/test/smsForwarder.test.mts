@@ -144,6 +144,67 @@ await test('signed out reports an error instead of counting messages as sent', a
 
 const bank = (body: string, timestamp: number) => ({ sender: 'AX-HDFCBK', body, timestamp });
 
+await test('a failed token refresh keeps the queue; only a refused one clears it', async () => {
+  for (const [failure, kept] of [[503, true], ['offline', true], [401, false]] as const) {
+    await reset();
+    serverUp = false;
+    await smsTask(bank('one', 1));
+    await smsTask(bank('two', 2));
+    serverUp = true;
+    // Ingest is up and wants a newer token; the main API won't give one.
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string) => {
+      const status = url.includes('auth/refresh') ? failure : 401;
+      if (status === 'offline') throw new Error('network down');
+      return { ok: false, status, statusText: String(status), text: async () => '{}', json: async () => ({}) };
+    }) as any;
+    let result;
+    try {
+      result = await flushSmsOutbox();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    assert.strictEqual(result.kind, kept ? 'stopped' : 'signedOut', `refresh ${failure}`);
+    assert.strictEqual((await outbox()).length, kept ? 2 : 0, `refresh ${failure}`);
+    await flushSmsOutbox();
+    assert.deepStrictEqual(posted.map((p) => p.body.body), kept ? ['one', 'two'] : []);
+  }
+});
+
+await test('a hung send or retry times out, keeping the message and releasing the next drain', async () => {
+  const realFetch = globalThis.fetch;
+  const realTimeout = globalThis.setTimeout;
+  for (const hang of ['send', 'refresh', 'retry']) {
+    await reset();
+    const delays: number[] = [];
+    globalThis.setTimeout = ((fn: () => void, ms: number) => {
+      delays.push(ms);
+      return realTimeout(fn, 5);
+    }) as never;
+    globalThis.fetch = ((url: string, init: RequestInit) => {
+      const step = url.endsWith('auth/refresh') ? 'refresh'
+        : (init.headers as Record<string, string>).Authorization === 'Bearer access' ? 'send' : 'retry';
+      if (step === hang) {
+        return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
+      }
+      if (step === 'send') return Promise.resolve(new Response('{}', { status: 401 }));
+      return Promise.resolve(Response.json({ accessToken: 'new', refreshToken: 'rotated', expiresIn: 900 }));
+    }) as never;
+    try {
+      const outcome = await forwardSms([bank('first', 1)], 'live');
+      assert.strictEqual(outcome.queued, 1);
+      assert.match(outcome.error ?? '', /too long/);
+      assert.ok(delays[0] > 0 && delays[0] < 30_000);
+    } finally {
+      globalThis.fetch = realFetch;
+      globalThis.setTimeout = realTimeout;
+    }
+    await smsTask(bank('second', 2));
+    assert.deepStrictEqual(posted.map((p) => p.body.body), ['first', 'second']);
+    assert.deepStrictEqual(await outbox(), []);
+  }
+});
+
 await test('concurrent senders lose nothing and send each message once', async () => {
   await reset();
   // The first send fails, the rest succeed: the old read-send-write let one

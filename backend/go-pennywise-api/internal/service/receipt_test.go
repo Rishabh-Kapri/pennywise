@@ -79,7 +79,7 @@ func TestReceipts(t *testing.T) {
 	require.Equal(t, user, store.read.RequestedBy)
 
 	food := uuid.New()
-	store.read.Receipt = &model.Receipt{Total: 100, Items: []model.ReceiptItem{{Name: "milk", Amount: 100, CategoryID: &food}}}
+	store.read.Receipt = &model.Receipt{Currency: "INR", Total: 100, Items: []model.ReceiptItem{{Name: "milk", Amount: 100, CategoryID: &food}}}
 	view, err := s.View(ctx, id)
 	require.NoError(t, err)
 	require.Equal(t, 100.0, view.Suggestion.Parts[0].Amount)

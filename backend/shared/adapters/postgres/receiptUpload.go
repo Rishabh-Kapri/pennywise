@@ -124,7 +124,7 @@ func (r *receiptUploadRepo) Payments(
 	ctx context.Context, budgetID, account uuid.UUID, amount float64, date string, days int,
 ) ([]model.ReceiptPayment, error) {
 	rows, err := r.Executor(ctx).Query(ctx, receiptPaymentSelect+`AND t.account_id=$2 AND t.transfer_account_id IS NULL
- AND t.status<>'REJECTED' AND t.amount<0 AND abs(-t.amount-round($3::numeric,2))<=1
+ AND t.status IS DISTINCT FROM 'REJECTED' AND t.amount<0 AND abs(-t.amount-round($3::numeric,2))<=1
  AND t.date::date BETWEEN $4::date-$5::int AND $4::date+$5::int
  ORDER BY abs(-t.amount-round($3::numeric,2)),abs(t.date::date-$4::date),t.created_at LIMIT 10`, budgetID, account, amount, date, days)
 	if err != nil {

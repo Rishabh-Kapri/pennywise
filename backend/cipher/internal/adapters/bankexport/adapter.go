@@ -45,7 +45,9 @@ func (adapter) ExtractStatement(
 
 	var p parser
 	for i, rec := range recs {
-		p.add(i+1, rec)
+		if err := p.add(i+1, rec); err != nil {
+			return res, err
+		}
 	}
 	if p.cols == nil {
 		return res, errs.New(errs.CodeStatementExtractFailed,
@@ -121,14 +123,21 @@ type parser struct {
 	next  string // the card summary table whose values come next: account, points or loans
 }
 
-func (p *parser) add(line int, rec []string) {
+func (p *parser) add(line int, rec []string) error {
 	switch {
 	case p.cols == nil:
 		if p.cols = header(rec); p.cols == nil {
 			p.summary(rec)
 		}
 	case !p.ended:
-		if row, ok := p.cols.row(rec); ok {
+		row, err := p.cols.row(line, rec)
+		if err != nil {
+			return err
+		}
+		if row.Date != "" {
+			if row.Amount == 0 {
+				return nil // a dated mandate check is still inside the table
+			}
 			row.Line = line
 			p.s.Rows = append(p.s.Rows, row)
 		} else if len(p.s.Rows) > 0 && !blank(rec) {
@@ -138,8 +147,16 @@ func (p *parser) add(line int, rec []string) {
 			p.summary(rec)
 		}
 	default:
+		// A broken line in the middle of the table must not turn a partial
+		// import into a verified statement. The card's loan table is separate.
+		if p.next != "loans" {
+			if row, err := p.cols.row(line, rec); err == nil && row.Amount != 0 {
+				return errs.New(errs.CodeStatementExtractFailed, "another payment appears after the end of the CSV table at record %d", line)
+			}
+		}
 		p.summary(rec)
 	}
+	return nil
 }
 
 func (p *parser) section() sharedModel.StatementSection {
@@ -217,11 +234,12 @@ func header(rec []string) *columns {
 	return &c
 }
 
-// row reads one transaction; false for a line that isn't one.
-func (c columns) row(rec []string) (sharedModel.StatementRow, bool) {
+// row leaves Date empty for non-transaction lines. A dated zero is valid,
+// but an unreadable amount must never be interpreted as zero.
+func (c columns) row(line int, rec []string) (sharedModel.StatementRow, error) {
 	date, ok := parseDate(field(rec, c.date))
 	if !ok {
-		return sharedModel.StatementRow{}, false
+		return sharedModel.StatementRow{}, nil
 	}
 	row := sharedModel.StatementRow{
 		Date:        date,
@@ -230,30 +248,31 @@ func (c columns) row(rec []string) (sharedModel.StatementRow, bool) {
 		Reference:   field(rec, c.ref),
 		Direction:   sharedModel.StatementDebit,
 	}
-	switch {
-	case c.amount < 0: // debit and credit columns; the unused one is empty or 0.00
-		debit, _ := amount(field(rec, c.debit))
-		credit, _ := amount(field(rec, c.credit))
+	if c.amount < 0 { // debit and credit columns; the unused one is empty or 0.00
+		dr, cr := field(rec, c.debit), field(rec, c.credit)
+		debit, hasDebit := amount(dr)
+		credit, hasCredit := amount(cr)
+		if (!hasDebit && !hasCredit) || (!hasDebit && dr != "" && dr != "-") || (!hasCredit && cr != "" && cr != "-") {
+			return row, errs.New(errs.CodeStatementExtractFailed, "unreadable debit or credit at CSV record %d", line)
+		}
 		row.Amount = math.Abs(debit)
 		if credit != 0 {
 			row.Amount, row.Direction = math.Abs(credit), sharedModel.StatementCredit
 		}
-	case c.drcr >= 0: // a positive amount and a Dr/Cr column
-		v, _ := amount(field(rec, c.amount))
+	} else {
+		v, ok := amount(field(rec, c.amount))
+		if !ok {
+			return row, errs.New(errs.CodeStatementExtractFailed, "unreadable amount at CSV record %d", line)
+		}
 		row.Amount = math.Abs(v)
-		switch strings.ToLower(field(rec, c.drcr)) {
-		case "c", "cr", "cr.", "credit", "deposit", "in", "inflow", "+":
+		if c.drcr >= 0 {
+			switch strings.ToLower(field(rec, c.drcr)) {
+			case "c", "cr", "cr.", "credit", "deposit", "in", "inflow", "+":
+				row.Direction = sharedModel.StatementCredit
+			}
+		} else if v > 0 { // a signed amount
 			row.Direction = sharedModel.StatementCredit
 		}
-	default: // a signed amount
-		v, _ := amount(field(rec, c.amount))
-		row.Amount = math.Abs(v)
-		if v > 0 {
-			row.Direction = sharedModel.StatementCredit
-		}
-	}
-	if row.Amount == 0 {
-		return sharedModel.StatementRow{}, false
 	}
 	if b, ok := amount(field(rec, c.balance)); ok {
 		row.Balance = &b
@@ -261,7 +280,7 @@ func (c columns) row(rec []string) (sharedModel.StatementRow, bool) {
 	if n, ok := points(field(rec, c.rewards)); ok && n != 0 {
 		row.RewardPoints = &n
 	}
-	return row, true
+	return row, nil
 }
 
 func field(rec []string, i int) string {

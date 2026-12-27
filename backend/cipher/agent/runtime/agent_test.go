@@ -1,9 +1,12 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
@@ -360,5 +363,28 @@ func TestRunSplitsSystemPromptForCaching(t *testing.T) {
 	}
 	if blocks[1].Text != "today is 2026-07-27" {
 		t.Errorf("dynamic block = %q, want the formatted text", blocks[1].Text)
+	}
+}
+
+// Logs are exported, so they never hold what the user was told.
+func TestRunDoesNotLogTheAnswer(t *testing.T) {
+	var logs bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	defer slog.SetDefault(before)
+
+	agent := newTestAgent(t, &scriptedLLM{responses: []sharedModel.ChatResponse{endTurnResponse("You owe Asha 4321")}}, tools.NewToolRegistry())
+	if _, err := agent.Run(testContext(t), sharedModel.ChatRequest{
+		Messages: []sharedModel.AgentMessage{
+			{Role: sharedModel.RoleUser, Content: []sharedModel.ContentBlock{{Type: "text", Text: "who is Ravi"}}},
+		},
+	}, WithUpdateMetadata(false), WithRunMemoryEnabled(false)); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(logs.String(), "run loop is closing") {
+		t.Fatalf("nothing logged: %s", logs.String())
+	}
+	if strings.Contains(logs.String(), "Asha") || strings.Contains(logs.String(), "Ravi") {
+		t.Fatalf("the conversation is in the logs: %s", logs.String())
 	}
 }

@@ -1699,6 +1699,15 @@ func (m *mockCipherPredictionRepo) DeleteByTransactionID(_ context.Context, _ uu
 	return nil
 }
 
+func (m *mockTransactionRepo) LockTransferAccounts(ctx context.Context, budget uuid.UUID, ids []uuid.UUID) error {
+	for _, call := range m.ExpectedCalls {
+		if call.Method == "LockTransferAccounts" {
+			return m.Called(ctx, budget, ids).Error(0)
+		}
+	}
+	return nil
+}
+
 func (m *mockTransactionRepo) LockForDedupe(context.Context, uuid.UUID, uuid.UUID, float64) error {
 	return nil
 }

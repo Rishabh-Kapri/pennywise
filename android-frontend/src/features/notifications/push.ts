@@ -6,6 +6,10 @@ import { apiClient } from '../../utils/api';
 
 let registeredToken: string | null = null;
 
+export function resetDevicePushToken() {
+  registeredToken = null;
+}
+
 // Show pushes while the app is foregrounded (the location snap listener runs
 // alongside; the banner doubles as a "new transaction" alert).
 Notifications.setNotificationHandler({
@@ -56,10 +60,12 @@ async function getExpoPushToken(): Promise<string | null> {
  */
 export async function registerDevicePushToken(): Promise<void> {
   try {
+    const session = apiClient.scope?.session;
     const token = await getExpoPushToken();
+    if (session !== apiClient.scope?.session) return;
     if (!token || token === registeredToken) return;
     await apiClient.post('devices/push-token', { expoPushToken: token, platform: Platform.OS });
-    registeredToken = token;
+    if (session === apiClient.scope?.session) registeredToken = token;
     console.log('[push] device push token registered');
   } catch (error) {
     console.log('[push] failed to register push token', error);
@@ -68,11 +74,14 @@ export async function registerDevicePushToken(): Promise<void> {
 
 /** Removes this device's push token from the backend (call on logout). */
 export async function unregisterDevicePushToken(): Promise<void> {
+  const previous = registeredToken;
+  resetDevicePushToken();
+  const session = apiClient.scope?.session;
   try {
-    const token = registeredToken ?? (await getExpoPushToken());
+    const token = previous ?? (await getExpoPushToken());
+    if (session !== apiClient.scope?.session) return;
     if (!token) return;
     await apiClient.delete(`devices/push-token?expoPushToken=${encodeURIComponent(token)}`);
-    registeredToken = null;
   } catch (error) {
     console.log('[push] failed to unregister push token', error);
   }

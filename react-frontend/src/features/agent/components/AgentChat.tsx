@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
 import {
   CaretDownIcon,
   ChatsIcon,
@@ -19,7 +19,7 @@ import type { WebSocketMessage } from '@/features/websocket/events';
 import { AGENT_STREAM_EVENT, AgentMessageKind, conversationIdFromRoom, subscribeAgentMessages } from '../protocol';
 import type { AgentChatHistoryItem, AgentChatMessage, AgentEventMessageData, MessagePart } from '@/features/agent/types/agent.types';
 import { LoadingState } from '@/utils';
-import { apiClient } from '@/utils';
+import { apiClient, ApiError } from '@/utils/api';
 import { formatTokens, formatUsd } from '@/utils/format';
 import type { ModelUsage } from '@/features/jobs/types/job.types';
 import { Button } from '@/components/common';
@@ -449,9 +449,20 @@ export function AgentChat() {
     return () => window.removeEventListener('pointerdown', handlePointerDown);
   }, [isModelOpen]);
 
+  // Keep the subscription (and its buffered text) when the POST returns
+  // the ID. Ignore delayed events from a run that has already stopped.
+  const currentRun = useRef({ isRunActive, activeRunId });
+  useLayoutEffect(() => {
+    currentRun.current = { isRunActive, activeRunId };
+  }, [isRunActive, activeRunId]);
+
   useEffect(() => {
     const handleAgentEvent = (message: WebSocketMessage) => {
       const parsedMsgData = parseAgentStreamData(message.data);
+      if (parsedMsgData?.runId && parsedMsgData.type !== 'title_update') {
+        const { isRunActive, activeRunId } = currentRun.current;
+        if (!isRunActive || (activeRunId && activeRunId !== parsedMsgData.runId)) return;
+      }
       const streamMessageId = agentStreamMessageId(parsedMsgData);
 
       if (message.eventName === AGENT_STREAM_EVENT && parsedMsgData?.type === 'text_delta') {
@@ -529,11 +540,12 @@ export function AgentChat() {
         return;
       }
 
-      if (message.eventName === AGENT_STREAM_EVENT && parsedMsgData?.type === 'run_completed') {
+      if (message.eventName === AGENT_STREAM_EVENT && (parsedMsgData?.type === 'run_completed' || parsedMsgData?.type === 'run_cancelled')) {
+        setIsAwaitingAgentResponse(false);
         flushPendingTextDelta();
         setIsRunActive(false);
         setActiveRunId(null);
-        setRunPhase('Finished');
+        setRunPhase(parsedMsgData.type === 'run_cancelled' ? 'Stopped' : 'Finished');
         setUsageVersion((v) => v + 1);
         return;
       }
@@ -679,7 +691,6 @@ export function AgentChat() {
         } else {
           setActiveRunId(run.id);
         }
-        dispatch(selectAgentConversation(run.conversationId ?? ''));
       } catch {
         setIsRunActive(false);
         setRunPhase('Failed');
@@ -688,15 +699,59 @@ export function AgentChat() {
     [currentConversationId, dispatch, focusComposerInput, hasSelectedBudget, isSending],
   );
 
+  // Stream events can be lost during a disconnect. Check the durable run
+  // until a terminal event or a status response completes this request.
+  useEffect(() => {
+    if (!activeRunId || activeRunId === '00000000-0000-0000-0000-000000000000') return;
+    let ended = false;
+    let timer: number;
+    const check = async () => {
+      try {
+        const run = await apiClient.get<{ status: string; conversationId?: string }>(`agent/runs/${activeRunId}`);
+        if (ended) return;
+        if (['COMPLETED', 'FAILED', 'CANCELLED'].includes(run.status)) {
+          flushPendingTextDelta();
+          setIsAwaitingAgentResponse(false);
+          setIsRunActive(false);
+          setActiveRunId(null);
+          setRunPhase(run.status === 'COMPLETED' ? 'Finished' : run.status === 'CANCELLED' ? 'Stopped' : 'Failed');
+          setUsageVersion((v) => v + 1);
+          if (run.conversationId) dispatch(fetchAgentConversationMessages(run.conversationId));
+          return;
+        }
+      } catch (error) {
+        if (!ended && error instanceof ApiError && [403, 404].includes(error.status)) {
+          setIsRunActive(false);
+          setIsAwaitingAgentResponse(false);
+          setActiveRunId(null);
+          setRunPhase('This answer is no longer available.');
+          return;
+        }
+        // Retry after the connection returns.
+      }
+      if (!ended) timer = window.setTimeout(check, 5000);
+    };
+    timer = window.setTimeout(check, 5000);
+    return () => { ended = true; window.clearTimeout(timer); };
+  }, [activeRunId, dispatch, flushPendingTextDelta]);
+
   const cancelRun = useCallback(async () => {
     if (!activeRunId || isCancelling) return;
+    if (activeRunId === '00000000-0000-0000-0000-000000000000') {
+      setRunPhase('The server returned no run ID. Stop is unavailable.');
+      setIsRunActive(false);
+      setIsAwaitingAgentResponse(false);
+      setActiveRunId(null);
+      return;
+    }
     setIsCancelling(true);
     try {
-      await apiClient.post(`agent/runs/${activeRunId}/cancel`, {});
+      const run = await apiClient.post<{ status: string }>(`agent/runs/${activeRunId}/cancel`, {});
       flushPendingTextDelta();
       setIsRunActive(false);
       setActiveRunId(null);
-      setRunPhase('Stopped');
+      setIsAwaitingAgentResponse(false);
+      setRunPhase(run.status === 'COMPLETED' ? 'Finished' : run.status === 'FAILED' ? 'Failed' : 'Stopped');
     } catch {
       setRunPhase('Could not stop run');
     } finally {
@@ -966,7 +1021,7 @@ export function AgentChat() {
         </div>
 
         <form className={styles.composer} onSubmit={handleSubmit}>
-          <textarea
+          {isOpen && <textarea
             ref={composerInputRef}
             rows={1}
             placeholder={hasSelectedBudget ? 'How can I help you today?' : 'Select a budget to chat'}
@@ -975,7 +1030,7 @@ export function AgentChat() {
             disabled={isSending || !hasSelectedBudget}
             onChange={(event) => setComposerValue(event.target.value)}
             onKeyDown={handleComposerKeyDown}
-          />
+          />}
           <div className={styles.composerFooter}>
             <span className={styles.composerHint}>Enter to send · Shift+Enter for newline</span>
             <div ref={modelMenuRef} className={styles.modelMenu}>

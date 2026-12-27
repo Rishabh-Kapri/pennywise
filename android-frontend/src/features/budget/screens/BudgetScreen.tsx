@@ -1,6 +1,7 @@
+import { useCanEdit } from '../../sharing/useCanEdit';
 import { BudgetHistory } from './BudgetHistory';
 import { useState } from 'react';
-import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Ellipsis, FolderPlus, TriangleAlert } from 'lucide-react-native';
@@ -79,6 +80,7 @@ function StatTile({ label, value, tone }: { label: string; value: number; tone?:
 }
 
 export function BudgetScreen() {
+  const canEdit = useCanEdit();
   const dispatch = useAppDispatch();
   const navigation = useNavigation<Nav>();
   const month = useAppSelector(selectSelectedMonth);
@@ -175,7 +177,7 @@ export function BudgetScreen() {
                   {`${formatCurrency(groupSpent)} of ${formatCurrency(groupBudgeted)} · ${formatCurrency(group.balance?.[month] ?? 0)} left`}
                 </AppText>
               </View>
-              {isUserGroup(group) ? (
+              {canEdit && isUserGroup(group) ? (
                 <CircleButton label={`${group.name} actions`} onPress={() => setGroupSheet(group)}>
                   <Ellipsis size={16} color={colors.text} />
                 </CircleButton>
@@ -216,7 +218,9 @@ export function BudgetScreen() {
                         </AppText>
                       </View>
                     </Pressable>
-                    {category.id ? (
+                    {!canEdit ? (
+                      <AppText tabular>{formatCurrency(budgeted)}</AppText>
+                    ) : category.id ? (
                       <AssignedButton
                         value={budgeted}
                         onPress={() => setEditing({ id: category.id as string, name: category.name, budgeted, balance })}
@@ -229,7 +233,7 @@ export function BudgetScreen() {
         );
       })}
 
-      <Pressable
+      {canEdit && <Pressable
         accessibilityRole="button"
         style={({ pressed }) => [styles.newGroup, pressed && styles.pressed]}
         onPress={() => setGroupSheet('new')}
@@ -238,21 +242,25 @@ export function BudgetScreen() {
         <AppText weight="semibold" tone="primary">
           New group
         </AppText>
-      </Pressable>
+      </Pressable>}
 
-      {groupSheet ? (
+      {canEdit && groupSheet ? (
         <GroupSheet group={groupSheet === 'new' ? null : groupSheet} month={month} onClose={() => setGroupSheet(null)} />
       ) : null}
 
       <AmountSheet
-        visible={editing !== null}
+        visible={canEdit && editing !== null}
         title={editing ? `Assign to ${editing.name}` : ''}
         subtitle={editing ? `${formatCurrency(editing.balance)} available · type a sum like 1200+300` : undefined}
         initialValue={editing?.budgeted ?? 0}
         onClose={() => setEditing(null)}
-        onSave={(budgeted) => {
+        onSave={async (budgeted) => {
           if (editing && budgeted !== editing.budgeted) {
-            dispatch(updateCategoryBudget({ categoryId: editing.id, month, budgeted }));
+            const result = await dispatch(updateCategoryBudget({ categoryId: editing.id, month, budgeted }));
+            if (updateCategoryBudget.rejected.match(result)) {
+              Alert.alert('Could not save assignment', result.error.message ?? 'Try again.');
+              return;
+            }
           }
           setEditing(null);
         }}

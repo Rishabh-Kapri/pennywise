@@ -57,14 +57,23 @@ function versionFor(id: string, given?: number): number | undefined {
 
 const writeQueues = new Map<string, Promise<unknown>>();
 
+export function clearTransactionVersions() {
+  latestVersions.clear();
+  writeQueues.clear();
+}
+
 /**
  * Runs one transaction's writes one after another, so each sends the version
  * the previous one returned. Two in flight together would both send the old
  * version and the second would be refused as a conflict.
  */
 function queueWrite<T>(id: string, write: () => Promise<T>): Promise<T> {
+  const visit = apiClient.scope?.budget;
   const previous = writeQueues.get(id) ?? Promise.resolve();
-  const next = previous.catch(() => undefined).then(write);
+  const next = previous.catch(() => undefined).then(() => {
+    if (apiClient.scope?.budget !== visit) throw new Error('Budget changed');
+    return write();
+  });
   writeQueues.set(id, next);
   next
     .finally(() => {

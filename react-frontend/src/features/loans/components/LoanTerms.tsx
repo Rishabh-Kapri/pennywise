@@ -1,3 +1,4 @@
+import { EditOnly } from '../../sharing/EditOnly';
 import { useState } from 'react';
 import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
 import { Button, Field, Input } from '@/components/common';
@@ -40,9 +41,9 @@ export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditS
       title="Rate and EMI history"
       actions={
         !draft && (
-          <Button size="sm" variant="secondary" onClick={() => begin()}>
+          <EditOnly><Button size="sm" variant="secondary" onClick={() => begin()}>
             Add a change
-          </Button>
+          </Button></EditOnly>
         )
       }
     >
@@ -119,7 +120,7 @@ export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditS
               <td className={styles.num}>{t.rate}%</td>
               <td className={styles.num}>{formatBudgetAmount(t.amount)}</td>
               <td className={styles.tools}>
-                <Button
+                <EditOnly><Button
                   size="sm"
                   variant="ghost"
                   iconOnly
@@ -128,9 +129,9 @@ export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditS
                   onClick={() => (t.base ? onEditStart() : begin(t))}
                 >
                   <PencilSimpleIcon size={16} />
-                </Button>
+                </Button></EditOnly>
                 {!t.base && (
-                  <Button
+                  <EditOnly><Button
                     size="sm"
                     variant="ghost"
                     iconOnly
@@ -139,7 +140,7 @@ export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditS
                     onClick={() => void l.removeTerm(t.effectiveOn)}
                   >
                     <TrashIcon size={16} />
-                  </Button>
+                  </Button></EditOnly>
                 )}
               </td>
             </tr>
@@ -191,7 +192,7 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
       <p className={styles.muted}>
         Enter the principal outstanding from a loan statement. Comparing never changes your loan.
       </p>
-      <form
+      <EditOnly><form
         className={styles.compare}
         onSubmit={(e) => {
           e.preventDefault();
@@ -216,7 +217,7 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
         <Button type="submit" variant="secondary" disabled={l.busy || !valid}>
           Compare
         </Button>
-      </form>
+      </form></EditOnly>
       {l.checks.length > 0 && (
         <table className={styles.table}>
           <thead>
@@ -242,7 +243,7 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
                   <td className={styles.num}>{formatCurrency(c.outstanding)}</td>
                   <td className={styles.num}>{formatCurrency(c.calculated)}</td>
                   <td className={styles.tools}>
-                    <Button
+                    <EditOnly><Button
                       size="sm"
                       variant="ghost"
                       iconOnly
@@ -251,7 +252,7 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
                       onClick={() => void l.saveCheck(c.asOf, null)}
                     >
                       <TrashIcon size={16} />
-                    </Button>
+                    </Button></EditOnly>
                   </td>
                 </tr>
               );
@@ -267,9 +268,9 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
               : 'Your lender seems to charge interest for each calendar month, whatever day the EMI is paid. Counting it that way matches.'}
           </p>
           <div className={styles.formActions}>
-            <Button size="sm" variant="primary" disabled={switching} onClick={() => void switchCycle()}>
+            <EditOnly><Button size="sm" variant="primary" disabled={switching} onClick={() => void switchCycle()}>
               Count it that way
-            </Button>
+            </Button></EditOnly>
             {loans.length > 1 && <span className={styles.muted}>For {loans.map(l.name).join(' and ')}</span>}
           </div>
         </div>

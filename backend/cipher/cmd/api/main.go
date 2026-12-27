@@ -204,7 +204,7 @@ func main() {
 		LLMCallTimeout: cfg.LLMCallTimeout,
 	})
 
-	agentService := agentrun.NewAgentService(agent, pennywiseHttpTransport, memoryService, llmResolver)
+	agentService := agentrun.NewAgentService(agent, pennywiseHttpTransport, memoryService, llmResolver, database.Agent)
 
 	// Handler
 	predictionHandler := handler.NewPredictionHandler(predictionService)
@@ -271,6 +271,7 @@ func main() {
 			agentApi := api.Group("/agent")
 			agentApi.Use(sharedMiddleware.BudgetIdMiddleware(database.BudgetMember))
 			agentApi.POST("/runs", agentHandler.CreateRun)
+			agentApi.POST("/runs/:id/cancel", agentHandler.CancelRun)
 		}
 	}
 

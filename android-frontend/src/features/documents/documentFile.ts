@@ -36,6 +36,7 @@ export interface DocumentFileRef {
   id: string;
   fileName: string;
   mimeType: string;
+  sizeBytes?: number;
   /** API path of the body; defaults to the document library's. A statement's
    * PDF lives at statements/:id/file. */
   contentPath?: string;
@@ -47,28 +48,42 @@ export interface DocumentFileRef {
 /** Cache path a document's body is read from; shared across every screen. */
 export function documentCacheUri(doc: DocumentFileRef): string {
   const prefix = doc.contentPath ? 'file' : 'receipt';
-  return `${FileSystem.cacheDirectory}${prefix}-${doc.id}${extensionFor(doc.fileName, doc.mimeType)}`;
+  // Earlier versions wrote HTTP error bodies directly to receipt-<id>.
+  return `${FileSystem.cacheDirectory}v2-${apiClient.documentScope}-${prefix}-${doc.id}${extensionFor(doc.fileName, doc.mimeType)}`;
 }
 
-/**
- * Makes the document body available locally for viewing, downloading it into
- * the app cache only if it is not already there. Returns the local file URI.
- */
-export async function ensureDocumentCached(doc: DocumentFileRef): Promise<string> {
-  const target = documentCacheUri(doc);
+let sequence = 0;
 
-  const info = await FileSystem.getInfoAsync(target);
-  // Reauthorize originals on every view and save, including after a login switch.
-  if (!doc.contentPath && doc.mimeType !== 'application/pdf' && info.exists && info.size > 0 && !doc.fresh) {
+async function hasBody(uri: string, expected?: number) {
+  const info = await FileSystem.getInfoAsync(uri);
+  return info.exists && info.size > 0 && (!expected || info.size === expected);
+}
+
+/** Expo on Android writes the response body even on a 401. Only publish a
+ * complete download, keeping concurrent thumbnail and viewer attempts separate. */
+export async function ensureDocumentCached(doc: DocumentFileRef): Promise<string> {
+  const visit = apiClient.scope?.budget;
+  const target = documentCacheUri(doc);
+  // Reauthorize PDF originals and statements on every view and save.
+  if (!doc.contentPath && doc.mimeType !== 'application/pdf' && !doc.fresh && await hasBody(target, doc.sizeBytes)) {
     return target;
   }
+  if (apiClient.scope?.budget !== visit) throw new Error('Budget changed');
 
-  const { url, headers } = apiClient.getAuthorizedRequest(doc.contentPath ?? `documents/${doc.id}/content`);
-  const result = await FileSystem.downloadAsync(url, target, { headers });
-  if (result.status !== 200) {
-    throw new Error(`Could not load this document (HTTP ${result.status})`);
+  const staging = `${target}.${Date.now()}-${++sequence}.part`;
+  try {
+    const result = await apiClient.download(doc.contentPath ?? `documents/${doc.id}/content`, (url, headers) =>
+      FileSystem.downloadAsync(url, staging, { headers })
+    );
+    if (result.status !== 200) throw new Error(`Could not load this document (HTTP ${result.status})`);
+    if (!(await hasBody(staging, doc.sizeBytes))) throw new Error('The document download was incomplete.');
+    if (apiClient.scope?.budget !== visit) throw new Error('Budget changed');
+    await FileSystem.moveAsync({ from: staging, to: target });
+    return target;
+  } catch (error) {
+    await FileSystem.deleteAsync(staging, { idempotent: true }).catch(() => undefined);
+    throw error;
   }
-  return target;
 }
 
 export type SaveResult =

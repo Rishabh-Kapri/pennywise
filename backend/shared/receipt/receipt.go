@@ -7,7 +7,6 @@ package receipt
 import (
 	"fmt"
 	"math"
-	"math/bits"
 	"strconv"
 	"strings"
 
@@ -15,12 +14,24 @@ import (
 	"github.com/google/uuid"
 )
 
+// MaxPages and MaxBytes bound one receipt, including all its attached files.
+const (
+	MaxPages = 8
+	MaxBytes = 40 << 20
+)
+
 // rounding is how far, in paise, a bill's lines may be from its total, and the
 // total from what was paid: shops round to the rupee and don't always print it.
 const rounding = 100
 
-// maxExtras bounds the search in settle. A real bill has a handful.
-const maxExtras = 12
+// CurrencyProblem also covers older readings that did not capture a currency.
+// Never treat an unknown amount as rupees, even if a payment matches it.
+func CurrencyProblem(currency string) string {
+	if strings.EqualFold(strings.TrimSpace(currency), model.BudgetCurrency) {
+		return ""
+	}
+	return "The receipt's currency couldn't be confirmed as INR. Check the payment and enter its amount in rupees."
+}
 
 func paise(v float64) int64 { return int64(math.Round(v * 100)) }
 
@@ -28,6 +39,10 @@ func paise(v float64) int64 { return int64(math.Round(v * 100)) }
 // receipt's items. Delivery, tax and discounts are shared by price.
 func Suggest(r model.Receipt, paid float64) model.ReceiptSuggestion {
 	s := model.ReceiptSuggestion{Shop: r.Shop, Date: r.Date, Parts: []model.ReceiptPart{}}
+	if problem := CurrencyProblem(r.Currency); problem != "" {
+		s.Problem = problem
+		return s
+	}
 	items, extras := tidy(r)
 	stop := func(format string, args ...any) model.ReceiptSuggestion {
 		s.Problem, s.Items = fmt.Sprintf(format, args...), items
@@ -99,26 +114,15 @@ func tidy(r model.Receipt) (items []model.ReceiptItem, extras []int64) {
 	return items, extras
 }
 
-// settle returns how far items and extras are from the total, 0 when they
-// agree. Bills print tax that is already in the prices next to tax added on
-// top, and models can't always tell them apart, so extras that must be left
-// out to reach the total are left out.
+// settle includes every charge and discount. The reader excludes taxes
+// already in the prices. If that is unclear, a person must check the total.
 func settle(bought int64, extras []int64, total int64) int64 {
 	off := bought - total
 	for _, e := range extras {
 		off += e
 	}
-	if len(extras) > maxExtras {
-		extras = nil
-	}
-	for left := range 1 << len(extras) {
-		rest := off
-		for m := uint(left); m != 0; m &= m - 1 {
-			rest -= extras[bits.TrailingZeros(m)]
-		}
-		if max(rest, -rest) <= rounding {
-			return 0
-		}
+	if off >= -rounding && off <= rounding {
+		return 0
 	}
 	return off
 }

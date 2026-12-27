@@ -1321,6 +1321,10 @@ func TestPayeeHandler_DeleteById(t *testing.T) {
 
 type mockTransactionService struct{ mock.Mock }
 
+func (m *mockTransactionService) ValidateBooking(ctx context.Context, txn model.Transaction) error {
+	return m.Called(ctx, txn).Error(0)
+}
+
 func (m *mockTransactionService) GetAll(ctx context.Context) ([]model.Transaction, error) {
 	args := m.Called(ctx)
 	if v := args.Get(0); v != nil {

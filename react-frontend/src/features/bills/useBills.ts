@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useAppDispatch } from '../../app/hooks';
 import { apiClient } from '../../utils/api';
+import { fetchRecurringTransactions } from '../recurring/store/recurringSlice';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
 
 export type Bill = {
@@ -74,6 +76,7 @@ export function billWaiting(b: Bill, today: string): string {
 
 /** Upcoming bills and payments that look like they repeat. */
 export function useBills() {
+  const dispatch = useAppDispatch();
   const [bills, setBills] = useState<Bill[]>();
   const [cards, setCards] = useState<CardDue[]>([]);
   const [repeating, setRepeating] = useState<Repeating[]>([]);
@@ -136,8 +139,8 @@ export function useBills() {
     },
     /** Watches for the payment from now on. */
     track: (r: Repeating, autopay: boolean, subscription: boolean) =>
-      run(() =>
-        apiClient.post('recurring-transactions', {
+      run(async () => {
+        await apiClient.post('recurring-transactions', {
           name: r.payee,
           accountId: r.accountId,
           payeeId: r.payeeId,
@@ -150,8 +153,9 @@ export function useBills() {
           mode: 'track',
           autopay,
           subscription,
-        }),
-      ),
+        });
+        void dispatch(fetchRecurringTransactions());
+      }),
     dismiss: (r: Repeating) => run(() => apiClient.delete(`bills/suggestions/${r.payeeId}`)),
   };
 }

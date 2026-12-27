@@ -204,12 +204,13 @@ type SourceMatchQuery struct {
 	Text      string
 }
 
-// UnsourcedMatch is a transaction FindUnsourced found: made by hand or from
-// a statement, with no email or SMS behind it.
+// UnsourcedMatch is a transaction made by hand or from a receipt or statement,
+// with no email or SMS behind it.
 type UnsourcedMatch struct {
 	TransactionID uuid.UUID
 	Date          string // YYYY-MM-DD
 	PayeeName     string
+	Amount        float64
 }
 
 // SourceMatchCandidate is a transaction SourceMatchQuery found, and when its

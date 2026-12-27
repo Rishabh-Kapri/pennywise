@@ -1,3 +1,4 @@
+import { EditOnly } from '../../sharing/EditOnly';
 import { useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { Pencil, Trash2 } from 'lucide-react-native';
@@ -80,9 +81,9 @@ export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditS
           </Button>
         </View>
       ) : (
-        <Button variant="secondary" onPress={() => begin()}>
+        <EditOnly><Button variant="secondary" onPress={() => begin()}>
           Add a change
-        </Button>
+        </Button></EditOnly>
       )}
       {l.terms.map((t) => (
         <View key={t.effectiveOn} style={styles.row}>
@@ -100,9 +101,9 @@ export function LoanTerms({ links: l, onEditStart }: { links: LoanLinks; onEditS
               {t.rate}%
             </AppText>
           </View>
-          <IconAction icon={Pencil} label="Edit" disabled={l.busy} onPress={() => (t.base ? onEditStart() : begin(t))} />
+          <EditOnly><IconAction icon={Pencil} label="Edit" disabled={l.busy} onPress={() => (t.base ? onEditStart() : begin(t))} /></EditOnly>
           {t.base ? null : (
-            <IconAction icon={Trash2} label="Remove" disabled={l.busy} onPress={() => void l.removeTerm(t.effectiveOn)} />
+            <EditOnly><IconAction icon={Trash2} label="Remove" disabled={l.busy} onPress={() => void l.removeTerm(t.effectiveOn)} /></EditOnly>
           )}
         </View>
       ))}
@@ -145,6 +146,7 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
   return (
     <Card style={styles.card}>
       <AppText variant="heading">Check with your lender</AppText>
+      <EditOnly>
       <AppText variant="caption" muted>
         Enter the principal outstanding from a loan statement. This never changes your loan.
       </AppText>
@@ -158,6 +160,7 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
       <Button variant="secondary" disabled={l.busy || !dated || !isMoney(amount)} onPress={() => void save()}>
         Compare
       </Button>
+      </EditOnly>
       {l.checks.map((c) => {
         const gap = c.calculated - c.outstanding;
         return (
@@ -176,7 +179,7 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
                 Pennywise {formatCurrency(c.calculated)}
               </AppText>
             </View>
-            <IconAction icon={Trash2} label="Remove" disabled={l.busy} onPress={() => void l.saveCheck(c.asOf, null)} />
+            <EditOnly><IconAction icon={Trash2} label="Remove" disabled={l.busy} onPress={() => void l.saveCheck(c.asOf, null)} /></EditOnly>
           </View>
         );
       })}
@@ -187,9 +190,9 @@ export function LoanBalanceChecks({ links: l }: { links: LoanLinks }) {
               ? 'Your lender seems to count interest from one EMI date to the next. Counting it that way matches.'
               : 'Your lender seems to charge interest for each calendar month, whatever day the EMI is paid. Counting it that way matches.'}
           </AppText>
-          <Button disabled={switching} onPress={() => void switchCycle()}>
+          <EditOnly><Button disabled={switching} onPress={() => void switchCycle()}>
             Count it that way
-          </Button>
+          </Button></EditOnly>
           {loans.length > 1 ? (
             <AppText variant="caption" muted>
               For {loans.map(l.name).join(' and ')}

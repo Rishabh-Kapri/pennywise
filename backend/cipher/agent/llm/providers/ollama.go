@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/httpclient"
@@ -35,6 +37,8 @@ type ollamaChatReq struct {
 }
 
 type ollamaMessage struct {
+	Thinking  string           `json:"thinking,omitempty"`
+	ToolName  string           `json:"tool_name,omitempty"`
 	Role      string           `json:"role"`
 	Content   string           `json:"content"`
 	Images    []string         `json:"images,omitempty"`
@@ -62,6 +66,7 @@ type ollamaToolCallFunction struct {
 }
 
 type ollamaChatRes struct {
+	Error           string        `json:"error,omitempty"`
 	Model           string        `json:"model"`
 	Message         ollamaMessage `json:"message"`
 	Done            bool          `json:"done"`
@@ -141,8 +146,9 @@ func toOllamaMessages(messages []sharedModel.AgentMessage) []ollamaMessage {
 	for _, msg := range messages {
 		if msg.ToolResult != nil {
 			out = append(out, ollamaMessage{
-				Role:    string(sharedModel.RoleTool),
-				Content: contentBlocksText(msg.ToolResult.Content),
+				Role:     string(sharedModel.RoleTool),
+				ToolName: msg.ToolResult.Name,
+				Content:  contentBlocksText(msg.ToolResult.Content),
 			})
 			continue
 		}
@@ -219,7 +225,7 @@ func (c *ollamaClient) fromOllamaRes(res ollamaChatRes) sharedModel.ChatResponse
 }
 
 func toOllamaStopReason(res ollamaChatRes) sharedModel.StopReason {
-	if len(res.Message.ToolCalls) > 0 {
+	if len(res.Message.ToolCalls) > 0 && res.DoneReason != "length" {
 		return sharedModel.StopReasonToolUse
 	}
 
@@ -261,7 +267,63 @@ func (c *ollamaClient) Stream(
 	req sharedModel.ChatRequest,
 	conversationID *string,
 ) <-chan sharedModel.StreamChunk {
+	payload := c.toOllamaReq(req)
+	payload.Stream = true
 	events := make(chan sharedModel.StreamChunk)
-	close(events)
+	go func() {
+		defer close(events)
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		send := func(chunk sharedModel.StreamChunk) bool {
+			return sendStreamChunk(ctx, events, chunk)
+		}
+		headers := map[string][]string{"Accept": {"application/x-ndjson"}}
+		res, err := transport.StreamPost(ctx, c.httpClient, ollamaChatPath, headers, payload)
+		if err != nil {
+			send(sharedModel.StreamChunk{Type: sharedModel.ChunkEventError, Text: err.Error()})
+			return
+		}
+
+		toolIndex := 0
+		for event := range res.Events {
+			var part ollamaChatRes
+			if err := json.Unmarshal(event.Data, &part); err != nil || part.Error != "" {
+				send(sharedModel.StreamChunk{Type: sharedModel.ChunkEventError, Text: cmp.Or(part.Error, "invalid Ollama response")})
+				return
+			}
+			if text := part.Message.Thinking; text != "" && !send(sharedModel.StreamChunk{Type: sharedModel.ChunkEventReasoning, Text: text}) {
+				return
+			}
+			if text := part.Message.Content; text != "" && !send(sharedModel.StreamChunk{Type: sharedModel.ChunkEventText, Text: text}) {
+				return
+			}
+			// Ollama sends complete calls without IDs, sometimes before the
+			// final usage-only chunk. Give each call its own replayable ID.
+			for _, call := range part.Message.ToolCalls {
+				if !send(sharedModel.StreamChunk{
+					Type: sharedModel.ChunkEventToolCallStart, OutputIndex: toolIndex,
+					ToolCallID: uuid.NewString(), ToolName: call.Function.Name,
+				}) || !send(sharedModel.StreamChunk{
+					Type: sharedModel.ChunkEventToolCallDelta, OutputIndex: toolIndex,
+					ToolArgsDelta: string(call.Function.Arguments),
+				}) || !send(sharedModel.StreamChunk{Type: sharedModel.ChunkEventToolCall, OutputIndex: toolIndex}) {
+					return
+				}
+				toolIndex++
+			}
+			if part.Done {
+				reason := toOllamaStopReason(part)
+				if reason == sharedModel.StopReasonEndTurn && toolIndex > 0 {
+					reason = sharedModel.StopReasonToolUse
+				}
+				send(sharedModel.StreamChunk{
+					Type: sharedModel.ChunkEventCompleted, Model: part.Model,
+					StopReason: reason, Usage: c.fromOllamaRes(part).Usage,
+				})
+				return
+			}
+		}
+		send(sharedModel.StreamChunk{Type: sharedModel.ChunkEventError, Text: "Ollama stream ended before completion"})
+	}()
 	return events
 }

@@ -12,7 +12,6 @@ import {
 import { apiClient, LoadingState } from '@/utils';
 import { getCurrentMonthKey } from '@/utils/date.utils';
 import { cashFlowReportEndpoint, reportStartMonth } from '@/app/startupRequests';
-import { setSelectedBudget } from '@/features/budget/store/budgetSlice';
 import type { RootState } from '@/app/store';
 
 export interface ReportQueryArgs {
@@ -68,7 +67,7 @@ export function saveTreatments(treatments: Record<string, GroupTreatment>) {
   }
 }
 
-function loadTreatments(): Record<string, GroupTreatment> {
+export function loadTreatments(): Record<string, GroupTreatment> {
   try {
     return JSON.parse(localStorage.getItem(TREATMENTS_KEY) ?? '{}') as Record<string, GroupTreatment>;
   } catch {
@@ -85,7 +84,7 @@ const initialState: ReportState = {
   filters: EMPTY_REPORT_FILTERS,
   cashFlow: null,
   cashFlowLoading: LoadingState.IDLE,
-  groupTreatments: loadTreatments(),
+  groupTreatments: {},
   netWorth: null,
   netWorthLoading: LoadingState.IDLE,
   error: null,
@@ -118,11 +117,6 @@ const reportSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(setSelectedBudget, (state) => {
-        // filters hold the old budget's account/category ids
-        state.filters = EMPTY_REPORT_FILTERS;
-        invalidateReports(state);
-      })
       .addCase(fetchCashFlowReport.pending, (state, action) => {
         state.cashFlowRequest = action.meta.requestId;
         state.cashFlowLoading = LoadingState.PENDING;

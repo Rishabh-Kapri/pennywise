@@ -1,5 +1,5 @@
 import type { JobRow } from './jobTree';
-import { REASON_LABELS, reasonOf, type ReasonGroup } from './reviewForm';
+import { REASON_LABELS, foreignCurrency, needsINR, reasonOf, type ReasonGroup } from './reviewForm';
 import type { InboundMessage, InboundMessageList, PipelineAdapter, PipelineStep, RerunStep } from './types';
 
 /**
@@ -58,7 +58,12 @@ export function messageTitle(message: InboundMessage): string {
 export function messageAmount(message: InboundMessage): string {
   const entities = entitiesOf(message);
   const amount = Math.abs(entities?.amount ?? 0);
-  return amount ? formatMoney(amount, entities?.currency) : '';
+  if (!amount) return '';
+  const currency = foreignCurrency(message.review);
+  if (needsINR(message.review) && (!currency || !/^[A-Z]{3}$/.test(currency))) {
+    return [currency, amount].filter(Boolean).join(' ');
+  }
+  return formatMoney(amount, currency);
 }
 
 export function formatMoney(amount: number, currency?: string): string {

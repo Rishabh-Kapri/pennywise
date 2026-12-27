@@ -1,3 +1,4 @@
+import { useCanEdit } from '../../sharing/useCanEdit';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ArrowLeftRight, Check } from 'lucide-react-native';
@@ -63,6 +64,7 @@ export const TransactionRow = memo(function TransactionRow({
 }) {
   const { net: amount, whole } = amountIn(txn, categoryIds);
   const transfer = Boolean(txn.transferAccountId);
+  const canEdit = useCanEdit();
   const unapproved = txn.status === TransactionStatus.UNAPPROVED;
   const uncategorized = !txn.categoryId && !transfer;
   const name = txn.payeeName || 'Unknown payee';
@@ -98,7 +100,7 @@ export const TransactionRow = memo(function TransactionRow({
         <AppText variant="caption" muted numberOfLines={1} style={[styles.txnMain, uncategorized && styles.warnText]}>
           {transfer ? 'Transfer' : categoryLabel(txn.categoryName, txn.categoryParts) || 'Uncategorized'}
         </AppText>
-        {unapproved ? (
+        {canEdit && unapproved ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Approve"

@@ -40,7 +40,8 @@ type TransactionSourceRepository interface {
 
 	// FindUnsourced lists transactions on q's account for q's amount, dated
 	// within days of q.On, that no email or SMS created: added by hand or
-	// from a statement. Nearest date first.
+	// from a statement. One that came with a bill may differ by up to a rupee.
+	// Nearest amount first, then the nearest date.
 	FindUnsourced(ctx context.Context, q model.SourceMatchQuery, days int) ([]model.UnsourcedMatch, error)
 	// LookupKey returns the key of the transaction's oldest source that has
 	// one, or nil when none does.

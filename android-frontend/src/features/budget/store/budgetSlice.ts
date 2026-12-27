@@ -39,6 +39,8 @@ const budgetSlice = createSlice({
       state.selectedMonth = action.payload;
     },
     setSelectedBudget: (state, action: PayloadAction<Budget>) => {
+      state.loading = LoadingState.SUCCESS;
+      state.error = null;
       state.selectedBudget = { ...action.payload, isSelected: true };
       state.isRestored = false;
       state.allBudgets = state.allBudgets.map((budget) => ({
@@ -88,6 +90,7 @@ const budgetSlice = createSlice({
       })
       .addCase(createBudget.fulfilled, (state, action) => {
         state.loading = LoadingState.SUCCESS;
+        state.isRestored = false;
         state.selectedBudget = action.payload;
         state.allBudgets = [action.payload, ...state.allBudgets.filter((budget) => budget.id !== action.payload.id)];
         state.selectedMonth = getCurrentMonthKey();

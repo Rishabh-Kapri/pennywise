@@ -43,12 +43,44 @@ func (s Bills) Refresh(ctx context.Context, budget *uuid.UUID) error {
 	if err != nil {
 		return err
 	}
+	// Plan and Bills are read frequently. Avoid two writes per future
+	// occurrence and a matching UPDATE when the worker is already current.
+	if budget != nil {
+		needed, err := s.needsRefresh(ctx, *budget, rules, today, horizon)
+		if err != nil || !needed {
+			return err
+		}
+	}
 	var failed error
 	for _, rule := range rules {
 		// One bad rule must not stop the rest.
 		failed = errors.Join(failed, s.expect(ctx, rule, today, horizon))
 	}
 	return errors.Join(failed, s.Repo.MatchPayments(ctx, budget))
+}
+
+func (s Bills) needsRefresh(ctx context.Context, budget uuid.UUID, rules []model.RecurringTransaction, today, horizon string) (bool, error) {
+	var ids []uuid.UUID
+	var periods []string
+	for _, rule := range rules {
+		for range 400 {
+			on := rule.NextDate
+			if string(on) > horizon || rule.EndDate != nil && *rule.EndDate != "" && on > *rule.EndDate {
+				break
+			}
+			if string(on) <= today {
+				return true, nil // MarkRun must advance this rule.
+			}
+			ids = append(ids, rule.ID)
+			periods = append(periods, string(on))
+			next, err := rule.Frequency.Next(on, rule.IntervalCount, rule.AnchorDay)
+			if err != nil {
+				return true, nil // Refresh still processes other valid rules.
+			}
+			rule.NextDate = next
+		}
+	}
+	return s.Repo.NeedsRefresh(ctx, budget, ids, periods)
 }
 
 func (s Bills) expect(ctx context.Context, rule model.RecurringTransaction, today, horizon string) error {

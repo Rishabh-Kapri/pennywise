@@ -1267,6 +1267,7 @@ func (s *statementService) CreateMissing(
 		Skipped: []string{},
 		Failed:  []model.StatementCreateFailure{},
 	}
+	batch := make(map[uuid.UUID]bool, len(req.Items))
 	for _, item := range req.Items {
 		m, ok := missing[item.RowID]
 		if !ok {
@@ -1280,9 +1281,11 @@ func (s *statementService) CreateMissing(
 			continue
 		}
 
-		created, err := s.createFromRow(ctx, budgetID, *m.accountID, m.row, m.hash, item, payeeByName, snapshot)
+		created, err := s.createFromRow(ctx, budgetID, *m.accountID, m.row, m.hash, item, payeeByName, snapshot, batch)
 		switch {
 		case err == nil && created != nil:
+			delete(missing, item.RowID)
+			batch[*created] = true
 			result.Created = append(result.Created, *created)
 		case err == nil || isUniqueViolation(err):
 			result.Skipped = append(result.Skipped, item.RowID)
@@ -1304,6 +1307,7 @@ func (s *statementService) createFromRow(
 	item model.StatementCreateItem,
 	payeeByName map[string]uuid.UUID,
 	snapshot time.Time,
+	batch map[uuid.UUID]bool,
 ) (*uuid.UUID, error) {
 	var createdID *uuid.UUID
 	var newPayee *model.Payee
@@ -1314,7 +1318,7 @@ func (s *statementService) createFromRow(
 		if err := s.transactionRepo.LockForDedupe(ctx, budgetID, accountID, row.SignedAmount()); err != nil {
 			return err
 		}
-		if arrived, err := s.arrivedSince(ctx, budgetID, accountID, row, snapshot); err != nil {
+		if arrived, err := s.arrivedSince(ctx, budgetID, accountID, row, snapshot, batch); err != nil {
 			return err
 		} else if arrived {
 			return nil // skipped: reconcile again to see the match
@@ -1362,12 +1366,15 @@ func (s *statementService) createFromRow(
 }
 
 // arrivedSince reports whether a transaction for row's amount, within the
-// match window of its date, was added to the account after snapshot.
+// match window of its date, was added to the account after snapshot. The ones
+// in batch were made from the same statement's other rows: two equal fares are
+// two payments.
 func (s *statementService) arrivedSince(
 	ctx context.Context,
 	budgetID, accountID uuid.UUID,
 	row model.StatementRow,
 	snapshot time.Time,
+	batch map[uuid.UUID]bool,
 ) (bool, error) {
 	from := shiftDate(row.Date, -statementMatchWindowDays)
 	to := shiftDate(row.Date, statementMatchWindowDays)
@@ -1382,7 +1389,7 @@ func (s *statementService) arrivedSince(
 	amount := row.SignedAmount()
 	for _, t := range txns {
 		if t.Status != model.TransactionStatusRejected && t.CreatedAt.After(snapshot) &&
-			math.Abs(t.Amount-amount) < 0.005 {
+			!batch[t.ID] && math.Abs(t.Amount-amount) < amountEpsilon {
 			return true, nil
 		}
 	}

@@ -22,6 +22,6 @@ export const acceptInvite = (id: string) =>
   apiClient.post<{ budgetId: string }, Record<string, never>>(`invites/${id}/accept`, {});
 export const declineInvite = (id: string) =>
   apiClient.post<void, Record<string, never>>(`invites/${id}/decline`, {});
-// apiClient leaves x-budget-id off endpoints containing "budgets".
+// apiClient leaves x-budget-id off the budgets routes.
 export const leaveBudget = (budgetId: string) =>
   apiClient.post<void, Record<string, never>>(`budgets/${budgetId}/leave`, {});

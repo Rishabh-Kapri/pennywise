@@ -56,17 +56,10 @@ export default function BudgetSwitcher() {
       return;
     }
 
-    if (selectedBudget?.id && selectedBudget.id !== budget.id) {
-      dispatch(
-        updateBudgetSelection({
-          budget: selectedBudget,
-          isSelected: false,
-        }),
-      );
+    if (budget.id !== selectedBudget?.id) {
+      dispatch(setSelectedBudget(budget));
+      dispatch(updateBudgetSelection({ budget, isSelected: true }));
     }
-
-    dispatch(updateBudgetSelection({ budget, isSelected: true }));
-    dispatch(setSelectedBudget(budget));
     setIsOpen(false);
   };
 

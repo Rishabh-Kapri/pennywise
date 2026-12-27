@@ -127,6 +127,57 @@ func TestMailConnectionRepository(t *testing.T) {
 		t.Fatalf("resumed = %+v, %v", resumed, err)
 	}
 
+	// Reconnecting keeps the cursor, unless the mailbox was paused: then it
+	// starts again from now, so mail from the pause isn't fetched.
+	kept, err := repo.Upsert(ctx, "gmail", "me@gmail.com", []byte("sealed-4"), b2)
+	if err != nil || kept.Cursor != "2000" || !kept.LastSyncAt.Equal(resumeStart) {
+		t.Fatalf("reconnected = %+v, %v", kept, err)
+	}
+	if _, err := repo.SetPaused(ctx, c.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := repo.Upsert(ctx, "gmail", "me@gmail.com", []byte("sealed-5"), b2)
+	if err != nil || fresh.PausedAt != nil || fresh.Cursor != "" || !fresh.LastSyncAt.After(resumeStart) {
+		t.Fatalf("reconnected while paused = %+v, %v", fresh, err)
+	}
+	if err := repo.SaveWatch(ctx, c.ID, "3000", expires, nil); err != nil {
+		t.Fatal(err)
+	}
+	if fresh, _ = repo.GetByID(ctx, c.ID); fresh.Cursor != "3000" {
+		t.Fatalf("cursor after the new watch = %q", fresh.Cursor)
+	}
+
+	// Resuming with a refused grant clears paused_at, but the old cursor
+	// must stay unusable until a new watch actually succeeds.
+	if _, err := repo.SetPaused(ctx, c.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SaveFailure(ctx, c.ID, model.MailConnectionNeedsReconnect, "revoked"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SetPaused(ctx, c.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SaveWatch(ctx, c.ID, "3000", expires, nil); err != nil { // late renewal
+		t.Fatal(err)
+	}
+	reconnected, err := repo.Upsert(ctx, "gmail", "me@gmail.com", []byte("sealed-6"), b2)
+	if err != nil || reconnected.Cursor != "" || reconnected.LastSyncAt == nil || !reconnected.LastSyncAt.After(*fresh.LastSyncAt) {
+		t.Fatalf("reconnected after failed resume = %+v, %v", reconnected, err)
+	}
+	if err := repo.SaveWatch(ctx, c.ID, "4000", expires, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.GetByID(ctx, c.ID); err != nil || got.Cursor != "4000" {
+		t.Fatalf("watch after failed resume = %+v, %v", got, err)
+	}
+	if err := repo.SaveFailure(ctx, c.ID, model.MailConnectionNeedsReconnect, "revoked"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.Upsert(ctx, "gmail", "me@gmail.com", []byte("sealed-7"), b2); err != nil || got.Cursor != "4000" || !got.LastSyncAt.Equal(*reconnected.LastSyncAt) {
+		t.Fatalf("unpaused mailbox lost its position = %+v, %v", got, err)
+	}
+
 	// Detach both budgets: deleted with its credentials, and not up for renewal.
 	if _, err := repo.DetachBudget(ctx, c.ID, b1); err != nil {
 		t.Fatal(err)

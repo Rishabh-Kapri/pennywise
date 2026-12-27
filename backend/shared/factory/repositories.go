@@ -98,6 +98,7 @@ type Repositories struct {
 	AgentConnection      repository.AgentConnectionRepository
 	AgentData            repository.AgentDataRepository
 	Auth                 repository.AuthRepository
+	UserRemoval          repository.UserRemovalRepository
 	Budget               repository.BudgetRepository
 	BudgetMember         repository.BudgetMemberRepository
 	BudgetInvite         repository.BudgetInviteRepository
@@ -163,6 +164,7 @@ func newPostgresRepositories(pool *pgxpool.Pool) *Repositories {
 		AgentConnection:      postgres.NewAgentConnectionRepository(pool),
 		AgentData:            postgres.NewAgentDataRepository(pool),
 		Auth:                 postgres.NewAuthRepository(pool),
+		UserRemoval:          postgres.NewUserRemoval(pool),
 		Budget:               postgres.NewBudgetRepository(pool),
 		BudgetMember:         postgres.NewBudgetMemberRepository(pool),
 		BudgetInvite:         postgres.NewBudgetInviteRepository(pool),

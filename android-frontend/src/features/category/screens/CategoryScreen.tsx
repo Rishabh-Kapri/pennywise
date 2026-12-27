@@ -1,5 +1,6 @@
+import { useCanEdit } from '../../sharing/useCanEdit';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { Alert, ActivityIndicator, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -90,6 +91,7 @@ function useCategoryTransactions(categoryId: string, month: string, revision: nu
  * available, six months of spending, and the month's transactions.
  */
 export function CategoryScreen() {
+  const canEdit = useCanEdit();
   const dispatch = useAppDispatch();
   const navigation = useNavigation<Nav>();
   const { id } = useRoute<RouteProp<RootStackParamList, 'Category'>>().params;
@@ -154,7 +156,7 @@ export function CategoryScreen() {
         style={styles.screen}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}
       >
-        <Header title="Category" onBack={() => navigation.goBack()} onMore={() => setActions('menu')} />
+        <Header title="Category" onBack={() => navigation.goBack()} onMore={canEdit ? () => setActions('menu') : undefined} />
 
         <View style={styles.titleBlock}>
           <View style={styles.titleTop}>
@@ -183,6 +185,7 @@ export function CategoryScreen() {
 
         <Pressable
           accessibilityRole="button"
+          disabled={!canEdit}
           accessibilityLabel="Edit description"
           onPress={() => setDescribing('description')}
           style={({ pressed }) => [styles.about, pressed && styles.pressed]}
@@ -191,7 +194,7 @@ export function CategoryScreen() {
             <AppText variant="label" tone="faint" style={styles.grow}>
               Description
             </AppText>
-            <Pencil size={14} color={colors.faint} />
+            {canEdit && <Pencil size={14} color={colors.faint} />}
           </View>
           {category.description?.trim() ? (
             <AppText>{category.description.trim()}</AppText>
@@ -228,11 +231,15 @@ export function CategoryScreen() {
         <GoalCard
           category={category}
           month={month}
-          onAssign={(next) => dispatch(updateCategoryBudget({ categoryId: id, month, budgeted: next }))}
+          onAssign={async (next) => {
+            const result = await dispatch(updateCategoryBudget({ categoryId: id, month, budgeted: next }));
+            if (updateCategoryBudget.rejected.match(result)) Alert.alert('Could not save assignment', result.error.message);
+          }}
         />
 
         <Pressable
           accessibilityRole="button"
+          disabled={!canEdit}
           accessibilityLabel="Edit note"
           onPress={() => setDescribing('note')}
           style={({ pressed }) => [styles.about, pressed && styles.pressed]}
@@ -241,7 +248,7 @@ export function CategoryScreen() {
             <AppText variant="label" tone="faint" style={styles.grow}>
               Note
             </AppText>
-            <Pencil size={14} color={colors.faint} />
+            {canEdit && <Pencil size={14} color={colors.faint} />}
           </View>
           {category.note?.trim() ? (
             <AppText>{category.note.trim()}</AppText>
@@ -310,7 +317,7 @@ export function CategoryScreen() {
         </Card>
       </Screen>
 
-      <View style={[styles.ctaWrap, { bottom: Math.max(insets.bottom, spacing.md) + spacing.sm }]} pointerEvents="box-none">
+      {canEdit && <View style={[styles.ctaWrap, { bottom: Math.max(insets.bottom, spacing.md) + spacing.sm }]} pointerEvents="box-none">
         <Pressable
           accessibilityRole="button"
           style={({ pressed }) => [styles.cta, pressed && styles.pressed]}
@@ -321,16 +328,22 @@ export function CategoryScreen() {
             {hasBudget ? 'Change assigned' : 'Assign money'}
           </AppText>
         </Pressable>
-      </View>
+      </View>}
 
       <AmountSheet
-        visible={assigning}
+        visible={canEdit && assigning}
         title={`Assign to ${category.name}`}
         subtitle={`${formatCurrency(available)} available · type a sum like 1200+300`}
         initialValue={budgeted}
         onClose={() => setAssigning(false)}
-        onSave={(next) => {
-          if (next !== budgeted) dispatch(updateCategoryBudget({ categoryId: id, month, budgeted: next }));
+        onSave={async (next) => {
+          if (next !== budgeted) {
+            const result = await dispatch(updateCategoryBudget({ categoryId: id, month, budgeted: next }));
+            if (updateCategoryBudget.rejected.match(result)) {
+              Alert.alert('Could not save assignment', result.error.message ?? 'Try again.');
+              return;
+            }
+          }
           setAssigning(false);
         }}
       />

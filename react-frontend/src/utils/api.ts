@@ -44,6 +44,8 @@ export interface ApiSession {
   /** When the access token runs out, in ms since the epoch. */
   accessTokenExpiresAt(): number | undefined;
   refreshToken(): string | undefined;
+  sessionId(): string | null;
+  visit(): number;
   budgetId(): string | undefined;
   tokenRefreshed(token: RefreshedToken): void;
   /** The refresh token was refused: the user has to sign in again. */
@@ -57,7 +59,7 @@ const PUBLIC_AUTH_ENDPOINTS = new Set(['auth/google', 'auth/refresh', 'auth/demo
 class ApiClient {
   private readonly baseUrl = config.apiBaseUrl;
   private session: ApiSession | null = null;
-  private refreshPromise: Promise<string> | null = null;
+  private refresh: { sessionId: string; promise: Promise<string> } | null = null;
 
   connect(session: ApiSession) {
     this.session = session;
@@ -71,7 +73,7 @@ class ApiClient {
       headers['Authorization'] = `Bearer ${token}`;
     }
     const budgetId = this.session?.budgetId();
-    if (budgetId && !endpoint.includes('budgets')) {
+    if (budgetId && !/^(?:budgets|auth)(?:[/?]|$)/.test(endpoint)) {
       headers['X-Pennywise-Client'] = 'WEB';
       headers['x-budget-id'] = budgetId;
     }
@@ -81,29 +83,46 @@ class ApiClient {
     return headers;
   }
 
-  /** Sends a request; on a 401 refreshes the access token once and retries. */
-  private async send(method: string, endpoint: string, body?: Body, options?: RequestOptions): Promise<Response> {
-    const request = (accessToken?: string) =>
-      fetch(`${this.baseUrl}/${endpoint}`, {
+  /** Check the visit after asynchronous work, especially before retrying a write. */
+  private async send<T>(
+    method: string,
+    endpoint: string,
+    body?: Body,
+    options?: RequestOptions,
+    read: (res: Response) => Promise<T> = this.json<T>,
+  ): Promise<T> {
+    const visit = this.session?.visit();
+    const checkVisit = () => {
+      if (visit !== this.session?.visit()) throw new DOMException('Budget or session changed', 'AbortError');
+    };
+    const request = (accessToken?: string) => {
+      checkVisit();
+      return fetch(`${this.baseUrl}/${endpoint}`, {
         method,
-        cache: /^(documents|statements)(\/|\?|$)/.test(endpoint) ? "no-store" : undefined,
+        cache: /^(documents|statements)(\/|\?|$)/.test(endpoint) ? 'no-store' : undefined,
         headers: this.headers(endpoint, body, accessToken, options),
         body: body ? ('form' in body ? body.form : JSON.stringify(body.json)) : undefined,
         credentials: 'include',
       });
+    };
 
-    if (method === 'GET') {
-      const early = await takeEarlyAnswer(endpoint, this.session?.budgetId())?.catch(() => null);
-      if (early && early.status !== 401) return early;
+    const early = method === 'GET' && takeEarlyAnswer(endpoint, this.session?.budgetId(), this.session?.sessionId());
+    let res = early ? await early.catch(() => null) : null;
+    checkVisit();
+    const authenticated = !PUBLIC_AUTH_ENDPOINTS.has(endpoint);
+    if (!res) {
+      // A visit after a break would otherwise send every request twice.
+      const expiresAt = this.session?.accessTokenExpiresAt();
+      const expired = expiresAt !== undefined && Date.now() >= expiresAt;
+      res = await request(expired && authenticated ? await this.refreshSession() : undefined);
     }
-
-    // Past its expiry the first try can only come back as a 401, so refresh up
-    // front: a visit after a break would otherwise send every request twice.
-    const expiresAt = this.session?.accessTokenExpiresAt();
-    const expired = expiresAt !== undefined && Date.now() >= expiresAt;
-    const res = await request(expired && !PUBLIC_AUTH_ENDPOINTS.has(endpoint) ? await this.refreshSession() : undefined);
-    if (res.status !== 401 || endpoint === 'auth/refresh') return res;
-    return request(await this.refreshSession());
+    if (res.status === 401 && authenticated) {
+      checkVisit();
+      res = await request(await this.refreshSession());
+    }
+    const value = await read(res);
+    checkVisit();
+    return value;
   }
 
   private async json<T>(res: Response): Promise<T> {
@@ -132,59 +151,72 @@ class ApiClient {
    * one request. Only a 401 ends the session: a server that's down or failing
    * says nothing about it, so the user stays signed in.
    */
-  refreshSession(): Promise<string> {
-    this.refreshPromise ??= (async () => {
-      try {
-        const refreshToken = this.session?.refreshToken();
-        const res = refreshToken
-          ? await fetch(`${this.baseUrl}/auth/refresh`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ refreshToken }),
-            })
-          : null;
-        if (!res || res.status === 401) {
-          this.session?.expired();
-          throw new ApiError('Session expired', 401);
-        }
-        const token = await this.json<Partial<RefreshedToken>>(res);
-        const refreshed: RefreshedToken = {
-          accessToken: token.accessToken ?? '',
-          expiresIn: token.expiresIn ?? 0,
-          refreshToken: token.refreshToken ?? '',
-        };
-        this.session?.tokenRefreshed(refreshed);
-        return refreshed.accessToken;
-      } finally {
-        this.refreshPromise = null;
-      }
-    })();
-    return this.refreshPromise;
+  async refreshSession(): Promise<string> {
+    const sessionId = this.session?.sessionId();
+    if (!sessionId) throw new ApiError('Session expired', 401);
+    if (this.refresh?.sessionId === sessionId) return this.refresh.promise;
+    const promise = this.rotate(sessionId);
+    this.refresh = { sessionId, promise };
+    try {
+      return await promise;
+    } finally {
+      if (this.refresh?.promise === promise) this.refresh = null;
+    }
+  }
+
+  private async rotate(sessionId: string, retry = true): Promise<string> {
+    const currentToken = () => {
+      if (this.session?.sessionId() !== sessionId) throw new DOMException('Session changed', 'AbortError');
+      const token = this.session.refreshToken();
+      if (token) return token;
+      this.session.expired();
+      throw new ApiError('Session expired', 401);
+    };
+    const refreshToken = currentToken();
+    const res = await fetch(`${this.baseUrl}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (res.status === 401) {
+      // Another tab may have rotated the token during this request.
+      if (currentToken() === refreshToken) this.session?.expired();
+      else if (retry) return this.rotate(sessionId, false);
+      throw new ApiError('Session expired', 401);
+    }
+    const token = await this.json<Partial<RefreshedToken>>(res);
+    const refreshed: RefreshedToken = {
+      accessToken: token.accessToken ?? '',
+      expiresIn: token.expiresIn ?? 0,
+      refreshToken: currentToken() === refreshToken ? token.refreshToken ?? '' : '',
+    };
+    this.session?.tokenRefreshed(refreshed);
+    return refreshed.accessToken;
   }
 
   async get<T>(endpoint: string): Promise<T> {
-    return this.json<T>(await this.send('GET', endpoint));
+    return this.send<T>('GET', endpoint);
   }
 
-  async delete<T>(endpoint: string, options?: RequestOptions): Promise<T> {
-    return this.json<T>(await this.send('DELETE', endpoint, undefined, options));
+  async delete<T>(endpoint: string, options?: RequestOptions, body?: unknown): Promise<T> {
+    return this.send<T>('DELETE', endpoint, body === undefined ? undefined : { json: body }, options);
   }
 
   async post<T, B = unknown>(endpoint: string, data: B): Promise<T> {
-    return this.json<T>(await this.send('POST', endpoint, { json: data }));
+    return this.send<T>('POST', endpoint, { json: data });
   }
 
   async patch<T, B = unknown>(endpoint: string, data: B, options?: RequestOptions): Promise<T> {
-    return this.json<T>(await this.send('PATCH', endpoint, { json: data }, options));
+    return this.send<T>('PATCH', endpoint, { json: data }, options);
   }
 
   async put<T, B = unknown>(endpoint: string, data: B): Promise<T> {
-    return this.json<T>(await this.send('PUT', endpoint, { json: data }));
+    return this.send<T>('PUT', endpoint, { json: data });
   }
 
   /** POST multipart/form-data (file uploads). */
   async postForm<T>(endpoint: string, form: FormData): Promise<T> {
-    return this.json<T>(await this.send('POST', endpoint, { form }));
+    return this.send<T>('POST', endpoint, { form });
   }
 
   /**
@@ -193,9 +225,10 @@ class ApiClient {
    * doesn't allow blob: URLs.
    */
   async fetchBlob(endpoint: string): Promise<Blob> {
-    const res = await this.send('GET', endpoint);
-    if (!res.ok) await this.json(res);
-    return res.blob();
+    return this.send('GET', endpoint, undefined, undefined, async (res) => {
+      if (!res.ok) await this.json(res);
+      return res.blob();
+    });
   }
 
   /**

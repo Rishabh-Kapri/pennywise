@@ -1,3 +1,4 @@
+import { useCanEdit } from '../sharing/useCanEdit';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useAppDispatch } from '../../app/hooks';
@@ -12,12 +13,13 @@ import { netCost, useExpectedPayments } from './useExpectedPayments';
 
 /** In a transaction's details: money expected back for it, or what it settles. */
 export function ExpectBack({ id, amount, payee }: { id: string; amount: number; payee: string }) {
+  const canEdit = useCanEdit();
   const dispatch = useAppDispatch();
   const h = useExpectedPayments(id, () => void dispatch(fetchAllTransactions({})));
   const [adding, setAdding] = useState(false);
   const cost = -amount;
   const net = netCost(cost, h.list ?? []);
-  if (cost <= 0 && !h.list?.length) return null;
+  if ((!canEdit || cost <= 0) && !h.list?.length) return null;
   return (
     <View style={{ gap: spacing.sm }}>
       {cost <= 0 ? <AppText muted>Settles</AppText> : null}
@@ -26,7 +28,7 @@ export function ExpectBack({ id, amount, payee }: { id: string; amount: number; 
           {formatCurrency(net)} after {formatCurrency(cost - net)} back
         </AppText>
       ) : null}
-      {adding ? (
+      {canEdit && adding ? (
         <Card>
           <ExpectedForm
             from={{ party: payee, amount: cost }}
@@ -41,7 +43,7 @@ export function ExpectBack({ id, amount, payee }: { id: string; amount: number; 
       {h.list?.map((e) => (
         <ExpectedCard key={e.id} e={e} h={h} inTransaction={cost > 0} />
       ))}
-      {cost > 0 && !adding ? (
+      {canEdit && cost > 0 && !adding ? (
         <Button variant="ghost" size="sm" onPress={() => setAdding(true)}>
           Expect money back
         </Button>

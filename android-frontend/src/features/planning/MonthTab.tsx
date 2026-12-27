@@ -1,3 +1,4 @@
+import { EditOnly } from '../sharing/EditOnly';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
@@ -147,18 +148,18 @@ export function MonthTab() {
                     : 'No category has money to spare.'}
                 </AppText>
               </View>
-              {l.cover ? <PillButton label="Cover" tone="primary" disabled={h.busy} onPress={() => void cover(l)} /> : null}
+              {l.cover ? <EditOnly><PillButton label="Cover" tone="primary" disabled={h.busy} onPress={() => void cover(l)} /></EditOnly> : null}
             </View>
           ))}
           {month < current ? (
-            <Button
+            <EditOnly><Button
               size="sm"
               variant="ghost"
               disabled={h.busy || !!r?.reviewedAt}
               onPress={() => void h.run(() => apiClient.put(`planning/months/${month}/reviewed`, {}))}
             >
               {r?.reviewedAt ? 'Reviewed' : 'Leave the rest and finish'}
-            </Button>
+            </Button></EditOnly>
           ) : null}
         </Card>
       ) : null}

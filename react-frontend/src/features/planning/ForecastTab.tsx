@@ -1,3 +1,4 @@
+import { EditOnly } from '../sharing/EditOnly';
 import { useState } from 'react';
 import { Button, Field, Input, Segmented, Select } from '@/components/common';
 import { Card } from '@/components/common/Card/Card';
@@ -40,9 +41,9 @@ export function ItemRow({ item, onRemove }: { item: PlanItem; onRemove?: () => v
       <span className={styles.end}>
         <span className={styles.amount}>{formatSignedCurrency(item.amount, true)}</span>
         {onRemove && item.billId && (
-          <Button size="sm" variant="ghost" aria-label={`Remove ${item.name}`} onClick={onRemove}>
+          <EditOnly><Button size="sm" variant="ghost" aria-label={`Remove ${item.name}`} onClick={onRemove}>
             Remove
-          </Button>
+          </Button></EditOnly>
         )}
       </span>
     </li>
@@ -235,9 +236,9 @@ export function ForecastTab() {
           title="Expected"
           actions={
             !adding && (
-              <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
+              <EditOnly><Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
                 Add a one-off payment
-              </Button>
+              </Button></EditOnly>
             )
           }
         >
@@ -267,7 +268,7 @@ export function ForecastTab() {
                     {formatSignedCurrency(a.balance)} now, {formatSignedCurrency(a.lowest)} at its lowest
                   </span>
                 </span>
-                <Minimum account={a} busy={h.busy} onSave={(amount) => h.run(() => apiClient.put(`planning/minimums/${a.id}`, { amount }))} />
+                <EditOnly><Minimum account={a} busy={h.busy} onSave={(amount) => h.run(() => apiClient.put(`planning/minimums/${a.id}`, { amount }))} /></EditOnly>
               </li>
             ))}
           </ul>

@@ -475,11 +475,15 @@ func (a *Agent) PublishChatEvent(
 	}
 
 	log := logger.Logger(ctx)
-	dataJSON, err := json.Marshal(map[string]any{
+	data := map[string]any{
 		"id":      messageId,
 		"message": message,
 		"type":    eventType,
-	})
+	}
+	if runID, ok := llmusage.AgentRunFrom(ctx); ok {
+		data["runId"] = runID
+	}
+	dataJSON, err := json.Marshal(data)
 	if err != nil {
 		log.Error("error while marshaling redis pubsub event data", "type", eventType, "error", err)
 		return
@@ -597,74 +601,50 @@ type runFinishedContext struct {
 	allMessages     []sharedModel.AgentMessage
 }
 
-func (a *Agent) processRunFinish(ctx context.Context, payload runFinishedContext) {
-	log := logger.Logger(ctx)
+// Save the answer before publishing completion or returning to the API.
+// Optional metadata and memory must never block or suppress the answer.
+func (a *Agent) processRunFinish(ctx context.Context, payload runFinishedContext) error {
+	finish, cancel := context.WithTimeout(utils.DetachedRequestContext(ctx), 15*time.Second)
+	defer cancel()
+	var saveErr error
+	if a.pennywiseAPI != nil && payload.conversationID != "" && payload.messageID != "" {
+		url := fmt.Sprintf("/api/agent/conversations/%s/message/%s", payload.conversationID, payload.messageID)
+		_, saveErr = transport.Patch[any](finish, a.pennywiseAPI, url, nil, payload.messageParts)
+	}
 
 	if payload.runOpts.updateRunMetadata && payload.runID != "" {
-		// Tokens, cost, model and counts are columns now, rolled up from the
-		// run's llm_usage rows; tool calls are tool_invocations rows.
-		a.recordRunResult(ctx, payload)
-
-		runMetadata := map[string]any{
-			"enabledTools": payload.enabledTools,
-			"maxTokens":    payload.maxTokens,
-			"traceId":      payload.traceID,
-		}
-		backgroundCtx := utils.DetachedRequestContext(ctx)
-		if a.pennywiseAPI == nil {
-			return
-		}
-		_, err := transport.Patch[any](
-			backgroundCtx,
-			a.pennywiseAPI,
-			"/api/agent/run/"+payload.runID+"/metadata",
-			nil,
-			runMetadata,
-		)
-		if err != nil {
-			// run metadata update failed, skip all further updates
-			log.Error("error while updating run metadata after run finished", "error", err)
-			return
+		a.recordRunResult(finish, payload)
+		if a.pennywiseAPI != nil {
+			go func() {
+				background, stop := context.WithTimeout(utils.DetachedRequestContext(ctx), 10*time.Second)
+				defer stop()
+				_, err := transport.Patch[any](background, a.pennywiseAPI, "/api/agent/run/"+payload.runID+"/metadata", nil, map[string]any{
+					"enabledTools": payload.enabledTools,
+					"maxTokens":    payload.maxTokens,
+					"traceId":      payload.traceID,
+				})
+				if err != nil {
+					logger.Logger(background).Error("failed to update run metadata", "error", err)
+				}
+			}()
 		}
 	}
-
-	if payload.conversationID != "" && payload.messageID != "" {
-		// dispatch message update
-		url := fmt.Sprintf("/api/agent/conversations/%s/message/%s", payload.conversationID, payload.messageID)
-		backgroundCtx := utils.DetachedRequestContext(ctx)
-
-		_, err := transport.Patch[any](backgroundCtx, a.pennywiseAPI, url, nil, payload.messageParts)
-		if err != nil {
-			// run metadata update failed, skip all further updates
-			log.Error("error while updating messages parts after run finished", "error", err)
-			return
+	if saveErr != nil {
+		return fmt.Errorf("saving chat answer: %w", saveErr)
+	}
+	if ctx.Err() == nil && payload.stopReason != string(sharedModel.StopReasonError) &&
+		a.memoryEnabled && payload.runOpts.memoryEnabled && payload.conversationID != "" {
+		conversationID, err := uuid.Parse(payload.conversationID)
+		if err == nil {
+			go a.memory.OnRunPersisted(utils.DetachedRequestContext(ctx), memory.AgentRunData{
+				BudgetID:       utils.MustBudgetID(ctx),
+				UserID:         utils.MustUserID(ctx),
+				ConversationID: conversationID,
+				Messages:       payload.allMessages,
+			})
 		}
 	}
-
-	if a.memoryEnabled && payload.runOpts.memoryEnabled {
-		// update memory
-		if payload.conversationID == "" {
-			return
-		}
-		backgroundCtx := utils.DetachedRequestContext(ctx)
-		conversationUUID, err := uuid.Parse(payload.conversationID)
-		if err != nil {
-			log.Error(
-				"error while parsing conversation id for memory persistence",
-				"conversationId",
-				payload.conversationID,
-				"error",
-				err,
-			)
-			return
-		}
-		a.memory.OnRunPersisted(backgroundCtx, memory.AgentRunData{
-			BudgetID:       utils.MustBudgetID(ctx),
-			UserID:         utils.MustUserID(ctx),
-			ConversationID: conversationUUID,
-			Messages:       payload.allMessages,
-		})
-	}
+	return nil
 }
 
 func (a *Agent) Run(
@@ -716,36 +696,11 @@ func (a *Agent) Run(
 	defer func() {
 		defer span.End()
 		recordAgentReasoning(span, session, messageParts)
-		if err == nil && req.Stream {
-			budgetID, budgetErr := utils.BudgetIDFromContext(ctx)
-			userID, userErr := utils.UserIDFromContext(ctx)
-			if budgetErr == nil && userErr == nil {
-				a.PublishChatEvent(ctx, budgetID, userID, conversationID,
-					messageID, "run_completed", map[string]string{"runId": runID})
-			}
-		}
-		// Surface run failures to the chat UI over the same websocket
-		// stream the deltas use, so users don't have to dig through logs.
-		if err != nil && req.Stream {
-			budgetID, budgetErr := utils.BudgetIDFromContext(ctx)
-			userID, userErr := utils.UserIDFromContext(ctx)
-			if budgetErr == nil && userErr == nil {
-				a.PublishChatEvent(
-					ctx,
-					budgetID,
-					userID,
-					conversationID,
-					messageID,
-					"error",
-					err.Error(),
-				)
-			}
-		}
 		stopReason := string(runStopReason)
 		if err != nil || stopReason == "" {
 			stopReason = string(sharedModel.StopReasonError)
 		}
-		go a.processRunFinish(ctx, runFinishedContext{
+		saveErr := a.processRunFinish(ctx, runFinishedContext{
 			runOpts:         runOpts,
 			runID:           runID,
 			conversationID:  conversationID,
@@ -759,6 +714,9 @@ func (a *Agent) Run(
 			messageParts:    messageParts,
 			allMessages:     req.Messages,
 		})
+		if err == nil && saveErr != nil {
+			err = saveErr
+		}
 	}()
 
 	hasStepResult := false
@@ -912,7 +870,7 @@ func (a *Agent) Run(
 					if execErr != nil {
 						// Hand the failure back to the model instead of dropping it, so it
 						// can correct a bad query rather than losing the whole run.
-						log.Error("tool execution failed", "tool", call.Name, "error", execErr)
+						log.Error("tool execution failed", "tool", call.Name, "status", errs.StatusOf(execErr))
 						executions[index] = toolExecution{
 							tool: tool, result: toolErrorResult(call, execErr), duration: time.Since(started),
 						}
@@ -1035,8 +993,8 @@ func (a *Agent) Run(
 
 			res := stepResultToChatResponse(req.Model, stepResult)
 			res.Message.Sequence = assistantSequence
-			log.Info("StopReasonEndTurn", "res", *res)
-			log.Info("llm response done: run loop is closing", "res", res)
+			log.Info("llm response done: run loop is closing", "turn", turnCount, "toolCalls", totalToolCalls,
+				"stopReason", res.StopReason, "answerBytes", len(stepResult.Text), "inputTokens", res.Usage.InputTokens, "outputTokens", res.Usage.OutputTokens)
 			recordAgentSuccess(span, session, res, turnCount, totalToolCalls)
 			return res, nil
 
@@ -1069,7 +1027,7 @@ func (a *Agent) Run(
 			if stepResult.Err != nil {
 				err = errs.Wrap(errs.CodeInternalError, "llm responded with error", stepResult.Err)
 			}
-			log.Error("llm responded with error", "error", err)
+			log.Error("llm responded with error", "status", errs.StatusOf(err))
 			setSpanError(span, err)
 			return stepResultToChatResponse(req.Model, stepResult), err
 

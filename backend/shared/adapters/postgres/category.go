@@ -411,8 +411,3 @@ func (r *categoryRepo) GetDescriptionContext(
 	}
 	return &out, nil
 }
-
-// Charit Bhatt
-// 405 Philip Blvd Apt 302
-// Lawrenceville, GA
-// 30046

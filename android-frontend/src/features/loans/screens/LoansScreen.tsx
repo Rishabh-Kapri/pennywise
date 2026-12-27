@@ -1,3 +1,4 @@
+import { EditOnly } from '../../sharing/EditOnly';
 import { isDay, isLoanNumber, today, useLoanLinks } from '../useLoanLinks';
 import { LinkedLoans } from './LinkedLoans';
 import { LoanReviews } from './LoanReviews';
@@ -424,14 +425,14 @@ export function LoansScreen() {
         subtitle={account?.name}
         right={
           loan && !account?.closed ? (
-            <Pressable
+            <EditOnly><Pressable
               accessibilityRole="button"
               accessibilityLabel="Edit loan terms"
               style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
               onPress={() => setEditing(true)}
             >
               <Pencil size={17} color={colors.text} />
-            </Pressable>
+            </Pressable></EditOnly>
           ) : null
         }
       />
@@ -478,7 +479,7 @@ export function LoansScreen() {
         />
       ) : (
         <>
-          {account?.closed ? null : <LoanReviews key={`reviews-${account?.id}`} links={links} />}
+          {account?.closed ? null : <EditOnly><LoanReviews key={`reviews-${account?.id}`} links={links} /></EditOnly>}
           <Card style={styles.heroCard}>
             <Ring percent={data.percentPaid} size={112} stroke={10} color={colors.success}>
               <AppText variant="heading" tabular>
@@ -600,7 +601,7 @@ export function LoansScreen() {
               </View>
             ))}
           </Card>
-          {account?.closed ? <SettlementDetails links={links} onReopened={refresh} /> : (<>
+          {account?.closed ? <SettlementDetails key={account.id} links={links} onReopened={refresh} /> : (<>
           <LoanTerms key={`terms-${account?.id}`} links={links} onEditStart={() => setEditing(true)} />
           <Prepayments key={`prepaid-${account?.id}`} links={links} />
           <LinkedLoans key={`links-${account?.id}`} links={links} />
@@ -610,7 +611,7 @@ export function LoansScreen() {
         </>
       )}
 
-      <EditLoanSheet loan={editing ? original : null} onClose={() => setEditing(false)} />
+      <EditOnly><EditLoanSheet loan={editing ? original : null} onClose={() => setEditing(false)} /></EditOnly>
     </Screen>
   );
 }

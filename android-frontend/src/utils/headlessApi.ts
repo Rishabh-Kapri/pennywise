@@ -1,4 +1,5 @@
-import { refreshSession } from './refreshSession';
+import { RefreshRejected, refreshSession } from './refreshSession';
+import { fetchWithTimeout } from './fetchWithTimeout';
 import { config } from '../config/env';
 import { loadAuthFromStorage, loadSelectedBudgetId } from './storage';
 
@@ -34,7 +35,7 @@ export class NotAuthenticatedError extends Error {
  * runs; refreshing reactively on a 401 would waste a round trip nearly every
  * time.
  */
-async function getAccessToken() {
+async function getAccessToken(deadline?: number) {
   const stored = await loadAuthFromStorage();
   if (!stored.user || !stored.tokens) throw new NotAuthenticatedError();
 
@@ -43,14 +44,47 @@ async function getAccessToken() {
   const userId = stored.user.id;
   if (!stale) return { userId, accessToken };
 
-  const refreshed = await refreshSession(userId, accessToken).catch(() => null);
-  if (refreshed) return { userId, accessToken: refreshed.accessToken };
+  try {
+    return { userId, accessToken: (await refresh(userId, accessToken, deadline)).accessToken };
+  } catch (error) {
+    // Refresh failed: fall back to the stored token rather than giving up. It may
+    // still be valid if `expiresAt` is wrong or the refresh call merely timed out,
+    // and a 401 below is recoverable. Notably we do NOT clear the session here.
+    if (accessToken && !(error instanceof RefreshRejected)) return { userId, accessToken };
+    throw refreshFailure(error);
+  }
+}
 
-  // Refresh failed: fall back to the stored token rather than giving up. It may
-  // still be valid if `expiresAt` is wrong or the refresh call merely timed out,
-  // and a 401 below is recoverable. Notably we do NOT clear the session here.
-  if (accessToken) return { userId, accessToken };
-  throw new NotAuthenticatedError('Token refresh failed');
+/**
+ * Only a refused refresh token means signed out. The API being down or offline
+ * stays an ordinary error: callers throw work away when the user is signed out.
+ */
+function refreshFailure(error: unknown) {
+  return error instanceof RefreshRejected ? new NotAuthenticatedError('Session expired') : error;
+}
+
+function remaining(deadline: number): number {
+  const ms = deadline - Date.now();
+  if (ms <= 0) throw new Error('The server took too long to answer');
+  return ms;
+}
+
+// A rotation can be shared with the foreground. Stop waiting at the task's
+// deadline without cancelling another caller's refresh or sending a late retry.
+async function refresh(userId: string, token: string, deadline?: number) {
+  if (deadline === undefined) return refreshSession(userId, token);
+  const ms = remaining(deadline);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      refreshSession(userId, token),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('The server took too long to answer')), ms);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function parse<T>(res: Response): Promise<T> {
@@ -70,6 +104,8 @@ async function parse<T>(res: Response): Promise<T> {
 
 type RequestOptions = {
   expectedUserId?: string;
+  /** Absolute deadline shared by the send, session refresh and any retry. */
+  deadline?: number;
   /** Overrides the persisted budget, for callers that already know it (e.g. a push payload). */
   budgetId?: string;
   /** Overrides `config.apiBaseUrl` for this request only (SMS go to ingest). Token refresh still uses the default. */
@@ -86,24 +122,27 @@ async function request<T>(method: string, path: string, options: RequestOptions 
       Authorization: `Bearer ${accessToken}`
     };
     // Mirrors apiClient: budget endpoints are not budget-scoped.
-    if (budgetId && !path.includes('budgets')) headers['x-budget-id'] = budgetId;
+    if (budgetId && !/^budgets(?:[/?]|$)/.test(path)) headers['x-budget-id'] = budgetId;
 
-    return fetch(`${options.baseUrl ?? config.apiBaseUrl}/${path}`, {
+    const url = `${options.baseUrl ?? config.apiBaseUrl}/${path}`;
+    const init = {
       method,
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body)
-    });
+    };
+    return options.deadline === undefined ? fetch(url, init) : fetchWithTimeout(url, init, remaining(options.deadline));
   };
 
-  const { userId, accessToken } = await getAccessToken();
+  const { userId, accessToken } = await getAccessToken(options.deadline);
   if (options.expectedUserId && userId !== options.expectedUserId) throw new NotAuthenticatedError('Account changed');
   let res = await send(accessToken);
 
   // Belt and braces: the proactive refresh above handles the usual case, but a
   // server-side token version bump or clock skew can still produce a 401.
   if (res.status === 401) {
-    const refreshed = await refreshSession(userId, accessToken).catch(() => null);
-    if (!refreshed) throw new NotAuthenticatedError('Session expired');
+    const refreshed = await refresh(userId, accessToken, options.deadline).catch((error) => {
+      throw refreshFailure(error);
+    });
     res = await send(refreshed.accessToken);
   }
 

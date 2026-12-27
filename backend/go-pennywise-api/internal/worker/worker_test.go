@@ -297,6 +297,24 @@ func TestTransactionCreateOtherChannelMatchIsADuplicate(t *testing.T) {
 	}
 }
 
+func TestForeignCurrencyKeepsDraftWithoutContinue(t *testing.T) {
+	currency := "USD"
+	broker := &fakeBroker{}
+	deps := Deps{Broker: broker, Messages: &fakeMessages{result: model.TransactionCreateResult{ForeignCurrency: &currency}}}
+	j, _ := newJob(t, model.TransactionCreatePayload{Entities: model.MessageEntities{Amount: 20, Currency: currency}})
+	if _, err := transactionCreate(deps)(context.Background(), j); err != nil {
+		t.Fatal(err)
+	}
+	var report model.PipelineReportPayload
+	if err := json.Unmarshal(broker.payload, &report); err != nil {
+		t.Fatal(err)
+	}
+	r := report.Review
+	if r == nil || r.Resume != nil || r.Reason != model.ReviewReasonForeignCurrency || r.Draft == nil || r.Draft.Entities.Amount != 20 || r.Draft.Entities.Currency != currency {
+		t.Fatalf("review %+v", r)
+	}
+}
+
 func TestTransactionCreatePossibleDuplicateSaysWhichAndKeepsADraft(t *testing.T) {
 	maybe := uuid.New()
 	broker := &fakeBroker{}

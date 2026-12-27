@@ -161,6 +161,49 @@ func TestCreateFromReviewQueuesThePersonsTransaction(t *testing.T) {
 	}
 }
 
+func TestForeignReviewRequiresEnteredRupees(t *testing.T) {
+	for name, change := range map[string]func(*model.MessageReview){
+		"reason only": func(r *model.MessageReview) { r.Reason = model.ReviewReasonForeignCurrency },
+		"review":      func(r *model.MessageReview) { r.Entities.Currency = "usd" },
+		"draft":       func(r *model.MessageReview) { r.Draft.Entities.Currency = "$" },
+		"source":      func(r *model.MessageReview) { r.Draft.Source.Currency = "EUR" },
+		"legacy resume": func(r *model.MessageReview) {
+			r.Resume.Payload = []byte(`{"allowForeignCurrency":true,"entities":{"currency":"USD"}}`)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newParkedAtPredict(t)
+			row, err := f.messages.GetByID(f.ctx(), f.budget, f.messageID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			row.Review.Resume = &model.MessageResume{JobType: model.JobTypeTransactionCreate, Payload: []byte(`{}`)}
+			change(row.Review)
+			if err := f.svc.ContinueMessage(f.ctx(), f.messageID); !errs.HasCode(err, errs.CodeJobInvalidState) {
+				t.Fatalf("continue: %v", err)
+			}
+			c := f.choice()
+			for _, currency := range []string{"", "USD"} {
+				c.Currency = currency
+				if err := f.svc.CreateFromReview(f.ctx(), f.messageID, c); !errs.HasCode(err, errs.CodeInvalidArgument) {
+					t.Fatalf("unchanged amount: %v", err)
+				}
+			}
+			if f.messages.transitions != 0 || f.broker.jobType != "" || len(f.store.dismissed) != 0 {
+				t.Fatal("an invalid choice moved the message")
+			}
+			c.Currency, c.Amount = "INR", 19480.50
+			if err := f.svc.CreateFromReview(f.ctx(), f.messageID, c); err != nil {
+				t.Fatal(err)
+			}
+			var p model.TransactionCreatePayload
+			if err := json.Unmarshal(f.broker.payload, &p); err != nil || p.Entities.Amount != c.Amount || p.Entities.Currency != "INR" || p.Prediction.Source != model.MessagePredictionPerson {
+				t.Fatalf("converted amount: %+v, err %v", p.Entities, err)
+			}
+		})
+	}
+}
+
 func TestCreateFromReviewMovesTheDate(t *testing.T) {
 	f := newParkedAtPredict(t)
 	c := f.choice()

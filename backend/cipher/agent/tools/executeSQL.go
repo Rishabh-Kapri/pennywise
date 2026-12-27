@@ -1,17 +1,16 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -42,7 +41,7 @@ func NewExecuteSQLTool(pool *pgxpool.Pool) Tool {
 func (t ExecuteSQLTool) Definition() sharedModel.ToolDefiniton {
 	return sharedModel.ToolDefiniton{
 		Name:        ExecuteSQLToolName,
-		Description: "Fallback for questions no specific tool covers. Prefer get_spending_summary for spending totals grouped by category, payee, or tag; get_top_transactions for individual transactions; and get_budget_info to discover which categories, payees, and tags exist. Reach for this only when none of those can answer the question — for example category balances, account balances, month-over-month comparisons, or loan data. Call get_schema first unless its output is already in this conversation, and follow the query_rules it returns. The query must be a single SELECT or WITH statement scoped by budget_id.",
+		Description: "Fallback for questions no specific tool covers. Prefer get_spending_summary for spending totals grouped by category, payee, or tag; get_top_transactions for individual transactions; and get_budget_info to discover which categories, payees, and tags exist. Reach for this only when none of those can answer the question — for example category balances, account balances, month-over-month comparisons, or loan data. Call get_schema first unless its output is already in this conversation, and follow the query_rules it returns. The query must be a single SELECT or WITH statement scoped by budget_id. Use unique column aliases. Repeated column names hold arrays in SELECT order. If truncated is true, narrow the query or aggregate in SQL before reporting totals.",
 		InputSchema: sharedModel.ToolSchema{
 			Type: "object",
 			Properties: map[string]sharedModel.ToolSchema{
@@ -73,16 +72,14 @@ func (t ExecuteSQLTool) Execute(ctx context.Context, call sharedModel.ToolCall) 
 	}
 
 	budgetID := utils.MustBudgetID(ctx)
-	results := make([]map[string]any, 0)
+	result := newSQLResult()
 
-	// Postgres, not the validator above, is what actually enforces read-only
-	// access and budget isolation here — see withBudgetScopedTx.
-	// Each row is cut to executeSQLRowByteCap on the server, before it crosses
-	// the wire: a cap checked between rows can't stop one huge value
-	// (SELECT repeat('x', 900000000)) from being read into memory whole.
+	// Ask for one extra row and character to distinguish exact fits from cuts.
+	// left bounds the transfer even for a huge value. Check UTF-8 bytes again
+	// locally and never send a fragment that bypasses JSON privacy filtering.
 	wrapped := fmt.Sprintf(
 		"SELECT left(row_to_json(q)::text, %d) FROM (%s\n) q LIMIT %d",
-		executeSQLRowByteCap, query, executeSQLRowCap+1,
+		executeSQLRowByteCap+1, query, executeSQLRowCap+1,
 	)
 	err = withBudgetScopedTx(ctx, t.pool, budgetID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, wrapped)
@@ -91,43 +88,92 @@ func (t ExecuteSQLTool) Execute(ctx context.Context, call sharedModel.ToolCall) 
 		}
 		defer rows.Close()
 
-		approxBytes := 0
 		for rows.Next() {
-			if len(results) >= executeSQLRowCap || approxBytes >= executeSQLByteCap {
-				break
-			}
-			var text string
-			if err := rows.Scan(&text); err != nil {
+			var raw []byte
+			if err := rows.Scan(&raw); err != nil {
 				return err
 			}
-			approxBytes += len(text)
-			row := map[string]any{}
-			if err := json.Unmarshal([]byte(text), &row); err != nil {
-				// Cut mid-value: hand the model the text rather than nothing.
-				row = map[string]any{"_truncated_row": text}
+			if err := result.add(raw); err != nil {
+				return err
 			}
-			results = append(results, row)
+			if result.Truncated {
+				break
+			}
 		}
+		rows.Close()
 		return rows.Err()
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	return jsonToolResult(call, call.Name, results)
+	return jsonToolResult(call, call.Name, result)
 }
 
-// approxValueSize is a cheap size estimate for the byte cap. It does not need to
-// be exact — it only has to stop an unbounded result from reaching the model.
-func approxValueSize(value any) int {
-	switch v := value.(type) {
-	case nil:
-		return 4
-	case string:
-		return len(v)
-	default:
-		return 16
+type sqlResult struct {
+	Rows      []json.RawMessage `json:"rows"`
+	Truncated bool              `json:"truncated"`
+	size      int
+}
+
+func newSQLResult() sqlResult {
+	return sqlResult{Rows: []json.RawMessage{}, size: len(`{"rows":[],"truncated":false}`)}
+}
+
+func (r *sqlResult) add(raw []byte) error {
+	if len(r.Rows) == executeSQLRowCap || len(raw) > executeSQLRowByteCap {
+		r.Truncated = true
+		return nil
 	}
+	row, err := encodeSQLRow(raw)
+	if err != nil {
+		return err
+	}
+	next := r.size + len(row)
+	if len(r.Rows) != 0 {
+		next++ // comma
+	}
+	if len(row) > executeSQLRowByteCap || next > executeSQLByteCap {
+		r.Truncated = true
+		return nil
+	}
+	r.Rows = append(r.Rows, row)
+	r.size = next
+	return nil
+}
+
+// row_to_json preserves duplicate column labels. Decoding directly into a
+// map would discard all but the last. Group duplicates in SELECT order under
+// the original key so filters for private fields still apply to every value.
+func encodeSQLRow(raw []byte) (json.RawMessage, error) {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	if token, err := d.Token(); err != nil || token != json.Delim('{') {
+		return nil, fmt.Errorf("invalid SQL result row")
+	}
+	row := make(map[string]any)
+	for d.More() {
+		label, err := d.Token()
+		if err != nil {
+			return nil, err
+		}
+		var value json.RawMessage
+		if err := d.Decode(&value); err != nil {
+			return nil, err
+		}
+		key := label.(string)
+		switch old := row[key].(type) {
+		case nil:
+			row[key] = value
+		case json.RawMessage:
+			row[key] = []json.RawMessage{old, value}
+		case []json.RawMessage:
+			row[key] = append(old, value)
+		}
+	}
+	if _, err := d.Token(); err != nil {
+		return nil, err
+	}
+	return json.Marshal(row)
 }
 
 func validateReadOnlyQuery(query string) (string, error) {
@@ -155,25 +201,6 @@ func validateReadOnlyQuery(query string) (string, error) {
 	return query, nil
 }
 
-func normalizeSQLValue(value any) any {
-	switch v := value.(type) {
-	case nil:
-		return nil
-	case []byte:
-		return string(v)
-	case time.Time:
-		return v.Format(time.RFC3339)
-	case pgtype.Numeric:
-		floatValue, err := v.Float64Value()
-		if err == nil && floatValue.Valid {
-			return floatValue.Float64
-		}
-		return fmt.Sprintf("%v", v)
-	default:
-		return v
-	}
-}
-
 func (t ExecuteSQLTool) GetNormalizedName(isDone bool) string {
 	if isDone {
 		return "Queried data"
@@ -197,24 +224,31 @@ func (t ExecuteSQLTool) Normalize(
 		return nil, errs.Wrap(errs.CodeInternalError, "parse execute_sql normalized result", err)
 	}
 
-	var rows []map[string]any
+	var data sqlResult
 	for _, block := range toolResult.Content {
 		if block.Type != "text" || strings.TrimSpace(block.Text) == "" {
 			continue
 		}
-		if err := json.Unmarshal([]byte(block.Text), &rows); err != nil {
+		body := strings.TrimSpace(block.Text)
+		if strings.HasPrefix(body, "[") {
+			// Older stored tool results were just an array, with no cut flag.
+			if err := json.Unmarshal([]byte(body), &data.Rows); err != nil {
+				return nil, errs.Wrap(errs.CodeInternalError, "parse legacy execute_sql rows", err)
+			}
+			data.Truncated = len(data.Rows) >= executeSQLRowCap
+		} else if err := json.Unmarshal([]byte(body), &data); err != nil {
 			return nil, errs.Wrap(errs.CodeInternalError, "parse execute_sql result rows", err)
 		}
 		break
 	}
 
-	rowCount := len(rows)
+	rowCount := len(data.Rows)
 	summary := fmt.Sprintf("Returned %d rows", rowCount)
 	if rowCount == 1 {
 		summary = "Returned 1 row"
 	}
-	if rowCount >= executeSQLRowCap {
-		summary = fmt.Sprintf("Returned first %d rows", executeSQLRowCap)
+	if data.Truncated {
+		summary += " (truncated)"
 	}
 
 	normalized := map[string]any{
@@ -223,9 +257,11 @@ func (t ExecuteSQLTool) Normalize(
 	if args.Reason != "" {
 		normalized["reason"] = args.Reason
 	}
-	if rowCount >= executeSQLRowCap {
+	if data.Truncated {
 		normalized["truncated"] = true
-		normalized["rowCap"] = executeSQLRowCap
+		if rowCount == executeSQLRowCap {
+			normalized["rowCap"] = executeSQLRowCap
+		}
 	}
 
 	normalizedJSON, err := json.Marshal(normalized)

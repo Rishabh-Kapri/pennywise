@@ -1,3 +1,4 @@
+import { EditOnly } from '../../sharing/EditOnly';
 import { useLoanLinks } from '../useLoanLinks';
 import { LinkedLoans } from './LinkedLoans';
 import { LoanReviews } from './LoanReviews';
@@ -30,13 +31,13 @@ export default function LoanOverview() {
   return (
     <>
       <LoanOverviewContent onAdd={() => setAdding(true)} />
-      <LoanAccountForm
+      <EditOnly><LoanAccountForm
         isOpen={adding}
         onClose={() => setAdding(false)}
         onCreated={(account) =>
           account.id && setSearchParams({ section: 'loans', account: account.id }, { replace: true })
         }
-      />
+      /></EditOnly>
     </>
   );
 }
@@ -63,7 +64,7 @@ function LoanOverviewContent({ onAdd }: { onAdd: () => void }) {
   const settledLoans = useAppSelector(selectSettledLoans);
   const loanAccounts = useMemo(() => [...openLoans, ...settledLoans], [openLoans, settledLoans]);
   const allMetadata = useAppSelector(selectAllLoanMetadata);
-  const { transactions } = useAppSelector((state) => state.transactions);
+  const { transactions: rows } = useAppSelector((state) => state.transactions);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'activity'>('overview');
   const [showSimulator, setShowSimulator] = useState(false);
@@ -75,6 +76,10 @@ function LoanOverviewContent({ onAdd }: { onAdd: () => void }) {
     [loanAccounts, id],
   );
 
+  const transactions = useMemo(
+    () => rows.filter((row) => row.accountId === selectedAccount?.id),
+    [rows, selectedAccount?.id],
+  );
   const links = useLoanLinks(selectedAccount?.id ?? '', loanAccounts, allMetadata);
   const original = selectedAccount?.id ? (allMetadata[selectedAccount.id] ?? null) : null;
   // refetch when a payment lands (balance) or the terms are edited
@@ -184,9 +189,9 @@ function LoanOverviewContent({ onAdd }: { onAdd: () => void }) {
           <p>
             Add a loan to see what is left, how each payment is split and when it ends.
           </p>
-          <Button variant="primary" onClick={onAdd}>
+          <EditOnly><Button variant="primary" onClick={onAdd}>
             <PlusIcon size={16} /> Add a loan
-          </Button>
+          </Button></EditOnly>
         </div>
       </div>
     );
@@ -212,9 +217,9 @@ function LoanOverviewContent({ onAdd }: { onAdd: () => void }) {
     <>
       <div className={styles.switcherRow}>
         {loanAccounts.length > 1 && openLoans.length > 0 && pills(openLoans)}
-        <Button variant="secondary" size="sm" onClick={onAdd}>
+        <EditOnly><Button variant="secondary" size="sm" onClick={onAdd}>
           <PlusIcon size={16} /> Add a loan
-        </Button>
+        </Button></EditOnly>
       </div>
       {settledLoans.length > 0 && (
         <details className={styles.settled} open={selectedAccount?.closed || undefined}>
@@ -256,9 +261,9 @@ function LoanOverviewContent({ onAdd }: { onAdd: () => void }) {
         </div>
         {!settled && (
         <div className={styles.headerRight}>
-          <Button variant="secondary" size="sm" className={styles.growOnPhone} onClick={() => setShowEditForm(true)}>
+          <EditOnly><Button variant="secondary" size="sm" className={styles.growOnPhone} onClick={() => setShowEditForm(true)}>
             <PencilIcon size={16} /> Edit
-          </Button>
+          </Button></EditOnly>
           <Button variant="primary" className={styles.growOnPhone} onClick={() => setShowSimulator(true)}>
             Try paying more
           </Button>
@@ -284,7 +289,7 @@ function LoanOverviewContent({ onAdd }: { onAdd: () => void }) {
 
       {activeTab === 'overview' && (
         <>
-          {!settled && <LoanReviews key={`reviews-${selectedAccount.id}`} links={links} />}
+          {!settled && <EditOnly><LoanReviews key={`reviews-${selectedAccount.id}`} links={links} /></EditOnly>}
           <StatRow>
             <Stat
               label="Left to repay"
@@ -334,7 +339,7 @@ function LoanOverviewContent({ onAdd }: { onAdd: () => void }) {
           </div>
           {history && history.months.some((m) => m.payment > 0) && <LoanPaymentSplit months={history.months} />}
           {settled ? (
-            <SettlementDetails links={links} onReopened={refreshLoans} />
+            <SettlementDetails key={selectedAccount.id} links={links} onReopened={refreshLoans} />
           ) : (
             <>
               <LinkedLoans key={`links-${selectedAccount.id}`} links={links} />
@@ -410,7 +415,7 @@ function LoanOverviewContent({ onAdd }: { onAdd: () => void }) {
       )}
 
       {/* Edit Loan Modal */}
-      <LoanAccountForm
+      <EditOnly><LoanAccountForm
         isOpen={showEditForm}
         onClose={() => setShowEditForm(false)}
         editData={{
@@ -418,7 +423,7 @@ function LoanOverviewContent({ onAdd }: { onAdd: () => void }) {
           accountName: selectedAccount.name,
           metadata: original ?? loanMeta,
         }}
-      />
+      /></EditOnly>
     </div>
   );
 }

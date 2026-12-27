@@ -651,7 +651,7 @@ func (m *memory) OnRunPersisted(ctx context.Context, data AgentRunData) error {
 		return err
 	}
 
-	tokenCount, err := countTokens(data.Messages, lastSequence)
+	tokenCount, err := m.countTokens(data.Messages, lastSequence)
 	if err != nil {
 		log.Error("failed to count tokens", "error", err)
 		return err
@@ -709,7 +709,7 @@ func (m *memory) OnRunPersisted(ctx context.Context, data AgentRunData) error {
 	conversationID := data.ConversationID.String()
 	res, err := client.Chat(llmusage.WithPurpose(ctx, sharedModel.LLMPurposeMemoryObserve), chatReq, &conversationID)
 	if err != nil {
-		log.Error("error on observation chat request", "error", err)
+		log.Error("error on observation chat request", "status", errs.StatusOf(err))
 		return nil
 	}
 	if res == nil {
@@ -721,7 +721,8 @@ func (m *memory) OnRunPersisted(ctx context.Context, data AgentRunData) error {
 		return nil
 	}
 
-	log.Info("observation", "res", res)
+	log.Info("observation received", "stopReason", res.StopReason, "outputTokens", res.Usage.OutputTokens,
+		"outputBytes", len(res.Message.Content[0].Text))
 
 	msg := res.Message.Content[0]
 	var observation sharedModel.AgentObservationalMemory
@@ -730,13 +731,11 @@ func (m *memory) OnRunPersisted(ctx context.Context, data AgentRunData) error {
 	if err := json.Unmarshal([]byte(observerJSON), &observation); err != nil {
 		log.Error(
 			"failed to unmarshal llm observation res",
-			"error",
-			err,
 			"stopReason",
 			res.StopReason,
 			"outputTokens",
 			res.Usage.OutputTokens,
-			"outputChars",
+			"outputBytes",
 			len(observerJSON),
 		)
 		return nil

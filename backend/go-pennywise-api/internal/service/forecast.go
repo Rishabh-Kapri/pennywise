@@ -286,9 +286,7 @@ func expectedItems(in forecastInput, until string) ([]model.PlanItem, []string) 
 		add(model.PlanItem{Date: *o.DueDate, AccountID: in.Base.OwedAccounts[o.ID], Name: o.Party, Amount: o.Amount - o.Received, Kind: "owed", Estimated: true})
 	}
 	for _, x := range in.Extra {
-		if x.Date >= in.Today {
-			add(x)
-		}
+		add(x) // compareScenario has already selected the in-range occurrences.
 	}
 	if in.Untracked > 0 {
 		notes = append(notes, fmt.Sprintf("Left out: %s monthly. Track them under Upcoming bills to count them.", count(in.Untracked, "payment that looks", "payments that look")))

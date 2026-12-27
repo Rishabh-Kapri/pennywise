@@ -59,6 +59,8 @@ export interface Transaction {
    * from an old copy is refused (412) instead of overwriting a newer change.
    */
   version?: number;
+  /** Only on an optimistic row. A draft copied from it depends on this save. */
+  pendingEditId?: string;
 }
 
 export interface TransactionPrediction {
@@ -173,6 +175,7 @@ export interface TransactionStatusDTO {
 
 export interface TransactionState {
   transactions: Transaction[];
+  /** Displayed over the confirmed rows until each transaction's last edit settles. */
   optimisticTransactions: Record<string, Transaction>;
   loading: LoadingState;
   loadingMore: LoadingState;

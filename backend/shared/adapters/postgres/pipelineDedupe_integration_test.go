@@ -226,6 +226,71 @@ func TestTransactionSourceRepo_FindUnsourced(t *testing.T) {
 	assert.Empty(t, query(-55))
 }
 
+// A bill for 499.60 is paid as 500. Only a bill's payment gets that rupee:
+// 499.60 and 500 typed by hand are two payments.
+func TestBillAndRoundedPayment(t *testing.T) {
+	pool, repo, s := setup(t)
+	ctx := context.Background()
+	on := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+	query := func(amount float64) []model.UnsourcedMatch {
+		t.Helper()
+		found, err := NewTransactionSourceRepository(pool).FindUnsourced(ctx, model.SourceMatchQuery{
+			BudgetID: s.budgetID, AccountID: s.accountID, Amount: amount, On: on,
+		}, 2)
+		require.NoError(t, err)
+		return found
+	}
+	bill := mustCreate(t, repo, newTxn(s, "2026-12-18", -499.60))
+	require.Empty(t, query(-500))
+
+	_, err := pool.Exec(ctx, `WITH u AS (INSERT INTO auth_users (id) VALUES (gen_random_uuid()) RETURNING id)
+		INSERT INTO receipt_uploads (budget_id, account_id, uploaded_by, mime_type, size_bytes, storage_path, content_hash, transaction_id)
+		SELECT $1, $2, id, 'image/jpeg', 1, 'x', 'x', $3 FROM u`, s.budgetID, s.accountID, bill.ID)
+	require.NoError(t, err)
+	found := query(-500)
+	require.Len(t, found, 1)
+	assert.Equal(t, bill.ID, found[0].TransactionID)
+	assert.InDelta(t, -499.60, found[0].Amount, 0.001)
+	assert.Len(t, query(-500.60), 1)
+	assert.Empty(t, query(-500.61))
+	assert.Empty(t, query(500))
+
+	exact := mustCreate(t, repo, newTxn(s, "2026-12-19", -500))
+	assert.Equal(t, exact.ID, query(-500)[0].TransactionID)
+
+	// Review kept the bill and attached the email. A later SMS should
+	// compare with that email's exact amount, not the bill's printed total.
+	sources := NewTransactionSourceRepository(pool)
+	_, err = sources.RecordFromPipeline(ctx, s.budgetID, bill.ID, model.MessageSource{
+		Kind: "EMAIL", Text: "rounded payment", Amount: "500", Direction: "DEBIT", OccurredOn: &on,
+	})
+	require.NoError(t, err)
+	require.Len(t, query(-500), 1)
+	q := model.SourceMatchQuery{BudgetID: s.budgetID, AccountID: s.accountID, Amount: -500, Kind: "SMS", On: on}
+	matches, err := sources.FindCrossChannel(ctx, q)
+	require.NoError(t, err)
+	require.Len(t, matches, 1)
+	assert.Equal(t, bill.ID, matches[0].TransactionID)
+	q.Amount = -499
+	matches, err = sources.FindCrossChannel(ctx, q)
+	require.NoError(t, err)
+	require.Empty(t, matches)
+
+	// Arriving together, the two wait for each other.
+	require.NoError(t, NewDBTxn(pool).Do(ctx, func(held context.Context) error {
+		require.NoError(t, repo.LockForDedupe(held, s.budgetID, s.accountID, -499.60))
+		for amount, free := range map[float64]bool{-500: false, -499: false, -502: true} {
+			waiting, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+			err := NewDBTxn(pool).Do(waiting, func(ctx context.Context) error {
+				return repo.LockForDedupe(ctx, s.budgetID, s.accountID, amount)
+			})
+			cancel()
+			assert.Equal(t, free, err == nil, "lock for %v: %v", amount, err)
+		}
+		return nil
+	}))
+}
+
 func TestTransactionSourceRepo_PastUPIPayments(t *testing.T) {
 	pool, repo, s := setup(t)
 	ctx := context.Background()

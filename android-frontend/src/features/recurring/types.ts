@@ -39,6 +39,7 @@ export type RecurringTransactionDraft = Omit<
 export interface RecurringRunResult {
   created: number;
   skipped: number;
+  failures?: { ruleId: string; name: string; reason: string }[];
 }
 
 export interface RecurringState {

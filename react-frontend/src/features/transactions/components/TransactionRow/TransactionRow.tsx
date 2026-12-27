@@ -61,7 +61,6 @@ export interface Props {
   inlineEditingTxnId: string | null;
   handleTxnSelect: (index: number, txn: Transaction | null) => void;
   handleInlineTxnEdit: (index: number, txn: Transaction | null) => void;
-  handleSelectedTxnChange: (key: keyof Transaction, value: Transaction[keyof Transaction]) => void;
   handleInputBlur: (key: keyof Transaction, value: string | number) => void;
   onAutoSave?: (overrides: Partial<Transaction>) => void;
   /** Ticked rows. Separate from selectedTxn, which is the row open in the panel. */
@@ -79,7 +78,6 @@ export function TransactionRow({
   inlineEditingTxnId,
   handleTxnSelect,
   handleInlineTxnEdit,
-  handleSelectedTxnChange,
   handleInputBlur,
   onAutoSave,
   bulkSelectedIds,
@@ -95,7 +93,8 @@ export function TransactionRow({
   }, [handleInlineTxnEdit, item]);
 
   useEffect(() => {
-    if (item.type !== 'row' || inlineEditingTxnId !== item.txn.id || !activeInlineEditKey) {
+    // Text inputs must stay mounted through blur, which follows mousedown.
+    if (item.type !== 'row' || inlineEditingTxnId !== item.txn.id || !activeInlineEditKey || activeInlineEditKey === 'note') {
       return;
     }
 
@@ -126,15 +125,13 @@ export function TransactionRow({
 
       const nextId = isClearingCategory ? null : id;
       const nextName = isClearingCategory ? null : name;
-      handleSelectedTxnChange(idKey, nextId);
-      handleSelectedTxnChange(nameKey, nextName);
       // auto-save for existing transactions after a dropdown selection
       if (!isAddingNew && onAutoSave) {
         onAutoSave(idKey === nameKey ? { [idKey]: nextId } : { [idKey]: nextId, [nameKey]: nextName });
         resetInlineEdit();
       }
     },
-    [handleSelectedTxnChange, isAddingNew, onAutoSave, resetInlineEdit],
+    [isAddingNew, onAutoSave, resetInlineEdit],
   );
 
   if (item.type === 'header') {
@@ -153,15 +150,9 @@ export function TransactionRow({
     // one picker can't show a split, so the click opens the panel like the rest of the row
     if (key === 'categoryName' && isSplit(txn.categoryParts)) return;
     event.stopPropagation();
+    if (inlineEditingTxnId === txn.id && activeInlineEditKey === key) return;
     setActiveInlineEditKey(key);
     handleInlineTxnEdit(originalIndex, txn);
-  };
-
-  const handleInputChange = (key: keyof Transaction, value: string | number) => {
-    if (!selectedTxn || key === 'payeeName' || key === 'categoryName' || key === 'accountName') {
-      return;
-    }
-    handleSelectedTxnChange(key, value);
   };
 
   const isSelected = selectedTxn?.id === txn.id;
@@ -195,10 +186,10 @@ export function TransactionRow({
                 txn={txn}
                 selectedTxn={isActiveInlineEditCell ? selectedTxn : null}
                 autoFocus={isActiveInlineEditCell}
-                onFieldChange={handleInputChange}
                 onSelectChange={createSelectHandler}
                 onBlur={(key, value) => {
                   handleInputBlur(key, value);
+                  resetInlineEdit();
                 }}
               />
             );

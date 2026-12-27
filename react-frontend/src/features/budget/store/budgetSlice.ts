@@ -33,39 +33,39 @@ const BUDGETS_STORAGE_KEY = 'pennywise_budgets';
  * none, or when the open budget is still being set up (its wizard needs the
  * server's state).
  */
-function loadSavedBudgets(): Pick<BudgetState, 'allBudgets' | 'selectedBudget'> | null {
+export function loadSavedBudgets(sessionId: string): BudgetState | null {
   try {
-    const budgets: unknown = JSON.parse(localStorage.getItem(BUDGETS_STORAGE_KEY) ?? 'null');
-    if (!Array.isArray(budgets)) return null;
-    const selectedBudget = (budgets as Budget[]).find((budget) => budget.isSelected);
+    const saved = JSON.parse(localStorage.getItem(BUDGETS_STORAGE_KEY) ?? 'null');
+    if (saved?.sessionId !== sessionId || !Array.isArray(saved.budgets)) return null;
+    const budgets: Budget[] = saved.budgets;
+    const selectedBudget = budgets.find((budget) => budget.isSelected);
     if (!selectedBudget?.id || (selectedBudget.onboarding && selectedBudget.onboarding.step !== 'done')) return null;
-    return { allBudgets: budgets as Budget[], selectedBudget };
+    return { ...initialState, allBudgets: budgets, selectedBudget, selectedMonth: getCurrentMonthKey(), isRestored: true };
   } catch {
     return null;
   }
 }
 
 /** Keeps localStorage in step with the budget list; cleared with the session. */
-export function saveBudgets({ allBudgets, selectedBudget }: BudgetState, signedIn: boolean) {
+export function saveBudgets({ allBudgets, selectedBudget }: BudgetState, sessionId: string | null) {
   try {
-    if (!signedIn || !selectedBudget) {
+    if (!sessionId || !selectedBudget) {
       localStorage.removeItem(BUDGETS_STORAGE_KEY);
       return;
     }
     const budgets = allBudgets.map((budget) => ({ ...budget, isSelected: budget.id === selectedBudget.id }));
-    localStorage.setItem(BUDGETS_STORAGE_KEY, JSON.stringify(budgets));
+    localStorage.setItem(BUDGETS_STORAGE_KEY, JSON.stringify({ sessionId, budgets }));
   } catch (e) {
     console.error('Error saving budgets to storage:', e);
   }
 }
 
-const savedBudgets = loadSavedBudgets();
-
 const initialState: BudgetState = {
-  allBudgets: savedBudgets?.allBudgets ?? [],
-  selectedBudget: savedBudgets?.selectedBudget ?? null,
-  selectedMonth: savedBudgets ? getCurrentMonthKey() : '',
-  isRestored: savedBudgets !== null,
+  visit: 0,
+  allBudgets: [],
+  selectedBudget: null,
+  selectedMonth: '',
+  isRestored: false,
   loading: LoadingState.IDLE,
   error: null,
 };
@@ -129,6 +129,9 @@ const budgetSlice = createSlice({
     },
     setSelectedBudget: (state, action: PayloadAction<Budget>) => {
       state.selectedBudget = { ...action.payload, isSelected: true };
+      state.listRequestId = undefined;
+      state.loading = LoadingState.SUCCESS;
+      state.error = null;
       state.isRestored = false;
       state.allBudgets = state.allBudgets.map((budget) => ({
         ...budget,
@@ -138,27 +141,28 @@ const budgetSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchAllBudgets.pending, (state) => {
+      .addCase(fetchAllBudgets.pending, (state, action) => {
+        state.listRequestId = action.meta.requestId;
         state.loading = LoadingState.PENDING;
         state.error = null;
       })
       .addCase(fetchAllBudgets.fulfilled, (state, action) => {
+        if (state.listRequestId !== action.meta.requestId) return;
+        state.listRequestId = undefined;
         state.loading = LoadingState.SUCCESS;
         const budgets = action.payload ?? [];
         state.allBudgets = budgets;
-        // After switching accounts the old selection isn't in this user's list.
         const selectedId = state.selectedBudget?.id;
-        // A restored selection is only a guess: the server's wins, since the
-        // user may have switched budgets on another device.
-        if (state.isRestored || !budgets.some((budget) => budget.id === selectedId)) {
-          state.selectedBudget = budgets.find((budget) => budget.isSelected) ?? budgets[0] ?? null;
-        }
-        // The month may already have been changed while a restored budget was on screen.
-        if (!state.isRestored || !state.selectedMonth) state.selectedMonth = getCurrentMonthKey();
+        state.selectedBudget = budgets.find((budget) => budget.isSelected)
+          ?? budgets.find((budget) => budget.id === selectedId)
+          ?? budgets[0] ?? null;
+        if (!state.selectedMonth) state.selectedMonth = getCurrentMonthKey();
         state.isRestored = false;
         state.error = null;
       })
       .addCase(fetchAllBudgets.rejected, (state, action) => {
+        if (state.listRequestId !== action.meta.requestId) return;
+        state.listRequestId = undefined;
         state.loading = LoadingState.ERROR;
         state.error = action.error.message ?? 'Failed to load budgets';
       })
@@ -168,10 +172,12 @@ const budgetSlice = createSlice({
       })
       .addCase(createBudget.fulfilled, (state, action) => {
         state.loading = LoadingState.SUCCESS;
-        state.selectedBudget = action.payload;
+        state.isRestored = false;
+        state.listRequestId = undefined;
+        state.selectedBudget = { ...action.payload, isSelected: true };
         state.allBudgets = [
-          action.payload,
-          ...state.allBudgets.filter((budget) => budget.id !== action.payload.id),
+          state.selectedBudget,
+          ...state.allBudgets.filter((budget) => budget.id !== action.payload.id).map((budget) => ({ ...budget, isSelected: false })),
         ];
         state.selectedMonth = getCurrentMonthKey();
         state.error = null;

@@ -1,9 +1,10 @@
+import { EditOnly } from '../sharing/EditOnly';
 import { useState } from 'react';
 import { CaretLeft, CaretRight } from '@phosphor-icons/react';
 import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/common';
 import { Card } from '@/components/common/Card/Card';
-import { fetchAllCategoryGroups, fetchInflowAmount } from '@/features/category/store/categorySlice';
+import { fetchInflowAmount, refreshSelectedCategoryGroups } from '@/features/category/store/categorySlice';
 import { apiClient } from '@/utils/api';
 import { addMonths, getCurrentMonthKey, getLocaleDate, getSelectedMonthInHumanFormat } from '@/utils/date.utils';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
@@ -102,7 +103,7 @@ export function MonthTab() {
     if (!line.cover) return;
     const move = { from: line.cover.from, to: line.id, month, amountMinor: Math.round(line.cover.amount * 100) };
     if (!(await h.run(() => apiClient.post('categories/move', move)))) return;
-    dispatch(fetchAllCategoryGroups(current));
+    dispatch(refreshSelectedCategoryGroups());
     dispatch(fetchInflowAmount());
   };
   return (
@@ -163,9 +164,9 @@ export function MonthTab() {
                 <span className={styles.end}>
                   <span className={styles.bad}>{formatSignedCurrency(l.closing)}</span>
                   {l.cover && (
-                    <Button size="sm" variant="soft" disabled={h.busy} onClick={() => void cover(l)}>
+                    <EditOnly><Button size="sm" variant="soft" disabled={h.busy} onClick={() => void cover(l)}>
                       Cover
-                    </Button>
+                    </Button></EditOnly>
                   )}
                 </span>
               </li>
@@ -173,14 +174,14 @@ export function MonthTab() {
           </ul>
           {month < current && (
             <div>
-              <Button
+              <EditOnly><Button
                 size="sm"
                 variant="secondary"
                 disabled={h.busy || !!r?.reviewedAt}
                 onClick={() => void h.run(() => apiClient.put(`planning/months/${month}/reviewed`, {}))}
               >
                 {r?.reviewedAt ? 'Reviewed' : 'Leave the rest and finish'}
-              </Button>
+              </Button></EditOnly>
             </div>
           )}
         </Card>

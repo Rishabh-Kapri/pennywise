@@ -1,3 +1,4 @@
+import { EditOnly } from '../../sharing/EditOnly';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText } from '../../../components/AppText';
@@ -40,7 +41,7 @@ export function Prepayments({ links: l }: { links: LoanLinks }) {
           : `Record the payment as a transfer to ${l.name(l.id)} first, then mark it here.`}
       </AppText>
       {open ? (
-        <PrepaymentForm key={open.id} links={l} payment={open} />
+        <EditOnly><PrepaymentForm key={open.id} links={l} payment={open} /></EditOnly>
       ) : (
         <>
           {marked.map((p) => (
@@ -54,8 +55,8 @@ export function Prepayments({ links: l }: { links: LoanLinks }) {
                     : 'Shorter term'}
                 </AppText>
               </View>
-              <PillButton label="Edit" disabled={l.busy} onPress={() => choose(p)} />
-              <PillButton label="Unmark" tone="danger" disabled={l.busy} onPress={() => void l.removePrepayment(p)} />
+              <EditOnly><PillButton label="Edit" disabled={l.busy} onPress={() => choose(p)} /></EditOnly>
+              <EditOnly><PillButton label="Unmark" tone="danger" disabled={l.busy} onPress={() => void l.removePrepayment(p)} /></EditOnly>
             </View>
           ))}
           {(picking ? unmarked : suggested).map((p) => (
@@ -67,13 +68,13 @@ export function Prepayments({ links: l }: { links: LoanLinks }) {
                   {p.suggested > 0 ? ' · Looks like an extra payment' : ''}
                 </AppText>
               </View>
-              <PillButton label={p.suggested > 0 ? 'Check' : 'Choose'} onPress={() => choose(p)} />
+              <EditOnly><PillButton label={p.suggested > 0 ? 'Check' : 'Choose'} onPress={() => choose(p)} /></EditOnly>
             </View>
           ))}
           {unmarked.length > suggested.length ? (
-            <Button variant="secondary" onPress={() => setPicking(!picking)}>
+            <EditOnly><Button variant="secondary" onPress={() => setPicking(!picking)}>
               {picking ? 'Show fewer' : 'Mark another payment'}
-            </Button>
+            </Button></EditOnly>
           ) : null}
         </>
       )}

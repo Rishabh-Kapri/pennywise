@@ -1,7 +1,7 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { apiClient, isSessionExpired } from '../../../utils/api';
 import { LoadingState } from '../../../utils/constants';
-import { clearAuthFromStorage, loadAuthFromStorage, loadBudgets, loadLastVisit, saveAuthToStorage, type LastVisit } from '../../../utils/storage';
+import { loadAuthFromStorage, loadBudgets, loadLastVisit, saveAuthToStorage, type LastVisit } from '../../../utils/storage';
 import type { RootState } from '../../../app/store';
 import type { Budget } from '../../budget/types';
 import type { AuthState, GoogleLoginRequest, LoginResponse, RefreshTokenResponse, AuthTokens, User } from '../types';
@@ -88,19 +88,14 @@ export const logout = createAsyncThunk('auth/logout', async (_, { getState }) =>
   } catch {
     // API route is currently optional; local logout still succeeds.
   }
-  await clearAuthFromStorage();
+  // The session middleware clears local data on every exit, including expiry.
 });
 
 const authSlice = createSlice({
   name: 'auth',
   initialState,
   reducers: {
-    resetAuth: (state) => {
-      state.user = null;
-      state.tokens = null;
-      state.isAuthenticated = false;
-      state.error = null;
-    }
+    resetAuth: () => ({ ...initialState, hydrated: true })
   },
   extraReducers: (builder) => {
     builder
@@ -137,18 +132,10 @@ const authSlice = createSlice({
         if (action.payload.refreshToken) state.tokens.refreshToken = action.payload.refreshToken;
         state.tokens.expiresAt = Date.now() + action.payload.expiresIn * 1000;
       })
-      .addCase(refreshAccessToken.rejected, (state, action) => {
-        if (!action.payload?.sessionExpired) return;
-        state.user = null;
-        state.tokens = null;
-        state.isAuthenticated = false;
+      .addCase(refreshAccessToken.rejected, (_, action) => {
+        if (action.payload?.sessionExpired) return { ...initialState, hydrated: true };
       })
-      .addCase(logout.fulfilled, (state) => {
-        state.user = null;
-        state.tokens = null;
-        state.isAuthenticated = false;
-        state.loading = LoadingState.IDLE;
-      });
+      .addCase(logout.fulfilled, () => ({ ...initialState, hydrated: true }));
   }
 });
 

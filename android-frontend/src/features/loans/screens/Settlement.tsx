@@ -1,3 +1,4 @@
+import { EditOnly } from '../../sharing/EditOnly';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText } from '../../../components/AppText';
@@ -104,9 +105,9 @@ export function SettleLoan({ links: l, onSettled }: { links: LoanLinks; onSettle
           </Button>
         </>
       ) : (
-        <Button variant="secondary" onPress={() => setOpen(true)}>
+        <EditOnly><Button variant="secondary" onPress={() => setOpen(true)}>
           Settle
-        </Button>
+        </Button></EditOnly>
       )}
     </Card>
   );
@@ -137,9 +138,9 @@ export function SettlementDetails({ links: l, onReopened }: { links: LoanLinks; 
           <AppText variant="caption" muted>
             {difference(s.calculated, s.principal)}
           </AppText>
-          <Button variant="secondary" disabled={l.busy} onPress={() => void reopen()}>
+          <EditOnly><Button variant="secondary" disabled={l.busy} onPress={() => void reopen()}>
             Reopen loan
-          </Button>
+          </Button></EditOnly>
         </>
       ) : (
         <AppText variant="caption" muted>

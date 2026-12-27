@@ -15,7 +15,8 @@ type MailConnectionRepository interface {
 	// Upsert connects a mailbox to a budget. Connecting a mailbox that is
 	// already connected replaces its credentials, adds the budget (once),
 	// marks it active and unpauses it, so "reconnect" and "add to another
-	// budget" are the same call.
+	// budget" are the same call. A paused one loses its cursor, so it starts
+	// again from now and mail from the pause isn't fetched.
 	Upsert(ctx context.Context, provider, account string, credentials []byte, budgetID uuid.UUID) (*model.MailConnection, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*model.MailConnection, error)
 	// GetByAccount finds the connection a provider notification is about.
@@ -33,11 +34,13 @@ type MailConnectionRepository interface {
 	// SetPaused pauses or resumes a connection, leaving its status alone.
 	SetPaused(ctx context.Context, id uuid.UUID, paused bool) (*model.MailConnection, error)
 	// SaveWatch updates expiry and initializes a cursor only on first watch or resume.
+	// Pass an empty cursor for expiry-only renewals.
 	SaveWatch(ctx context.Context, id uuid.UUID, cursor string, expiresAt time.Time, resumedAt *time.Time) error
 	// SaveSync atomically advances the observed cursor after delivery. A concurrent
 	// sync invalidates the snapshot and must be retried from the new position.
 	SaveSync(ctx context.Context, id uuid.UUID, checkpoint MailCheckpoint) error
-	// SaveFailure records a failed sync without moving the cursor.
+	// SaveFailure preserves the sync cursor except during a pause, when a
+	// failed resume must still start with a fresh watch on reconnect.
 	SaveFailure(ctx context.Context, id uuid.UUID, status model.MailConnectionStatus, lastError string) error
 }
 

@@ -63,6 +63,11 @@ var validAccountTypes = map[string]bool{
 }
 
 func (s *accountService) Create(ctx context.Context, account model.Account) (*model.Account, error) {
+	account.ID = uuid.Nil // Only a server-generated ID can reserve an account.
+	return s.create(ctx, account)
+}
+
+func (s *accountService) create(ctx context.Context, account model.Account) (*model.Account, error) {
 	account.Name = strings.TrimSpace(account.Name)
 	if account.Name == "" {
 		return nil, errors.New("account name is required")

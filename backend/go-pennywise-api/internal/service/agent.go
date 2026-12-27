@@ -3,8 +3,6 @@ package service
 import (
 	"context"
 	"encoding/json"
-
-	// "encoding/json"
 	stderrors "errors"
 	"fmt"
 	"net/http"
@@ -131,190 +129,6 @@ func (s *agentService) ConversationUsage(
 	return usage, nil
 }
 
-func (s *agentService) continueRun(
-	ctx context.Context,
-	req sharedModel.AgentRunCreateRequest,
-	userID uuid.UUID,
-	budgetID uuid.UUID,
-	conversation *sharedModel.AgentConversation,
-	agentKey string,
-) {
-	log := logger.Logger(ctx)
-	// This runs on its own goroutine, where gin's recovery can't reach: a
-	// panic here would take the whole process down.
-	defer func() {
-		if r := recover(); r != nil {
-			log.Error("agent run panicked", "panic", r)
-		}
-	}()
-
-	var run *sharedModel.AgentRun
-	var userMessage *sharedModel.ConversationMessage
-	var assistantMsg *sharedModel.ConversationMessage
-	var prevMessages []sharedModel.ConversationMessage
-	var prevAgentRuns []sharedModel.AgentRun
-
-	err := s.dbTxn.Do(ctx, func(ctx context.Context) error {
-		var err error
-
-		prevMessages, err = s.repo.ListConversationMessages(ctx, *req.ConversationID, nil)
-		if err != nil {
-			return wrapAgentRepoError(
-				errs.CodeAgentMessageLookupFailed,
-				"failed to get previous conversation messages",
-				err,
-			)
-		}
-
-		prevAgentRuns, err = s.repo.GetAllConversationRuns(ctx, *req.ConversationID)
-		if err != nil {
-			return wrapAgentRepoError(
-				errs.CodeAgentRunLookupFailed,
-				"failed to get previous conversation runs",
-				err,
-			)
-		}
-
-		runMetadata := req.Metadata
-
-		temperature := defaultTemperature
-		maxTokens := defaultMaxTokens
-		if req.Temperature == nil {
-			req.Temperature = &temperature
-		}
-		if req.MaxTokens == nil {
-			req.MaxTokens = &maxTokens
-		}
-
-		if runMetadata == nil {
-			maxTokens := defaultMaxTokens
-			if req.MaxTokens != nil {
-				maxTokens = *req.MaxTokens
-			}
-			temperature := defaultTemperature
-			if req.Temperature != nil {
-				temperature = *req.Temperature
-			}
-			runMetadata = map[string]any{}
-			runMetadata["traceId"] = uuid.NewString()
-			runMetadata["model"] = modelLabel(req)
-			runMetadata["maxTokens"] = maxTokens
-			runMetadata["temperature"] = temperature
-		}
-		req.Metadata = runMetadata
-
-		run, err = s.repo.CreateRun(ctx, repository.CreateAgentRunParams{
-			UserID:         userID,
-			BudgetID:       budgetID,
-			AgentKey:       agentKey,
-			ConversationID: conversation.ID,
-			ModelProvider:  req.ModelProvider,
-			ModelName:      req.ModelName,
-			Temperature:    req.Temperature,
-			MaxTokens:      req.MaxTokens,
-			Metadata:       runMetadata,
-		})
-		if err != nil {
-			return wrapAgentRepoError(errs.CodeAgentRunCreateFailed, "failed to create agent run", err)
-		}
-
-		// create user message
-		userMessageContent := []sharedModel.MessagePart{
-			{Type: sharedModel.MessageTypeText, Content: &req.Message},
-		}
-		userMessageJSON, err := json.Marshal(userMessageContent)
-		if err != nil {
-			return errs.Wrap(errs.CodeInternalError, "failed to marshal user message", err)
-		}
-
-		userMessage, err = s.repo.CreateConversationMessage(ctx, repository.CreateConversationMessageParams{
-			ConversationID: conversation.ID,
-			RunID:          &run.ID,
-			Role:           sharedModel.RoleUser,
-			Content:        json.RawMessage(userMessageJSON),
-		})
-		if err != nil {
-			return wrapAgentRepoError(
-				errs.CodeAgentMessageCreateFailed,
-				"failed to create user conversation message",
-				err,
-			)
-		}
-
-		// create initial assistant message
-		assistantMsgContent := []sharedModel.MessagePart{}
-		assitantMsgJSON, err := json.Marshal(assistantMsgContent)
-		if err != nil {
-			return errs.Wrap(errs.CodeInternalError, "failed to marshal assistant message", err)
-		}
-
-		assistantMsg, err = s.repo.CreateConversationMessage(ctx, repository.CreateConversationMessageParams{
-			ConversationID: conversation.ID,
-			RunID:          &run.ID,
-			Role:           sharedModel.RoleAssistant,
-			Content:        json.RawMessage(assitantMsgJSON),
-		})
-		if err != nil {
-			return wrapAgentRepoError(
-				errs.CodeAgentMessageCreateFailed,
-				"failed to create assistant conversation message",
-				err,
-			)
-		}
-
-		return nil
-	})
-	if err != nil {
-		log.Error("failed to create assistant conversation message", "error", err)
-		return
-	}
-
-	run.Conversation = conversation
-	run.ConversationID = &conversation.ID
-	run.Messages = []sharedModel.ConversationMessage{*userMessage}
-	run.UserMessage = req.Message
-
-	dispatchReq := req
-	dispatchReq.RunID = &run.ID
-	dispatchReq.AgentKey = &agentKey
-	dispatchReq.ConversationID = &conversation.ID
-	dispatchReq.MessageID = &assistantMsg.ID
-	dispatchReq.PrevMessages = prevMessages
-	dispatchReq.PrevRuns = prevAgentRuns
-
-	dispatchedRun, err := s.client.CreateRun(ctx, dispatchReq)
-	if err != nil {
-		failedRun, updateErr := s.setRunStatus(
-			ctx,
-			run.ID,
-			budgetID,
-			sharedModel.AgentRunStatusFailed,
-			ptrString(err.Error()),
-		)
-		if updateErr != nil {
-			log.Error("failed to update run status", "failedRun", failedRun, "error", updateErr)
-		}
-
-		log.Error("failed to dispatch agent run", "error", err)
-		// the run is already marked FAILED; falling through would flip it
-		// back to RUNNING and leave the client waiting forever
-		return
-	}
-
-	status := sharedModel.AgentRunStatusRunning
-	if dispatchedRun != nil && validAgentRunStatus(dispatchedRun.Status) {
-		status = dispatchedRun.Status
-	}
-	updatedRun, err := s.setRunStatus(ctx, run.ID, budgetID, status, nil)
-	if err != nil {
-		log.Error("failed to update run status", "error", err)
-		return
-	}
-
-	log.Info("dispatched agent run", "run", updatedRun)
-	return
-}
-
 func (s *agentService) CreateRun(
 	ctx context.Context,
 	req sharedModel.AgentRunCreateRequest,
@@ -344,77 +158,197 @@ func (s *agentService) CreateRun(
 		return nil, err
 	}
 
-	var conversation *sharedModel.AgentConversation
+	if req.Temperature == nil {
+		req.Temperature = new(float64)
+		*req.Temperature = defaultTemperature
+	}
+	if req.MaxTokens == nil {
+		req.MaxTokens = new(int)
+		*req.MaxTokens = defaultMaxTokens
+	}
+	if req.Metadata == nil {
+		req.Metadata = map[string]any{
+			"traceId": uuid.NewString(), "model": modelLabel(req),
+			"maxTokens": *req.MaxTokens, "temperature": *req.Temperature,
+		}
+	}
+	req.AgentKey = &agentKey
 
-	if req.ConversationID != nil {
-		conversation, err = s.repo.GetConversationForUpdate(
-			ctx,
-			*req.ConversationID,
-			userID,
-			budgetID,
-			agentKey,
-		)
+	// Commit the run and both message IDs before accepting the request. The
+	// conversation lock also serializes the next message sequence allocation.
+	var run *sharedModel.AgentRun
+	err = s.dbTxn.Do(ctx, func(ctx context.Context) error {
+		var err error
+		var conversation *sharedModel.AgentConversation
+
+		if req.ConversationID != nil {
+			conversation, err = s.repo.GetConversationForUpdate(
+				ctx,
+				*req.ConversationID,
+				userID,
+				budgetID,
+				agentKey,
+			)
+			if err != nil {
+				return wrapAgentRepoError(
+					errs.CodeAgentConversationLookupFailed,
+					"failed to get agent conversation",
+					err,
+				)
+			}
+
+			req.ConversationMetadata = conversation.Metadata
+			// Carry the stored title forward. Clients do not echo it back on
+			// follow-up messages, and cipher only auto-titles when the request
+			// arrives without one -- leaving this nil re-generates the title on
+			// every message of the conversation.
+			req.Title = conversation.Title
+		} else {
+			conversationMetadata := req.ConversationMetadata
+
+			if conversationMetadata == nil {
+				conversationMetadata = map[string]any{}
+				conversationMetadata["defaultModel"] = modelLabel(req)
+			}
+			if req.Title == nil {
+				conversationMetadata["titleSource"] = "auto"
+			}
+
+			conversation, err = s.repo.CreateConversation(ctx, repository.CreateAgentConversationParams{
+				UserID:   userID,
+				BudgetID: budgetID,
+				AgentKey: agentKey,
+				Title:    trimOptionalString(req.Title),
+				Metadata: conversationMetadata,
+			})
+			if err != nil {
+				return wrapAgentRepoError(
+					errs.CodeAgentConversationCreateFailed,
+					"failed to create agent conversation",
+					err,
+				)
+			}
+
+			req.ConversationID = &conversation.ID
+			req.ConversationMetadata = conversationMetadata
+		}
+
+		req.PrevMessages, err = s.repo.ListConversationMessages(ctx, *req.ConversationID, nil)
 		if err != nil {
-			return nil, wrapAgentRepoError(
-				errs.CodeAgentConversationLookupFailed,
-				"failed to get agent conversation",
+			return wrapAgentRepoError(
+				errs.CodeAgentMessageLookupFailed,
+				"failed to get previous conversation messages",
 				err,
 			)
 		}
 
-		req.ConversationMetadata = conversation.Metadata
-		// Carry the stored title forward. Clients do not echo it back on
-		// follow-up messages, and cipher only auto-titles when the request
-		// arrives without one -- leaving this nil re-generates the title on
-		// every message of the conversation.
-		req.Title = conversation.Title
-	} else {
-		conversationMetadata := req.ConversationMetadata
-
-		if conversationMetadata == nil {
-			conversationMetadata = map[string]any{}
-			conversationMetadata["defaultModel"] = modelLabel(req)
-		}
-		if req.Title == nil {
-			conversationMetadata["titleSource"] = "auto"
+		req.PrevRuns, err = s.repo.GetAllConversationRuns(ctx, *req.ConversationID)
+		if err != nil {
+			return wrapAgentRepoError(
+				errs.CodeAgentRunLookupFailed,
+				"failed to get previous conversation runs",
+				err,
+			)
 		}
 
-		conversation, err = s.repo.CreateConversation(ctx, repository.CreateAgentConversationParams{
-			UserID:   userID,
-			BudgetID: budgetID,
-			AgentKey: agentKey,
-			Title:    trimOptionalString(req.Title),
-			Metadata: conversationMetadata,
+		run, err = s.repo.CreateRun(ctx, repository.CreateAgentRunParams{
+			UserID:         userID,
+			BudgetID:       budgetID,
+			AgentKey:       agentKey,
+			ConversationID: conversation.ID,
+			ModelProvider:  req.ModelProvider,
+			ModelName:      req.ModelName,
+			Temperature:    req.Temperature,
+			MaxTokens:      req.MaxTokens,
+			Metadata:       req.Metadata,
 		})
 		if err != nil {
-			return nil, wrapAgentRepoError(
-				errs.CodeAgentConversationCreateFailed,
-				"failed to create agent conversation",
+			return wrapAgentRepoError(errs.CodeAgentRunCreateFailed, "failed to create agent run", err)
+		}
+
+		// create user message
+		userMessageContent := []sharedModel.MessagePart{
+			{Type: sharedModel.MessageTypeText, Content: &req.Message},
+		}
+		userMessageJSON, err := json.Marshal(userMessageContent)
+		if err != nil {
+			return errs.Wrap(errs.CodeInternalError, "failed to marshal user message", err)
+		}
+
+		_, err = s.repo.CreateConversationMessage(ctx, repository.CreateConversationMessageParams{
+			ConversationID: conversation.ID,
+			RunID:          &run.ID,
+			Role:           sharedModel.RoleUser,
+			Content:        json.RawMessage(userMessageJSON),
+		})
+		if err != nil {
+			return wrapAgentRepoError(
+				errs.CodeAgentMessageCreateFailed,
+				"failed to create user conversation message",
 				err,
 			)
 		}
 
-		req.ConversationID = &conversation.ID
-		req.ConversationMetadata = conversationMetadata
+		assistant, err := s.repo.CreateConversationMessage(ctx, repository.CreateConversationMessageParams{
+			ConversationID: conversation.ID,
+			RunID:          &run.ID,
+			Role:           sharedModel.RoleAssistant,
+			Content:        json.RawMessage("[]"),
+		})
+		if err != nil {
+			return wrapAgentRepoError(errs.CodeAgentMessageCreateFailed, "failed to create assistant conversation message", err)
+		}
+		req.RunID, req.MessageID = &run.ID, &assistant.ID
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
+	go s.continueRun(utils.DetachedRequestContext(ctx), req, budgetID)
+	return run, nil
+}
 
-	// pass a detached context to not close the conntext after the request is done
-	// Bounded: cipher gives a run 10 minutes, so a dead connection can't hold
-	// this goroutine (and the run's RUNNING status) forever.
-	backgroundCtx, cancel := context.WithTimeout(utils.DetachedRequestContext(ctx), agentRunDeadline)
-	go func() {
+func (s *agentService) continueRun(ctx context.Context, req sharedModel.AgentRunCreateRequest, budgetID uuid.UUID) {
+	log := logger.Logger(ctx)
+	id := *req.RunID
+	status := sharedModel.AgentRunStatusFailed
+	message := ptrString("Penny could not finish this answer.")
+	defer func() {
+		if recover() != nil {
+			log.Error("agent run panicked", "runId", id)
+		}
+		// A provider timeout must not also cancel the status write.
+		finish, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		s.continueRun(backgroundCtx, req, userID, budgetID, conversation, agentKey)
+		if _, err := s.repo.UpdateRunStatus(finish, id, budgetID, status, message); err != nil {
+			log.Error("failed to save chat outcome", "runId", id, "error", err)
+		}
 	}()
 
-	agentRun := sharedModel.AgentRun{
-		UserID:         &userID,
-		BudgetID:       &budgetID,
-		ConversationID: &conversation.ID,
-		Status:         sharedModel.AgentRunStatusQueued,
+	dispatch, cancel := context.WithTimeout(ctx, agentRunDeadline)
+	defer cancel()
+	run, err := s.repo.UpdateRunStatus(dispatch, id, budgetID, sharedModel.AgentRunStatusRunning, nil)
+	if err != nil {
+		log.Error("failed to start agent run", "runId", id, "error", err)
+		return
+	}
+	if terminalAgentRunStatus(run.Status) {
+		// Stop won before dispatch.
+		status, message = run.Status, run.Error
+		return
 	}
 
-	return &agentRun, nil
+	result, err := s.client.CreateRun(dispatch, req)
+	if err != nil {
+		if dispatch.Err() == context.DeadlineExceeded {
+			message = ptrString("Penny timed out. Please try again.")
+		}
+		log.Error("failed to dispatch agent run", "runId", id, "error", err)
+		return
+	}
+	if result != nil && terminalAgentRunStatus(result.Status) {
+		status, message = result.Status, result.Error
+	}
 }
 
 func (s *agentService) GetRun(ctx context.Context, id uuid.UUID) (*sharedModel.AgentRun, error) {
@@ -448,11 +382,24 @@ func (s *agentService) CancelRun(ctx context.Context, id uuid.UUID) (*sharedMode
 		return run, nil
 	}
 
-	if _, err := s.client.CancelRun(ctx, id); err != nil {
-		return run, errs.Wrap(errs.CodeAgentCancelFailed, "failed to cancel agent run", err)
+	if run.AgentKey != sharedModel.AgentKeyChat {
+		return nil, errs.New(errs.CodeAgentRunNotFound, "agent run not found")
 	}
 
-	return s.setRunStatus(ctx, id, budgetID, sharedModel.AgentRunStatusCancelled, nil)
+	// Make cancellation durable first. Cipher checks this before starting and
+	// periodically while running, even if Stop reaches a different replica.
+	run, err = s.repo.UpdateRunStatus(ctx, id, budgetID, sharedModel.AgentRunStatusCancelled, nil)
+	if err != nil {
+		return nil, wrapAgentRepoError(errs.CodeAgentCancelFailed, "failed to cancel agent run", err)
+	}
+	if run.Status == sharedModel.AgentRunStatusCancelled {
+		notify, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		if _, err := s.client.CancelRun(notify, id); err != nil {
+			logger.Logger(ctx).Warn("immediate stop unavailable", "runId", id, "error", err)
+		}
+	}
+	return run, nil
 }
 
 func (s *agentService) UpdateConversation(
@@ -536,37 +483,10 @@ func (s *agentService) getRun(
 			)
 		}
 		run.Messages = messages
-		// for _, message := range messages {
-		// 	switch message.Role {
-		// 	case sharedModel.RoleUser:
-		// 		if run.UserMessage == "" {
-		// 			run.UserMessage = message.Text
-		// 		}
-		// 	case sharedModel.RoleAssistant:
-		// 		text := message.Text
-		// 		run.FinalMessage = &text
-		// 	}
-		// }
+
 	}
 
 	return run, nil
-}
-
-func (s *agentService) setRunStatus(
-	ctx context.Context,
-	id uuid.UUID,
-	budgetID uuid.UUID,
-	status sharedModel.AgentRunStatus,
-	errorMessage *string,
-) (*sharedModel.AgentRun, error) {
-	run, err := s.repo.UpdateRunStatus(ctx, id, budgetID, status, errorMessage)
-	if err != nil {
-		return nil, wrapAgentRepoError(errs.CodeAgentRunUpdateFailed, "failed to update agent run status", err)
-	}
-	if run.UserID == nil {
-		return run, nil
-	}
-	return s.getRun(ctx, *run.UserID, budgetID, id)
 }
 
 // requireInternalCaller limits cipher's write-back routes (title, message
@@ -665,19 +585,6 @@ func wrapAgentRepoError(code errs.Code, message string, err error) error {
 func hasAgentErrorCode(err error, code errs.Code) bool {
 	var apiErr *errs.Error
 	return stderrors.As(err, &apiErr) && apiErr.Code == code
-}
-
-func validAgentRunStatus(status sharedModel.AgentRunStatus) bool {
-	switch status {
-	case sharedModel.AgentRunStatusQueued,
-		sharedModel.AgentRunStatusRunning,
-		sharedModel.AgentRunStatusCompleted,
-		sharedModel.AgentRunStatusFailed,
-		sharedModel.AgentRunStatusCancelled:
-		return true
-	default:
-		return false
-	}
 }
 
 func terminalAgentRunStatus(status sharedModel.AgentRunStatus) bool {

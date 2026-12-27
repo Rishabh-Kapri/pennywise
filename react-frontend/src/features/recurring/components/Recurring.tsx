@@ -1,3 +1,4 @@
+import { EditOnly } from '../../sharing/EditOnly';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowsClockwiseIcon,
@@ -382,14 +383,14 @@ export default function Recurring() {
           </p>
         </div>
         <div className={styles.headerActions}>
-          <Button
+          <EditOnly><Button
             variant="secondary"
             onClick={() => dispatch(runRecurringTransactions())}
             title="Create everything that is due right now">
             <ArrowsClockwiseIcon size={16} />
             Run due{dueCount > 0 ? ` (${dueCount})` : ''}
-          </Button>
-          <Button
+          </Button></EditOnly>
+          <EditOnly><Button
             variant="primary"
             onClick={() => {
               setEditingId(null);
@@ -397,20 +398,23 @@ export default function Recurring() {
             }}>
             <PlusIcon size={16} />
             New
-          </Button>
+          </Button></EditOnly>
         </div>
       </div>
 
       {error && <div className={styles.error}>{errorText(error)}</div>}
       {lastRun && (
-        <div className={styles.runResult}>
+        <div role="status" className={lastRun.skipped ? styles.error : styles.runResult}>
           Created {lastRun.created} transaction{lastRun.created === 1 ? '' : 's'}
           {lastRun.skipped > 0 ? ` · ${lastRun.skipped} rule(s) skipped` : ''}
+          {lastRun.failures?.map(({ ruleId, name, reason }) => (
+            <div key={ruleId}>{name} — {reason}</div>
+          ))}
         </div>
       )}
 
       {form && (
-        <RuleForm
+        <EditOnly><RuleForm
           form={form}
           setForm={setForm}
           onSubmit={handleSubmit}
@@ -420,7 +424,7 @@ export default function Recurring() {
           }}
           saving={saving}
           isEditing={editingId !== null}
-        />
+        /></EditOnly>
       )}
 
       {loading === LoadingState.PENDING && rules.length === 0 ? (
@@ -485,7 +489,7 @@ export default function Recurring() {
                   <div className={styles.ruleActions}>
                     {confirmDeleteId === rule.id ? (
                       <>
-                        <Button
+                        <EditOnly><Button
                           variant="danger"
                           size="sm"
                           onClick={() => {
@@ -493,7 +497,7 @@ export default function Recurring() {
                             setConfirmDeleteId(null);
                           }}>
                           Delete?
-                        </Button>
+                        </Button></EditOnly>
                         <Button
                           variant="ghost"
                           size="sm"
@@ -505,7 +509,7 @@ export default function Recurring() {
                       </>
                     ) : (
                       <>
-                        <Button
+                        <EditOnly><Button
                           variant="ghost"
                           size="sm"
                           iconOnly
@@ -513,8 +517,8 @@ export default function Recurring() {
                           title={rule.paused ? 'Resume' : 'Pause'}
                           aria-label={rule.paused ? 'Resume rule' : 'Pause rule'}>
                           {rule.paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
-                        </Button>
-                        <Button
+                        </Button></EditOnly>
+                        <EditOnly><Button
                           variant="ghost"
                           size="sm"
                           iconOnly
@@ -522,8 +526,8 @@ export default function Recurring() {
                           title="Edit"
                           aria-label="Edit rule">
                           <PencilSimpleIcon size={16} />
-                        </Button>
-                        <Button
+                        </Button></EditOnly>
+                        <EditOnly><Button
                           variant="ghost"
                           size="sm"
                           iconOnly
@@ -531,7 +535,7 @@ export default function Recurring() {
                           title="Delete"
                           aria-label="Delete rule">
                           <TrashIcon size={16} />
-                        </Button>
+                        </Button></EditOnly>
                       </>
                     )}
                   </div>

@@ -35,7 +35,7 @@ export function DeleteAccount() {
     setDeleting(true);
     setError(null);
     try {
-      await apiClient.delete('auth/users/me');
+      await apiClient.delete('auth/users/me', undefined, { email: confirmEmail.trim() });
       await dispatch(logout());
     } catch (err) {
       setError(errorMessage(err, "Couldn't delete your account. Please try again."));
@@ -72,7 +72,7 @@ export function DeleteAccount() {
       >
         <View style={styles.sheetBody}>
           <AppText variant="caption" muted>
-            All your budgets, transactions, categories and account settings will be deleted forever.
+            Budgets you own will be deleted for everyone. You will lose access to budgets others shared with you. Their financial history will stay intact.
           </AppText>
           <TextField
             label={`Type ${email ?? 'your email'} to confirm`}

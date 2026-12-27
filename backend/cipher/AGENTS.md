@@ -73,7 +73,7 @@ Docker and CI build with `-mod=vendor`; verify with `GOWORK=off go build -mod=ve
 - **Strict tool args.** Decode only via `decodeToolArgs` (`DisallowUnknownFields`). Unknown keys must error, not be ignored.
 - **Filters live in one place.** Add filters to `entityFilters.apply` (`agent/tools/query.go`), not to individual tools. `get_spending_summary` applies the same scope to its total and grouped queries.
 - **Tags** are `transactions.tag_ids UUID[]`. Join with `tg.id = ANY(t.tag_ids)`; any-of uses `&&`.
-- **Isolation is in Postgres.** Query tools set the budget with SET LOCAL. Free-form SQL requires a verified AGENT_DB_URL role with RLS and without set_config or session advisory locks. Otherwise only parameterized query tools are available.
+- **Isolation is in Postgres.** Query tools set the budget with SET LOCAL. Free-form SQL requires a verified AGENT_DB_URL role with RLS and without set_config, session advisory locks or access to session activity. Otherwise only parameterized query tools are available.
 - **Prompt version.** `PromptVersion` hashes the static prompt, the dynamic template and the tool definitions; any edit to them is a new version in `agent_runs`/`llm_usage`.
 - **Token counts.** `Usage.InputTokens` is every prompt token, cached or not; the Anthropic provider adds its cache reads and writes back in. Keep that true for a new provider, or the cache-hit ratio breaks.
 - **Prompt caching.** `SystemPromptStatic` must stay byte-identical across requests (cache prefix). Varying content (date, memory, budget id) goes in `SystemPromptDynamic`. Keep tool registration order stable (`cmd/api/main.go`); the Anthropic provider caches the tool array and the static system block.
@@ -96,7 +96,7 @@ Docker and CI build with `-mod=vendor`; verify with `GOWORK=off go build -mod=ve
 
 ## HTTP routes (cmd/api)
 
-- Budget-scoped (`X-Budget-ID`): `/api/email/extract` and `/api/predict` (go-gmail only), `/api/embeddings/transaction`, `/api/categories/describe`, `/api/statements/extract`, `/api/llm/models/test` (tiny call to a chat model, or one decision question at a decision model's endpoint, with the owner's saved key; with `modelId`, records the result on that model), `POST /api/agent/runs`. Cipher has no get or cancel route for runs: the API's `CancelRun` calls `POST /api/agent/runs/:id/cancel`, which 404s.
+- Budget-scoped (`X-Budget-ID`): `/api/email/extract` and `/api/predict` (go-gmail only), `/api/embeddings/transaction`, `/api/categories/describe`, `/api/statements/extract`, `/api/llm/models/test` (tiny call to a chat model, or one decision question at a decision model's endpoint, with the owner's saved key; with `modelId`, records the result on that model), `POST /api/agent/runs`, `POST /api/agent/runs/:id/cancel`. The API owns status and persists Stop before signalling cipher. Check the scoped run before starting and while streaming in case Stop reached another instance.
 
 ## Key files
 

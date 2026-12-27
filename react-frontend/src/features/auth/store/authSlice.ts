@@ -11,52 +11,10 @@ import type {
   LoginResponse,
 } from '../types/auth.types';
 import { apiClient, type RefreshedToken } from '@/utils/api';
-
-const AUTH_STORAGE_KEY = 'pennywise_auth';
-
-function loadSession(): Pick<AuthState, 'user' | 'tokens'> {
-  try {
-    const stored = localStorage.getItem(AUTH_STORAGE_KEY);
-    if (stored) {
-      const data = JSON.parse(stored);
-      // An expired access token is fine: apiClient refreshes it with the
-      // refresh token on the first 401.
-      if (data.tokens?.refreshToken) {
-        return data;
-      }
-      localStorage.removeItem(AUTH_STORAGE_KEY);
-    }
-  } catch (e) {
-    console.error('Error loading auth from storage:', e);
-  }
-  return { user: null, tokens: null };
-}
-
-/**
- * The newest refresh token any tab has saved. Each refresh replaces the token,
- * so a tab must send the one another tab got, not the one it loaded with.
- */
-export function storedRefreshToken(): string | undefined {
-  try {
-    const stored = localStorage.getItem(AUTH_STORAGE_KEY);
-    return stored ? JSON.parse(stored).tokens?.refreshToken : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Keeps localStorage in step with the session; the store calls it on every change. */
-export function saveSession({ user, tokens }: AuthState) {
-  try {
-    if (user && tokens) localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user, tokens }));
-    else localStorage.removeItem(AUTH_STORAGE_KEY);
-  } catch (e) {
-    console.error('Error saving auth to storage:', e);
-  }
-}
+import { signedOut, storedRefreshToken } from './session';
 
 const initialState: AuthState = {
-  ...loadSession(),
+  ...signedOut,
   loading: LoadingState.IDLE,
   error: null,
 };
@@ -100,18 +58,12 @@ export const loginAsDemo = createAsyncThunk<
 // Async thunk to logout
 export const logout = createAsyncThunk<void, void, { state: RootState }>(
   'auth/logout',
-  async (_, { getState }) => {
-    try {
-      const { tokens } = getState().auth;
-      if (tokens?.refreshToken) {
-        await apiClient.post('auth/logout', {
-          refreshToken: storedRefreshToken() ?? tokens.refreshToken,
-        });
-      }
-    } catch (error) {
-      // Ignore logout errors - we'll clear local state anyway
-      console.error('Logout error:', error);
-    }
+  async (_, { dispatch, getState }) => {
+    const refreshToken = storedRefreshToken(getState().auth);
+    const revoke = refreshToken && apiClient.post('auth/logout', { refreshToken });
+    // Local sign-out must also work while the server is unreachable.
+    dispatch(sessionEnded());
+    if (revoke) await revoke.catch(() => undefined);
   },
 );
 
@@ -127,7 +79,7 @@ const authSlice = createSlice({
       state.tokens.expiresAt = Date.now() + action.payload.expiresIn * 1000;
     },
     /** Signed out, here or because the session ended on the server. */
-    sessionEnded: () => ({ user: null, tokens: null, loading: LoadingState.IDLE, error: null }),
+    sessionEnded: () => ({ ...signedOut, loading: LoadingState.IDLE, error: null }),
   },
   extraReducers: (builder) => {
     // Shared login handlers (Google and demo logins behave identically)
@@ -137,7 +89,7 @@ const authSlice = createSlice({
     };
     const loginFulfilled = (
       state: AuthState,
-      action: PayloadAction<LoginResponse>,
+      action: PayloadAction<LoginResponse, string, { requestId: string }>,
     ) => {
       const { user, accessToken, refreshToken, expiresIn } = action.payload;
       const tokens: AuthTokens = {
@@ -145,6 +97,7 @@ const authSlice = createSlice({
         refreshToken,
         expiresAt: Date.now() + expiresIn * 1000,
       };
+      state.sessionId = action.meta.requestId;
       state.user = user;
       state.tokens = tokens;
       state.loading = LoadingState.SUCCESS;
@@ -169,13 +122,6 @@ const authSlice = createSlice({
       .addCase(loginAsDemo.pending, loginPending)
       .addCase(loginAsDemo.fulfilled, loginFulfilled)
       .addCase(loginAsDemo.rejected, loginRejected);
-
-    // logout swallows server errors: the local session ends either way.
-    builder
-      .addCase(logout.pending, (state) => {
-        state.loading = LoadingState.PENDING;
-      })
-      .addCase(logout.fulfilled, () => ({ user: null, tokens: null, loading: LoadingState.IDLE, error: null }));
   },
 });
 

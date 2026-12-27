@@ -1,3 +1,5 @@
+import { ownsSession } from '@/features/auth/store/session';
+import { hasActiveReportFilters } from '@/features/reports/types/report.types';
 import type { RootState } from './store';
 import { clearOpeningAccount, TRANSACTIONS_PAGE_SIZE } from './startupRequests';
 import { getCurrentMonthKey } from '@/utils/date.utils';
@@ -14,6 +16,7 @@ const STORAGE_KEY = 'pennywise_last_visit';
 type LastVisit = {
   /** This file's built URL, which changes with the code: an old shape is never restored. */
   build: string;
+  sessionId: string;
   budgetId: string;
   month: string;
   state: { [K in keyof RootState]?: Partial<RootState[K]> };
@@ -27,7 +30,7 @@ export function withLastVisit(initial: RootState): RootState {
   if (!isRestored || !initial.auth.tokens) return initial;
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as LastVisit | null;
-    if (!saved || saved.build !== BUILD || saved.budgetId !== selectedBudget?.id) return initial;
+    if (!saved || saved.sessionId !== initial.auth.sessionId || saved.build !== BUILD || saved.budgetId !== selectedBudget?.id) return initial;
     const state = { ...saved.state };
     if (saved.month !== getCurrentMonthKey()) {
       delete state.categories;
@@ -47,16 +50,16 @@ export function withLastVisit(initial: RootState): RootState {
 function snapshot(state: RootState): LastVisit | null {
   const { selectedBudget, selectedMonth, isRestored } = state.budgets;
   // Until the server has confirmed the budget, the saved copy is the better one.
-  if (!state.auth.tokens || !selectedBudget?.id || isRestored) return null;
+  if (!state.auth.sessionId || !selectedBudget?.id || isRestored || !ownsSession(state.auth)) return null;
   const month = getCurrentMonthKey();
   const { accounts, categories, payees, tags, loans, transactions, dashboard, reports } = state;
   const firstPage = transactions.query === `limit=${TRANSACTIONS_PAGE_SIZE}` && transactions.loading === LoadingState.SUCCESS;
   const { filters, preset, cashFlow } = reports;
   // Filters and range start over with each visit, so only that report is of use.
-  const openingReport =
-    preset === '12m' && filters.accountIds.length + filters.categoryIds.length + filters.tagIds.length === 0;
+  const openingReport = preset === '12m' && !hasActiveReportFilters(filters);
   return {
     build: BUILD,
+    sessionId: state.auth.sessionId,
     budgetId: selectedBudget.id,
     month,
     state: {
@@ -119,7 +122,7 @@ export function keepLastVisit(getState: () => RootState, subscribe: (listener: (
     try {
       // A page that never loaded a slice must not drop what another visit saved.
       const before = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as LastVisit | null;
-      if (before?.build === visit.build && before.budgetId === visit.budgetId && before.month === visit.month) {
+      if (before?.sessionId === visit.sessionId && before.build === visit.build && before.budgetId === visit.budgetId && before.month === visit.month) {
         visit.state = { ...before.state, ...visit.state };
       }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(visit));
@@ -132,7 +135,6 @@ export function keepLastVisit(getState: () => RootState, subscribe: (listener: (
   subscribe(() => {
     const state = getState();
     if (!state.auth.tokens) {
-      if (saved.auth.tokens) clearLastVisit();
       saved = state;
       window.clearTimeout(timer);
       timer = undefined;
@@ -147,7 +149,7 @@ export function keepLastVisit(getState: () => RootState, subscribe: (listener: (
   });
 }
 
-function clearLastVisit() {
+export function clearLastVisit() {
   try {
     localStorage.removeItem(STORAGE_KEY);
     clearOpeningAccount();

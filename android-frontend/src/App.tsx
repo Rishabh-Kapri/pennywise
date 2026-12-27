@@ -159,6 +159,7 @@ function RootContent() {
   const dispatch = useAppDispatch();
   const auth = useAppSelector((state) => state.auth);
   const budgets = useAppSelector((state) => state.budgets);
+  const visit = useAppSelector((state) => state.scope.budget);
 
   useEffect(() => {
     dispatch(hydrateAuth());
@@ -188,7 +189,8 @@ function RootContent() {
     return <BudgetOnboardingScreen />;
   }
 
-  return <AppNavigator />;
+  // Discard local pages, filters, navigation params and drafts with the budget.
+  return <AppNavigator key={visit} />;
 }
 
 // Keep the native splash up until BootSplash has drawn its copy of the mark.

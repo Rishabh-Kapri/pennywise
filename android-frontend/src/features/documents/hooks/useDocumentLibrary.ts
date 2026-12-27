@@ -30,7 +30,7 @@ interface UseDocumentLibraryResult {
  *
  * Thumbnails are downloaded into the cache directory with auth headers, since
  * a plain <Image source={{uri}}> can't send Authorization. The same cache is
- * shared with TransactionAttachments (identical `receipt-<id>` naming), so a
+ * shared with TransactionAttachments in this budget, so a
  * receipt already viewed on its transaction renders here without a refetch.
  */
 export function useDocumentLibrary(filters: DocumentFilters): UseDocumentLibraryResult {

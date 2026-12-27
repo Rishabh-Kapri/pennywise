@@ -1,3 +1,4 @@
+import { EditOnly } from '../../sharing/EditOnly';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { BellOff, ChevronLeft, ChevronRight, Minus, Pencil, Plus, Target, Trash2 } from 'lucide-react-native';
@@ -46,7 +47,7 @@ export function GoalCard({
   const fail = (title: string) => (err: unknown) => Alert.alert(title, err instanceof Error ? err.message : 'Please try again.');
 
   const editor = editing ? (
-    <GoalEditorSheet
+    <EditOnly><GoalEditorSheet
       initial={goal ?? null}
       month={month}
       onClose={() => setEditing(false)}
@@ -54,13 +55,13 @@ export function GoalCard({
         await dispatch(updateCategoryGoal({ categoryId, goal: next })).unwrap();
         setEditing(false);
       }}
-    />
+    /></EditOnly>
   ) : null;
 
   if (!goal) {
     return (
       <>
-        <Pressable
+        <EditOnly><Pressable
           accessibilityRole="button"
           onPress={() => setEditing(true)}
           style={({ pressed }) => [styles.card, styles.empty, pressed && styles.pressed]}
@@ -73,7 +74,7 @@ export function GoalCard({
             </AppText>
           </View>
           <Plus size={18} color={colors.primary} />
-        </Pressable>
+        </Pressable></EditOnly>
         {editor}
       </>
     );
@@ -153,19 +154,19 @@ export function GoalCard({
       )}
 
       {progress && progress.underfunded > 0 && !snoozed ? (
-        <Button size="sm" onPress={() => onAssign(Math.round((assigned + progress.underfunded) * 100) / 100)}>
+        <EditOnly><Button size="sm" onPress={() => onAssign(Math.round((assigned + progress.underfunded) * 100) / 100)}>
           {`Assign ${formatCurrency(progress.underfunded)}`}
-        </Button>
+        </Button></EditOnly>
       ) : null}
 
       <View style={styles.actions}>
-        <Action icon={<Pencil size={14} color={colors.text} />} label="Edit" onPress={() => setEditing(true)} />
-        <Action
+        <EditOnly><Action icon={<Pencil size={14} color={colors.text} />} label="Edit" onPress={() => setEditing(true)} /></EditOnly>
+        <EditOnly><Action
           icon={<BellOff size={14} color={colors.text} />}
           label={snoozed ? 'Unsnooze' : 'Snooze'}
           onPress={() => void toggleSnooze()}
-        />
-        <Action icon={<Trash2 size={14} color={colors.danger} />} label="Remove" danger onPress={remove} />
+        /></EditOnly>
+        <EditOnly><Action icon={<Trash2 size={14} color={colors.danger} />} label="Remove" danger onPress={remove} /></EditOnly>
       </View>
       {editor}
     </View>

@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"fmt"
 	"image"
-
-	// registered for image.DecodeConfig so page dimensions can be read
-	_ "image/jpeg"
-	_ "image/png"
+	"image/draw"
+	"image/png"
 	"math"
 
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/photo"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/receipt"
 	"github.com/go-pdf/fpdf"
 )
 
@@ -21,7 +21,7 @@ const (
 	// MaxScanPages bounds a single scan batch.
 	MaxScanPages = 20
 	// MaxScanTotalBytes bounds the whole multi-page upload.
-	MaxScanTotalBytes int64 = 40 << 20 // 40 MiB
+	MaxScanTotalBytes int64 = receipt.MaxBytes
 )
 
 // ScanPage is one captured page of a scan batch.
@@ -44,25 +44,49 @@ func buildScannedPDF(pages []ScanPage) ([]byte, error) {
 		return nil, fmt.Errorf("no pages to assemble")
 	}
 
+	// Inspect the entire batch before turning a JPEG or unpacking any PNG.
+	var budget photo.PixelBudget
+	types := make([]string, len(pages))
+	for i, page := range pages {
+		cfg, format, err := image.DecodeConfig(bytes.NewReader(page.Data))
+		if err != nil {
+			return nil, fmt.Errorf("page %d looks damaged", i+1)
+		}
+		types[i] = scanPageImageTypes[format]
+		if types[i] == "" {
+			return nil, fmt.Errorf("page %d has unsupported image format %q", i+1, format)
+		}
+		if !budget.Add(cfg) {
+			return nil, fmt.Errorf("the scan is too large at page %d. Use smaller photos", i+1)
+		}
+	}
+
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetMargins(0, 0, 0)
 	pdf.SetAutoPageBreak(false, 0)
 
+	var total int64
 	for i, page := range pages {
-		cfg, format, err := image.DecodeConfig(bytes.NewReader(page.Data))
-		if err != nil {
-			return nil, fmt.Errorf("page %d is not a readable image: %w", i+1, err)
+		data := page.Data
+		if types[i] == "PNG" {
+			var err error
+			if data, err = scanPNG(data); err != nil {
+				return nil, fmt.Errorf("page %d looks damaged", i+1)
+			}
+		} else {
+			data = photo.Upright(data)
 		}
-		imageType, ok := scanPageImageTypes[format]
-		if !ok {
-			return nil, fmt.Errorf("page %d has unsupported image format %q", i+1, format)
+		total += int64(len(data))
+		if total > MaxScanTotalBytes {
+			return nil, fmt.Errorf("the assembled scan is too large. Use smaller photos")
 		}
-
-		w, h := fitWithin(float64(cfg.Width), float64(cfg.Height), pdfPageWidthMM, pdfPageHeightMM)
-
-		opt := fpdf.ImageOptions{ImageType: imageType}
+		opt := fpdf.ImageOptions{ImageType: types[i]}
 		name := fmt.Sprintf("page-%d", i)
-		pdf.RegisterImageOptionsReader(name, opt, bytes.NewReader(page.Data))
+		info := pdf.RegisterImageOptionsReader(name, opt, bytes.NewReader(data))
+		if pdf.Error() != nil {
+			return nil, fmt.Errorf("page %d looks damaged", i+1)
+		}
+		w, h := fitWithin(info.Width(), info.Height(), pdfPageWidthMM, pdfPageHeightMM)
 		pdf.AddPage()
 		pdf.ImageOptions(name, (pdfPageWidthMM-w)/2, (pdfPageHeightMM-h)/2, w, h, false, opt, 0, "")
 	}
@@ -74,6 +98,24 @@ func buildScannedPDF(pages []ScanPage) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := pdf.Output(&buf); err != nil {
 		return nil, fmt.Errorf("error writing pdf: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// fpdf unpacks the entire compressed stream of a transparent PNG, even
+// beyond the declared dimensions. Decode with the standard library and
+// flatten on white so fpdf receives only bounded, opaque image data.
+func scanPNG(data []byte) ([]byte, error) {
+	src, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	dst := image.NewRGBA(src.Bounds())
+	draw.Draw(dst, dst.Bounds(), image.White, image.Point{}, draw.Src)
+	draw.Draw(dst, dst.Bounds(), src, src.Bounds().Min, draw.Over)
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, dst); err != nil {
+		return nil, err
 	}
 	return buf.Bytes(), nil
 }

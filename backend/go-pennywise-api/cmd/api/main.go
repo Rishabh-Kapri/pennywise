@@ -308,6 +308,10 @@ func main() {
 
 	authService := service.NewAuthService(database.Auth, database.GoogleProvider, database.DBTxn)
 	authHandler := handler.NewAuthHandler(authService)
+	userRemoval := service.UserRemoval{Auth: authService, Repo: database.UserRemoval}
+	if strings.EqualFold(config.DocumentStorage, "local") {
+		userRemoval.LocalFiles = documentStore
+	}
 
 	onboardingHandler := handler.NewOnboardingHandler(
 		service.NewOnboardingService(
@@ -531,6 +535,7 @@ func main() {
 			authUserGroup := router.Group("/api/auth/users")
 			authUserGroup.Use(authMiddleware, rateLimitMiddleware)
 			authUserGroup.GET("/me", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), authHandler.GetCurrentUser)
+			authUserGroup.DELETE("/me", middleware.RouteAuthMiddleware(sharedModel.ScopeAdmin), handler.DeleteCurrentUser(userRemoval))
 		}
 		{
 			// push tokens are user-scoped, not budget-scoped
@@ -759,6 +764,11 @@ func main() {
 			accountGroup.GET("/search", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), accountHandler.Search)
 			accountGroup.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), accountHandler.List)
 			accountGroup.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), accountHandler.Create)
+			loans := handler.LoanAccounts{Service: service.LoanAccounts{
+				Accounts: database.Account, Payees: database.Payee, Tx: database.DBTxn,
+				Groups: categoryGroupService, Categories: categoryService, Metadata: loanMetadataService,
+			}}
+			accountGroup.POST("/loan", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), loans.Create)
 			accountGroup.PATCH("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), accountHandler.Update)
 			removal := handler.AccountRemoval{Service: service.AccountRemoval{Repo: database.AccountRemoval, Audit: database.AuditedTxn}}
 			accountGroup.GET("/:id/usage", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), removal.Usage)
@@ -1410,6 +1420,7 @@ func main() {
 			config.InternalAuthToken,
 		)
 		runRecurring := func() {
+			userRemoval.CleanFiles(schedulerCtx)
 			result, err := recurringTransactionService.RunDueAllBudgets(schedulerCtx)
 			if err != nil {
 				logger.Logger(schedulerCtx).Error("recurring transactions run failed", "error", err)

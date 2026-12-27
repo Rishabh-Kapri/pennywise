@@ -229,6 +229,9 @@ func TestBodyHandlesSingleAndNestedParts(t *testing.T) {
 	if got := body(single); got != "<p>one</p>" {
 		t.Fatalf("single-part body = %q", got)
 	}
+	if in := toInbound(model.MailConnection{}, htmlMessage("m", "s", "<p>rich</p>")); in.Body != "<p>rich</p>" || in.PlainText != "plain" {
+		t.Fatalf("both copies: %q, %q", in.Body, in.PlainText)
+	}
 	nested := &gmailv1.MessagePart{MimeType: "multipart/mixed", Parts: []*gmailv1.MessagePart{
 		{MimeType: "multipart/alternative", Parts: []*gmailv1.MessagePart{
 			{MimeType: "text/plain", Body: &gmailv1.MessagePartBody{Data: enc("plain")}},
@@ -283,7 +286,7 @@ func TestConnect(t *testing.T) {
 	})
 
 	t.Run("google refuses the code", func(t *testing.T) {
-		a := connectAdapter(t, &fakeMailbox{}, nil, &oauth2.RetrieveError{})
+		a := connectAdapter(t, &fakeMailbox{}, nil, &oauth2.RetrieveError{ErrorCode: "invalid_grant"})
 		if _, err := a.Connect(ctx, webGrant); !errs.HasCode(err, errs.CodeMailAuthFailed) {
 			t.Fatalf("got %v", err)
 		}
@@ -325,7 +328,7 @@ func TestConnect(t *testing.T) {
 	})
 }
 
-func TestSearchListsEverythingWithoutBodies(t *testing.T) {
+func TestSearchListsIncomingMailWithoutBodies(t *testing.T) {
 	mb := &fakeMailbox{
 		found: []*gmailv1.Message{{Id: "new"}, {Id: "gone"}, {Id: "old"}},
 		messages: map[string]*gmailv1.Message{
@@ -339,7 +342,7 @@ func TestSearchListsEverythingWithoutBodies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mb.query != "newer_than:14d" || mb.maxResults != 50 {
+	if mb.query != "-in:sent -in:drafts newer_than:14d" || mb.maxResults != 50 {
 		t.Fatalf("query %q, max %d", mb.query, mb.maxResults)
 	}
 	if mb.headerCalls.Load() != 3 {
@@ -420,5 +423,36 @@ func TestBodyIgnoresAttachedEmail(t *testing.T) {
 	msg.Payload.Parts = append(msg.Payload.Parts, part)
 	if got := body(msg.Payload); got != "visible" {
 		t.Fatalf("body: %q", got)
+	}
+}
+
+func TestLabelsRecheckedAfterListing(t *testing.T) {
+	mb := &fakeMailbox{messages: map[string]*gmailv1.Message{}, pages: map[string]*gmailv1.ListHistoryResponse{}}
+	ids := []string{"ok", "sent", "draft", "junk", "deleted"}
+	for i, label := range []string{"UNREAD", "SENT", "DRAFT", "SPAM", "TRASH"} {
+		mb.found = append(mb.found, &gmailv1.Message{Id: ids[i]})
+		mb.messages[ids[i]] = &gmailv1.Message{Id: ids[i], LabelIds: []string{"STARRED", label}}
+	}
+	mb.pages[""] = &gmailv1.ListHistoryResponse{HistoryId: 200, History: []*gmailv1.History{added(ids...)}}
+	a, conn := newAdapter(t, mb)
+	ctx := t.Context()
+	check := func(msgs []ports.InboundMessage, err error) {
+		t.Helper()
+		if err != nil || len(msgs) != 1 || msgs[0].ExternalID != "ok" {
+			t.Fatalf("messages=%v err=%v", msgs, err)
+		}
+	}
+	msgs, _, err := a.FetchSince(ctx, conn)
+	check(msgs, err)
+	check(a.Search(ctx, conn, ports.Query{Days: 30, MaxResults: 2000}))
+	check(a.Fetch(ctx, conn, ids))
+}
+
+func TestSearchIDsUsesSameWindowWithoutHeaders(t *testing.T) {
+	mb := &fakeMailbox{found: []*gmailv1.Message{{Id: "a"}, {Id: "b"}, {Id: "excluded", LabelIds: []string{"SENT"}}}}
+	a, conn := newAdapter(t, mb)
+	ids, err := a.SearchIDs(t.Context(), conn, ports.Query{Days: 30, MaxResults: 2000})
+	if err != nil || len(ids) != 2 || ids[0] != "a" || ids[1] != "b" || mb.query != "-in:sent -in:drafts newer_than:30d" || mb.maxResults != 2000 || mb.headerCalls.Load() != 0 {
+		t.Fatalf("ids %v query %q limit %d headers %d err %v", ids, mb.query, mb.maxResults, mb.headerCalls.Load(), err)
 	}
 }

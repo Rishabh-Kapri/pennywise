@@ -69,6 +69,9 @@ func (r *mailConnectionRepo) Upsert(
 			END,
 			status = 'active',
 			last_error = NULL,
+			sync_cursor = CASE WHEN mail_connections.paused_at IS NULL THEN mail_connections.sync_cursor ELSE '' END,
+			last_sync_at = CASE WHEN mail_connections.paused_at IS NOT NULL OR mail_connections.sync_cursor = ''
+				THEN now() ELSE mail_connections.last_sync_at END,
 			paused_at = NULL,
 			updated_at = now() WHERE mail_connections.connected_by IS NOT DISTINCT FROM excluded.connected_by
  RETURNING `+mailConnectionColumns,
@@ -162,7 +165,8 @@ func (r *mailConnectionRepo) SetPaused(ctx context.Context, id uuid.UUID, paused
 // SaveWatch implements [repository.MailConnectionRepository].
 func (r *mailConnectionRepo) SaveWatch(ctx context.Context, id uuid.UUID, cursor string, expiresAt time.Time, resumedAt *time.Time) error {
 	return r.update(ctx, "save watch", id, `
-        sync_cursor = CASE WHEN sync_cursor = '' OR (paused_at IS NOT NULL AND $4::timestamptz IS NOT NULL)
+        sync_cursor = CASE WHEN (sync_cursor = '' AND paused_at IS NULL AND status <> 'needs_reconnect')
+                                OR (paused_at IS NOT NULL AND $4::timestamptz IS NOT NULL)
                            THEN $2 ELSE sync_cursor END,
         last_sync_at = CASE WHEN paused_at IS NOT NULL THEN COALESCE($4,last_sync_at) ELSE last_sync_at END,
         watch_expires_at = GREATEST(watch_expires_at,$3)`, cursor, expiresAt, resumedAt)
@@ -195,7 +199,11 @@ func (r *mailConnectionRepo) SaveFailure(
 	status model.MailConnectionStatus,
 	lastError string,
 ) error {
-	return r.update(ctx, "save failure", id, `status = $2, last_error = NULLIF($3, '')`, string(status), lastError)
+	// A permanent watch failure on resume clears paused_at in a later
+	// step. Keep the pending reset in the cursor across that transition.
+	return r.update(ctx, "save failure", id, `
+		status = $2, last_error = NULLIF($3, ''),
+		sync_cursor = CASE WHEN paused_at IS NOT NULL THEN '' ELSE sync_cursor END`, string(status), lastError)
 }
 
 // update applies set to one live connection; set may use $2 onward.

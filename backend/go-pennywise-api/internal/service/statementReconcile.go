@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils/narration"
@@ -133,7 +134,8 @@ func readNarration(r *model.StatementRow, card bool) {
 func titleCase(s string) string {
 	words := strings.Fields(strings.ToLower(s))
 	for i, w := range words {
-		words[i] = strings.ToUpper(w[:1]) + w[1:]
+		first, size := utf8.DecodeRuneInString(w)
+		words[i] = string(unicode.ToTitle(first)) + w[size:]
 	}
 	return strings.Join(words, " ")
 }
@@ -150,12 +152,35 @@ func validDatePtr(d *string) *string {
 
 // repairDirectionsFromBalance uses the printed running balance to check the
 // model's debit/credit calls. Between two rows that both show a balance, the
-// change equals the second row's amount with one sign or the other. Which sign
+// change equals the newer row's amount with one sign or the other. Which sign
 // means "credit" depends on the statement — a bank balance rises with credits,
 // a card's outstanding balance falls — so the convention is taken from the
 // majority of rows, and only the minority that contradicts it is flipped.
 // With fewer than three checkable rows nothing is changed.
 func repairDirectionsFromBalance(rows []model.StatementRow) {
+	// Keep the printed order for row IDs. An unclear order within a day
+	// also makes that day's first and last balances unsafe to use.
+	order := 0
+	ambiguous := make(map[string]bool)
+	for i := 1; i < len(rows); i++ {
+		a, b := rows[i-1], rows[i]
+		step := strings.Compare(b.Date, a.Date)
+		if step == 0 {
+			if a.Time == "" || b.Time == "" || a.Time == b.Time {
+				ambiguous[a.Date] = true
+				continue
+			}
+			step = strings.Compare(b.Time, a.Time)
+		}
+		if order != 0 && order != step {
+			return // mixed ordering
+		}
+		order = step
+	}
+	if order == 0 {
+		return
+	}
+
 	type check struct {
 		index int
 		sign  int // +1: delta == signed amount, -1: delta == -signed amount
@@ -163,18 +188,22 @@ func repairDirectionsFromBalance(rows []model.StatementRow) {
 	var checks []check
 	agree, disagree := 0, 0
 	for i := 1; i < len(rows); i++ {
-		prev, cur := rows[i-1].Balance, rows[i].Balance
-		if prev == nil || cur == nil {
+		older, newer := i-1, i
+		if order < 0 {
+			older, newer = newer, older
+		}
+		prev, cur := rows[older].Balance, rows[newer].Balance
+		if prev == nil || cur == nil || ambiguous[rows[older].Date] || ambiguous[rows[newer].Date] {
 			continue
 		}
 		delta := roundCents(*cur - *prev)
-		signed := rows[i].SignedAmount()
+		signed := rows[newer].SignedAmount()
 		switch {
 		case math.Abs(delta-signed) < amountEpsilon*2:
-			checks = append(checks, check{i, 1})
+			checks = append(checks, check{newer, 1})
 			agree++
 		case math.Abs(delta+signed) < amountEpsilon*2:
-			checks = append(checks, check{i, -1})
+			checks = append(checks, check{newer, -1})
 			disagree++
 		}
 	}

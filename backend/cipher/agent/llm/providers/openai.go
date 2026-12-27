@@ -128,13 +128,32 @@ func newResponsesClient(provider string, engine transport.Transport, apiKey stri
 	}
 }
 
+// Apply this after resolution, including when the owner selected a default
+// model. GPT-5 and o-series reasoning models reject sampling controls.
+// On newer GPT-5 versions only pass them with explicit non-reasoning mode.
+func responsesTemperature(model, effort string, temperature float32) float32 {
+	model = strings.TrimPrefix(model, "openai/")
+	if strings.HasPrefix(model, "gpt-5") {
+		if strings.HasPrefix(model, "gpt-5.") && effort == "none" {
+			return temperature
+		}
+		return 0 // omitempty
+	}
+	for _, family := range []string{"o1", "o3", "o4"} {
+		if model == family || strings.HasPrefix(model, family+"-") {
+			return 0
+		}
+	}
+	return temperature
+}
+
 func (c *openAIClient) toOpenAIReq(req sharedModel.ChatRequest) openAIReq {
 	request := openAIReq{
 		Model:           req.Model,
 		Input:           toOpenAIInput(req.Messages),
 		Tools:           toOpenAITools(req.Tools),
 		ToolChoice:      toOpenAIToolChoice(req.ToolChoice),
-		Temperature:     req.Temperature,
+		Temperature:     responsesTemperature(req.Model, req.ReasoningEffort, req.Temperature),
 		MaxOutputTokens: req.MaxTokens,
 		Stream:          req.Stream,
 		PromptCacheKey:  req.Metadata["conversationId"],
@@ -397,226 +416,9 @@ func (c *openAIClient) Stream(
 	req sharedModel.ChatRequest,
 	conversationID *string,
 ) <-chan sharedModel.StreamChunk {
-	log := logger.Logger(ctx)
-	openAIReq := c.toOpenAIReq(req)
-	openAIReq.Stream = true
-	log.Info("sending stream req")
-	events := make(chan sharedModel.StreamChunk, 1)
-
-	headers := map[string][]string{
-		"Accept": {"text/event-stream"},
-	}
-	res, err := transport.StreamPost(ctx, c.httpClient, openAIResponsesPath, headers, openAIReq)
-	if err != nil {
-		log.Error("error while sending streaming /v1/responses", "error", err)
-		events <- sharedModel.StreamChunk{Type: sharedModel.ChunkEventError, Text: err.Error()}
-		close(events)
-		return events
-	}
-
-	log.Info("stream req done", "status", res.StatusCode)
-
-	go func() {
-		defer func() {
-			close(events)
-		}()
-
-		for event := range res.Events {
-			// parsed, _ := utils.UnmarshalResponse[any](event.Data)
-			// log.Info("event loop", "event", event.Event, "data", parsed)
-			// log.Info("event loop", "event", event.Event)
-
-			switch event.Event {
-			case "response.created":
-				events <- sharedModel.StreamChunk{
-					Type: sharedModel.ChunkEventStarted,
-				}
-			case "response.output_item.added":
-				var ev struct {
-					OutputIndex int `json:"output_index"`
-					Item        struct {
-						CallID string `json:"call_id"`
-						ID     string `json:"id"`
-						Type   string `json:"type"` // function_call, message
-						Name   string `json:"name"` // function name
-						Role   string `json:"role"` // assistant
-					} `json:"item"`
-				}
-				if err := json.Unmarshal(event.Data, &ev); err != nil {
-					log.Error(
-						"failed to unmarshal stream event",
-						"event",
-						event.Event,
-						"data",
-						string(event.Data),
-						"error",
-						err,
-					)
-					continue
-				}
-				switch ev.Item.Type {
-				case "message":
-					// simple message call, skip
-				case "reasoning":
-					// The item marks the reasoning phase; a summary may arrive later.
-					events <- sharedModel.StreamChunk{Type: sharedModel.ChunkEventReasoning}
-				case "function_call":
-					if ev.Item.CallID == "" {
-						ev.Item.CallID = ev.Item.ID
-					}
-					// function call started, send a tool call event
-					events <- sharedModel.StreamChunk{
-						Type:        sharedModel.ChunkEventToolCallStart,
-						ToolCallID:  ev.Item.CallID,
-						ToolName:    ev.Item.Name,
-						OutputIndex: ev.OutputIndex,
-					}
-				}
-			case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
-				var ev struct {
-					Delta string `json:"delta"`
-				}
-				if err := json.Unmarshal(event.Data, &ev); err != nil {
-					log.Error("failed to unmarshal reasoning delta", "error", err)
-					continue
-				}
-				if ev.Delta != "" {
-					events <- sharedModel.StreamChunk{Type: sharedModel.ChunkEventReasoning, Text: ev.Delta}
-				}
-			case "response.output_text.delta":
-				var ev struct {
-					Delta string `json:"delta"`
-				}
-				if err := json.Unmarshal(event.Data, &ev); err != nil {
-					log.Error(
-						"failed to unmarshal stream event",
-						"event",
-						event.Event,
-						"data",
-						string(event.Data),
-						"error",
-						err,
-					)
-					continue
-				}
-				events <- sharedModel.StreamChunk{
-					Type: sharedModel.ChunkEventText,
-					Text: ev.Delta,
-				}
-			case "response.function_call_arguments.delta":
-				var ev struct {
-					OutputIndex int    `json:"output_index"`
-					Delta       string `json:"delta"`
-				}
-				if err := json.Unmarshal(event.Data, &ev); err != nil {
-					log.Error(
-						"failed to unmarshal stream event",
-						"event",
-						event.Event,
-						"data",
-						string(event.Data),
-						"error",
-						err,
-					)
-					continue
-				}
-				events <- sharedModel.StreamChunk{
-					Type:          sharedModel.ChunkEventToolCallDelta,
-					ToolArgsDelta: ev.Delta,
-					OutputIndex:   ev.OutputIndex,
-				}
-			case "response.function_call_arguments.done":
-				var ev struct {
-					OutputIndex int `json:"output_index"`
-				}
-				if err := json.Unmarshal(event.Data, &ev); err != nil {
-					log.Error(
-						"failed to unmarshal stream event",
-						"event",
-						event.Event,
-						"data",
-						string(event.Data),
-						"error",
-						err,
-					)
-					continue
-				}
-				events <- sharedModel.StreamChunk{
-					Type:        sharedModel.ChunkEventToolCall, // this event should merge all the tool related chunks
-					OutputIndex: ev.OutputIndex,
-				}
-			// @TODO: handle incomplete here too
-			case "response.completed":
-				var ev struct {
-					Response struct {
-						ID                string `json:"id"`
-						Model             string `json:"model"`
-						Status            string `json:"status"`
-						IncompleteDetails *struct {
-							Reason string `json:"reason"`
-						} `json:"incomplete_details"`
-						Usage *struct {
-							InputTokens         int `json:"input_tokens"`
-							OutputTokens        int `json:"output_tokens"`
-							OutputTokensDetails *struct {
-								ReasoningTokens int `json:"reasoning_tokens"`
-							} `json:"output_tokens_details"`
-							InputTokensDetails *struct {
-								CachedTokens int `json:"cached_tokens"`
-							} `json:"input_tokens_details"`
-						} `json:"usage"`
-					} `json:"response"`
-				}
-
-				if err := json.Unmarshal(event.Data, &ev); err != nil {
-					log.Error(
-						"failed to unmarshal stream event",
-						"event",
-						event.Event,
-						"data",
-						string(event.Data),
-						"error",
-						err,
-					)
-					continue
-				}
-				response := openAIRes{
-					Status: ev.Response.Status,
-					IncompleteDetails: func() *openAIIncompleteDetails {
-						if ev.Response.IncompleteDetails == nil {
-							return nil
-						}
-						return &openAIIncompleteDetails{Reason: ev.Response.IncompleteDetails.Reason}
-					}(),
-				}
-				usage := sharedModel.Usage{}
-				if ev.Response.Usage != nil {
-					usage.Available = true
-					usage.InputTokens = ev.Response.Usage.InputTokens
-					usage.OutputTokens = ev.Response.Usage.OutputTokens
-					usage.TotalTokens = usage.InputTokens + usage.OutputTokens
-					if ev.Response.Usage.InputTokensDetails != nil {
-						usage.CacheReadTokens = ev.Response.Usage.InputTokensDetails.CachedTokens
-					}
-				}
-				events <- sharedModel.StreamChunk{
-					Type:       sharedModel.ChunkEventCompleted,
-					Usage:      usage,
-					StopReason: toOpenAIStopReason(response),
-					Model:      ev.Response.Model,
-				}
-			case "response.failed", "response.error", "response.incomplete", "error":
-				errMsg := openAIStreamErrorMessage(event.Event, event.Data)
-				log.Error("openai stream returned an error event", "event", event.Event, "data", string(event.Data))
-				events <- sharedModel.StreamChunk{
-					Type: sharedModel.ChunkEventError,
-					Text: errMsg,
-				}
-			}
-		}
-	}()
-
-	return events
+	payload := c.toOpenAIReq(req)
+	payload.Stream = true
+	return streamResponses(ctx, c.httpClient, openAIResponsesPath, payload)
 }
 
 // openAIStreamErrorMessage extracts a human-readable error message from a
@@ -659,5 +461,5 @@ func openAIStreamErrorMessage(eventName string, data []byte) string {
 			return fmt.Sprintf("%s: %s (%s)", eventName, ev.Message, ev.Code)
 		}
 	}
-	return fmt.Sprintf("%s: %s", eventName, string(data))
+	return eventName
 }

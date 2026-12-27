@@ -1,3 +1,4 @@
+import { EditOnly } from '../../sharing/EditOnly';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/common';
 import { formatCurrency } from '@/utils/format';
@@ -66,9 +67,9 @@ export function SettleLoan({ links: l, onSettled }: { links: LoanLinks; onSettle
       className={styles.links}
       actions={
         !open && (
-          <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+          <EditOnly><Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
             Settle
-          </Button>
+          </Button></EditOnly>
         )
       }
     >
@@ -156,7 +157,7 @@ export function SettlementDetails({ links: l, onReopened }: { links: LoanLinks; 
           <small>{difference(s.calculated, s.principal)}</small>
           <div className={styles.linkRow}>
             <span />
-            <Button
+            <EditOnly><Button
               size="sm"
               variant="secondary"
               disabled={l.busy}
@@ -165,7 +166,7 @@ export function SettlementDetails({ links: l, onReopened }: { links: LoanLinks; 
               }}
             >
               Reopen loan
-            </Button>
+            </Button></EditOnly>
           </div>
         </>
       )}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -250,6 +252,53 @@ func TestDecisionRoundTrip(t *testing.T) {
 	}
 }
 
+// What the query hides, the choices hide too.
+func TestDecisionChoicesAreMaskedLikeTheQuery(t *testing.T) {
+	session := NewSession(nil, model.LLMPurposePipelineVerify)
+	found, none := "Found in the message.", "None of these."
+	question := func(choices ...string) model.Intent {
+		criteria := map[string]*string{"none": &none}
+		for _, choice := range choices {
+			criteria[choice] = &found
+		}
+		return model.Intent{Criteria: criteria}
+	}
+	req, err := session.Decision(model.DecisionRequest{
+		State: model.State{Query: "Rs.500 debited from account 123456789012, card 4321 8765 2109 6543, A/c XX998877665. UPI ref no 512345678901. " +
+			"OTP482913 is your OTP, or use 7391 as the code. Order 482913. Call 9876543210 or pay 9876543210@ybl."},
+		Questions: map[string]model.Intent{
+			"ref":     question("123456789012", "XX998877665", "512345678901", "OTP482913", "482913"),
+			"account": question("4321", "8765", "2109", "6543", "7391"),
+			"code":    question("7391"),
+			"vpa":     question("9876543210@ybl"),
+			"channel": question("UPI", "CARD"),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{
+		"ref":     {"512345678901", "XX[account 2 ending 7665]", "[account 1 ending 9012]", "none"},
+		"account": {"6543", "none"}, // the card's ending, which its alias shows
+		"vpa":     {"none", "upi1@ybl"},
+		"channel": {"CARD", "UPI", "none"},
+	}
+	for name, choices := range want {
+		if got := slices.Sorted(maps.Keys(req.Questions[name].Criteria)); !slices.Equal(got, choices) {
+			t.Errorf("%s: offered %q, want %q (query %q)", name, got, choices, req.State.Query)
+		}
+	}
+	if _, ok := req.Questions["code"]; ok {
+		t.Error("asked a question with only none left to pick")
+	}
+	for alias, real := range map[string]string{"[account 1 ending 9012]": "123456789012", "XX[account 2 ending 7665]": "XX998877665", "6543": "6543"} {
+		res := session.DecisionAnswer(&model.DecisionResponse{Answers: map[string]model.Answer{"ref": {Choice: &alias}}})
+		if got := *res.Answers["ref"].Choice; got != real {
+			t.Errorf("%s came back as %s, want %s", alias, got, real)
+		}
+	}
+}
+
 func TestStableMask(t *testing.T) {
 	key := []byte("owner")
 	a, b := StableMask(key, "debit 9876543210@ybl"), StableMask(key, "debit 9876543211@ybl")
@@ -279,6 +328,28 @@ func TestCodesAndPasswords(t *testing.T) {
 		"Your password is required":                   "Your password is required",
 		"Paid Rs. 1,200.50 without OTP on 2026-03-04": "Paid Rs. 1,200.50 without OTP on 2026-03-04",
 		"Order 482913 shipped, pay 5000":              "Order 482913 shipped, pay 5000",
+		// A warning about codes doesn't make the alert's own numbers codes.
+		"Rs.500 spent on A/c 1234 at Zepto. Do not share OTP or CVV with anyone": "Rs.500 spent on A/c 1234 at Zepto. Do not share OTP or CVV with anyone",
+		"Avl bal 5000. Never share OTP":                                          "Avl bal 5000. Never share OTP",
+		"Avl bal 5000 Never share OTP":                                           "Avl bal 5000 Never share OTP",
+		"Your OTP was verified. Amount 4500 debited from account 4321":           "Your OTP was verified. Amount 4500 debited from account 4321",
+		"Paid 750 from card no. 4321\nNever share your CVV":                      "Paid 750 from card no. 4321\nNever share your CVV",
+		"Your balance is 5000. Never share OTP":                                  "Your balance is 5000. Never share OTP",
+		// But a real code stays masked, whatever is around it.
+		"OTP for Rs. 500 to be paid is 482913":                                  "OTP for Rs. 500 to be paid is " + gone,
+		"Your OTP for Rs. 4500 to be debited is 482913":                         "Your OTP for Rs. 4500 to be debited is " + gone,
+		"OTP for Rs. 500 due is 482913":                                         "OTP for Rs. 500 due is " + gone,
+		"OTP for Rs. 4500.25 to be debited is 482913":                           "OTP for Rs. 4500.25 to be debited is " + gone,
+		"OTP for card 482913":                                                   "OTP for card " + gone,
+		"Use this OTP to verify your account 4829":                              "Use this OTP to verify your account " + gone,
+		"Here is your OTP.482913Never share it":                                 "Here is your OTP." + gone + "Never share it",
+		"Your OTP is below. To verify your account: 482913":                     "Your OTP is below. To verify your account: " + gone,
+		"Your OTP is below. To verify your account 482913":                      "Your OTP is below. To verify your account " + gone,
+		"Your OTP is below. To verify your account 4829":                        "Your OTP is below. To verify your account " + gone,
+		"For login to your account 4829 is the OTP":                             "For login to your account " + gone + " is the OTP",
+		"482913. Use this OTP to pay":                                           gone + ". Use this OTP to pay",
+		"Your OTP for payment of Rs 4500 on card ending 4321 is 482913. Thanks": "Your OTP for payment of Rs 4500 on card ending 4321 is " + gone + ". Thanks",
+		"Amount 4500 debited. Your code for the next one, an OTP, is 7391":      "Amount 4500 debited. Your code for the next one, an OTP, is " + gone,
 	} {
 		if got := newAliases().identifiers(text); got != want {
 			t.Errorf("%q\n got %q\nwant %q", text, got, want)

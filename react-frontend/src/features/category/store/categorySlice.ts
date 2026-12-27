@@ -12,8 +12,8 @@ import type {
 } from '../types/category.types';
 import { apiClient, LoadingState } from '@/utils';
 import { categoryGroupsEndpoint } from '@/app/startupRequests';
-import type { RootState } from '@/app/store';
-import { createBudget, setSelectedBudget } from '@/features/budget/store/budgetSlice';
+import type { AppDispatch, RootState } from '@/app/store';
+import { createBudget, selectSelectedMonth, setSelectedBudget } from '@/features/budget/store/budgetSlice';
 
 interface CreateCategoryPayload {
   name: string;
@@ -197,6 +197,12 @@ export const fetchAllCategoryGroups = createAsyncThunk<CategoryGroup[], string>(
   },
 );
 
+/** A write may finish after the user has moved to another month. */
+export const refreshSelectedCategoryGroups = () => (dispatch: AppDispatch, getState: () => RootState) => {
+  const month = selectSelectedMonth(getState());
+  if (month) void dispatch(fetchAllCategoryGroups(month));
+};
+
 const categoriesSlice = createSlice({
   name: 'categories',
   initialState: initialCategoryState,
@@ -227,7 +233,6 @@ const categoriesSlice = createSlice({
       })
       .addCase(fetchInflowAmount.rejected, (state, action) => {
         state.inflowLoading = LoadingState.ERROR;
-        state.inflowAmount = 0;
         state.error = action.error.message ?? null;
       })
       .addCase(fetchAllCategories.pending, (state) => {
@@ -366,17 +371,22 @@ const categoriesSlice = createSlice({
         }
         state.error = null;
       })
-      .addCase(fetchAllCategoryGroups.pending, (state) => {
+      .addCase(fetchAllCategoryGroups.pending, (state, action) => {
+        state.groupsRequestId = action.meta.requestId;
         state.loading = LoadingState.PENDING;
         state.error = null;
       })
       .addCase(fetchAllCategoryGroups.fulfilled, (state, action) => {
+        if (state.groupsRequestId !== action.meta.requestId) return;
+        delete state.groupsRequestId;
         state.loading = LoadingState.SUCCESS;
         state.allCategoryGroups = action.payload ?? [];
         state.groupsMonth = action.meta.arg;
         state.error = null;
       })
       .addCase(fetchAllCategoryGroups.rejected, (state, action) => {
+        if (state.groupsRequestId !== action.meta.requestId) return;
+        delete state.groupsRequestId;
         state.loading = LoadingState.ERROR;
         state.error = action.error.message ?? 'Failed to load category groups';
       });

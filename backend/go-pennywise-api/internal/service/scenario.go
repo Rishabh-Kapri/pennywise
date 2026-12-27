@@ -118,21 +118,32 @@ func compareScenario(in forecastInput, facts goalFacts, goals []model.PlanGoal, 
 	with := in
 	with.Extra = nil
 	for _, i := range items {
-		if i.Monthly {
-			monthly -= i.Amount
-		} else if i.Date <= until {
-			once -= i.Amount
-		}
-		for n := 0; n <= scenarioDays/28; n++ {
+		// Start in the current month even when a saved series began years
+		// ago. Count its monthly cost once, only if an occurrence is in view.
+		before := len(with.Extra)
+		first := max(0, monthsApart(i.Date[:7], in.Today[:7]))
+		last := monthsApart(i.Date[:7], until[:7])
+		for n := first; n <= last; n++ {
 			on := monthsAfter(i.Date, n)
 			if on > until || n > 0 && !i.Monthly || i.Until != "" && on[:7] > i.Until {
 				break
+			}
+			if on < in.Today {
+				continue
 			}
 			x := model.PlanItem{Date: on, Name: i.Name, Amount: i.Amount, Kind: "whatif"}
 			if i.AccountID != nil {
 				x.AccountID = *i.AccountID
 			}
 			with.Extra = append(with.Extra, x)
+		}
+		if len(with.Extra) == before {
+			continue
+		}
+		if i.Monthly {
+			monthly -= i.Amount
+		} else {
+			once -= i.Amount
 		}
 	}
 	// A new monthly cost uses what income leaves first, then what goals get. A

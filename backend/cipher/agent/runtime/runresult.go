@@ -136,7 +136,7 @@ func (a *Agent) recordRunResult(ctx context.Context, payload runFinishedContext)
 		log.Error("no budget on the run's context, not recording the run's result", "error", err)
 		return
 	}
-	if err := a.runStore.RecordRunResult(utils.DetachedRequestContext(ctx), repository.RecordAgentRunResult{
+	if err := a.runStore.RecordRunResult(ctx, repository.RecordAgentRunResult{
 		RunID:           runID,
 		BudgetID:        budgetID,
 		StopReason:      payload.stopReason,

@@ -1,3 +1,4 @@
+import { useCanEdit } from '@/features/sharing/useCanEdit';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CaretRight, PencilSimple, Plus } from '@phosphor-icons/react';
@@ -40,6 +41,7 @@ function formatAdded(date: string) {
 }
 
 export default function Accounts() {
+  const canEdit = useCanEdit();
   const dispatch = useAppDispatch();
   const selectedBudget = useAppSelector(selectSelectedBudget);
   const { allAccounts, loading, error } = useAppSelector((state) => state.accounts);
@@ -125,10 +127,12 @@ export default function Accounts() {
               </div>
             </dl>
           )}
-          <Button variant="primary" onClick={() => setShowNewAccount(true)}>
-            <Plus size={14} weight="bold" />
-            New account
-          </Button>
+          {canEdit && (
+            <Button variant="primary" onClick={() => setShowNewAccount(true)}>
+              <Plus size={14} weight="bold" />
+              New account
+            </Button>
+          )}
         </div>
       </header>
 
@@ -209,16 +213,18 @@ export default function Accounts() {
                     </span>
                     <h2 className={styles.accountTitle}>{selectedAccount.name}</h2>
                   </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    iconOnly
-                    className={styles.editAccount}
-                    onClick={() => setEditingAccount(selectedAccount)}
-                    aria-label={`Edit ${selectedAccount.name}`}
-                    title="Edit account">
-                    <PencilSimple size={16} weight="bold" />
-                  </Button>
+                  {canEdit && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      iconOnly
+                      className={styles.editAccount}
+                      onClick={() => setEditingAccount(selectedAccount)}
+                      aria-label={`Edit ${selectedAccount.name}`}
+                      title="Edit account">
+                      <PencilSimple size={16} weight="bold" />
+                    </Button>
+                  )}
                 </div>
                 <div className={styles.headerBalance}>
                   <span className={styles.eyebrow}>{selectedAccount.value === undefined ? 'Balance' : 'Value'}</span>
@@ -255,14 +261,14 @@ export default function Accounts() {
         </div>
       )}
 
-      {showNewAccount && (
+      {canEdit && showNewAccount && (
         <AccountFormModal
           isOpen
           onClose={() => setShowNewAccount(false)}
           onSaved={(account) => account.id && setSearchParams({ account: account.id })}
         />
       )}
-      {editingAccount && (
+      {canEdit && editingAccount && (
         <AccountFormModal key={editingAccount.id} isOpen account={editingAccount} onClose={() => setEditingAccount(null)} />
       )}
     </section>

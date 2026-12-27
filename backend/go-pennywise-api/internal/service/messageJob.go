@@ -99,7 +99,7 @@ func (s *messageJobService) CreateTransaction(
 		result.UnverifiedSender = &from
 		return result, nil
 	}
-	if cur := foreignCurrency(p); cur != "" && !byPerson && !p.AllowForeignCurrency {
+	if cur := foreignCurrency(p); cur != "" && !byPerson {
 		result.ForeignCurrency = &cur
 		return result, nil
 	}
@@ -202,7 +202,7 @@ func (s *messageJobService) CreateTransaction(
 				return err
 			}
 			if hand != nil {
-				possible, reason = &hand.TransactionID, unsourcedReason(*hand, amount)
+				possible, reason = &hand.TransactionID, unsourcedReason(*hand)
 				return nil
 			}
 		}
@@ -310,10 +310,9 @@ func learnable(prediction model.MessagePrediction) bool {
 // night, or entered a day later.
 const unsourcedWindowDays = 2
 
-// unsourcedMatch finds a transaction on the account for the same amount,
-// within unsourcedWindowDays of the message's date, that no email or SMS
-// created: added by hand or from a statement. A mailbox backfill re-reading
-// old emails would otherwise add those payments again.
+// unsourcedMatch finds a transaction no email or SMS created, within
+// unsourcedWindowDays of the message's date. Manual and statement amounts
+// must match exactly. A bill can differ by up to a rupee.
 func (s *messageJobService) unsourcedMatch(
 	ctx context.Context,
 	budgetID, accountID uuid.UUID,
@@ -337,7 +336,7 @@ func (s *messageJobService) unsourcedMatch(
 }
 
 // unsourcedReason tells the reviewer which transaction this message may repeat.
-func unsourcedReason(m model.UnsourcedMatch, amount float64) string {
+func unsourcedReason(m model.UnsourcedMatch) string {
 	what := m.PayeeName
 	if what == "" {
 		what = "a transaction"
@@ -347,8 +346,8 @@ func unsourcedReason(m model.UnsourcedMatch, amount float64) string {
 		day = d.Format("2 Jan 2006")
 	}
 	return fmt.Sprintf(
-		"This may be the same payment as %s, %.2f on %s, which was added by hand or from a statement. "+
-			"Continue adds it as a new transaction.", what, amount, day)
+		"This may be the same payment as %s, %.2f on %s, which was added by hand, from a bill or from a statement. "+
+			"Same payment keeps the existing amount. Continue adds it as a new transaction.", what, m.Amount, day)
 }
 
 // otherChannelMatch finds the transaction another channel's message already

@@ -17,7 +17,9 @@ import { errorMessage } from '../../../utils/errors';
 import { fetchAllCategoryGroups, fetchInflowAmount } from '../../category/store/categorySlice';
 import { fetchAllLoanMetadata } from '../../loans/store/loanSlice';
 import { BANK_BRANDS, getBankBrand } from '../bankBrands';
-import { createAccount, updateAccount } from '../store/accountSlice';
+import { nanoid } from '@reduxjs/toolkit';
+import { fetchAllPayees } from '../../payees/store/payeeSlice';
+import { fetchAllAccounts, createAccount, updateAccount } from '../store/accountSlice';
 import {
   BudgetAccountNames,
   LoanAccountNames,
@@ -136,34 +138,27 @@ export function AccountForm({
 
   const typeOptions = useMemo(() => TYPE_OPTIONS, []);
 
-  const saveLoanExtras = async (created: Account) => {
-    const balance = Number(loanBalance);
-    let categoryId: string | undefined;
-    try {
-      // a budget category for the payments, like the web's loan form
-      const group = await apiClient.post<{ id: string }>('category-groups', {
-        name: `${shownName.trim()}: Loan`
-      });
-      const category = await apiClient.post<{ id: string }>('categories', {
-        name: 'Loan Payment',
-        categoryGroupId: group.id
-      });
-      categoryId = category.id;
-    } catch {
-      // the account exists; the payment category is a nicety
-    }
-    await apiClient.post('loan-metadata', {
-      accountId: created.id,
-      interestRate: Number(loanRate),
-      originalBalance: balance,
-      monthlyPayment: Number(loanPayment),
-      loanStartDate: loanStart,
-      firstPaymentDate: firstEmi,
-      accountNumber: loanNumber.trim(),
-      categoryId
+  const [requestId] = useState(() => nanoid());
+
+  const createLoan = async (fields: { name: string; bank: string; suffix: string }) => {
+    const { account: created } = await apiClient.post<{ account: Account }>('accounts/loan', {
+      ...fields,
+      type,
+      requestId,
+      metadata: {
+        interestRate: Number(loanRate),
+        originalBalance: Number(loanBalance),
+        monthlyPayment: Number(loanPayment),
+        loanStartDate: loanStart,
+        firstPaymentDate: firstEmi,
+        accountNumber: loanNumber.trim()
+      }
     });
+    dispatch(fetchAllAccounts());
+    dispatch(fetchAllPayees());
     dispatch(fetchAllLoanMetadata());
     if (selectedMonth) dispatch(fetchAllCategoryGroups(selectedMonth));
+    return created;
   };
 
   const save = async () => {
@@ -174,19 +169,13 @@ export function AccountForm({
       const fields = { name: shownName.trim(), bank: bank?.id ?? '', suffix };
       const saved = account?.id
         ? await dispatch(updateAccount({ id: account.id, edits: { ...fields, closed } })).unwrap()
-        : await dispatch(
-            createAccount({
-              ...fields,
-              type,
-              ...baseline,
-              ...(loan ? { balance: -Math.abs(Number(loanBalance)) } : {})
-            })
-          ).unwrap();
+        : loan
+          ? await createLoan(fields)
+          : await dispatch(createAccount({ ...fields, type, ...baseline })).unwrap();
       if (dated) {
         dispatch(fetchInflowAmount());
         if (selectedMonth) dispatch(fetchAllCategoryGroups(selectedMonth));
       }
-      if (loan && saved?.id) await saveLoanExtras(saved);
       if (saved?.id && (password || removePassword)) {
         try {
           await apiClient.put(`statements/passwords/${saved.id}`, {

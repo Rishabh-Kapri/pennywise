@@ -140,6 +140,13 @@ await test('explicit budget id overrides the stored one', async () => {
   assert.equal(calls[0].body, JSON.stringify({ lat: 1 }));
 });
 
+await test('a search for budgets still sends the selected budget', async () => {
+  await reset(session(FUTURE()), 'budget-1');
+  responders = [ok('transactions')];
+  await headlessApi.get('transactions?note=budgets');
+  assert.equal(calls[0].headers['x-budget-id'], 'budget-1');
+});
+
 await test('budgets endpoint omits x-budget-id', async () => {
   await reset(session(FUTURE()), 'budget-1');
   responders = [ok('budgets')];

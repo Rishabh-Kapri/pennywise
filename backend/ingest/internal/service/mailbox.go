@@ -287,13 +287,9 @@ func (s *mailboxService) Connect(
 		s.recordFailure(ctx, conn.ID, err)
 		return nil, err
 	}
-	if conn.Cursor != "" {
-		cursor = conn.Cursor
-	}
-	if err := s.deps.Connections.SaveWatch(ctx, conn.ID, cursor, expiresAt, nil); err != nil {
+	if err := s.saveWatch(ctx, conn, cursor, expiresAt); err != nil {
 		return nil, err
 	}
-	conn.Cursor, conn.WatchExpiry = cursor, &expiresAt
 	if err := s.ensureWatchSchedule(ctx, conn.ID); err != nil {
 		return nil, err
 	}
@@ -302,6 +298,22 @@ func (s *mailboxService) Connect(
 		logger.Logger(ctx).Warn("queue sync after connecting failed", "connection_id", conn.ID, "err", err)
 	}
 	return conn, nil
+}
+
+// Send a position only when initializing the watch. Replaying a stored cursor
+// here could restore it after a concurrent pause and reconnect cleared it.
+func (s *mailboxService) saveWatch(ctx context.Context, conn *model.MailConnection, cursor string, expiry time.Time) error {
+	if conn.Cursor != "" {
+		cursor = ""
+	}
+	if err := s.deps.Connections.SaveWatch(ctx, conn.ID, cursor, expiry, nil); err != nil {
+		return err
+	}
+	if conn.Cursor == "" {
+		conn.Cursor = cursor
+	}
+	conn.WatchExpiry = &expiry
+	return nil
 }
 
 // check queues a sync no push asked for. key separates it from other ones.
@@ -384,12 +396,7 @@ func (s *mailboxService) RenewWatch(ctx context.Context, connectionID uuid.UUID)
 		}
 		return WatchRenewal{Skipped: skip}, nil
 	}
-	// Keep the stored cursor: Watch returns the mailbox's latest position, and
-	// moving to it would skip anything not synced yet.
-	if conn.Cursor != "" {
-		cursor = conn.Cursor
-	}
-	if err := s.deps.Connections.SaveWatch(ctx, conn.ID, cursor, expiresAt, nil); err != nil {
+	if err := s.saveWatch(ctx, conn, cursor, expiresAt); err != nil {
 		return WatchRenewal{}, err
 	}
 	// A push can get lost, and a quiet mailbox gets none, so look once a day.
@@ -560,13 +567,13 @@ func (s *mailboxService) QueueBackfill(
 	if err != nil {
 		return job.EnqueueResult{}, err
 	}
-	candidates, err := provider.Search(ctx, *conn, candidateQuery())
+	candidates, err := provider.SearchIDs(ctx, *conn, candidateQuery())
 	if err != nil {
 		return job.EnqueueResult{}, err
 	}
 	allowed := make(map[string]bool, len(candidates))
-	for _, m := range candidates {
-		allowed[m.ExternalID] = true
+	for _, id := range candidates {
+		allowed[id] = true
 	}
 	for _, id := range ids {
 		if id == "" || !allowed[id] {

@@ -23,6 +23,7 @@ import (
 
 // ReviewChoice is what a person entered for a parked message.
 type ReviewChoice struct {
+	Currency   string    `json:"currency,omitempty"` // required for a converted amount
 	PayeeName  string    `json:"payeeName"`
 	CategoryID uuid.UUID `json:"categoryId"`
 	AccountID  uuid.UUID `json:"accountId"`
@@ -71,6 +72,24 @@ const maxRerun = 100
 // rerunSteps are the steps a message can be sent through again from.
 var rerunSteps = []pipeline.StepID{pipeline.StepCheck, pipeline.StepExtract, pipeline.StepPredict}
 
+// Earlier clients prefilled foreign amounts as rupees, including in bulk.
+// Check all the data that could have supplied the amount, even on messages
+// parked for another reason or with a legacy Continue payload.
+func requiresINR(review model.MessageReview) bool {
+	if review.Reason == model.ReviewReasonForeignCurrency ||
+		(review.Draft != nil && foreignCurrency(*review.Draft) != "") ||
+		(review.Entities != nil && foreignCurrency(model.TransactionCreatePayload{Entities: *review.Entities}) != "") {
+		return true
+	}
+	if review.Resume != nil {
+		var p model.TransactionCreatePayload
+		if json.Unmarshal(review.Resume.Payload, &p) == nil {
+			return foreignCurrency(p) != "" || p.AllowForeignCurrency
+		}
+	}
+	return false
+}
+
 // CreateFromReview implements [JobService].
 func (s *jobService) CreateFromReview(ctx context.Context, messageID uuid.UUID, choice ReviewChoice) error {
 	if s.store == nil || s.broker == nil || s.review.Accounts == nil {
@@ -89,12 +108,17 @@ func (s *jobService) CreateFromReview(ctx context.Context, messageID uuid.UUID, 
 	}
 
 	return s.createParked(ctx, budgetID, messageID, func(p *model.TransactionCreatePayload, review model.MessageReview) error {
+		if requiresINR(review) && choice.Currency != model.BudgetCurrency {
+			return errs.New(errs.CodeInvalidArgument, "open this message and enter the converted amount in INR")
+		}
 		p.Prediction = model.MessagePrediction{
 			PayeeName: choice.PayeeName, Confidence: 1, Source: model.MessagePredictionPerson,
 		}
 		p.CategoryID, p.AccountID = &choice.CategoryID, &choice.AccountID
 		p.Verdict.Type = choice.Direction
 		p.Entities.Amount = choice.Amount
+		p.Entities.Currency = model.BudgetCurrency
+		p.AllowForeignCurrency = false
 		p.Entities.Date = onDay(p.Entities.Date, day)
 		// The person saw the warning and added it anyway.
 		p.AllowDuplicate = review.Reason == model.ReviewReasonPossibleDuplicate
@@ -179,6 +203,8 @@ func checkChoice(choice *ReviewChoice) (time.Time, error) {
 		return time.Time{}, errs.New(errs.CodeInvalidArgument, "choose a category")
 	case choice.AccountID == uuid.Nil:
 		return time.Time{}, errs.New(errs.CodeInvalidArgument, "choose an account")
+	case choice.Currency != "" && choice.Currency != model.BudgetCurrency:
+		return time.Time{}, errs.New(errs.CodeInvalidArgument, "enter the amount in INR")
 	case choice.Amount <= 0:
 		return time.Time{}, errs.New(errs.CodeInvalidArgument, "the amount must be more than zero")
 	case choice.Direction != "debit" && choice.Direction != "credit":

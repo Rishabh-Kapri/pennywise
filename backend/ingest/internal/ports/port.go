@@ -25,6 +25,8 @@ type InboundMessage struct {
 	Sender     string
 	Subject    string
 	Body       string
+	// PlainText is an email's plain-text copy, read when its HTML shows nothing.
+	PlainText  string
 	ReceivedAt time.Time
 	// MailAccount and Attachments are set for email: the mailbox it came
 	// from and its files (names only), so a statement's PDF can be fetched.
@@ -78,6 +80,8 @@ type MailProvider interface {
 
 	// Search lists recent mail without bodies, for the user to choose from.
 	Search(ctx context.Context, conn model.MailConnection, q Query) ([]InboundMessage, error)
+	// SearchIDs rechecks the same window without loading message headers.
+	SearchIDs(ctx context.Context, conn model.MailConnection, q Query) ([]string, error)
 	// Fetch loads messages in full. A message that's gone is left out.
 	Fetch(ctx context.Context, conn model.MailConnection, ids []string) ([]InboundMessage, error)
 	// Attachment downloads one file of a message. Look the message up again

@@ -1,3 +1,4 @@
+import { EditOnly } from '../sharing/EditOnly';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useAppSelector } from '../../app/hooks';
@@ -136,9 +137,9 @@ function Editor({ from, onDone, h }: { from?: Scenario; onDone: () => void; h: R
           <Button size="sm" disabled={!items} onPress={() => setShown(items)}>
             Compare
           </Button>
-          <Button size="sm" variant="secondary" disabled={h.busy || !items || !name.trim()} onPress={() => void save()}>
+          <EditOnly><Button size="sm" variant="secondary" disabled={h.busy || !items || !name.trim()} onPress={() => void save()}>
             Save
-          </Button>
+          </Button></EditOnly>
           <Button size="sm" variant="ghost" onPress={onDone}>
             Close
           </Button>
@@ -157,11 +158,11 @@ function Editor({ from, onDone, h }: { from?: Scenario; onDone: () => void; h: R
               <AppText style={styles.grow}>
                 {i.name} · {formatCurrency(-i.amount)}
               </AppText>
-              <PillButton
+              <EditOnly><PillButton
                 label={planned.includes(i.name) ? 'Added' : 'Add to bills'}
                 disabled={h.busy || planned.includes(i.name)}
                 onPress={() => void plan(i)}
-              />
+              /></EditOnly>
             </View>
           ))}
         </Card>
@@ -197,7 +198,7 @@ export function ScenariosTab() {
           ))}
           <View style={styles.row}>
             <PillButton label="Open" onPress={() => setOpen(s)} />
-            <PillButton label="Delete" disabled={h.busy} onPress={() => void h.run(() => apiClient.delete(`planning/scenarios/${s.id}`))} />
+            <EditOnly><PillButton label="Delete" disabled={h.busy} onPress={() => void h.run(() => apiClient.delete(`planning/scenarios/${s.id}`))} /></EditOnly>
           </View>
         </Card>
       ))}

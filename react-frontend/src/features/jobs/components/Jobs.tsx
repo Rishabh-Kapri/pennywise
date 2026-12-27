@@ -1,3 +1,4 @@
+import { useCanEdit } from '@/features/sharing/useCanEdit';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { useHeader } from '@/components/layout/slots';
 import { selectIsDemoUser } from '@/features/auth/store/authSlice';
@@ -64,6 +65,7 @@ import { formatAgo, formatTime } from '../jobTime';
 import { PipelineView } from './PipelineView';
 import { ScheduleView } from './ScheduleView';
 import { ReviewView } from './ReviewView';
+import { canContinueReview } from '../reviewForm';
 import { messagePrefill } from '../messagePrefill';
 import { RowCost, UsageReceipt } from './UsageReceipt';
 import { MessageReviewPanel } from './MessageReviewPanel';
@@ -314,6 +316,7 @@ function JsonSection({ title, value }: { title: string; value: unknown }) {
 function JobTechnical({ detail }: { detail: JobDetail }) {
   const dispatch = useAppDispatch();
   const isDemoUser = useAppSelector(selectIsDemoUser);
+  const canEdit = useCanEdit() && !isDemoUser;
   const busy = useAppSelector((state) => state.jobs.actingJobId === detail.id);
   const attempts = useMemo(() => buildAttempts(detail.events), [detail.events]);
   const stepResult = detail.result as MessageStepResult | null | undefined;
@@ -404,7 +407,7 @@ function JobTechnical({ detail }: { detail: JobDetail }) {
       </dl>
 
       <div className={styles.actions}>
-        {!isDemoUser && detail.status === 'queued' && (
+        {canEdit && detail.status === 'queued' && (
           <Button variant="secondary" disabled={busy} onClick={cancel}>
             <Prohibit size={16} />
             Cancel job
@@ -458,7 +461,7 @@ function RowDetails({ row }: { row: JobRow }) {
           review={review}
           loading={!summary}
         >
-          <RowActions row={row} canContinue={Boolean(review?.resume)} />
+          {summary && <RowActions row={row} review={review} />}
         </MessageReviewPanel>
       ) : (
         <>
@@ -549,10 +552,11 @@ function RowDetails({ row }: { row: JobRow }) {
 }
 
 /** What a person can do about a row that needs attention, without opening it. */
-function RowActions({ row, canContinue = false }: { row: JobRow; canContinue?: boolean }) {
+function RowActions({ row, review }: { row: JobRow; review?: MessageReview }) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const isDemoUser = useAppSelector(selectIsDemoUser);
+  const canEdit = useCanEdit() && !isDemoUser;
   const actingJobId = useAppSelector((state) => state.jobs.actingJobId);
   const accounts = useAppSelector((state) => state.accounts.allAccounts);
   const payees = useAppSelector((state) => state.payees.allPayees);
@@ -563,7 +567,7 @@ function RowActions({ row, canContinue = false }: { row: JobRow; canContinue?: b
   const stopped = isStopped(row);
   const parked = isParked(row);
   // Still retrying on its own, so there's nothing to decide yet.
-  if (isDemoUser || (!dead && !stopped)) return null;
+  if (!canEdit || (!dead && !stopped)) return null;
 
   const isMessage = first.type === 'message.received';
   const busy = preparing || actingJobId !== null;
@@ -601,7 +605,7 @@ function RowActions({ row, canContinue = false }: { row: JobRow; canContinue?: b
     try {
       const detail = await dispatch(fetchJobDetail(source.id)).unwrap();
       navigate('/transactions', {
-        state: { prefill: messagePrefill(detail, accounts, payees), dismissJobId: first.id },
+        state: { prefill: messagePrefill(detail, accounts, payees, review), dismissJobId: first.id },
       });
     } catch (err) {
       toast.error("Couldn't read this email's details", { description: errorMessage(err, 'Please try again.') });
@@ -621,7 +625,7 @@ function RowActions({ row, canContinue = false }: { row: JobRow; canContinue?: b
           Retry
         </Button>
       )}
-      {parked && canContinue && (
+      {parked && canContinueReview(review) && (
         <Button
           variant="primary"
           disabled={busy}
@@ -1056,6 +1060,7 @@ function isEmptySync(run: JobRun): boolean {
 
 export default function Jobs() {
   const isDemoUser = useAppSelector(selectIsDemoUser);
+  const canEdit = useCanEdit() && !isDemoUser;
   const [retryingCode, setRetryingCode] = useState<string | null>(null);
   const dispatch = useAppDispatch();
   const { setHeaderContent } = useHeader();
@@ -1299,7 +1304,7 @@ export default function Jobs() {
                         {filters.errorCode === failure.code && <X size={14} weight="bold" aria-hidden="true" />}
                       </span>
                     </button>
-                    {!isDemoUser && (
+                    {canEdit && (
                       <Button
                         variant="secondary"
                         disabled={retryingCode !== null}

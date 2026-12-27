@@ -1,3 +1,4 @@
+import { useCanEdit } from '../../sharing/useCanEdit';
 import { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AmountSheetBody } from '../../../components/AmountKeypad';
@@ -14,7 +15,7 @@ import type { RerunOptions } from '../hooks/useRerunOptions';
 import { useReviewChoices } from '../hooks/useReviewChoices';
 import { formatAgo } from '../jobText';
 import { continueMessage, createFromReview, dismissMessage, rerunMessages, samePayment } from '../reviewApi';
-import { REASON_LABELS, prefill, reasonOf, toChoice, type ReviewForm } from '../reviewForm';
+import { REASON_LABELS, canContinueReview, prefill, reasonOf, toChoice, type ReviewForm } from '../reviewForm';
 import { SOURCE_LABELS, formatMoney } from '../reviewList';
 import type { InboundMessage, RerunInput } from '../types';
 import { RerunOverlay } from './RerunOverlay';
@@ -87,7 +88,8 @@ function ReviewBody({
   const text = review?.text?.trim() ?? '';
   const long = text.length > LONG_TEXT || text.split('\n').length > TEXT_LINES;
   const canCreate = Boolean(review?.draft);
-  const canContinue = Boolean(review?.resume);
+  const canEdit = useCanEdit();
+  const canContinue = canContinueReview(review);
   const set = (patch: Partial<ReviewForm>) => {
     setForm((current) => ({ ...current, ...patch }));
     setError(null);
@@ -148,7 +150,7 @@ function ReviewBody({
         title={REASON_LABELS[reasonOf(message)]}
         subtitle={[position, SOURCE_LABELS[message.source], formatAgo(message.reportedAt)].filter(Boolean).join(' · ')}
         onClose={onClose}
-        footer={
+        footer={canEdit ? (
           <View>
             {error ? (
               <AppText variant="caption" tone="danger" style={styles.error}>{error}</AppText>
@@ -187,7 +189,7 @@ function ReviewBody({
               <TextAction tone="danger" disabled={busy} onPress={dismiss}>Not a transaction</TextAction>
             </View>
           </View>
-        }
+        ) : undefined}
       >
         <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
           {text ? (
@@ -209,7 +211,7 @@ function ReviewBody({
           ) : null}
           {review?.error ? <AppText variant="caption" tone="danger" selectable numberOfLines={4}>{review.error}</AppText> : null}
 
-          {canCreate ? (
+          {!canEdit ? null : canCreate ? (
             <View>
               <FormRow label="Payee" value={form.payeeName} unsure={unsure('merchant')} divider={false} onPress={() => setOverlay('payee')} />
               <FormRow label="Category" value={category?.name} onPress={() => setOverlay('category')} />
@@ -220,9 +222,9 @@ function ReviewBody({
                 onPress={() => setOverlay('account')}
               />
               <FormRow
-                label="Amount"
+                label="Amount in INR"
                 value={amount ? `${formatMoney(amount)} ${form.direction === 'credit' ? 'in' : 'out'}` : undefined}
-                placeholder="Enter"
+                placeholder={form.requiresINR ? "Enter INR" : "Enter"}
                 unsure={unsure('amount')}
                 onPress={() => setOverlay('amount')}
               />

@@ -87,3 +87,21 @@ func TestOpenRouterNoRetention(t *testing.T) {
 		t.Fatalf("provider = %s, %v", raw, err)
 	}
 }
+
+func TestTemperatureAfterModelResolution(t *testing.T) {
+	for _, tc := range []struct {
+		model, effort string
+		want          float32
+	}{
+		{"gpt-5", "", 0},
+		{"gpt-5-mini", "low", 0},
+		{"openai/gpt-5.1", "medium", 0},
+		{"gpt-5.1", "none", 0.2},
+		{"o3-mini", "", 0},
+		{"gpt-4.1", "", 0.2},
+	} {
+		if got := responsesTemperature(tc.model, tc.effort, 0.2); got != tc.want {
+			t.Errorf("%s effort %q got temperature %v, want %v", tc.model, tc.effort, got, tc.want)
+		}
+	}
+}

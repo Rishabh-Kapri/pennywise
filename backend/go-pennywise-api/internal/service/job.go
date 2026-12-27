@@ -539,6 +539,9 @@ func (s *jobService) Continue(ctx context.Context, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
+	if row != nil && row.Status == model.InboundMessageNeedsReview && row.Review != nil && requiresINR(*row.Review) {
+		return errs.New(errs.CodeJobInvalidState, "open this message and enter the converted amount in INR")
+	}
 	if row == nil || row.Status != model.InboundMessageNeedsReview || row.Review == nil || row.Review.Resume == nil {
 		return errs.New(errs.CodeJobInvalidState, "the message isn't waiting for review")
 	}

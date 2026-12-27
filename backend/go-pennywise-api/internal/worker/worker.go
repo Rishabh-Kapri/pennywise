@@ -187,8 +187,7 @@ func parkUnverifiedSender(
 }
 
 // parkForeignCurrency sends a message whose amount is in another currency
-// to a person, who enters what it cost in the budget's. Continuing adds the
-// amount as it is.
+// to a person, who must enter what it cost in the budget's currency.
 func parkForeignCurrency(
 	ctx context.Context,
 	deps Deps,
@@ -197,10 +196,8 @@ func parkForeignCurrency(
 	p model.TransactionCreatePayload,
 	created model.TransactionCreateResult,
 ) (json.RawMessage, error) {
-	again := p
-	again.AllowForeignCurrency = true
-	reason := fmt.Sprintf("The amount is in %s, not %s, so enter what it cost.", *created.ForeignCurrency, model.BudgetCurrency)
-	return parkCreate(ctx, deps, j, budgetID, p, again, reason, model.MessageReview{
+	reason := fmt.Sprintf("The amount is in %s. Enter the amount charged or received in %s.", *created.ForeignCurrency, model.BudgetCurrency)
+	return parkCreate(ctx, deps, j, budgetID, p, p, reason, model.MessageReview{
 		Reason: model.ReviewReasonForeignCurrency,
 	}, created)
 }
@@ -238,11 +235,6 @@ func parkCreate(
 	review model.MessageReview,
 	result model.TransactionCreateResult,
 ) (json.RawMessage, error) {
-	again.Message.RunID = "review:" + j.ID.String()
-	payload, err := json.Marshal(again)
-	if err != nil {
-		return nil, errs.Wrap(errs.CodeInternalError, "encode resume payload", err)
-	}
 	text := p.DisplayText
 	if text == "" && p.Source != nil {
 		text = p.Source.Text
@@ -254,13 +246,20 @@ func parkCreate(
 	review.Text = text
 	review.Entities = &entities
 	review.Draft = &draft
-	review.Resume = &model.MessageResume{
-		JobType:        model.JobTypeTransactionCreate,
-		Queue:          model.QueuePennywise,
-		IdempotencyKey: again.Message.IdempotencyKey(budgetID),
-		Payload:        payload,
+	if review.Reason != model.ReviewReasonForeignCurrency {
+		again.Message.RunID = "review:" + j.ID.String()
+		payload, err := json.Marshal(again)
+		if err != nil {
+			return nil, errs.Wrap(errs.CodeInternalError, "encode resume payload", err)
+		}
+		review.Resume = &model.MessageResume{
+			JobType:        model.JobTypeTransactionCreate,
+			Queue:          model.QueuePennywise,
+			IdempotencyKey: again.Message.IdempotencyKey(budgetID),
+			Payload:        payload,
+		}
 	}
-	_, err = jobrunner.EnqueueNext(ctx, deps.Broker, j, model.JobTypePipelineReport, model.QueuePennywise,
+	_, err := jobrunner.EnqueueNext(ctx, deps.Broker, j, model.JobTypePipelineReport, model.QueuePennywise,
 		p.Message.IdempotencyKey(budgetID), model.PipelineReportPayload{
 			Message: p.Message,
 			Outcome: model.MessageOutcomeNeedsReview,

@@ -25,6 +25,7 @@ func toInbound(conn model.MailConnection, msg *gmailv1.Message) ports.InboundMes
 		in.Sender = headerValue(msg.Payload.Headers, "From")
 		in.Subject = headerValue(msg.Payload.Headers, "Subject")
 		in.Body = body(msg.Payload)
+		in.PlainText = collect(msg.Payload, "text/plain")
 		in.Attachments = attachments(msg.Payload)
 		verified := senderVerified(msg.Payload.Headers)
 		in.SenderVerified = &verified

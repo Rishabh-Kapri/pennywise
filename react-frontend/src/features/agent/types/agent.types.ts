@@ -11,6 +11,7 @@ export type AgentRunStatus =
 export type ConversationRole = 'USER' | 'ASSISTANT' | 'TOOL' | 'SYSTEM';
 
 export type AgentEventMessageData = {
+  runId?: string;
   id?: string;
   type: string;
   message: unknown;

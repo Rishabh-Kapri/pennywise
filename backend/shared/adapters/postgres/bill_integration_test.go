@@ -47,9 +47,17 @@ func TestBills(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, due, "a tracked rule never books a transaction")
 
+	checkRefresh := func(want bool) {
+		t.Helper()
+		got, err := repo.NeedsRefresh(ctx, b, []uuid.UUID{rule.ID}, []string{"2026-03-10"})
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+	}
+	checkRefresh(true)
 	// Estimate, bill, reminder and payment are one bill.
 	require.NoError(t, repo.AddOccurrence(ctx, *rule, "2026-03-10"))
 	require.NoError(t, repo.AddOccurrence(ctx, *rule, "2026-03-10"))
+	checkRefresh(false)
 	bills := list()
 	require.Len(t, bills, 1)
 	require.True(t, bills[0].Estimated)
@@ -68,7 +76,9 @@ func TestBills(t *testing.T) {
 	require.Equal(t, "unconfirmed", bills[0].Status, "a different amount isn't surely the payment")
 	require.Equal(t, wrong, bills[0].Suggestion.ID)
 	paid := pay("2026-03-13", -1840.5, power)
+	checkRefresh(true)
 	bills = list()
+	checkRefresh(false)
 	require.Equal(t, "paid", bills[0].Status)
 	require.Equal(t, paid, bills[0].Payment.ID)
 	// A replayed reminder doesn't open it again.

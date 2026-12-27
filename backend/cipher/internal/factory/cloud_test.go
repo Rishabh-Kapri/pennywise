@@ -284,3 +284,61 @@ func ctx2(ctx context.Context, purpose sharedModel.LLMUsagePurpose) context.Cont
 
 func first[A, B any](a A, _ B) A  { return a }
 func second[A, B any](_ A, b B) B { return b }
+
+// Both decision routes must be safe down to the serialized provider request.
+// The local model gets reversible aliases. The cloud model gets only blanks.
+func TestDecisionProviderNeverReceivesCodesOrRawAccountChoices(t *testing.T) {
+	for _, local := range []bool{false, true} {
+		name := "cloud"
+		if local {
+			name = "local"
+		}
+		t.Run(name, func(t *testing.T) {
+			p := newProvider(t, readReply)
+			chat, decision := models(p)
+			if local {
+				decision.Provider, decision.BaseURL = sharedModel.LLMProviderOllama, p.URL
+				chat.Slug = "home"
+			}
+			steps, _ := cloudPipeline(t, chat, decision)
+			budget := uuid.New()
+			ctx := utils.WithBudgetID(context.Background(), budget)
+			msg := ports.Message{Body: "Rs. 500 debited from account 376482015834 on 21/12/26.\n" +
+				"OTP for Rs. 500 to be paid is 482913.\nUse this OTP to verify your account 7391."}
+			check, err := steps.Check(ctx, budget)
+			require.NoError(t, err)
+			_, err = check.Check(ctx2(ctx, sharedModel.LLMPurposePipelineCheck), msg)
+			require.NoError(t, err)
+			extract, err := steps.Extract(ctx, budget)
+			require.NoError(t, err)
+			_, err = extract.Extract(ctx2(ctx, sharedModel.LLMPurposePipelineExtract), msg)
+			require.NoError(t, err)
+			verify, err := steps.Verify(ctx, budget)
+			require.NoError(t, err)
+			got, err := verify.Verify(ctx2(ctx, sharedModel.LLMPurposePipelineVerify), msg, ports.ExtractedEntities{
+				Amount: -500, Timestamp: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
+			})
+			require.NoError(t, err)
+			require.True(t, got.Valid)
+
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			require.Len(t, p.bodies, 3)
+			for _, body := range p.bodies {
+				for _, secret := range []string{"376482015834", "482913", "7391"} {
+					require.NotContains(t, body, secret)
+				}
+				require.Contains(t, body, "500")
+			}
+			var sent sharedModel.DecisionRequest
+			require.NoError(t, json.Unmarshal([]byte(p.bodies[2]), &sent))
+			if local {
+				require.Contains(t, sent.State.Query, "[account 1 ending 5834]")
+				require.Contains(t, sent.Questions["ref"].Criteria, "[account 1 ending 5834]")
+			} else {
+				require.NotContains(t, sent.State.Query, "5834")
+				require.NotContains(t, sent.Questions, "ref")
+			}
+		})
+	}
+}

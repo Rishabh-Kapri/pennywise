@@ -505,8 +505,9 @@ func (r *agentRepo) UpdateRunStatus(
 		errorValue = *errorMessage
 	}
 
-	var userID uuid.UUID
-	err := r.Executor(ctx).QueryRow(
+	// Chat dispatch, cancellation and completion can race on different API
+	// instances. The first terminal status wins. Jobs have their own retries.
+	run, err := scanAgentRun(r.Executor(ctx).QueryRow(
 		ctx,
 		`UPDATE agent_runs
 		SET status = $3::agent_run_status,
@@ -527,20 +528,22 @@ func (r *agentRepo) UpdateRunStatus(
 			error = $4,
 			updated_at = now()
 		WHERE id = $1 AND budget_id = $2 AND deleted IS NULL
-		RETURNING user_id`,
+			AND (agent_key <> 'chat' OR status IN ('QUEUED', 'RUNNING'))
+		RETURNING `+agentRunColumns,
 		id,
 		budgetID,
 		status,
 		errorValue,
-	).Scan(&userID)
+	))
 	if stderrors.Is(err, pgx.ErrNoRows) {
-		return nil, errs.New(errs.CodeAgentRunNotFound, "agent run not found")
+		// Return the winner unchanged to the losing caller.
+		run, err = scanAgentRun(r.Executor(ctx).QueryRow(ctx,
+			`SELECT `+agentRunColumns+` FROM agent_runs WHERE id = $1 AND budget_id = $2 AND deleted IS NULL`, id, budgetID))
+		if stderrors.Is(err, pgx.ErrNoRows) {
+			return nil, errs.New(errs.CodeAgentRunNotFound, "agent run not found")
+		}
 	}
-	if err != nil {
-		return nil, err
-	}
-
-	return r.getRun(ctx, userID, budgetID, id)
+	return run, err
 }
 
 func (r *agentRepo) CreateConversationMessage(

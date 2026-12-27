@@ -45,6 +45,8 @@ type TransactionService interface {
 	) (*model.Transaction, error)
 	UpdateStatus(ctx context.Context, id uuid.UUID, status model.TransactionStatus, ifMatch *int64) (int64, error)
 	Create(ctx context.Context, txn model.Transaction) ([]model.Transaction, error)
+	// ValidateBooking checks the details of a future transaction without writing it.
+	ValidateBooking(ctx context.Context, txn model.Transaction) error
 	// CreateInTx creates txn without location enrichment, inside the
 	// transaction carried in ctx or a new one.
 	CreateInTx(ctx context.Context, txn model.Transaction) ([]model.Transaction, error)
@@ -245,8 +247,35 @@ func isBudgetAccount(accountType string) bool {
 	return accountType == "savings" || accountType == "checking" || accountType == "creditCard"
 }
 
-// validate the category of the transaction
-// for budget transfers, the category should be nil
+// ValidateBooking applies the same account, payee and category rules as Create
+// to the ordinary (unsplit) transaction a recurring rule would book.
+func (s *transactionService) ValidateBooking(ctx context.Context, txn model.Transaction) error {
+	budgetID := utils.MustBudgetID(ctx)
+	if err := s.validateTransactionPayload(txn, budgetID); err != nil {
+		return err
+	}
+	budget, account, payee, transfer, err := s.loadDependencies(ctx, budgetID, txn)
+	if err != nil {
+		return err
+	}
+	if err := s.checkCategory(ctx, budgetID, txn.CategoryID); err != nil {
+		return err
+	}
+	return s.validateCategory(txn.CategoryID, budget.Metadata.InflowCategoryID, *account, *payee, transfer, txn.Amount)
+}
+
+// Both editing and approving a prediction must agree on which accounts can
+// take a category. Only the budget side of a transfer to tracking can take one.
+func categoryRestriction(account model.Account, transferAccount *model.Account) error {
+	if !isBudgetAccount(account.Type) {
+		return errs.New(errs.CodeInvalidArgument, "category is not allowed on tracking accounts")
+	}
+	if transferAccount != nil && isBudgetAccount(transferAccount.Type) {
+		return errs.New(errs.CodeInvalidArgument, "category is not allowed for budget transfers")
+	}
+	return nil
+}
+
 func (s *transactionService) validateCategory(
 	categoryID *uuid.UUID,
 	inflowCategoryID uuid.UUID,
@@ -258,17 +287,11 @@ func (s *transactionService) validateCategory(
 	if categoryID == nil {
 		return nil
 	}
-	// Money on a tracking account isn't budgeted, so a category there would
-	// move a category balance with no budget account behind it.
-	if !isBudgetAccount(account.Type) {
-		return errs.New(errs.CodeInvalidArgument, "category is not allowed on tracking accounts")
-	}
-	// budget -> budget transfers don't have a category
-	if transferAccount != nil && isBudgetAccount(transferAccount.Type) {
-		return errs.New(errs.CodeInvalidArgument, "category is not allowed for budget transfers")
+	if err := categoryRestriction(account, transferAccount); err != nil {
+		return err
 	}
 	if *categoryID == inflowCategoryID && amount < 0 {
-		return errs.New(errs.CodeInvalidArgument, "negative inflow category amounts are not allowed")
+		return errs.New(errs.CodeInvalidArgument, "choose a spending category instead of Ready to Assign for an outflow")
 	}
 	return nil
 }
@@ -354,6 +377,24 @@ func (s *transactionService) deleteOtherHalf(ctx context.Context, budgetId, id u
 	return nil
 }
 
+// An edit can move either leg to another account. Acquire the checkpoint
+// locks for both old and new accounts before the first ledger write.
+func (s *transactionService) lockTransferAccounts(ctx context.Context, budgetID uuid.UUID, accounts ...*uuid.UUID) error {
+	var ids []uuid.UUID
+	for _, id := range accounts {
+		if id != nil && !slices.Contains(ids, *id) {
+			ids = append(ids, *id)
+		}
+	}
+	if len(ids) < 2 {
+		return nil
+	}
+	if err := s.repo.LockTransferAccounts(ctx, budgetID, ids); err != nil {
+		return errs.Wrap(errs.CodeTransactionLookupFailed, "error locking transfer accounts", err)
+	}
+	return nil
+}
+
 // createCounterpartTxn creates the counterpart transaction for a transfer
 func (s *transactionService) createCounterpartTxn(
 	ctx context.Context,
@@ -373,6 +414,10 @@ func (s *transactionService) createCounterpartTxn(
 			return uuid.Nil, errs.Wrap(errs.CodeTransactionLookupFailed, "checking for an existing transfer", err)
 		}
 		for _, other := range candidates {
+			// One that already has its other half is a different transfer.
+			if other.TransferTransactionID != nil {
+				continue
+			}
 			if other.Status != model.TransactionStatusRejected && other.Amount == -txn.Amount && other.ID != parentId {
 				return uuid.Nil, errs.New(errs.CodeInvalidArgument, "Possible existing transfer on %s. Use a regular payee, then review Historical transfers in Settings → Sharing.", other.Date)
 			}
@@ -996,6 +1041,9 @@ func (s *transactionService) createInTx(
 	txn.TransferAccountID = nil
 	txn.TransferTransactionID = nil
 
+	if err := s.lockTransferAccounts(ctx, budgetID, txn.AccountID, payee.TransferAccountID); err != nil {
+		return nil, err
+	}
 	createdTxn, err = s.repo.Create(ctx, txn)
 	if err != nil {
 		return nil, errs.Wrap(errs.CodeTransactionCreateFailed, "failed to create transaction", err)
@@ -1089,6 +1137,9 @@ func (s *transactionService) createDeduped(
 	txn.TransferAccountID = nil
 	txn.TransferTransactionID = nil
 
+	if err := s.lockTransferAccounts(ctx, budgetID, txn.AccountID, payee.TransferAccountID); err != nil {
+		return nil, false, err
+	}
 	createdTxn, created, err := s.repo.CreateDeduped(ctx, txn)
 	if err != nil {
 		return nil, false, errs.Wrap(errs.CodeTransactionCreateFailed, "failed to create transaction", err)
@@ -1196,6 +1247,9 @@ func (s *transactionService) Update(
 			return err
 		}
 
+		if err = s.lockTransferAccounts(txCtx, budgetId, foundTxn.AccountID, foundTxn.TransferAccountID, toUpdate.AccountID, payee.TransferAccountID); err != nil {
+			return err
+		}
 		if err = s.applySideEffects(txCtx, sideEffectInput{
 			budgetId: budgetId,
 			oldTxn:   foundTxn,
@@ -1462,6 +1516,9 @@ func (s *transactionService) updateStatus(
 			}
 		}
 
+		if err := s.lockTransferAccounts(txCtx, budgetId, current.AccountID, current.TransferAccountID); err != nil {
+			return err
+		}
 		moved, err := s.repo.TransitionStatus(txCtx, budgetId, id, current.Status, status)
 		if err != nil {
 			return errs.Wrap(errs.CodeTransactionUpdateFailed, "error updating transaction status", err)
@@ -1537,12 +1594,21 @@ func (s *transactionService) approvalLearns(ctx context.Context, budgetId uuid.U
 		return false, errs.New(errs.CodeInvalidArgument, "payee is required to approve transaction")
 	}
 	if txn.CategoryID == nil {
-		return false, errs.New(errs.CodeInvalidArgument, "category is required to approve transaction")
+		if txn.AccountID == nil {
+			return false, errs.New(errs.CodeInvalidArgument, "account is required to approve transaction")
+		}
+		_, account, _, transfer, err := s.loadDependencies(ctx, budgetId, *txn)
+		if err != nil {
+			return false, err
+		}
+		if categoryRestriction(*account, transfer) == nil {
+			return false, errs.New(errs.CodeInvalidArgument, "category is required to approve transaction")
+		}
 	}
 	if txn.RawBankText == nil || strings.TrimSpace(*txn.RawBankText) == "" {
 		return false, errs.New(errs.CodeInvalidArgument, "raw bank text is required to approve transaction")
 	}
-	return true, nil
+	return txn.CategoryID != nil, nil
 }
 
 func (s *transactionService) DeleteById(ctx context.Context, id uuid.UUID, ifMatch *int64) error {
@@ -1575,6 +1641,9 @@ func (s *transactionService) deleteFound(
 	budget *model.Budget,
 	txn *model.Transaction,
 ) error {
+	if err := s.lockTransferAccounts(ctx, budgetId, txn.AccountID, txn.TransferAccountID); err != nil {
+		return err
+	}
 	if err := s.applySideEffects(ctx, sideEffectInput{
 		budgetId: budgetId,
 		oldTxn:   txn,

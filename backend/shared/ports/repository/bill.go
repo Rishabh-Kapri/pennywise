@@ -14,6 +14,8 @@ type BillRepository interface {
 	// AddOccurrence records a tracked rule's occurrence once. A bill that
 	// already arrived for it is adopted instead of adding a second.
 	AddOccurrence(ctx context.Context, rule model.RecurringTransaction, date model.Date) error
+	// NeedsRefresh reports missing (rule, period) pairs or a payment ready to match.
+	NeedsRefresh(ctx context.Context, budget uuid.UUID, rules []uuid.UUID, periods []string) (bool, error)
 	// MatchPayments links open bills to debits that are surely them. A nil
 	// budget covers every budget.
 	MatchPayments(ctx context.Context, budget *uuid.UUID) error

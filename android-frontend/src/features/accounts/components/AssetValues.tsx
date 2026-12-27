@@ -1,3 +1,4 @@
+import { useCanEdit } from '../../sharing/useCanEdit';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText } from '../../../components/AppText';
@@ -15,6 +16,7 @@ const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${formatCurren
 
 /** Dated values of an asset, apart from the money moved in and out. */
 export function AssetValues({ account, onSaved }: { account: Account; onSaved: () => void }) {
+  const canEdit = useCanEdit();
   const { values, busy, error, save, retry } = useAssetValues(account.id ?? '', account.balance ?? 0, onSaved);
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(today);
@@ -37,7 +39,7 @@ export function AssetValues({ account, onSaved }: { account: Account; onSaved: (
           ? "Update this when the asset's worth changes. It counts in net worth, never as income, spending or money to assign."
           : `${formatCurrency(moneyIn)} moved in · ${signed(account.value - moneyIn)} change in value`}
       </AppText>
-      {open ? (
+      {!canEdit ? null : open ? (
         <>
           <TextField label="Worth ₹" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
           <DateField label="At the end of" value={date} onChange={setDate} />
@@ -66,7 +68,7 @@ export function AssetValues({ account, onSaved }: { account: Account; onSaved: (
               {v.asOf} · {i === (values?.length ?? 0) - 1 ? 'First value' : `${signed(v.change)} since the last`}
             </AppText>
           </View>
-          <PillButton label="Remove" tone="danger" disabled={busy} onPress={() => void save(v.asOf, null)} />
+          {canEdit && <PillButton label="Remove" tone="danger" disabled={busy} onPress={() => void save(v.asOf, null)} />}
         </View>
       ))}
       {(values?.length ?? 0) > 3 ? (

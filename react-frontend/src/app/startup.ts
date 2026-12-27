@@ -8,9 +8,9 @@ import { preloadCurrentPage } from './pages';
 import { openingAccountId } from './startupRequests';
 import { store, type AppDispatch } from './store';
 
-let startupBudgets: Promise<unknown> | null = null;
+let startupBudgets: { sessionId: string | null; request: Promise<unknown> } | null = null;
 /** The page `startApp` loaded everything for, until that page asks. */
-let startedPage: 'dashboard' | 'payees' | null = null;
+let startedPage: { page: 'dashboard' | 'payees'; visit: number } | null = null;
 
 /** Loads the figures only the dashboard shows, when the visit opens on it. */
 function startDashboard() {
@@ -20,7 +20,7 @@ function startDashboard() {
   // Already requested, by this function or by the page itself.
   if (dashboard.activityRequestId) return;
   if (!selectedBudget || (path !== '/' && path !== '/dashboard')) return;
-  startedPage = 'dashboard';
+  startedPage = { page: 'dashboard', visit: budgets.visit };
   void store.dispatch(fetchDashboardActivity());
   void store.dispatch(fetchDashboardCashFlow(selectedMonth));
 }
@@ -41,7 +41,7 @@ function startPage() {
     }
     case '/payees':
       // `loadBudgetData` has the payees themselves.
-      startedPage = 'payees';
+      startedPage = { page: 'payees', visit: budgets.visit };
       void store.dispatch(fetchPayeeStats());
       void store.dispatch(fetchPayeeRules());
       break;
@@ -53,7 +53,7 @@ function startPage() {
 
 /** True once, for the page that `startApp` already loaded everything for. */
 export function takeStarted(page: 'dashboard' | 'payees'): boolean {
-  if (startedPage !== page) return false;
+  if (startedPage?.page !== page || startedPage.visit !== store.getState().budgets.visit) return false;
   startedPage = null;
   return true;
 }
@@ -74,8 +74,11 @@ export function startApp(): Promise<unknown> {
     startDashboard();
     startPage();
   }
-  startupBudgets = store.dispatch(fetchAllBudgets());
-  void startupBudgets.then(startDashboard);
+  const request = store.dispatch(fetchAllBudgets());
+  startupBudgets = { sessionId: auth.sessionId, request };
+  void request.then(() => {
+    if (store.getState().auth.sessionId === auth.sessionId) startDashboard();
+  });
   return page;
 }
 
@@ -83,5 +86,5 @@ export function startApp(): Promise<unknown> {
 export function loadBudgets(dispatch: AppDispatch): Promise<unknown> {
   const started = startupBudgets;
   startupBudgets = null;
-  return started ?? dispatch(fetchAllBudgets());
+  return started?.sessionId === store.getState().auth.sessionId ? started.request : dispatch(fetchAllBudgets());
 }

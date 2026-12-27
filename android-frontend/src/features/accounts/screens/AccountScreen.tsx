@@ -1,3 +1,4 @@
+import { useCanEdit } from '../../sharing/useCanEdit';
 import { AssetValues } from '../components/AssetValues';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -51,6 +52,7 @@ function Fact({ label, value, tone }: { label: string; value: string; tone?: 'da
  * of a card, and its transactions. Edit opens the account form.
  */
 export function AccountScreen() {
+  const canEdit = useCanEdit();
   const dispatch = useAppDispatch();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { id } = useRoute<RouteProp<RootStackParamList, 'Account'>>().params;
@@ -138,7 +140,7 @@ export function AccountScreen() {
       <StackHeader
         title={account.name}
         subtitle={subtitle}
-        right={
+        right={canEdit && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Edit ${account.name}`}
@@ -147,7 +149,7 @@ export function AccountScreen() {
           >
             <Pencil size={17} color={colors.text} />
           </Pressable>
-        }
+        )}
       />
 
       {isCard ? (
@@ -292,7 +294,7 @@ export function AccountScreen() {
         />
       )}
 
-      {editing ? <AccountForm account={account} onClose={() => setEditing(false)} onDeleted={() => navigation.goBack()} /> : null}
+      {canEdit && editing ? <AccountForm account={account} onClose={() => setEditing(false)} onDeleted={() => navigation.goBack()} /> : null}
 
       {viewing && latestRead ? (
         <StatementViewer

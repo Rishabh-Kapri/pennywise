@@ -20,6 +20,7 @@ import {
   TransactionStatus,
   type CipherPrediction,
   type Transaction,
+  type TransactionLocationDTO,
   type TransactionPrediction,
   type TransactionPredictionDetails,
   type TransactionSource,
@@ -62,6 +63,7 @@ interface Props {
   onDelete: () => void;
   onClose: () => void;
   onStatusChange: (status: TransactionStatusAction) => void;
+  onLocationChange: (location: TransactionLocationDTO) => Promise<void>;
   onAnimationEnd?: () => void;
 }
 
@@ -580,12 +582,14 @@ function TransactionView({
   onChange,
   onSelectChange,
   onStatusChange,
+  onLocationChange,
 }: {
   txn: Transaction;
   isInflow: boolean;
   onChange: TransactionChangeHandler;
   onSelectChange: TransactionSelectHandler;
   onStatusChange: (status: TransactionStatusAction) => void;
+  onLocationChange: (location: TransactionLocationDTO) => Promise<void>;
 }) {
   const allTags = useAppSelector((state) => state.tags.allTags);
   const allAccounts = useAppSelector((state) => state.accounts.allAccounts);
@@ -761,7 +765,7 @@ function TransactionView({
 
       <TransactionDocumentsSection txn={txn} onChange={onChange} onCategory={onSelectChange('categoryId', 'categoryName')} />
 
-      <TransactionLocationSection txn={txn} />
+      <TransactionLocationSection txn={txn} onSave={onLocationChange} />
 
       <AdvancedDetails
         txn={txn}
@@ -819,8 +823,10 @@ export function TransactionDetailPanel({
   onDelete,
   onClose,
   onStatusChange,
+  onLocationChange,
   onAnimationEnd,
 }: Props) {
+  const [savingLocation, setSavingLocation] = useState(false);
   if (!selectedTxn) return null;
 
   const { isInflow } = getDisplayAmount(selectedTxn);
@@ -863,11 +869,11 @@ export function TransactionDetailPanel({
       onAnimationEnd={onAnimationEnd}
       footer={
         <>
-          <Button variant="dangerGhost" className={styles.deleteBtn} onClick={onDelete}>
+          <Button variant="dangerGhost" className={styles.deleteBtn} onClick={onDelete} disabled={savingLocation}>
             <Trash2 size={16} />
             Delete
           </Button>
-          <Button variant="primary" onClick={onSave}>
+          <Button variant="primary" onClick={onSave} disabled={savingLocation}>
             Save
           </Button>
         </>
@@ -878,6 +884,14 @@ export function TransactionDetailPanel({
         onChange={onChange}
         onSelectChange={onSelectChange}
         onStatusChange={onStatusChange}
+        onLocationChange={async (location) => {
+          setSavingLocation(true);
+          try {
+            await onLocationChange(location);
+          } finally {
+            setSavingLocation(false);
+          }
+        }}
       />
     </PanelFrame>
   );

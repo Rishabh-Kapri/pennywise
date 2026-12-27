@@ -196,14 +196,18 @@ func (r *accountRepo) Search(ctx context.Context, budgetId uuid.UUID, query stri
 }
 
 func (r *accountRepo) Create(ctx context.Context, account model.Account) (*model.Account, error) {
+	if account.ID == uuid.Nil {
+		account.ID = uuid.New()
+	}
 	var createdAcc model.Account
 	err := r.Executor(ctx).QueryRow(
 		ctx,
 		`INSERT INTO accounts (
-		  name, type, bank, suffix, budget_id, budget_start_date,budget_opening_balance, closed, deleted, created_at, updated_at
-		 ) VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), $5, $6::text::date,$7, FALSE, FALSE, NOW(), NOW())
+		  name, type, bank, suffix, budget_id, budget_start_date,budget_opening_balance, closed, deleted, created_at, updated_at, id
+		 ) VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), $5, $6::text::date,$7, FALSE, FALSE, NOW(), NOW(), $8)
+		 ON CONFLICT (id) DO NOTHING
 		 RETURNING id, name, type, COALESCE(bank, ''), COALESCE(suffix, ''), budget_id`,
-		account.Name, account.Type, account.Bank, account.Suffix, account.BudgetID, account.BudgetStartDate, account.BudgetOpeningBalance,
+		account.Name, account.Type, account.Bank, account.Suffix, account.BudgetID, account.BudgetStartDate, account.BudgetOpeningBalance, account.ID,
 	).Scan(&createdAcc.ID, &createdAcc.Name, &createdAcc.Type, &createdAcc.Bank, &createdAcc.Suffix, &createdAcc.BudgetID)
 	if err != nil {
 		return nil, err

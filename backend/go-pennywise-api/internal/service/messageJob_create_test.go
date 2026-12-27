@@ -735,7 +735,7 @@ func TestLearnTransactionConfirmedStampsLearned(t *testing.T) {
 func TestCreateTransactionAsksAboutOneAddedByHand(t *testing.T) {
 	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
 	hand := uuid.New()
-	f.sources.unsourced = []model.UnsourcedMatch{{TransactionID: hand, Date: "2026-11-07", PayeeName: "Swiggy"}}
+	f.sources.unsourced = []model.UnsourcedMatch{{TransactionID: hand, Date: "2026-11-07", PayeeName: "Swiggy", Amount: -449.60}}
 
 	res, err := f.svc.CreateTransaction(createContext(), createPayload())
 	if err != nil {
@@ -744,7 +744,7 @@ func TestCreateTransactionAsksAboutOneAddedByHand(t *testing.T) {
 	if res.PossibleDuplicateOf == nil || *res.PossibleDuplicateOf != hand || res.Created || len(res.TransactionIDs) != 0 {
 		t.Fatalf("result %+v", res)
 	}
-	if !strings.Contains(res.PossibleDuplicateReason, "Swiggy, -450.00 on 7 Nov 2026") {
+	if !strings.Contains(res.PossibleDuplicateReason, "Swiggy, -449.60 on 7 Nov 2026") {
 		t.Fatalf("reason %q", res.PossibleDuplicateReason)
 	}
 	if f.transactions.got.DedupeHash != nil || len(f.sources.recorded) != 0 {
@@ -851,9 +851,9 @@ func TestCreateTransactionParksAForeignCurrency(t *testing.T) {
 		t.Fatalf("res = %+v, created %+v", res, f.transactions.got)
 	}
 
-	p.AllowForeignCurrency = true // a person said to add it as it is
-	if res, err := f.svc.CreateTransaction(createContext(), p); err != nil || res.ForeignCurrency != nil {
-		t.Fatalf("allowed: res = %+v, err = %v", res, err)
+	p.AllowForeignCurrency = true // an old Continue request already in the queue
+	if res, err := f.svc.CreateTransaction(createContext(), p); err != nil || res.ForeignCurrency == nil || f.transactions.got.AccountID != nil {
+		t.Fatalf("legacy Continue: res = %+v, err = %v", res, err)
 	}
 
 	p = createPayload()
@@ -929,14 +929,20 @@ func TestCreateTransactionForThePaymentChosenInReview(t *testing.T) {
 		same     bool
 	}{
 		"there":         {&model.Transaction{ID: payment, PayeeID: &payee, Amount: -450}, true},
+		"rounded bill":  {&model.Transaction{ID: payment, PayeeID: &payee, Amount: -449.60}, true},
 		"deleted":       {&model.Transaction{ID: payment, PayeeID: &payee, Amount: -450, Deleted: true}, false},
 		"gone for good": {nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
 			f.repo.existing = tc.existing
+			var originalAmount float64
+			if tc.existing != nil {
+				originalAmount = tc.existing.Amount
+			}
 			p := createPayload()
 			p.SameAs = &payment
+			p.Source.Amount = "450.00"
 			res, err := f.svc.CreateTransaction(createContext(), p)
 			if err != nil || len(res.TransactionIDs) != 1 {
 				t.Fatalf("res = %+v, err = %v", res, err)
@@ -946,6 +952,9 @@ func TestCreateTransactionForThePaymentChosenInReview(t *testing.T) {
 			}
 			if len(f.sources.recordedFor) != 1 || f.sources.recordedFor[0] != res.TransactionIDs[0] {
 				t.Fatalf("recorded for %v", f.sources.recordedFor)
+			}
+			if tc.same && (f.repo.existing.Amount != originalAmount || f.sources.recorded[0].Amount != "450.00") {
+				t.Error("lost the original payment amount or the bank amount")
 			}
 		})
 	}

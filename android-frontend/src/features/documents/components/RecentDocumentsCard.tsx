@@ -3,12 +3,12 @@ import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ChevronRight, FileText } from 'lucide-react-native';
-import * as FileSystem from 'expo-file-system/legacy';
 import { AppText } from '../../../components/AppText';
 import { Card } from '../../../components/Card';
 import type { RootStackParamList } from '../../../navigation/types';
 import { apiClient } from '../../../utils/api';
 import { colors, radii, spacing } from '../../../theme';
+import { ensureDocumentCached } from '../documentFile';
 import type { DocumentLibraryResponse, DocumentListItem } from '../types';
 
 const PREVIEW_COUNT = 6;
@@ -35,14 +35,7 @@ export function RecentDocumentsCard() {
       for (const doc of page) {
         if (!doc.mimeType.startsWith('image/')) continue;
         try {
-          const { url, headers } = apiClient.getAuthorizedRequest(`documents/${doc.id}/content`);
-          const ext = doc.fileName.includes('.') ? doc.fileName.slice(doc.fileName.lastIndexOf('.')) : '.jpg';
-          const target = `${FileSystem.cacheDirectory}receipt-${doc.id}${ext}`;
-          const info = await FileSystem.getInfoAsync(target);
-          if (!info.exists) {
-            const result = await FileSystem.downloadAsync(url, target, { headers });
-            if (result.status !== 200) continue;
-          }
+          const target = await ensureDocumentCached(doc);
           setThumbnails((prev) => ({ ...prev, [doc.id]: target }));
         } catch {
           // a missing thumbnail is non-fatal

@@ -69,3 +69,15 @@ func TestSafeWordsHaveNoAddressWords(t *testing.T) {
 		require.False(t, safeWords[w], w)
 	}
 }
+
+func TestAllowListNeverRestoresCredentials(t *testing.T) {
+	safe, blanks := AllowListBlanks("Rs. 500 spent on A/c 1234. Never share OTP. Use this OTP to verify your account 7391. OTP for Rs. 500 due is 482913")
+	require.Contains(t, safe, "A/c 1234")
+	require.Contains(t, safe, "Rs. 500")
+	for _, secret := range []string{"482913", "7391"} {
+		require.NotContains(t, safe, secret)
+		for _, left := range blanks {
+			require.NotContains(t, left, secret)
+		}
+	}
+}

@@ -10,7 +10,7 @@ import type { RerunOptions } from '../hooks/useRerunOptions';
 import { useReviewChoices } from '../hooks/useReviewChoices';
 import { plural } from '../jobText';
 import { createFromReview, dismissMessage, rerunMessages } from '../reviewApi';
-import { prefill, toChoice } from '../reviewForm';
+import { needsINR, prefill, toChoice } from '../reviewForm';
 import { messageTitle } from '../reviewList';
 import type { InboundMessage, RerunInput } from '../types';
 import { RerunOverlay } from './RerunOverlay';
@@ -78,6 +78,7 @@ export function BulkBar({
       return;
     }
     void each(async (message) => {
+      if (needsINR(message.review)) throw new Error('Open this message and enter the amount in INR.');
       if (!message.review?.draft) throw new Error("its details weren't read. Run it again instead.");
       const choice = toChoice({ ...prefill(message, choices.accounts, choices.categories), payeeName, categoryId });
       if (typeof choice === 'string') throw new Error(`${choice} Open it to fill that in.`);

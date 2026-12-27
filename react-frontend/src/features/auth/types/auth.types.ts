@@ -15,6 +15,8 @@ export interface AuthTokens {
 }
 
 export interface AuthState {
+  /** Stable across token rotations, unique to each sign-in. */
+  sessionId: string | null;
   user: User | null;
   tokens: AuthTokens | null;
   loading: LoadingState;

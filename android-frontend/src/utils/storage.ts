@@ -67,10 +67,18 @@ export async function saveAuthToStorage(user: User, tokens: AuthTokens) {
   await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user, tokens }));
 }
 
+const savedBudgetKeys = [SELECTED_BUDGET_STORAGE_KEY, BUDGETS_STORAGE_KEY, LAST_VISIT_STORAGE_KEY];
+export const PENDING_PROMPTS_KEY = 'pennywise_pending_location_prompts';
+export const LAST_BILL_ACCOUNT_KEY = 'pennywise_bill_account';
+
+export async function clearSavedBudget() {
+  await AsyncStorage.multiRemove(savedBudgetKeys);
+}
+
 export async function clearAuthFromStorage() {
   // Drop the budget alongside the session: a stale budget id outliving a logout
   // would leave background tasks querying the previous account's budget.
-  await AsyncStorage.multiRemove([AUTH_STORAGE_KEY, SELECTED_BUDGET_STORAGE_KEY, BUDGETS_STORAGE_KEY, LAST_VISIT_STORAGE_KEY]);
+  await AsyncStorage.multiRemove([AUTH_STORAGE_KEY, ...savedBudgetKeys, PENDING_PROMPTS_KEY, LAST_BILL_ACCOUNT_KEY]);
 }
 
 /** Saves the list with `selectedId` marked as the selected budget. */

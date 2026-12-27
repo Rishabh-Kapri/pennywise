@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { refreshReports } from '../reports/store/reportSlice';
 import { apiClient } from '../../utils/api';
 import { useAppDispatch } from '../../app/hooks';
-import { fetchAllTransaction, payerSaved } from '../transactions/store/transactionSlice';
+import { refreshTransactionList, payerSaved } from '../transactions/store/transactionSlice';
 
 interface Account {
   accountId: string;
@@ -73,7 +73,7 @@ export function useHousehold(transactionId?: string) {
       dispatch(refreshReports());
       if (path === 'household/owners') {
         setEdits({});
-        if (count) void dispatch(fetchAllTransaction({}));
+        if (count) void dispatch(refreshTransactionList());
       }
       if (path === 'household/people') setName('');
       setData(undefined);

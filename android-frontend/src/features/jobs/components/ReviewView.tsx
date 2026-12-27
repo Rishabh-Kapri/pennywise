@@ -1,3 +1,4 @@
+import { useCanEdit } from '../../sharing/useCanEdit';
 import { useEffect, useState, type ReactNode } from 'react';
 import { BackHandler, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Check, Code, Inbox, Mail, MessageSquareText } from 'lucide-react-native';
@@ -44,7 +45,7 @@ function ReviewRow({
   /** undefined when not selecting */
   selected?: boolean;
   onPress: () => void;
-  onLongPress: () => void;
+  onLongPress?: () => void;
 }) {
   const Icon = SOURCE_ICONS[message.source] ?? Mail;
   const selecting = selected !== undefined;
@@ -93,7 +94,8 @@ export function ReviewView({
   const [refreshing, setRefreshing] = useState(false);
   /** null when not selecting */
   const [picked, setPicked] = useState<Set<string> | null>(null);
-  const selecting = picked !== null;
+  const canEdit = useCanEdit();
+  const selecting = canEdit && picked !== null;
   const chosen = picked ? groups.flatMap((group) => group.messages).filter((message) => picked.has(message.id)) : [];
 
   // Back leaves selecting before it leaves the screen.
@@ -142,7 +144,7 @@ export function ReviewView({
         <StackHeader
           title={selecting ? `${chosen.length} selected` : 'Jobs'}
           right={
-            items.length > 0 ? (
+            canEdit && items.length > 0 ? (
               <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setPicked(selecting ? null : new Set())}>
                 <AppText weight="semibold" tone="primary">{selecting ? 'Done' : 'Select'}</AppText>
               </Pressable>
@@ -190,9 +192,9 @@ export function ReviewView({
                     key={message.id}
                     message={message}
                     divider={index > 0}
-                    selected={picked ? picked.has(message.id) : undefined}
-                    onPress={() => (picked ? toggle([message], !picked.has(message.id)) : onOpen(message))}
-                    onLongPress={() => toggle([message], true)}
+                    selected={selecting ? picked.has(message.id) : undefined}
+                    onPress={() => (selecting ? toggle([message], !picked.has(message.id)) : onOpen(message))}
+                    onLongPress={canEdit ? () => toggle([message], true) : undefined}
                   />
                 ))}
               </Card>

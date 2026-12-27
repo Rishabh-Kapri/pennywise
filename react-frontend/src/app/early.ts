@@ -45,7 +45,8 @@ function start() {
   // An expired token would only collect 401s; the app refreshes it first.
   if (!(auth.tokens.expiresAt > Date.now() + 5000)) return;
   const answers: Record<string, EarlyAnswer> = {};
-  window.__earlyAnswers = { startedAt: Date.now(), answers };
+  const sessionId = auth.sessionId ?? auth.user.id;
+  window.__earlyAnswers = { startedAt: Date.now(), sessionId, answers };
   const send = (endpoint: string, budgetId?: string) => {
     const response = fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5151/api'}/${endpoint}`, {
       // the same headers `apiClient` sends, so the browser reuses its preflight
@@ -64,15 +65,15 @@ function start() {
     if (budget) pageRequests(page, getCurrentMonthKey(), budget.id).forEach((endpoint) => send(endpoint, budget.id));
   };
 
-  const saved: SavedBudget[] = JSON.parse(localStorage.getItem('pennywise_budgets') ?? '[]');
-  const selected = saved.find((budget) => budget.isSelected);
+  const saved = JSON.parse(localStorage.getItem('pennywise_budgets') ?? 'null');
+  const selected = saved?.sessionId === sessionId && saved.budgets.find((budget: SavedBudget) => budget.isSelected);
   if (selected) sendForBudget(selected);
   const budgets = send('budgets');
   if (!selected) {
     // The app is handed the budgets only once their requests are out, or it
     // would send its own.
     answers.budgets.response = budgets.then(async (response) => {
-      if (response.ok) {
+      if (response.ok && window.__earlyAnswers?.answers === answers) {
         const list: SavedBudget[] = (await response.clone().json()) ?? [];
         sendForBudget(list.find((budget) => budget.isSelected) ?? list[0]);
       }

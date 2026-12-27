@@ -32,7 +32,7 @@ export function GeneralSettings() {
     setIsDeleting(true);
     setDeleteError(null);
     try {
-      await apiClient.delete('auth/users/me');
+      await apiClient.delete('auth/users/me', undefined, { email: confirmEmail.trim() });
       await dispatch(logout()).unwrap();
     } catch (err: unknown) {
       console.error('Failed to delete account:', err);
@@ -104,7 +104,7 @@ export function GeneralSettings() {
           
           <div className={styles.modalDescription}>
             <p>This action is <strong>permanent</strong> and <strong>cannot be undone</strong>.</p>
-            <p>All your budgets, transactions, categories, and account configurations will be deleted forever.</p>
+            <p>Budgets you own will be deleted for everyone. You will lose access to budgets others shared with you. Their financial history will stay intact.</p>
           </div>
 
           <div className={styles.confirmPrompt}>

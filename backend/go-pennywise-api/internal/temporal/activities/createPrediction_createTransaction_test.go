@@ -82,6 +82,10 @@ type fakeTransactionService struct {
 	createDeduped func(context.Context, model.Transaction) (*model.Transaction, bool, error)
 }
 
+func (f *fakeTransactionService) ValidateBooking(context.Context, model.Transaction) error {
+	return nil
+}
+
 func (f *fakeTransactionService) GetAll(context.Context) ([]model.Transaction, error) {
 	return nil, nil
 }

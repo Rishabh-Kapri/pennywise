@@ -59,11 +59,16 @@ class ApiClient {
     return endpoint === 'auth/google' || endpoint === 'auth/refresh' || endpoint === 'auth/logout';
   }
 
-  private isRefreshEndpoint(endpoint: string) {
-    return endpoint === 'auth/refresh';
+  get scope() {
+    return this.getState?.().scope;
   }
 
-  private getHeaders(endpoint: string, options?: RequestOptions): HeadersInit {
+  get documentScope() {
+    const state = this.getState?.();
+    return `${state?.auth.user?.id ?? 'guest'}-${state?.budgets.selectedBudget?.id ?? 'none'}`;
+  }
+
+  private getHeaders(endpoint: string, options?: RequestOptions): Record<string, string> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json'
     };
@@ -75,7 +80,7 @@ class ApiClient {
     }
 
     const selectedBudget = state?.budgets.selectedBudget;
-    if (selectedBudget?.id && !endpoint.includes('budgets')) {
+    if (selectedBudget?.id && !/^budgets(?:[/?]|$)/.test(endpoint)) {
       headers['X-Pennywise-Client'] = 'ANDROID';
       headers['x-budget-id'] = selectedBudget.id;
     }
@@ -107,14 +112,27 @@ class ApiClient {
     }
   }
 
-  private async tryRefreshToken(sent: HeadersInit): Promise<string> {
-    const refused = (sent as Record<string, string>).Authorization?.replace('Bearer ', '');
-    const response = await this.refreshSession(refused);
-    if (this.dispatch) {
-      const { refreshAccessToken } = await import('../features/auth/store/authSlice');
-      this.dispatch(refreshAccessToken.fulfilled(response, '', undefined));
+  private async tryRefreshToken(sent: Record<string, string>): Promise<string> {
+    const session = this.scope?.session;
+    try {
+      const response = await this.refreshSession(sent.Authorization?.replace('Bearer ', ''));
+      if (this.dispatch) {
+        const { refreshAccessToken } = await import('../features/auth/store/authSlice');
+        if (this.scope?.session === session) this.dispatch(refreshAccessToken.fulfilled(response, '', undefined));
+      }
+      return response.accessToken;
+    } catch (error) {
+      if (isSessionExpired(error)) {
+        if (this.dispatch) {
+          const { resetAuth } = await import('../features/auth/store/authSlice');
+          if (this.scope?.session === session) this.dispatch(resetAuth());
+        } else {
+          const { clearAuthFromStorage } = await import('./storage');
+          await clearAuthFromStorage().catch(() => undefined);
+        }
+      }
+      throw error;
     }
-    return response.accessToken;
   }
 
   private async parseResponse<T>(res: Response): Promise<T> {
@@ -134,129 +152,83 @@ class ApiClient {
     return data as T;
   }
 
-  // When a 401 can't be recovered by refreshing, the session is dead: clear it
-  // so the app returns to the login screen instead of staying "authenticated"
-  // with tokens that can never work again.
-  private async handleSessionExpired() {
-    const { clearAuthFromStorage } = await import('./storage');
-    await clearAuthFromStorage().catch(() => undefined);
-    if (this.dispatch) {
-      const { resetAuth } = await import('../features/auth/store/authSlice');
-      this.dispatch(resetAuth());
-    }
-  }
-
-  private async handleResponse<T>(
-    res: Response,
-    sent: HeadersInit,
-    method: string,
+  // Capture headers once. Only the access token may change on a retry. Even
+  // A → B → A must not replay a write or return the first visit's response.
+  private async authorized<T extends { status: number }>(
     endpoint: string,
-    body?: unknown,
-    options?: RequestOptions
+    send: (url: string, headers: Record<string, string>) => Promise<T>,
+    options?: RequestOptions,
+    refreshBeforeDownload = false
   ): Promise<T> {
-    // Public auth endpoints (login, refresh) return 401 for their own failures;
-    // there is no session to refresh, so surface the server's error directly.
-    if (res.status === 401 && !this.isPublicAuthEndpoint(endpoint)) {
-      let newAccessToken: string;
-      try {
-        newAccessToken = await this.tryRefreshToken(sent);
-      } catch (error) {
-        if (isSessionExpired(error)) await this.handleSessionExpired();
-        throw error;
-      }
-      const headers = this.getHeaders(endpoint, options) as Record<string, string>;
-      headers.Authorization = `Bearer ${newAccessToken}`;
-      const send = method === 'GET' ? fetchWithTimeout : fetch;
-      const retryRes = await send(`${this.baseUrl}/${endpoint}`, {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body)
-      });
-      return this.parseResponse<T>(retryRes);
+    const sessionOnly = endpoint.startsWith('auth/') || endpoint.startsWith('devices/');
+    const revision = () => sessionOnly ? this.scope?.session : this.scope?.budget;
+    const started = revision();
+    const check = () => {
+      if (revision() !== started) throw new Error('Session or budget changed');
+    };
+    const url = `${this.baseUrl}/${endpoint}`;
+    const headers = this.getHeaders(endpoint, options);
+    const expiresAt = this.getState?.().auth.tokens?.expiresAt;
+    if (refreshBeforeDownload && headers.Authorization && (!expiresAt || expiresAt <= Date.now() + 60_000)) {
+      headers.Authorization = `Bearer ${await this.tryRefreshToken(headers)}`;
+      check();
     }
-    return this.parseResponse<T>(res);
+    let result = await send(url, headers);
+    check();
+    if (result.status === 401 && headers.Authorization && !this.isPublicAuthEndpoint(endpoint)) {
+      const token = await this.tryRefreshToken(headers);
+      check();
+      result = await send(url, { ...headers, Authorization: `Bearer ${token}` });
+      check();
+    }
+    return result;
   }
 
-  async get<T>(endpoint: string): Promise<T> {
-    const headers = this.getHeaders(endpoint);
-    const res = await fetchWithTimeout(`${this.baseUrl}/${endpoint}`, {
-      method: 'GET',
-      headers
-    });
-    return this.handleResponse<T>(res, headers, 'GET', endpoint);
+  private async request<T>(method: string, endpoint: string, data?: unknown, options?: RequestOptions): Promise<T> {
+    const body = data === undefined ? undefined : JSON.stringify(data);
+    const send = method === 'GET' || endpoint === 'auth/logout' || endpoint.startsWith('devices/push-token')
+      ? fetchWithTimeout : fetch;
+    const response = await this.authorized(endpoint, (url, headers) => send(url, { method, headers, body }), options);
+    return this.parseResponse<T>(response);
   }
 
-  async post<T>(endpoint: string, data: unknown): Promise<T> {
-    const headers = this.getHeaders(endpoint);
-    const res = await fetch(`${this.baseUrl}/${endpoint}`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(data)
-    });
-    return this.handleResponse<T>(res, headers, 'POST', endpoint, data);
+  get<T>(endpoint: string): Promise<T> {
+    return this.request('GET', endpoint);
   }
 
-  async put<T>(endpoint: string, data: unknown): Promise<T> {
-    const headers = this.getHeaders(endpoint);
-    const res = await fetch(`${this.baseUrl}/${endpoint}`, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify(data)
-    });
-    return this.handleResponse<T>(res, headers, 'PUT', endpoint, data);
+  post<T>(endpoint: string, data: unknown): Promise<T> {
+    return this.request('POST', endpoint, data);
   }
 
-  async patch<T>(endpoint: string, data: unknown, options?: RequestOptions): Promise<T> {
-    const headers = this.getHeaders(endpoint, options);
-    const res = await fetch(`${this.baseUrl}/${endpoint}`, {
-      method: 'PATCH',
-      headers,
-      body: JSON.stringify(data)
-    });
-    return this.handleResponse<T>(res, headers, 'PATCH', endpoint, data, options);
+  put<T>(endpoint: string, data: unknown): Promise<T> {
+    return this.request('PUT', endpoint, data);
   }
 
-  async delete<T>(endpoint: string, options?: RequestOptions): Promise<T> {
-    const headers = this.getHeaders(endpoint, options);
-    const res = await fetch(`${this.baseUrl}/${endpoint}`, {
-      method: 'DELETE',
-      headers
-    });
-    return this.handleResponse<T>(res, headers, 'DELETE', endpoint, undefined, options);
+  patch<T>(endpoint: string, data: unknown, options?: RequestOptions): Promise<T> {
+    return this.request('PATCH', endpoint, data, options);
   }
 
-  /**
-   * POST multipart/form-data (file uploads). Content-Type stays unset so fetch
-   * adds the multipart boundary itself.
-   */
+  delete<T>(endpoint: string, options?: RequestOptions, body?: unknown): Promise<T> {
+    return this.request('DELETE', endpoint, body, options);
+  }
+
+  /** Leave Content-Type unset so fetch adds the multipart boundary itself. */
   async postForm<T>(endpoint: string, form: FormData): Promise<T> {
-    const headers = this.getHeaders(endpoint) as Record<string, string>;
-    delete headers['Content-Type'];
-
-    let res = await fetch(`${this.baseUrl}/${endpoint}`, {
-      method: 'POST',
-      headers,
-      body: form
+    const response = await this.authorized(endpoint, (url, headers) => {
+      delete headers['Content-Type'];
+      return fetch(url, { method: 'POST', headers, body: form });
     });
-
-    if (res.status === 401 && !this.isRefreshEndpoint(endpoint)) {
-      const newAccessToken = await this.tryRefreshToken(headers);
-      headers.Authorization = `Bearer ${newAccessToken}`;
-      res = await fetch(`${this.baseUrl}/${endpoint}`, {
-        method: 'POST',
-        headers,
-        body: form
-      });
-    }
-
-    return this.parseResponse<T>(res);
+    return this.parseResponse<T>(response);
   }
 
-  /** Absolute URL + auth headers for binary downloads (expo-file-system). */
-  getAuthorizedRequest(endpoint: string): { url: string; headers: Record<string, string> } {
-    const headers = this.getHeaders(endpoint) as Record<string, string>;
-    delete headers['Content-Type'];
-    return { url: `${this.baseUrl}/${endpoint}`, headers };
+  download<T extends { status: number }>(
+    endpoint: string,
+    save: (url: string, headers: Record<string, string>) => Promise<T>
+  ): Promise<T> {
+    return this.authorized(endpoint, (url, headers) => {
+      delete headers['Content-Type'];
+      return save(url, headers);
+    }, undefined, true);
   }
 
   async probeRoot(): Promise<{ status: number; body: string; url: string }> {

@@ -78,6 +78,18 @@ func (r *billRepo) AddOccurrence(ctx context.Context, rule model.RecurringTransa
 	return err
 }
 
+func (r *billRepo) NeedsRefresh(ctx context.Context, budget uuid.UUID, rules []uuid.UUID, periods []string) (bool, error) {
+	var needed bool
+	err := r.Executor(ctx).QueryRow(ctx, `SELECT EXISTS (
+ SELECT FROM unnest($2::uuid[], $3::text[]) AS wanted(rule_id, day)
+ WHERE NOT EXISTS (SELECT FROM bills b WHERE b.budget_id=$1 AND b.rule_id=wanted.rule_id AND b.period=wanted.day::date)
+) OR EXISTS (
+ SELECT FROM bills b WHERE b.budget_id=$1 AND `+openBill+`
+ AND EXISTS (SELECT FROM `+billPayments+` AND s.sure)
+)`, budget, rules, periods).Scan(&needed)
+	return needed, err
+}
+
 func (r *billRepo) MatchPayments(ctx context.Context, budget *uuid.UUID) error {
 	// Each debit goes to one bill and each bill to one debit: the pairs that
 	// are nearest from both sides win, and the rest wait for the next pass.

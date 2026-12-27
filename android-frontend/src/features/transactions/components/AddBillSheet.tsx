@@ -10,12 +10,11 @@ import { AppText } from '../../../components/AppText';
 import { PickerOverlay } from '../../../components/Picker';
 import { SheetOverlay } from '../../../components/Sheet';
 import { colors, radii, spacing } from '../../../theme';
+import { LAST_BILL_ACCOUNT_KEY } from '../../../utils/storage';
 import type { Account } from '../../accounts/types';
 import { FormRow } from '../../jobs/components/ReviewParts';
 import { MAX_BILL_PAGES } from '../bill';
 import type { BillPage } from '../hooks/useBills';
-
-const LAST_ACCOUNT = 'pennywise_bill_account';
 
 /** The accounts a bill can be paid from: ones whose money is budgeted. */
 export const paidFrom = (accounts: Account[]) =>
@@ -69,7 +68,7 @@ export function AddBillSheet({
   const scanned = useRef(0);
 
   useEffect(() => {
-    void AsyncStorage.getItem(LAST_ACCOUNT).then((last) => {
+    void AsyncStorage.getItem(LAST_BILL_ACCOUNT_KEY).then((last) => {
       setAccountId((current) => current ?? last);
       if (scanned.current !== scanRequest && !last) setChoosing(true);
     });
@@ -91,7 +90,7 @@ export function AddBillSheet({
     }
     if (!pages.length) return;
     setBusy(true);
-    void AsyncStorage.setItem(LAST_ACCOUNT, account.id);
+    void AsyncStorage.setItem(LAST_BILL_ACCOUNT_KEY, account.id);
     if (await onAdd(account.id, pages)) onClose();
     else setBusy(false);
   };
