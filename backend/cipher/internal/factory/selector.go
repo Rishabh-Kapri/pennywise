@@ -11,6 +11,7 @@ import (
 	llmAdapter "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/llm"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/localocr"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/regex"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/memory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/resolver"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
@@ -309,6 +310,8 @@ type MessagePipelineDeps struct {
 	LLMModels     repository.UserLLMModelRepository
 	Categories    repository.CategoryRepository
 	Aliases       repository.CounterpartyAliasRepository
+	// Merchants is what people taught about who a merchant is.
+	Merchants memory.Merchants
 	// Sources has the past payments predict compares with. May be nil.
 	Sources repository.TransactionSourceRepository
 	Clients resolver.Resolver
@@ -351,7 +354,7 @@ var (
 	}
 	lookupAdapters = messageBuilders[ports.MemoryLookup]{
 		"aliases": func(p *messagePipeline, _ pipeline.Attempt) (ports.MemoryLookup, error) {
-			return aliasAdapter.NewLookup(p.deps.Aliases), nil
+			return aliasAdapter.NewLookup(p.deps.Merchants, p.deps.Aliases), nil
 		},
 	}
 	predictAdapters = messageBuilders[ports.PredictTxn]{
@@ -409,11 +412,12 @@ func (p *messagePipeline) llm(attempt pipeline.Attempt) (llmAdapter.LLM, error) 
 		MaxTokens:   attempt.MaxTokens,
 		Categories:  p.deps.Categories,
 		History:     p.deps.Sources,
+		Merchants:   p.deps.Merchants,
 		CallTimeout: p.deps.LLMCallTimeout,
 	}
 	if attempt.Model.Redacts(sharedModel.LLMPrivacyCategories) {
 		// Past payments name the people they went to.
-		cfg.Categories, cfg.History = cloud.Categories{CategoryRepository: p.deps.Categories}, nil
+		cfg.Categories, cfg.History, cfg.Merchants = cloud.Categories{CategoryRepository: p.deps.Categories}, nil, nil
 	}
 	return llmAdapter.NewLLMAdapter(cfg), nil
 }

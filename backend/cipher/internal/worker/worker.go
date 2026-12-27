@@ -31,7 +31,8 @@ type WorkerDeps struct {
 	// Statement adapter
 	StatementImport factory.StatementImportPipeline
 	// Receipts reads the receipts attached to a transaction.
-	Receipts ReceiptDeps
+	Merchants MerchantMemory
+	Receipts  ReceiptDeps
 	// Bills reads the PDFs of bill emails.
 	Bills BillDeps
 	// StatementPasswords are the accounts' saved PDF passwords, opened with
@@ -88,6 +89,9 @@ func Setup(ctx context.Context, deps WorkerDeps) error {
 
 	w.RegisterJobHandler(sharedModel.JobTypeBillRead, withEarlierChoice(deps, withAgentRun(deps, billRead(deps))))
 	w.RegisterJobHandler(sharedModel.JobTypeReceiptRead, withAgentRun(deps, receiptRead(deps.Receipts)))
+
+	w.RegisterJobHandler(sharedModel.JobTypeReceiptRemember, receiptRemember(deps.Receipts))
+	w.RegisterJobHandler(sharedModel.JobTypePaymentRemember, paymentRemember(deps.Merchants))
 
 	if err := w.Run(ctx); err != nil {
 		return errs.Wrap(errs.CodeWorkerRunError, "worker run failed", err)

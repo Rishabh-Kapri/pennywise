@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { ReceiptIcon } from '@phosphor-icons/react';
 import { Button } from '@/components/common';
 import { apiClient, errorMessage } from '@/utils';
-import { applyLabel, RECEIPT_POLL_MS, sharedNote, suggestedParts, type ReceiptItem, type ReceiptView } from '../../receipt';
+import { CategoryDropdown } from '@/features/category/components/CategoryDropdown';
+import { applyLabel, ASK_NOTE, itemPath, partName, RECEIPT_POLL_MS, sharedNote, suggestedParts, type ReceiptItem, type ReceiptView } from '../../receipt';
 import { rupees } from '../../split';
 import type { Transaction } from '../../types/transaction.types';
 import { useSplit, type SplitHandlers } from './useSplit';
@@ -40,7 +41,18 @@ function useReceipt(transactionId: string) {
       setView({ status: 'failed', error: errorMessage(err, "The receipt couldn't be read. Try again.") });
     }
   };
-  return { view, read };
+
+  const [moveError, setMoveError] = useState('');
+  const move = async (item: ReceiptItem, categoryId: string) => {
+    setMoveError('');
+    try {
+      setView(await apiClient.put<ReceiptView, object>(itemPath(transactionId, item), { name: item.name, categoryId }));
+    } catch (err) {
+      setMoveError(errorMessage(err, "The item couldn't be moved. Try again."));
+      void load();
+    }
+  };
+  return { view, read, move, moveError };
 }
 
 function Items({ items }: { items: ReceiptItem[] }) {
@@ -56,10 +68,48 @@ function Items({ items }: { items: ReceiptItem[] }) {
   );
 }
 
+/** An item in its category. Clicking it offers another one. */
+function MovableItem({ item, categoryId, onMove }: { item: ReceiptItem; categoryId: string | null; onMove: (categoryId: string) => void }) {
+  const [moving, setMoving] = useState(false);
+  return (
+    <li>
+      <div className={styles.item}>
+        <button
+          type="button"
+          className={styles.move}
+          title="Change category"
+          aria-expanded={moving || Boolean(item.ask)}
+          onClick={() => setMoving((now) => !now)}
+        >
+          {item.name}
+        </button>
+        <span className={styles.number}>{rupees(item.amount)}</span>
+      </div>
+      {item.ask && <p className={styles.note}>{ASK_NOTE}</p>}
+      {(moving || item.ask) && (
+        <div className={styles.picker}>
+          <CategoryDropdown
+            variant="form"
+            required
+            autoFocus={moving}
+            placeholder="Choose a category"
+            value=""
+            exclude={categoryId ? [categoryId] : []}
+            onClick={(id) => {
+              setMoving(false);
+              onMove(id);
+            }}
+          />
+        </div>
+      )}
+    </li>
+  );
+}
+
 /** Reads the receipts attached to a payment and offers the split they suggest. Nothing is saved here. */
 export function ReceiptSplit({ txn, ...handlers }: SplitHandlers & { txn: Transaction }) {
   const { canSplit, total, change, nameOf } = useSplit(txn, handlers);
-  const { view, read } = useReceipt(txn.id ?? '');
+  const { view, read, move, moveError } = useReceipt(txn.id ?? '');
   if (!canSplit || total > 0 || !view) return null;
 
   const suggestion = view.status === 'ready' ? view.suggestion : undefined;
@@ -103,14 +153,23 @@ export function ReceiptSplit({ txn, ...handlers }: SplitHandlers & { txn: Transa
             {suggestion.parts.map((part) => (
               <li key={part.categoryId ?? 'none'}>
                 <div className={styles.part}>
-                  <span>{part.categoryId ? (nameOf(part.categoryId) ?? 'Category') : 'No matching category'}</span>
+                  <span>{partName(part, nameOf)}</span>
                   <span className={styles.number}>{rupees(part.amount)}</span>
                 </div>
-                <Items items={part.items} />
+                <ul className={styles.items}>
+                  {part.items.map((item) => (
+                    <MovableItem key={item.line} item={item} categoryId={part.categoryId} onMove={(id) => void move(item, id)} />
+                  ))}
+                </ul>
               </li>
             ))}
           </ul>
           {note && <p className={styles.note}>{note}</p>}
+          {moveError && (
+            <p className={styles.problem} role="alert">
+              {moveError}
+            </p>
+          )}
           {label && (
             <Button variant="secondary" size="sm" className={styles.use} onClick={() => change(suggestedParts(suggestion))}>
               {label}

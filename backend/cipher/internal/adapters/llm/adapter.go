@@ -32,6 +32,9 @@ type Config struct {
 	// History lets Predict see what similar payments to people were for. Nil
 	// leaves it out.
 	History PastPayments
+	// Merchants lets Predict see where payments to the same merchant went. Nil
+	// leaves it out.
+	Merchants PastChoices
 	// CallTimeout bounds each model call (CIPHER_LLM_CALL_TIMEOUT).
 	CallTimeout time.Duration
 }
@@ -276,8 +279,13 @@ func (a *adapter) Predict(
 	system := strings.ReplaceAll(predictionPrompt, "{categories}", categorymatch.PromptList(categories))
 	user := fmt.Sprintf("Merchant: %s\nAmount: %.2f\nAccount: %s\n\n%s",
 		entities.Merchant, entities.Amount, entities.Account, msg.Text())
-	history := a.loadHistory(ctx, budgetID, categories, entities)
-	user += history.prompt()
+	choices := a.loadChoices(ctx, budgetID, categories, entities)
+	var history paymentHistory
+	if len(choices) == 0 {
+		// Other people's payments say less than this merchant's own.
+		history = a.loadHistory(ctx, budgetID, categories, entities)
+	}
+	user += choices.prompt() + history.prompt()
 
 	var tune []func(*sharedModel.ChatRequest)
 	if a.cfg.Provider == string(sharedModel.LLMProviderOllama) {
@@ -335,7 +343,7 @@ func (a *adapter) Predict(
 	if match.ID != uuid.Nil {
 		result.CategoryID = &match.ID
 	}
-	return history.apply(result, parsed.BusinessType), nil
+	return choices.apply(history.apply(result, parsed.BusinessType)), nil
 }
 
 // matchCategory resolves the model's category to the budget's. Uncategorized

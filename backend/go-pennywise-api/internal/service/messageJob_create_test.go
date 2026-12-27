@@ -98,14 +98,8 @@ func (f *createTransactionRepo) LockForDedupe(context.Context, uuid.UUID, uuid.U
 
 type createPredictionRepo struct {
 	repository.CipherPredictionRepository
-	alreadyLearned bool
-	claims         int
-	marked         []uuid.UUID
-}
-
-func (f *createPredictionRepo) ClaimLearning(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
-	f.claims++
-	return !f.alreadyLearned, nil
+	claims int
+	marked []uuid.UUID
 }
 
 func (f *createPredictionRepo) MarkLearned(_ context.Context, _ uuid.UUID, txnID uuid.UUID) error {
@@ -131,22 +125,6 @@ func (f *createPredictions) CreateCipherPrediction(
 ) (*model.CipherPredictionRecord, error) {
 	f.records = append(f.records, r)
 	return &r, nil
-}
-
-type createAliases struct {
-	repository.CounterpartyAliasRepository
-	learned   []model.CounterpartyAliasLearn
-	confirmed []model.CounterpartyAliasConfirm
-}
-
-func (f *createAliases) Confirm(_ context.Context, in model.CounterpartyAliasConfirm) error {
-	f.confirmed = append(f.confirmed, in)
-	return nil
-}
-
-func (f *createAliases) Learn(_ context.Context, in model.CounterpartyAliasLearn) error {
-	f.learned = append(f.learned, in)
-	return nil
 }
 
 type createSources struct {
@@ -194,7 +172,7 @@ type createFixture struct {
 	predRepo     *createPredictionRepo
 	payees       *createPayees
 	predictions  *createPredictions
-	aliases      *createAliases
+	broker       *learnBroker
 	sources      *createSources
 	notifier     *fakeRunNotifier
 	categoryID   uuid.UUID // the budget's one category, "Food"
@@ -208,22 +186,22 @@ func newCreateFixture(account *model.Account, created bool) createFixture {
 		predRepo:     &createPredictionRepo{},
 		payees:       &createPayees{id: uuid.New()},
 		predictions:  &createPredictions{},
-		aliases:      &createAliases{},
+		broker:       &learnBroker{},
 		sources:      &createSources{},
 		notifier:     &fakeRunNotifier{},
 	}
 	f.svc = NewMessageJobService(MessageJobDeps{
-		Transactions:        f.transactions,
-		TransactionRepo:     f.repo,
-		Payees:              f.payees,
-		Predictions:         f.predictions,
-		Websocket:           f.notifier,
-		DBTxn:               fakeDBTxn{},
-		Accounts:            createAccounts{account: account},
-		Categories:          createCategories{id: f.categoryID},
-		CounterpartyAliases: f.aliases,
-		TransactionSources:  f.sources,
-		CipherPredictions:   f.predRepo,
+		Transactions:       f.transactions,
+		TransactionRepo:    f.repo,
+		Payees:             f.payees,
+		Predictions:        f.predictions,
+		Websocket:          f.notifier,
+		DBTxn:              fakeDBTxn{},
+		Accounts:           createAccounts{account: account},
+		Categories:         createCategories{id: f.categoryID},
+		Broker:             f.broker,
+		TransactionSources: f.sources,
+		CipherPredictions:  f.predRepo,
 	})
 	return f
 }
@@ -243,14 +221,14 @@ func createContext() context.Context {
 	return utils.WithBudgetID(context.Background(), uuid.New())
 }
 
-func TestCreateTransactionSavesAndSaysWhatToLearn(t *testing.T) {
+func TestCreateTransactionSaves(t *testing.T) {
 	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
 	res, err := f.svc.CreateTransaction(createContext(), createPayload())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.TransactionIDs) != 1 || res.Learn == nil || res.Learn.Source == nil || res.Learn.PayeeID != f.payees.id {
-		t.Fatalf("result = %+v, learn = %+v", res, res.Learn)
+	if len(res.TransactionIDs) != 1 {
+		t.Fatalf("result = %+v", res)
 	}
 	txn := f.transactions.got
 	if txn.Amount != -450 || string(txn.Date) != "2026-11-08" || txn.Status != model.TransactionStatusUnapproved {
@@ -263,16 +241,18 @@ func TestCreateTransactionSavesAndSaysWhatToLearn(t *testing.T) {
 		t.Fatalf("predictions = %+v", f.predictions.records)
 	}
 	// The source is saved with the transaction, so the other channel's
-	// message can find it. The alias is still the learn job's.
-	if len(f.sources.recorded) != 1 || len(f.aliases.learned) != 0 {
-		t.Fatalf("sources %d, aliases %d", len(f.sources.recorded), len(f.aliases.learned))
+	// message can find it. Nothing is learned from a guess.
+	if len(f.sources.recorded) != 1 || f.broker.jobType != "" {
+		t.Fatalf("sources %d, queued %q", len(f.sources.recorded), f.broker.jobType)
 	}
 }
 
 func TestCreateTransactionDuplicateStillQueuesLearning(t *testing.T) {
 	f := newCreateFixture(&model.Account{ID: uuid.New()}, false)
-	res, err := f.svc.CreateTransaction(createContext(), createPayload())
-	if err != nil || len(res.TransactionIDs) != 1 || res.Learn == nil {
+	p := createPayload()
+	p.Prediction.Source = model.MessagePredictionPerson
+	res, err := f.svc.CreateTransaction(createContext(), p)
+	if err != nil || len(res.TransactionIDs) != 1 || res.Learn == nil || !res.Learn.Confirmed || res.Learn.PayeeID != f.payees.id {
 		t.Fatalf("res = %+v, err = %v", res, err)
 	}
 	if len(f.predictions.records) != 0 {
@@ -349,55 +329,26 @@ func learnPayload() model.TransactionLearnPayload {
 	}
 }
 
-func TestLearnTransactionFromSource(t *testing.T) {
-	f := newCreateFixture(nil, true)
-	if err := f.svc.LearnTransaction(createContext(), learnPayload()); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.sources.recorded) != 1 || len(f.aliases.learned) != 1 || f.aliases.learned[0].Merchant != "SWIGGY" {
-		t.Fatalf("sources %+v, aliases %+v", f.sources.recorded, f.aliases.learned)
-	}
-}
-
-func TestLearnTransactionRetryDoesntCountTwice(t *testing.T) {
-	f := newCreateFixture(nil, true)
-	f.predRepo.alreadyLearned = true
-	if err := f.svc.LearnTransaction(createContext(), learnPayload()); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.aliases.learned) != 0 {
-		t.Fatalf("learned %+v", f.aliases.learned)
-	}
-}
-
-func TestLearnTransactionNoKeyStillSavesSource(t *testing.T) {
+func TestLearnTransactionRemembersOnlyAPersonsChoice(t *testing.T) {
 	f := newCreateFixture(nil, true)
 	p := learnPayload()
-	p.Source = &model.MessageSource{Kind: "EMAIL", Text: "Payment received"}
 	if err := f.svc.LearnTransaction(createContext(), p); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.sources.recorded) != 1 || len(f.aliases.learned) != 0 {
-		t.Fatalf("sources %+v, aliases %+v", f.sources.recorded, f.aliases.learned)
+	if len(f.sources.recorded) != 1 || f.broker.jobType != "" {
+		t.Fatalf("sources %+v, queued %q for a guess", f.sources.recorded, f.broker.jobType)
 	}
-}
-
-func TestLearnTransactionConfirmed(t *testing.T) {
-	f := newCreateFixture(nil, true)
-	f.sources.key = &model.LookupKey{Channel: "UPI", Merchant: "SWIGGY"}
-	p := learnPayload()
-	p.Source, p.Confirmed = nil, true
+	p.Confirmed = true
 	if err := f.svc.LearnTransaction(createContext(), p); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.aliases.confirmed) != 1 || f.aliases.confirmed[0].PayeeID != p.PayeeID {
-		t.Fatalf("confirmed %+v", f.aliases.confirmed)
+	var got model.PaymentRememberPayload
+	if err := json.Unmarshal(f.broker.payload, &got); err != nil {
+		t.Fatal(err)
 	}
-
-	// A transaction with no key has nothing to confirm.
-	f = newCreateFixture(nil, true)
-	if err := f.svc.LearnTransaction(createContext(), p); err != nil || len(f.aliases.confirmed) != 0 {
-		t.Fatalf("no key: %v, %+v", err, f.aliases.confirmed)
+	if f.broker.jobType != model.JobTypePaymentRemember || f.broker.opts.Queue != model.QueueCipher ||
+		len(got.TransactionIDs) != 1 || got.TransactionIDs[0] != p.TransactionID {
+		t.Fatalf("queued %s on %s: %+v", f.broker.jobType, f.broker.opts.Queue, got)
 	}
 }
 
@@ -647,28 +598,10 @@ func TestCreateTransactionAllowDuplicateSkipsTheMatch(t *testing.T) {
 	}
 }
 
-func TestCreateTransactionLearnsOnlyWhatItCanTrust(t *testing.T) {
-	tests := []struct {
-		name       string
-		prediction model.MessagePrediction
-		learn      bool
-	}{
-		{"confident prediction", model.MessagePrediction{CategoryName: "food", Confidence: 0.9, Source: model.MessagePredictionPredictor}, true},
-		{"unsure prediction", model.MessagePrediction{CategoryName: "food", Confidence: 0.45, Source: model.MessagePredictionPredictor}, false},
-		{"catch-all category", model.MessagePrediction{CategoryName: "Uncategorized", Confidence: 0.95, Source: model.MessagePredictionPredictor}, false},
-		{"known merchant", model.MessagePrediction{CategoryName: "food", Confidence: 0.8, Source: model.MessagePredictionMemory}, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := learnable(tt.prediction); got != tt.learn {
-				t.Fatalf("learnable = %v, want %v", got, tt.learn)
-			}
-		})
-	}
-
+func TestCreateTransactionLearnsNothingFromAGuess(t *testing.T) {
 	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
 	p := createPayload()
-	p.Prediction.Confidence = 0.45
+	p.Prediction.Confidence = 0.99
 	res, err := f.svc.CreateTransaction(createContext(), p)
 	if err != nil {
 		t.Fatal(err)
@@ -716,19 +649,6 @@ func TestCreateTransactionWithoutAVerifyScoreLeavesAccountConfidenceEmpty(t *tes
 	}
 	if f.predictions.records[0].AccountConfidence != nil {
 		t.Fatal("account confidence without a verify score")
-	}
-}
-
-func TestLearnTransactionConfirmedStampsLearned(t *testing.T) {
-	f := newCreateFixture(nil, true)
-	f.sources.key = &model.LookupKey{Channel: "CARD", Merchant: "POLICYBAZAAR COM"}
-	p := learnPayload()
-	p.Source, p.Confirmed = nil, true
-	if err := f.svc.LearnTransaction(createContext(), p); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.predRepo.marked) != 1 || f.predRepo.marked[0] != p.TransactionID {
-		t.Fatalf("marked %v", f.predRepo.marked)
 	}
 }
 
@@ -864,7 +784,7 @@ func TestCreateTransactionParksAForeignCurrency(t *testing.T) {
 }
 
 // K6: an email whose sender couldn't be authenticated isn't booked, and once
-// a person lets it through it still teaches no alias.
+// a person lets it through it still teaches nothing.
 func TestCreateTransactionParksAnUnverifiedSender(t *testing.T) {
 	f := newCreateFixture(&model.Account{ID: uuid.New()}, true)
 	p := createPayload()
@@ -889,7 +809,7 @@ func TestCreateTransactionParksAnUnverifiedSender(t *testing.T) {
 
 	yes := true
 	p = createPayload()
-	p.Message.SenderVerified = &yes
+	p.Message.SenderVerified, p.Prediction.Source = &yes, model.MessagePredictionPerson
 	if res, err := f.svc.CreateTransaction(createContext(), p); err != nil || res.UnverifiedSender != nil || res.Learn == nil {
 		t.Fatalf("verified: res = %+v, err = %v", res, err)
 	}

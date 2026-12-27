@@ -195,7 +195,7 @@ func WithStatementImports(repo repository.StatementImportRepository) JobServiceO
 
 // hiddenRootJobTypes are jobs that only add noise as their own entry in the
 // list. Inside a message's pipeline they're still shown.
-var hiddenRootJobTypes = []string{model.JobTypeTransactionLearn}
+var hiddenRootJobTypes = []string{model.JobTypeTransactionLearn, model.JobTypeReceiptRemember, model.JobTypePaymentRemember}
 
 func NewJobService(
 	store job.JobStore,

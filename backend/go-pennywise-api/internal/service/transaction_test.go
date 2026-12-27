@@ -814,6 +814,7 @@ func newTestTransactionService(
 		nil,
 		fakeDBTxn{},
 		nil,
+		ReceiptMemory{},
 	)
 
 	return service.(*transactionService)
@@ -1682,11 +1683,6 @@ func TestLearningStatusReportsRunning(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, stats.Running)
 	require.Equal(t, 2, stats.Pending)
-}
-
-func (m *mockCipherPredictionRepo) ClaimLearning(_ context.Context, _ uuid.UUID, txnID uuid.UUID) (bool, error) {
-	m.claimed = append(m.claimed, txnID)
-	return true, nil
 }
 
 func (m *mockCipherPredictionRepo) MarkReviewed(_ context.Context, _ uuid.UUID, txnID uuid.UUID) error {

@@ -13,6 +13,7 @@ import (
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/google/uuid"
@@ -33,8 +34,8 @@ type MessageJobService interface {
 	// CodeTransactionCreateFailed or CodePayeeCreateFailed otherwise.
 	CreateTransaction(ctx context.Context, p model.TransactionCreatePayload) (model.TransactionCreateResult, error)
 
-	// LearnTransaction teaches the lookup step who a transaction was. Safe to
-	// repeat. Returns CodeTransactionLearnFailed.
+	// LearnTransaction has cipher remember who a transaction a person chose was.
+	// Safe to repeat. Returns CodeTransactionLearnFailed.
 	LearnTransaction(ctx context.Context, p model.TransactionLearnPayload) error
 
 	// RecordReport saves how a message's run ended, from its pipeline.report
@@ -52,14 +53,14 @@ type MessageJobDeps struct {
 	Websocket    WebsocketService
 	Push         PushNotificationService
 	DBTxn        repository.DBTxn
+	Broker       job.Broker
 
-	TransactionRepo     repository.TransactionRepository
-	Accounts            repository.AccountRepository
-	Categories          repository.CategoryRepository
-	CounterpartyAliases repository.CounterpartyAliasRepository
-	TransactionSources  repository.TransactionSourceRepository
-	CipherPredictions   repository.CipherPredictionRepository
-	InboundMessages     repository.InboundMessageRepository
+	TransactionRepo    repository.TransactionRepository
+	Accounts           repository.AccountRepository
+	Categories         repository.CategoryRepository
+	TransactionSources repository.TransactionSourceRepository
+	CipherPredictions  repository.CipherPredictionRepository
+	InboundMessages    repository.InboundMessageRepository
 }
 
 type messageJobService struct {
@@ -269,8 +270,8 @@ func (s *messageJobService) CreateTransaction(
 	// that one didn't.
 	// An unverified sender a person let through is still not learned from:
 	// they said the payment is real, not what it should teach.
-	if p.Source != nil && txn.PayeeID != nil && !matched && !p.Message.UnverifiedEmail() &&
-		(byPerson || learnable(p.Prediction)) {
+	// A guess is learned once the user approves or changes it.
+	if p.Source != nil && txn.PayeeID != nil && !matched && !p.Message.UnverifiedEmail() && byPerson {
 		source := *p.Source
 		source.SMSOrigin = p.Message.SMSOrigin
 		result.Learn = &model.TransactionLearnPayload{
@@ -278,8 +279,7 @@ func (s *messageJobService) CreateTransaction(
 			PayeeID:       *txn.PayeeID,
 			CategoryID:    txn.CategoryID,
 			Source:        &source,
-			// A person's choice replaces what the alias says.
-			Confirmed: byPerson,
+			Confirmed:     true,
 		}
 	}
 	if created {
@@ -291,19 +291,6 @@ func (s *messageJobService) CreateTransaction(
 // otherChannelWindow is how far apart an email and an SMS can say one payment
 // happened. Banks send both within seconds, with the time to the second.
 const otherChannelWindow = 2 * time.Minute
-
-// minLearnConfidence is how sure a prediction must be to become an alias
-// before a person has looked at it.
-const minLearnConfidence = 0.8
-
-// learnable reports whether a prediction is good enough to learn from on its
-// own. Anything else is learned once the user approves or edits it.
-func learnable(prediction model.MessagePrediction) bool {
-	if model.IsUncategorized(prediction.CategoryName) {
-		return false
-	}
-	return prediction.Source == model.MessagePredictionMemory || prediction.Confidence >= minLearnConfidence
-}
 
 // unsourcedWindowDays is how far apart a message and a transaction added
 // without one can be dated and still be one payment: a payment made late at
@@ -482,77 +469,20 @@ func (s *messageJobService) recordSource(
 // LearnTransaction implements [MessageJobService].
 func (s *messageJobService) LearnTransaction(ctx context.Context, p model.TransactionLearnPayload) error {
 	budgetID := utils.MustBudgetID(ctx)
-	var err error
-	if p.Confirmed {
-		err = s.confirmAlias(ctx, budgetID, p)
-	} else if p.Source != nil {
-		err = s.deps.DBTxn.Do(ctx, func(ctx context.Context) error {
-			return s.learnFromSource(ctx, budgetID, p)
-		})
-	}
-	if err != nil {
-		return errs.Wrap(errs.CodeTransactionLearnFailed, "learn from transaction", err)
-	}
-	return nil
-}
-
-// confirmAlias applies what the user decided to the transaction's merchant.
-func (s *messageJobService) confirmAlias(
-	ctx context.Context,
-	budgetID uuid.UUID,
-	p model.TransactionLearnPayload,
-) error {
-	key, err := s.deps.TransactionSources.LookupKey(ctx, budgetID, p.TransactionID)
-	if err != nil || key == nil {
-		return err
-	}
-	if err := s.deps.CounterpartyAliases.Confirm(ctx, model.CounterpartyAliasConfirm{
-		BudgetID:   budgetID,
-		Channel:    key.Channel,
-		Merchant:   key.Merchant,
-		PayeeID:    p.PayeeID,
-		CategoryID: p.CategoryID,
-		Split:      p.Split,
-	}); err != nil {
-		return err
-	}
-	if err := s.deps.CipherPredictions.MarkLearned(ctx, budgetID, p.TransactionID); err != nil &&
-		!errors.Is(err, repository.ErrNotFound) {
-		return err
-	}
-	logger.Logger(ctx).Info("alias confirmed", "transactionId", p.TransactionID, "channel", key.Channel, "merchant", key.Merchant)
-	return nil
-}
-
-// learnFromSource teaches the lookup step who the transaction's merchant was.
-// The prediction's learned_at is claimed first, so a retry doesn't count the
-// merchant twice.
-func (s *messageJobService) learnFromSource(
-	ctx context.Context,
-	budgetID uuid.UUID,
-	p model.TransactionLearnPayload,
-) error {
 	// Creating the transaction saves its source now. Jobs queued before that
 	// still carry it, and saving it twice changes nothing.
-	if p.Source.Kind != "" {
+	if p.Source != nil && p.Source.Kind != "" {
 		if _, err := s.deps.TransactionSources.RecordFromPipeline(ctx, budgetID, p.TransactionID, *p.Source); err != nil {
-			return err
+			return errs.Wrap(errs.CodeTransactionLearnFailed, "save the transaction's source", err)
 		}
 	}
-	if p.Source.Channel == "" || p.Source.Merchant == "" {
-		return nil
+	if !p.Confirmed {
+		return nil // a guess nobody looked at teaches nothing
 	}
-	first, err := s.deps.CipherPredictions.ClaimLearning(ctx, budgetID, p.TransactionID)
-	if err != nil || !first {
-		return err
+	if err := queuePaymentMemory(ctx, s.deps.Broker, model.PaymentRememberPayload{TransactionIDs: []uuid.UUID{p.TransactionID}}); err != nil {
+		return errs.Wrap(errs.CodeTransactionLearnFailed, "queue remembering the transaction", err)
 	}
-	return s.deps.CounterpartyAliases.Learn(ctx, model.CounterpartyAliasLearn{
-		BudgetID:   budgetID,
-		Channel:    p.Source.Channel,
-		Merchant:   p.Source.Merchant,
-		PayeeID:    p.PayeeID,
-		CategoryID: p.CategoryID,
-	})
+	return nil
 }
 
 // account is the account a person chose for the message, else the one whose

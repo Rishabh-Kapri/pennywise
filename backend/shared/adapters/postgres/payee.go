@@ -299,6 +299,16 @@ func (r *payeeRepo) merge(
 		return nil, err
 	}
 
+	for _, sql := range []string{
+		`UPDATE memory_feedback SET payee_id = $1 WHERE payee_id = ANY($2) AND budget_id = $3`,
+		`UPDATE memory_feedback SET suggested_payee_id = $1 WHERE suggested_payee_id = ANY($2) AND budget_id = $3`,
+		`UPDATE memory_notes SET payee_id = $1 WHERE payee_id = ANY($2) AND budget_id = $3`,
+	} {
+		if _, err = repoint(sql); err != nil {
+			return nil, err
+		}
+	}
+
 	// the sources' name embeddings would keep resolving queries to dead ids
 	if _, err = r.Executor(ctx).Exec(ctx, `
 		DELETE FROM entity_embeddings

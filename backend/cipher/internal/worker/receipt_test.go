@@ -37,12 +37,41 @@ func (f *fakeReceipts) ReadReceipt(context.Context, [][]byte) (model.Receipt, er
 	return model.Receipt{Total: 50, Items: []model.ReceiptItem{{Name: "secret milk", Amount: 50}}}, f.readErr
 }
 
-func (f *fakeReceipts) SortReceipt(_ context.Context, r model.Receipt, c []model.CategorySimplified) (model.Receipt, error) {
+func (f *fakeReceipts) SortReceipt(_ context.Context, r model.Receipt, c []model.CategorySimplified, _ []string) (model.Receipt, error) {
 	if len(c) != 1 || c[0].ID != f.category {
 		return r, errors.New("Uncategorized was offered")
 	}
 	r.Items[0].CategoryID = &c[0].ID
 	return r, nil
+}
+
+func (f *fakeReceipts) SortLikeBefore(_ context.Context, items []model.ReceiptItem, _ []model.CategorySimplified, past []ports.PastAnswer) ([]ports.ReceiptPick, error) {
+	return []ports.ReceiptPick{{CategoryID: &past[0].To}}, nil
+}
+
+// fakeReceiptMemory has one past answer, for everything.
+type fakeReceiptMemory struct {
+	to         uuid.UUID
+	err        error
+	remembered []uuid.UUID
+}
+
+func (m *fakeReceiptMemory) File(ctx context.Context, _ uuid.UUID, r model.Receipt, _ []model.CategorySimplified,
+	again func(context.Context, []model.ReceiptItem, []ports.PastAnswer) ([]ports.ReceiptPick, error),
+) (model.Receipt, error) {
+	if m.err != nil || m.to == uuid.Nil {
+		return r, m.err
+	}
+	picks, err := again(ctx, r.Items, []ports.PastAnswer{{To: m.to}})
+	r.Items[0].CategoryID = picks[0].CategoryID
+	return r, err
+}
+
+func (m *fakeReceiptMemory) Known(context.Context, uuid.UUID) ([]string, error) { return nil, nil }
+
+func (m *fakeReceiptMemory) Remember(_ context.Context, _, id uuid.UUID) error {
+	m.remembered = append(m.remembered, id)
+	return m.err
 }
 
 func (f *fakeReceipts) GetAllSimplified(context.Context, uuid.UUID) ([]model.CategorySimplified, error) {
@@ -69,8 +98,9 @@ func (fakePages) Pages(_ context.Context, files [][]byte) ([][]byte, error) {
 func TestReceiptRead(t *testing.T) {
 	budget, txn := uuid.New(), uuid.New()
 	payload, _ := json.Marshal(model.ReceiptReadPayload{TransactionID: txn, DocumentIDs: []uuid.UUID{uuid.New()}})
+	memory := &fakeReceiptMemory{}
 	run := func(f *fakeReceipts, file []byte) (json.RawMessage, error) {
-		return receiptRead(ReceiptDeps{Pipeline: f, Pages: fakePages{}, Categories: f, Reads: f, File: func(_ context.Context, id, _ uuid.UUID) ([]byte, error) {
+		return receiptRead(ReceiptDeps{Memory: memory, Pipeline: f, Pages: fakePages{}, Categories: f, Reads: f, File: func(_ context.Context, id, _ uuid.UUID) ([]byte, error) {
 			if id != txn {
 				t.Errorf("fetched for %s, want %s", id, txn)
 			}
@@ -86,6 +116,20 @@ func TestReceiptRead(t *testing.T) {
 	if strings.Contains(string(result), "milk") {
 		t.Errorf("the job keeps what was bought: %s", result)
 	}
+	if len(memory.remembered) != 1 || memory.remembered[0] != txn || *f.saved.Items[0].SuggestedID != f.category {
+		t.Errorf("remembered %v, suggested %v", memory.remembered, f.saved.Items[0].SuggestedID)
+	}
+
+	// What people did before changes the suggestion. Without memory it still works.
+	memory.to = uuid.New()
+	if _, err := run(f, []byte("photo")); err != nil || *f.saved.Items[0].CategoryID != memory.to || *f.saved.Items[0].SuggestedID != memory.to {
+		t.Errorf("saved %+v, %v", f.saved, err)
+	}
+	memory.err = errors.New("down")
+	if _, err := run(f, []byte("photo")); err != nil || *f.saved.Items[0].CategoryID != f.category {
+		t.Errorf("saved %+v, %v", f.saved, err)
+	}
+	memory.err = nil
 
 	for name, test := range map[string]struct {
 		f    *fakeReceipts
@@ -127,7 +171,7 @@ func TestReceiptReadUpload(t *testing.T) {
 	fetched := 0
 	run := func(f *fakeReceipts, uploads *fakeUploads) (*fakeBroker, error) {
 		broker := &fakeBroker{}
-		_, err := receiptRead(ReceiptDeps{Pipeline: f, Pages: fakePages{}, Categories: f, Uploads: uploads, Broker: broker,
+		_, err := receiptRead(ReceiptDeps{Memory: &fakeReceiptMemory{}, Pipeline: f, Pages: fakePages{}, Categories: f, Uploads: uploads, Broker: broker,
 			UploadFile: func(context.Context, uuid.UUID) ([]byte, error) { fetched++; return []byte("photo"), nil },
 		})(context.Background(), j)
 		return broker, err

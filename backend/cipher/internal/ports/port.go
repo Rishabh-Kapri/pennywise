@@ -175,7 +175,28 @@ type ReceiptReader interface {
 
 // ReceiptSorter gives a receipt's items their category, leaving out those none fits.
 type ReceiptSorter interface {
-	SortReceipt(ctx context.Context, r model.Receipt, categories []model.CategorySimplified) (model.Receipt, error)
+	// It also names each in plain words, taking one of known when that is the
+	// same thing.
+	SortReceipt(ctx context.Context, r model.Receipt, categories []model.CategorySimplified, known []string) (model.Receipt, error)
+	// SortLikeBefore files items again, going by where people put similar
+	// things. There is one pick for each item, in order.
+	SortLikeBefore(ctx context.Context, items []model.ReceiptItem, categories []model.CategorySimplified, past []PastAnswer) ([]ReceiptPick, error)
+}
+
+// PastAnswer is where a person put something.
+type PastAnswer struct {
+	Thing string
+	From  *uuid.UUID // where it was suggested, when they moved it
+	To    uuid.UUID
+	// Disputed: people file this thing differently.
+	Disputed bool
+}
+
+// ReceiptPick is an item's category, nil when none fits, and the past answer
+// it follows, if any.
+type ReceiptPick struct {
+	CategoryID *uuid.UUID
+	Like       *PastAnswer
 }
 
 // StatementImport reads a bank or card statement PDF.

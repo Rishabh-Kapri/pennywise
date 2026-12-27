@@ -38,6 +38,7 @@ func ForModel(ctx context.Context, m model.UserLLMModel, purpose model.LLMUsageP
 	s := NewSession(m.Privacy, purpose)
 	s.rule, s.redacts = m.PrivacyRule(s.task), m.Redacts(s.task)
 	s.refused = s.redacts && !Rebuilt(ctx) || s.task == model.LLMPrivacyStatements && !m.Local()
+	s.purchases = m.PrivacyRule(model.LLMPrivacyReceipts).Mode == model.LLMPrivacyExact
 	return s
 }
 

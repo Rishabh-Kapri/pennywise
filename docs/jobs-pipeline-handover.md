@@ -16,9 +16,9 @@ Five things stand between this and a finished feature: lookup can file an ambigu
 | Pipeline config | System pipelines live in JSON files validated by a schema. A budget stores only what it changed: adapter, model and fallback per step. |
 | Pipeline runtime | Check, Extract, Verify and Predict pick their adapter per budget and job. Fallback chains try the next model when one fails. |
 | Decisions | A provider for OpenRouter's Decisions API, called through an SSRF-safe client at the endpoint the user enters. |
-| Lookup | Exact `CHANNEL \| MERCHANT` match against `counterparty_aliases`. A miss goes to Predict. |
+| Lookup | Exact `CHANNEL \| MERCHANT` match in the agent's memory ([memory.md](memory.md)), then in the older `counterparty_aliases`. A miss goes to Predict. |
 | Create | `transaction.create` finds the account, payee and category, then uses the same `CreateDeduped` as the rest of the app. Duplicates report as "Already added". |
-| Learning | `transaction.learn` writes the source row and updates the alias. Correcting or approving a transaction makes the alias `MANUAL`. |
+| Learning | `transaction.learn` writes the source row. Correcting or approving a transaction queues `payment.remember`, which updates memory. |
 | Jobs UI | Step line, real step output, failure filter with a clear selected state. Standalone Learn jobs are hidden. |
 | Mail watch renewal | Each mailbox gets a daily job schedule. Connecting or resuming turns it on, pausing or removing turns it off. |
 | Android | AI keys and models, a Pipelines editor and a Jobs screen. |
@@ -34,15 +34,15 @@ Each step is its own job, chained by `root_job_id` and `parent_id`. Check throug
 2. **Check** (default: decisions model) asks whether it's a transaction. No ends the message.
 3. **Extract** (chat model) reads account, merchant, amount and date.
 4. **Verify** (decision model) checks those details against the text and adds channel, VPA, ref and a missing account. A blank amount or date fails here without a paid call. A failed or unsure message parks as `needs_review`.
-5. **Lookup** finds the merchant's alias. A hit skips Predict.
+5. **Lookup** asks memory where the merchant goes. A settled answer skips Predict.
 6. **Predict** (chat model) picks a payee and category from the budget's list.
 7. **Create** saves the unapproved transaction and its cipher prediction, deduped by hash.
 8. **Report** carries the outcome the Jobs screen shows.
-9. **Learn** saves the source row and alias. It runs after Report, so a learning failure can't lose the outcome.
+9. **Learn** saves the source row. It runs after Report, so a learning failure can't lose the outcome.
 
 For a step that uses a model, cipher builds its attempts with `pipeline.Attempts`: the step's model first, then, with fallback on, the owner's other models of that kind in priority order. `buildStep` turns those into one adapter or a chain, and clients are cached by key row, endpoint, base URL and `KeyUpdatedAt`.
 
-Correcting or approving a transaction queues a standalone `transaction.learn` job, which replaces the alias's payee and category.
+Correcting or approving a transaction queues a `payment.remember` job for cipher, which updates what it remembers of the merchant.
 
 ## Where the code lives
 

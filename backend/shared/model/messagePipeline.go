@@ -263,27 +263,6 @@ type LookupKey struct {
 	Merchant string
 }
 
-// CounterpartyAliasConfirm is the user saying who a lookup key is.
-type CounterpartyAliasConfirm struct {
-	BudgetID   uuid.UUID
-	Channel    string
-	Merchant   string
-	PayeeID    uuid.UUID
-	CategoryID *uuid.UUID
-	// Split: the payment covered several categories, so the payee's known
-	// category stands.
-	Split bool
-}
-
-// CounterpartyAliasLearn is one sighting of a lookup key.
-type CounterpartyAliasLearn struct {
-	BudgetID   uuid.UUID
-	Channel    string
-	Merchant   string
-	PayeeID    uuid.UUID
-	CategoryID *uuid.UUID
-}
-
 // PipelineReportPayload is the payload of JobTypePipelineReport: how one
 // message ended, for the pipeline run history.
 type PipelineReportPayload struct {

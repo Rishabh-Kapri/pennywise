@@ -47,32 +47,3 @@ func (r *counterpartyAliasRepo) FindMatch(
 	}
 	return &match, nil
 }
-
-func (r *counterpartyAliasRepo) Confirm(ctx context.Context, in model.CounterpartyAliasConfirm) error {
-	_, err := r.Executor(ctx).Exec(ctx, `
-		INSERT INTO counterparty_aliases
-			(budget_id, channel, merchant, payee_id, category_id, source, last_seen_at)
-		VALUES ($1, $2, $3, $4, $5, 'MANUAL', now())
-		ON CONFLICT (budget_id, channel, merchant) DO UPDATE SET
-			payee_id = EXCLUDED.payee_id,
-			category_id = CASE WHEN $6 AND counterparty_aliases.payee_id = EXCLUDED.payee_id
-				THEN counterparty_aliases.category_id ELSE EXCLUDED.category_id END,
-			source = 'MANUAL',
-			updated_at = now()
-	`, in.BudgetID, in.Channel, in.Merchant, in.PayeeID, in.CategoryID, in.Split)
-	return err
-}
-
-func (r *counterpartyAliasRepo) Learn(ctx context.Context, in model.CounterpartyAliasLearn) error {
-	_, err := r.Executor(ctx).Exec(ctx, `
-		INSERT INTO counterparty_aliases
-			(budget_id, channel, merchant, payee_id, category_id, source, hit_count, last_seen_at)
-		VALUES ($1, $2, $3, $4, $5, 'AUTO_LEARNED', 1, now())
-		ON CONFLICT (budget_id, channel, merchant) DO UPDATE SET
-			hit_count = counterparty_aliases.hit_count + 1,
-			last_seen_at = now(),
-			category_id = COALESCE(counterparty_aliases.category_id, EXCLUDED.category_id),
-			updated_at = now()
-	`, in.BudgetID, in.Channel, in.Merchant, in.PayeeID, in.CategoryID)
-	return err
-}

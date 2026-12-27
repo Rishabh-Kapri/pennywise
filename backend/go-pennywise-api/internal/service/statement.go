@@ -631,6 +631,14 @@ func (s *statementService) recordSources(ctx context.Context, id uuid.UUID) {
 		return
 	}
 	logger.Logger(ctx).Info("statement sources recorded", "statementId", id, "lines", len(lines))
+	// The statement names merchants of payments that had none until now.
+	ids := make([]uuid.UUID, 0, len(lines))
+	for _, l := range lines {
+		ids = append(ids, l.TransactionID)
+	}
+	if err := queuePaymentMemory(ctx, s.broker, model.PaymentRememberPayload{TransactionIDs: ids, Past: true}); err != nil {
+		logger.Logger(ctx).Warn("couldn't queue remembering a statement's payments", "statementId", id, "error", err)
+	}
 }
 
 // statementLines are the sources a reconciled statement gives its

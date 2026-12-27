@@ -53,6 +53,7 @@ type ReceiptUploads struct {
 	Broker          job.Broker
 	Websocket       WebsocketService
 	DBTxn           repository.DBTxn
+	Memory          ReceiptMemory
 }
 
 // ReceiptFinish is what a person says about a bill that waits: the payment it
@@ -395,6 +396,7 @@ func (s ReceiptUploads) settle(
 	if err != nil || settled == nil {
 		return err
 	}
+	s.Memory.Changed(ctx, *settled)
 	// Not the phone notification: it tags the transaction with where the phone
 	// is now, which for a bill is seldom the shop.
 	if txn, err := s.TransactionRepo.GetById(ctx, budgetID, *settled); err == nil && s.Websocket != nil {
@@ -537,11 +539,13 @@ func (s ReceiptUploads) Separate(ctx context.Context, id uuid.UUID) (model.Recei
 	if _, err := s.own(ctx, id); err != nil {
 		return model.ReceiptUploadView{}, err
 	}
+	var left uuid.UUID
 	err := s.settle(ctx, id, func(ctx context.Context, u *model.ReceiptUpload) (*uuid.UUID, error) {
 		if !u.Matched || u.DocumentID == nil {
 			return nil, errs.New(errs.CodeJobInvalidState, "This bill isn't on a payment that was already there.")
 		}
 		document := *u.DocumentID
+		left = *u.TransactionID
 		u.TransactionID, u.DocumentID, u.Matched = nil, nil, false
 		// First, so the bill isn't deleted along with the document.
 		if err := s.Uploads.Save(ctx, *u); err != nil {
@@ -560,6 +564,7 @@ func (s ReceiptUploads) Separate(ctx context.Context, id uuid.UUID) (model.Recei
 	if err != nil {
 		return model.ReceiptUploadView{}, err
 	}
+	s.Memory.Unread(ctx, left)
 	return s.viewOwn(ctx, id)
 }
 

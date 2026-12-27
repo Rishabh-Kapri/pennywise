@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"math"
 	"slices"
@@ -29,8 +30,10 @@ type Receipts struct {
 	Access       *DocumentAccessPolicy
 	Transactions repository.TransactionRepository
 	Reads        repository.ReceiptReadRepository
+	Categories   repository.CategoryRepository
 	Broker       job.Broker
 	DBTxn        repository.DBTxn
+	Memory       ReceiptMemory
 }
 
 // Read starts reading every document on the transaction the user can open,
@@ -109,6 +112,9 @@ func (s Receipts) View(ctx context.Context, transactionID uuid.UUID) (model.Rece
 		if err != nil {
 			return none, errs.Wrap(errs.CodeTransactionLookupFailed, "transaction not found", err)
 		}
+		for i := range read.Receipt.Items {
+			read.Receipt.Items[i].Line = i + 1
+		}
 		suggestion := receipt.Suggest(*read.Receipt, math.Abs(txn.Amount))
 		return model.ReceiptView{Status: model.ReceiptReady, Suggestion: &suggestion}, nil
 	case read.Error != "":
@@ -117,6 +123,40 @@ func (s Receipts) View(ctx context.Context, transactionID uuid.UUID) (model.Rece
 		return model.ReceiptView{Status: model.ReceiptFailed, Error: "Reading the receipt took too long. Try again."}, nil
 	}
 	return model.ReceiptView{Status: model.ReceiptReading}, nil
+}
+
+// Place files one item of the reading where a person says, and returns the split
+// that makes. The payment itself changes only when they use the split.
+func (s Receipts) Place(ctx context.Context, transactionID uuid.UUID, line int, name string, categoryID uuid.UUID) (model.ReceiptView, error) {
+	budgetID := utils.MustBudgetID(ctx)
+	user, err := utils.UserIDFromContext(ctx)
+	if err != nil {
+		return model.ReceiptView{}, err
+	}
+	changed := errs.New(errs.CodeInvalidArgument, "The receipt was read again. Look at it once more.")
+	// View answers only for someone who can open what it was read from.
+	if view, err := s.View(ctx, transactionID); err != nil || view.Status != model.ReceiptReady {
+		if err == nil {
+			err = changed
+		}
+		return view, err
+	}
+	all, err := s.Categories.GetAllSimplified(ctx, budgetID)
+	if err != nil {
+		return model.ReceiptView{}, err
+	}
+	if !slices.ContainsFunc(all, func(c model.CategorySimplified) bool { return c.ID == categoryID && !model.IsUncategorized(c.Name) }) {
+		return model.ReceiptView{}, errs.New(errs.CodeInvalidArgument, "Choose one of your categories.")
+	}
+	err = s.Reads.Place(ctx, budgetID, transactionID, line, name, categoryID, user)
+	if errors.Is(err, repository.ErrNotFound) {
+		return model.ReceiptView{}, changed
+	}
+	if err != nil {
+		return model.ReceiptView{}, err
+	}
+	s.Memory.Changed(ctx, transactionID)
+	return s.View(ctx, transactionID)
 }
 
 // File opens one document of a reading that is under way, for the service

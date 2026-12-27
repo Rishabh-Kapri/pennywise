@@ -66,6 +66,28 @@
   overflow-wrap: anywhere;
 }
 
+.move {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.move:hover,
+.move:focus-visible,
+.move[aria-expanded='true'] {
+  color: var(--color-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.picker {
+  padding: 0.35rem 0 0.5rem;
+}
+
 .number {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;

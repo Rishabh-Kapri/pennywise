@@ -15,6 +15,7 @@ import {
   selectReviewSubmittingId,
   setIncludeReviewed,
 } from '../store/predictionReviewSlice';
+import { askAboutPayment } from '@/features/memory/paymentQuestion';
 import type { PredictionReviewItem } from '../types/predictionReview.types';
 import { confidenceLevel, formatConfidence } from '@/utils/format';
 import { Button, Pill } from '@/components/common';
@@ -65,7 +66,8 @@ function ReviewCard({ item }: { item: PredictionReviewItem }) {
       setIsCorrecting(false);
       return;
     }
-    await dispatch(reviewPrediction({ id: item.id, request }));
+    const saved = await dispatch(reviewPrediction({ id: item.id, request }));
+    if (reviewPrediction.fulfilled.match(saved)) void askAboutPayment(item.transactionId, item.budgetId);
     setIsCorrecting(false);
   };
 
@@ -185,8 +187,8 @@ export default function PredictionReview() {
         <div>
           <h2>Prediction review</h2>
           <p className={styles.subtitle}>
-            Confirm or correct how transactions from email were classified. Corrections train the
-            payee rules.
+            Confirm or correct how transactions from email were classified. Pennywise learns from
+            what you correct.
           </p>
         </div>
         <label className={styles.toggle}>

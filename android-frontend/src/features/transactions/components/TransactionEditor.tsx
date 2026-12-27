@@ -25,6 +25,7 @@ import { colors, radii, spacing } from '../../../theme';
 import { formatCurrency, formatRelativeDay, todayKey } from '../../../utils/date';
 import { evaluateAmount } from '../../../utils/expression';
 import { BudgetAccountNames } from '../../accounts/types';
+import { askAboutPayment } from '../../memory/paymentQuestion';
 import { createPayee } from '../../payees/store/payeeSlice';
 import { categoryLabel, isSplit, mainCategory, signedParts, splitProblem, startSplit, type CategoryPart } from '../split';
 import type { Transaction, TransactionDTO } from '../types';
@@ -116,7 +117,7 @@ function statusLabel(status?: TransactionStatus) {
   }
 }
 
-type Overlay = 'account' | 'payee' | 'category' | 'split' | 'date' | null;
+type Overlay = 'account' | 'payee' | 'category' | 'split' | 'receiptItem' | 'date' | null;
 
 const budgetAccounts = new Set<string>(BudgetAccountNames.map(({ value }) => value));
 
@@ -199,6 +200,8 @@ export function TransactionEditor({
 
   const [draft, setDraft] = useState(initialDraft);
   const [overlay, setOverlay] = useState<Overlay>(null);
+  /** The receipt item a category is being picked for. */
+  const [picking, setPicking] = useState<{ item: string; categoryId: string | null; picked: (id: string) => void } | null>(null);
   // a new transaction starts on the amount; an edit starts collapsed
   const [keypadOpen, setKeypadOpen] = useState(!initialDraft.id);
   const [freshAmount, setFreshAmount] = useState(Boolean(initialDraft.id));
@@ -345,6 +348,9 @@ export function TransactionEditor({
       if (draft.id) await dispatch(updateTransaction(payload)).unwrap();
       else await dispatch(createTransaction(payload)).unwrap();
       onSaved();
+      const refiled = draft.categoryId !== initialDraft.categoryId || draft.payeeId !== initialDraft.payeeId || isSplit(initialDraft.categoryParts);
+      // Filed somewhere else: that may be news about its payee.
+      if (draft.id && draft.categoryId && !split && refiled) void askAboutPayment(draft.id, selectedBudget.id);
     } catch (err) {
       setError(errorLine(err, "Couldn't save the transaction"));
     } finally {
@@ -643,7 +649,11 @@ export function TransactionEditor({
                       current: draft,
                       nameOf: (id) => categoryOptions.find((option) => option.id === id)?.label,
                       onUse: (parts) =>
-                        update({ categoryParts: isSplit(parts) ? parts : [], categoryId: mainCategory(parts) || null })
+                        update({ categoryParts: isSplit(parts) ? parts : [], categoryId: mainCategory(parts) || null }),
+                      onPick: (item, categoryId, picked) => {
+                        setPicking({ item, categoryId, picked });
+                        setOverlay('receiptItem');
+                      }
                     }
                   : undefined
               }
@@ -690,6 +700,19 @@ export function TransactionEditor({
           clearLabel="Uncategorized"
           onSelect={(id) => {
             update({ categoryId: id });
+            setOverlay(null);
+          }}
+          onClose={() => setOverlay(null)}
+        />
+      ) : null}
+      {overlay === 'receiptItem' && picking ? (
+        <PickerOverlay
+          title={picking.item}
+          options={categoryOptions.filter((option) => option.group !== 'Inflow')}
+          selectedId={picking.categoryId}
+          searchPlaceholder="Search categories"
+          onSelect={(id) => {
+            if (id && id !== picking.categoryId) picking.picked(id);
             setOverlay(null);
           }}
           onClose={() => setOverlay(null)}

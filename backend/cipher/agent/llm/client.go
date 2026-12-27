@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/telemetry"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/otelSDK"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 
 	"go.opentelemetry.io/otel/attribute"

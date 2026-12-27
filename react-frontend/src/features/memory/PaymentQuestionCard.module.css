@@ -1,0 +1,45 @@
+/* above the toast that says the payment was saved */
+.card {
+  position: fixed;
+  bottom: 6.5rem;
+  left: 50%;
+  z-index: 880;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.75rem;
+  width: min(26rem, calc(100vw - 2rem));
+  border: 1px solid var(--color-border-muted);
+  border-radius: 0.85rem;
+  background: var(--color-popover, var(--color-surface-secondary));
+  box-shadow: var(--shadow-popover, var(--shadow-lg));
+  color: var(--color-text);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  transform: translateX(-50%);
+}
+
+/* index.css resets padding at one class's specificity and loads later */
+section.card {
+  padding: 0.875rem 1rem 1rem;
+}
+
+.text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.close {
+  align-self: start;
+}
+
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 0.5rem;
+}

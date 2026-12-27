@@ -6,6 +6,7 @@ import { SmsSettings } from '../../sms/SmsSettings';
 import {
   BadgeCheck,
   Bot,
+  Brain,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -244,6 +245,13 @@ export function SettingsScreen() {
             label="Prediction Review"
             description="Confirm or correct what the AI classified"
             onPress={() => navigation.navigate('PredictionReview')}
+            divider
+          />
+          <NavRow
+            icon={<Brain color={colors.primary} size={18} />}
+            label="What Pennywise learned"
+            description="Where payments and things you buy go. Correct it or forget it"
+            onPress={() => navigation.navigate('Learned')}
             divider
           />
           <NavRow

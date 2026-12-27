@@ -1,0 +1,76 @@
+/* index.css resets margin and padding at one class's specificity and loads
+   later, so any rule that sets either needs the `.page` prefix */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  color: var(--color-text);
+  font-size: 0.9375rem;
+}
+
+.muted {
+  max-width: 68ch;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.section h3 {
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.list {
+  border-radius: 0.75rem;
+  background: var(--color-surface-secondary);
+  list-style: none;
+}
+
+.page .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.625rem 1rem;
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-border-muted);
+}
+
+.rowText {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name,
+.place,
+.unsettled {
+  overflow-wrap: anywhere;
+}
+
+.unsettled {
+  color: var(--color-text-secondary);
+}
+
+.page .edit {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0;
+}
+
+.picker {
+  flex: 0 1 16rem;
+  min-width: 12rem;
+}

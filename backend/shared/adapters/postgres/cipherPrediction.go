@@ -278,19 +278,6 @@ func (r *cipherPredictionRepo) MarkLearned(
 	return nil
 }
 
-// ClaimLearning implements [repository.CipherPredictionRepository].
-func (r *cipherPredictionRepo) ClaimLearning(ctx context.Context, budgetID, txnID uuid.UUID) (bool, error) {
-	cmdTag, err := r.Executor(ctx).Exec(ctx, `
-		UPDATE cipher_predictions
-		SET learned_at = NOW(), learn_error = NULL, updated_at = NOW()
-		WHERE budget_id = $1 AND transaction_id = $2 AND deleted = FALSE AND learned_at IS NULL`,
-		budgetID, txnID)
-	if err != nil {
-		return false, err
-	}
-	return cmdTag.RowsAffected() > 0, nil
-}
-
 // MarkReviewed implements [repository.CipherPredictionRepository].
 func (r *cipherPredictionRepo) MarkReviewed(ctx context.Context, budgetID, txnID uuid.UUID) error {
 	_, err := r.Executor(ctx).Exec(ctx, `

@@ -1199,10 +1199,6 @@ type svcCipherPredictionRepo struct {
 	mock.Mock
 }
 
-func (m *svcCipherPredictionRepo) ClaimLearning(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
-	return true, nil
-}
-
 func (m *svcCipherPredictionRepo) MarkReviewed(context.Context, uuid.UUID, uuid.UUID) error {
 	return nil
 }

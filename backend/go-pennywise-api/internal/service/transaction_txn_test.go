@@ -1267,22 +1267,13 @@ func TestTxnApplySideEffects_UpdatePredictionFeedback(t *testing.T) {
 		assert.Equal(t, errs.CodeTransactionLookupFailed, appCode(t, err))
 	})
 
-	t.Run("correction is recorded and queued for learning with the stored bank text", func(t *testing.T) {
+	t.Run("correction is recorded", func(t *testing.T) {
 		svc, d := newTxnSvc()
-		raw := "Rs 250 debited at BLUE TOKAI"
-		in := input()
-		in.oldTxn.RawBankText = &raw
-		var queued *model.Transaction
-		in.queueLearning = func(txn model.Transaction) { queued = &txn }
 		d.cipher.On("GetByTransactionID", mock.Anything, f.budgetID, f.txnID).
 			Return(&model.CipherPredictionRecord{TransactionID: f.txnID}, nil).Once()
 		d.cipher.On("MarkUserCorrected", mock.Anything, f.budgetID, f.txnID, &f.payeeID, &newCategory).Return(nil).Once()
 
-		require.NoError(t, svc.applySideEffects(f.ctx, in))
-
-		require.NotNil(t, queued)
-		assert.Equal(t, &raw, queued.RawBankText)
-		assert.Equal(t, &newCategory, queued.CategoryID)
+		require.NoError(t, svc.applySideEffects(f.ctx, input()))
 		d.cipher.AssertExpectations(t)
 	})
 

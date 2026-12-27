@@ -10,6 +10,7 @@ import { loadBudgets } from '@/app/startup';
 import { WebSocketProvider } from '@/features/websocket/WebSocketProvider';
 import { selectIsDemoUser } from '@/features/auth/store/authSlice';
 import { selectOnboarding } from '@/features/onboarding/hooks/useOnboarding';
+import { useQuestion } from '@/features/memory/paymentQuestion';
 import { isOwner } from '@/features/sharing/types';
 import { AppLoader } from '@/components/common/AppLoader/AppLoader';
 
@@ -19,6 +20,7 @@ const AgentChat = lazy<ComponentType>(() =>
     .then((module) => ({ default: module.AgentChat }))
     .catch(() => ({ default: () => null })),
 );
+const PaymentQuestionCard = lazy<ComponentType>(() => import('@/features/memory/PaymentQuestionCard').catch(() => ({ default: () => null })));
 const BudgetOnboarding = lazy(() => import('@/features/budget/components/BudgetOnboarding'));
 const OnboardingWizard = lazy(() => import('@/features/onboarding/components/OnboardingWizard'));
 
@@ -31,6 +33,16 @@ function LayoutSlotsProvider({ children }: { children: ReactNode }) {
     <LayoutSlotSettersContext.Provider value={setters}>
       <LayoutSlotContentContext.Provider value={content}>{children}</LayoutSlotContentContext.Provider>
     </LayoutSlotSettersContext.Provider>
+  );
+}
+
+/** Its chunk is fetched with the first question. */
+function PaymentQuestion() {
+  if (!useQuestion()) return null;
+  return (
+    <Suspense fallback={null}>
+      <PaymentQuestionCard />
+    </Suspense>
   );
 }
 
@@ -107,6 +119,7 @@ export default function Layout() {
       <LayoutSlotsProvider>
         <Header />
         <MainWithSidePanel />
+        <PaymentQuestion />
       </LayoutSlotsProvider>
     </div>
   );

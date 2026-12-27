@@ -6,8 +6,8 @@ import (
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/telemetry"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/tools"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"

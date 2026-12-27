@@ -8,6 +8,10 @@ import { isSplit, mainCategory, rupees, type CategoryPart } from './split';
 export interface ReceiptItem {
   name: string;
   amount: number;
+  /** Its place on the receipt, for moving it to another category. */
+  line?: number;
+  /** Such things were filed differently before, so one has to be chosen. */
+  ask?: boolean;
 }
 
 export interface ReceiptPart {
@@ -36,6 +40,18 @@ export interface ReceiptView {
 
 /** How often to look while a receipt is being read. */
 export const RECEIPT_POLL_MS = 3000;
+
+/** What an item that needs a choice says. */
+export const ASK_NOTE = 'You file this in more than one place. Choose a category.';
+
+/** Moving one item (PUT) answers with the split that makes. The payment stays as it is. */
+export const itemPath = (transactionId: string, item: ReceiptItem) => `transactions/${transactionId}/receipt/items/${item.line}`;
+
+/** A part's heading. */
+export function partName(part: ReceiptPart, nameOf: (id: string) => string | undefined): string {
+  if (part.categoryId) return nameOf(part.categoryId) ?? 'Category';
+  return part.items.every((item) => item.ask) ? 'Choose a category' : 'No matching category';
+}
 
 /** The suggestion as the split editor takes it. Items without a category leave one to choose. */
 export const suggestedParts = (suggestion: ReceiptSuggestion): CategoryPart[] =>
