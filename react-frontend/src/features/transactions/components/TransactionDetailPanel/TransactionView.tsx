@@ -45,10 +45,11 @@ interface Props {
   onChange: (changes: Partial<Transaction>) => void;
   onLocationChange: (location: TransactionLocationDTO) => Promise<void>;
   onStatusChange: (status: ReviewedStatus) => void;
+  onPayerSaved: (id: string, version: number) => void;
 }
 
 /** A saved transaction's details. */
-export function TransactionView({ txn, onChange, onStatusChange, onLocationChange }: Props) {
+export function TransactionView({ txn, onChange, onStatusChange, onLocationChange, onPayerSaved }: Props) {
   const isCard = useAppSelector((state) =>
     state.accounts.allAccounts.some(({ id, type }) => id === txn.accountId && type === 'creditCard'),
   );
@@ -68,7 +69,7 @@ export function TransactionView({ txn, onChange, onStatusChange, onLocationChang
 
       <TransactionFacts txn={txn} sources={sources} isTransfer={isTransfer} onChange={onChange} />
 
-      {!isTransfer && txn.id && <Payer key={txn.id + String(txn.version)} id={txn.id} />}
+      {!isTransfer && txn.id && <Payer key={txn.id + String(txn.version)} id={txn.id} onSaved={onPayerSaved} />}
       {txn.id && !isTransfer && isCard && (
         <CardEMI key={`emi-${txn.id}-${txn.version}`} id={txn.id} canConvert={Number(txn.outflow) > 0} />
       )}

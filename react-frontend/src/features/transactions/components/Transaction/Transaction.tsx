@@ -63,7 +63,7 @@ export function Transaction({ accountId = '' }: { accountId?: string }) {
   const isLoading = loading === LoadingState.PENDING;
   const isLoadingMore = loadingMore === LoadingState.PENDING;
 
-  const { txn: openTxn, isDetailOpen, isAddingNew, change, reset } = open;
+  const { txn: openTxn, isDetailOpen, isAddingNew, change, payerSaved, reset } = open;
   const { save, remove, setStatus, saveLocation } = saves;
   useEffect(() => {
     if (!openTxn || !isDetailOpen) {
@@ -81,9 +81,10 @@ export function Transaction({ accountId = '' }: { accountId?: string }) {
         onClose={reset}
         onStatusChange={setStatus}
         onLocationChange={saveLocation}
+        onPayerSaved={payerSaved}
       />,
     );
-  }, [openTxn, isDetailOpen, isAddingNew, setSidePanelContent, change, save, remove, reset, setStatus, saveLocation]);
+  }, [openTxn, isDetailOpen, isAddingNew, setSidePanelContent, change, save, remove, reset, setStatus, saveLocation, payerSaved]);
 
   return (
     <div className={`${styles.page} ${isPage ? styles.standalonePage : ''}`}>

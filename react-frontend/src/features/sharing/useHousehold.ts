@@ -34,7 +34,7 @@ interface Household {
   };
 }
 
-export function useHousehold(transactionId?: string) {
+export function useHousehold(transactionId?: string, onPayerSaved?: (id: string, version: number) => void) {
   const dispatch = useAppDispatch();
   const url = transactionId ? 'household/transactions/' + transactionId : 'household';
   const [data, setData] = useState<Household>();
@@ -69,7 +69,10 @@ export function useHousehold(transactionId?: string) {
     setBusy(true);
     try {
       const result = await apiClient.post<{ version?: number }>(path, body);
-      if (transactionId && result.version) dispatch(payerSaved({ id: transactionId, version: result.version }));
+      if (transactionId && result.version) {
+        dispatch(payerSaved({ id: transactionId, version: result.version }));
+        onPayerSaved?.(transactionId, result.version);
+      }
       dispatch(refreshReports());
       if (path === 'household/owners') {
         setEdits({});

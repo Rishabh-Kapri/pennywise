@@ -57,6 +57,7 @@ interface Props {
   onClose: () => void;
   onLocationChange: (location: TransactionLocationDTO) => Promise<void>;
   onStatusChange: (status: ReviewedStatus) => void;
+  onPayerSaved: (id: string, version: number) => void;
 }
 
 export function TransactionDetailPanel({
@@ -68,6 +69,7 @@ export function TransactionDetailPanel({
   onClose,
   onStatusChange,
   onLocationChange,
+  onPayerSaved,
 }: Props) {
   const [savingLocation, setSavingLocation] = useState(false);
   const saveButton = (
@@ -119,6 +121,7 @@ export function TransactionDetailPanel({
         txn={txn}
         onChange={onChange}
         onStatusChange={onStatusChange}
+        onPayerSaved={onPayerSaved}
         onLocationChange={async (location) => {
           setSavingLocation(true);
           try {

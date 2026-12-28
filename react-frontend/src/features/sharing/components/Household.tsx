@@ -43,8 +43,14 @@ export function AccountOwnership({ h }: { h: ReturnType<typeof useHousehold> }) 
   );
 }
 
-export function Payer({ id }: { id: string }) {
-  const h = useHousehold(id);
+interface PayerProps {
+  id: string;
+  /** Saving who paid makes a new version of the transaction. */
+  onSaved: (id: string, version: number) => void;
+}
+
+export function Payer({ id, onSaved }: PayerProps) {
+  const h = useHousehold(id, onSaved);
   if (h.error) return <Retry {...h} />;
   if (!h.payer) return null;
   return (

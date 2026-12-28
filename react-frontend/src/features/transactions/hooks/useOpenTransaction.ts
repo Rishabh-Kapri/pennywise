@@ -100,6 +100,16 @@ export function useOpenTransaction(accountId: string, budgetId: string) {
     setTxn((current) => current && { ...current, ...changes });
   }, []);
 
+  /**
+   * Moves the draft past a version its own panel just saved, keeping unsaved
+   * edits. A bigger step means someone else changed it, so it stays a conflict.
+   */
+  const payerSaved = useCallback((id: string, version: number) => {
+    setTxn((current) =>
+      current?.id === id && current.version != null && current.version + 1 === version ? { ...current, version } : current,
+    );
+  }, []);
+
   return {
     txn,
     setTxn,
@@ -114,5 +124,6 @@ export function useOpenTransaction(accountId: string, budgetId: string) {
     showDetails,
     hideDetails,
     change,
+    payerSaved,
   };
 }
