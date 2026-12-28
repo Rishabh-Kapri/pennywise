@@ -407,6 +407,7 @@ func main() {
 			RefetchGmail: service.NewGmailRefetch(ingestClient),
 			Accounts:     database.Account,
 			Categories:   database.Category,
+			Transactions: database.Transaction,
 			LLMModels:    database.UserLLMModel,
 		}),
 	)

@@ -33,6 +33,7 @@ import {
   isParked,
   isReceiptRow,
   isStatementRow,
+  canRunAgain,
   isStopped,
   jobLabel,
   jobState,
@@ -419,6 +420,31 @@ function JobTechnical({ detail }: { detail: JobDetail }) {
   );
 }
 
+/** Sends a finished email or text through again, for one that was read wrongly or before Pennywise knew its kind. */
+function RunAgain({ row }: { row: JobRow }) {
+  const dispatch = useAppDispatch();
+  const isDemoUser = useAppSelector(selectIsDemoUser);
+  const actingJobId = useAppSelector((state) => state.jobs.actingJobId);
+  const { id } = row.jobs[0];
+  if (isDemoUser) return null;
+  const run = async () => {
+    try {
+      await dispatch(runJobAction({ id, action: 'run-again' })).unwrap();
+      toast.success('Running it again');
+    } catch (err) {
+      toast.error("Couldn't run it again", { description: errorMessage(err, 'Please try again.') });
+    }
+  };
+  return (
+    <div className={styles.openLinks}>
+      <Button variant="secondary" disabled={actingJobId !== null} onClick={() => void run()}>
+        <ArrowsClockwise size={16} className={actingJobId === id ? styles.spin : undefined} />
+        Run again
+      </Button>
+    </div>
+  );
+}
+
 /** What opening a row shows. It loads the jobs it needs, again after each refresh. */
 function RowDetails({ row }: { row: JobRow }) {
   const dispatch = useAppDispatch();
@@ -504,6 +530,7 @@ function RowDetails({ row }: { row: JobRow }) {
               {receivedAt && ` · Received ${formatTime(receivedAt)}`}
             </p>
           )}
+          {canRunAgain(row) && !isStopped(row) && <RunAgain row={row} />}
         </>
       )}
       <UsageReceipt jobs={jobs} />

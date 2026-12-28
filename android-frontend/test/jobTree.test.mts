@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { finish, test } from './harness.mts';
-import { buildRows, buildRun, emailGroup, messageSteps, receiptReason, receiptTitle, shortSteps, type JobRow, type JobRun } from '../src/features/jobs/jobTree.ts';
+import { buildRows, buildRun, canRunAgain, emailGroup, messageSteps, receiptReason, receiptTitle, shortSteps, type JobRow, type JobRun } from '../src/features/jobs/jobTree.ts';
 import { mergeBySource, splitByDay } from '../src/features/jobs/runGroups.ts';
 import type { JobSummary, JobTree } from '../src/features/jobs/types.ts';
 
@@ -25,6 +25,18 @@ function row(jobs: JobSummary[]): JobRow {
   assert.ok(built);
   return built;
 }
+
+await test('any finished message can run again, except one in Review', () => {
+  const message = (label?: string, status: JobSummary['status'] = 'succeeded') =>
+    row([job('m', 'message.received'), ...(label ? [job('r', 'pipeline.report', 'm', { label, status })] : [])]);
+  for (const outcome of ['not_transaction', 'refund', 'bill', 'statement', 'transaction_created', 'unverified']) {
+    assert.equal(canRunAgain(message(outcome)), true, outcome);
+  }
+  assert.equal(canRunAgain(message('needs_review')), false);
+  assert.equal(canRunAgain(message('not_transaction', 'running')), false);
+  assert.equal(canRunAgain(message()), false);
+  assert.equal(canRunAgain(row([job('b', 'receipt.read')])), false);
+});
 
 await test('a bill says what became of it', () => {
   const bill = (receipt: JobSummary['receipt'], save: Partial<JobSummary> = {}) =>

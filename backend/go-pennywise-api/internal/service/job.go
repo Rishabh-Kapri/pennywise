@@ -136,8 +136,9 @@ type JobService interface {
 	// RetryFailed queues every dead job with this error code again and returns
 	// how many it queued.
 	RetryFailed(ctx context.Context, errorCode string) (int, error)
-	// RunAgain sends a message the pipeline stopped through it again, replacing
-	// the stopped run. CodeJobInvalidState unless it's such a message.
+	// RunAgain sends a finished message through the pipeline again from the
+	// start, whatever it came to, replacing the old run. CodeJobInvalidState
+	// while it is still running, waits in Review, or its payment exists.
 	RunAgain(ctx context.Context, id uuid.UUID) error
 	// Continue carries on with a message parked for review, from the step after
 	// the one that parked it. CodeJobInvalidState unless it's parked and has
@@ -479,8 +480,8 @@ func (s *jobService) RunAgain(ctx context.Context, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	if !stoppedMessage(chain) {
-		return errs.New(errs.CodeJobInvalidState, "the message didn't stop in the pipeline")
+	if latestReport(chain) == nil || slices.ContainsFunc(chain, func(j job.Job) bool { return j.Status != job.SucceededJobStatus }) {
+		return errs.New(errs.CodeJobInvalidState, "This message hasn't finished yet.")
 	}
 
 	var msg model.ReceivedMessage
@@ -494,7 +495,10 @@ func (s *jobService) RunAgain(ctx context.Context, id uuid.UUID) error {
 	// done -> processing; a message with no row gets one when this run reports.
 	if row != nil {
 		if row.Status != model.InboundMessageDone || jobByID(chain, row.ReportJobID) == nil {
-			return errs.New(errs.CodeJobInvalidState, "the message has a newer run")
+			return errs.New(errs.CodeJobInvalidState, "This message has a newer run, or is waiting in Review.")
+		}
+		if err := s.noPayment(ctx, row); err != nil {
+			return err
 		}
 		if err := s.moveMessage(ctx, row, model.InboundMessageProcessing); err != nil {
 			return err
@@ -518,6 +522,27 @@ func (s *jobService) RunAgain(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 	return s.store.Dismiss(ctx, jobIDs(chain))
+}
+
+// noPayment refuses a message whose payment is still there. Reading it again
+// could give another amount or date, and that would be a second payment.
+func (s *jobService) noPayment(ctx context.Context, row *model.InboundMessage) error {
+	for _, id := range row.TransactionIDs {
+		if s.review.Transactions == nil {
+			return errs.New(errs.CodeInternalError, "transaction store is not configured")
+		}
+		txn, err := s.review.Transactions.GetById(ctx, row.BudgetID, id)
+		if errors.Is(err, repository.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return errs.Wrap(errs.CodeTransactionLookupFailed, "get the message's payment", err)
+		}
+		if !txn.Deleted {
+			return errs.New(errs.CodeJobInvalidState, "This message already has a payment. Delete that payment first, then run it again.")
+		}
+	}
+	return nil
 }
 
 func (s *jobService) Continue(ctx context.Context, id uuid.UUID) error {
@@ -741,26 +766,6 @@ func jobIDs(jobs []job.Job) []uuid.UUID {
 		ids = append(ids, jobs[i].ID)
 	}
 	return ids
-}
-
-// stoppedMessage reports whether a message's jobs all finished and the pipeline
-// ended it without the transaction it should have had.
-func stoppedMessage(chain []job.Job) bool {
-	stopped := false
-	for i := range chain {
-		if chain[i].Status != job.SucceededJobStatus {
-			return false
-		}
-		if chain[i].Type != model.JobTypePipelineReport {
-			continue
-		}
-		var report model.PipelineReportPayload
-		if err := json.Unmarshal(chain[i].Payload, &report); err != nil {
-			return false
-		}
-		stopped = report.Outcome == model.MessageOutcomeUnverified || report.Outcome == model.MessageOutcomeNoPrediction
-	}
-	return stopped
 }
 
 // visibleJob loads a job the budget may see, applying the same rule as

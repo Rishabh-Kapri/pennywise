@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -145,6 +146,12 @@ func (h *jobHandler) RunAgain(c *gin.Context) {
 		return
 	}
 	if err := h.service.RunAgain(c.Request.Context(), id); err != nil {
+		var e *errs.Error
+		if errors.As(err, &e) && e.Code == errs.CodeJobInvalidState {
+			// It says what to do first, such as deleting the payment it made.
+			c.JSON(http.StatusConflict, gin.H{"error": e.Message})
+			return
+		}
 		writeJobError(c, err)
 		return
 	}

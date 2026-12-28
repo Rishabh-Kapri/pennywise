@@ -7,7 +7,7 @@ import { colors, radii, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
 import { errorText } from '../../ai/llmSetup';
 import { formatDuration, rowReason, rowTitle } from '../jobText';
-import { buildAttempts, focusJob, isReceiptRow, isStatementRow, jobLabel, jobState, messageSteps, rowJobs, rowReceipt, shortSteps, waitingForServer, type JobRow, type MessageStep } from '../jobTree';
+import { buildAttempts, canRunAgain, focusJob, isReceiptRow, isStatementRow, jobLabel, jobState, messageSteps, rowJobs, rowReceipt, shortSteps, waitingForServer, type JobRow, type MessageStep } from '../jobTree';
 import type { JobDetail, MessageStepResult } from '../types';
 
 function stepColor(state: MessageStep['state']): string {
@@ -81,14 +81,14 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
   const reason = (details[focus.id]?.payload as { reason?: string } | undefined)?.reason;
   const isMessage = row.jobs[0].type === 'message.received';
 
-  const act = async (id: string, action: 'retry' | 'cancel') => {
+  const act = async (id: string, action: 'retry' | 'cancel' | 'run-again') => {
     setBusy(true);
     try {
       await apiClient.post(`jobs/${id}/${action}`, {});
       onChanged();
       onClose();
     } catch (err) {
-      Alert.alert(`Couldn't ${action} the job`, errorText(err, 'Please try again.'));
+      Alert.alert(action === 'run-again' ? "Couldn't run it again" : `Couldn't ${action} the job`, errorText(err, 'Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -100,7 +100,13 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
       size="tall"
       title={rowTitle(row)}
       onClose={onClose}
-      footer={dead ? <Button disabled={busy} onPress={() => void act(dead.id, 'retry')}>{busy ? 'Queueing…' : 'Retry'}</Button> : undefined}
+      footer={
+        dead ? (
+          <Button disabled={busy} onPress={() => void act(dead.id, 'retry')}>{busy ? 'Queueing…' : 'Retry'}</Button>
+        ) : canRunAgain(row) ? (
+          <Button variant="secondary" disabled={busy} onPress={() => void act(row.jobs[0].id, 'run-again')}>{busy ? 'Queueing…' : 'Run again'}</Button>
+        ) : undefined
+      }
     >
       <ScrollView contentContainerStyle={styles.body}>
         {isMessage ? <StepLine steps={messageSteps(row)} /> : null}

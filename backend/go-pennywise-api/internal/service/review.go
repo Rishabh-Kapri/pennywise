@@ -57,6 +57,7 @@ type ReviewDeps struct {
 	RefetchGmail func(context.Context, string, string) (model.ReceivedMessage, error)
 	Accounts     repository.AccountRepository
 	Categories   repository.CategoryRepository
+	Transactions repository.TransactionRepository
 	LLMModels    repository.UserLLMModelRepository
 }
 
