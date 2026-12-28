@@ -21,7 +21,7 @@ import {
   syncCurrentChatHistory,
   upsertChatHistory
 } from './chatHistory';
-import { chatMessagesFromConversationMessages, mergeMessageParts } from './conversationMessages';
+import { appendStreamed, chatMessagesFromConversationMessages, mergeMessageParts, orderedParts } from './conversationMessages';
 
 const initialState: AgentState = {
   messages: [],
@@ -171,6 +171,8 @@ const agentSlice = createSlice({
 
       const targetMessage = findAssistantMessageForStream(state, action.payload.messageId);
       if (targetMessage) {
+        // Beside thinking or a tool, the text keeps its place among them.
+        if (targetMessage.parts?.length) targetMessage.parts = appendStreamed(orderedParts(targetMessage), 'TEXT', text);
         targetMessage.text += text;
         targetMessage.eventName = targetMessage.eventName ?? TEXT_DELTA_EVENT;
         targetMessage.streamMessageId = action.payload.messageId ?? targetMessage.streamMessageId;
@@ -186,6 +188,32 @@ const agentSlice = createSlice({
       });
       syncCurrentChatHistory(state);
     },
+    appendAgentReasoningDelta: (state, action: PayloadAction<AppendAgentTextDeltaPayload>) => {
+      const { text, messageId } = action.payload;
+      if (!text) {
+        return;
+      }
+
+      const targetMessage = findAssistantMessageForStream(state, messageId);
+      if (targetMessage) {
+        targetMessage.parts = appendStreamed(orderedParts(targetMessage), 'REASONING', text);
+      } else {
+        appendAssistantMessage(state, {
+          eventName: TEXT_DELTA_EVENT,
+          text: '',
+          parts: [{ type: 'REASONING', content: text }],
+          runId: state.currentRunId ?? undefined,
+          streamMessageId: messageId
+        });
+      }
+      syncCurrentChatHistory(state);
+    },
+    updateAgentConversationTitle: (state, action: PayloadAction<{ conversationId: string; title: string }>) => {
+      const conversation = state.chatHistoryById[action.payload.conversationId];
+      if (conversation) {
+        conversation.title = action.payload.title;
+      }
+    },
     appendAgentEvent: (state, action: PayloadAction<AppendAgentEventPayload>) => {
       appendAssistantMessage(state, {
         eventName: action.payload.eventName,
@@ -197,7 +225,7 @@ const agentSlice = createSlice({
     appendAgentMessagePart: (state, action: PayloadAction<AppendAgentMessagePartPayload>) => {
       const targetMessage = findAssistantMessageForStream(state, action.payload.messageId);
       if (targetMessage) {
-        targetMessage.parts = mergeMessageParts(targetMessage.parts, [action.payload.part]);
+        targetMessage.parts = mergeMessageParts(orderedParts(targetMessage), [action.payload.part]);
         targetMessage.eventName = action.payload.eventName ?? targetMessage.eventName ?? TEXT_DELTA_EVENT;
         targetMessage.streamMessageId = action.payload.messageId ?? targetMessage.streamMessageId;
         syncCurrentChatHistory(state);
@@ -329,10 +357,12 @@ const agentSlice = createSlice({
 export const {
   appendAgentEvent,
   appendAgentMessagePart,
+  appendAgentReasoningDelta,
   appendAgentTextDelta,
   clearAgentChat,
   selectAgentConversation,
-  setSelectedAgentModel
+  setSelectedAgentModel,
+  updateAgentConversationTitle
 } = agentSlice.actions;
 
 export const selectAgentMessages = (state: RootState) => state.agent.messages;

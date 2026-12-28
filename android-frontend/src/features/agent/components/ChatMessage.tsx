@@ -1,5 +1,6 @@
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { Sparkles } from 'lucide-react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ChevronDown, ChevronRight, Sparkles } from 'lucide-react-native';
 import Markdown from 'react-native-markdown-display';
 import { layout } from '../../../components/layout';
 import { AppText } from '../../../components/AppText';
@@ -67,6 +68,28 @@ function AgentMarkdown({ text }: { text: string }) {
   return <Markdown style={markdownStyles}>{text}</Markdown>;
 }
 
+/** What the model thought before it answered, folded away. */
+function AgentReasoningPart({ text }: { text: string }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const Chevron = isOpen ? ChevronDown : ChevronRight;
+
+  return (
+    <View style={layout.gapXs}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: isOpen }}
+        hitSlop={8}
+        style={styles.reasoningToggle}
+        onPress={() => setIsOpen(!isOpen)}
+      >
+        <Chevron size={14} color={colors.muted} />
+        <AppText muted style={styles.loadingText}>Thinking</AppText>
+      </Pressable>
+      {isOpen ? <AppText muted style={styles.toolSummary}>{text.trim()}</AppText> : null}
+    </View>
+  );
+}
+
 function AgentMessageBody({ message }: { message: AgentChatMessage }) {
   if (message.eventName === AGENT_LOADING_EVENT) {
     return (
@@ -98,6 +121,11 @@ function AgentMessageBody({ message }: { message: AgentChatMessage }) {
 
         if (partType === 'TOOL_CALL') {
           return <AgentToolPart key={key} part={part} />;
+        }
+
+        if (partType === 'REASONING') {
+          const text = messagePartText(part);
+          return text.trim() ? <AgentReasoningPart key={key} text={text} /> : null;
         }
 
         if (partType === 'TEXT') {
@@ -239,6 +267,11 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 14,
     lineHeight: 18
+  },
+  reasoningToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs
   },
   toolPart: {
     flexDirection: 'row',

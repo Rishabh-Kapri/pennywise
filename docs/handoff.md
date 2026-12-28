@@ -27,6 +27,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ### 28 December 2026
 
+- **Chat on Android shows thinking folded away** (`fix/android-chat-thinking`). Models that send their thinking, such as Qwen, filled the chat with one bubble per word, then the end-of-run event and the title. Unknown events are now left out. Tested by replaying the events; not seen on a phone yet.
 - **Adding models is easier** (migration `00085`): **Add chat model** opens the provider's own list, with search, prices and what each model can do, and adds as many as you tick. OpenRouter, Ollama, OpenAI and Anthropic have lists; a name can still be typed. Privacy is set once per key, and a model can differ. On web and Android; the Android screens are type-checked only.
 - **Chat replies have no token limit** unless you set one on the model. It was 4,096 for everyone, thinking included. Ollama models also have a context size, 16,384 unless set.
 - **Amounts no longer disappear from what cloud models get.** An email's lines were joined without a space, so an amount after a name was hidden with it. Only the text for cloud models changed; duplicate checks and learned payees use the same text as before.
