@@ -19,6 +19,8 @@ export type Bill = {
   problem?: string;
   /** The message it was read from can be shown. */
   fromMessage?: boolean;
+  /** Its saved PDFs. */
+  files?: { id: string; fileName: string }[];
   /** unconfirmed: due with no payment seen, which doesn't mean unpaid. */
   status: 'upcoming' | 'unconfirmed' | 'paid' | 'dismissed';
   payment?: ExpectedTransaction | null;

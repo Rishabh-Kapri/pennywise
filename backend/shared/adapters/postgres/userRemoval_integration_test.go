@@ -32,6 +32,9 @@ func TestRemoveUserAndOwnedBudgets(t *testing.T) {
  VALUES ($1,'Shop',10,'refund',current_date), ($2,'Shop',10,'refund',current_date)`, owned, shared)
 	exec(`INSERT INTO memory_notes(budget_id,private_to,kind,body,subject_key)
  VALUES ($1,$2,'preference','Personal note','shop'), ($1,$3,'preference','Other note','shop')`, shared, user, other)
+	billKey := owned.String() + "/bills/file.pdf"
+	exec("INSERT INTO bill_files(budget_id,source_key,position,mailbox,file_name,size_bytes,storage_path) VALUES($1,'bill',0,$2,'bill.pdf',1,$3)", owned, email, billKey)
+	exec("INSERT INTO document_blobs(key,body) VALUES($1,'x')", billKey)
 	repo := NewUserRemoval(pool)
 	require.ErrorIs(t, repo.RemoveUser(ctx, user, "wrong@example.test", true), repository.ErrNotFound)
 	_, err := pool.Exec(ctx, "DELETE FROM audit_history WHERE budget_id=$1", owned)
@@ -50,10 +53,12 @@ func TestRemoveUserAndOwnedBudgets(t *testing.T) {
  AND NOT EXISTS (SELECT FROM memory_notes WHERE private_to=$5)
  AND NOT EXISTS (SELECT FROM audit_operations WHERE budget_id=$3)
  AND NOT EXISTS (SELECT FROM audit_history WHERE budget_id=$3)
- AND NOT EXISTS (SELECT FROM document_blobs WHERE key=$4)`, shared, other, owned, key, user).Scan(&ok))
+ AND NOT EXISTS (SELECT FROM document_blobs WHERE key IN ($4,$6))`, shared, other, owned, key, user, billKey).Scan(&ok))
 	require.True(t, ok)
 	files, err := repo.PendingFiles(ctx)
 	require.NoError(t, err)
 	require.Contains(t, files, key)
+	require.Contains(t, files, billKey)
+	require.NoError(t, repo.FileDeleted(ctx, billKey))
 	require.NoError(t, repo.FileDeleted(ctx, key))
 }

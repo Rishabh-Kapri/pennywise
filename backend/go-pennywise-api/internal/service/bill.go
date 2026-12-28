@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/storage"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
@@ -31,6 +32,9 @@ type Bills struct {
 	Rules repository.RecurringTransactionRepository
 	Audit repository.AuditedTxn
 	Tx    repository.DBTxn
+	// EmailFile downloads a file attached to an email, and Files keeps it.
+	EmailFile func(context.Context, model.MailFileRequest) ([]byte, error)
+	Files     storage.Store
 }
 
 func dayFrom(days int) string { return time.Now().AddDate(0, 0, days).Format(time.DateOnly) }
@@ -56,7 +60,7 @@ func (s Bills) Refresh(ctx context.Context, budget *uuid.UUID) error {
 		// One bad rule must not stop the rest.
 		failed = errors.Join(failed, s.expect(ctx, rule, today, horizon))
 	}
-	return errors.Join(failed, s.Repo.MatchPayments(ctx, budget))
+	return errors.Join(failed, s.Repo.MatchPayments(ctx, budget), s.Repo.AttachBillFiles(ctx, budget))
 }
 
 func (s Bills) needsRefresh(ctx context.Context, budget uuid.UUID, rules []model.RecurringTransaction, today, horizon string) (bool, error) {
@@ -115,15 +119,23 @@ func (s Bills) List(ctx context.Context) ([]model.Bill, error) {
 	if err := s.Refresh(ctx, &budget); err != nil {
 		return nil, err
 	}
-	return s.Repo.Bills(ctx, budget, dayFrom(-billHistoryDays), dayFrom(0), dayFrom(billHorizonDays))
+	bills, err := s.Repo.Bills(ctx, budget, dayFrom(-billHistoryDays), dayFrom(0), dayFrom(billHorizonDays))
+	for i := range bills {
+		bills[i].Files = openFiles(ctx, bills[i].Files)
+		for j, f := range bills[i].Files {
+			bills[i].Files[j] = model.BillFile{ID: f.ID, FileName: f.FileName, Size: f.Size}
+		}
+	}
+	return bills, err
 }
 
-// SaveNotice records what a biller sent. A date too far off to be a real due
+// SaveNotice records what a biller sent and returns its bill, or uuid.Nil when
+// there is nothing to show. A date too far off to be a real due
 // date is dropped rather than shown.
-func (s Bills) SaveNotice(ctx context.Context, budget uuid.UUID, n model.BillNotice) error {
+func (s Bills) SaveNotice(ctx context.Context, budget uuid.UUID, n model.BillNotice) (id uuid.UUID, err error) {
 	n.Biller = strings.TrimSpace(n.Biller)
 	if len(n.Biller) > 200 {
-		return nil
+		return id, nil
 	}
 	if n.Problem != "" {
 		// It waits for a person, who fills in whatever is missing.
@@ -137,9 +149,13 @@ func (s Bills) SaveNotice(ctx context.Context, budget uuid.UUID, n model.BillNot
 			n.DueDate = ""
 		}
 	} else if n.Biller == "" || !validMoney(n.Amount) || n.DueDate < dayFrom(-90) || n.DueDate > dayFrom(400) {
-		return nil
+		return id, nil
 	}
-	return s.Tx.Do(ctx, func(ctx context.Context) error { return s.Repo.SaveNotice(ctx, budget, n) })
+	err = s.Tx.Do(ctx, func(ctx context.Context) error {
+		id, err = s.Repo.SaveNotice(ctx, budget, n)
+		return err
+	})
+	return id, err
 }
 
 func (s Bills) Save(ctx context.Context, id uuid.UUID, in model.BillInput, create bool) error {
@@ -169,7 +185,12 @@ func (s Bills) Pay(ctx context.Context, id uuid.UUID, transaction *uuid.UUID) er
 		kind = "UNMATCH_BILL"
 	}
 	op := operation(ctx, kind)
-	return s.Audit.Do(ctx, op, func(ctx context.Context) error { return s.Repo.PayBill(ctx, op, id, transaction) })
+	return s.Audit.Do(ctx, op, func(ctx context.Context) error {
+		if err := s.Repo.PayBill(ctx, op, id, transaction); err != nil {
+			return err
+		}
+		return s.Repo.AttachBillFiles(ctx, &op.BudgetID)
+	})
 }
 
 func (s Bills) Candidates(ctx context.Context, id uuid.UUID) ([]model.ExpectedTransaction, error) {

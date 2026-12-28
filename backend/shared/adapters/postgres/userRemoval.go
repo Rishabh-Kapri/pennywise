@@ -39,6 +39,7 @@ func (r *userRemovalRepo) RemoveUser(ctx context.Context, user uuid.UUID, email 
 		// payment. Only unattached uploads are private to their uploader.
 		const paths = `WITH files AS (
  SELECT storage_path AS key FROM transaction_documents WHERE budget_id=ANY($1)
+ UNION SELECT storage_path FROM bill_files WHERE budget_id=ANY($1)
  UNION SELECT file_path FROM statement_imports WHERE budget_id=ANY($1)
  UNION SELECT storage_path FROM receipt_uploads WHERE budget_id=ANY($1) OR (uploaded_by=$2 AND document_id IS NULL)
  ) `

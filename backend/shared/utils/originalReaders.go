@@ -16,3 +16,16 @@ func OriginalReaders(ctx context.Context) []uuid.UUID {
 	ids, _ := ctx.Value(originalReadersKey{}).([]uuid.UUID)
 	return ids
 }
+
+type readableMailboxesKey struct{}
+
+// WithReadableMailboxes sets the mailboxes, in lower case, whose emails the
+// caller can read. Missing means none.
+func WithReadableMailboxes(ctx context.Context, mailboxes []string) context.Context {
+	return context.WithValue(ctx, readableMailboxesKey{}, mailboxes)
+}
+
+func ReadableMailboxes(ctx context.Context) []string {
+	mailboxes, _ := ctx.Value(readableMailboxesKey{}).([]string)
+	return append([]string{}, mailboxes...)
+}

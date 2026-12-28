@@ -6,6 +6,7 @@ import (
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -62,8 +63,8 @@ func TestBills(t *testing.T) {
 	require.True(t, bills[0].Estimated)
 	require.Equal(t, "unconfirmed", bills[0].Status)
 	notice := model.BillNotice{Biller: "TATA POWER", Amount: 1840.5, DueDate: "2026-03-14"}
-	require.NoError(t, repo.SaveNotice(ctx, b, notice))
-	require.NoError(t, repo.SaveNotice(ctx, b, notice))
+	saveNotice(t, repo, b, notice)
+	saveNotice(t, repo, b, notice)
 	bills = list()
 	require.Len(t, bills, 1)
 	require.False(t, bills[0].Estimated)
@@ -81,14 +82,14 @@ func TestBills(t *testing.T) {
 	require.Equal(t, "paid", bills[0].Status)
 	require.Equal(t, paid, bills[0].Payment.ID)
 	// A replayed reminder doesn't open it again.
-	require.NoError(t, repo.SaveNotice(ctx, b, model.BillNotice{Biller: "Tata Power", Amount: 2000, DueDate: "2026-03-16"}))
+	saveNotice(t, repo, b, model.BillNotice{Biller: "Tata Power", Amount: 2000, DueDate: "2026-03-16"})
 	bills = list()
 	require.Len(t, bills, 1)
 	require.Equal(t, "paid", bills[0].Status)
 	require.Equal(t, 1840.5, bills[0].Amount)
 
 	// The next estimate follows what was paid. A bill that came first is adopted.
-	require.NoError(t, repo.SaveNotice(ctx, b, model.BillNotice{Biller: "Electricity", Amount: 1700, DueDate: "2026-04-12"}))
+	saveNotice(t, repo, b, model.BillNotice{Biller: "Electricity", Amount: 1700, DueDate: "2026-04-12"})
 	require.NoError(t, repo.AddOccurrence(ctx, *rule, "2026-04-10"))
 	require.NoError(t, repo.AddOccurrence(ctx, *rule, "2026-05-10"))
 	bills = list()
@@ -202,7 +203,7 @@ func TestCardDues(t *testing.T) {
 	require.Equal(t, "unconfirmed", got.Status)
 
 	// A reminder about the statement isn't a second bill.
-	require.NoError(t, repo.SaveNotice(ctx, b, model.BillNotice{Biller: "HDFC Bank", Amount: 5000, DueDate: "2026-03-18"}))
+	saveNotice(t, repo, b, model.BillNotice{Biller: "HDFC Bank", Amount: 5000, DueDate: "2026-03-18"})
 	bills, err := repo.Bills(ctx, b, "2026-01-01", "2026-03-20", "2026-04-20")
 	require.NoError(t, err)
 	require.Empty(t, bills)
@@ -239,7 +240,7 @@ func TestBillNoticesFromOneCompany(t *testing.T) {
 		if n.Biller == "" {
 			n.Biller = "Zipnet"
 		}
-		require.NoError(t, repo.SaveNotice(ctx, b, n))
+		saveNotice(t, repo, b, n)
 		return list()
 	}
 	const home, office = "02244556677", "02299887711"
@@ -301,4 +302,97 @@ func TestBillNoticesFromOneCompany(t *testing.T) {
 	bills = save(model.BillNotice{Biller: "Citypower", Amount: 2317, DueDate: "2026-03-30", Problem: "Failed.", SourceKey: "m7"})
 	require.Len(t, bills, 4)
 	require.Equal(t, "Failed.", bills[3].Problem)
+}
+
+func saveNotice(t *testing.T, repo repository.BillRepository, b uuid.UUID, n model.BillNotice) uuid.UUID {
+	t.Helper()
+	id, err := repo.SaveNotice(t.Context(), b, n)
+	require.NoError(t, err)
+	require.NotEqual(t, uuid.Nil, id)
+	return id
+}
+
+func TestBillFiles(t *testing.T) {
+	ctx := t.Context()
+	m := newMoneyBudget(t)
+	b := m.budgetID
+	repo, docs := NewBillRepository(m.pool), NewTransactionDocumentRepository(m.pool)
+	payee := uuid.New()
+	_, err := m.pool.Exec(ctx, `INSERT INTO payees(id,budget_id,name) VALUES($1,$2,'Sky net')`, payee, b)
+	require.NoError(t, err)
+	pay := func(date string) uuid.UUID {
+		id := uuid.New()
+		_, err := m.pool.Exec(ctx, `INSERT INTO transactions(id,budget_id,account_id,date,amount,status,payee_id) VALUES($1,$2,$3,$4,-500,'APPROVED',$5)`, id, b, m.checking, date, payee)
+		require.NoError(t, err)
+		return id
+	}
+	pdf := model.BillFile{ID: uuid.New(), FileName: "a.pdf", Size: 4, Mailbox: "Me@example.com", SourceKey: "email:gmail:1", StoragePath: "x/a.pdf"}
+	add := func(bill uuid.UUID, want bool) {
+		t.Helper()
+		added, err := repo.AddBillFile(ctx, b, bill, pdf)
+		require.NoError(t, err)
+		require.Equal(t, want, added)
+	}
+	files := func(bill uuid.UUID) []model.BillFile {
+		t.Helper()
+		got, err := repo.BillFiles(ctx, b, bill)
+		require.NoError(t, err)
+		return got
+	}
+
+	// Reading the email again replaces the bill, and the file follows.
+	unread := saveNotice(t, repo, b, model.BillNotice{Biller: "Sky net", Problem: "Locked.", SourceKey: pdf.SourceKey})
+	add(unread, true)
+	bill := saveNotice(t, repo, b, model.BillNotice{Biller: "Sky net", Amount: 500, DueDate: "2026-03-10", SourceKey: pdf.SourceKey})
+	require.NotEqual(t, unread, bill)
+	kept, err := repo.KeepBillFiles(ctx, b, bill, pdf.SourceKey)
+	require.NoError(t, err)
+	require.Equal(t, []int{0}, kept)
+	add(bill, false)
+	require.Len(t, files(bill), 1)
+	require.Equal(t, "me@example.com", files(bill)[0].Mailbox)
+	_, err = repo.BillFiles(ctx, uuid.New(), bill)
+	require.ErrorIs(t, err, repository.ErrNotFound, "another budget")
+
+	// It goes on the payment, for people who may read that mailbox.
+	first, second := pay("2026-03-09"), pay("2026-06-09")
+	me := utils.WithReadableMailboxes(ctx, []string{"me@example.com"})
+	on := func(ctx context.Context, txn uuid.UUID) []model.TransactionDocument {
+		t.Helper()
+		got, err := docs.GetByTransactionId(ctx, b, txn)
+		require.NoError(t, err)
+		return got
+	}
+	settle := func(txn *uuid.UUID) {
+		t.Helper()
+		_, err := m.pool.Exec(ctx, `UPDATE bills SET transaction_id=$2 WHERE id=$1`, bill, txn)
+		require.NoError(t, err)
+		for range 2 {
+			require.NoError(t, repo.AttachBillFiles(ctx, &b))
+		}
+	}
+	settle(&first)
+	require.Len(t, on(me, first), 1)
+	require.Equal(t, "Skynet_20260310.pdf", on(me, first)[0].FileName)
+	require.True(t, on(me, first)[0].FromBill)
+	require.Empty(t, on(utils.WithOriginalReaders(ctx, []uuid.UUID{uuid.New()}), first), "sharing documents doesn't share a mailbox")
+	page, err := docs.Search(me, b, model.DocumentFilter{Search: "skynet"})
+	require.NoError(t, err)
+	require.Equal(t, 1, page.Total)
+
+	// It follows the bill to another payment, or off it.
+	settle(&second)
+	require.Empty(t, on(me, first))
+	require.Len(t, on(me, second), 1)
+	settle(nil)
+	require.Empty(t, on(me, second))
+	require.Len(t, files(bill), 1, "the bill keeps it")
+
+	// One the user deletes stays away.
+	settle(&first)
+	require.ErrorIs(t, docs.DeleteById(ctx, b, pdf.ID), repository.ErrNotFound, "someone who can't see it can't delete it")
+	require.NoError(t, docs.DeleteById(me, b, pdf.ID))
+	require.NoError(t, repo.AttachBillFiles(ctx, nil))
+	require.Empty(t, on(me, first))
+	require.Empty(t, files(bill))
 }

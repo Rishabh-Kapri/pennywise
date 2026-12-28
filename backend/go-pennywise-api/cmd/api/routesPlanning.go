@@ -11,9 +11,10 @@ func (a *app) planningRoutes(r routes) {
 	reports := service.NewReportService(a.db.Report)
 	reportHandler := handler.ReportHandler{Service: reports}
 
-	billHandler := handler.Bills{Service: a.bills, EmailFile: service.NewGmailFile(a.ingest), Message: a.jobServices.Review.SourceMessage}
+	billHandler := handler.Bills{Service: a.bills, Message: a.jobServices.Review.SourceMessage}
 	billGroup := r.budget("/api/bills")
-	billGroup.GET("", r.read, billHandler.List)
+	billGroup.GET("", r.read, r.access.Load, billHandler.List)
+	billGroup.GET("/:id/files/:fileId", r.read, r.access.Load, billHandler.SavedFile)
 	billGroup.POST("", r.write, billHandler.Create)
 	billGroup.POST("/email-file", r.read, billHandler.File)
 	billGroup.GET("/:id/message", r.read, r.access.Load, billHandler.SourceMessage)

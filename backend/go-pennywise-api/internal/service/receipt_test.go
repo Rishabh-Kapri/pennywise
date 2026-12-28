@@ -128,13 +128,20 @@ func TestReceipts(t *testing.T) {
 	_, err := s.Read(ctx, id)
 	require.ErrorContains(t, err, "Attach a receipt first")
 
-	store.documents = []model.TransactionDocument{{ID: uuid.New()}, {ID: uuid.New()}}
+	bill := model.TransactionDocument{ID: uuid.New(), FromBill: true}
+	store.documents = []model.TransactionDocument{bill}
+	_, err = s.Read(ctx, id)
+	require.ErrorContains(t, err, "Attach a receipt first", "a bill's PDF never goes to the receipt model")
+
+	store.documents = []model.TransactionDocument{{ID: uuid.New()}, {ID: uuid.New()}, bill}
 	for range 2 { // asking twice reads once
 		view, err := s.Read(ctx, id)
 		require.NoError(t, err)
 		require.Equal(t, model.ReceiptReading, view.Status)
 	}
 	require.Len(t, store.payloads, 1)
+	require.NotContains(t, store.payloads[0], bill.ID.String())
+	store.documents = store.documents[:2]
 	for _, want := range []uuid.UUID{id, store.documents[0].ID, store.documents[1].ID} {
 		require.True(t, strings.Contains(store.payloads[0], want.String()))
 	}

@@ -1,5 +1,5 @@
+import { useMemo, useState } from 'react';
 import { useCanEdit } from '../sharing/useCanEdit';
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Plus } from 'lucide-react-native';
 import { layout } from '../../components/layout';
@@ -14,6 +14,7 @@ import { colors, radii, spacing } from '../../theme';
 import { formatCurrency, formatDayMonthYear, todayKey } from '../../utils/date';
 import { CardEMIList } from '../emi/CardEMI';
 import { SyncNotice } from '../mail/SyncNotice';
+import { DocumentViewer } from '../documents/components/DocumentViewer';
 import { DateField } from '../../components/DateField';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
 import { BillSource } from './BillSource';
@@ -92,6 +93,12 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
   const canEdit = useCanEdit();
   const [mode, setMode] = useState<'edit' | 'find'>();
   const [found, setFound] = useState<ExpectedTransaction[]>();
+  const [viewing, setViewing] = useState<{ id: string; fileName: string }>();
+  // The viewer downloads again whenever this object changes.
+  const file = useMemo(
+    () => viewing && { ...viewing, mimeType: 'application/pdf', contentPath: `bills/${bill.id}/files/${viewing.id}` },
+    [bill.id, viewing]
+  );
   const open = billOpen(bill);
   const state = open
     ? billWaiting(bill, todayKey())
@@ -155,9 +162,12 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
           </Button>
         </>
       ) : null}
-      {!canEdit || mode ? null : (
+      {mode || (!canEdit && !bill.files?.length) ? null : (
         <View style={layout.wrap}>
-          {open ? (
+          {bill.files?.map((f, n) => (
+            <PillButton key={f.id} label={n ? `Open ${f.fileName}` : 'Open the bill'} onPress={() => setViewing(f)} />
+          ))}
+          {!canEdit ? null : open ? (
             <>
               <PillButton
                 label="Mark paid"
@@ -176,6 +186,7 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
           )}
         </View>
       )}
+      {file ? <DocumentViewer doc={file} title={file.fileName} onClose={() => setViewing(undefined)} /> : null}
     </Card>
   );
 }

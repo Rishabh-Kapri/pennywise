@@ -26,6 +26,8 @@ type Bill struct {
 	Problem string `json:"problem,omitempty"`
 	// FromMessage is true when the message it was read from can be asked for.
 	FromMessage bool `json:"fromMessage,omitempty"`
+	// Files are its saved PDFs that the caller may open.
+	Files []BillFile `json:"files,omitempty"`
 	// ArrivedOn is when the biller's amount came in from a message.
 	ArrivedOn string `json:"arrivedOn,omitempty"`
 	// Status is upcoming, unconfirmed (due and no payment seen, which doesn't
@@ -114,4 +116,20 @@ type BillMessage struct {
 	ReceivedAt time.Time `json:"receivedAt"`
 	// Files are the names of its PDFs, in the order they are asked for.
 	Files []string `json:"files"`
+}
+
+// MaxBillPDFs is how many PDFs of one email are read and kept.
+const MaxBillPDFs = 3
+
+// BillFile is the saved PDF of an emailed bill.
+type BillFile struct {
+	ID       uuid.UUID `json:"id"`
+	FileName string    `json:"fileName"`
+	Size     int64     `json:"size"`
+	// Mailbox decides who may open it. SourceKey and Position say which of a
+	// message's PDFs it is.
+	Mailbox     string `json:"mailbox,omitempty"`
+	SourceKey   string `json:"sourceKey,omitempty"`
+	Position    int    `json:"position,omitempty"`
+	StoragePath string `json:"storagePath,omitempty"`
 }

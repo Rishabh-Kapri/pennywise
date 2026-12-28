@@ -112,9 +112,14 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
           onClose={() => setMode(undefined)}
         />
       )}
-      {canEdit && !mode && (
+      {!mode && (canEdit || !!bill.files?.length) && (
         <div className={styles.actions}>
-          {open && (
+          {bill.files?.map((f, n) => (
+            <Button key={f.id} size="sm" variant="ghost" title={f.fileName} onClick={() => void h.openFile(bill, f.id)}>
+              {n ? `Open ${f.fileName}` : 'Open the bill'}
+            </Button>
+          ))}
+          {canEdit && open && (
             <>
               <Button size="sm" variant="secondary" disabled={h.busy} onClick={() => void h.update(bill, { closed: 'paid' })}>
                 Mark paid
@@ -130,12 +135,12 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
               </Button>
             </>
           )}
-          {bill.payment && (
+          {canEdit && bill.payment && (
             <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.unpay(bill)}>
               Not this payment
             </Button>
           )}
-          {!open && !bill.payment && (
+          {canEdit && !open && !bill.payment && (
             <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.update(bill, { closed: '' })}>
               Reopen
             </Button>

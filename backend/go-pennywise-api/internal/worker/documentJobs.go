@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/jobrunner"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 )
@@ -31,13 +32,24 @@ func statementImport(deps Deps) jobrunner.HandlerFunc {
 // Repeating it is safe: a notice updates the bill of its period.
 func billSave(deps Deps) jobrunner.HandlerFunc {
 	return jobrunner.ForBudget(func(
-		ctx context.Context, _ *job.Job, budgetID uuid.UUID,
+		ctx context.Context, j *job.Job, budgetID uuid.UUID,
 		p model.BillSavePayload,
 	) (any, error) {
 		if m := p.Message; m.ExternalID != "" {
 			p.Bill.SourceKey = m.Source + ":" + m.Provider + ":" + m.ExternalID
 		}
-		return nil, deps.Bills.SaveNotice(ctx, budgetID, p.Bill)
+		id, err := deps.Bills.SaveNotice(ctx, budgetID, p.Bill)
+		if err != nil {
+			return nil, err
+		}
+		if err := deps.Bills.SaveFiles(ctx, budgetID, id, p.Bill.SourceKey, p.Message); err != nil {
+			if j.Attempt < j.MaxAttempts || ctx.Err() != nil {
+				return nil, err
+			}
+			// The bill matters more than its PDF, which may still be in the mailbox.
+			logger.Logger(ctx).Warn("couldn't keep a bill's PDF", "error", err)
+		}
+		return nil, nil
 	})
 }
 

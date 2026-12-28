@@ -104,7 +104,10 @@ func newApp(
 	a.access = service.NewDocumentAccessPolicy(db.DocumentSharing, db.MailConnection, db.AuditedTxn)
 	a.receipts = a.newReceiptUploads()
 	a.recurring = service.NewRecurringTransactionService(db.RecurringTransaction, a.transactions.Writer, db.DBTxn)
-	a.bills = service.Bills{Repo: db.Bills, Rules: db.RecurringTransaction, Audit: db.AuditedTxn, Tx: db.DBTxn}
+	a.bills = service.Bills{
+		Repo: db.Bills, Rules: db.RecurringTransaction, Audit: db.AuditedTxn, Tx: db.DBTxn,
+		EmailFile: service.NewGmailFile(a.ingest), Files: a.documents,
+	}
 	a.alerts = service.Alerts{
 		Repo:     db.Alerts,
 		Bills:    a.bills,

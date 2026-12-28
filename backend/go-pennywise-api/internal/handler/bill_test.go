@@ -28,6 +28,10 @@ func (f billSources) BillSource(_ context.Context, _, id uuid.UUID) (string, err
 	return "", repository.ErrNotFound
 }
 
+func (f billSources) BillFiles(context.Context, uuid.UUID, uuid.UUID) ([]model.BillFile, error) {
+	return nil, nil
+}
+
 func TestBillSourceMessage(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	mine, private := uuid.New(), uuid.New()
@@ -42,10 +46,10 @@ func TestBillSourceMessage(t *testing.T) {
 				{FileName: "logo.png"}, {FileName: "bill.pdf"}, {FileName: "bill.pdf"},
 			}}, nil
 		},
-		EmailFile: func(_ context.Context, in model.MailFileRequest) ([]byte, error) {
-			asked = append(asked, in)
-			return []byte("%PDF"), nil
-		},
+	}
+	h.Service.EmailFile = func(_ context.Context, in model.MailFileRequest) ([]byte, error) {
+		asked = append(asked, in)
+		return []byte("%PDF"), nil
 	}
 	router := gin.New()
 	router.Use(func(c *gin.Context) {

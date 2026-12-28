@@ -54,8 +54,10 @@ test('a bill that could not be read shows its email, to fill it in from', async 
   const bill = { id: 'b1', party: 'Skynet', dueDate: '', amount: 0, estimated: false, autopay: false, status: 'upcoming', fromMessage: true,
     problem: "Couldn't read the amount and the due date. Fill it in from the bill." };
   let saved: unknown;
+  const power = { ...bill, id: 'b2', party: 'Citypower', dueDate: daysAhead(5), amount: 900, problem: '', files: [{ id: 'f1', fileName: 'power.pdf' }] };
   let opened = false;
-  await page.route(/\/api\/bills(\/b1.*)?$/, async (route) => {
+  let openedSaved = false;
+  await page.route(/\/api\/bills(\/b[12].*)?$/, async (route) => {
     const request = route.request();
     if (request.method() === 'PUT') {
       saved = request.postDataJSON();
@@ -69,9 +71,18 @@ test('a bill that could not be read shows its email, to fill it in from', async 
       return route.fulfill({ json: { sender: 'Skynet <bills@skynet.example>', subject: 'Your broadband bill is ready', receivedAt: '2026-12-20T06:00:00Z',
         text: 'Hello,\nYour bill for December is ready.\nAmount payable: Rs 1,178.82\nPay by 5 Jan 2027', files: ['dec-bill.pdf'] } });
     }
-    return route.fulfill({ json: [bill] });
+    if (request.url().endsWith('/files/f1')) {
+      openedSaved = true;
+      return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4' });
+    }
+    return route.fulfill({ json: [bill, power] });
   });
   await page.goto('/settings?section=bills');
+  const read = page.getByRole('region', { name: 'Citypower bill' });
+  const popup2 = page.waitForEvent('popup');
+  await read.getByRole('button', { name: 'Open the bill' }).click();
+  await (await popup2).close();
+  expect(openedSaved).toBe(true);
   const card = page.getByRole('region', { name: 'Skynet bill needs you' });
   await expect(card.getByText('Your broadband bill is ready')).toBeVisible();
   await expect(card.getByRole('group', { name: 'Message' })).toContainText('Amount payable: Rs 1,178.82');

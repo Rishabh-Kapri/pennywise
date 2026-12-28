@@ -60,6 +60,8 @@ func (s Receipts) Read(ctx context.Context, transactionID uuid.UUID) (model.Rece
 	if err != nil {
 		return model.ReceiptView{}, err
 	}
+	// A bill's PDF may only be read by a model the owner allowed for bills.
+	documents = slices.DeleteFunc(documents, func(d model.TransactionDocument) bool { return d.FromBill })
 	if len(documents) == 0 {
 		return model.ReceiptView{}, errs.New(errs.CodeInvalidArgument, "Attach a receipt first.")
 	}

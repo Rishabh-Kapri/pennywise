@@ -61,6 +61,13 @@ func (p *DocumentAccessPolicy) As(ctx context.Context, user uuid.UUID) (context.
 		}
 	}
 	ctx = utils.WithOriginalReaders(ctx, ids)
+	mailboxes := []string{}
+	for account := range a.mailOwners {
+		if a.email(account) {
+			mailboxes = append(mailboxes, account)
+		}
+	}
+	ctx = utils.WithReadableMailboxes(ctx, mailboxes)
 	return context.WithValue(ctx, accessKey{}, a), nil
 }
 

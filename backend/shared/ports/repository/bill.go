@@ -28,7 +28,18 @@ type BillStore interface {
 	// Bills with different connection numbers are never the same one. When a
 	// number is missing and the amounts differ, it is added with a problem that
 	// asks the person.
-	SaveNotice(ctx context.Context, budget uuid.UUID, notice model.BillNotice) error
+	// It returns the bill the notice is about.
+	SaveNotice(ctx context.Context, budget uuid.UUID, notice model.BillNotice) (uuid.UUID, error)
+	// BillFiles are a bill's saved PDFs.
+	BillFiles(ctx context.Context, budget, id uuid.UUID) ([]model.BillFile, error)
+	// KeepBillFiles puts the files already saved from a message on this bill
+	// and returns their positions.
+	KeepBillFiles(ctx context.Context, budget, id uuid.UUID, sourceKey string) ([]int, error)
+	// AddBillFile records a stored PDF. False when it was already recorded.
+	AddBillFile(ctx context.Context, budget, id uuid.UUID, file model.BillFile) (bool, error)
+	// AttachBillFiles makes a paid bill's PDFs documents of its payment, and
+	// takes them off one that is no longer it. A nil budget covers every budget.
+	AttachBillFiles(ctx context.Context, budget *uuid.UUID) error
 	SaveBill(ctx context.Context, op model.AuditOperation, id uuid.UUID, in model.BillInput, create bool) error
 	// PayBill links the debit that paid a bill, or unlinks it when nil.
 	// ErrAuditConflict when the debit already paid another bill.

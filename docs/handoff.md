@@ -31,6 +31,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 ### 28 December 2026
 
 - **Any finished email or text can be run again** from Settings → Jobs, on web and Android, for one read wrongly or before Pennywise knew its kind, such as older refund emails. One that made a payment asks you to delete the payment first.
+- **Bill PDFs are kept** (migration `00080`), for bills that arrive from now on: up to three PDFs of 10 MB per email. **Open the bill** shows the saved copy, and once a payment settles the bill its PDF is on that payment and in Documents. Older bills still open from the mailbox.
 - **A bill that couldn't be read shows its email** (`fix/bill-details`): sender, subject, text and a button for the PDF, above the form to fill in, on web and Android. Only people who may read that mailbox see it. The Android view is type-checked only.
 
 ### 27 December 2026

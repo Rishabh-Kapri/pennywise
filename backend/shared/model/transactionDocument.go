@@ -17,9 +17,11 @@ type TransactionDocument struct {
 	MimeType      string    `json:"mimeType"`
 	SizeBytes     int64     `json:"sizeBytes"`
 	StoragePath   string    `json:"-"`
-	Deleted       bool      `json:"deleted"`
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
+	// FromBill marks the PDF of an emailed bill. It is never read as a receipt.
+	FromBill  bool      `json:"fromBill,omitempty"`
+	Deleted   bool      `json:"deleted"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // DocumentListItem is a document carrying the transaction context a

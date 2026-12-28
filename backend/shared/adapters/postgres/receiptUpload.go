@@ -95,7 +95,7 @@ func (r *receiptUploadStore) Outcomes(ctx context.Context, budgetID uuid.UUID, i
 type receiptPaymentFinder struct{ BaseRepository }
 
 const receiptPaymentSelect = `SELECT t.id,COALESCE(p.name,'') AS payee,t.date::date::text AS date,abs(t.amount)::float8 AS amount,
- EXISTS(SELECT 1 FROM transaction_documents d WHERE d.transaction_id=t.id AND NOT d.deleted) AS has_documents
+ EXISTS(SELECT 1 FROM transaction_documents d WHERE d.transaction_id=t.id AND NOT d.deleted AND d.mailbox='') AS has_documents
  FROM transactions t LEFT JOIN payees p ON p.id=t.payee_id
  WHERE t.budget_id=$1 AND NOT t.deleted `
 

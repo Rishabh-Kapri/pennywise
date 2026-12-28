@@ -28,9 +28,6 @@ type BillDeps struct {
 	File func(ctx context.Context, req model.MailFileRequest) ([]byte, error)
 }
 
-// maxBillPDFs stops an email with many files from costing a call for each.
-const maxBillPDFs = 3
-
 const failedPayment = "This automatic payment didn't go through. You may need to pay it yourself."
 
 // asksForPayment reports whether a message belongs in upcoming bills.
@@ -38,10 +35,11 @@ func asksForPayment(t model.InboundMessageType) bool {
 	return t == model.BillMessageType || t == model.MandateMessageType || t == model.PaymentFailedMessageType
 }
 
-// billFiles are the PDFs a bill may be in.
+// billFiles are the PDFs a bill may be in. The limit stops an email with many
+// files from costing a call for each.
 func billFiles(m model.ReceivedMessage) []model.MailFileRequest {
 	files := m.PDFs()
-	return files[:min(len(files), maxBillPDFs)]
+	return files[:min(len(files), model.MaxBillPDFs)]
 }
 
 // billRead handles model.JobTypeBillRead: it reads the PDF of a bill email, with
