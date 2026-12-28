@@ -26,14 +26,14 @@ const blankNote = "Some words were hidden for privacy and replaced by blanks suc
 type Checker struct{ Next ports.CheckTransaction }
 
 func (c Checker) Check(ctx context.Context, msg ports.Message) (ports.TxnVerdict, error) {
-	return c.Next.Check(privacy.WithRebuilt(ctx), ports.Message{Body: rebuild(msg.Text()).text})
+	return c.Next.Check(privacy.WithRebuilt(ctx), ports.Message{Body: rebuild(msg.LinesText()).text})
 }
 
 // Extractor reads a payment or a bill.
 type Extractor struct{ Next ports.ExtractTxn }
 
 func (e Extractor) Extract(ctx context.Context, msg ports.Message) (ports.ExtractedEntities, error) {
-	r := rebuild(msg.Text())
+	r := rebuild(msg.LinesText())
 	got, err := e.Next.Extract(privacy.WithRebuilt(ctx), ports.Message{Body: blankNote + r.text})
 	if err != nil {
 		return got, err
@@ -45,7 +45,7 @@ func (e Extractor) Extract(ctx context.Context, msg ports.Message) (ports.Extrac
 }
 
 func (e Extractor) ExtractBill(ctx context.Context, msg ports.Message) (model.BillNotice, error) {
-	r := rebuild(msg.Text())
+	r := rebuild(msg.LinesText())
 	got, err := e.Next.ExtractBill(privacy.WithRebuilt(ctx), ports.Message{Body: blankNote + r.text})
 	if err != nil {
 		return got, err
@@ -58,7 +58,7 @@ func (e Extractor) ExtractBill(ctx context.Context, msg ports.Message) (model.Bi
 
 // ExtractRefund hides the order number like any other, so there is none.
 func (e Extractor) ExtractRefund(ctx context.Context, msg ports.Message) (model.RefundRead, error) {
-	r := rebuild(msg.Text())
+	r := rebuild(msg.LinesText())
 	got, err := e.Next.ExtractRefund(privacy.WithRebuilt(ctx), ports.Message{Body: blankNote + r.text})
 	if err != nil {
 		return got, err
@@ -71,7 +71,7 @@ func (e Extractor) ExtractRefund(ctx context.Context, msg ports.Message) (model.
 type Verifier struct{ Next ports.Verifier }
 
 func (v Verifier) Verify(ctx context.Context, msg ports.Message, read ports.ExtractedEntities) (ports.VerifyResult, error) {
-	r := rebuild(msg.Text())
+	r := rebuild(msg.LinesText())
 	merchant, ok := r.find(read.Merchant)
 	account := utils.CleanAccountString(read.Account)
 	if !ok || !strings.Contains(r.original, account) {
@@ -102,7 +102,7 @@ type Predictor struct {
 }
 
 func (p Predictor) Predict(ctx context.Context, msg ports.Message, read ports.ExtractedEntities) (ports.PredictionResult, error) {
-	r := rebuild(msg.Text())
+	r := rebuild(msg.LinesText())
 	if why := r.hold(read.Merchant); why != "" {
 		logger.Logger(ctx).Info("payee not sent to the model", "why", why)
 		return ports.PredictionResult{
