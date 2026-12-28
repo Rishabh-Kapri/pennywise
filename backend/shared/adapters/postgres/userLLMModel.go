@@ -30,7 +30,8 @@ func NewUserLLMModelRepository(pool *pgxpool.Pool) repository.UserLLMModelReposi
 const userLLMModelColumns = `
 	m.id, m.user_id, m.provider_id, p.provider, m.kind, m.slug, COALESCE(m.endpoint, '') AS endpoint,
 	m.is_default, m.enabled, m.priority, m.last_verified_at, COALESCE(m.last_error, '') AS last_error,
-	m.price_per_call_micros, m.price_input_per_mtok_micros, m.price_output_per_mtok_micros, m.privacy,
+	m.price_per_call_micros, m.price_input_per_mtok_micros, m.price_output_per_mtok_micros,
+	m.max_output_tokens, m.context_window, p.privacy || m.privacy AS privacy,
 	m.created_at, m.updated_at`
 
 func (r *userLLMModelStore) ListByUser(ctx context.Context, userID uuid.UUID) ([]model.UserLLMModel, error) {
@@ -93,17 +94,20 @@ func (r *userLLMModelStore) Create(
 		// its default.
 		var err error
 		id, err = queryValue[uuid.UUID](ctx, r, `
-			INSERT INTO user_llm_models (user_id, provider_id, kind, slug, endpoint, is_default, last_verified_at, priority)
+			INSERT INTO user_llm_models (user_id, provider_id, kind, slug, endpoint, is_default, last_verified_at, priority,
+				price_per_call_micros, price_input_per_mtok_micros, price_output_per_mtok_micros)
 			SELECT $1, p.id, $3, $4, NULLIF($5, ''),
 				$6 OR NOT EXISTS (
 					SELECT 1 FROM user_llm_models d WHERE d.user_id = $1 AND d.kind = $3 AND d.is_default
 				),
 				CASE WHEN $7 THEN now() END,
-				(SELECT COALESCE(MAX(o.priority) + 1, 0) FROM user_llm_models o WHERE o.user_id = $1 AND o.kind = $3)
+				(SELECT COALESCE(MAX(o.priority) + 1, 0) FROM user_llm_models o WHERE o.user_id = $1 AND o.kind = $3),
+				$8, $9, $10
 			FROM user_llm_providers p
 			WHERE p.user_id = $1 AND p.provider = $2
 			RETURNING id
-		`, userID, in.Provider, in.Kind, in.Slug, in.Endpoint, in.MakeDefault, in.VerifiedAt)
+		`, userID, in.Provider, in.Kind, in.Slug, in.Endpoint, in.MakeDefault, in.VerifiedAt,
+			in.Pricing.PricePerCallMicros, in.Pricing.PriceInputPerMTokMicros, in.Pricing.PriceOutputPerMTokMicros)
 		return mapModelUniqueViolation(orNotFound(err, repository.ErrLLMProviderNotFound))
 	})
 	if err != nil {
@@ -137,7 +141,21 @@ func (r *userLLMModelStore) SetPrivacy(
 	userID, id uuid.UUID,
 	privacy model.LLMPrivacy,
 ) (*model.UserLLMModel, error) {
-	if err := r.updateOne(ctx, userID, id, `privacy = $3`, privacy); err != nil {
+	if err := r.updateOne(ctx, userID, id, `privacy = COALESCE((
+		SELECT jsonb_object_agg(own.task, own.rule) FROM jsonb_each($3::jsonb) own(task, rule), user_llm_providers p
+		WHERE p.id = provider_id AND p.privacy -> own.task IS DISTINCT FROM own.rule), '{}')`, privacy); err != nil {
+		return nil, err
+	}
+	return r.Get(ctx, userID, id)
+}
+
+func (r *userLLMModelStore) SetLimits(
+	ctx context.Context,
+	userID, id uuid.UUID,
+	limits model.LLMModelLimits,
+) (*model.UserLLMModel, error) {
+	if err := r.updateOne(ctx, userID, id, `max_output_tokens = $3, context_window = $4`,
+		limits.MaxOutputTokens, limits.ContextWindow); err != nil {
 		return nil, err
 	}
 	return r.Get(ctx, userID, id)

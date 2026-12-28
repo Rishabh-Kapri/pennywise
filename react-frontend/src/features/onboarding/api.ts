@@ -1,4 +1,5 @@
 import type { ModelPrivacy } from './modelPrivacy';
+import type { ListedModel, ModelLimits } from './listedModels';
 import { apiClient } from '@/utils';
 import type {
   AIModel,
@@ -26,6 +27,18 @@ export const saveAIProvider = (provider: AIProviderName, payload: UpsertAIProvid
 
 export const deleteAIProvider = (provider: AIProviderName) => apiClient.delete<void>(`ai-providers/${provider}`);
 
+/** Replaces what every model on the key may be sent, except where a model has its own rule. */
+export const setAIProviderPrivacy = (provider: AIProviderName, privacy: ModelPrivacy) =>
+  apiClient.put<AIProvider, { privacy: ModelPrivacy }>(`ai-providers/${provider}/privacy`, { privacy });
+
+/** The chat models the provider offers this key. */
+export const fetchListedModels = (provider: AIProviderName) =>
+  apiClient.get<ListedModel[]>(`ai-providers/${provider}/models`);
+
+/** Adds models picked from that list, with the prices on it. They aren't tested. */
+export const addListedModels = (provider: AIProviderName, slugs: string[]) =>
+  apiClient.post<AIModel[], { provider: AIProviderName; slugs: string[] }>('ai-models/listed', { provider, slugs });
+
 export const fetchAIModels = () => apiClient.get<AIModel[]>('ai-models');
 
 /** Tests the model (and its endpoint, for decision models) before saving; a failed test is a 422. */
@@ -44,6 +57,10 @@ export const setAIModelEnabled = (id: string, enabled: boolean) =>
 /** Replaces the model's prices; the server reprices its past calls that had no provider cost. */
 export const setAIModelPricing = (id: string, pricing: AIModelPricing) =>
   apiClient.put<AIModel, AIModelPricing>(`ai-models/${id}/pricing`, pricing);
+
+/** Replaces the model's token limits; one left out is removed. */
+export const setAIModelLimits = (id: string, limits: ModelLimits) =>
+  apiClient.put<AIModel, ModelLimits>(`ai-models/${id}/limits`, limits);
 
 /** Replaces what the model may be sent for every task. */
 export const setAIModelPrivacy = (id: string, privacy: ModelPrivacy) =>

@@ -7,6 +7,7 @@ import {
   AI_PROVIDERS,
   MODEL_KINDS,
   PROVIDER_NAMES,
+  llmApi,
   type AIModel,
   type AIModelKind,
   type AIProvider,
@@ -17,11 +18,15 @@ import { AIKeyList } from './AIKeyList';
 import { AIKeySheet } from './AIKeySheet';
 import { AIModelList } from './AIModelList';
 import { AIModelSheet } from './AIModelSheet';
+import { KeyActionsSheet } from './KeyActionsSheet';
 import { ModelActionsSheet } from './ModelActionsSheet';
+import { ModelPickerSheet } from './ModelPickerSheet';
 import { ModelPrivacySheet } from './ModelPrivacySheet';
 
 type OpenSheet =
   | { sheet: 'key'; existing?: AIProvider }
+  | { sheet: 'keyActions' | 'keyPrivacy'; key: AIProvider }
+  | { sheet: 'pick'; provider: AIProviderName }
   | { sheet: 'model'; kind: AIModelKind; saved?: AIModel; provider?: AIProviderName }
   | { sheet: 'actions' | 'privacy'; model: AIModel }
   | null;
@@ -32,6 +37,20 @@ export function AIModelsPanel() {
   const [open, setOpen] = useState<OpenSheet>(null);
   const close = () => setOpen(null);
   const unconfigured = PROVIDER_NAMES.filter((name) => !setup.providers.some((p) => p.provider === name));
+
+  const listing = setup.providers.filter((p) => AI_PROVIDERS[p.provider].listsModels);
+  const saved = () => {
+    close();
+    void setup.load();
+  };
+
+  /** Chat models are picked from the provider's list, when it has one. */
+  const addModel = (kind: AIModelKind, provider?: AIProviderName) => {
+    // A key added just now isn't in `listing` yet.
+    const from = provider ?? (listing.find((p) => p.enabled) ?? listing[0])?.provider;
+    const lists = kind === 'chat' && from && AI_PROVIDERS[from].listsModels;
+    setOpen(lists ? { sheet: 'pick', provider: from } : { sheet: 'model', kind, provider });
+  };
 
   if (setup.loading) {
     return (
@@ -45,7 +64,7 @@ export function AIModelsPanel() {
     close();
     await setup.load();
     // A new key does nothing without a model: offer the first one straight away.
-    if (added) setOpen({ sheet: 'model', kind: AI_PROVIDERS[provider].decisionModel ? 'decision' : 'chat', provider });
+    if (added) addModel(AI_PROVIDERS[provider].decisionModel ? 'decision' : 'chat', provider);
   };
 
   return (
@@ -54,7 +73,7 @@ export function AIModelsPanel() {
         setup={setup}
         canAdd={unconfigured.length > 0}
         onAdd={() => setOpen({ sheet: 'key' })}
-        onReplace={(existing) => setOpen({ sheet: 'key', existing })}
+        onOpen={(key) => setOpen({ sheet: 'keyActions', key })}
       />
 
       {MODEL_KINDS.map((kindInfo) => (
@@ -62,7 +81,7 @@ export function AIModelsPanel() {
           key={kindInfo.kind}
           setup={setup}
           kindInfo={kindInfo}
-          onAdd={() => setOpen({ sheet: 'model', kind: kindInfo.kind })}
+          onAdd={() => addModel(kindInfo.kind)}
           onOpen={(model) => setOpen({ sheet: 'actions', model })}
         />
       ))}
@@ -79,11 +98,45 @@ export function AIModelsPanel() {
       {open?.sheet === 'privacy' ? (
         <ModelPrivacySheet
           model={open.model}
+          name={open.model.slug}
+          note="What you change here is for this model only; the rest follows its key."
+          save={(privacy) => llmApi.setPrivacy(open.model.id, privacy)}
           onClose={close}
-          onSaved={() => {
-            close();
-            void setup.load();
+          onSaved={saved}
+        />
+      ) : null}
+      {open?.sheet === 'keyActions' ? (
+        <KeyActionsSheet
+          provider={open.key}
+          setup={setup}
+          onReplace={() => setOpen({ sheet: 'key', existing: open.key })}
+          onPrivacy={() => setOpen({ sheet: 'keyPrivacy', key: open.key })}
+          onClose={close}
+        />
+      ) : null}
+      {open?.sheet === 'keyPrivacy' ? (
+        <ModelPrivacySheet
+          model={{
+            provider: open.key.provider,
+            slug: '',
+            kind: AI_PROVIDERS[open.key.provider].decisionModel ? 'decision' : 'chat',
+            privacy: open.key.privacy
           }}
+          name={`Every ${AI_PROVIDERS[open.key.provider].label} model`}
+          note="Applies to all models on this key, unless a model has its own setting."
+          save={(privacy) => llmApi.setProviderPrivacy(open.key.provider, privacy)}
+          onClose={close}
+          onSaved={saved}
+        />
+      ) : null}
+      {open?.sheet === 'pick' ? (
+        <ModelPickerSheet
+          names={listing.map((p) => p.provider)}
+          provider={open.provider}
+          setup={setup}
+          onTypeName={(provider) => setOpen({ sheet: 'model', kind: 'chat', provider })}
+          onSaved={saved}
+          onClose={close}
         />
       ) : null}
       {open?.sheet === 'key' ? (
@@ -100,10 +153,7 @@ export function AIModelsPanel() {
           saved={open.saved}
           provider={open.provider}
           setup={setup}
-          onSaved={() => {
-            close();
-            void setup.load();
-          }}
+          onSaved={saved}
           onClose={close}
         />
       ) : null}

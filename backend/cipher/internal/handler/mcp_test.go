@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agenttools"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/tools"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
@@ -79,7 +79,7 @@ func TestMCP(t *testing.T) {
 	router := gin.New()
 	router.Any("/api/mcp", MCP{
 		Keys:  service.AgentKeys{Repo: w, Members: mcpMembers{mcpWorld: w}},
-		Tools: agenttools.New(agenttools.Deps{Data: w, Sync: w}),
+		Tools: tools.NewBudgetTools(tools.BudgetDeps{Data: w, Sync: w}),
 	}.Handler())
 	server := httptest.NewServer(router)
 	defer server.Close()

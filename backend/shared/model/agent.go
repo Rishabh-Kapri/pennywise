@@ -162,3 +162,10 @@ type AgentRun struct {
 	// conversation's earlier runs).
 	ToolInvocations []ToolInvocation `json:"toolInvocations,omitempty"`
 }
+
+// AgentModel is a model the assistant can answer with (GET /api/agent/models).
+type AgentModel struct {
+	Provider  LLMProviderName `json:"provider"`
+	Name      string          `json:"name"`
+	IsDefault bool            `json:"isDefault"`
+}

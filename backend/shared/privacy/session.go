@@ -20,7 +20,11 @@ var ErrNotAllowed = errs.New(errs.CodeAIModelNotAllowed,
 
 // totalsTools are the tools whose results are totals or no money at all. A
 // model that may not see single transactions gets only these.
-var totalsTools = []string{"get_today", "get_budget_info", "get_spending_summary", "update_working_memory"}
+var totalsTools = []string{
+	"get_today", "find", "summarize_money", "get_budget", "update_working_memory",
+	// Older chats have answers from these; no model is offered them now.
+	"get_budget_info", "get_spending_summary",
+}
 
 // PurchasesTool is the tool that returns what was read off receipts.
 const PurchasesTool = "find_purchases"
@@ -41,7 +45,7 @@ var (
 	columnNameRe = regexp.MustCompile(`(?i)\bas\s+"?\w+"?`)
 	sqlWords     = []string{"where", "join", "left", "right", "inner", "outer", "full", "cross", "on", "group", "order", "limit", "union", "having", "using", "natural"}
 	// countKeys are the numbers in tool results that aren't money.
-	countKeys = []string{"transactionCount", "count", "limit", "month", "year"}
+	countKeys = []string{"transactionCount", "transactions", "more_matches", "count", "limit", "month", "year"}
 )
 
 // Session filters one call: it knows the model's rule and the aliases given so

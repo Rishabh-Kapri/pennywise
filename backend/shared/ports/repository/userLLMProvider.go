@@ -32,6 +32,8 @@ type UserLLMProviderRepository interface {
 	// encrypted key, for cipher.
 	GetForBudget(ctx context.Context, budgetID uuid.UUID, provider model.LLMProviderName) (*model.UserLLMProvider, error)
 	Upsert(ctx context.Context, userID uuid.UUID, in UserLLMProviderUpsert) (*model.UserLLMProvider, error)
+	// SetPrivacy replaces what the key's models may be sent.
+	SetPrivacy(ctx context.Context, userID uuid.UUID, provider model.LLMProviderName, privacy model.LLMPrivacy) (*model.UserLLMProvider, error)
 	// Delete removes the key and every model that used it.
 	Delete(ctx context.Context, userID uuid.UUID, provider model.LLMProviderName) error
 }
@@ -44,6 +46,7 @@ type UserLLMModelCreate struct {
 	Endpoint    string // decision models only
 	MakeDefault bool
 	VerifiedAt  bool // the model passed a test just before saving
+	Pricing     model.LLMModelPricing
 }
 
 // UserLLMModelStore holds the models a user added.
@@ -64,7 +67,10 @@ type UserLLMModelStore interface {
 	Create(ctx context.Context, userID uuid.UUID, in UserLLMModelCreate) (*model.UserLLMModel, error)
 	// Update changes the slug and endpoint and marks the model verified now.
 	Update(ctx context.Context, userID, id uuid.UUID, slug, endpoint string) (*model.UserLLMModel, error)
-	// SetPrivacy replaces what the model may be sent.
+	// SetLimits replaces the model's token limits.
+	SetLimits(ctx context.Context, userID, id uuid.UUID, limits model.LLMModelLimits) (*model.UserLLMModel, error)
+	// SetPrivacy replaces what the model may be sent. A rule that says the same
+	// as its key's isn't kept, so the model follows the key when that changes.
 	SetPrivacy(ctx context.Context, userID, id uuid.UUID, privacy model.LLMPrivacy) (*model.UserLLMModel, error)
 	// SetPricing replaces the model's prices and reprices its past calls that
 	// have no provider cost (and their agent runs' totals) in one transaction.

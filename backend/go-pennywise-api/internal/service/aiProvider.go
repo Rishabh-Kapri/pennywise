@@ -133,6 +133,22 @@ func (s *AIProviderService) findExisting(
 	return nil, nil
 }
 
+// SetPrivacy replaces what every model on the key may be sent.
+func (s *AIProviderService) SetPrivacy(
+	ctx context.Context,
+	userID uuid.UUID,
+	provider model.LLMProviderName,
+	privacy model.LLMPrivacy,
+) (*model.UserLLMProvider, error) {
+	if s.isDemoUser(ctx, userID) {
+		return nil, ErrAIProviderReadOnly
+	}
+	if !privacy.Valid() {
+		return nil, fmt.Errorf("%w: that privacy setting doesn't work for that task", ErrInvalidAIProvider)
+	}
+	return s.repo.SetPrivacy(ctx, userID, provider, privacy)
+}
+
 // Delete removes the key and every model that used it.
 func (s *AIProviderService) Delete(ctx context.Context, userID uuid.UUID, provider model.LLMProviderName) error {
 	if s.isDemoUser(ctx, userID) {

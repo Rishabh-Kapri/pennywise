@@ -33,7 +33,12 @@ func (r *llmUsageRepo) Record(ctx context.Context, u model.LLMUsage) error {
 		latency = 0
 	}
 	// A call without a provider cost takes its model's price, if it has one.
-	return r.exec(ctx, `INSERT INTO llm_usage (
+	var filter *model.LLMPrivacyMode
+	var parts []model.LLMRequestPart
+	if u.Request != nil {
+		filter, parts = &u.Request.Filter, u.Request.Parts
+	}
+	return r.exec(ctx, `WITH call AS (INSERT INTO llm_usage (
 			budget_id, user_id, agent_run_id, purpose, provider, model, prompt_version,
 			input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_micros,
 			latency_ms, stop_reason, status, error, model_id, cost_estimated
@@ -47,11 +52,23 @@ func (r *llmUsageRepo) Record(ctx context.Context, u model.LLMUsage) error {
 					m.price_per_call_micros, m.price_input_per_mtok_micros, m.price_output_per_mtok_micros)
 				FROM user_llm_models m WHERE m.id = $17::uuid
 			) AS cost
-		) est`,
+		) est RETURNING id)
+		INSERT INTO llm_requests (usage_id, filter, parts)
+		SELECT id, $18, $19::jsonb FROM call WHERE $18::text IS NOT NULL`,
 		u.BudgetID, u.UserID, u.AgentRunID, string(purpose), u.Provider, u.Model, u.PromptVersion,
 		u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens, u.CostMicros,
 		latency, u.StopReason, string(status), u.Error, u.ModelID,
+		filter, parts,
 	)
+}
+
+func (r *llmUsageRepo) Requests(ctx context.Context, budgetID, runID uuid.UUID) ([]model.LLMSentRequest, error) {
+	return queryList(ctx, r, byName[model.LLMSentRequest], `
+		SELECT u.purpose, u.provider, u.model, (u.provider <> 'ollama' OR u.model LIKE '%cloud') AS cloud, u.status,
+			q.filter, q.parts, q.created_at AS sent_at
+		FROM llm_requests q JOIN llm_usage u ON u.id = q.usage_id
+		WHERE u.budget_id = $1 AND u.agent_run_id = $2
+		ORDER BY q.created_at, u.id`, budgetID, runID)
 }
 
 // usageTotalsSQL is the aggregate list every Summary query selects, named for

@@ -1,0 +1,94 @@
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.search {
+  position: relative;
+  flex: 1 1 14rem;
+}
+
+.search svg {
+  position: absolute;
+  top: 50%;
+  left: 0.8rem;
+  color: var(--color-text-secondary);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.search input {
+  padding-left: 2.2rem;
+}
+
+.models {
+  overflow-y: auto;
+  max-height: 22rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 0.6rem;
+  background: var(--color-surface);
+  list-style: none;
+}
+
+.models:empty {
+  display: none;
+}
+
+.models li + li {
+  border-top: 1px solid var(--color-border-muted);
+}
+
+.models label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  cursor: pointer;
+}
+
+.models label:hover {
+  background: color-mix(in srgb, var(--color-text) 3%, transparent);
+}
+
+.models input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--color-primary);
+}
+
+.models .added {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.slug {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.models small,
+.note {
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+}
+
+.note {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}

@@ -3,7 +3,6 @@ module github.com/Rishabh-Kapri/pennywise/backend/cipher
 go 1.26.0
 
 require (
-	github.com/Masterminds/squirrel v1.5.4
 	github.com/Rishabh-Kapri/pennywise/backend/shared v0.1.0
 	github.com/gin-contrib/cors v1.7.6
 	github.com/gin-contrib/gzip v1.2.6
@@ -21,12 +20,12 @@ require (
 	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
 	golang.org/x/image v0.49.0
-	jaytaylor.com/html2text v0.0.0-20260303211410-1a4bdc82ecec
 )
 
 require go.opentelemetry.io/otel/metric v1.47.0 // indirect
 
 require (
+	github.com/Masterminds/squirrel v1.5.4 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bytedance/gopkg v0.1.4 // indirect
 	github.com/bytedance/sonic v1.15.0 // indirect
@@ -66,7 +65,7 @@ require (
 	github.com/olekukonko/cat v0.0.0-20250911104152-50322a0618f6 // indirect
 	github.com/olekukonko/errors v1.2.0 // indirect
 	github.com/olekukonko/ll v0.1.6 // indirect
-	github.com/olekukonko/tablewriter v1.1.4 // indirect
+	github.com/olekukonko/tablewriter v1.1.5 // indirect
 	github.com/pelletier/go-toml/v2 v2.3.0 // indirect
 	github.com/prometheus/client_golang v1.24.1 // indirect
 	github.com/prometheus/client_model v0.6.2 // indirect
@@ -117,6 +116,7 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260825221802-da73d73af1c5 // indirect
 	google.golang.org/grpc v1.83.2 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
+	jaytaylor.com/html2text v0.0.0-20260303211410-1a4bdc82ecec // indirect
 )
 
 replace github.com/Rishabh-Kapri/pennywise/backend/shared => ../shared

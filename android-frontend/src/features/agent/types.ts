@@ -1,3 +1,4 @@
+import type { AgentModel } from './chatModels';
 import type { LoadingState } from '../../utils/constants';
 
 export type AgentRunStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
@@ -116,14 +117,6 @@ export type AgentChatHistoryItem = {
   updatedAt?: string;
 };
 
-export type AgentModelOption = {
-  key: string;
-  label: string;
-  shortLabel?: string;
-  provider: string;
-  modelName: string;
-};
-
 export type AgentState = {
   messages: AgentChatMessage[];
   chatHistoryById: Record<string, AgentChatHistoryItem>;
@@ -132,6 +125,9 @@ export type AgentState = {
   currentRunId: string | null;
   currentConversationId: string | null;
   currentStreamId: string | null;
+  /** What the assistant can answer with; null until they load. */
+  models: AgentModel[] | null;
+  /** The picked model's key; blank for the default. */
   selectedModelKey: string;
   createRunLoading: LoadingState;
   error: string | null;

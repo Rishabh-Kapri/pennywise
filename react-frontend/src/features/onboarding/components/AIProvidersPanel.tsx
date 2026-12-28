@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AI_PROVIDERS } from '../aiProviders';
+import { setAIModelPrivacy } from '../api';
 import { useAISetup, type AISetup } from '../hooks/useAISetup';
 import { useModelActions } from '../hooks/useModelActions';
 import { MODEL_KINDS, servesKind } from '../modelKinds';
@@ -9,6 +10,7 @@ import { AIKeyForm } from './AIKeyForm';
 import { AIKeyList } from './AIKeyList';
 import { AIModelForm } from './AIModelForm';
 import { AIModelRow } from './AIModelRow';
+import { ModelPicker } from './ModelPicker';
 import { ModelPrivacyForm } from './ModelPrivacyForm';
 import list from './AIList.module.css';
 import styles from './AIProvidersPanel.module.css';
@@ -18,7 +20,7 @@ const PROVIDER_NAMES = Object.keys(AI_PROVIDERS) as AIProviderName[];
 /** The one form open at a time: a key's or a model's, saved or new. */
 type Editor =
   | { type: 'key'; editing?: AIProvider }
-  | { type: 'model'; kind: AIModelKind; editing?: AIModel; provider?: AIProviderName };
+  | { type: 'model'; kind: AIModelKind; editing?: AIModel; provider?: AIProviderName; typeName?: boolean };
 
 interface AIProvidersPanelProps {
   /** Called with the keys and models whenever they load or change. */
@@ -29,8 +31,8 @@ interface AIProvidersPanelProps {
 
 /**
  * The user's own AI setup: keys (one per provider) and the models run with
- * them. One key can back several models, of either kind. Models are tested
- * before they're saved. Keys are write-only: the API only says one is saved.
+ * them. One key can back several models, of either kind. Chat models are picked
+ * from the provider's list; one added by name is tested before it's saved. Keys are write-only: the API only says one is saved.
  */
 export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) {
   const { providers, models, loading, load } = useAISetup(onChange);
@@ -98,6 +100,11 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
         const ofKind = models.filter((m) => m.kind === kind);
         const modelEditor = editor?.type === 'model' && editor.kind === kind ? editor : null;
         const eligible = providers.filter((p) => servesKind(kind, p.provider));
+        const listing = eligible.filter((p) => AI_PROVIDERS[p.provider].listsModels);
+        const pickFrom =
+          kind === 'chat' && modelEditor && !modelEditor.editing && !modelEditor.typeName
+            ? listing.find((p) => p.provider === modelEditor.provider)?.provider
+            : undefined;
         const needsKey = kind === 'embedding' ? 'Add an OpenRouter or Ollama key first' : 'Add a key first';
         return (
           <AIGroup
@@ -139,6 +146,9 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
                     {privacyFor === model.id && (
                       <ModelPrivacyForm
                         model={model}
+                        name={model.slug}
+                        note="What you change here is for this model only; the rest follows its key."
+                        save={(privacy) => setAIModelPrivacy(model.id, privacy)}
                         onClose={() => setPrivacyFor(null)}
                         onSaved={() => {
                           setPrivacyFor(null);
@@ -150,7 +160,21 @@ export function AIProvidersPanel({ onChange, readOnly }: AIProvidersPanelProps) 
                 ))}
               </ul>
             )}
-            {modelEditor && (
+            {pickFrom && (
+              <ModelPicker
+                key={opened}
+                providers={listing}
+                provider={pickFrom}
+                saved={ofKind}
+                onTypeName={(provider) => open({ type: 'model', kind, provider, typeName: true })}
+                onSaved={async () => {
+                  close();
+                  await load();
+                }}
+                onCancel={close}
+              />
+            )}
+            {modelEditor && !pickFrom && (
               <AIModelForm
                 key={opened}
                 info={info}

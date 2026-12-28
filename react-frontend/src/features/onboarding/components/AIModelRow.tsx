@@ -11,6 +11,7 @@ import {
 } from '@phosphor-icons/react';
 import { AI_PROVIDERS } from '../aiProviders';
 import type { ModelActions } from '../hooks/useModelActions';
+import { describeLimits } from '../listedModels';
 import { describePricing } from '../modelPricing';
 import { describePrivacy, privacyTasks } from '../modelPrivacy';
 import type { AIModel, AIModelTestResult } from '../types';
@@ -84,7 +85,7 @@ export function AIModelRow({
   const result = actions.results[model.id];
   const isTesting = actions.testing === model.id;
   const error = result && !result.ok ? result.error : model.lastError;
-  const pricing = describePricing(model);
+  const details = [describePricing(model), describeLimits(model)].filter(Boolean).join(' · ');
   const privacy = describePrivacy(model);
 
   return (
@@ -99,7 +100,7 @@ export function AIModelRow({
         <span className={styles.rowMeta}>
           {AI_PROVIDERS[model.provider].label} key
           {model.endpoint ? ` · ${model.endpoint}` : ''}
-          {pricing ? ` · ${pricing}` : ''}
+          {details ? ` · ${details}` : ''}
         </span>
         {privacy && <span className={styles.rowMeta}>{privacy}</span>}
         {error && !isTesting && <span className={styles.rowError}>{error}</span>}

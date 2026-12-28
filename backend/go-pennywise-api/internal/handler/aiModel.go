@@ -14,7 +14,10 @@ import (
 
 // AIModelHandler serves /api/ai-models: the models a user runs with their
 // saved keys.
-type AIModelHandler struct{ Service *service.AIModelService }
+type AIModelHandler struct {
+	Service *service.AIModelService
+	Picker  service.AIModelPicker
+}
 
 func aiModelErrorStatus(err error) int {
 	switch {
@@ -22,6 +25,8 @@ func aiModelErrorStatus(err error) int {
 		return http.StatusBadRequest
 	case errors.Is(err, service.ErrAIModelTestFailed):
 		return http.StatusUnprocessableEntity
+	case errors.Is(err, service.ErrAIModelListFailed):
+		return http.StatusBadGateway
 	case errors.Is(err, service.ErrAIProviderReadOnly):
 		return http.StatusForbidden
 	case errors.Is(err, repository.ErrLLMModelNotFound), errors.Is(err, repository.ErrLLMProviderNotFound):
@@ -85,6 +90,32 @@ func (h AIModelHandler) SetPricing(c *gin.Context) {
 	var body model.SetUserLLMModelPricingRequest
 	if userID, id, ok := userAndID(c); ok && bindJSON(c, &body) {
 		m, err := h.Service.SetPricing(c.Request.Context(), userID, id, body)
+		answer(c, http.StatusOK, m, err, aiModelErrorStatus(err))
+	}
+}
+
+// Listed is GET /ai-providers/:provider/models: what the provider offers.
+func (h AIModelHandler) Listed(c *gin.Context) {
+	if userID, ok := currentUser(c); ok {
+		models, err := h.Picker.List(c.Request.Context(), userID, model.LLMProviderName(c.Param("provider")))
+		answer(c, http.StatusOK, models, err, aiModelErrorStatus(err))
+	}
+}
+
+// AddListed saves models picked from that list.
+func (h AIModelHandler) AddListed(c *gin.Context) {
+	var body model.AddListedModelsRequest
+	if userID, ok := currentUser(c); ok && bindJSON(c, &body) {
+		models, err := h.Picker.Add(c.Request.Context(), userID, body)
+		answer(c, http.StatusCreated, models, err, aiModelErrorStatus(err))
+	}
+}
+
+// SetLimits replaces the model's token limits; an omitted one is removed.
+func (h AIModelHandler) SetLimits(c *gin.Context) {
+	var body model.SetUserLLMModelLimitsRequest
+	if userID, id, ok := userAndID(c); ok && bindJSON(c, &body) {
+		m, err := h.Service.SetLimits(c.Request.Context(), userID, id, body)
 		answer(c, http.StatusOK, m, err, aiModelErrorStatus(err))
 	}
 }

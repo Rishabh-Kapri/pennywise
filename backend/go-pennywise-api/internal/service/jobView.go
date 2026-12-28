@@ -9,6 +9,7 @@ import (
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils/emailtext"
 )
 
 // JobSummary is one job in a tree, without its payload. Label is a short
@@ -98,7 +99,40 @@ type JobDetail struct {
 	LockedBy      string          `json:"lockedBy,omitempty"`
 	Payload       json.RawMessage `json:"payload,omitempty"`
 	Result        json.RawMessage `json:"result,omitempty"`
-	Events        []JobEventView  `json:"events"`
+	// Message is the bank message the job is about, as a person reads it.
+	Message *JobMessageView `json:"message,omitempty"`
+	// Sent is what a message step sent to models, after the privacy filter.
+	// Empty for a step that called none, and for one from before it was kept.
+	Sent   []model.LLMSentRequest `json:"sent,omitempty"`
+	Events []JobEventView         `json:"events"`
+}
+
+// JobMessageView is an email or text without its markup.
+type JobMessageView struct {
+	Source  string `json:"source"`
+	Sender  string `json:"sender,omitempty"`
+	Subject string `json:"subject,omitempty"`
+	Text    string `json:"text"`
+}
+
+// messageView is the message in a job's payload: on its own, or under "message".
+func messageView(j *job.Job) *JobMessageView {
+	m := decoded[struct {
+		Message model.ReceivedMessage `json:"message"`
+	}](j.Payload).Message
+	if j.Type == model.JobTypeMessageReceived {
+		m = decoded[model.ReceivedMessage](j.Payload)
+	}
+	if m.Body == "" {
+		return nil
+	}
+	view := &JobMessageView{Source: m.Source, Sender: m.Sender, Subject: m.Subject, Text: m.Body}
+	if m.Source == model.MessageSourceEmail {
+		if text, err := emailtext.Display(m.Body); err == nil && text != "" {
+			view.Text = text
+		}
+	}
+	return view
 }
 
 func summarizeJob(j *job.Job) JobSummary {

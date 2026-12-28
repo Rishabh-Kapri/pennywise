@@ -4,10 +4,12 @@ import {
   clearAgentChat,
   createAgentRun,
   fetchAgentConversationMessages,
+  fetchAgentModels,
   listAgentConversations,
   selectAgentChatHistory,
   selectAgentCreateRunLoading,
   selectAgentMessages,
+  selectAgentModels,
   selectCurrentAgentConversationId,
   selectAgentConversation,
   selectSelectedAgentModelKey,
@@ -15,20 +17,7 @@ import {
 } from './store/agentSlice';
 import { selectSelectedBudget } from '../budget/store/budgetSlice';
 import { AGENT_ERROR_EVENT, AGENT_LOADING_EVENT } from './agentEvents';
-import { AGENT_MODEL_OPTIONS } from './models';
-
-function modelKeyFromMetadataModel(metadataModel: unknown) {
-  if (typeof metadataModel !== 'string') {
-    return undefined;
-  }
-
-  const [provider, modelName] = metadataModel.split('/');
-  if (!provider || !modelName) {
-    return undefined;
-  }
-
-  return AGENT_MODEL_OPTIONS.find((option) => option.provider === provider && option.modelName === modelName)?.key;
-}
+import { chosenModel } from './chatModels';
 
 export type Chat = ReturnType<typeof useAgentChat>;
 
@@ -39,7 +28,8 @@ export function useAgentChat() {
   const conversations = useAppSelector(selectAgentChatHistory);
   const createRunLoading = useAppSelector(selectAgentCreateRunLoading);
   const conversationId = useAppSelector(selectCurrentAgentConversationId);
-  const modelKey = useAppSelector(selectSelectedAgentModelKey);
+  const models = useAppSelector(selectAgentModels);
+  const pickedModel = useAppSelector(selectSelectedAgentModelKey);
   const budgetId = useAppSelector(selectSelectedBudget)?.id;
   const [isAwaitingReply, setIsAwaitingReply] = useState(false);
   const metadataSyncedConversationRef = useRef<string | null>(null);
@@ -59,7 +49,7 @@ export function useAgentChat() {
         ]
       : agentMessages;
   const conversation = conversationId ? conversations.find((item) => item.id === conversationId) : undefined;
-  const model = AGENT_MODEL_OPTIONS.find((option) => option.key === modelKey) ?? AGENT_MODEL_OPTIONS[0];
+  const model = chosenModel(models ?? [], pickedModel);
 
   useEffect(() => {
     if (!budgetId) {
@@ -67,6 +57,7 @@ export function useAgentChat() {
     }
 
     dispatch(listAgentConversations());
+    dispatch(fetchAgentModels());
   }, [dispatch, budgetId]);
 
   // An opened chat brings back the model it was using, once.
@@ -80,13 +71,13 @@ export function useAgentChat() {
       return;
     }
 
-    const usedModelKey = modelKeyFromMetadataModel(conversation?.metadata?.model ?? conversation?.metadata?.defaultModel);
+    const usedModel = conversation?.metadata?.model ?? conversation?.metadata?.defaultModel;
     metadataSyncedConversationRef.current = conversationId;
 
-    if (usedModelKey && usedModelKey !== modelKey) {
-      dispatch(setSelectedAgentModel(usedModelKey));
+    if (typeof usedModel === 'string') {
+      dispatch(setSelectedAgentModel(usedModel));
     }
-  }, [conversationId, dispatch, conversation?.metadata?.defaultModel, conversation?.metadata?.model, modelKey]);
+  }, [conversationId, dispatch, conversation?.metadata?.defaultModel, conversation?.metadata?.model]);
 
   useEffect(() => {
     if (!isAwaitingReply) {
@@ -126,13 +117,19 @@ export function useAgentChat() {
     if (canSend) dispatch(setSelectedAgentModel(key));
   };
 
+  /** Again as the picker opens: one may have just been added in Settings. */
+  const refreshModels = () => {
+    if (budgetId) dispatch(fetchAgentModels());
+  };
+
   return {
     messages,
     conversations,
     conversation,
     conversationId,
+    models,
     model,
-    modelKey,
+    refreshModels,
     hasBudget: Boolean(budgetId),
     isSending,
     canSend,

@@ -42,6 +42,25 @@ func ForModel(ctx context.Context, m model.UserLLMModel, purpose model.LLMUsageP
 	return s
 }
 
+type filterKey struct{}
+
+// WithFilter notes on ctx how s filters the call, for whoever keeps a copy of
+// what was sent.
+func (s *Session) WithFilter(ctx context.Context) context.Context {
+	mode := s.rule.Mode
+	if s.redacts {
+		mode = model.LLMPrivacyRedacted
+	}
+	return context.WithValue(ctx, filterKey{}, mode)
+}
+
+// FilterFrom is the mode a call's request went through, "" when it went
+// through none.
+func FilterFrom(ctx context.Context) model.LLMPrivacyMode {
+	mode, _ := ctx.Value(filterKey{}).(model.LLMPrivacyMode)
+	return mode
+}
+
 // Redacts reports whether the model gets only rebuilt text for this task.
 func (s *Session) Redacts() bool { return s.redacts }
 

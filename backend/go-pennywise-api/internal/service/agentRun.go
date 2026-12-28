@@ -23,6 +23,7 @@ type AgentRuns struct {
 	Client *AgentClient
 	Repo   repository.AgentRepository
 	Tx     repository.DBTxn
+	Models usableModels
 }
 
 func (s AgentRuns) CreateRun(
@@ -53,17 +54,20 @@ func (s AgentRuns) CreateRun(
 	if err := normalizeAgentModel(&req); err != nil {
 		return nil, err
 	}
+	if err := s.chooseModel(ctx, &req); err != nil {
+		return nil, err
+	}
 
 	if req.Temperature == nil {
 		req.Temperature = new(defaultTemperature)
 	}
-	if req.MaxTokens == nil {
-		req.MaxTokens = new(defaultMaxTokens)
-	}
 	if req.Metadata == nil {
 		req.Metadata = map[string]any{
 			"traceId": uuid.NewString(), "model": modelLabel(req),
-			"maxTokens": *req.MaxTokens, "temperature": *req.Temperature,
+			"temperature": *req.Temperature,
+		}
+		if req.MaxTokens != nil {
+			req.Metadata["maxTokens"] = *req.MaxTokens
 		}
 	}
 	req.AgentKey = &agentKey

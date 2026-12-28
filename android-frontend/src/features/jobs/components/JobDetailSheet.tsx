@@ -9,6 +9,7 @@ import { apiClient } from '../../../utils/api';
 import { useCanEdit } from '../../sharing/useCanEdit';
 import { formatDuration, rowReason, rowTitle } from '../jobText';
 import { buildAttempts, canRunAgain, focusJob, isReceiptRow, isStatementRow, jobLabel, jobState, messageSteps, rowJobs, rowReceipt, shortSteps, waitingForServer, type JobRow, type MessageStep } from '../jobTree';
+import { MessageSent } from './MessageSent';
 import type { JobDetail, MessageStepResult } from '../types';
 import { errorText } from '../../../utils/errors';
 
@@ -164,6 +165,7 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
                     {attempt.end?.error ? <AppText variant="caption" tone="danger" selectable>{attempt.end.error}</AppText> : null}
                   </View>
                 ))}
+                <MessageSent detail={shown} />
                 <JsonSection title="Input" value={shown.payload} />
                 <JsonSection title="Output" value={stepResult?.output ?? shown.result} />
                 {stepResult?.nextJobType ? (

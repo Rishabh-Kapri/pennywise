@@ -91,7 +91,7 @@ export const privacyRule = (model: RunsOn, privacy: ModelPrivacy | undefined, ta
 };
 
 /** Only what differs from the default, e.g. "Assistant: totals only". */
-export const describePrivacy = (model: AIModel) =>
+export const describePrivacy = (model: RunsOn & Pick<AIModel, 'kind' | 'privacy'>) =>
   privacyTasks(model.kind)
     .flatMap(({ task, label }) => {
       const rule = privacyRule(model, model.privacy, task);

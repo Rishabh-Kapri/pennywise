@@ -30,10 +30,10 @@ import (
 	"os"
 	"time"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm/providers"
 	llmAdapter "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/llm"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/localocr"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/llm"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/llm/providers"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/progress"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/statementcheck"
@@ -227,7 +227,7 @@ func newReader(o options, which string) (ports.StatementImport, error) {
 		return nil, err
 	}
 	ollama := func() (*llm.ObservedLLM, error) {
-		c, err := providers.NewUserOllamaClient(o.ollamaURL, "", http.DefaultClient)
+		c, err := providers.NewUserOllamaClient(o.ollamaURL, "", http.DefaultClient, 0)
 		if err != nil {
 			return nil, err
 		}

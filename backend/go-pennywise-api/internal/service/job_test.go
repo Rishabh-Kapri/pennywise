@@ -287,6 +287,35 @@ func TestJobDetail(t *testing.T) {
 	}
 }
 
+type sentStub []model.LLMSentRequest
+
+func (s sentStub) Requests(context.Context, uuid.UUID, uuid.UUID) ([]model.LLMSentRequest, error) {
+	return s, nil
+}
+
+func TestJobDetailShowsTheMessageAndWhatWasSent(t *testing.T) {
+	budget, run := uuid.New(), uuid.New()
+	j := &job.Job{
+		ID: uuid.New(), BudgetID: &budget, Type: model.JobTypeMessageExtract, Status: job.SucceededJobStatus, AgentRunID: &run,
+		Payload: []byte(`{"message":{"source":"email","subject":"Alert","body":"<p>Rs. 640 spent</p><p>at Tulip Foods</p>"}}`),
+	}
+	sent := sentStub{{Model: "local", Filter: model.LLMPrivacyRedacted, Parts: []model.LLMRequestPart{{Role: "message", Text: "Rs. 640 spent at [name 1]"}}}}
+	svc := newTestJobsFrom(JobDeps{Store: &fakeJobStore{jobs: map[uuid.UUID]*job.Job{j.ID: j}}, Connections: fakeConnections{}, Messages: newFakeMessages(), Usage: sent})
+
+	detail, err := svc.Get(ownerAccessContext(budget), j.ID)
+	require.NoError(t, err)
+	require.Equal(t, "Rs. 640 spent\n\nat Tulip Foods", detail.Message.Text)
+	require.Equal(t, []model.LLMSentRequest(sent), detail.Sent)
+
+	// Someone who may not read the mailbox sees neither.
+	stranger := context.WithValue(ownerAccessContext(budget), accessKey{}, documentAccess{user: uuid.New(), owner: uuid.New()})
+	detail, err = svc.Get(stranger, j.ID)
+	require.NoError(t, err)
+	require.True(t, detail.Private)
+	require.Nil(t, detail.Message)
+	require.Nil(t, detail.Sent)
+}
+
 type runAgainBroker struct {
 	job.Broker
 	jobType string

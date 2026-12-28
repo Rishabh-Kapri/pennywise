@@ -10,10 +10,10 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/decisions"
-	decisionProviders "github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/decisions/providers"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
-	llmProviders "github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm/providers"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/decisions"
+	decisionProviders "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/decisions/providers"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/llm"
+	llmProviders "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/llm/providers"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/client"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
@@ -32,12 +32,15 @@ type resolver struct {
 	llmRegistry       map[string]*llm.ObservedLLM
 	decisionsRegistry map[string]decisions.Decisions
 	embedderRegistry  map[string]client.Embedder
+	urls              providerURLs
 }
 
 type Resolver interface {
 	ResolveLLM(m sharedModel.UserLLMModel) (*llm.ObservedLLM, error)
 	ResolveEmbedder(m sharedModel.UserLLMModel) (client.Embedder, error)
 	ResolveDecisions(m sharedModel.UserLLMModel) (decisions.Decisions, error)
+	// ListModels asks a key's provider which chat models it offers.
+	ListModels(ctx context.Context, key sharedModel.UserLLMProvider) ([]sharedModel.ListedLLMModel, error)
 }
 
 // NewResolver builds clients that record each call they make with usage
@@ -56,14 +59,23 @@ func NewResolver(
 		llmRegistry:       make(map[string]*llm.ObservedLLM),
 		decisionsRegistry: make(map[string]decisions.Decisions),
 		embedderRegistry:  make(map[string]client.Embedder),
+		urls:              hostedURLs,
 	}
 }
 
 func (r *resolver) cacheKey(m sharedModel.UserLLMModel) string {
-	// A new key, URL, endpoint or privacy setting is a new client. One client per model, so its
+	// A new key, URL, endpoint, context size or privacy setting is a new client. One client per model, so its
 	// usage rows name the model (and get its price).
-	key := fmt.Sprintf("%s|%s|%s|%s|%d|%s|%v", m.Provider, m.ProviderID, m.Endpoint, m.BaseURL, m.KeyUpdatedAt.UnixNano(), m.ID, m.Privacy)
+	key := fmt.Sprintf("%s|%s|%s|%s|%d|%s|%v|%d", m.Provider, m.ProviderID, m.Endpoint, m.BaseURL, m.KeyUpdatedAt.UnixNano(), m.ID, m.Privacy, contextWindow(m))
 	return base64.StdEncoding.EncodeToString([]byte(key))
+}
+
+// contextWindow is the size the owner set, or 0.
+func contextWindow(m sharedModel.UserLLMModel) int {
+	if m.ContextWindow == nil {
+		return 0
+	}
+	return *m.ContextWindow
 }
 
 // cached returns the client an earlier call made for m, or makes one with m's
@@ -115,7 +127,7 @@ func (r *resolver) newLLM(m sharedModel.UserLLMModel, apikey string) (*llm.Obser
 	case sharedModel.LLMProviderOpenRouter:
 		client, err = llmProviders.NewOpenRouterClientWithKey(apikey)
 	case sharedModel.LLMProviderOllama:
-		client, err = llmProviders.NewUserOllamaClient(m.BaseURL, apikey, r.httpClient)
+		client, err = llmProviders.NewUserOllamaClient(m.BaseURL, apikey, r.httpClient, contextWindow(m))
 	case sharedModel.LLMProviderLumo:
 		client, err = llmProviders.NewLumoClient(m.BaseURL, apikey, r.httpClient)
 	default:

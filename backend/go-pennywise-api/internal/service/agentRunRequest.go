@@ -10,7 +10,6 @@ import (
 const (
 	defaultAgentKey    = "chat"
 	defaultTemperature = 0.2
-	defaultMaxTokens   = 1024
 )
 
 // maxAgentMaxTokens caps what one chat turn may spend on the owner's key.
@@ -51,8 +50,7 @@ func normalizeAgentModel(req *sharedModel.AgentRunCreateRequest) error {
 	return nil
 }
 
-// modelLabel names the run's model for metadata. Both fields are optional:
-// without them cipher uses the owner's default chat model.
+// modelLabel names the run's model for metadata.
 func modelLabel(req sharedModel.AgentRunCreateRequest) string {
 	if req.ModelProvider == nil || req.ModelName == nil {
 		return "default"

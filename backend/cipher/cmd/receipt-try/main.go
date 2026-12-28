@@ -23,8 +23,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm/providers"
 	receiptAdapter "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/receipt"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/llm/providers"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/receipt"
 	"github.com/google/uuid"
@@ -72,7 +72,7 @@ func main() {
 		categories, names[c.ID] = append(categories, c), c.Name
 	}
 
-	client, err := providers.NewUserOllamaClient(*url, "", http.DefaultClient)
+	client, err := providers.NewUserOllamaClient(*url, "", http.DefaultClient, 0)
 	check(err)
 	reader := receiptAdapter.New(receiptAdapter.Config{
 		Client: client, Provider: string(model.LLMProviderOllama), Model: *name, MaxTokens: 8192, CallTimeout: 5 * time.Minute,

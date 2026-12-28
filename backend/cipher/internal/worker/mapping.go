@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/emailtext"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils/emailtext"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils/narration"
 )
 
@@ -17,7 +17,7 @@ import (
 // cipher's own. These convert at the boundary.
 
 func toPortMessage(m model.ReceivedMessage) ports.Message {
-	return ports.Message{Body: plainBody(m), Subject: subjectLine(m), Source: m.Source, Sender: m.Sender}
+	return ports.Message{Body: plainBody(m), Lines: displayText(m), Subject: subjectLine(m), Source: m.Source, Sender: m.Sender}
 }
 
 // maxSubject is more than any real subject needs.
