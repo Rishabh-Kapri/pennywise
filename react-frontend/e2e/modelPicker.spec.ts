@@ -86,5 +86,5 @@ test('pick models from the list, set what a key may see and limit a reply', asyn
   // A name can still be typed.
   await page.getByRole('button', { name: 'Add chat model' }).click();
   await picker.getByRole('button', { name: 'Type a name instead' }).click();
-  await expect(page.getByRole('textbox', { name: 'Model' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: /^Model/ })).toBeVisible();
 });
