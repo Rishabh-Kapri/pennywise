@@ -14,17 +14,14 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ## Next
 
-1. **Enter the owner's real loans.** Amount borrowed, disbursal date, first EMI date and every rate change, then compare with the lender's figure under Loans → Check with your lender. Investigate any gap before building more on these numbers.
-2. **Try Same payment with a real bank email.** Add a bill before the bank's message arrives, then join the two in Review.
-3. **Milestone 5, agent assistance.** Following an expected refund is built. Split payments can be entered and shown on web and Android. Money that comes back for one follows its split. A receipt attached to a payment can suggest its split, and a bill added on its own makes the transaction. PDF bills and automatic payment notices from email, redaction for cloud models and read-only access for outside agents are in PR #84, not on `dev` yet. For agents, the other read tools come next, then tools that suggest changes, then the chat moves onto the same tools. Learning from corrections and the salary-day draft follow.
-4. **Later, in this order: daily database backups, then pruning old jobs.** Set up backups first and test restoring one. Then add a schedule that deletes finished jobs older than 30 days. Job rows are what stop an email or SMS being imported twice, so pruning must keep those keys, or importing past messages could add them again. Jobs still running or waiting in Review must stay.
+1. **Try Same payment with a real bank email.** Add a bill before the bank's message arrives, then join the two in Review.
+2. **Milestone 5, agent assistance.** Following an expected refund is built. Split payments can be entered and shown on web and Android. Money that comes back for one follows its split. A receipt attached to a payment can suggest its split, and a bill added on its own makes the transaction. PDF bills and automatic payment notices from email, redaction for cloud models and read-only access for outside agents are in PR #84, not on `dev` yet. For agents, the other read tools come next, then tools that suggest changes, then the chat moves onto the same tools. Learning from corrections and the salary-day draft follow.
+3. **Prune old jobs.** Backups run and a restore was checked ([ops/backup](../ops/backup/README.md)). Add a schedule that deletes finished jobs older than 30 days. Job rows are what stop an email or SMS being imported twice, so pruning must keep those keys, or importing past messages could add them again. Jobs still running or waiting in Review must stay.
 
 ## Open
 
 - The chat doesn't use the allow list: a chat with a cloud model sends what that model's privacy setting allows.
-- The Android screens for connected agents, loans, assets, model privacy, money owed, bills, card EMIs, notifications, planning, splits, receipts, bill upload and past SMS import are type-checked only. Nobody has confirmed them on a device yet.
 - Reminder pushes use a new Android channel. Builds without this update won't show them.
-- The owner has not yet compared linked loan balances with the lender's figures.
 
 ## Log
 
@@ -33,6 +30,8 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 - **Jobs show what a model was really sent** (migration `00084`): under Technical details, the original message beside the text that left after the privacy filter, on web and Android. Kept from now on, for bank messages only. Pruning old jobs must also delete their `llm_usage` rows, or this text stays behind.
 - **The chat uses your saved models and the shared tools** (`feature/chat-tools-and-models`). Its model list comes from Settings → AI, Ollama included. The picked model is the only one a chat reaches: it also writes the title and the memory summary. The chat now answers from the same tools as connected agents. Checked on the demo budget: same totals as the old tools. Not tried on a real model yet.
 - **All agent code is in `backend/cipher/internal/agent`** (`refactor/agent-folder`), with the tools for connected agents and the chat's older ones both in `tools/`. Nothing behaves differently. Next, the chat moves onto the connected agents' tools and its overlapping ones go.
+- **Daily database backups** ([ops/backup](../ops/backup/README.md)): cron on the owner's computer copies the `dev` database to `~/backups/pennywise`. A restored copy had the same row count as the live database in all 89 tables. The copies are unencrypted and on that computer only.
+- The owner checked the loan figures against the lender's, the Android screens on a phone and an old refund email run again. All work.
 - **Any finished email or text can be run again** from Settings → Jobs, on web and Android, for one read wrongly or before Pennywise knew its kind, such as older refund emails. One that made a payment asks you to delete the payment first.
 - **Bill PDFs are kept** (migration `00080`), for bills that arrive from now on: up to three PDFs of 10 MB per email. **Open the bill** shows the saved copy, and once a payment settles the bill its PDF is on that payment and in Documents. Older bills still open from the mailbox.
 - **A bill that couldn't be read shows its email** (`fix/bill-details`): sender, subject, text and a button for the PDF, above the form to fill in, on web and Android. Only people who may read that mailbox see it. The Android view is type-checked only.
