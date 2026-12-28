@@ -56,6 +56,17 @@ func (e Extractor) ExtractBill(ctx context.Context, msg ports.Message) (model.Bi
 	return got, nil
 }
 
+// ExtractRefund hides the order number like any other, so there is none.
+func (e Extractor) ExtractRefund(ctx context.Context, msg ports.Message) (model.RefundRead, error) {
+	r := rebuild(msg.Text())
+	got, err := e.Next.ExtractRefund(privacy.WithRebuilt(ctx), ports.Message{Body: blankNote + r.text})
+	if err != nil {
+		return got, err
+	}
+	got.Party, got.Reference = r.name(got.Party), ""
+	return got, nil
+}
+
 // Verifier checks what was read against the message.
 type Verifier struct{ Next ports.Verifier }
 

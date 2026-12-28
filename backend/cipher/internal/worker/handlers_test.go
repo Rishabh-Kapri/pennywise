@@ -103,8 +103,9 @@ func (f fakeVerifier) Verify(context.Context, ports.Message, ports.ExtractedEnti
 }
 
 type fakeExtractor struct {
-	err  error
-	bill model.BillNotice
+	err    error
+	bill   model.BillNotice
+	refund model.RefundRead
 }
 
 func (f fakeExtractor) Extract(context.Context, ports.Message) (ports.ExtractedEntities, error) {
@@ -113,6 +114,10 @@ func (f fakeExtractor) Extract(context.Context, ports.Message) (ports.ExtractedE
 
 func (f fakeExtractor) ExtractBill(context.Context, ports.Message) (model.BillNotice, error) {
 	return f.bill, f.err
+}
+
+func (f fakeExtractor) ExtractRefund(context.Context, ports.Message) (model.RefundRead, error) {
+	return f.refund, f.err
 }
 
 type fakeMemory struct {

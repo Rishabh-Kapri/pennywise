@@ -2,6 +2,7 @@ package llmAdapter
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/categorymatch"
 	cipherModel "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/refundread"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -231,18 +233,33 @@ func (a *adapter) Extract(ctx context.Context, msg ports.Message) (ports.Extract
 
 // ExtractBill implements [ports.ExtractTxn].
 func (a *adapter) ExtractBill(ctx context.Context, msg ports.Message) (sharedModel.BillNotice, error) {
-	text, _, err := a.ask(ctx, errs.CodeMessageExtractFailed, billread.Prompt, msg.Text(),
-		func(req *sharedModel.ChatRequest) {
-			// A small model skips fields it isn't made to fill in.
-			req.Format = billread.Schema
-			if a.cfg.Provider == string(sharedModel.LLMProviderOllama) {
-				req.Temperature = 0.01 // copying, not writing; 0 would mean unset
-			}
-		})
+	text, err := a.copyOut(ctx, billread.Prompt, billread.Schema, msg)
 	if err != nil {
 		return sharedModel.BillNotice{}, err
 	}
 	return billread.Parse([]byte(text))
+}
+
+// ExtractRefund implements [ports.ExtractTxn].
+func (a *adapter) ExtractRefund(ctx context.Context, msg ports.Message) (sharedModel.RefundRead, error) {
+	text, err := a.copyOut(ctx, refundread.Prompt, refundread.Schema, msg)
+	if err != nil {
+		return sharedModel.RefundRead{}, err
+	}
+	return refundread.Parse([]byte(text))
+}
+
+// copyOut asks for fields copied from a message, in schema's shape.
+func (a *adapter) copyOut(ctx context.Context, prompt string, schema json.RawMessage, msg ports.Message) (string, error) {
+	text, _, err := a.ask(ctx, errs.CodeMessageExtractFailed, prompt, msg.Text(),
+		func(req *sharedModel.ChatRequest) {
+			// A small model skips fields it isn't made to fill in.
+			req.Format = schema
+			if a.cfg.Provider == string(sharedModel.LLMProviderOllama) {
+				req.Temperature = 0.01 // copying, not writing; 0 would mean unset
+			}
+		})
+	return text, err
 }
 
 // predictTemperature steadies a local model's category pick. Ollama models

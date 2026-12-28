@@ -101,9 +101,9 @@ func (r *expectedPaymentRepo) SaveExpected(ctx context.Context, op model.AuditOp
 		// The purchase must be money that left, and can't be refunded for more
 		// than it cost.
 		tag, err := db.Exec(ctx, `INSERT INTO expected_payments(id,budget_id,kind,party,amount,due_date,note,transaction_id)
- SELECT $1,$2,$3,$4,$5::numeric,$6::text::date,$7,$8::uuid WHERE $8::uuid IS NULL AND $3<>'refund' OR EXISTS (SELECT FROM transactions t
+ SELECT $1,$2,$3,$4,$5::numeric,$6::text::date,$7,$8::uuid WHERE $8::uuid IS NULL AND ($3<>'refund' OR $9) OR EXISTS (SELECT FROM transactions t
  WHERE t.id=$8 AND t.budget_id=$2 AND NOT t.deleted AND t.amount<0 AND ($3='lent' OR t.transfer_account_id IS NULL AND $5::numeric<=-t.amount::numeric(14,2)))`,
-			id, op.BudgetID, in.Kind, in.Party, in.Amount, in.DueDate, in.Note, in.TransactionID)
+			id, op.BudgetID, in.Kind, in.Party, in.Amount, in.DueDate, in.Note, in.TransactionID, in.Announced)
 		if err != nil {
 			return err
 		}

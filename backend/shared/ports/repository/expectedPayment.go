@@ -26,4 +26,14 @@ type ExpectedPaymentRepository interface {
 	RefuseExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID) error
 	// UnmatchExpected takes a credit off, and refuses it too.
 	UnmatchExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID) error
+
+	// RefundNotices lists the refunds shops announced that nobody has answered.
+	RefundNotices(ctx context.Context, budget uuid.UUID) ([]model.RefundNotice, error)
+	// SaveRefundNotice keeps one to ask about, unless the refund is known: told
+	// by another message, or expected already. Run it inside a transaction.
+	SaveRefundNotice(ctx context.Context, budget uuid.UUID, r model.RefundRead) error
+	// AcceptRefundNotice turns an open notice into an expected refund of
+	// purchase, or of none, and returns its id.
+	AcceptRefundNotice(ctx context.Context, op model.AuditOperation, id uuid.UUID, purchase *uuid.UUID) (uuid.UUID, error)
+	DismissRefundNotice(ctx context.Context, budget, id uuid.UUID) error
 }

@@ -97,6 +97,16 @@ func messageReceived(deps WorkerDeps) jobrunner.HandlerFunc {
 				Message: msg, Verdict: toModelVerdict(verdict),
 			}, verdict)
 		}
+		// Nor does a shop's word that money is coming back: the bank reports that.
+		if verdict.MessageType == ports.RefundMessageType && !verdict.IsTransaction {
+			if msg.UnverifiedEmail() {
+				return finish(ctx, deps, j, budgetID, msg, model.MessageOutcomeNotTransaction,
+					"a refund message, but its sender could not be verified", verdict)
+			}
+			return next(ctx, deps, j, budgetID, msg, model.JobTypeMessageExtract, model.MessageExtractPayload{
+				Message: msg, Verdict: toModelVerdict(verdict),
+			}, verdict)
+		}
 		disagrees := deps.disagrees(ctx, verdict)
 		if deps.shouldPark(ctx, pipeline.StepCheck, verdict.Confidence) || disagrees {
 			// Continuing is the person saying that it is a transaction.
@@ -208,6 +218,9 @@ func messageExtract(deps WorkerDeps) jobrunner.HandlerFunc {
 		}
 		if asksForPayment(p.Verdict.MessageType) {
 			return extractBill(ctx, deps, j, budgetID, p, extractor, failed)
+		}
+		if p.Verdict.MessageType == model.RefundMessageType {
+			return extractRefund(ctx, deps, j, budgetID, p, extractor, failed)
 		}
 		entities, err := extractor.Extract(
 			llmusage.WithPurpose(ctx, model.LLMPurposePipelineExtract),

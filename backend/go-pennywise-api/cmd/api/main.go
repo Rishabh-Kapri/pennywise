@@ -287,6 +287,7 @@ func main() {
 		database.DevicePushToken,
 		apiClient.NewExpoPushClient(config.ExpoPushURL),
 	)
+	expectedPayments := service.ExpectedPayments{Repo: database.ExpectedPayments, Sync: database.Alerts, Audit: database.AuditedTxn, Tx: database.DBTxn}
 	alerts := service.Alerts{Repo: database.Alerts, Bills: bills, Expected: database.ExpectedPayments, Accounts: database.Account, Push: pushNotificationService, Months: database.MonthReviews}
 	deviceHandler := handler.NewDeviceHandler(pushNotificationService)
 	geocodeHandler := handler.NewGeocodeHandler(geocodeService)
@@ -802,7 +803,7 @@ func main() {
 			group.DELETE("/:id/instalments/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.SetInstalment)
 		}
 		{
-			expected := handler.ExpectedPayments{Service: service.ExpectedPayments{Repo: database.ExpectedPayments, Sync: database.Alerts, Audit: database.AuditedTxn}}
+			expected := handler.ExpectedPayments{Service: expectedPayments}
 			group := router.Group("/api/expected-payments")
 			group.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
 			group.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), expected.List)
@@ -811,6 +812,9 @@ func main() {
 			group.DELETE("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.Delete)
 			group.GET("/:id/candidates", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), expected.Candidates)
 			group.PUT("/:id/refused/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.Refuse)
+			group.GET("/notices", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), expected.Notices)
+			group.POST("/notices/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.AcceptNotice)
+			group.DELETE("/notices/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.DismissNotice)
 			group.PUT("/:id/matches/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.Match)
 			group.DELETE("/:id/matches/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), expected.Unmatch)
 		}
@@ -1497,6 +1501,7 @@ func main() {
 			Messages:   messageJobService,
 			Statements: statementService,
 			Bills:      bills,
+			Expected:   expectedPayments,
 			Receipts:   receiptUploads,
 		})
 		if err != nil {

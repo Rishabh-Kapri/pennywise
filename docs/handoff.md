@@ -40,7 +40,10 @@ On `feature/memory`.
 - Replayed on the owner's payments: level with the old rule, 85% against 84% of 213 at known merchants. 305 of 518 payments were at merchants not seen before, which this can't help.
 - **Memory no longer learns from statements** (`fix/statement-learning`). The first backfill on a local copy learned card taxes and fees as over 200 merchants, one for each reference number.
 - **Statement suggestions** use only confirmed payments, and suggest a category only if it was the only one, or also one of the two before it. On past statements that is right 84% of the time it answers, against 79% for always taking the last.
-- Still to do: `cmd/backfill-memory -apply` on a local copy, then on `dev` when the owner agrees.
+- **Backfill done on `dev`**: 442 payments, 249 merchants, 9 of them unsettled.
+- **Refund messages** (`feature/refund-notices`, migration `00079`): when a shop, app or travel site writes that money is coming back, **Money owed to me** asks which payment it's for and whether to expect it, on web and Android, with a reminder. Nothing counts until the bank's own alert arrives. Refunds in other currencies or to a shop's wallet are skipped.
+  - Tried with made-up emails and Gemma 4 26B, which copied every field right. The check step's new `refund` choice hasn't been tried on the real decision model. The Android card is type-checked only.
+  - Refund emails from before this stay "not a transaction": a rerun only takes messages waiting for review or stopped early. Add those refunds by hand under Money owed to me.
 
 ### 26 December 2026
 

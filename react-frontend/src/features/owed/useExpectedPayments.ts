@@ -41,6 +41,21 @@ export type ExpectedInput = {
   closed?: boolean;
 };
 
+/** A refund a shop says is coming. Nothing is expected until someone agrees. */
+export type RefundNotice = {
+  id: string;
+  party: string;
+  amount: number;
+  dueDate?: string | null;
+  /** The order or booking number. */
+  reference?: string;
+  receivedOn: string;
+  /** Payments it could be for, likeliest first. */
+  purchases: ExpectedTransaction[];
+  /** The one it is about, when there is little doubt. */
+  likely?: string;
+};
+
 const path = 'expected-payments';
 export const KINDS: { value: ExpectedKind; label: string }[] = [
   { value: 'refund', label: 'Refund' },
@@ -64,6 +79,7 @@ export const offersCategory = (e: ExpectedPayment, credit: ExpectedTransaction) 
 /** Money expected back, for the whole budget or one transaction. */
 export function useExpectedPayments(transactionId?: string, onCategory?: () => void) {
   const [list, setList] = useState<ExpectedPayment[]>();
+  const [notices, setNotices] = useState<RefundNotice[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -79,6 +95,16 @@ export function useExpectedPayments(transactionId?: string, onCategory?: () => v
       .catch(() => {
         if (live) setError('Could not load the money you expect.');
       });
+    if (!transactionId) {
+      apiClient.get<RefundNotice[]>(`${path}/notices`).then(
+        (items) => {
+          if (live) setNotices(items);
+        },
+        () => {
+          if (live) setError('Could not load the money you expect.');
+        },
+      );
+    }
     return () => {
       live = false;
     };
@@ -118,11 +144,17 @@ export function useExpectedPayments(transactionId?: string, onCategory?: () => v
   };
   return {
     list,
+    /** Refunds waiting for an answer. Only for the whole budget. */
+    notices,
     busy,
     error,
     retry: () => setReload((v) => v + 1),
     create: (input: ExpectedInput) => run(() => apiClient.post(path, input)),
     update,
+    /** Expect an announced refund, for one of its purchases or for none. */
+    acceptNotice: (n: RefundNotice, purchase: string) =>
+      run(() => apiClient.post(`${path}/notices/${n.id}`, { transactionId: purchase || null })),
+    dismissNotice: (n: RefundNotice) => run(() => apiClient.delete(`${path}/notices/${n.id}`)),
     remove: (e: ExpectedPayment) => run(() => apiClient.delete(`${path}/${e.id}`)),
     match,
     /** Never suggest this credit for it again. */

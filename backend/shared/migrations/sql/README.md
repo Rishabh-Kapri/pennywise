@@ -85,6 +85,7 @@ top to bottom with no ALTER history to replay.
 | `00076_bill_connections` | Connection numbers on bills, and bills that wait for a person because something couldn't be read |
 | `00077_agent_connections` | Outside agents that may use one budget, and what they see |
 | `00078_memory` | The agent's long-term memory: episodes with the facts they link, feedback, and notes |
+| `00079_refund_notices` | Refunds a shop has written about, until someone says whether to expect them |
 
 ## Commands (from `backend/go-pennywise-api`)
 

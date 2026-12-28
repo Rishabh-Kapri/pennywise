@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
@@ -26,6 +27,7 @@ type Deps struct {
 	// Statements saves what cipher's statement.extract read.
 	Statements service.StatementService
 	Bills      service.Bills
+	Expected   service.ExpectedPayments
 	// Receipts settles bills added on their own, once cipher has read them.
 	Receipts service.ReceiptUploads
 }
@@ -54,6 +56,7 @@ func Setup(ctx context.Context, deps Deps) error {
 	w.RegisterJobHandler(model.JobTypeTransactionLearn, transactionLearn(deps))
 	w.RegisterJobHandler(model.JobTypeStatementSave, statementSave(deps))
 	w.RegisterJobHandler(model.JobTypeBillSave, billSave(deps))
+	w.RegisterJobHandler(model.JobTypeRefundSave, refundSave(deps))
 	w.RegisterJobHandler(model.JobTypeReceiptSave, receiptSave(deps))
 	w.RegisterJobHandler(model.JobTypeStatementImport, statementImport(deps))
 
@@ -361,6 +364,31 @@ func billSave(deps Deps) jobrunner.HandlerFunc {
 			p.Bill.SourceKey = m.Source + ":" + m.Provider + ":" + m.ExternalID
 		}
 		return nil, deps.Bills.SaveNotice(ctx, budgetID, p.Bill)
+	}
+}
+
+// refundSave handles model.JobTypeRefundSave, queued by cipher for a refund a
+// shop announced. Repeating it is safe: a message is asked about once.
+func refundSave(deps Deps) jobrunner.HandlerFunc {
+	return func(ctx context.Context, j *job.Job) (json.RawMessage, error) {
+		ctx, budgetID, err := jobrunner.BudgetContext(ctx, j)
+		if err != nil {
+			return nil, err
+		}
+		p, err := jobrunner.DecodePayload[model.RefundSavePayload](j)
+		if err != nil {
+			return nil, err
+		}
+		m, received := p.Message, p.Message.ReceivedAt
+		if received.IsZero() {
+			received = j.CreatedAt
+		}
+		p.Refund.SourceKey = m.Source + ":" + m.Provider + ":" + m.ExternalID
+		if m.ExternalID == "" {
+			p.Refund.SourceKey = "job:" + j.ID.String()
+		}
+		p.Refund.ReceivedOn = received.Local().Format(time.DateOnly)
+		return nil, deps.Expected.SaveNotice(ctx, budgetID, p.Refund)
 	}
 }
 
