@@ -1,8 +1,16 @@
-import { appendAgentEvent, appendAgentMessagePart, appendAgentTextDelta } from '../agent/store/agentSlice';
+import { AGENT_ERROR_EVENT } from '../agent/agentEvents';
+import {
+  appendAgentEvent,
+  appendAgentMessagePart,
+  appendAgentReasoningDelta,
+  appendAgentTextDelta,
+  updateAgentConversationTitle
+} from '../agent/store/agentSlice';
 import type { AgentEventMessageData, MessagePart } from '../agent/types';
 
 const AGENT_CHAT_STREAM_EVENT = 'pennywise::agent::chat::stream';
 const AGENT_CHAT_SUBSCRIBE_EVENT = 'pennywise::agent::chat::subscribe';
+const ERROR_FALLBACK_TEXT = 'Penny ran into an error while responding. Please try again.';
 
 export type WebSocketMessage = {
   eventName: string;
@@ -143,29 +151,10 @@ function toolCallStartPart(message: unknown): MessagePart {
   };
 }
 
-function formatAgentEventData(data: unknown) {
-  if (typeof data === 'string') {
-    const record = parseRecordData(data);
-    if (!record) {
-      return data;
-    }
-    return formatAgentEventData(record);
-  }
+/** The conversation a room id (`<budget>:<user>:chat/<conversation>`) belongs to. */
+const conversationIdFromRoom = (roomId?: string) => roomId?.split(':chat/')[1];
 
-  const record = parseRecordData(data);
-  if (!record) {
-    return '';
-  }
-
-  const value = record.message ?? record.text ?? record.delta ?? record.content;
-  if (typeof value === 'string') {
-    return value;
-  }
-
-  return JSON.stringify(record);
-}
-
-/** What a message from the agent's room does to the chat. */
+/** What a message from the agent's room does to the chat, if anything. An event this app doesn't know is not something to read out. */
 export function agentAction(message: WebSocketMessage) {
   const parsedData = parseAgentStreamData(message.data);
   const streaming = message.eventName === AGENT_CHAT_STREAM_EVENT;
@@ -202,5 +191,21 @@ export function agentAction(message: WebSocketMessage) {
     });
   }
 
-  return appendAgentEvent({ eventName: message.eventName, text: formatAgentEventData(message.data) });
+  if (!streaming || !parsedData) return null;
+  const text = typeof parsedData.message === 'string' ? parsedData.message : '';
+
+  switch (parsedData.type) {
+    case 'reasoning_delta':
+      return appendAgentReasoningDelta({ text, messageId: streamMessageId });
+    case 'title_update': {
+      const conversationId = conversationIdFromRoom(message.roomId) ?? message.streamId;
+      return conversationId && text ? updateAgentConversationTitle({ conversationId, title: text }) : null;
+    }
+    case 'error':
+      return appendAgentEvent({ eventName: AGENT_ERROR_EVENT, text: text.trim() || ERROR_FALLBACK_TEXT });
+    case 'run_cancelled':
+      return appendAgentEvent({ eventName: 'agent::chat::message', text: 'This answer was stopped.' });
+    default:
+      return null;
+  }
 }

@@ -129,7 +129,8 @@ export function WebSocketProvider() {
             message.eventName.startsWith('pennywise::agent') &&
             messageMatchesAgentRoom(message, budgetId, currentUserIdRef.current, currentAgentStreamIdRef.current)
           ) {
-            dispatch(agentAction(message));
+            const action = agentAction(message);
+            if (action) dispatch(action);
           }
         } catch {
           // Ignore malformed messages.

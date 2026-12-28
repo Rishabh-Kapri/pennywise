@@ -80,6 +80,19 @@ export function mergeMessageParts(existingParts: MessagePart[] = [], newParts: M
   return mergedParts;
 }
 
+/** A message's parts, with text that came before the first of them as one. */
+export function orderedParts({ text, parts }: Pick<AgentChatMessage, 'text' | 'parts'>): MessagePart[] {
+  return parts?.length || !text ? (parts ?? []) : [{ type: 'TEXT', content: text }];
+}
+
+/** Adds streamed words to the last part when it is of the same kind, else starts one. */
+export function appendStreamed(parts: MessagePart[], type: 'TEXT' | 'REASONING', text: string): MessagePart[] {
+  const last = parts[parts.length - 1];
+  return last?.type.toUpperCase() === type
+    ? [...parts.slice(0, -1), { ...last, content: `${last.content ?? ''}${text}` }]
+    : [...parts, { type, content: text }];
+}
+
 function mergeMessageText(existingText: string, newText: string) {
   if (!newText.trim()) {
     return existingText;
