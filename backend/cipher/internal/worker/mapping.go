@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/emailtext"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils/emailtext"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils/narration"
 )
 

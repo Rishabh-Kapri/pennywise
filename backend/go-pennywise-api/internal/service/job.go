@@ -39,6 +39,11 @@ type JobQueries struct {
 	statements repository.StatementImportRepository
 	uploads    repository.ReceiptUploadRepository
 	reads      repository.ReceiptReadRepository
+	usage      sentRequests
+}
+
+type sentRequests interface {
+	Requests(ctx context.Context, budgetID, runID uuid.UUID) ([]model.LLMSentRequest, error)
 }
 
 // hiddenRootJobTypes are jobs that only add noise as their own entry in the
@@ -196,7 +201,13 @@ func (s *JobQueries) Get(ctx context.Context, id uuid.UUID) (JobDetail, error) {
 		OriginService: j.Metadata.OriginService,
 		Payload:       j.Payload,
 		Result:        j.Result,
+		Message:       messageView(j),
 		Events:        make([]JobEventView, 0, len(events)),
+	}
+	if s.usage != nil && j.AgentRunID != nil {
+		if detail.Sent, err = s.usage.Requests(ctx, utils.MustBudgetID(ctx), *j.AgentRunID); err != nil {
+			return JobDetail{}, err
+		}
 	}
 	if j.LockedBy != nil {
 		detail.LockedBy = *j.LockedBy

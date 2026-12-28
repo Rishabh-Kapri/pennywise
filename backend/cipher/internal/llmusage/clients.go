@@ -34,6 +34,7 @@ type call struct {
 	key     Key
 	purpose sharedModel.LLMUsagePurpose
 	model   string
+	request *sharedModel.LLMRequest
 	started time.Time
 }
 
@@ -50,6 +51,7 @@ func (c call) finish(model string, usage *sharedModel.Usage, stopReason sharedMo
 		Model:     cmp.Or(model, c.model),
 		LatencyMs: int(time.Since(c.started).Milliseconds()),
 		Status:    sharedModel.LLMUsageStatusOK,
+		Request:   c.request,
 	}
 	if c.key.OwnerID != uuid.Nil {
 		row.UserID = new(c.key.OwnerID)
@@ -122,6 +124,7 @@ func (l *LLM) Chat(
 	conversationID *string,
 ) (*sharedModel.ChatResponse, error) {
 	c := l.key.start(ctx, PurposeFrom(ctx, sharedModel.LLMPurposeOther), req.Model)
+	c.request = keptRequest(ctx, c.purpose, func() []sharedModel.LLMRequestPart { return chatParts(req) })
 	res, err := l.inner.Chat(ctx, req, conversationID)
 	if res == nil {
 		l.recorder.Record(ctx, c.finish("", nil, "", err))
@@ -214,6 +217,7 @@ func WrapDecisions(inner decisions.Decisions, key Key, recorder Recorder) decisi
 
 func (d *Decisions) Ask(ctx context.Context, req sharedModel.DecisionRequest) (*sharedModel.DecisionResponse, error) {
 	c := d.key.start(ctx, PurposeFrom(ctx, sharedModel.LLMPurposeDecision), req.Model)
+	c.request = keptRequest(ctx, c.purpose, func() []sharedModel.LLMRequestPart { return decisionParts(req) })
 	res, err := d.inner.Ask(ctx, req)
 	if res == nil {
 		d.recorder.Record(ctx, c.finish("", nil, "", err))

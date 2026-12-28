@@ -160,7 +160,7 @@ func (o *ObservedLLM) Chat(
 	if err != nil {
 		return nil, err
 	}
-	res, err := o.chat(ctx, req, conversationID, session.Traced())
+	res, err := o.chat(session.WithFilter(ctx), req, conversationID, session.Traced())
 	return session.Response(res), err
 }
 
@@ -178,7 +178,7 @@ func (o *ObservedLLM) Stream(
 		close(refused)
 		return refused
 	}
-	return session.Stream(ctx, o.stream(ctx, req, conversationID, session.Traced()))
+	return session.Stream(ctx, o.stream(session.WithFilter(ctx), req, conversationID, session.Traced()))
 }
 
 func (o *ObservedLLM) chat(

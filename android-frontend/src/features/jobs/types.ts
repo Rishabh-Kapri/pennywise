@@ -1,3 +1,4 @@
+import type { JobMessage, SentRequest } from './sentRequest';
 import type { AIModelKind, AIProviderName } from '../ai/llmSetup';
 
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'cancelled' | 'dead';
@@ -84,6 +85,10 @@ export interface JobEvent {
 export interface JobDetail extends JobSummary {
   payload?: unknown;
   result?: unknown;
+  /** The bank message the job is about. */
+  message?: JobMessage;
+  /** What the step sent to models, after the privacy filter. */
+  sent?: SentRequest[];
   events: JobEvent[];
 }
 

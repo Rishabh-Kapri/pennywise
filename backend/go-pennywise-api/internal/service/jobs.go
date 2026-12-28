@@ -22,6 +22,7 @@ type JobDeps struct {
 	Statements   repository.StatementImportRepository
 	Uploads      repository.ReceiptUploadRepository
 	Reads        repository.ReceiptReadRepository
+	Usage        sentRequests
 	Accounts     repository.AccountRepository
 	Categories   repository.CategoryRepository
 	Transactions repository.TransactionRepository
@@ -35,7 +36,7 @@ func NewJobs(d JobDeps) Jobs {
 	messages := messageStates{repo: d.Messages, jobs: jobs, broker: d.Broker}
 	actions := &JobActions{jobs: jobs, messages: messages, transactions: d.Transactions}
 	return Jobs{
-		Queries: &JobQueries{jobs: jobs, statements: d.Statements, uploads: d.Uploads, reads: d.Reads},
+		Queries: &JobQueries{jobs: jobs, statements: d.Statements, uploads: d.Uploads, reads: d.Reads, usage: d.Usage},
 		Actions: actions,
 		Review: &MessageReview{
 			jobs:       jobs,

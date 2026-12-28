@@ -10,6 +10,7 @@ import { buildAttempts, jobLabel } from '../jobTree';
 import { progressText } from '../rowText';
 import { runJobAction } from '../store/jobSlice';
 import type { JobDetail, MessageStepResult } from '../types/job.types';
+import { MessageSent } from './MessageSent';
 import parts from './JobParts.module.css';
 import styles from './JobTechnical.module.css';
 
@@ -84,6 +85,8 @@ export function JobTechnical({ detail }: { detail: JobDetail }) {
           </div>
         ))}
       </div>
+
+      <MessageSent detail={detail} />
 
       <JsonSection title="Input" value={detail.payload} />
       <JsonSection title="Output" value={stepResult?.output ?? detail.result} />

@@ -183,6 +183,7 @@ func (a *app) newJobs() service.Jobs {
 		Statements:   a.db.StatementImport,
 		Uploads:      a.db.ReceiptUpload,
 		Reads:        a.db.ReceiptRead,
+		Usage:        a.db.LLMUsage,
 		Accounts:     a.db.Account,
 		Categories:   a.db.Category,
 		Transactions: a.db.Transaction,

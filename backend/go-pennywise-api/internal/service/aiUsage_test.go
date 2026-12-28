@@ -7,11 +7,13 @@ import (
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/google/uuid"
 )
 
 type fakeUsageRepo struct {
+	repository.LLMUsageRepository
 	budgetID uuid.UUID
 	since    time.Time
 	tz       string

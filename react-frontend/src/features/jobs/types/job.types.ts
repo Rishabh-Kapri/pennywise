@@ -1,3 +1,4 @@
+import type { JobMessage, SentRequest } from '../sentRequest';
 import type { LoadingState } from '@/utils';
 
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'cancelled' | 'dead';
@@ -123,6 +124,10 @@ export interface JobDetail extends JobSummary {
   lockedBy?: string;
   payload?: unknown;
   result?: unknown;
+  /** The bank message the job is about. */
+  message?: JobMessage;
+  /** What the step sent to models, after the privacy filter. */
+  sent?: SentRequest[];
   events: JobEvent[];
 }
 
