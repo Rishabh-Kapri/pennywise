@@ -8,6 +8,9 @@ import (
 )
 
 type BillRepository interface {
+	// BillSource is the source_key of the message a bill was read from:
+	// source:provider:external id. ErrNotFound when it has none.
+	BillSource(ctx context.Context, budgetID, id uuid.UUID) (string, error)
 	// Bills lists bills due up to the given day: every open one, and settled
 	// ones due on or after since.
 	Bills(ctx context.Context, budget uuid.UUID, since, today, until string) ([]model.Bill, error)

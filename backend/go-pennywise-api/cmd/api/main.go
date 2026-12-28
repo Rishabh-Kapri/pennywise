@@ -399,19 +399,18 @@ func main() {
 			transport.WithDefaultHeaders(ingestHeaders),
 		)
 	}
-	jobHandler := handler.NewJobHandler(
-		service.NewJobService(
-			jobStore, broker, database.MailConnection, database.InboundMessage,
-			service.WithStatementImports(database.StatementImport),
-			service.WithReceipts(database.ReceiptUpload, database.ReceiptRead),
-			service.WithReview(service.ReviewDeps{
-				RefetchGmail: service.NewGmailRefetch(ingestClient),
-				Accounts:     database.Account,
-				Categories:   database.Category,
-				LLMModels:    database.UserLLMModel,
-			}),
-		),
+	jobService := service.NewJobService(
+		jobStore, broker, database.MailConnection, database.InboundMessage,
+		service.WithStatementImports(database.StatementImport),
+		service.WithReceipts(database.ReceiptUpload, database.ReceiptRead),
+		service.WithReview(service.ReviewDeps{
+			RefetchGmail: service.NewGmailRefetch(ingestClient),
+			Accounts:     database.Account,
+			Categories:   database.Category,
+			LLMModels:    database.UserLLMModel,
+		}),
 	)
+	jobHandler := handler.NewJobHandler(jobService)
 	inboundMessageHandler := handler.NewInboundMessageHandler(service.NewInboundMessageService(database.InboundMessage))
 	var scheduleStore job.ScheduleStore
 	if jobs != nil {
@@ -773,7 +772,7 @@ func main() {
 			accountGroup.PUT("/:id/valuations", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), valuations.Save)
 		}
 		{
-			h := handler.Bills{Service: bills, EmailFile: service.NewGmailFile(ingestClient)}
+			h := handler.Bills{Service: bills, EmailFile: service.NewGmailFile(ingestClient), Message: jobService.SourceMessage}
 			group := router.Group("/api/bills")
 			group.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
 			group.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.List)
@@ -786,6 +785,8 @@ func main() {
 			group.GET("/suggestions", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.Suggestions)
 			group.DELETE("/suggestions/:payeeId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.DismissSuggestion)
 			group.PUT("/:id", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Update)
+			group.GET("/:id/message", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), access.Load, h.SourceMessage)
+			group.GET("/:id/message/files/:n", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), access.Load, h.SourceFile)
 			group.GET("/:id/candidates", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.Candidates)
 			group.PUT("/:id/payment/:transactionId", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Match)
 			group.DELETE("/:id/payment", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Unmatch)

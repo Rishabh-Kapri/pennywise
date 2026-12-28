@@ -117,3 +117,20 @@ type SMSOrigin struct {
 	UserID   uuid.UUID `json:"userId"`
 	DeviceID string    `json:"deviceId,omitempty"`
 }
+
+// PDFs are the email's PDF files, as the mailbox is asked for them.
+func (m ReceivedMessage) PDFs() []MailFileRequest {
+	if m.Source != MessageSourceEmail || m.MailAccount == "" {
+		return nil
+	}
+	var out []MailFileRequest
+	seen := map[string]int{}
+	for _, a := range m.Attachments {
+		occurrence := seen[a.FileName]
+		seen[a.FileName]++
+		if a.IsPDF() {
+			out = append(out, MailFileRequest{Account: m.MailAccount, ExternalID: m.ExternalID, FileName: a.FileName, Occurrence: occurrence})
+		}
+	}
+	return out
+}

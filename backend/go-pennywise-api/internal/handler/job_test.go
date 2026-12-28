@@ -15,6 +15,7 @@ import (
 )
 
 type fakeJobService struct {
+	service.JobService
 	input service.JobListInput
 	err   error
 }

@@ -28,6 +28,10 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ## Log
 
+### 28 December 2026
+
+- **A bill that couldn't be read shows its email** (`fix/bill-details`): sender, subject, text and a button for the PDF, above the form to fill in, on web and Android. Only people who may read that mailbox see it. The Android view is type-checked only.
+
 ### 27 December 2026
 
 On `feature/memory`.

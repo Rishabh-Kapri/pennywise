@@ -548,3 +548,34 @@ func (s *jobService) receivedJob(ctx context.Context, row *model.InboundMessage)
 	}
 	return nil, notFound
 }
+
+func (s *jobService) SourceMessage(ctx context.Context, sourceKey string) (msg model.ReceivedMessage, err error) {
+	notFound := errs.New(errs.CodeJobNotFound, "message not found")
+	source, rest, _ := strings.Cut(sourceKey, ":")
+	provider, external, ok := strings.Cut(rest, ":")
+	if !ok || s.messages == nil {
+		return msg, notFound
+	}
+	budgetID := utils.MustBudgetID(ctx)
+	row, err := s.messages.Get(ctx, model.InboundMessageKey{BudgetID: budgetID, Source: source, Provider: provider, ExternalID: external})
+	if errors.Is(err, repository.ErrNotFound) {
+		return msg, notFound
+	}
+	if err != nil {
+		return msg, errs.Wrap(errs.CodeJobLookupFailed, "get message", err)
+	}
+	if !access(ctx).message(row) {
+		return msg, notFound
+	}
+	received, err := s.receivedJob(ctx, row)
+	if err != nil {
+		return msg, err
+	}
+	if err := json.Unmarshal(received.Payload, &msg); err != nil {
+		return msg, errs.Wrap(errs.CodeJobInvalidPayload, "decode message", err)
+	}
+	if msg.Key(budgetID) != row.Key() {
+		return model.ReceivedMessage{}, notFound
+	}
+	return msg, nil
+}

@@ -148,6 +148,10 @@ type JobService interface {
 	// several messages.
 	Dismiss(ctx context.Context, id uuid.UUID) error
 
+	// SourceMessage is the message with this source key, as source:provider:
+	// external id. CodeJobNotFound when it's gone or the caller may not read it.
+	SourceMessage(ctx context.Context, sourceKey string) (model.ReceivedMessage, error)
+
 	// CreateFromReview finishes a parked message with a person's payee,
 	// category, account, amount and date, through the pipeline's create step,
 	// so the message stays the transaction's source. CodeInvalidArgument for

@@ -41,7 +41,7 @@ func (r *billRepo) Bills(ctx context.Context, b uuid.UUID, since, today, until s
 	err := r.Executor(ctx).QueryRow(ctx, `SELECT coalesce(jsonb_agg(jsonb_build_object('id',b.id,'ruleId',b.rule_id,'party',b.party,
   'accountId',b.account_id,'account',coalesce((SELECT name FROM accounts WHERE id=b.account_id),''),'dueDate',b.due_date,
   'amount',coalesce(b.billed,b.estimate),'estimated',b.billed IS NULL,'autopay',b.autopay,
-  'connection',b.connection,'problem',b.problem,'arrivedOn',b.arrived_on,'status',x.status,
+  'connection',b.connection,'problem',b.problem,'fromMessage',b.source_key<>'','arrivedOn',b.arrived_on,'status',x.status,
   'payment',(SELECT `+expectedTransactionJSON+` FROM transactions t WHERE t.id=b.transaction_id AND `+livePayment+`),
   'suggestion',CASE WHEN x.status IN ('upcoming','unconfirmed') THEN (SELECT `+expectedTransactionJSON+` FROM (
    SELECT t.* FROM `+billPayments+` AND (fit.same OR fit.named) AND fit.off<=coalesce(b.billed,b.estimate)
@@ -55,6 +55,15 @@ func (r *billRepo) Bills(ctx context.Context, b uuid.UUID, since, today, until s
  AND (x.status IN ('upcoming','unconfirmed') OR b.due_date>=$2::text::date)`,
 		b, since, today, until).Scan(&out)
 	return out, err
+}
+
+func (r *billRepo) BillSource(ctx context.Context, b, id uuid.UUID) (string, error) {
+	key := ""
+	err := r.Executor(ctx).QueryRow(ctx, `SELECT source_key FROM bills WHERE id=$1 AND budget_id=$2`, id, b).Scan(&key)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && key == "" {
+		return "", notFoundError("bill")
+	}
+	return key, err
 }
 
 func (r *billRepo) AddOccurrence(ctx context.Context, rule model.RecurringTransaction, date model.Date) error {

@@ -1,6 +1,10 @@
 package model
 
-import "github.com/google/uuid"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 // Bill is one payment that is expected on a date. Estimate comes from a
 // tracked recurring rule and Billed from the biller; Amount is the better one.
@@ -20,6 +24,8 @@ type Bill struct {
 	// Problem is why it waits for a person, in words for them. Amount may then
 	// be 0 and DueDate blank.
 	Problem string `json:"problem,omitempty"`
+	// FromMessage is true when the message it was read from can be asked for.
+	FromMessage bool `json:"fromMessage,omitempty"`
 	// ArrivedOn is when the biller's amount came in from a message.
 	ArrivedOn string `json:"arrivedOn,omitempty"`
 	// Status is upcoming, unconfirmed (due and no payment seen, which doesn't
@@ -98,4 +104,14 @@ type RecurringSuggestion struct {
 	Fixed    bool   `json:"fixed"`
 	LastDate string `json:"lastDate"`
 	NextDate string `json:"nextDate"`
+}
+
+// BillMessage is the message a bill was read from, for a person to check it.
+type BillMessage struct {
+	Sender     string    `json:"sender"`
+	Subject    string    `json:"subject,omitempty"`
+	Text       string    `json:"text"`
+	ReceivedAt time.Time `json:"receivedAt"`
+	// Files are the names of its PDFs, in the order they are asked for.
+	Files []string `json:"files"`
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, Field, Input } from '@/components/common';
 import { getTodaysDate } from '@/utils/date.utils';
 import { formatCurrency } from '@/utils/format';
+import { BillSource } from './BillSource';
 import { CardEMIList } from '../emi/CardEMI';
 import { SyncNotice } from '../mail/SyncNotice';
 import { shortDay } from '../owed/shortDay';
@@ -178,6 +179,7 @@ function UnclearCard({ bill, h }: { bill: Bill; h: Bills }) {
         </span>
       )}
       <span>{bill.problem}</span>
+      {bill.fromMessage && <BillSource bill={bill} />}
       {editing ? (
         <BillForm
           from={bill}
@@ -216,7 +218,9 @@ function CardDueCard({ due, h }: { due: CardDue; h: Bills }) {
       </div>
       <div className={styles.row}>
         <span className={styles.muted}>
-          {formatCurrency(due.paid)} of {formatCurrency(due.total)} paid
+          {due.paid > due.total
+            ? `${formatCurrency(due.paid)} paid, more than the ${formatCurrency(due.total)} due`
+            : `${formatCurrency(due.paid)} of ${formatCurrency(due.total)} paid`}
           {!settled && due.minimum ? ` · minimum ${formatCurrency(due.minimum)}` : ''}
         </span>
         <span className={due.status === 'unconfirmed' ? styles.overdue : styles.muted}>
