@@ -31,13 +31,11 @@ func NewPredictionService(r repository.PredictionRepository, cr repository.Ciphe
 }
 
 func (s *predictionService) GetAll(ctx context.Context) ([]model.Prediction, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.GetAll(ctx, budgetId)
+	return s.repo.GetAll(ctx, utils.MustBudgetID(ctx))
 }
 
 func (s *predictionService) GetAllCipherPredictions(ctx context.Context) ([]model.CipherPredictionRecord, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.cipherRepo.GetAll(ctx, budgetId)
+	return s.cipherRepo.GetAll(ctx, utils.MustBudgetID(ctx))
 }
 
 func (s *predictionService) GetByTransactionID(ctx context.Context, transactionID uuid.UUID) (*model.TransactionPredictionDetails, error) {
@@ -64,25 +62,20 @@ func (s *predictionService) GetByTransactionID(ctx context.Context, transactionI
 }
 
 func (s *predictionService) Create(ctx context.Context, prediction model.Prediction) ([]model.Prediction, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	prediction.BudgetID = budgetId
+	prediction.BudgetID = utils.MustBudgetID(ctx)
 	return s.repo.Create(ctx, prediction)
 }
 
 func (s *predictionService) Update(ctx context.Context, id uuid.UUID, prediction model.Prediction) error {
-	// budgetId := utils.MustBudgetID(ctx)
 	// INFO: prediction update for now will only be done through transactions update
-	// return s.repo.Update(ctx, budgetId, id, prediction)
 	return nil
 }
 
 func (s *predictionService) DeleteById(ctx context.Context, id uuid.UUID) error {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.DeleteByTxnId(ctx, budgetId, id)
+	return s.repo.DeleteByTxnId(ctx, utils.MustBudgetID(ctx), id)
 }
 
 func (s *predictionService) CreateCipherPrediction(ctx context.Context, p model.CipherPredictionRecord) (*model.CipherPredictionRecord, error) {
-	budgetID := utils.MustBudgetID(ctx)
-	p.BudgetID = budgetID
+	p.BudgetID = utils.MustBudgetID(ctx)
 	return s.cipherRepo.Create(ctx, p)
 }

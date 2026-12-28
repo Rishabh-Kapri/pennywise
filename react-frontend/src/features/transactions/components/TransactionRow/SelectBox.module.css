@@ -1,0 +1,15 @@
+.cell {
+  display: flex;
+  flex: 0 0 1.25rem;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  cursor: pointer;
+}
+
+.checkbox {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}

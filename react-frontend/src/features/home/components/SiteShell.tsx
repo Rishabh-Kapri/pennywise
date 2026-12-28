@@ -7,7 +7,8 @@ import { FEATURES } from '../features';
 import { Brand } from './Brand';
 import { Horizon } from './Horizon';
 import { usePageTitle } from './usePageTitle';
-import styles from './Site.module.css';
+import site from './Site.module.css';
+import styles from './SiteShell.module.css';
 
 export const GITHUB = 'https://github.com/Rishabh-Kapri/pennywise';
 
@@ -24,7 +25,7 @@ export function SiteShell({ title, closing = true, children }: { title?: string;
   usePageTitle(title);
 
   return (
-    <div className={styles.page} data-home-theme={theme}>
+    <div className={site.page} data-home-theme={theme}>
       <a href="#main-content" className={styles.skipLink}>
         Skip to content
       </a>
@@ -39,7 +40,7 @@ export function SiteShell({ title, closing = true, children }: { title?: string;
             <Link to="/login" className={styles.login}>
               Log in
             </Link>
-            <Link to="/signup" className={styles.button} data-size="small">
+            <Link to="/signup" className={site.button} data-size="small">
               Sign up
             </Link>
             <button
@@ -67,11 +68,11 @@ export function SiteShell({ title, closing = true, children }: { title?: string;
         {closing && (
           <section className={styles.closing} aria-labelledby="closing-title">
             <h2 id="closing-title">Good with money starts with a little clarity.</h2>
-            <div className={styles.actions}>
-              <Link to="/signup" className={styles.button}>
+            <div className={site.actions}>
+              <Link to="/signup" className={site.button}>
                 Start budgeting
               </Link>
-              <Link to="/login" className={styles.button} data-variant="quiet">
+              <Link to="/login" className={site.button} data-variant="quiet">
                 Log in
               </Link>
             </div>

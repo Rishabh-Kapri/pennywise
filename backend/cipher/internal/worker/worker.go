@@ -6,40 +6,24 @@ package worker
 import (
 	"context"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/factory"
+	"github.com/google/uuid"
+
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/jobrunner"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/google/uuid"
 )
 
-// WorkerDeps are the ports the handlers call.
+// WorkerDeps is what the worker and its handlers run with.
 type WorkerDeps struct {
-	Queues []string
-	Broker job.Broker
-	// Pipeline picks a step's adapter for each budget.
-	Pipeline factory.MessagePipeline
-
-	// ParkLowConfidence sends low-confidence check and verify answers to a
-	// person. Off, they're only logged. Details that don't match always park.
-	ParkLowConfidence bool
-
-	// Statement adapter
-	StatementImport factory.StatementImportPipeline
-	// Receipts reads the receipts attached to a transaction.
-	Merchants MerchantMemory
-	Receipts  ReceiptDeps
-	// Bills reads the PDFs of bill emails.
-	Bills BillDeps
-	// StatementPasswords are the accounts' saved PDF passwords, opened with
-	// SecretBox (LLM_CREDENTIALS_KEY, the key the API sealed them with).
-	// Either nil: only a typed password is tried.
-	StatementPasswords repository.StatementPasswordRepository
-	SecretBox          *utils.SecretBox
+	Queues     []string
+	Broker     job.Broker
+	Messages   MessageDeps
+	Statements StatementDeps
+	Receipts   ReceiptDeps
+	Bills      BillDeps
+	Merchants  MerchantMemory
 
 	// AgentRuns records an agent run for each job of a step that calls
 	// models (withAgentRun). Nil: no runs are recorded.
@@ -76,19 +60,17 @@ func Setup(ctx context.Context, deps WorkerDeps) error {
 
 	// Message steps keep the path an earlier attempt chose: asking the model
 	// again could pick a different one and run both.
-	w.RegisterJobHandler(sharedModel.JobTypeMessageReceived,
-		withEarlierChoice(deps, withAgentRun(deps, messageReceived(deps))))
-	w.RegisterJobHandler(sharedModel.JobTypeMessageExtract,
-		withEarlierChoice(deps, withAgentRun(deps, messageExtract(deps))))
-	w.RegisterJobHandler(sharedModel.JobTypeMessageVerify,
-		withEarlierChoice(deps, withAgentRun(deps, messageVerify(deps))))
-	w.RegisterJobHandler(sharedModel.JobTypeMessageLookup, withEarlierChoice(deps, messageLookup(deps)))
-	w.RegisterJobHandler(sharedModel.JobTypeMessagePredict,
-		withEarlierChoice(deps, withAgentRun(deps, messagePredict(deps))))
-	w.RegisterJobHandler(sharedModel.JobTypeStatementExtract, withAgentRun(deps, statementExtract(deps)))
-
-	w.RegisterJobHandler(sharedModel.JobTypeBillRead, withEarlierChoice(deps, withAgentRun(deps, billRead(deps))))
-	w.RegisterJobHandler(sharedModel.JobTypeReceiptRead, withAgentRun(deps, receiptRead(deps.Receipts)))
+	modelStep := func(h jobrunner.HandlerFunc) jobrunner.HandlerFunc {
+		return withEarlierChoice(deps.Jobs, withAgentRun(deps.AgentRuns, h))
+	}
+	w.RegisterJobHandler(sharedModel.JobTypeMessageReceived, modelStep(messageReceived(deps.Messages)))
+	w.RegisterJobHandler(sharedModel.JobTypeMessageExtract, modelStep(messageExtract(deps.Messages)))
+	w.RegisterJobHandler(sharedModel.JobTypeMessageVerify, modelStep(messageVerify(deps.Messages)))
+	w.RegisterJobHandler(sharedModel.JobTypeMessageLookup, withEarlierChoice(deps.Jobs, messageLookup(deps.Messages)))
+	w.RegisterJobHandler(sharedModel.JobTypeMessagePredict, modelStep(messagePredict(deps.Messages)))
+	w.RegisterJobHandler(sharedModel.JobTypeStatementExtract, withAgentRun(deps.AgentRuns, statementExtract(deps.Statements)))
+	w.RegisterJobHandler(sharedModel.JobTypeBillRead, modelStep(billRead(deps.Messages, deps.Bills)))
+	w.RegisterJobHandler(sharedModel.JobTypeReceiptRead, withAgentRun(deps.AgentRuns, receiptRead(deps.Receipts)))
 
 	w.RegisterJobHandler(sharedModel.JobTypeReceiptRemember, receiptRemember(deps.Receipts))
 	w.RegisterJobHandler(sharedModel.JobTypePaymentRemember, paymentRemember(deps.Merchants))

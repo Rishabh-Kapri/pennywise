@@ -1,11 +1,11 @@
+import { EditOnly } from '../sharing/EditOnly';
 import { useState } from 'react';
 import { useAppSelector } from '@/app/hooks';
-import { Button, Field, Input, Select } from '@/components/common';
+import { Button, Field, Input, Options, Select } from '@/components/common';
 import { Card } from '@/components/common/Card/Card';
 import { apiClient } from '@/utils/api';
-import { getSelectedMonthInHumanFormat, getTodaysDate } from '@/utils/date.utils';
+import { getSelectedMonthInHumanFormat, getTodaysDate, shortDay } from '@/utils/date.utils';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
-import { shortDay } from '../owed/shortDay';
 import { BalanceChart } from './BalanceChart';
 import {
   comparePath,
@@ -132,11 +132,7 @@ function Editor({ from, onDone, h }: { from?: Scenario; onDone: () => void; h: R
                 {(id) => (
                   <Select id={id} value={r.accountId} onChange={(e) => set(n, { accountId: e.target.value })}>
                     <option value="">Main account</option>
-                    {accounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
+                    <Options items={accounts} />
                   </Select>
                 )}
               </Field>
@@ -160,9 +156,9 @@ function Editor({ from, onDone, h }: { from?: Scenario; onDone: () => void; h: R
             <Button variant="secondary" disabled={rows.length >= 30} onClick={() => setRows([...rows, newRow(rows[rows.length - 1].date)])}>
               Add another
             </Button>
-            <Button variant="secondary" disabled={h.busy || !items || !name.trim()} onClick={() => void save()}>
+            <EditOnly><Button variant="secondary" disabled={h.busy || !items || !name.trim()} onClick={() => void save()}>
               Save
-            </Button>
+            </Button></EditOnly>
             <Button variant="ghost" onClick={onDone}>
               Close
             </Button>
@@ -189,9 +185,9 @@ function Editor({ from, onDone, h }: { from?: Scenario; onDone: () => void; h: R
                     {formatCurrency(i.amount)} on {shortDay(i.date)}
                   </span>
                 </span>
-                <Button size="sm" variant="secondary" disabled={h.busy || planned.includes(i.name)} onClick={() => void plan(i)}>
+                <EditOnly><Button size="sm" variant="secondary" disabled={h.busy || planned.includes(i.name)} onClick={() => void plan(i)}>
                   {planned.includes(i.name) ? 'Added' : 'Add to bills'}
-                </Button>
+                </Button></EditOnly>
               </li>
             ))}
           </ul>
@@ -238,7 +234,7 @@ export function ScenariosTab() {
                 <Button size="sm" variant="secondary" aria-label={`Open ${s.name}`} onClick={() => setOpen(s)}>
                   Open
                 </Button>
-                <Button
+                <EditOnly><Button
                   size="sm"
                   variant="ghost"
                   disabled={h.busy}
@@ -246,7 +242,7 @@ export function ScenariosTab() {
                   onClick={() => void h.run(() => apiClient.delete(`planning/scenarios/${s.id}`))}
                 >
                   Delete
-                </Button>
+                </Button></EditOnly>
               </div>
             </Card>
           </li>

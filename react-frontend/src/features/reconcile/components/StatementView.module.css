@@ -1,0 +1,78 @@
+.detailTitle h2 {
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+/* ── One statement ────────────────────────────────────────────── */
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.45rem;
+  margin-bottom: -0.75rem;
+  padding: 0.4rem 0.6rem 0.4rem 0.3rem;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-text-secondary);
+  font-size: 0.98rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.back:hover {
+  background: var(--tint);
+  color: var(--color-text);
+}
+
+.detailHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.detailTitle {
+  min-width: 0;
+}
+
+.detailTitle h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detailTitle p {
+  margin-top: 0.2rem;
+  color: var(--color-text-secondary);
+  font-size: 0.98rem;
+}
+
+.detailActions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.compareLayout {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.compareRows {
+  min-width: 0;
+}
+
+/* side by side where there's room; the PDF stays in view while rows scroll */
+@media (min-width: 1200px) {
+  .compareLayout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    align-items: start;
+  }
+}

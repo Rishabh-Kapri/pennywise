@@ -1,7 +1,8 @@
+import { useCanEdit } from '@/features/sharing/useCanEdit';
 import { useState } from 'react';
 import { Button } from '@/components/common';
 import { useAppDispatch } from '@/app/hooks';
-import { fetchAllTransaction } from '@/features/transactions/store/transactionSlice';
+import { refreshTransactionList } from '@/features/transactions/store/transactionSlice';
 import { formatCurrency } from '@/utils/format';
 import { ExpectedCard, ExpectedForm } from './ExpectedCard';
 import { netCost, useExpectedPayments } from './useExpectedPayments';
@@ -9,17 +10,18 @@ import styles from './Owed.module.css';
 
 /** In a transaction's details: money expected back for it, or what it settles. */
 export function ExpectBack({ id, amount, payee }: { id: string; amount: number; payee: string }) {
+  const canEdit = useCanEdit();
   const dispatch = useAppDispatch();
-  const h = useExpectedPayments(id, () => void dispatch(fetchAllTransaction({})));
+  const h = useExpectedPayments(id, () => void dispatch(refreshTransactionList()));
   const [adding, setAdding] = useState(false);
   const cost = -amount;
   const net = netCost(cost, h.list ?? []);
-  if (cost <= 0 && !h.list?.length) return null;
+  if ((!canEdit || cost <= 0) && !h.list?.length) return null;
   return (
     <section className={styles.section} aria-label="Money back">
       <div className={styles.row}>
         <span className={styles.muted}>{cost > 0 ? 'Money back' : 'Settles'}</span>
-        {cost > 0 && !adding && (
+        {canEdit && cost > 0 && !adding && (
           <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
             Expect money back
           </Button>
@@ -30,7 +32,7 @@ export function ExpectBack({ id, amount, payee }: { id: string; amount: number; 
           {formatCurrency(net)} after {formatCurrency(cost - net)} back
         </span>
       )}
-      {adding && (
+      {canEdit && adding && (
         <ExpectedForm
           from={{ party: payee, amount: cost }}
           transactionId={id}

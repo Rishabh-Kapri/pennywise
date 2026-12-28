@@ -1,0 +1,108 @@
+/* Stays in view while a long list of missing rows scrolls. */
+.bar {
+  position: sticky;
+  bottom: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.75rem 0.75rem 1.25rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--color-popover, var(--color-background));
+  box-shadow: var(--shadow-popover, 0 8px 24px rgb(0 0 0 / 0.2));
+  color: var(--color-text-secondary);
+  font-size: 0.98rem;
+}
+
+/* The Missing tab's selection bar: count, the three "for all" fields in
+   one row of equal width, then the actions. Narrow screens stack them. */
+.selectionBar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.7rem 0.75rem 0.7rem 1.1rem;
+}
+
+.barCount {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.barCount strong {
+  color: var(--color-text);
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.barCount button {
+  margin-left: 0.4rem;
+  font-size: 0.88rem;
+}
+
+.bulkFields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.bulkFields > div {
+  min-width: 0;
+}
+
+.bulkFields button {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barActions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.selectionBar .barPanel {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 1100px) {
+  .selectionBar {
+    grid-template-columns: 1fr auto;
+  }
+
+  .selectionBar .bulkFields {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@media (max-width: 640px) {
+  .selectionBar .bulkFields {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bulkFields > input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  font-size: 0.92rem;
+}
+
+.barPanel {
+  flex-basis: 100%;
+}
+
+.barSpacer {
+  height: 1.75rem;
+  flex-shrink: 0;
+}

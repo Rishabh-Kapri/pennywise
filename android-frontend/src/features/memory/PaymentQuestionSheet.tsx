@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useAppSelector } from '../../app/hooks';
 import { AppText } from '../../components/AppText';
@@ -8,6 +8,7 @@ import { Sheet } from '../../components/Sheet';
 import { spacing } from '../../theme';
 import { apiClient } from '../../utils/api';
 import { errorMessage } from '../../utils/errors';
+import { useCanEdit } from '../sharing/useCanEdit';
 import { APPLIES, questionPath, questionText, type Applies } from './learned';
 import { setQuestion, useQuestion, type Asked } from './paymentQuestion';
 
@@ -48,7 +49,10 @@ function Question({ asked }: { asked: Asked }) {
 export function PaymentQuestionSheet() {
   const asked = useQuestion();
   const budgetId = useAppSelector((state) => state.budgets.selectedBudget?.id);
-  if (!asked || asked.budgetId !== budgetId) return null;
+  const canEdit = useCanEdit();
+  // The question lives outside React. Drop it with the budget visit.
+  useEffect(() => () => setQuestion(null), []);
+  if (!canEdit || !asked || asked.budgetId !== budgetId) return null;
   return <Question key={asked.transactionId} asked={asked} />;
 }
 

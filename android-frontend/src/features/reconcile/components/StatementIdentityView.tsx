@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { CreditCard, Landmark } from 'lucide-react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { colors, radii, spacing } from '../../../theme';
 import { money, type StatementIdentity } from '../statementIdentity';
 
@@ -24,13 +25,13 @@ export function StatementIdentityView({
 }) {
   const Icon = identity.isCard ? CreditCard : Landmark;
   return (
-    <View style={styles.row}>
+    <View style={layout.rowMd}>
       <View style={[styles.icon, large && styles.iconLarge]}>
         <Icon size={large ? 22 : 18} color={colors.primary} />
       </View>
-      <View style={styles.text}>
+      <View style={layout.growTight}>
         <View style={styles.nameRow}>
-          <AppText variant={large ? 'title' : 'heading'} numberOfLines={1} style={styles.name}>
+          <AppText variant={large ? 'title' : 'heading'} numberOfLines={1} style={layout.shrink}>
             {identity.name}
           </AppText>
           {identity.ending ? (
@@ -39,10 +40,10 @@ export function StatementIdentityView({
             </AppText>
           ) : null}
         </View>
-        <AppText variant="caption" muted numberOfLines={1}>
+        <Caption numberOfLines={1}>
           {identity.period || 'Period not printed'}
           {more > 0 ? ` · +${more} more account${more === 1 ? '' : 's'}` : ''}
-        </AppText>
+        </Caption>
         {identity.totalDue !== undefined ? (
           <AppText variant="caption" numberOfLines={1}>
             Due{' '}
@@ -63,7 +64,6 @@ export function StatementIdentityView({
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   icon: {
     width: 40,
     height: 40,
@@ -73,7 +73,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryMuted
   },
   iconLarge: { width: 48, height: 48, borderRadius: radii.md },
-  text: { flex: 1, minWidth: 0, gap: 2 },
-  nameRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
-  name: { flexShrink: 1 }
+  nameRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm }
 });

@@ -1,8 +1,4 @@
-import {
-  createSelector,
-  createAsyncThunk,
-  createSlice,
-} from '@reduxjs/toolkit';
+import { createSelector, createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import {
   BudgetAccountType,
   LoanAccountType,
@@ -11,6 +7,7 @@ import {
   type AccountState,
 } from '../types/account.types';
 import { apiClient, LoadingState } from '@/utils';
+import { addLoadingCases } from '@/utils/loadingCases';
 import type { RootState } from '@/app/store';
 import { fetchAllPayees } from '@/features/payees/store/payeeSlice';
 
@@ -23,45 +20,21 @@ const initialState: AccountState = {
   error: null,
 };
 
-function filterTrackingAccounts(accounts: Account[]) {
-  return accounts.filter(
-    (acc) =>
-      [TrackingAccountType.ASSET, TrackingAccountType.LIABILITY].includes(
-        acc.type as TrackingAccountType,
-      ) && !acc.closed,
-  );
-}
+const TRACKING_TYPES: string[] = [TrackingAccountType.ASSET, TrackingAccountType.LIABILITY];
+const BUDGET_TYPES: string[] = [BudgetAccountType.SAVINGS, BudgetAccountType.CHECKING, BudgetAccountType.CREDIT_CARD];
+const LOAN_TYPES: string[] = Object.values(LoanAccountType);
 
-function filterBudgetAccounts(accounts: Account[]) {
-  return accounts.filter(
-    (acc) =>
-      [
-        BudgetAccountType.SAVINGS,
-        BudgetAccountType.CHECKING,
-        BudgetAccountType.CREDIT_CARD,
-      ].includes(acc.type as BudgetAccountType) && !acc.closed,
-  );
-}
-
-function filterLoanAccounts(accounts: Account[]) {
-  return accounts.filter(
-    (acc) =>
-      Object.values(LoanAccountType).includes(
-        acc.type as LoanAccountType,
-      ) && !acc.closed,
-  );
-}
+const openOfType = (accounts: Account[], types: string[]) =>
+  accounts.filter((acc) => types.includes(acc.type) && !acc.closed);
 
 export const fetchAllAccounts = createAsyncThunk<Account[]>(
   'accounts/fetchAllAccounts',
-  async () => {
-    const accounts = await apiClient.get<Account[] | null>('accounts');
-    return accounts ?? [];
-  },
+  async () => (await apiClient.get<Account[] | null>('accounts')) ?? [],
 );
 
 /** A loan account starts with its (negative) balance; other accounts start at zero. */
-export type NewAccount = Pick<Account, 'name' | 'type'> & Partial<Pick<Account, 'bank' | 'suffix' | 'balance' | 'budgetStartDate' | 'budgetOpeningBalance'>>;
+export type NewAccount = Pick<Account, 'name' | 'type'> &
+  Partial<Pick<Account, 'bank' | 'suffix' | 'balance' | 'budgetStartDate' | 'budgetOpeningBalance'>>;
 
 /** Opens an account, then reloads the list (the API also adds its transfer payee). */
 export const createAccount = createAsyncThunk<Account, NewAccount>(
@@ -90,61 +63,30 @@ const accountSlice = createSlice({
   initialState,
   reducers: {},
   extraReducers: (builder) => {
-    builder
-      .addCase(fetchAllAccounts.pending, (state) => {
-        state.loading = LoadingState.PENDING;
+    const setAccounts = (state: AccountState, accounts: Account[]) => {
+      state.allAccounts = accounts;
+      state.budgetAccounts = openOfType(accounts, BUDGET_TYPES);
+      state.trackingAccounts = openOfType(accounts, TRACKING_TYPES);
+      state.loanAccounts = openOfType(accounts, LOAN_TYPES);
+    };
+    addLoadingCases(
+      builder,
+      fetchAllAccounts,
+      null,
+      (state, action) => {
+        setAccounts(state, action.payload);
         state.error = null;
-      })
-      .addCase(fetchAllAccounts.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
-        state.allAccounts = action.payload;
-        state.budgetAccounts = filterBudgetAccounts(action.payload);
-        state.trackingAccounts = filterTrackingAccounts(action.payload);
-        state.loanAccounts = filterLoanAccounts(action.payload);
-        state.error = null;
-      })
-      .addCase(fetchAllAccounts.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
-        state.error = action.error.message ?? null;
-        state.allAccounts = [];
-        state.trackingAccounts = [];
-        state.budgetAccounts = [];
-        state.loanAccounts = [];
-      });
+      },
+      (state) => setAccounts(state, []),
+    );
   },
 });
 
 export default accountSlice.reducer;
 
-export const selectAccountInfoFromId = (state: RootState, id: string) => {
-  if (id === '') {
-    return {
-      id: '',
-      name: 'All Accounts',
-      balance: state.accounts.allAccounts.reduce(
-        (a, b) => a + (b?.balance ?? 0),
-        0,
-      ),
-    };
-  } else {
-    const account = state.accounts.allAccounts.find((acc) => acc.id === id);
-    return {
-      id: account?.id ?? '',
-      name: account?.name ?? '',
-      type: account?.type,
-      bank: account?.bank,
-      balance: account?.balance ?? 0,
-    };
-  }
-};
-
-export const selectLoanAccounts = (state: RootState) =>
-  state.accounts.loanAccounts;
+export const selectLoanAccounts = (state: RootState) => state.accounts.loanAccounts;
 
 export const selectSettledLoans = createSelector(
   (state: RootState) => state.accounts.allAccounts,
-  (accounts) =>
-    accounts.filter(
-      (acc) => acc.closed && !acc.deleted && Object.values(LoanAccountType).includes(acc.type as LoanAccountType),
-    ),
+  (accounts) => accounts.filter((acc) => acc.closed && !acc.deleted && LOAN_TYPES.includes(acc.type)),
 );

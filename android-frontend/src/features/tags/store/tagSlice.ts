@@ -1,11 +1,10 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { apiClient } from '../../../utils/api';
-import { LoadingState } from '../../../utils/constants';
 import type { Tag, TagState } from '../types';
 
 const initialState: TagState = {
   tags: [],
-  loading: LoadingState.IDLE,
+  loading: 'idle',
   error: null
 };
 
@@ -36,16 +35,16 @@ const tagSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(fetchAllTags.pending, (state) => {
-        state.loading = LoadingState.PENDING;
+        state.loading = 'pending';
         state.error = null;
       })
       .addCase(fetchAllTags.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
+        state.loading = 'success';
         state.tags = action.payload ?? [];
         state.error = null;
       })
       .addCase(fetchAllTags.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
+        state.loading = 'error';
         state.error = action.error.message ?? 'Failed to load tags';
       })
       .addCase(createTag.fulfilled, (state, action) => {

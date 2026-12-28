@@ -3,6 +3,9 @@ package model
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/google/uuid"
 )
 
@@ -32,9 +35,7 @@ func TestRecurringFrequencyNext(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := tt.frequency.Next(tt.date, tt.interval, 0)
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
+			require.NoError(t, err, "unexpected error")
 			if got != tt.want {
 				t.Errorf("Next(%q, %d) = %q, want %q", tt.date, tt.interval, got, tt.want)
 			}
@@ -50,9 +51,7 @@ func TestRecurringFrequencyNextKeepsTheAnchorDay(t *testing.T) {
 		d := start
 		for i := 0; i < n; i++ {
 			next, err := f.Next(d, interval, anchor)
-			if err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, err)
 			out = append(out, next)
 			d = next
 		}
@@ -94,13 +93,9 @@ func TestRecurringFrequencyValid(t *testing.T) {
 		RecurringFrequencyMonthly,
 		RecurringFrequencyYearly,
 	} {
-		if err := f.Valid(); err != nil {
-			t.Errorf("%s should be valid: %v", f, err)
-		}
+		assert.NoErrorf(t, f.Valid(), "%s should be valid", f)
 	}
-	if err := RecurringFrequency("MINUTELY").Valid(); err == nil {
-		t.Error("expected MINUTELY to be invalid")
-	}
+	assert.Error(t, RecurringFrequency("MINUTELY").Valid(), "expected MINUTELY to be invalid")
 }
 
 func TestRecurringTransactionValidate(t *testing.T) {
@@ -118,46 +113,34 @@ func TestRecurringTransactionValidate(t *testing.T) {
 		}
 	}
 
-	if err := validRule(valid()); err != nil {
-		t.Fatalf("expected valid rule, got %v", err)
-	}
+	require.NoError(t, validRule(valid()), "expected valid rule")
 
 	t.Run("missing name", func(t *testing.T) {
 		r := valid()
 		r.Name = ""
-		if err := validRule(r); err == nil {
-			t.Error("expected error")
-		}
+		assert.Error(t, validRule(r), "expected error")
 	})
 	t.Run("missing payee", func(t *testing.T) {
 		r := valid()
 		r.PayeeID = nil
-		if err := validRule(r); err == nil {
-			t.Error("expected error")
-		}
+		assert.Error(t, validRule(r), "expected error")
 	})
 	t.Run("zero amount", func(t *testing.T) {
 		r := valid()
 		r.Amount = 0
-		if err := validRule(r); err == nil {
-			t.Error("expected error")
-		}
+		assert.Error(t, validRule(r), "expected error")
 	})
 	t.Run("end before next", func(t *testing.T) {
 		r := valid()
 		end := Date("2026-07-01")
 		r.EndDate = &end
-		if err := validRule(r); err == nil {
-			t.Error("expected error")
-		}
+		assert.Error(t, validRule(r), "expected error")
 	})
 	t.Run("end after next is fine", func(t *testing.T) {
 		r := valid()
 		end := Date("2027-01-01")
 		r.EndDate = &end
-		if err := validRule(r); err != nil {
-			t.Errorf("unexpected error: %v", err)
-		}
+		assert.NoError(t, validRule(r), "unexpected error")
 	})
 }
 

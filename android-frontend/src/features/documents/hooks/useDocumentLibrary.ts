@@ -7,6 +7,7 @@ import {
   type DocumentLibraryResponse,
   type DocumentListItem
 } from '../types';
+import { errorText } from '../../../utils/errors';
 
 const PAGE_SIZE = 30;
 
@@ -30,7 +31,7 @@ interface UseDocumentLibraryResult {
  *
  * Thumbnails are downloaded into the cache directory with auth headers, since
  * a plain <Image source={{uri}}> can't send Authorization. The same cache is
- * shared with TransactionAttachments (identical `receipt-<id>` naming), so a
+ * shared with TransactionAttachments in this budget, so a
  * receipt already viewed on its transaction renders here without a refetch.
  */
 export function useDocumentLibrary(filters: DocumentFilters): UseDocumentLibraryResult {
@@ -80,7 +81,7 @@ export function useDocumentLibrary(filters: DocumentFilters): UseDocumentLibrary
         void loadThumbnails(page, requestId);
       } catch (err) {
         if (requestId !== requestIdRef.current) return;
-        setError(err instanceof Error ? err.message : 'Failed to load documents');
+        setError(errorText(err, 'Failed to load documents'));
       } finally {
         if (requestId === requestIdRef.current) {
           setIsLoading(false);
@@ -122,7 +123,7 @@ export function useDocumentLibrary(filters: DocumentFilters): UseDocumentLibrary
         return next;
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete document');
+      setError(errorText(err, 'Failed to delete document'));
     }
   }, []);
 

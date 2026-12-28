@@ -129,7 +129,7 @@ queue (see [Queues and routing](#queues-and-routing)).
 
 ### Adapters
 
-**Postgres** (`backend/shared/adapters/postgres/job.go`): the real one.
+**Postgres** (`backend/shared/adapters/postgres/job*.go`): the real one.
 
 - `Enqueue`: `INSERT … ON CONFLICT DO NOTHING RETURNING id`. Without a
   conflict target, `DO NOTHING` covers both unique indexes (idempotency key and
@@ -411,7 +411,7 @@ API call ───────────────────────�
   only**: `MailConnectionRepository.GetByAccount` →
   `MailProvider.FetchSince`, with the list as the job's result; nothing is
   queued and the cursor isn't saved.
-- **`MailboxService.Sync`** runs for each mailbox notification. It queues
+- **`SyncService.Sync`** runs for each mailbox notification. It queues
   messages for the live budgets before advancing the cursor. The write
   checks that the mailbox still has the cursor it read. A stale writer retries.
   Renewal leaves the cursor alone. When history expires, the worker starts
@@ -606,10 +606,10 @@ recorded", and the reaper records no per-job event.
 | Ingest HTTP API → `message.received` | working |
 | Ingest Pub/Sub receiver → `mailbox.changed` | working, off by default |
 | Ingest worker | list only (`FetchSince`), nothing queued |
-| `MailboxService.Sync` | written and unit tested, not wired |
+| `SyncService.Sync` | written and unit tested, not wired |
 | Cipher `message.received` handler | not written (placeholder handlers only) |
 | Watch renewal | working; one `mailbox.watch:<connection id>` schedule per mailbox, daily at 03:00 UTC |
-| go-gmail / Temporal pipeline | still the production path |
+| go-gmail / Temporal pipeline | removed; kept on the `archive/old-code-2026-12-24` branch |
 
 ---
 
@@ -631,7 +631,7 @@ Roughly in order.
    in-flight job; a scheduled `RequeueStaleRunning`. Make it return the
    reaped jobs so the decorator can record `reaped` events.
 3. **Wire the real sync.** Switch the ingest worker from list-only to
-   `MailboxService.Sync`.
+   `SyncService.Sync`.
 4. **Fill in the message pipeline.** The jobs and handlers exist; the logic
    doesn't yet (see [The message pipeline](#the-message-pipeline)).
 5. **Watch lifecycle.** Renewal is done: connecting or resuming a mailbox turns

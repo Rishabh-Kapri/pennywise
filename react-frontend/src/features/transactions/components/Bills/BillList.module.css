@@ -1,0 +1,46 @@
+.bills {
+  flex-shrink: 0;
+  max-height: 40%;
+  margin-bottom: 0.75rem;
+  overflow-y: auto;
+}
+
+.bills:empty {
+  display: none;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.25rem;
+  padding: 0.6rem 0.75rem 0.6rem 1rem;
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-border-muted);
+}
+
+.icon {
+  flex: 0 0 auto;
+  margin-right: 0.25rem;
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 768px) {
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .row .rowText {
+    flex-basis: calc(100% - 3rem);
+  }
+}

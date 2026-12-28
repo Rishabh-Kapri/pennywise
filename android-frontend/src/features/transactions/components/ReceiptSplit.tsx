@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { layout } from '../../../components/layout';
 import { AppText } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { colors, radii, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
+import { errorText } from '../../../utils/errors';
 import { applyLabel, ASK_NOTE, itemPath, partName, RECEIPT_POLL_MS, sharedNote, suggestedParts, type ReceiptItem, type ReceiptView } from '../receipt';
+import { useCanEdit } from '../../sharing/useCanEdit';
 import { rupees, type CategoryPart } from '../split';
 
 export interface ReceiptSplitProps {
@@ -45,7 +48,7 @@ function useReceipt(transactionId: string) {
     try {
       setView(await apiClient.post<ReceiptView>(path, {}));
     } catch (err) {
-      setView({ status: 'failed', error: err instanceof Error ? err.message : "The receipt couldn't be read. Try again." });
+      setView({ status: 'failed', error: errorText(err, "The receipt couldn't be read. Try again.") });
     }
   };
 
@@ -55,7 +58,7 @@ function useReceipt(transactionId: string) {
     try {
       setView(await apiClient.put<ReceiptView>(itemPath(transactionId, item), { name: item.name, categoryId }));
     } catch (err) {
-      setMoveError(err instanceof Error ? err.message : "The item couldn't be moved. Try again.");
+      setMoveError(errorText(err, "The item couldn't be moved. Try again."));
       void load();
     }
   };
@@ -65,7 +68,7 @@ function useReceipt(transactionId: string) {
 function Line({ name, amount, strong }: { name: string; amount: number; strong?: boolean }) {
   return (
     <View style={styles.line}>
-      <AppText variant={strong ? undefined : 'caption'} tone={strong ? undefined : 'muted'} style={styles.name}>
+      <AppText variant={strong ? undefined : 'caption'} tone={strong ? undefined : 'muted'} style={layout.grow}>
         {name}
       </AppText>
       <AppText variant={strong ? undefined : 'caption'} tone={strong ? undefined : 'muted'} style={styles.number}>
@@ -85,14 +88,16 @@ const Items = ({ items }: { items: ReceiptItem[] }) => (
 
 /** Reads the receipts attached to a payment and offers the split they suggest. Nothing is saved here. */
 export function ReceiptSplit({ transactionId, current, nameOf, onUse, onPick }: ReceiptSplitProps & { transactionId: string }) {
+  const canEdit = useCanEdit();
   const { view, read, move, moveError } = useReceipt(transactionId);
   if (!view) return null;
 
   const suggestion = view.status === 'ready' ? view.suggestion : undefined;
   if (!suggestion) {
+    if (!canEdit) return null;
     const reading = view.status === 'reading';
     return (
-      <View style={styles.group}>
+      <View style={layout.gapXs}>
         <Button variant="secondary" size="sm" disabled={reading} onPress={() => void read()}>
           {reading ? 'Reading the receipt…' : 'Suggest a split'}
         </Button>
@@ -105,25 +110,27 @@ export function ReceiptSplit({ transactionId, current, nameOf, onUse, onPick }: 
   const note = sharedNote(suggestion);
   return (
     <View style={styles.card}>
-      <View style={styles.header}>
-        <AppText weight="medium" numberOfLines={1} style={styles.name}>
+      <View style={layout.rowSm}>
+        <AppText weight="medium" numberOfLines={1} style={layout.grow}>
           {suggestion.shop || 'From the receipt'}
         </AppText>
-        <Button variant="ghost" size="sm" onPress={() => void read()}>
-          Read again
-        </Button>
+        {canEdit ? (
+          <Button variant="ghost" size="sm" onPress={() => void read()}>
+            Read again
+          </Button>
+        ) : null}
       </View>
       {suggestion.problem ? (
-        <View style={styles.group}>
+        <View style={layout.gapXs}>
           <AppText variant="caption">{suggestion.problem}</AppText>
           <Items items={suggestion.items ?? []} />
         </View>
       ) : (
         <>
           {suggestion.parts.map((part) => (
-            <View key={part.categoryId ?? 'none'} style={styles.group}>
+            <View key={part.categoryId ?? 'none'} style={layout.gapXs}>
               <Line strong name={partName(part, nameOf)} amount={part.amount} />
-              {part.items.map((item) => (
+              {!canEdit ? <Items items={part.items} /> : part.items.map((item) => (
                 <Pressable
                   key={item.line}
                   accessibilityRole="button"
@@ -143,7 +150,7 @@ export function ReceiptSplit({ transactionId, current, nameOf, onUse, onPick }: 
             </AppText>
           ) : null}
           {moveError ? <AppText variant="caption">{moveError}</AppText> : null}
-          {label ? (
+          {canEdit && label ? (
             <Button variant="secondary" size="sm" onPress={() => onUse(suggestedParts(suggestion))}>
               {label}
             </Button>
@@ -162,14 +169,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border
   },
-  group: {
-    gap: spacing.xs
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
   item: {
     minHeight: 40,
     justifyContent: 'center'
@@ -181,10 +180,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.lg
-  },
-  name: {
-    flex: 1,
-    minWidth: 0
   },
   number: {
     fontVariant: ['tabular-nums']

@@ -3,6 +3,7 @@ package privacy
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -409,21 +410,34 @@ func (s *Session) Stream(ctx context.Context, in <-chan model.StreamChunk) <-cha
 	return out
 }
 
-// Decision returns a copy of req with identifiers masked, answers and all.
+// Decision returns a copy of req with identifiers masked, answers and all. A
+// choice the query hides for good (a one-time code) is left out.
 func (s *Session) Decision(req model.DecisionRequest) (model.DecisionRequest, error) {
 	if err := s.Allowed(); err != nil {
 		return req, err
 	}
-	req.State.Query = s.Text(req.State.Query)
+	query := req.State.Query
+	req.State.Query = s.Text(query)
 	questions := make(map[string]model.Intent, len(req.Questions))
 	for name, question := range req.Questions {
 		criteria := make(map[string]*string, len(question.Criteria))
-		for choice, meaning := range question.Criteria {
+		for _, choice := range slices.Sorted(maps.Keys(question.Criteria)) {
+			meaning := question.Criteria[choice]
+			s.mu.Lock()
+			label, ok := s.names.choice(choice, query, req.State.Query)
+			s.mu.Unlock()
+			// Two values must not share a label, or the answer is a guess.
+			if _, taken := criteria[label]; !ok || taken {
+				continue
+			}
 			if meaning != nil {
 				masked := s.Identifiers(*meaning)
 				meaning = &masked
 			}
-			criteria[s.Identifiers(choice)] = meaning
+			criteria[label] = meaning
+		}
+		if len(criteria) < 2 && len(question.Criteria) > 1 {
+			continue // nothing left to choose between
 		}
 		question.Criteria = criteria
 		questions[name] = question

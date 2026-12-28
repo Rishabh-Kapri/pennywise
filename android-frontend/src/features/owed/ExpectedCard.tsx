@@ -1,13 +1,16 @@
+import { useCanEdit } from '../sharing/useCanEdit';
 import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { useAppSelector } from '../../app/hooks';
-import { Alert, StyleSheet, View } from 'react-native';
-import { AppText } from '../../components/AppText';
+import { layout } from '../../components/layout';
+import { AppText, Caption } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ChoiceChips, PillButton, SwitchRow, TextField } from '../../components/Form';
 import { colors, radii, spacing } from '../../theme';
+import { confirmDestructive } from '../../utils/confirm';
 import { formatCurrency, formatDayMonthYear, todayKey } from '../../utils/date';
-import { DateField } from '../loans/screens/DateField';
+import { DateField } from '../../components/DateField';
 import { describeParts } from '../transactions/split';
 import {
   isOpen,
@@ -53,7 +56,7 @@ export function ExpectedForm({
     if (await onSave({ kind, party: party.trim(), amount: Number(amount), dueDate: due || null, note, transactionId })) onCancel();
   };
   return (
-    <View style={styles.block}>
+    <View style={layout.gapMd}>
       {from?.kind ? null : <ChoiceChips options={kinds} value={kind} onChange={setKind} />}
       <TextField label="Who owes it" maxLength={100} value={party} onChangeText={setParty} />
       <TextField label="Amount ₹" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
@@ -95,25 +98,23 @@ function Credit({
   const nameOf = (id: string) => groups.flatMap((g) => g.categories).find((c) => c.id === id)?.name;
   const parts = e.transaction?.categoryParts ?? [];
   const match = async () => {
-    const asked = offer === 'ask';
-    if (await h.match(e, credit.id, asked ? Boolean(part) : Boolean(offer) && useCategory, asked ? part : '')) onDone?.();
+    const categorize = offer === 'ask' ? Boolean(part) : Boolean(offer) && useCategory;
+    if (await h.match(e, credit.id, categorize, part)) onDone?.();
   };
   return (
     <View style={styles.credit}>
-      <View style={styles.row}>
-        <View style={styles.grow}>
+      <View style={layout.rowSm}>
+        <View style={layout.grow}>
           <AppText numberOfLines={1}>{credit.payee || 'No payee'}</AppText>
-          <AppText variant="caption" muted numberOfLines={1}>
+          <Caption numberOfLines={1}>
             {formatDayMonthYear(credit.date)} · {credit.account}
-          </AppText>
+          </Caption>
         </View>
         <AppText tabular>+{formatCurrency(credit.amount)}</AppText>
       </View>
       {offer === 'ask' ? (
         <>
-          <AppText variant="caption" muted>
-            Put it back in
-          </AppText>
+          <Caption>Put it back in</Caption>
           <ChoiceChips
             options={[
               { value: '', label: 'Keep its own category' },
@@ -148,45 +149,36 @@ function Credit({
 
 /** One expected payment: what's left, what came in, and how to match the rest. */
 export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: ExpectedPayments; inTransaction?: boolean }) {
+  const canEdit = useCanEdit();
   const [mode, setMode] = useState<'edit' | 'find'>();
   const [found, setFound] = useState<ExpectedTransaction[]>();
   const open = isOpen(e);
   const late = e.status === 'overdue' && e.dueDate ? overdueBy(e.dueDate, todayKey()) : 0;
-  const when =
-    e.status === 'received'
-      ? 'Received'
-      : e.status === 'closed'
-        ? 'No longer expected'
-        : late > 0
-          ? `${late} ${late === 1 ? 'day' : 'days'} overdue`
-          : e.dueDate
-            ? `Due ${formatDayMonthYear(e.dueDate)}`
-            : 'No due date';
+  const due = e.dueDate ? `Due ${formatDayMonthYear(e.dueDate)}` : 'No due date';
+  const waiting = late > 0 ? `${late} ${late === 1 ? 'day' : 'days'} overdue` : due;
+  const when = { received: 'Received', closed: 'No longer expected', waiting, overdue: waiting }[e.status];
   const find = () => {
     setMode('find');
     setFound(undefined);
     h.candidates(e.id).then(setFound, () => setFound([]));
   };
   const remove = () =>
-    Alert.alert('Remove this?', 'Transactions stay as they are.', [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => void h.remove(e) }
-    ]);
+    confirmDestructive('Remove this?', 'Transactions stay as they are.', 'Remove', () => void h.remove(e), 'Keep');
   return (
-    <Card style={styles.block}>
-      <View style={styles.row}>
-        <AppText weight="medium" style={styles.grow}>
+    <Card style={layout.gapMd}>
+      <View style={layout.rowSm}>
+        <AppText weight="medium" style={layout.grow}>
           {e.party}
         </AppText>
         <AppText tabular>{formatCurrency(open ? remaining(e) : e.received)}</AppText>
       </View>
-      <AppText variant="caption" muted>
+      <Caption>
         {KINDS.find((k) => k.value === e.kind)?.label}
         {e.transaction && !inTransaction
           ? ` for ${e.transaction.payee || 'a payment'} on ${formatDayMonthYear(e.transaction.date)}`
           : ''}
         {e.note ? ` · ${e.note}` : ''}
-      </AppText>
+      </Caption>
       <AppText variant="caption" muted={late === 0} tone={late > 0 ? 'danger' : undefined}>
         {when}
       </AppText>
@@ -195,28 +187,24 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
           <View style={styles.track}>
             <View style={[styles.fill, { width: `${Math.min(100, (e.received / e.amount) * 100)}%` }]} />
           </View>
-          <AppText variant="caption" muted>
+          <Caption>
             {formatCurrency(e.received)} of {formatCurrency(e.amount)} received
-          </AppText>
+          </Caption>
         </>
       ) : null}
       {e.matches.map((m) => (
-        <View key={m.id} style={styles.row}>
-          <AppText variant="caption" muted style={styles.grow}>
+        <View key={m.id} style={layout.rowSm}>
+          <Caption style={layout.grow}>
             {formatCurrency(m.amount)} on {formatDayMonthYear(m.date)}, {m.payee || m.account}
-          </AppText>
-          <PillButton label="Unlink" disabled={h.busy} onPress={() => void h.unmatch(e, m.id)} />
+          </Caption>
+          {canEdit && <PillButton label="Unlink" disabled={h.busy} onPress={() => void h.unmatch(e, m.id)} />}
         </View>
       ))}
-      {e.follow ? (
-        <AppText variant="caption" muted>
-          {e.follow.text}
-        </AppText>
-      ) : null}
-      {open && e.suggestion && mode !== 'find' ? (
+      {e.follow ? <Caption>{e.follow.text}</Caption> : null}
+      {canEdit && open && e.suggestion && mode !== 'find' ? (
         <Credit key={e.suggestion.id} e={e} credit={e.suggestion} h={h} suggested />
       ) : null}
-      {mode === 'edit' ? (
+      {canEdit && mode === 'edit' ? (
         <ExpectedForm
           from={{ ...e, dueDate: e.dueDate ?? null }}
           transactionId={e.transaction?.id}
@@ -226,21 +214,20 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
           onCancel={() => setMode(undefined)}
         />
       ) : null}
-      {mode === 'find' ? (
+      {canEdit && mode === 'find' ? (
         <>
-          {found?.length ? null : (
-            <AppText variant="caption" muted>
-              {found ? 'No money has come in that could be this.' : 'Looking…'}
-            </AppText>
+          {found?.length ? (
+            found.map((c) => <Credit key={c.id} e={e} credit={c} h={h} onDone={() => setMode(undefined)} />)
+          ) : (
+            <Caption>{found ? 'No money has come in that could be this.' : 'Looking…'}</Caption>
           )}
-          {found?.map((c) => <Credit key={c.id} e={e} credit={c} h={h} onDone={() => setMode(undefined)} />)}
           <Button variant="ghost" size="sm" onPress={() => setMode(undefined)}>
             Close
           </Button>
         </>
       ) : null}
-      {mode ? null : (
-        <View style={styles.actions}>
+      {!canEdit || mode ? null : (
+        <View style={layout.wrap}>
           {open ? <PillButton label="Find the payment" tone="primary" onPress={find} /> : null}
           {e.follow?.state === 'check' ? (
             <PillButton
@@ -265,10 +252,6 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
 }
 
 const styles = StyleSheet.create({
-  block: { gap: spacing.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  grow: { flex: 1, minWidth: 0 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   credit: { gap: spacing.sm, padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceStrong },
   track: { height: 4, borderRadius: radii.full, backgroundColor: colors.surfaceStrong, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: colors.primary }

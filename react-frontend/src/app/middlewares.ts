@@ -1,6 +1,6 @@
-import { createListenerMiddleware, isAnyOf } from '@reduxjs/toolkit';
+import { createListenerMiddleware, isFulfilled, isPending, isRejected, type Middleware } from '@reduxjs/toolkit';
 import { fetchAllAccounts } from '@/features/accounts/store/accountSlice';
-import { fetchAllBudgets, setSelectedBudget, setSelectedMonth } from '@/features/budget/store/budgetSlice';
+import { setSelectedMonth } from '@/features/budget/store/budgetSlice';
 import {
   fetchAllCategories,
   fetchAllCategoryGroups,
@@ -15,6 +15,24 @@ import { fetchAllTransaction } from '@/features/transactions/store/transactionSl
 import type { AppDispatch, RootState } from './store';
 
 /**
+ * A thunk can finish after leaving its budget, even after switching back.
+ * Drop both outcomes before reducers or listeners can act on them.
+ */
+export const guardRequests: Middleware<object, RootState> = ({ getState }) => {
+  const visits = new Map<string, number>();
+  return (next) => (action) => {
+    if (isPending(action)) {
+      visits.set(action.meta.requestId, getState().budgets.visit);
+    } else if (isFulfilled(action) || isRejected(action)) {
+      const visit = visits.get(action.meta.requestId);
+      visits.delete(action.meta.requestId);
+      if (visit !== undefined && visit !== getState().budgets.visit) return action;
+    }
+    return next(action);
+  };
+};
+
+/**
  * Loads what every screen reads from the store: whenever the selected budget
  * is known or changes, the month changes, or a budgeted amount changes Ready
  * to Assign.
@@ -25,8 +43,6 @@ const startListening = appDataListener.startListening.withTypes<RootState, AppDi
 /** Loads the selected budget's data. */
 export function loadBudgetData(dispatch: AppDispatch, getState: () => RootState) {
   const { selectedBudget, selectedMonth } = getState().budgets;
-  // A new user has no budget yet, and these all need one. Creating it
-  // fetches the budgets again, which lands back here.
   if (!selectedBudget) return;
   dispatch(fetchAllAccounts());
   // The accounts page loads one account's list into the same place.
@@ -42,21 +58,9 @@ export function loadBudgetData(dispatch: AppDispatch, getState: () => RootState)
 }
 
 startListening({
-  matcher: isAnyOf(fetchAllBudgets.fulfilled, setSelectedBudget),
-  effect: (action, { dispatch, getState, getOriginalState }) => {
-    const before = getOriginalState().budgets;
-    const selectedId = getState().budgets.selectedBudget?.id;
-    // `startup.ts` already loaded the budget restored from the last visit.
-    if (fetchAllBudgets.fulfilled.match(action) && before.isRestored && selectedId) {
-      if (selectedId === before.selectedBudget?.id) return;
-      // Another device switched budgets since. Start over rather than let the
-      // old budget's answers, still on their way, mix with the new one's. The
-      // saved list has the new selection by now, so this happens once.
-      window.location.reload();
-      return;
-    }
-    loadBudgetData(dispatch, getState);
-  },
+  // Includes selection by creation, joining, and a changed list on reload.
+  predicate: (_, current, previous) => current.budgets.selectedBudget?.id !== previous.budgets.selectedBudget?.id,
+  effect: (_, { dispatch, getState }) => loadBudgetData(dispatch, getState),
 });
 
 startListening({

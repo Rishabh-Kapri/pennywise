@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { Check, ChevronRight } from 'lucide-react-native';
+import { layout } from '../../../components/layout';
 import { AppText } from '../../../components/AppText';
 import { colors, spacing } from '../../../theme';
 
@@ -30,11 +31,11 @@ export function FormRow({
     >
       <AppText muted>{label}</AppText>
       {unsure ? (
-        <AppText variant="caption" style={styles.warn}>
+        <AppText variant="caption" style={layout.textWarning}>
           check this
         </AppText>
       ) : null}
-      <AppText numberOfLines={1} weight={value ? 'medium' : 'semibold'} style={[styles.value, !value && styles.warn]}>
+      <AppText numberOfLines={1} weight={value ? 'medium' : 'semibold'} style={[styles.value, !value && layout.textWarning]}>
         {value || placeholder}
       </AppText>
       <ChevronRight size={16} color={colors.faint} />
@@ -61,7 +62,12 @@ export function ChoiceRow({
       style={({ pressed }) => [styles.choice, divider && styles.divider, pressed && styles.pressed]}
       onPress={onPress}
     >
-      <AppText numberOfLines={1} tone={selected ? 'primary' : undefined} weight={selected ? 'semibold' : undefined} style={styles.flex}>
+      <AppText
+        numberOfLines={1}
+        tone={selected ? 'primary' : undefined}
+        weight={selected ? 'semibold' : undefined}
+        style={layout.grow}
+      >
         {label}
       </AppText>
       {selected ? <Check size={18} color={colors.primary} /> : null}
@@ -85,7 +91,7 @@ export function TextAction({
     <Pressable
       accessibilityRole="button"
       disabled={disabled}
-      style={({ pressed }) => [styles.textAction, pressed && styles.pressed, disabled && styles.disabled]}
+      style={({ pressed }) => [styles.textAction, pressed && styles.pressed, disabled && layout.disabled]}
       onPress={onPress}
     >
       <AppText variant="caption" weight="semibold" tone={tone} numberOfLines={1}>
@@ -96,13 +102,10 @@ export function TextAction({
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0 },
   pressed: { opacity: 0.6 },
-  disabled: { opacity: 0.45 },
   formRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderLight },
   value: { flex: 1, minWidth: 0, textAlign: 'right' },
-  warn: { color: colors.warning },
   choice: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 46 },
   textAction: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xs }
 });

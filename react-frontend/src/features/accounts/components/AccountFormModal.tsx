@@ -6,7 +6,7 @@ import { CreditCardIcon } from '@phosphor-icons/react';
 import { Modal } from '@/components/common/Modal/Modal';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { SearchSelect } from '@/components/common/pickers/SearchSelect';
-import { apiClient, errorMessage, toast } from '@/utils';
+import { apiClient, attempt, toast } from '@/utils';
 import { createAccount, updateAccount } from '../store/accountSlice';
 import { BudgetAccountNames, LoanAccountNames, TrackingAccountNames, type Account } from '../types/account.types';
 import LoanAccountForm from '@/features/loans/components/LoanAccountForm';
@@ -129,13 +129,11 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
         if (selectedMonth) dispatch(fetchAllCategoryGroups(selectedMonth));
       }
       if (saved?.id && (statementPassword || removePassword)) {
-        try {
+        await attempt("The statement password wasn't saved", async () => {
           await apiClient.put(`statements/passwords/${saved.id}`, {
             password: removePassword ? '' : statementPassword,
           });
-        } catch (err) {
-          toast.error("The statement password wasn't saved", { description: errorMessage(err, 'Try again.') });
-        }
+        });
       }
       toast.success(isEdit ? 'Account updated' : 'Account created');
       onClose();
@@ -200,7 +198,7 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
         </div>
 
         <div className={styles.row}>
-          <div className={`${styles.field} ${styles.nameField}`}>
+          <div className={styles.field}>
             <label className={styles.label} htmlFor="account-form-name">
               Name
             </label>
@@ -216,7 +214,7 @@ export function AccountFormModal({ isOpen, onClose, account, onSaved }: AccountF
               }}
             />
           </div>
-          <div className={`${styles.field} ${styles.suffixField}`}>
+          <div className={styles.field}>
             <label className={styles.label} htmlFor="account-form-suffix">
               Last digits
             </label>

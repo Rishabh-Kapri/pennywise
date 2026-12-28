@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react-native';
 import { useAppSelector } from '../../../app/hooks';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { apiClient } from '../../../utils/api';
 import { formatCurrency } from '../../../utils/date';
 import { colors, radii, spacing } from '../../../theme';
 import type { TransactionPredictionDetails } from '../types';
+import { errorText } from '../../../utils/errors';
 
 function formatConfidence(value?: number | null) {
   if (value === null || value === undefined) return '—';
@@ -26,8 +28,8 @@ function PredictionMetric({ label, value, confidence }: { label: string; value?:
 
 function PredictionRow({ label, value }: { label: string; value: string }) {
   return (
-    <View style={styles.predictionRow}>
-      <AppText variant="caption" muted>{label}</AppText>
+    <View style={layout.rowBetween}>
+      <Caption>{label}</Caption>
       <AppText variant="caption" weight="medium" numberOfLines={1} style={styles.predictionRowValue}>{value}</AppText>
     </View>
   );
@@ -58,7 +60,7 @@ export function PredictionSection({ transactionId }: { transactionId: string }) 
       .catch((err: unknown) => {
         if (!ignore) {
           setDetails({});
-          setError(err instanceof Error ? err.message : 'Failed to load prediction');
+          setError(errorText(err, 'Failed to load prediction'));
         }
       })
       .finally(() => {
@@ -75,14 +77,14 @@ export function PredictionSection({ transactionId }: { transactionId: string }) 
   return (
     <View style={styles.predictionSection}>
       <Pressable
-        style={({ pressed }) => [styles.predictionHeader, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.predictionHeader, pressed && layout.pressed]}
         onPress={() => {
           setIsOpen((open) => !open);
           setHasRequested(true);
         }}
       >
         <Sparkles size={15} color={colors.primary} />
-        <AppText variant="caption" weight="semibold" style={styles.predictionTitle}>AI prediction</AppText>
+        <AppText variant="caption" weight="semibold" style={layout.fill}>AI prediction</AppText>
         {isOpen ? <ChevronUp size={15} color={colors.faint} /> : <ChevronDown size={15} color={colors.faint} />}
       </Pressable>
 
@@ -91,7 +93,7 @@ export function PredictionSection({ transactionId }: { transactionId: string }) 
           {isLoading ? (
             <View style={styles.predictionLoading}>
               <ActivityIndicator size="small" color={colors.primary} />
-              <AppText variant="caption" muted>Loading prediction</AppText>
+              <Caption>Loading prediction</Caption>
             </View>
           ) : error ? (
             <AppText variant="caption" tone="danger">{error}</AppText>
@@ -115,7 +117,7 @@ export function PredictionSection({ transactionId }: { transactionId: string }) 
               <PredictionRow label="User corrected" value={cipher.hasUserCorrected ? 'Yes' : 'No'} />
               {cipher.llmReasoning ? (
                 <View style={styles.reasoningBlock}>
-                  <AppText variant="caption" muted>{cipher.llmReasoning}</AppText>
+                  <Caption>{cipher.llmReasoning}</Caption>
                 </View>
               ) : null}
             </>
@@ -137,7 +139,7 @@ export function PredictionSection({ transactionId }: { transactionId: string }) 
               ) : null}
             </>
           ) : (
-            <AppText variant="caption" muted>No prediction found for this transaction.</AppText>
+            <Caption>No prediction found for this transaction.</Caption>
           )}
         </View>
       ) : null}
@@ -157,9 +159,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     minHeight: 44,
     paddingHorizontal: spacing.lg
-  },
-  predictionTitle: {
-    flex: 1
   },
   predictionBody: {
     gap: spacing.sm,
@@ -184,12 +183,6 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
     padding: spacing.md
   },
-  predictionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md
-  },
   predictionRowValue: {
     flexShrink: 1,
     textAlign: 'right'
@@ -199,8 +192,5 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
     padding: spacing.md,
     marginTop: spacing.xs
-  },
-  pressed: {
-    opacity: 0.7
   }
 });

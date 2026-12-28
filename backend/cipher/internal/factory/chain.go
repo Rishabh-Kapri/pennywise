@@ -68,12 +68,12 @@ func firstSuccess[P, R any](
 		}
 		if i < len(links)-1 {
 			log.Warn("model failed, trying next",
-				"model", link.name, "next", links[i+1].name, "elapsedMs", elapsedMs, "error", err)
+				"model", link.name, "next", links[i+1].name, "elapsedMs", elapsedMs, "status", errs.StatusOf(err))
 		} else {
-			log.Warn("last model failed", "model", link.name, "elapsedMs", elapsedMs, "error", err)
+			log.Warn("last model failed", "model", link.name, "elapsedMs", elapsedMs, "status", errs.StatusOf(err))
 		}
 	}
-	log.Error("every model in the chain failed", "links", linkNames(links), "error", lastErr)
+	log.Error("every model in the chain failed", "links", linkNames(links), "status", errs.StatusOf(lastErr))
 	if offErr != nil {
 		return zero, offErr // the job can wait for that server
 	}

@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -80,115 +79,44 @@ SELECT
 FROM listed l`
 
 func (r *categoryGroupRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.CategoryGroup, error) {
-	rows, err := r.Executor(ctx).Query(ctx, categoryGroupsQuery, budgetId)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var groups []model.CategoryGroup
-	for rows.Next() {
-		var g model.CategoryGroup
-		var categoriesJSON []byte
-		err := rows.Scan(
-			&g.ID,
-			&g.Name,
-			&g.BudgetID,
-			&g.Hidden,
-			&g.IsSystem,
-			&g.CreatedAt,
-			&g.UpdatedAt,
-			&g.Budgeted,
-			&g.Activity,
-			&g.Balance,
-			&categoriesJSON,
-		)
-		if err != nil {
-			return nil, err
-		}
-		if len(categoriesJSON) > 0 {
-			err = json.Unmarshal(categoriesJSON, &g.Categories)
-			if err != nil {
-				return nil, err
-			}
-		} else {
-			g.Categories = []model.Category{}
-		}
-		groups = append(groups, g)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return groups, nil
+	return queryAll(ctx, r, byName[model.CategoryGroup], categoryGroupsQuery, budgetId)
 }
 
-func (r *categoryGroupRepo) Create(ctx context.Context, categoryGroup model.CategoryGroup) (*model.CategoryGroup, error) {
-	sql := `INSERT INTO category_groups (name, budget_id, hidden, is_system, deleted, created_at, updated_at)
+func (r *categoryGroupRepo) Create(ctx context.Context, group model.CategoryGroup) (*model.CategoryGroup, error) {
+	return queryOne(ctx, r, byName[model.CategoryGroup], `
+		INSERT INTO category_groups (name, budget_id, hidden, is_system, deleted, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, FALSE, NOW(), NOW())
-	  RETURNING id, name, is_system`
-
-	var createdGroup model.CategoryGroup
-
-	err := r.Executor(ctx).QueryRow(
-		ctx,
-		sql,
-		categoryGroup.Name,
-		categoryGroup.BudgetID,
-		categoryGroup.Hidden,
-		categoryGroup.IsSystem,
-	).Scan(&createdGroup.ID, &createdGroup.Name, &createdGroup.IsSystem)
-	if err != nil {
-		return nil, err
-	}
-	return &createdGroup, nil
+		RETURNING id, name, is_system`,
+		group.Name, group.BudgetID, group.Hidden, group.IsSystem)
 }
 
 func (r *categoryGroupRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UUID, categoryGroup model.CategoryGroup) error {
 	// is_system is set once, when the budget is created; clients can't change it.
-	tag, err := r.Executor(ctx).Exec(
-		ctx,
+	return r.execOne(ctx, notFoundError("Category group"),
 		`UPDATE category_groups SET name = $1, hidden = $2, updated_at = $3 WHERE id = $4 AND budget_id = $5 AND deleted = FALSE`,
-		categoryGroup.Name,
-		categoryGroup.Hidden,
-		time.Now(),
-		id,
-		budgetId,
+		categoryGroup.Name, categoryGroup.Hidden, time.Now(), id, budgetId,
 	)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return notFoundError("Category group")
-	}
-	return nil
 }
 
 func (r *categoryGroupRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {
-	cmdTag, err := r.Executor(ctx).Exec(
-		ctx,
-		`UPDATE category_groups SET deleted = TRUE, updated_at = NOW()
+	deleted, err := r.execChanged(ctx, `
+		UPDATE category_groups SET deleted = TRUE, updated_at = NOW()
 		WHERE id = $1 AND budget_id = $2 AND deleted = FALSE AND is_system = FALSE
 		  AND NOT EXISTS (SELECT 1 FROM categories c WHERE c.category_group_id = $1 AND c.deleted = FALSE)`,
-		id,
-		budgetId,
-	)
+		id, budgetId)
+	if err != nil || deleted {
+		return err
+	}
+	// A system group, or one whose categories (and their money) would be
+	// left with no group to show them under.
+	exists, err := queryValue[bool](ctx, r,
+		`SELECT EXISTS (SELECT 1 FROM category_groups WHERE id = $1 AND budget_id = $2 AND deleted = FALSE)`,
+		id, budgetId)
 	if err != nil {
 		return err
 	}
-	if cmdTag.RowsAffected() == 0 {
-		// A system group, or one whose categories (and their money) would be
-		// left with no group to show them under.
-		var exists bool
-		if err := r.Executor(ctx).QueryRow(ctx,
-			`SELECT EXISTS (SELECT 1 FROM category_groups WHERE id = $1 AND budget_id = $2 AND deleted = FALSE)`,
-			id, budgetId,
-		).Scan(&exists); err != nil {
-			return err
-		}
-		if exists {
-			return repository.ErrInUse
-		}
-		return notFoundError("Category group")
+	if exists {
+		return repository.ErrInUse
 	}
-	return nil
+	return notFoundError("Category group")
 }

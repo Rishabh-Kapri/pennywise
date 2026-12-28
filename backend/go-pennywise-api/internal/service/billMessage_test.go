@@ -26,6 +26,10 @@ func TestSourceMessage(t *testing.T) {
 			grants: map[uuid.UUID]map[string]bool{owner: {msg.MailAccount: shared}},
 		})
 	}
+	withoutStore := NewJobs(JobDeps{Messages: f.messages})
+	_, err = withoutStore.Review.SourceMessage(as(f.budget, owner, false), "email:gmail:m1")
+	require.True(t, errs.HasCode(err, errs.CodeJobNotFound))
+
 	got, err := f.svc.SourceMessage(as(f.budget, owner, false), "email:gmail:m1")
 	require.NoError(t, err)
 	require.Equal(t, msg, got)

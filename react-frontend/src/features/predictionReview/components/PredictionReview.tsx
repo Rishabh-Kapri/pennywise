@@ -18,7 +18,7 @@ import {
 import { askAboutPayment } from '@/features/memory/paymentQuestion';
 import type { PredictionReviewItem } from '../types/predictionReview.types';
 import { confidenceLevel, formatConfidence } from '@/utils/format';
-import { Button, Pill } from '@/components/common';
+import { Button, IconButton, Pill } from '@/components/common';
 import styles from './PredictionReview.module.css';
 import { formatAmount } from '@/utils/format';
 
@@ -136,14 +136,12 @@ function ReviewCard({ item }: { item: PredictionReviewItem }) {
               <CheckIcon size={15} />
               Save
             </Button>
-            <Button
-              variant="ghost"
+            <IconButton
+              label="Cancel correction"
               size="sm"
-              iconOnly
+              icon={<XIcon size={16} />}
               onClick={() => setIsCorrecting(false)}
-              aria-label="Cancel correction">
-              <XIcon size={16} />
-            </Button>
+            />
           </div>
         </div>
       ) : (

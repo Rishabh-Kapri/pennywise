@@ -1,0 +1,115 @@
+.linkPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.8rem 0.2rem 0.4rem;
+}
+
+.linkPanelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.95rem;
+}
+
+/* Scrolls inside itself: a long list would push the row being linked,
+   and the Link button, off screen. */
+.linkList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: min(40vh, 22rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 0.25rem;
+  list-style: none;
+}
+
+.linkSearch {
+  width: 100%;
+  max-width: 22rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 0.6rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.95rem;
+}
+
+.linkOption {
+  display: grid;
+  grid-template-columns: 1.25rem 4.5rem 1fr auto;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 0.6rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.linkOption:hover:not(:disabled) {
+  border-color: var(--color-primary);
+}
+
+.linkOptionOn {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+}
+
+.linkFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
+
+.linkOption:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.linkPayee,
+.linkAmount {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.linkAmount {
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+
+.linkPayee small,
+.linkAmount small {
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+}
+
+/* in the bar pinned to the bottom, which grows upward: keep the list short
+   so the ticked rows above stay in view */
+.compact {
+  gap: 0.45rem;
+  padding-top: 0.25rem;
+}
+
+.compact .linkList {
+  max-height: min(24vh, 13rem);
+}
+
+.compact .linkOption {
+  padding: 0.4rem 0.8rem;
+}
+
+.compact .linkFooter {
+  margin-top: 0.25rem;
+}

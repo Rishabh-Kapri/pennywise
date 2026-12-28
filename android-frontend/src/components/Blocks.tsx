@@ -4,22 +4,21 @@ import { ChevronRight } from 'lucide-react-native';
 import { colors, radii, spacing } from '../theme';
 import { formatCompactCurrency, formatCurrency, formatMonthName } from '../utils/date';
 import { initialOf, leadingEmoji } from '../utils/emoji';
-import { AppText } from './AppText';
+import { layout } from './layout';
+import { AppText, Caption } from './AppText';
 import { Hatch } from './Hatch';
 
 /** A title above a group of cards, with an optional "View all". */
 export function SectionHead({ title, onViewAll, right }: { title: string; onViewAll?: () => void; right?: ReactNode }) {
   return (
     <View style={styles.sectionHead}>
-      <AppText variant="heading" style={styles.grow}>
+      <AppText variant="heading" style={layout.grow}>
         {title}
       </AppText>
       {right}
       {onViewAll ? (
-        <Pressable style={styles.inline} onPress={onViewAll} hitSlop={10} accessibilityRole="button">
-          <AppText variant="caption" muted>
-            View all
-          </AppText>
+        <Pressable style={layout.rowXs} onPress={onViewAll} hitSlop={10} accessibilityRole="button">
+          <Caption>View all</Caption>
           <ChevronRight size={14} color={colors.muted} />
         </Pressable>
       ) : null}
@@ -36,7 +35,7 @@ export function CircleButton({ children, onPress, label, size = 34 }: { children
       hitSlop={6}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => [styles.circle, { width: size, height: size, borderRadius: size / 2 }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.circle, { width: size, height: size, borderRadius: size / 2 }, pressed && layout.pressed]}
     >
       {children}
     </Pressable>
@@ -79,13 +78,11 @@ export function PillBars({ title, points, height = 120 }: { title: string; point
 
   return (
     <View style={styles.inset}>
-      <View style={styles.inline}>
-        <View style={styles.grow}>
+      <View style={layout.rowXs}>
+        <View style={layout.grow}>
           <AppText weight="semibold">{title}</AppText>
           {average > 0 ? (
-            <AppText variant="caption" muted>
-              Average per month {formatCurrency(average)}
-            </AppText>
+            <Caption>Average per month {formatCurrency(average)}</Caption>
           ) : null}
         </View>
         {pick ? (
@@ -129,20 +126,8 @@ export function PillBars({ title, points, height = 120 }: { title: string; point
 }
 
 const styles = StyleSheet.create({
-  grow: {
-    flex: 1,
-    minWidth: 0
-  },
-  inline: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4
-  },
   end: {
     alignItems: 'flex-end'
-  },
-  pressed: {
-    opacity: 0.7
   },
   sectionHead: {
     flexDirection: 'row',

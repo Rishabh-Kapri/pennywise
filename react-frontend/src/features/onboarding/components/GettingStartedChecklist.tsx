@@ -6,7 +6,7 @@ import type { Category } from '@/features/category/types/category.types';
 import { apiClient, errorMessage, toast } from '@/utils';
 import { fetchHasChatModel } from '../api';
 import { useOnboarding } from '../hooks/useOnboarding';
-import { Button } from '@/components/common';
+import { IconButton } from '@/components/common';
 import styles from './GettingStartedChecklist.module.css';
 
 interface Item {
@@ -91,9 +91,7 @@ export function GettingStartedChecklist() {
             {doneCount} of {items.length} done
           </p>
         </div>
-        <Button variant="ghost" size="sm" iconOnly onClick={dismiss} aria-label="Hide the checklist">
-          <X size={16} />
-        </Button>
+        <IconButton label="Hide the checklist" size="sm" icon={<X size={16} />} onClick={dismiss} />
       </header>
       <div className={styles.progress}>
         <div className={styles.progressBar} style={{ width: `${(doneCount / items.length) * 100}%` }} />

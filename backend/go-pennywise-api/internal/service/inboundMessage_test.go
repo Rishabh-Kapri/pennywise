@@ -9,13 +9,14 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRecordReportWritesTheMessagesStatus(t *testing.T) {
 	budget := uuid.New()
 	ctx := utils.WithBudgetID(context.Background(), budget)
 	messages := newFakeMessages()
-	svc := NewMessageJobService(MessageJobDeps{InboundMessages: messages})
+	svc := NewMessageJobs(MessageJobDeps{InboundMessages: messages})
 	msg := model.ReceivedMessage{Source: "email", Provider: "gmail", ExternalID: "m1"}
 	parked := model.PipelineReportPayload{
 		Message: msg, Outcome: model.MessageOutcomeNeedsReview, Review: &model.MessageReview{Step: "verify"},
@@ -54,7 +55,7 @@ func TestRecordReportWritesTheMessagesStatus(t *testing.T) {
 
 func TestRecordReportWithoutAStoreDoesNothing(t *testing.T) {
 	ctx := utils.WithBudgetID(context.Background(), uuid.New())
-	if _, err := NewMessageJobService(MessageJobDeps{}).RecordReport(ctx, uuid.New(), time.Now(), model.PipelineReportPayload{}); err != nil {
+	if _, err := NewMessageJobs(MessageJobDeps{}).RecordReport(ctx, uuid.New(), time.Now(), model.PipelineReportPayload{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -78,9 +79,7 @@ func TestInboundMessageServiceList(t *testing.T) {
 	svc := NewInboundMessageService(messages)
 
 	list, err := svc.List(ctx, model.InboundMessageNeedsReview, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	if len(list.Items) != 2 || list.Counts[model.InboundMessageNeedsReview] != 2 || list.Counts[model.InboundMessageDone] != 1 {
 		t.Fatalf("%+v", list)
 	}

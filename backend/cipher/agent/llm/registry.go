@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"cmp"
 	"context"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
@@ -15,9 +16,8 @@ type Target struct {
 // llmRegistry is a stateless registry of pre-built LLM clients, one per provider.
 // Clients are constructed once and reused safely across concurrent calls.
 type llmRegistry struct {
-	clients  map[string]*ObservedLLM // provider → raw client (e.g. *anthropicClient)
-	defaults map[string]string       // provider → default model name
-	order    []string                // fallback order; order[0] is the default provider
+	entries map[string]RegistryEntry // by provider
+	order   []string                 // fallback order; order[0] is the default provider
 }
 
 // RegistryEntry holds the raw LLM client and its default model for one provider.
@@ -41,24 +41,14 @@ type LLMResolver interface {
 // Resolve is called with provider="". Providers in order without an entry are
 // ignored.
 func NewLLMRegistry(entries map[string]RegistryEntry, order []string) LLMResolver {
-	clients := make(map[string]*ObservedLLM, len(entries))
-	defaults := make(map[string]string, len(entries))
-	for provider, entry := range entries {
-		clients[provider] = entry.Client
-		defaults[provider] = entry.DefaultModel
-	}
 	known := make([]string, 0, len(order))
 	for _, provider := range order {
-		if _, ok := clients[provider]; ok {
+		if _, ok := entries[provider]; ok {
 			known = append(known, provider)
 		}
 	}
 
-	return &llmRegistry{
-		clients:  clients,
-		defaults: defaults,
-		order:    known,
-	}
+	return &llmRegistry{entries: entries, order: known}
 }
 
 // Resolve returns an ObservedLLM and the resolved model name for the given
@@ -69,23 +59,18 @@ func (r *llmRegistry) Resolve(_ context.Context, provider, model string) (*Obser
 		provider = r.order[0]
 	}
 
-	client, ok := r.clients[provider]
-	if !ok || client == nil {
+	entry := r.entries[provider]
+	if entry.Client == nil {
 		return nil, "", errs.New(errs.CodeLLMNotConfigured,
 			"llm client not configured for provider %q", provider)
 	}
-
-	if model == "" {
-		model = r.defaults[provider]
-	}
-
-	return client, model, nil
+	return entry.Client, cmp.Or(model, entry.DefaultModel), nil
 }
 
 func (r *llmRegistry) Targets(context.Context) ([]Target, error) {
 	targets := make([]Target, 0, len(r.order))
 	for _, provider := range r.order {
-		targets = append(targets, Target{Provider: provider, Model: r.defaults[provider]})
+		targets = append(targets, Target{Provider: provider, Model: r.entries[provider].DefaultModel})
 	}
 	return targets, nil
 }

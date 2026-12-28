@@ -1,7 +1,8 @@
 package model
 
 import (
-	"fmt"
+	"encoding/json"
+	"reflect"
 	"slices"
 	"time"
 
@@ -37,22 +38,15 @@ var transactionStatusMoves = map[TransactionStatus][]TransactionStatus{
 
 // Valid reports whether s is a known status.
 func (s TransactionStatus) Valid() bool {
-	switch s {
-	case TransactionStatusManual, TransactionStatusApproved, TransactionStatusUnapproved, TransactionStatusRejected:
-		return true
-	}
-	return false
+	return slices.Contains([]TransactionStatus{
+		TransactionStatusManual, TransactionStatusApproved, TransactionStatusUnapproved, TransactionStatusRejected,
+	}, s)
 }
 
 // CanMoveTo reports whether a transaction in status s may move to next. Staying
 // in the same status is not a move.
 func (s TransactionStatus) CanMoveTo(next TransactionStatus) bool {
-	for _, allowed := range transactionStatusMoves[s] {
-		if allowed == next {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(transactionStatusMoves[s], next)
 }
 
 // check if date is valid and is in the format YYYY-MM-DD
@@ -60,15 +54,10 @@ func (d Date) Valid() error {
 	if d == "" {
 		return errs.New(errs.CodeInvalidArgument, "date is required")
 	}
-	_, err := time.Parse("2006-01-02", string(d))
-	if err != nil {
+	if _, err := time.Parse(time.DateOnly, string(d)); err != nil {
 		return errs.Wrap(errs.CodeInvalidArgument, "invalid date format", err)
 	}
 	return nil
-}
-
-func (d Date) String() string {
-	return string(d)
 }
 
 type Transaction struct {
@@ -164,106 +153,21 @@ type TransactionFilter struct {
 	CursorString string
 }
 
-// Helper method to help log the transaction object
+// String is for logs. It leaves out what the JSON does: the bank's raw text.
 func (t *Transaction) String() string {
-	return fmt.Sprintf(`Transaction{
-    ID: %v,
-    BudgetID: %v,
-    Date: %q,
-    PayeeID: %s,
-    CategoryID: %s,
-    AccountID: %s,
-    AccountName: %s,
-    PayeeName: %s,
-    CategoryName: %s,
-    Note: %q,
-    Amount: %.2f,
-    Inflow: %.2f,
-    Outflow: %.2f,
-    Balance: %.2f,
-		Status: %s,
-		RawBankText: %s,
-    TransferAccountID: %s,
-    TransferTransactionID: %s,
-    Deleted: %t,
-    CreatedAt: %v,
-    UpdatedAt: %v
-}`,
-		t.ID, t.BudgetID, t.Date,
-		ptrToUUIDString(t.PayeeID), ptrToUUIDString(t.CategoryID), ptrToUUIDString(t.AccountID),
-		ptrToString(t.AccountName), ptrToString(t.PayeeName), ptrToString(t.CategoryName),
-		t.Note, t.Amount, t.Inflow, t.Outflow, t.Balance, t.Status, ptrToString(t.RawBankText),
-		ptrToUUIDString(t.TransferAccountID), ptrToUUIDString(t.TransferTransactionID),
-		t.Deleted, t.CreatedAt, t.UpdatedAt)
+	text, _ := json.Marshal(t)
+	return string(text)
 }
 
 // Compare returns true if the transactions are the same for update purposes
 func (t *Transaction) Compare(other *Transaction) bool {
-	if t.ID.String() != other.ID.String() {
-		return false
-	}
-	if t.Date != other.Date {
-		return false
-	}
-	if ptrToUUIDString(t.PayeeID) != ptrToUUIDString(other.PayeeID) {
-		return false
-	}
-	if ptrToUUIDString(t.CategoryID) != ptrToUUIDString(other.CategoryID) {
-		return false
-	}
-	if !slices.Equal(t.CategoryParts, other.CategoryParts) {
-		return false
-	}
-	if ptrToUUIDString(t.AccountID) != ptrToUUIDString(other.AccountID) {
-		return false
-	}
-	if t.Note != other.Note {
-		return false
-	}
-	if t.Amount != other.Amount {
-		return false
-	}
-	if t.Status != other.Status {
-		return false
-	}
-	// handle tagIds
-	if len(t.TagIDs) != len(other.TagIDs) {
-		return false
-	}
-
-	// @TODO: handle tagIds
-	for i, tagId := range t.TagIDs {
-		if tagId != other.TagIDs[i] {
-			return false
+	editable := func(t *Transaction) []any {
+		return []any{
+			t.ID, t.Date, t.PayeeID, t.CategoryID, t.AccountID, t.Note, t.Amount, t.Status,
+			t.LocationLat, t.LocationLng, t.LocationName, t.LocationSource,
 		}
 	}
-
-	if !ptrFloatEqual(t.LocationLat, other.LocationLat) {
-		return false
-	}
-	if !ptrFloatEqual(t.LocationLng, other.LocationLng) {
-		return false
-	}
-	if ptrToString(t.LocationName) != ptrToString(other.LocationName) {
-		return false
-	}
-	if ptrLocationSourceString(t.LocationSource) != ptrLocationSourceString(other.LocationSource) {
-		return false
-	}
-
-	return true
-}
-
-func ptrFloatEqual(a, b *float64) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
-}
-
-func ptrLocationSourceString(s *LocationSource) string {
-	if s == nil {
-		return ""
-	}
-	return string(*s)
+	// DeepEqual follows the pointers. The lists are apart: nil and empty are the same.
+	return reflect.DeepEqual(editable(t), editable(other)) &&
+		slices.Equal(t.CategoryParts, other.CategoryParts) && slices.Equal(t.TagIDs, other.TagIDs)
 }

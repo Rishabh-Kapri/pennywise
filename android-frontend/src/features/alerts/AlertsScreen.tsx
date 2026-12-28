@@ -1,12 +1,12 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { AppText } from '../../components/AppText';
+import { layout } from '../../components/layout';
+import { AppText, Caption } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Screen } from '../../components/Screen';
 import { StackHeader } from '../../components/StackHeader';
-import type { RootStackParamList } from '../../navigation/types';
+import type { RootNavigation } from '../../navigation/types';
 import { colors, spacing } from '../../theme';
 import { MessagesToReview } from '../jobs/components/MessagesToReview';
 import { formatAgo } from '../jobs/jobText';
@@ -15,7 +15,7 @@ import { useAlerts } from './useAlerts';
 
 /** Reminders about payments, money owed and email sync, then messages to review. */
 export function AlertsScreen() {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<RootNavigation>();
   const { alerts, unread, markRead } = useAlerts();
   return (
     <Screen style={{ gap: spacing.lg }}>
@@ -33,13 +33,11 @@ export function AlertsScreen() {
             openAlert(navigation, a.kind);
           }}
         >
-          <Card style={styles.row}>
+          <Card style={layout.columnsMd}>
             <View style={[styles.dot, a.read && styles.read]} />
-            <View style={styles.text}>
+            <View style={layout.growTight}>
               <AppText weight={a.read ? undefined : 'medium'}>{a.title}</AppText>
-              <AppText variant="caption" muted>
-                {a.body}
-              </AppText>
+              <Caption>{a.body}</Caption>
               <AppText variant="caption" tone="faint">
                 {formatAgo(a.createdAt)}
               </AppText>
@@ -57,8 +55,6 @@ export function AlertsScreen() {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: spacing.md },
-  text: { flex: 1, minWidth: 0, gap: 2 },
   dot: { width: 7, height: 7, borderRadius: 4, marginTop: 7, backgroundColor: colors.primary },
   read: { backgroundColor: 'transparent' }
 });

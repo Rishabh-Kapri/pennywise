@@ -1,16 +1,15 @@
 import { ArrowsClockwise, CircleNotch, Sparkle, X } from '@phosphor-icons/react';
 import type { Category } from '../types/category.types';
-import { Button } from '@/components/common';
+import { Button, IconButton } from '@/components/common';
 import styles from './CategoryInfo.module.css';
 import { ActivityPopover } from './ActivityModal';
 import { AmountCell } from './AmountCell';
 import type React from 'react';
-import { useEffect, useRef, useState } from 'react';
-import { useDebounce } from '@/hooks/useDebounce';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { toast } from '@/utils';
 import { suggestCategoryDescription, updateCategoryDetails } from '../store/categorySlice';
-import { selectSelectedMonth } from '@/features/budget/store/budgetSlice';
+import { selectSelectedBudget, selectSelectedMonth } from '@/features/budget/store/budgetSlice';
 import { getLocaleDate, getPreviousMonthKey } from '@/utils/date.utils';
 import { useAssignedEditor } from '../hooks/useAssignedEditor';
 import { formatBudgetAmount } from '@/utils/format';
@@ -37,27 +36,63 @@ function toneClass(value: number) {
   return '';
 }
 
+// CategoryInfo is keyed by category id. Only typing creates a draft, so an
+// untouched textarea follows group reloads without writing the old note back.
+function useCategoryNote({ id, budgetId, note }: Category) {
+  const dispatch = useAppDispatch();
+  const [draft, setDraft] = useState<string | null>(null);
+  const dirty = useRef<string | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const saving = useRef<Promise<void> | null>(null);
+
+  const flush = useCallback(() => {
+    window.clearTimeout(timer.current);
+    if (!id || dirty.current === null) return;
+    const value = dirty.current;
+    dirty.current = null;
+    // Closing can also be a budget switch. Never send the previous budget's
+    // text with the new budget's credentials, even after waiting for a save.
+    const save = async () => {
+      if (!dispatch((_, getState) => selectSelectedBudget(getState())?.id === budgetId)) return;
+      try {
+        await dispatch(updateCategoryDetails({ categoryId: id, note: value })).unwrap();
+        if (dirty.current === null && saving.current === request) setDraft(null);
+      } catch {
+        if (dirty.current === null && saving.current === request) dirty.current = value;
+        toast.error("Couldn't save note", { description: 'Please try again.' });
+      }
+    };
+    const request = (saving.current ?? Promise.resolve()).then(save);
+    saving.current = request;
+    void request.then(() => {
+      if (saving.current === request) saving.current = null;
+    });
+  }, [id, budgetId, dispatch]);
+
+  useEffect(() => flush, [flush]);
+
+  const change = (value: string) => {
+    window.clearTimeout(timer.current);
+    dirty.current = !saving.current && value.trim() === (note ?? '').trim() ? null : value;
+    setDraft(dirty.current);
+    if (dirty.current !== null) timer.current = window.setTimeout(flush, 700);
+  };
+  return { value: draft ?? note ?? '', change, flush };
+}
+
 export function CategoryInfo({ category, groupName, onClose }: CategoryInfoProps) {
   const month = useAppSelector(selectSelectedMonth);
   const previousMonth = getPreviousMonthKey(month);
-  const [note, setNote] = useState<string>(category.note ?? '');
+  const note = useCategoryNote(category);
   const [showActivity, setShowActivity] = useState(false);
   const activityRef = useRef<HTMLButtonElement | null>(null);
   const editor = useAssignedEditor(category, month);
-  const [debouncedNote] = useDebounce(note, 700);
   const dispatch = useAppDispatch();
   const categoryId = category.id ?? '';
 
   const [description, setDescription] = useState<string>(category.description ?? '');
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [suggesting, setSuggesting] = useState(false);
-
-  useEffect(() => {
-    if (!categoryId || debouncedNote.trim() === (category.note ?? '').trim()) return;
-    dispatch(updateCategoryDetails({ categoryId, note: debouncedNote }))
-      .unwrap()
-      .catch(() => toast.error("Couldn't save note", { description: 'Please try again.' }));
-  }, [debouncedNote, category.note, categoryId, dispatch]);
 
   const saveDescription = (next: string) => {
     if (!categoryId || next.trim() === (category.description ?? '').trim()) return;
@@ -104,9 +139,7 @@ export function CategoryInfo({ category, groupName, onClose }: CategoryInfoProps
         </div>
         <div className={styles.headerActions}>
           <CategoryActions category={category} />
-          <Button variant="ghost" size="sm" iconOnly aria-label="Close" onClick={onClose}>
-            <X size={18} />
-          </Button>
+          <IconButton label="Close" size="sm" icon={<X size={18} />} onClick={onClose} />
         </div>
       </header>
 
@@ -246,8 +279,9 @@ export function CategoryInfo({ category, groupName, onClose }: CategoryInfoProps
           placeholder="Add a note…"
           rows={3}
           maxLength={2000}
-          value={note}
-          onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setNote(event.target.value)}
+          value={note.value}
+          onChange={(event) => note.change(event.target.value)}
+          onBlur={note.flush}
         />
       </section>
 

@@ -11,6 +11,7 @@ import (
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
+	"github.com/stretchr/testify/require"
 )
 
 // dialPair starts a server that registers every connection on budgetID as a
@@ -32,9 +33,7 @@ func dialPair(t *testing.T, budgetID uuid.UUID) (ConnectionHub, func(userID uuid
 	dial := func(userID uuid.UUID) *websocket.Conn {
 		url := "ws" + strings.TrimPrefix(srv.URL, "http") + "/?user=" + userID.String()
 		conn, _, err := websocket.DefaultDialer.Dial(url, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		t.Cleanup(func() { conn.Close() })
 		return conn
 	}
@@ -59,13 +58,9 @@ func TestClientFramesAreNotRebroadcast(t *testing.T) {
 	waitForSessions(t, hub, budgetID, 2)
 
 	fake := sharedModel.Message{EventName: sharedModel.EventJobUpdate, Data: json.RawMessage(`{}`)}
-	if err := viewer.WriteJSON(fake); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, viewer.WriteJSON(fake))
 	stream := "x"
-	if err := viewer.WriteJSON(sharedModel.Message{EventName: "pennywise::agent::chat::stream", RoomID: &stream}); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, viewer.WriteJSON(sharedModel.Message{EventName: "pennywise::agent::chat::stream", RoomID: &stream}))
 
 	_ = other.SetReadDeadline(time.Now().Add(150 * time.Millisecond))
 	var got sharedModel.Message

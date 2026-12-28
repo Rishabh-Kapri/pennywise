@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiClient } from '../../../utils/api';
 import type { CurrentUser } from '../types';
+import { errorText } from '../../../utils/errors';
 
 /**
  * Loads the authenticated user together with the OAuth providers connected to
@@ -19,7 +20,7 @@ export function useCurrentUser() {
       setError(null);
     } catch (err: unknown) {
       setUser(null);
-      setError(err instanceof Error ? err.message : 'Failed to load your account');
+      setError(errorText(err, 'Failed to load your account'));
     } finally {
       setLoading(false);
     }

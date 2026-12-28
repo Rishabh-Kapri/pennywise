@@ -1,6 +1,6 @@
 # shared
 
-Common Go module imported by all Pennywise Go services (`go-pennywise-api`, `cipher`, `go-gmail`, `workflows`). Instead of strict HTTP microservice boundaries, services share this repository layer for sub-millisecond DB access with centralized SQL.
+Common Go module imported by all Pennywise Go services (`go-pennywise-api`, `cipher`, `ingest`). Instead of strict HTTP microservice boundaries, services share this repository layer for sub-millisecond DB access with centralized SQL.
 
 ## Packages
 
@@ -12,7 +12,6 @@ Common Go module imported by all Pennywise Go services (`go-pennywise-api`, `cip
 | `model` | Shared domain models and enums (prediction sources, transaction status, …) |
 | `middleware` | `RequestMetadata` (ingress normalization), `InternalRequestAuth` (verifies `X-Internal-Token`, sets `VerifiedInternal`), `BudgetIdMiddleware` |
 | `transport` / `httpclient` | Protocol-agnostic client/engine split for service-to-service calls; injects canonical `X-Correlation-ID`, `X-Caller-Service`, `X-Origin-Service`, and `X-Internal-Token` from context |
-| `temporal` | `RequestMetadataPropagator` — carries `correlation_id` / `origin_service` across workflow/activity boundaries |
 | `logger` | Structured logging with request metadata |
 | `errors` | Typed error wrappers with error codes |
 | `otelSDK` | OpenTelemetry setup (see [docs/observability.md](../../docs/observability.md)) |

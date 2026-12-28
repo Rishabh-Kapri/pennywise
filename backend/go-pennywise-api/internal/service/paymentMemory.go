@@ -28,8 +28,8 @@ func queuePaymentMemory(ctx context.Context, broker job.Broker, p model.PaymentR
 
 // rememberPayments is for payments a person confirmed, refiled or deleted. A
 // failure is only logged: their change stands either way.
-func (s *transactionService) rememberPayments(ctx context.Context, ids ...uuid.UUID) {
-	if err := queuePaymentMemory(ctx, s.jobBroker, model.PaymentRememberPayload{TransactionIDs: ids}); err != nil {
+func (s *PredictionFeedback) rememberPayments(ctx context.Context, ids ...uuid.UUID) {
+	if err := queuePaymentMemory(ctx, s.broker, model.PaymentRememberPayload{TransactionIDs: ids}); err != nil {
 		logger.Logger(ctx).Warn("couldn't queue remembering payments", "count", len(ids), "error", err)
 	}
 }

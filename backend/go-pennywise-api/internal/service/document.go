@@ -36,28 +36,12 @@ var allowedDocumentMimeTypes = map[string]string{
 	"application/pdf": ".pdf",
 }
 
-type DocumentService interface {
-	Upload(ctx context.Context, transactionId uuid.UUID, fileName string, body io.Reader) (*model.TransactionDocument, error)
-	// UploadScan assembles captured pages into a single PDF stored as one document.
-	UploadScan(ctx context.Context, transactionId uuid.UUID, pages []ScanPage) (*model.TransactionDocument, error)
-	// Attach makes a file already in the store a document of the transaction.
-	// Detach undoes it, leaving the file.
-	Attach(ctx context.Context, transactionId uuid.UUID, storagePath, mimeType string, size int64) (*model.TransactionDocument, error)
-	Detach(ctx context.Context, id uuid.UUID) error
-	ListByTransaction(ctx context.Context, transactionId uuid.UUID) ([]model.TransactionDocument, error)
-	// List returns a filtered page of every document in the budget.
-	List(ctx context.Context, filter model.DocumentFilter) (model.DocumentLibraryResponse, error)
-	// Content returns the document metadata and a reader over its bytes.
-	Content(ctx context.Context, id uuid.UUID) (*model.TransactionDocument, io.ReadSeekCloser, error)
-	Delete(ctx context.Context, id uuid.UUID) error
-}
-
-type documentService struct {
+type DocumentService struct {
 	repo      repository.TransactionDocumentRepository
 	txnRepo   repository.TransactionRepository
 	payeeRepo repository.PayeesRepository
-	store     storage.Store
 	receipts  ReceiptMemory
+	store     storage.Store
 }
 
 func NewDocumentService(
@@ -66,8 +50,8 @@ func NewDocumentService(
 	payeeRepo repository.PayeesRepository,
 	store storage.Store,
 	receipts ReceiptMemory,
-) DocumentService {
-	return &documentService{repo: repo, txnRepo: txnRepo, payeeRepo: payeeRepo, store: store, receipts: receipts}
+) *DocumentService {
+	return &DocumentService{repo: repo, txnRepo: txnRepo, payeeRepo: payeeRepo, store: store, receipts: receipts}
 }
 
 // nonAlphanumeric strips everything that would make a filename awkward to read
@@ -80,7 +64,7 @@ var nonAlphanumeric = regexp.MustCompile(`[^a-zA-Z0-9]+`)
 // The index is always present, even for the first document. Numbering only on
 // the second upload would mean renaming the first one retroactively, which
 // would invalidate a storage key already written to the row.
-func (s *documentService) documentBaseName(
+func (s *DocumentService) documentBaseName(
 	ctx context.Context,
 	budgetId uuid.UUID,
 	txn *model.Transaction,
@@ -130,7 +114,7 @@ func formatDocumentName(payeeName string, txnDate string, index int) string {
 // Counting rather than tracking a sequence can collide if two uploads race;
 // the storage key is scoped per transaction so a collision would overwrite
 // within one transaction only, which is an acceptable trade for readable names.
-func (s *documentService) nextDocumentIndex(
+func (s *DocumentService) nextDocumentIndex(
 	ctx context.Context,
 	budgetId uuid.UUID,
 	transactionId uuid.UUID,
@@ -158,7 +142,7 @@ func detectMimeType(head []byte, fileName string) string {
 	return sniffed
 }
 
-func (s *documentService) Upload(
+func (s *DocumentService) Upload(
 	ctx context.Context,
 	transactionId uuid.UUID,
 	fileName string,
@@ -234,7 +218,7 @@ func (s *documentService) Upload(
 
 // UploadScan merges a multi-page capture into one PDF so a stack of bills
 // lands as a single receipt rather than N loose images.
-func (s *documentService) UploadScan(
+func (s *DocumentService) UploadScan(
 	ctx context.Context,
 	transactionId uuid.UUID,
 	pages []ScanPage,
@@ -301,8 +285,13 @@ func (s *documentService) UploadScan(
 	return doc, nil
 }
 
-func (s *documentService) Attach(
-	ctx context.Context, transactionId uuid.UUID, storagePath, mimeType string, size int64,
+// Attach makes a file already in the store a document of the transaction.
+// Detach undoes it, leaving the file.
+func (s *DocumentService) Attach(
+	ctx context.Context,
+	transactionId uuid.UUID,
+	storagePath, mimeType string,
+	size int64,
 ) (*model.TransactionDocument, error) {
 	budgetId := utils.MustBudgetID(ctx)
 	txn, err := s.txnRepo.GetById(ctx, budgetId, transactionId)
@@ -311,16 +300,20 @@ func (s *documentService) Attach(
 	}
 	name := s.documentBaseName(ctx, budgetId, txn, s.nextDocumentIndex(ctx, budgetId, transactionId))
 	return s.repo.Create(ctx, model.TransactionDocument{
-		BudgetID: budgetId, TransactionID: transactionId, FileName: name + path.Ext(storagePath),
-		MimeType: mimeType, SizeBytes: size, StoragePath: storagePath,
+		BudgetID:      budgetId,
+		TransactionID: transactionId,
+		FileName:      name + path.Ext(storagePath),
+		MimeType:      mimeType,
+		SizeBytes:     size,
+		StoragePath:   storagePath,
 	})
 }
 
-func (s *documentService) Detach(ctx context.Context, id uuid.UUID) error {
+func (s *DocumentService) Detach(ctx context.Context, id uuid.UUID) error {
 	return s.repo.DeleteById(ctx, utils.MustBudgetID(ctx), id)
 }
 
-func (s *documentService) storedSize(relPath string) (int64, error) {
+func (s *DocumentService) storedSize(relPath string) (int64, error) {
 	f, err := s.store.Open(relPath)
 	if err != nil {
 		return 0, err
@@ -329,18 +322,17 @@ func (s *documentService) storedSize(relPath string) (int64, error) {
 	return f.Seek(0, io.SeekEnd)
 }
 
-func (s *documentService) cleanupStored(ctx context.Context, relPath string) {
+func (s *DocumentService) cleanupStored(ctx context.Context, relPath string) {
 	if err := s.store.Delete(relPath); err != nil {
 		logger.Logger(ctx).Warn("error cleaning up stored file", "path", relPath, "err", err)
 	}
 }
 
-func (s *documentService) ListByTransaction(
+func (s *DocumentService) ListByTransaction(
 	ctx context.Context,
 	transactionId uuid.UUID,
 ) ([]model.TransactionDocument, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.GetByTransactionId(ctx, budgetId, transactionId)
+	return s.repo.GetByTransactionId(ctx, utils.MustBudgetID(ctx), transactionId)
 }
 
 // MaxDocumentPageSize bounds a library page. A tile is a thumbnail fetch of
@@ -348,7 +340,8 @@ func (s *documentService) ListByTransaction(
 // requests behind one list call.
 const MaxDocumentPageSize = 100
 
-func (s *documentService) List(
+// List returns a filtered page of every document in the budget.
+func (s *DocumentService) List(
 	ctx context.Context,
 	filter model.DocumentFilter,
 ) (model.DocumentLibraryResponse, error) {
@@ -374,7 +367,8 @@ func (s *documentService) List(
 	return s.repo.Search(ctx, budgetId, filter)
 }
 
-func (s *documentService) Content(
+// Content returns the document metadata and a reader over its bytes.
+func (s *DocumentService) Content(
 	ctx context.Context,
 	id uuid.UUID,
 ) (*model.TransactionDocument, io.ReadSeekCloser, error) {
@@ -390,7 +384,7 @@ func (s *documentService) Content(
 	return doc, f, nil
 }
 
-func (s *documentService) Delete(ctx context.Context, id uuid.UUID) error {
+func (s *DocumentService) Delete(ctx context.Context, id uuid.UUID) error {
 	budgetId := utils.MustBudgetID(ctx)
 	doc, err := s.repo.GetById(ctx, budgetId, id)
 	if err != nil {

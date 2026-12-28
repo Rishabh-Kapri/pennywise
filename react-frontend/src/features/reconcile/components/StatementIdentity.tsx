@@ -3,7 +3,8 @@ import { BankLogo } from '@/features/accounts/components/BankLogo/BankLogo';
 import type { StatementIdentity as Identity } from '../statementIdentity';
 import { formatDecimal } from '@/utils/format';
 import { Pill } from '@/components/common';
-import styles from './StatementReconcile.module.css';
+import parts from './StatementParts.module.css';
+import styles from './StatementIdentity.module.css';
 
 /**
  * Whose statement this is, for when, and what's due: the card or account
@@ -38,13 +39,13 @@ export function StatementIdentity({
           <Title title={identity.name}>{identity.name}</Title>
           {identity.ending && <span className={styles.identityEnding}>•••• {identity.ending}</span>}
           {more > 0 && (
-            <Pill className={styles.pillGap}>
+            <Pill className={parts.pillGap}>
               +{more} more account{more === 1 ? '' : 's'}
             </Pill>
           )}
         </div>
         <div className={styles.identityFacts}>
-          {identity.period ? <span>{identity.period}</span> : <span className={styles.muted}>Period not printed</span>}
+          {identity.period ? <span>{identity.period}</span> : <span className={parts.muted}>Period not printed</span>}
           {identity.totalDue !== undefined && (
             <span className={styles.identityDue}>
               Due <strong>{formatDecimal(identity.totalDue)}</strong>

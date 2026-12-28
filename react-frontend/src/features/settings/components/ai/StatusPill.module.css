@@ -1,0 +1,21 @@
+/* Status always pairs an icon with its label. */
+.pill {
+  padding: 0.2rem 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.good {
+  background: var(--color-budget-positive-bg);
+  color: var(--color-budget-positive-fg);
+}
+
+.warning {
+  background: var(--color-budget-upcoming-bg);
+  color: var(--color-budget-upcoming-fg);
+}

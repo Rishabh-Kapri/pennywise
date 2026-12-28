@@ -4,25 +4,18 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
 type Scenarios struct{ Service service.Scenarios }
 
 func (h Scenarios) List(c *gin.Context) {
 	list, err := h.Service.List(c.Request.Context())
-	planAnswer(c, list, err)
-}
-
-func (h Scenarios) read(c *gin.Context) (in model.Scenario, ok bool) {
-	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": service.ErrInvalidScenario.Error()})
-		return in, false
-	}
-	return in, true
+	planErrors.answer(c, http.StatusOK, list, err)
 }
 
 // Compare works out a scenario without keeping it. It's a GET with the
@@ -30,32 +23,30 @@ func (h Scenarios) read(c *gin.Context) (in model.Scenario, ok bool) {
 func (h Scenarios) Compare(c *gin.Context) {
 	var items []model.ScenarioItem
 	if err := json.Unmarshal([]byte(c.Query("items")), &items); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": service.ErrInvalidScenario.Error()})
+		fail(c, http.StatusBadRequest, service.ErrInvalidScenario)
 		return
 	}
 	result, err := h.Service.Compare(c.Request.Context(), items)
-	planAnswer(c, result, err)
+	planErrors.answer(c, http.StatusOK, result, err)
 }
 
-func (h Scenarios) Create(c *gin.Context) {
-	if in, ok := h.read(c); ok {
-		id := uuid.New()
-		planAnswer(c, gin.H{"id": id}, h.Service.Save(c.Request.Context(), id, in, true))
+func (h Scenarios) save(c *gin.Context, id uuid.UUID, create bool) {
+	var in model.Scenario
+	if bindJSONAs(c, &in, service.ErrInvalidScenario.Error()) {
+		planErrors.answer(c, http.StatusOK, gin.H{"id": id}, h.Service.Save(c.Request.Context(), id, in, create))
 	}
 }
+
+func (h Scenarios) Create(c *gin.Context) { h.save(c, uuid.New(), true) }
 
 func (h Scenarios) Update(c *gin.Context) {
-	id, ok := pathID(c, "id")
-	if !ok {
-		return
-	}
-	if in, ok := h.read(c); ok {
-		planAnswer(c, gin.H{"id": id}, h.Service.Save(c.Request.Context(), id, in, false))
+	if id, ok := pathID(c, "id"); ok {
+		h.save(c, id, false)
 	}
 }
 
 func (h Scenarios) Delete(c *gin.Context) {
 	if id, ok := pathID(c, "id"); ok {
-		planAnswer(c, gin.H{"deleted": true}, h.Service.Delete(c.Request.Context(), id))
+		planErrors.answer(c, http.StatusOK, gin.H{"deleted": true}, h.Service.Delete(c.Request.Context(), id))
 	}
 }

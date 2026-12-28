@@ -164,7 +164,7 @@ export function MovePopover({ triggerRef, categoryId, categoryName, amount, onCl
                 </div>
               )}
               {groups.map((group) => (
-                <div key={group.id} className={styles.groupContainer}>
+                <div key={group.id}>
                   <div className={styles.title}>{group.name}</div>
                   {group.categories.map((category) => (
                     <div

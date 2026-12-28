@@ -37,6 +37,12 @@ export function statementProgressLabel(imp: StatementImport): string {
   return imp.pageCount ? `${stage} ${imp.pagesProcessed}/${imp.pageCount}…` : `${stage}…`;
 }
 
+/** 0..100 while pages are being read, or null when there's no count yet. */
+export function progressPercent(imp: StatementImport): number | null {
+  if (!imp.pageCount) return null;
+  return Math.min(100, Math.round((imp.pagesProcessed / imp.pageCount) * 100));
+}
+
 /** Reloads when a statement job ends, and every so often while processing. */
 function useStatementRefresh(processing: boolean, reload: () => unknown) {
   const statementVersion = useAppSelector((state) => state.jobs.statementVersion);

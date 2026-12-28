@@ -33,10 +33,22 @@ export const ROLE_LABELS: Record<BudgetRole, string> = {
   viewer: 'View only',
 };
 
+/** The roles you can pick from, for a `<Select>`. */
+export const INVITABLE_ROLES: { id: InvitableRole; name: string }[] = [
+  { id: 'editor', name: ROLE_LABELS.editor },
+  { id: 'viewer', name: ROLE_LABELS.viewer },
+];
+
 export const ROLE_HINTS: Record<InvitableRole, string> = {
   editor: 'Add and change transactions, assign money, manage accounts.',
   viewer: 'See everything, change nothing.',
 };
+
+/** Read-only budgets can't be changed by this user (the API answers 403). */
+export function canWrite(role: BudgetRole | undefined): boolean {
+  // Budgets loaded before roles existed have no role: they're the user's own.
+  return role === undefined || role === 'owner' || role === 'editor';
+}
 
 export function isOwner(role: BudgetRole | undefined): boolean {
   return role === undefined || role === 'owner';

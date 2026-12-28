@@ -10,12 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
 )
 
 // billWorld is everything a bill touches, in memory.
@@ -86,10 +87,7 @@ func (b billBroker) Enqueue(_ context.Context, _ string, payload []byte, _ ...jo
 	return job.EnqueueResult{JobID: uuid.New()}, nil
 }
 
-type billTxns struct {
-	TransactionService
-	w *billWorld
-}
+type billTxns struct{ w *billWorld }
 
 func (s billTxns) CreateInTx(_ context.Context, txn model.Transaction) ([]model.Transaction, error) {
 	txn.ID = uuid.New()
@@ -99,17 +97,20 @@ func (s billTxns) CreateInTx(_ context.Context, txn model.Transaction) ([]model.
 
 type billTxnRepo struct {
 	repository.TransactionRepository
+	onLock func(uuid.UUID, float64)
 }
 
-func (billTxnRepo) LockForDedupe(context.Context, uuid.UUID, uuid.UUID, float64) error { return nil }
+func (r billTxnRepo) LockForDedupe(_ context.Context, _, accountID uuid.UUID, amount float64) error {
+	if r.onLock != nil {
+		r.onLock(accountID, amount)
+	}
+	return nil
+}
 func (billTxnRepo) GetById(_ context.Context, _, id uuid.UUID) (*model.Transaction, error) {
 	return &model.Transaction{ID: id, Amount: -100}, nil
 }
 
-type billDocs struct {
-	DocumentService
-	w *billWorld
-}
+type billDocs struct{ w *billWorld }
 
 func (d billDocs) Attach(_ context.Context, txn uuid.UUID, _, _ string, _ int64) (*model.TransactionDocument, error) {
 	d.w.attached = append(d.w.attached, txn)
@@ -150,13 +151,23 @@ func (billSharing) MailOwners(context.Context, uuid.UUID) (map[string]uuid.UUID,
 	return nil, nil
 }
 
-func newBills() (ReceiptUploads, *billWorld, context.Context) {
+// testBills are the services wired together, with every method at hand.
+type testBills struct {
+	ReceiptIntake
+	ReceiptMatching
+	ReceiptAnswers
+	ReceiptInbox
+	receiptShelf
+}
+
+func newBills() (testBills, *billWorld, context.Context) {
 	w := &billWorld{files: map[string][]byte{}}
-	return ReceiptUploads{
+	s := NewReceiptUploads(ReceiptUploadDeps{
 		Uploads: billUploads{billWorld: w}, Reads: billReads{w: w}, Accounts: billAccounts{}, TransactionRepo: billTxnRepo{},
 		Transactions: billTxns{w: w}, Payees: billPayees{}, Documents: billDocs{w: w}, Store: billStore{w},
 		Access: NewDocumentAccessPolicy(billSharing{}, nil, nil), Broker: billBroker{w: w}, DBTxn: fakeDBTxn{},
-	}, w, utils.WithUserID(utils.WithBudgetID(context.Background(), uuid.New()), uuid.New())
+	})
+	return testBills{s.Intake, s.Matching, s.Answers, s.Inbox, s.Intake.shelf}, w, utils.WithUserID(utils.WithBudgetID(context.Background(), uuid.New()), uuid.New())
 }
 
 func pngFile(t *testing.T, w, h int) []byte {
@@ -170,7 +181,7 @@ func TestReceiptUploads(t *testing.T) {
 	food, home := uuid.New(), uuid.New()
 	today := time.Now().Format(time.DateOnly)
 	bill := func(change func(*model.Receipt)) *model.Receipt {
-		r := &model.Receipt{Shop: "Corner Shop", Date: today, Total: 100, Items: []model.ReceiptItem{
+		r := &model.Receipt{Currency: "INR", Shop: "Corner Shop", Date: today, Total: 100, Items: []model.ReceiptItem{
 			{Name: "rice", Amount: 60, CategoryID: &food}, {Name: "soap", Amount: 40, CategoryID: &home}}}
 		if change != nil {
 			change(r)
@@ -178,7 +189,7 @@ func TestReceiptUploads(t *testing.T) {
 		return r
 	}
 	// read adds a bill and settles it as if cipher had read r.
-	read := func(t *testing.T, r *model.Receipt, payments ...model.ReceiptPayment) (ReceiptUploads, *billWorld, context.Context, model.ReceiptUploadView) {
+	read := func(t *testing.T, r *model.Receipt, payments ...model.ReceiptPayment) (testBills, *billWorld, context.Context, model.ReceiptUploadView) {
 		t.Helper()
 		s, w, ctx := newBills()
 		added, err := s.Add(ctx, uuid.New(), []ScanPage{{Name: "a.png", Data: pngFile(t, 4, 4)}})
@@ -207,7 +218,18 @@ func TestReceiptUploads(t *testing.T) {
 		_, err := s.Finish(ctx, view.ID, ReceiptFinish{TransactionID: &exact.ID})
 		require.ErrorContains(t, err, "already been added")
 	})
-	t.Run("items that don't add up wait, unless a payment has that total", func(t *testing.T) {
+	t.Run("a bill without a printed currency is in rupees, a foreign one waits", func(t *testing.T) {
+		_, w, _, view := read(t, bill(func(r *model.Receipt) { r.Currency = "" }))
+		require.Equal(t, model.ReceiptUploadAdded, view.Status)
+		require.Len(t, w.created[0].CategoryParts, 2)
+
+		_, w, _, view = read(t, bill(func(r *model.Receipt) { r.Currency = "USD" }), exact)
+		require.Equal(t, model.ReceiptUploadWaiting, view.Status)
+		require.Zero(t, view.Draft.Amount)
+		require.Empty(t, view.Payments)
+		require.Empty(t, w.created)
+	})
+	t.Run("items that don't add up wait, even if a payment has that total", func(t *testing.T) {
 		off := bill(func(r *model.Receipt) { r.Total = 150 })
 		s, w, ctx, view := read(t, off)
 		require.Empty(t, w.created)
@@ -222,7 +244,9 @@ func TestReceiptUploads(t *testing.T) {
 		require.Equal(t, -100.0, w.created[0].Amount)
 
 		_, w, _, view = read(t, off, model.ReceiptPayment{ID: exact.ID, Amount: 150})
-		require.Equal(t, model.ReceiptUploadMatched, view.Status)
+		require.Equal(t, model.ReceiptUploadWaiting, view.Status)
+		require.Len(t, view.Payments, 1)
+		require.Empty(t, w.attached)
 		require.Empty(t, w.created)
 	})
 	t.Run("joins the one payment it matches, and can leave it", func(t *testing.T) {
@@ -278,6 +302,25 @@ func TestReceiptUploads(t *testing.T) {
 		require.Equal(t, model.TransactionStatusManual, w.created[0].Status)
 		require.Len(t, w.created[0].CategoryParts, 2)
 		require.Equal(t, in.AccountID, *w.created[0].AccountID)
+	})
+	t.Run("bank alert while a person finishes a bill", func(t *testing.T) {
+		s, w, ctx, view := read(t, bill(func(r *model.Receipt) { r.Date = "" }))
+		in := ReceiptFinish{AccountID: uuid.New(), PayeeName: "Shop", Date: today, Amount: 499.6, CategoryID: &food}
+		bank := model.ReceiptPayment{ID: uuid.New(), Amount: 500}
+		s.ReceiptAnswers.payments = billTxnRepo{onLock: func(id uuid.UUID, amount float64) {
+			require.Equal(t, in.AccountID, id)
+			require.Equal(t, -499.6, amount)
+			w.payments = []model.ReceiptPayment{bank}
+		}}
+		_, err := s.Finish(ctx, view.ID, in)
+		require.ErrorContains(t, err, "matching payment")
+		require.Empty(t, w.created)
+		require.Empty(t, w.attached)
+		// The user may still deliberately add a separate transaction.
+		_, err = s.Finish(ctx, view.ID, in)
+		require.NoError(t, err)
+		require.Len(t, w.created, 1)
+		require.Equal(t, -499.6, w.created[0].Amount)
 	})
 	t.Run("only its owner can touch it, and discarding deletes the file", func(t *testing.T) {
 		s, w, ctx, view := read(t, bill(func(r *model.Receipt) { r.Date = "" }))

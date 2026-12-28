@@ -47,6 +47,10 @@ export function longDay(date?: string): string {
   return d ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 }
 
+/** "3 Dec 2026" from a full timestamp. */
+export const longDate = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
 /** "1 Oct – 31 Oct 2026"; '' when the statement didn't print both ends */
 export function formatPeriod(start?: string, end?: string): string {
   const from = parseDay(start);

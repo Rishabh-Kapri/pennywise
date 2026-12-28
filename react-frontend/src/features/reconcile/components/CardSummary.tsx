@@ -1,5 +1,6 @@
 import type { StatementSectionReconciliation } from '../types/reconcile.types';
-import styles from './StatementReconcile.module.css';
+import parts from './StatementParts.module.css';
+import styles from './CardSummary.module.css';
 import { formatCount, formatDecimal } from '@/utils/format';
 import { longDay, parseDay } from '../statementIdentity';
 
@@ -122,7 +123,7 @@ export function CardSummary({ section }: { section: StatementSectionReconciliati
             <section>
               <header>
                 <h4>Cashback</h4>
-                <strong className={styles.inflow}>+{formatDecimal(cashback.amount)}</strong>
+                <strong className={parts.inflow}>+{formatDecimal(cashback.amount)}</strong>
               </header>
               <p>
                 From {cashback.count} line{cashback.count === 1 ? '' : 's'} on this statement, after reversals.
@@ -162,7 +163,7 @@ export function CardSummary({ section }: { section: StatementSectionReconciliati
                 {rewardRows.map(([label, value, sign]) => (
                   <div key={label}>
                     <dt>{label}</dt>
-                    <dd className={sign === '+' ? styles.inflow : undefined}>
+                    <dd className={sign === '+' ? parts.inflow : undefined}>
                       {sign}
                       {formatCount(value)}
                     </dd>

@@ -20,13 +20,7 @@ var (
 	ErrNoAIProvider          = errors.New("add an AI provider before importing emails")
 )
 
-type OnboardingService interface {
-	Get(ctx context.Context) (*model.BudgetOnboarding, error)
-	Update(ctx context.Context, req model.UpdateBudgetOnboardingRequest) (*model.BudgetOnboarding, error)
-	BackfillEmails(ctx context.Context, userID uuid.UUID, days int) (*model.OnboardingEmailBackfillResponse, error)
-}
-
-type onboardingService struct {
+type OnboardingService struct {
 	budgetRepo repository.BudgetRepository
 	llmModels  repository.UserLLMModelRepository
 }
@@ -34,11 +28,11 @@ type onboardingService struct {
 func NewOnboardingService(
 	budgetRepo repository.BudgetRepository,
 	llmModels repository.UserLLMModelRepository,
-) OnboardingService {
-	return &onboardingService{budgetRepo, llmModels}
+) *OnboardingService {
+	return &OnboardingService{budgetRepo, llmModels}
 }
 
-func (s *onboardingService) Get(ctx context.Context) (*model.BudgetOnboarding, error) {
+func (s *OnboardingService) Get(ctx context.Context) (*model.BudgetOnboarding, error) {
 	budget, err := s.budgetRepo.GetById(ctx, utils.MustBudgetID(ctx))
 	if err != nil {
 		return nil, err
@@ -46,7 +40,7 @@ func (s *onboardingService) Get(ctx context.Context) (*model.BudgetOnboarding, e
 	return &budget.Onboarding, nil
 }
 
-func (s *onboardingService) Update(
+func (s *OnboardingService) Update(
 	ctx context.Context,
 	req model.UpdateBudgetOnboardingRequest,
 ) (*model.BudgetOnboarding, error) {
@@ -102,7 +96,7 @@ func applyOnboardingUpdate(
 // alerts. Gmail credentials moved to mail_connections, which only ingest can
 // open, so until ingest offers a backfill this always returns
 // ErrNoGmailConnected once an AI provider exists.
-func (s *onboardingService) BackfillEmails(
+func (s *OnboardingService) BackfillEmails(
 	ctx context.Context,
 	userID uuid.UUID,
 	days int,

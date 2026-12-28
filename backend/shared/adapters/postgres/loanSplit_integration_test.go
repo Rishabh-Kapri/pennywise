@@ -15,11 +15,9 @@ func TestLinkedLoans(t *testing.T) {
 	m := newMoneyBudget(t)
 	b := m.budgetID
 	other := uuid.New()
-	_, err := m.pool.Exec(ctx, `INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Top up','loan')`, other, b)
-	require.NoError(t, err)
-	_, err = m.pool.Exec(ctx, `INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date)
+	addAccount(t, m.pool, b, other, "Top up", "loan")
+	mustExec(t, m.pool, `INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date)
  VALUES ($1,7.2,5000,300,'2026-01-01'),($2,8,2000,100,'2026-01-01')`, m.loan, other)
-	require.NoError(t, err)
 	m.transferPair(t, m.checking, m.loan, &m.categories[0], "2026-02-01", -300)
 	m.transferPair(t, m.checking, m.loan, &m.categories[0], "2026-03-01", -310)
 	repo := NewLoanLinks(m.pool)
@@ -40,7 +38,7 @@ func TestLinkedLoans(t *testing.T) {
 	require.False(t, state.Payments[1].Review)
 	check := func(account uuid.UUID, feb, mar float64) {
 		t.Helper()
-		result, err := report.GetLoanBalanceInputs(ctx, b, "2026-04-01", []uuid.UUID{account})
+		result, err := report.GetLoanBalanceInputs(ctx, model.ReportParams{BudgetID: b, End: "2026-04-01", AccountIDs: []uuid.UUID{account}})
 		require.NoError(t, err)
 		require.Len(t, result, 1)
 		require.Equal(t, feb, result[0].Payments["2026-02"])
@@ -58,7 +56,7 @@ func TestLinkedLoans(t *testing.T) {
 	require.NoError(t, save())
 	check(m.loan, 200, 210)
 	check(other, 100, 100)
-	flows, err := report.GetTransferFlowRows(ctx, b, "2026-02-01", "2026-04-01", nil, nil)
+	flows, err := report.GetTransferFlowRows(ctx, model.ReportParams{BudgetID: b, Start: "2026-02-01", End: "2026-04-01"})
 	require.NoError(t, err)
 	require.Len(t, flows, 4)
 	var total float64
@@ -70,10 +68,26 @@ func TestLinkedLoans(t *testing.T) {
 	require.NoError(t, m.pool.QueryRow(ctx, `SELECT sum(activity) FROM category_flows WHERE budget_id=$1 AND category_id=$2`, b, m.categories[0]).Scan(&impact))
 	require.Equal(t, -610., impact)
 	// Closing one linked loan must leave the other's terms editable.
-	_, err = m.pool.Exec(ctx, `UPDATE accounts SET closed=TRUE WHERE id=$1`, other)
+	mustExec(t, m.pool, `UPDATE accounts SET closed=TRUE WHERE id=$1`, other)
+	edit := func(change string) {
+		t.Helper()
+		mustExec(t, m.pool, `UPDATE transactions SET version=version+1,`+change+` WHERE id=$1`, missed.ID)
+	}
+	edit(`status='APPROVED'`)
+	edit(`note='December EMI'`)
+	check(m.loan, 200, 210)
+	check(other, 100, 100)
+	edit(`amount=320`)
+	check(m.loan, 200, 0)
+	check(other, 100, 0)
+	state, err = repo.Links(ctx, b)
 	require.NoError(t, err)
-	_, err = m.pool.Exec(ctx, `UPDATE transactions SET version=version+1 WHERE id=$1`, missed.ID)
-	require.NoError(t, err)
+	require.True(t, state.Payments[0].Review)
+	edit(`amount=310`)
+	check(m.loan, 200, 210)
+	check(other, 100, 100)
+	// Move the payment so the rest of this test uses scheduled terms.
+	edit(`date='2026-03-02'`)
 	check(m.loan, 200, 0)
 	check(other, 100, 0)
 
@@ -120,11 +134,9 @@ func TestSingleLoanHistoryAndLaterLink(t *testing.T) {
 	ctx := context.Background()
 	m := newMoneyBudget(t)
 	b, other := m.budgetID, uuid.New()
-	_, err := m.pool.Exec(ctx, `INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Top up','loan')`, other, b)
-	require.NoError(t, err)
-	_, err = m.pool.Exec(ctx, `INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date)
+	addAccount(t, m.pool, b, other, "Top up", "loan")
+	mustExec(t, m.pool, `INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date)
  VALUES ($1,7,5000,200,'2024-01-01'),($2,8,2000,100,'2026-02-01')`, m.loan, other)
-	require.NoError(t, err)
 	repo := NewLoanLinks(m.pool)
 	report := NewReportRepository(m.pool)
 	m.transferPair(t, m.checking, m.loan, &m.categories[0], "2026-01-05", -200)
@@ -140,7 +152,7 @@ func TestSingleLoanHistoryAndLaterLink(t *testing.T) {
 	}
 	payments := func(id uuid.UUID) model.LoanBalanceInput {
 		t.Helper()
-		result, err := report.GetLoanBalanceInputs(ctx, b, "2026-04-01", []uuid.UUID{id})
+		result, err := report.GetLoanBalanceInputs(ctx, model.ReportParams{BudgetID: b, End: "2026-04-01", AccountIDs: []uuid.UUID{id}})
 		require.NoError(t, err)
 		require.Len(t, result, 1)
 		return result[0]
@@ -157,3 +169,48 @@ func TestSingleLoanHistoryAndLaterLink(t *testing.T) {
 }
 
 func second(_ int64, err error) error { return err }
+
+// The schedule's total matching the payment must not hide a lost correction.
+func TestLoanSplitCorrectionWithTheScheduledTotalSurvivesEdits(t *testing.T) {
+	ctx := context.Background()
+	m := newMoneyBudget(t)
+	b, other := m.budgetID, uuid.New()
+	_, err := m.pool.Exec(ctx, `INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Top up','loan')`, other, b)
+	require.NoError(t, err)
+	_, err = m.pool.Exec(ctx, `INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date)
+ VALUES ($1,7.2,5000,300,'2026-01-01'),($2,8,2000,100,'2026-01-01')`, m.loan, other)
+	require.NoError(t, err)
+	m.transferPair(t, m.checking, m.loan, &m.categories[0], "2026-02-01", -300)
+	repo := NewLoanLinks(m.pool)
+	save := func(home, topUp float64, payment *model.LoanPayment) {
+		t.Helper()
+		state, err := repo.Links(ctx, b)
+		require.NoError(t, err)
+		split := model.LoanSplit{Kind: "terms", Revision: state.Revision, SourceID: m.loan, EffectiveOn: "2026-02-01",
+			Parts: []model.LoanPart{{AccountID: m.loan, Amount: home, Rate: 7.2}, {AccountID: other, Amount: topUp, Rate: 8}}}
+		if payment != nil {
+			split.PaymentID, split.PaymentVersion = &payment.ID, payment.Version
+		}
+		op := model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "SET_LOAN_SPLIT"}
+		require.NoError(t, NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return second(repo.SaveSplit(ctx, op, split)) }))
+	}
+	payment := func() model.LoanPayment {
+		t.Helper()
+		state, err := repo.Links(ctx, b)
+		require.NoError(t, err)
+		require.Len(t, state.Payments, 1)
+		return state.Payments[0]
+	}
+	save(200, 100, nil)
+	scheduled := payment()
+	save(250, 50, &scheduled)
+	_, err = m.pool.Exec(ctx, `UPDATE transactions SET version=version+1,status='APPROVED' WHERE id=$1`, scheduled.ID)
+	require.NoError(t, err)
+	got := payment()
+	require.True(t, got.Manual)
+	require.Equal(t, 250., got.Parts[0].Amount)
+	require.Equal(t, 50., got.Parts[1].Amount)
+	// A later correction made against the new version still wins.
+	save(240, 60, &got)
+	require.Equal(t, 240., payment().Parts[0].Amount)
+}

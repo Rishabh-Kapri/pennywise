@@ -2,12 +2,10 @@ package postgres
 
 import (
 	"context"
-	"errors"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -18,8 +16,7 @@ func NewEMIPlanRepository(pool *pgxpool.Pool) repository.EMIPlanRepository {
 }
 
 func (r *emiPlanRepo) EMIPlans(ctx context.Context, b uuid.UUID, transaction *uuid.UUID, today string) ([]model.EMIPlan, error) {
-	out := []model.EMIPlan{}
-	err := r.Executor(ctx).QueryRow(ctx, `WITH plan AS (
+	return queryValue[[]model.EMIPlan](ctx, r, `WITH plan AS (
   SELECT e.*,s.account_id,-s.amount::numeric(14,2) AS cost,s.date AS bought,e.months*e.instalment AS total,
    (SELECT t.id FROM transactions t WHERE t.id=e.credit_id AND `+postedCredit+`) AS credit,
    coalesce((SELECT -sum(t.amount)::numeric(14,2) FROM emi_instalments i JOIN transactions t ON t.id=i.transaction_id
@@ -40,13 +37,12 @@ func (r *emiPlanRepo) EMIPlans(ctx context.Context, b uuid.UUID, transaction *uu
    AND NOT EXISTS (SELECT FROM expected_payment_matches m WHERE m.transaction_id=t.id)) END
   ) ORDER BY e.first_date DESC),'[]')
  FROM plan e CROSS JOIN LATERAL (SELECT CASE WHEN e.credit IS NOT NULL THEN 'converted' WHEN e.posted>0 THEN 'credit_missing' ELSE 'upfront' END AS status,
-  CASE WHEN e.credit IS NOT NULL OR e.posted>0 THEN e.posted ELSE e.scheduled END AS paid) x`, b, transaction, today).Scan(&out)
-	return out, err
+  CASE WHEN e.credit IS NOT NULL OR e.posted>0 THEN e.posted ELSE e.scheduled END AS paid) x`, b, transaction, today)
 }
 
 func (r *emiPlanRepo) MatchInstalments(ctx context.Context, b uuid.UUID) error {
 	// A month that has its instalment takes no other, and the closest debit wins.
-	_, err := r.Executor(ctx).Exec(ctx, `WITH due AS (
+	return r.exec(ctx, `WITH due AS (
   SELECT e.id,e.purchase_id,e.instalment,s.account_id,(e.first_date+make_interval(months=>k))::date AS on_date
   FROM emi_plans e JOIN transactions s ON s.id=e.purchase_id CROSS JOIN LATERAL generate_series(0,e.months-1) k WHERE e.budget_id=$1
  ), free AS (
@@ -59,8 +55,9 @@ func (r *emiPlanRepo) MatchInstalments(ctx context.Context, b uuid.UUID) error {
    AND t.id<>f.purchase_id AND abs(-t.amount::numeric(14,2)-f.instalment)<1 AND t.date::date BETWEEN f.on_date-14 AND f.on_date+14
    AND NOT EXISTS (SELECT FROM emi_instalments i WHERE i.transaction_id=t.id)
  )
- INSERT INTO emi_instalments(transaction_id,plan_id) SELECT txn,id FROM pairs WHERE a=1 AND b=1 ON CONFLICT DO NOTHING`, b)
-	return err
+ INSERT INTO emi_instalments(transaction_id,plan_id) SELECT txn,id FROM pairs WHERE a=1 AND b=1 ON CONFLICT DO NOTHING`,
+		b,
+	)
 }
 
 func (r *emiPlanRepo) SaveEMIPlan(ctx context.Context, op model.AuditOperation, in model.EMIPlanInput) error {
@@ -83,10 +80,9 @@ func (r *emiPlanRepo) SetCredit(ctx context.Context, op model.AuditOperation, id
 	if err != nil || credit == nil || !useCategory {
 		return err
 	}
-	_, err = r.Executor(ctx).Exec(ctx, `UPDATE transactions t SET category_id=copied.category_id,category_parts=copied.parts,version=t.version+1,updated_at=now()
+	return r.exec(ctx, `UPDATE transactions t SET category_id=copied.category_id,category_parts=copied.parts,version=t.version+1,updated_at=now()
  FROM emi_plans e JOIN transactions source ON source.id=e.purchase_id JOIN transactions credit ON credit.id=e.credit_id `+copiedCategory("NULL::uuid")+`
  WHERE e.id=$1 AND t.id=credit.id AND (t.category_id,t.category_parts) IS DISTINCT FROM (copied.category_id,copied.parts)`, id)
-	return err
 }
 
 func (r *emiPlanRepo) SetInstalment(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID, linked bool) error {
@@ -98,39 +94,30 @@ func (r *emiPlanRepo) SetInstalment(ctx context.Context, op model.AuditOperation
 }
 
 func (r *emiPlanRepo) PostedEMIs(ctx context.Context, b, account uuid.UUID) ([]model.PostedEMI, error) {
-	out := []model.PostedEMI{}
-	err := r.Executor(ctx).QueryRow(ctx, `SELECT coalesce(jsonb_agg(jsonb_build_object('Purchase',-s.amount,'Instalment',e.instalment)),'[]')
+	return queryValue[[]model.PostedEMI](ctx, r, `SELECT coalesce(jsonb_agg(jsonb_build_object('Purchase',-s.amount,'Instalment',e.instalment)),'[]')
  FROM emi_plans e JOIN transactions s ON s.id=e.purchase_id AND NOT s.deleted JOIN transactions t ON t.id=e.credit_id AND `+postedCredit+`
- WHERE e.budget_id=$1 AND s.account_id=$2`, b, account).Scan(&out)
-	return out, err
+ WHERE e.budget_id=$1 AND s.account_id=$2`, b, account)
 }
 
 // audited runs a plan write whose first argument is the budget and records it
 // against the card.
 func (r *emiPlanRepo) audited(ctx context.Context, op model.AuditOperation, sql string, to map[string]any, args ...any) error {
-	db := r.Executor(ctx)
 	changes := map[string]any{}
 	for field, value := range to {
-		changes[field] = map[string]any{"type": "set", "to": value}
+		changes[field] = setTo(value)
 	}
 	// Read the card first: a removal leaves nothing to read.
 	const card = `SELECT s.account_id FROM transactions s WHERE s.budget_id=$1 AND (s.id=$2 OR s.id=(SELECT purchase_id FROM emi_plans WHERE id=$2))`
-	var account uuid.UUID
-	if err := db.QueryRow(ctx, card, op.BudgetID, args[0]).Scan(&account); err != nil {
+	account, err := queryValue[uuid.UUID](ctx, r, card, op.BudgetID, args[0])
+	if err != nil {
 		return err
 	}
-	tag, err := db.Exec(ctx, sql, append([]any{op.BudgetID}, args...)...)
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "23505" {
+	err = r.execOne(ctx, notFoundError("EMI"), sql, append([]any{op.BudgetID}, args...)...)
+	if isUniqueViolation(err) {
 		return repository.ErrAuditConflict
 	}
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return notFoundError("EMI")
-	}
-	_, err = db.Exec(ctx, `INSERT INTO audit_history(budget_id,operation_id,entity_type,entity_id,entity_version,action,changes)
- VALUES($1,$2,'emi_plan',$3,1,'UPDATE',$4)`, op.BudgetID, op.ID, account, changes)
-	return err
+	return r.recordChange(ctx, op, "emi_plan", account, 1, "UPDATE", changes)
 }

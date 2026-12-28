@@ -6,13 +6,14 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
 type Bills struct {
@@ -133,9 +134,15 @@ func (h Bills) File(c *gin.Context) {
 	c.Data(http.StatusOK, "application/octet-stream", data)
 }
 
+var billErrors = errorMap{cases: []errorCase{
+	{service.ErrInvalidBill, 400, ""},
+	{repository.ErrAuditConflict, 409, "This payment already settles another bill"},
+	{repository.ErrNotFound, 404, "That bill or payment is no longer there"},
+}, fallback: "Could not update bills", logOther: true}
+
 func (h Bills) List(c *gin.Context) {
 	list, err := h.Service.List(c.Request.Context())
-	billAnswer(c, list, err)
+	billErrors.answer(c, 200, list, err)
 }
 
 func (h Bills) Create(c *gin.Context) { h.save(c, uuid.New(), true) }
@@ -148,39 +155,33 @@ func (h Bills) Update(c *gin.Context) {
 
 func (h Bills) save(c *gin.Context, id uuid.UUID, create bool) {
 	var in model.BillInput
-	if c.ShouldBindJSON(&in) != nil {
-		c.JSON(400, gin.H{"error": "Invalid bill"})
-		return
+	if bindJSONAs(c, &in, "Invalid bill") {
+		billErrors.answer(c, 200, gin.H{"id": id}, h.Service.Save(c.Request.Context(), id, in, create))
 	}
-	billAnswer(c, gin.H{"id": id}, h.Service.Save(c.Request.Context(), id, in, create))
 }
 
 func (h Bills) Candidates(c *gin.Context) {
 	if id, ok := pathID(c, "id"); ok {
 		list, err := h.Service.Candidates(c.Request.Context(), id)
-		billAnswer(c, list, err)
+		billErrors.answer(c, 200, list, err)
 	}
 }
 
 func (h Bills) Match(c *gin.Context) {
-	id, ok := pathID(c, "id")
-	if !ok {
-		return
-	}
-	if transaction, ok := pathID(c, "transactionId"); ok {
-		billAnswer(c, gin.H{"id": id}, h.Service.Pay(c.Request.Context(), id, &transaction))
+	if id, transaction, ok := idAndTransaction(c); ok {
+		billErrors.answer(c, 200, gin.H{"id": id}, h.Service.Pay(c.Request.Context(), id, &transaction))
 	}
 }
 
 func (h Bills) Unmatch(c *gin.Context) {
 	if id, ok := pathID(c, "id"); ok {
-		billAnswer(c, gin.H{"id": id}, h.Service.Pay(c.Request.Context(), id, nil))
+		billErrors.answer(c, 200, gin.H{"id": id}, h.Service.Pay(c.Request.Context(), id, nil))
 	}
 }
 
 func (h Bills) CardDues(c *gin.Context) {
 	list, err := h.Service.CardDues(c.Request.Context())
-	billAnswer(c, list, err)
+	billErrors.answer(c, 200, list, err)
 }
 
 // ConfirmCardDue marks a card statement settled (PUT) or not (DELETE).
@@ -190,34 +191,19 @@ func (h Bills) ConfirmCardDue(c *gin.Context) {
 		return
 	}
 	if account, ok := pathID(c, "accountId"); ok {
-		billAnswer(c, gin.H{"saved": true}, h.Service.ConfirmCardDue(c.Request.Context(), statement, account, c.Request.Method == "PUT"))
+		err := h.Service.ConfirmCardDue(c.Request.Context(), statement, account, c.Request.Method == "PUT")
+		billErrors.answer(c, 200, gin.H{"saved": true}, err)
 	}
 }
 
 // Suggestions lists payees that are paid monthly and that nothing tracks.
 func (h Bills) Suggestions(c *gin.Context) {
 	list, err := h.Service.Suggestions(c.Request.Context())
-	billAnswer(c, list, err)
+	billErrors.answer(c, 200, list, err)
 }
 
 func (h Bills) DismissSuggestion(c *gin.Context) {
 	if payee, ok := pathID(c, "payeeId"); ok {
-		billAnswer(c, gin.H{"dismissed": true}, h.Service.DismissSuggestion(c.Request.Context(), payee))
-	}
-}
-
-func billAnswer(c *gin.Context, body any, err error) {
-	switch {
-	case errors.Is(err, service.ErrInvalidBill):
-		c.JSON(400, gin.H{"error": err.Error()})
-	case errors.Is(err, repository.ErrAuditConflict):
-		c.JSON(409, gin.H{"error": "This payment already settles another bill"})
-	case errors.Is(err, repository.ErrNotFound):
-		c.JSON(404, gin.H{"error": "That bill or payment is no longer there"})
-	case err != nil:
-		_ = c.Error(err)
-		c.JSON(500, gin.H{"error": "Could not update bills"})
-	default:
-		c.JSON(200, body)
+		billErrors.answer(c, 200, gin.H{"dismissed": true}, h.Service.DismissSuggestion(c.Request.Context(), payee))
 	}
 }

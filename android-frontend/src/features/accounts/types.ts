@@ -90,7 +90,6 @@ export type NewAccount = Pick<Account, 'name' | 'type'> &
 export type AccountEdits = Pick<Account, 'name' | 'bank' | 'suffix' | 'closed'>;
 
 export interface AccountState {
-  selectedAccount: Account | null;
   allAccounts: Account[];
   trackingAccounts: Account[];
   budgetAccounts: Account[];

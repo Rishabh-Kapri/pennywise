@@ -1,19 +1,14 @@
-import { useState } from 'react';
-import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Bank, ChartBar, PiggyBank } from '@phosphor-icons/react';
+import type { ReactNode } from 'react';
+import { Bar, BarChart, ReferenceLine, Tooltip } from 'recharts';
+import { Bank, PiggyBank } from '@phosphor-icons/react';
 import { Card } from '@/components/common/Card/Card';
-import { Segmented } from '@/components/common';
 import { formatCurrency } from '@/utils/format';
 import { monthLabel, type AccountFlowSummary, type CashFlowSummary } from '../cashFlow';
 import { useCashFlowSummary } from '../hooks/useCashFlowSummary';
-import { AXIS_TICK, COLORS, CURSOR_FILL, GRID_COLOR, axisCurrency, formatMonthTick } from '../chartTheme';
-import { EmptyState, MonthTable, Stat, StatRow, TooltipCard } from './ReportParts';
+import { COLORS, CURSOR_FILL } from '../chartTheme';
+import { ChartFrame, MonthAxes, TrendCard } from './ReportCharts';
+import { EmptyState, ReportStack, Stat, StatRow, TooltipCard } from './ReportParts';
 import styles from './InvestingReport.module.css';
-
-const VIEW_OPTIONS = [
-  { value: 'chart', label: 'Chart' },
-  { value: 'table', label: 'Table' },
-] as const;
 
 function signed(value: number) {
   const rounded = Math.round(value);
@@ -39,7 +34,7 @@ export default function InvestingReport() {
   const net = summary.invested - summary.withdrawn;
 
   return (
-    <div className={styles.stack}>
+    <ReportStack>
       <StatRow>
         <Stat
           label="Put in"
@@ -62,7 +57,7 @@ export default function InvestingReport() {
       <MonthlyCard summary={summary} />
       <AccountsCard summary={summary} />
       {summary.debtAccounts.length > 0 && <DebtCard accounts={summary.debtAccounts} />}
-    </div>
+    </ReportStack>
   );
 }
 
@@ -74,7 +69,6 @@ interface MonthDatum {
 }
 
 function MonthlyCard({ summary }: { summary: CashFlowSummary }) {
-  const [view, setView] = useState<'chart' | 'table'>('chart');
   const data: MonthDatum[] = summary.months.map((month) => {
     const invested = summary.investedMonthly[month] ?? 0;
     const withdrawn = summary.withdrawnMonthly[month] ?? 0;
@@ -82,121 +76,125 @@ function MonthlyCard({ summary }: { summary: CashFlowSummary }) {
   });
 
   return (
-    <Card
+    <TrendCard
       title="Net invested by month"
-      icon={<ChartBar size={18} />}
-      actions={<Segmented label="View" options={VIEW_OPTIONS} value={view} onChange={setView} />}
+      months={summary.months}
+      rows={[
+        { key: 'in', label: 'Put in', monthly: summary.investedMonthly },
+        { key: 'out', label: 'Taken out', monthly: summary.withdrawnMonthly },
+        { key: 'net', label: 'Net', monthly: Object.fromEntries(data.map((d) => [d.month, d.net])), emphasis: true },
+      ]}
     >
-      {view === 'chart' ? (
-        <>
-          <p className={styles.help}>
-            Above the line: more went in than came out. Below: you drew on your investments.
-          </p>
-          <ResponsiveContainer width="100%" height={260} initialDimension={{ width: 600, height: 260 }}>
-            <BarChart data={data} barCategoryGap="24%">
-              <CartesianGrid vertical={false} stroke={GRID_COLOR} />
-              <XAxis
-                dataKey="month"
-                tickFormatter={formatMonthTick}
-                axisLine={false}
-                tickLine={false}
-                tick={AXIS_TICK}
-                minTickGap={8}
-              />
-              <YAxis axisLine={false} tickLine={false} width={56} tick={AXIS_TICK} tickFormatter={axisCurrency} />
-              <ReferenceLine y={0} stroke="var(--color-border)" />
-              <Tooltip
-                cursor={{ fill: CURSOR_FILL }}
-                content={({ active, payload }) => {
-                  const datum = payload?.[0]?.payload as MonthDatum | undefined;
-                  if (!active || !datum) return null;
-                  return (
-                    <TooltipCard
-                      title={monthLabel(datum.month)}
-                      rows={[
-                        { name: 'Put in', value: formatCurrency(datum.invested) },
-                        { name: 'Taken out', value: formatCurrency(datum.withdrawn) },
-                      ]}
-                      footer={`Net ${signed(datum.net)}`}
-                    />
-                  );
-                }}
-              />
-              <Bar
-                dataKey="net"
-                name="Net invested"
-                fill={COLORS.invested}
-                radius={4}
-                maxBarSize={24}
-                isAnimationActive={false}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        </>
-      ) : (
-        <MonthTable
-          months={summary.months}
-          rows={[
-            { key: 'in', label: 'Put in', monthly: summary.investedMonthly },
-            { key: 'out', label: 'Taken out', monthly: summary.withdrawnMonthly },
-            {
-              key: 'net',
-              label: 'Net',
-              monthly: Object.fromEntries(data.map((d) => [d.month, d.net])),
-              emphasis: true,
-            },
-          ]}
-        />
-      )}
-    </Card>
+      <p className={styles.help}>
+        Above the line: more went in than came out. Below: you drew on your investments.
+      </p>
+      <ChartFrame height={260}>
+        <BarChart data={data} barCategoryGap="24%">
+          <MonthAxes baseline={false} />
+          <ReferenceLine y={0} stroke="var(--color-border)" />
+          <Tooltip
+            cursor={{ fill: CURSOR_FILL }}
+            content={({ active, payload }) => {
+              const datum = payload?.[0]?.payload as MonthDatum | undefined;
+              if (!active || !datum) return null;
+              return (
+                <TooltipCard
+                  title={monthLabel(datum.month)}
+                  rows={[
+                    { name: 'Put in', value: formatCurrency(datum.invested) },
+                    { name: 'Taken out', value: formatCurrency(datum.withdrawn) },
+                  ]}
+                  footer={`Net ${signed(datum.net)}`}
+                />
+              );
+            }}
+          />
+          <Bar
+            dataKey="net"
+            name="Net invested"
+            fill={COLORS.invested}
+            radius={4}
+            maxBarSize={24}
+            isAnimationActive={false}
+          />
+        </BarChart>
+      </ChartFrame>
+    </TrendCard>
   );
 }
 
+interface FlowRow {
+  id: string;
+  name: string;
+  closed?: boolean;
+  hint?: ReactNode;
+  put: number;
+  taken: number;
+  net: number;
+}
+
+function FlowTable({ heads, rows }: { heads: [put: string, taken: string, net: string]; rows: FlowRow[] }) {
+  return (
+    <table className={styles.table}>
+      <thead>
+        <tr>
+          <th className={styles.nameCol}>Account</th>
+          {heads.map((head) => (
+            <th key={head}>{head}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id}>
+            <td className={styles.nameCol}>
+              <span className={styles.accountName}>{row.name}</span>
+              {row.closed && <span className={styles.tag}>Closed</span>}
+              {row.hint && <span className={styles.hint}>{row.hint}</span>}
+            </td>
+            <td>{formatCurrency(row.put)}</td>
+            <td>{formatCurrency(row.taken)}</td>
+            <td className={styles.strong}>{signed(row.net)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+const accountRow = (account: AccountFlowSummary): FlowRow => ({
+  id: account.id,
+  name: account.name,
+  closed: account.closed,
+  put: account.out,
+  taken: account.in,
+  net: account.out - account.in,
+});
+
 function AccountsCard({ summary }: { summary: CashFlowSummary }) {
-  const savingGroups = summary.groups.filter((group) => group.treatment === 'saving');
+  const accounts = summary.assetAccounts.map((account) => ({
+    ...accountRow(account),
+    hint: account.recategorizedCount > 0 && (
+      <>
+        {account.recategorizedCount} withdrawal{account.recategorizedCount === 1 ? '' : 's'} (
+        {formatCurrency(account.recategorizedAmount)}) filed under a category, counted here anyway
+      </>
+    ),
+  }));
+  const savingGroups = summary.groups
+    .filter((group) => group.treatment === 'saving')
+    .map((group) => ({
+      id: group.id,
+      name: group.name,
+      hint: 'Category group counted as saving',
+      put: Math.max(group.total, 0),
+      taken: Math.max(-group.total, 0),
+      net: group.total,
+    }));
 
   return (
     <Card title="By account" icon={<PiggyBank size={18} />}>
-      <table className={styles.table}>
-        <thead>
-          <tr>
-            <th className={styles.nameCol}>Account</th>
-            <th>Put in</th>
-            <th>Taken out</th>
-            <th>Net</th>
-          </tr>
-        </thead>
-        <tbody>
-          {summary.assetAccounts.map((account) => (
-            <tr key={account.id}>
-              <td className={styles.nameCol}>
-                <span className={styles.accountName}>{account.name}</span>
-                {account.closed && <span className={styles.tag}>Closed</span>}
-                {account.recategorizedCount > 0 && (
-                  <span className={styles.hint}>
-                    {account.recategorizedCount} withdrawal{account.recategorizedCount === 1 ? '' : 's'} (
-                    {formatCurrency(account.recategorizedAmount)}) filed under a category, counted here anyway
-                  </span>
-                )}
-              </td>
-              <td>{formatCurrency(account.out)}</td>
-              <td>{formatCurrency(account.in)}</td>
-              <td className={styles.strong}>{signed(account.out - account.in)}</td>
-            </tr>
-          ))}
-          {savingGroups.map((group) => (
-            <tr key={group.id}>
-              <td className={styles.nameCol}>
-                <span className={styles.accountName}>{group.name}</span>
-                <span className={styles.hint}>Category group counted as saving</span>
-              </td>
-              <td>{formatCurrency(Math.max(group.total, 0))}</td>
-              <td>{formatCurrency(Math.max(-group.total, 0))}</td>
-              <td className={styles.strong}>{signed(group.total)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <FlowTable heads={['Put in', 'Taken out', 'Net']} rows={[...accounts, ...savingGroups]} />
     </Card>
   );
 }
@@ -204,29 +202,7 @@ function AccountsCard({ summary }: { summary: CashFlowSummary }) {
 function DebtCard({ accounts }: { accounts: AccountFlowSummary[] }) {
   return (
     <Card title="Loans & debt" icon={<Bank size={18} />}>
-      <table className={styles.table}>
-        <thead>
-          <tr>
-            <th className={styles.nameCol}>Account</th>
-            <th>Paid</th>
-            <th>Borrowed</th>
-            <th>Net repaid</th>
-          </tr>
-        </thead>
-        <tbody>
-          {accounts.map((account) => (
-            <tr key={account.id}>
-              <td className={styles.nameCol}>
-                <span className={styles.accountName}>{account.name}</span>
-                {account.closed && <span className={styles.tag}>Closed</span>}
-              </td>
-              <td>{formatCurrency(account.out)}</td>
-              <td>{formatCurrency(account.in)}</td>
-              <td className={styles.strong}>{signed(account.out - account.in)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <FlowTable heads={['Paid', 'Borrowed', 'Net repaid']} rows={accounts.map(accountRow)} />
     </Card>
   );
 }

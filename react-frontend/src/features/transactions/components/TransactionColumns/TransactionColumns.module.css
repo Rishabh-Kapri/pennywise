@@ -1,0 +1,95 @@
+/* secondary columns recede so the payee and amount lead */
+.dateCell {
+  color: var(--color-text-secondary);
+}
+
+/* the bank's time of day, after the date */
+.dateTime {
+  margin-left: 0.5rem;
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
+.payeeName {
+  display: block;
+  max-width: 100%;
+  color: var(--color-text);
+  font-size: 1rem;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.categoryPill {
+  display: inline-flex;
+  padding: 0.45rem 0.75rem;
+  border-radius: 8px;
+  font-size: 1.05rem;
+  font-weight: 500;
+  color: var(--color-primary-light);
+  background: var(--color-surface-tertiary);
+  opacity: 0.9;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* a narrow column shortens the name, never the count */
+.splitName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.splitMore {
+  flex: none;
+}
+
+.amountCell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  text-align: right;
+  font-weight: 600;
+  font-size: 1rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+/* a split payment under a category filter: its share, with the whole under it */
+.shareCell {
+  flex-wrap: wrap;
+}
+
+.wholeAmount {
+  flex-basis: 100%;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 450;
+}
+
+.amountInflow {
+  color: var(--color-success);
+}
+
+.balanceCell {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  color: var(--color-text-secondary);
+}
+
+/* account cell: bank logo */
+.accountLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}

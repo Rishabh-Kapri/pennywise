@@ -111,7 +111,7 @@ func TestAssembleSpendingReport(t *testing.T) {
 	catB := uuid.New()
 	catC := uuid.New()
 
-	rows := []model.SpendingRow{
+	rows := []model.ExpenseRow{
 		{GroupID: groceriesGroup, GroupName: "Essentials", CategoryID: catA, CategoryName: "Groceries", Net: -300},
 		{GroupID: funGroup, GroupName: "Fun", CategoryID: catB, CategoryName: "Eating Out", Net: -500},
 		{GroupID: groceriesGroup, GroupName: "Essentials", CategoryID: catC, CategoryName: "Utilities", Net: 0},
@@ -175,7 +175,7 @@ func TestAssembleCashFlowReport(t *testing.T) {
 	salary, startBal := uuid.New(), uuid.New()
 	funds, loan := uuid.New(), uuid.New()
 
-	incomeRows := []model.CashFlowIncomeRow{
+	incomeRows := []model.IncomeRow{
 		{Month: "2026-01", PayeeID: startBal, PayeeName: "Starting Balance", Opening: true, Amount: 5000},
 		{Month: "2026-01", PayeeID: salary, PayeeName: "Employer", Amount: 100},
 		{Month: "2026-02", PayeeID: salary, PayeeName: "Employer", Amount: 100},

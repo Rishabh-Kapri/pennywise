@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppSelector } from '../../../app/hooks';
-import { errorText } from '../../ai/llmSetup';
 import { fetchReviewInbox } from '../reviewApi';
 import { withoutSettled, type SettledRuns } from '../reviewList';
 import type { InboundMessage, InboundMessageList } from '../types';
 import { useJobsChanged } from './useJobsChanged';
+import { errorText } from '../../../utils/errors';
 
 export interface ReviewInbox {
   items: InboundMessage[];

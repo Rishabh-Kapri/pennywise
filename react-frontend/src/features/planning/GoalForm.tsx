@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Field, Input, Segmented, Select } from '@/components/common';
+import { Button, Field, Input, Options, Segmented, Select } from '@/components/common';
 import { getCurrentMonthKey, getSelectedMonthInHumanFormat } from '@/utils/date.utils';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
 import { KINDS, draftBaseline, draftInput, draftOf, newDraft, type Goal, type GoalInput, type GoalOptions } from './goals';
@@ -82,11 +82,7 @@ export function GoalForm({
             {(id) => (
               <Select id={id} value={d.loanId} onChange={(e) => set({ loanId: e.target.value })}>
                 <option value="">Choose a loan</option>
-                {options.loans.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
+                <Options items={options.loans} />
               </Select>
             )}
           </Field>

@@ -6,11 +6,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/google/uuid"
 )
 
 type fakeBroker struct {
@@ -64,9 +66,7 @@ func (f *fakeMessages) LearnTransaction(ctx context.Context, p model.Transaction
 func newJob(t *testing.T, payload any) (*job.Job, uuid.UUID) {
 	t.Helper()
 	p, err := json.Marshal(payload)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	budget := uuid.New()
 	return &job.Job{ID: uuid.New(), Type: "test", BudgetID: &budget, Payload: p}, budget
 }
@@ -87,9 +87,7 @@ func TestTransactionCreateQueuesReport(t *testing.T) {
 		t.Fatalf("queued %s on %s", b.jobType, b.queue)
 	}
 	var report model.PipelineReportPayload
-	if err := json.Unmarshal(b.payload, &report); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(b.payload, &report))
 	if report.Outcome != model.MessageOutcomeTransactionCreated || len(report.TransactionIDs) != 1 ||
 		report.TransactionIDs[0] != txnID {
 		t.Fatalf("%+v", report)
@@ -202,13 +200,9 @@ func TestTransactionCreateDuplicateIsReportedAndLearnsNothing(t *testing.T) {
 	j.CreatedAt = started
 
 	raw, err := transactionCreate(Deps{Broker: b, Messages: m})(context.Background(), j)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	var report model.PipelineReportPayload
-	if err := json.Unmarshal(b.payload, &report); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(b.payload, &report))
 	if report.Outcome != model.MessageOutcomeTransactionDuplicate || report.Learn != nil {
 		t.Fatalf("%+v", report)
 	}
@@ -235,9 +229,7 @@ func TestTransactionCreateRetryIsNotADuplicate(t *testing.T) {
 		t.Fatal(err)
 	}
 	var report model.PipelineReportPayload
-	if err := json.Unmarshal(b.payload, &report); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(b.payload, &report))
 	if report.Outcome != model.MessageOutcomeTransactionCreated || report.Learn == nil {
 		t.Fatalf("%+v", report)
 	}
@@ -257,9 +249,7 @@ func TestTransactionCreatePossibleDuplicateWaitsForAPerson(t *testing.T) {
 		t.Fatalf("queued %s on %s", broker.jobType, broker.queue)
 	}
 	var report model.PipelineReportPayload
-	if err := json.Unmarshal(broker.payload, &report); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(broker.payload, &report))
 	if report.Outcome != model.MessageOutcomeNeedsReview || report.Review == nil || report.Review.Step != "create" ||
 		report.Review.Text != "Spent Rs.7532" || report.Learn != nil {
 		t.Fatalf("report %+v", report)
@@ -270,9 +260,7 @@ func TestTransactionCreatePossibleDuplicateWaitsForAPerson(t *testing.T) {
 		t.Fatalf("resume %+v", resume)
 	}
 	var again model.TransactionCreatePayload
-	if err := json.Unmarshal(resume.Payload, &again); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(resume.Payload, &again))
 	if !again.AllowDuplicate || again.Message.IdempotencyKey(budget) != resume.IdempotencyKey {
 		t.Fatalf("resume payload %+v", again)
 	}
@@ -289,11 +277,27 @@ func TestTransactionCreateOtherChannelMatchIsADuplicate(t *testing.T) {
 		t.Fatal(err)
 	}
 	var report model.PipelineReportPayload
+	require.NoError(t, json.Unmarshal(broker.payload, &report))
+	if report.Outcome != model.MessageOutcomeTransactionDuplicate || report.Learn != nil {
+		t.Fatalf("report %+v", report)
+	}
+}
+
+func TestForeignCurrencyKeepsDraftWithoutContinue(t *testing.T) {
+	currency := "USD"
+	broker := &fakeBroker{}
+	deps := Deps{Broker: broker, Messages: &fakeMessages{result: model.TransactionCreateResult{ForeignCurrency: &currency}}}
+	j, _ := newJob(t, model.TransactionCreatePayload{Entities: model.MessageEntities{Amount: 20, Currency: currency}})
+	if _, err := transactionCreate(deps)(context.Background(), j); err != nil {
+		t.Fatal(err)
+	}
+	var report model.PipelineReportPayload
 	if err := json.Unmarshal(broker.payload, &report); err != nil {
 		t.Fatal(err)
 	}
-	if report.Outcome != model.MessageOutcomeTransactionDuplicate || report.Learn != nil {
-		t.Fatalf("report %+v", report)
+	r := report.Review
+	if r == nil || r.Resume != nil || r.Reason != model.ReviewReasonForeignCurrency || r.Draft == nil || r.Draft.Entities.Amount != 20 || r.Draft.Entities.Currency != currency {
+		t.Fatalf("review %+v", r)
 	}
 }
 
@@ -307,9 +311,7 @@ func TestTransactionCreatePossibleDuplicateSaysWhichAndKeepsADraft(t *testing.T)
 		t.Fatal(err)
 	}
 	var report model.PipelineReportPayload
-	if err := json.Unmarshal(broker.payload, &report); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(broker.payload, &report))
 	review := report.Review
 	if review.Reason != model.ReviewReasonPossibleDuplicate || review.DuplicateOf == nil || *review.DuplicateOf != maybe {
 		t.Fatalf("review %+v", review)
@@ -332,9 +334,7 @@ func TestTransactionCreateUnknownAccountWaitsForAPerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	var report model.PipelineReportPayload
-	if err := json.Unmarshal(broker.payload, &report); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(broker.payload, &report))
 	review := report.Review
 	if report.Outcome != model.MessageOutcomeNeedsReview || review == nil ||
 		review.Reason != model.ReviewReasonUnknownAccount || review.Draft == nil {
@@ -344,9 +344,7 @@ func TestTransactionCreateUnknownAccountWaitsForAPerson(t *testing.T) {
 		t.Fatalf("reason %q", report.Reason)
 	}
 	var again model.TransactionCreatePayload
-	if err := json.Unmarshal(review.Resume.Payload, &again); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(review.Resume.Payload, &again))
 	if again.AllowDuplicate || again.Message.IdempotencyKey(budget) != review.Resume.IdempotencyKey ||
 		review.Resume.IdempotencyKey == msg.IdempotencyKey(budget) {
 		t.Fatalf("resume %+v", review.Resume)

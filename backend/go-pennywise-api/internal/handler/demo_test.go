@@ -6,11 +6,12 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/config"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -33,7 +34,7 @@ func TestDemoHandler_LoginAsDemo(t *testing.T) {
 		t.Setenv("DEMO_MODE", "false")
 		svc := &mockDemoService{}
 		w, c := makeReq("POST", "/auth/demo", nil)
-		NewDemoHandler(svc).LoginAsDemo(c)
+		DemoHandler{Service: svc, Enabled: config.Load().DemoMode}.LoginAsDemo(c)
 		assert.Equal(t, http.StatusNotFound, w.Code)
 		svc.AssertNotCalled(t, "LoginAsDemo")
 	})
@@ -46,7 +47,7 @@ func TestDemoHandler_LoginAsDemo(t *testing.T) {
 			"access-token", "refresh-token", nil,
 		)
 		w, c := makeReq("POST", "/auth/demo", nil)
-		NewDemoHandler(svc).LoginAsDemo(c)
+		DemoHandler{Service: svc, Enabled: config.Load().DemoMode}.LoginAsDemo(c)
 		assert.Equal(t, http.StatusOK, w.Code)
 
 		var resp model.LoginResponse
@@ -63,7 +64,7 @@ func TestDemoHandler_LoginAsDemo(t *testing.T) {
 		svc := &mockDemoService{}
 		svc.On("LoginAsDemo", mock.Anything).Return(nil, "", "", assert.AnError)
 		w, c := makeReq("POST", "/auth/demo", nil)
-		NewDemoHandler(svc).LoginAsDemo(c)
+		DemoHandler{Service: svc, Enabled: config.Load().DemoMode}.LoginAsDemo(c)
 		assert.Equal(t, http.StatusInternalServerError, w.Code)
 	})
 }

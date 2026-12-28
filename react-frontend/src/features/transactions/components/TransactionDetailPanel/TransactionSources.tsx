@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import type { TransactionSource, TransactionSourceKind } from '../../types/transaction.types';
 import { formatSourceTime } from '../../utils/sourceTime';
-import styles from './TransactionDetailPanel.module.css';
+import { Fact } from './Fact';
+import parts from './PanelParts.module.css';
 import { formatAmount, formatPoints } from '@/utils/format';
 
 const KIND_LABELS: Record<TransactionSourceKind, string> = {
@@ -12,25 +13,20 @@ const KIND_LABELS: Record<TransactionSourceKind, string> = {
 
 function SourceFact({ label, children }: { label: string; children?: ReactNode }) {
   if (children === undefined || children === null || children === '') return null;
-  return (
-    <div className={styles.fact}>
-      <dt>{label}</dt>
-      <dd className={styles.factWrap}>{children}</dd>
-    </div>
-  );
+  return <Fact label={label}>{children}</Fact>;
 }
 
 function sourceHeading(source: TransactionSource): string {
   const time = formatSourceTime(source.occurredAt);
-  const parts = [KIND_LABELS[source.kind] ?? source.kind, source.occurredOn, time].filter(Boolean);
-  return parts.join(' · ');
+  const heading = [KIND_LABELS[source.kind] ?? source.kind, source.occurredOn, time].filter(Boolean);
+  return heading.join(' · ');
 }
 
 function SourceCard({ source }: { source: TransactionSource }) {
   return (
-    <div className={styles.sourceCard}>
-      <span className={styles.sectionTitle}>{sourceHeading(source)}</span>
-      <dl className={styles.facts}>
+    <div className={parts.sourceCard}>
+      <span className={parts.sectionTitle}>{sourceHeading(source)}</span>
+      <dl className={parts.facts}>
         <SourceFact label="Channel">{source.channel}</SourceFact>
         <SourceFact label="Merchant">{source.merchant}</SourceFact>
         <SourceFact label="UPI ID">{source.vpa}</SourceFact>
@@ -46,7 +42,7 @@ function SourceCard({ source }: { source: TransactionSource }) {
         </SourceFact>
       </dl>
       {/* bank text, shown as text and never as HTML */}
-      <pre className={styles.rawTextBlock}>{source.rawText}</pre>
+      <pre className={parts.rawTextBlock}>{source.rawText}</pre>
     </div>
   );
 }
@@ -60,12 +56,12 @@ export function TransactionSources({
   isLoading: boolean;
   error: string | null;
 }) {
-  if (isLoading) return <span className={styles.emptyValue}>Loading sources...</span>;
-  if (error) return <span className={styles.errorText}>{error}</span>;
-  if (sources.length === 0) return <span className={styles.emptyValue}>No bank message behind this transaction.</span>;
+  if (isLoading) return <span className={parts.emptyValue}>Loading sources...</span>;
+  if (error) return <span className={parts.errorText}>{error}</span>;
+  if (sources.length === 0) return <span className={parts.emptyValue}>No bank message behind this transaction.</span>;
 
   return (
-    <div className={styles.advancedGroup}>
+    <div className={parts.group}>
       {sources.map((source) => (
         <SourceCard key={source.id} source={source} />
       ))}

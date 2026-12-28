@@ -17,8 +17,8 @@ type CounterpartyAliasRepository interface {
 	FindMatch(ctx context.Context, budgetID uuid.UUID, channel, merchant string) (*model.CounterpartyAliasMatch, error)
 }
 
-// TransactionSourceRepository stores the bank text behind transactions.
-type TransactionSourceRepository interface {
+// TransactionSourceStore keeps which messages and statement lines made a transaction.
+type TransactionSourceStore interface {
 	// RecordFromPipeline saves the source the pipeline created transactionID
 	// from, and reports whether it added a row. A second call for the same
 	// transaction and kind changes nothing and returns false.
@@ -27,16 +27,6 @@ type TransactionSourceRepository interface {
 		budgetID, transactionID uuid.UUID,
 		source model.MessageSource,
 	) (bool, error)
-	// FindCrossChannel lists transactions another channel's message may have
-	// created for the same payment, newest first.
-	FindCrossChannel(ctx context.Context, q model.SourceMatchQuery) ([]model.SourceMatchCandidate, error)
-	// FindTransferByRef returns only a unique linked entry backed by the other bank's reference.
-	FindTransferByRef(ctx context.Context, q model.SourceMatchQuery, ref string, days int) (*model.SourceMatchCandidate, error)
-
-	// FindUnsourced lists transactions on q's account for q's amount, dated
-	// within days of q.On, that no email or SMS created: added by hand or
-	// from a statement. Nearest date first.
-	FindUnsourced(ctx context.Context, q model.SourceMatchQuery, days int) ([]model.UnsourcedMatch, error)
 	// LookupKey returns the key of the transaction's oldest source that has
 	// one, or nil when none does.
 	LookupKey(ctx context.Context, budgetID, transactionID uuid.UUID) (*model.LookupKey, error)
@@ -51,6 +41,20 @@ type TransactionSourceRepository interface {
 	// the import's earlier ones are removed, and a transaction already linked
 	// to another statement's line is moved to this one.
 	ReplaceStatementLines(ctx context.Context, budgetID, importID uuid.UUID, lines []model.StatementLineSource) error
+}
+
+// TransactionSourceMatcher finds the transaction a message or statement line is about.
+type TransactionSourceMatcher interface {
+	// FindCrossChannel lists transactions another channel's message may have
+	// created for the same payment, newest first.
+	FindCrossChannel(ctx context.Context, q model.SourceMatchQuery) ([]model.SourceMatchCandidate, error)
+	// FindTransferByRef returns only a unique linked entry backed by the other bank's reference.
+	FindTransferByRef(ctx context.Context, q model.SourceMatchQuery, ref string, days int) (*model.SourceMatchCandidate, error)
+	// FindUnsourced lists transactions on q's account for q's amount, dated
+	// within days of q.On, that no email or SMS created: added by hand or
+	// from a statement. One that came with a bill may differ by up to a rupee.
+	// Nearest amount first, then the nearest date.
+	FindUnsourced(ctx context.Context, q model.SourceMatchQuery, days int) ([]model.UnsourcedMatch, error)
 	// PastStatementChoices returns, per key, the payee of the newest confirmed
 	// transaction a statement line with that text was matched to. Its category
 	// comes too if it is the only one, or was also one of the two before it: one
@@ -60,4 +64,10 @@ type TransactionSourceRepository interface {
 	// PastUPIPayments lists q's payments, newest first, one row per
 	// transaction, from the first of its sources that names a UPI payment.
 	PastUPIPayments(ctx context.Context, q model.PastPaymentQuery) ([]model.PastPayment, error)
+}
+
+// TransactionSourceRepository stores the bank text behind transactions.
+type TransactionSourceRepository interface {
+	TransactionSourceStore
+	TransactionSourceMatcher
 }

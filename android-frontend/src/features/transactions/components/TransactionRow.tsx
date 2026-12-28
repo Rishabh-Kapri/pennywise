@@ -1,7 +1,9 @@
+import { useCanEdit } from '../../sharing/useCanEdit';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ArrowLeftRight, Check } from 'lucide-react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { InitialAvatar } from '../../../components/InitialAvatar';
 import { formatCurrency, formatSignedCurrency } from '../../../utils/date';
 import { colors, radii, spacing } from '../../../theme';
@@ -9,7 +11,7 @@ import type { Tag } from '../../tags/types';
 import { amountIn } from '../amount';
 import { categoryLabel } from '../split';
 import type { Transaction } from '../types';
-import { TransactionStatus } from '../types';
+import type { TransactionStatus } from '../types';
 
 function TagChips({ tagIds, tags }: { tagIds: string[]; tags: Tag[] }) {
   const matched = tagIds.map((id) => tags.find((tag) => tag.id === id)).filter((tag): tag is Tag => Boolean(tag));
@@ -20,9 +22,7 @@ function TagChips({ tagIds, tags }: { tagIds: string[]; tags: Tag[] }) {
       {matched.map((tag) => (
         <View key={tag.id} style={styles.tagChip}>
           <View style={[styles.tagDot, { backgroundColor: tag.color || colors.primary }]} />
-          <AppText variant="caption" muted numberOfLines={1}>
-            {tag.name}
-          </AppText>
+          <Caption numberOfLines={1}>{tag.name}</Caption>
         </View>
       ))}
     </View>
@@ -31,11 +31,11 @@ function TagChips({ tagIds, tags }: { tagIds: string[]; tags: Tag[] }) {
 
 function statusText(status?: TransactionStatus): { label: string; tone: 'success' | 'faint' | 'danger' } | null {
   switch (status) {
-    case TransactionStatus.APPROVED:
+    case 'APPROVED':
       return { label: 'Approved', tone: 'success' };
-    case TransactionStatus.MANUAL:
+    case 'MANUAL':
       return { label: 'Manual entry', tone: 'faint' };
-    case TransactionStatus.REJECTED:
+    case 'REJECTED':
       return { label: 'Rejected', tone: 'danger' };
     default:
       return null;
@@ -63,7 +63,8 @@ export const TransactionRow = memo(function TransactionRow({
 }) {
   const { net: amount, whole } = amountIn(txn, categoryIds);
   const transfer = Boolean(txn.transferAccountId);
-  const unapproved = txn.status === TransactionStatus.UNAPPROVED;
+  const canEdit = useCanEdit();
+  const unapproved = txn.status === 'UNAPPROVED';
   const uncategorized = !txn.categoryId && !transfer;
   const name = txn.payeeName || 'Unknown payee';
   const status = statusText(txn.status);
@@ -74,13 +75,11 @@ export const TransactionRow = memo(function TransactionRow({
         <View style={styles.txnTile}>
           {transfer ? <ArrowLeftRight size={18} color={colors.muted} /> : <InitialAvatar name={name} size={32} />}
         </View>
-        <View style={styles.txnMain}>
+        <View style={layout.growDense}>
           <AppText weight="semibold" numberOfLines={1}>
             {name}
           </AppText>
-          <AppText variant="caption" muted numberOfLines={1}>
-            {txn.note ? `${txn.accountName} · ${txn.note}` : txn.accountName}
-          </AppText>
+          <Caption numberOfLines={1}>{txn.note ? `${txn.accountName} · ${txn.note}` : txn.accountName}</Caption>
           <TagChips tagIds={txn.tagIds ?? []} tags={tags} />
         </View>
         <View style={styles.txnAmount}>
@@ -88,22 +87,20 @@ export const TransactionRow = memo(function TransactionRow({
             {formatSignedCurrency(amount, !transfer)}
           </AppText>
           {whole !== undefined ? (
-            <AppText variant="caption" muted tabular>
-              {`of ${formatCurrency(Math.abs(whole))}`}
-            </AppText>
+            <Caption tabular>{`of ${formatCurrency(Math.abs(whole))}`}</Caption>
           ) : null}
         </View>
       </View>
       <View style={styles.txnFoot}>
-        <AppText variant="caption" muted numberOfLines={1} style={[styles.txnMain, uncategorized && styles.warnText]}>
+        <Caption numberOfLines={1} style={[layout.growDense, uncategorized && layout.textWarning]}>
           {transfer ? 'Transfer' : categoryLabel(txn.categoryName, txn.categoryParts) || 'Uncategorized'}
-        </AppText>
-        {unapproved ? (
+        </Caption>
+        {canEdit && unapproved ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Approve"
             hitSlop={8}
-            style={({ pressed }) => [styles.approveButton, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.approveButton, pressed && layout.pressed]}
             onPress={() => onApprove(txn)}
           >
             <Check size={12} color={colors.success} />
@@ -122,9 +119,6 @@ export const TransactionRow = memo(function TransactionRow({
 });
 
 const styles = StyleSheet.create({
-  pressed: {
-    opacity: 0.7
-  },
   txnCard: {
     backgroundColor: colors.surface,
     borderRadius: radii.lg,
@@ -149,11 +143,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.surfaceStrong
   },
-  txnMain: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1
-  },
   txnAmount: {
     alignItems: 'flex-end'
   },
@@ -165,9 +154,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceStrong,
     paddingHorizontal: 12,
     paddingVertical: 6
-  },
-  warnText: {
-    color: colors.warning
   },
   approveButton: {
     flexDirection: 'row',

@@ -23,6 +23,7 @@ type updateMemoryArgs struct {
 }
 
 type UpdateWorkingMemoryTool struct {
+	toolLabels
 	memory repository.AgentMemoryRepository
 }
 
@@ -64,11 +65,10 @@ func (t UpdateWorkingMemoryTool) Execute(ctx context.Context, call sharedModel.T
 	if err := decodeToolArgs(UpdateWorkingMemoryToolName, call.Arguments, &args); err != nil {
 		return nil, err
 	}
-	valueJSON := args.Value
-	if len(valueJSON) == 0 || strings.TrimSpace(string(valueJSON)) == "" {
+	switch strings.TrimSpace(string(args.Value)) {
+	case "":
 		return nil, errs.New(errs.CodeInvalidArgument, "update_working_memory value is required")
-	}
-	if strings.TrimSpace(string(valueJSON)) == "{}" {
+	case "{}":
 		return nil, errs.New(errs.CodeInvalidArgument, "update_working_memory value must not be an empty object")
 	}
 	if strings.TrimSpace(args.Path) == "" {
@@ -80,7 +80,7 @@ func (t UpdateWorkingMemoryTool) Execute(ctx context.Context, call sharedModel.T
 	// model-supplied budget id here would let a hallucination or a prompt
 	// injection write into another tenant's memory. The user comes from the
 	// context too: each member keeps their own document.
-	err := t.memory.PatchWorkingMemory(ctx, utils.MustBudgetID(ctx), utils.MustUserID(ctx), repository.WorkingMemoryOp(args.Operation), path, valueJSON)
+	err := t.memory.PatchWorkingMemory(ctx, utils.MustBudgetID(ctx), utils.MustUserID(ctx), repository.WorkingMemoryOp(args.Operation), path, args.Value)
 	if errors.Is(err, repository.ErrUnknownWorkingMemoryOp) {
 		return nil, errs.New(errs.CodeInternalError, "wrong operation")
 	}
@@ -88,10 +88,6 @@ func (t UpdateWorkingMemoryTool) Execute(ctx context.Context, call sharedModel.T
 		return nil, err
 	}
 	return jsonToolResult(call, call.Name, "updated memory")
-}
-
-func (t UpdateWorkingMemoryTool) GetNormalizedName(isDone bool) string {
-	return ""
 }
 
 func (t UpdateWorkingMemoryTool) Normalize(

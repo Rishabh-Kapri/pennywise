@@ -18,8 +18,7 @@ func TestAgentUpdateConversation(t *testing.T) {
 	s := newSeed(t, pool)
 	ctx := context.Background()
 	userID := uuid.New()
-	_, err := pool.Exec(ctx, `INSERT INTO auth_users (id) VALUES ($1)`, userID)
-	require.NoError(t, err)
+	mustExec(t, pool, `INSERT INTO auth_users (id) VALUES ($1)`, userID)
 
 	repo := NewAgentRepository(pool)
 	original := "New chat"
@@ -51,8 +50,7 @@ func TestAgentUpdateConversation(t *testing.T) {
 		require.NoError(t, repo.DeleteConversation(ctx, conv.ID, userID, s.budgetID))
 		other := "after delete"
 		require.NoError(t, repo.UpdateConversation(ctx, conv.ID, model.AgentConversation{Title: &other}))
-		_, err := pool.Exec(ctx, `UPDATE conversations SET deleted = NULL WHERE id = $1`, conv.ID)
-		require.NoError(t, err)
+		mustExec(t, pool, `UPDATE conversations SET deleted = NULL WHERE id = $1`, conv.ID)
 		require.Equal(t, before, title())
 	})
 }
@@ -62,8 +60,7 @@ func TestAgentRecordRunResultRollsUpUsage(t *testing.T) {
 	s := newSeed(t, pool)
 	ctx := context.Background()
 	userID := uuid.New()
-	_, err := pool.Exec(ctx, `INSERT INTO auth_users (id) VALUES ($1)`, userID)
-	require.NoError(t, err)
+	mustExec(t, pool, `INSERT INTO auth_users (id) VALUES ($1)`, userID)
 
 	repo := NewAgentRepository(pool)
 	usage := NewLLMUsageRepository(pool)
@@ -188,10 +185,8 @@ func TestAgentStartJobRunSavesTheRunOnTheJob(t *testing.T) {
 	s := newSeed(t, pool)
 	ctx := context.Background()
 	ownerID := uuid.New()
-	_, err := pool.Exec(ctx, `INSERT INTO auth_users (id) VALUES ($1)`, ownerID)
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `UPDATE budgets SET user_id = $2 WHERE id = $1`, s.budgetID, ownerID)
-	require.NoError(t, err)
+	mustExec(t, pool, `INSERT INTO auth_users (id) VALUES ($1)`, ownerID)
+	mustExec(t, pool, `UPDATE budgets SET user_id = $2 WHERE id = $1`, s.budgetID, ownerID)
 
 	broker := NewPgJobBrokerAdapter(pool)
 	store := NewPgJobStoreAdapter(pool)
@@ -277,8 +272,7 @@ func TestAgentConversationUsage(t *testing.T) {
 	s := newSeed(t, pool)
 	ctx := context.Background()
 	userID := uuid.New()
-	_, err := pool.Exec(ctx, `INSERT INTO auth_users (id) VALUES ($1)`, userID)
-	require.NoError(t, err)
+	mustExec(t, pool, `INSERT INTO auth_users (id) VALUES ($1)`, userID)
 
 	repo := NewAgentRepository(pool)
 	usage := NewLLMUsageRepository(pool)

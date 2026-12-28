@@ -4,11 +4,12 @@ import (
 	"context"
 	"testing"
 
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
 )
 
 type checkpointStatement struct {
@@ -72,4 +73,24 @@ func TestTransferConfirmationPermissions(t *testing.T) {
 	result, err = s.Transfer(utils.WithBudgetRole(ctx, model.BudgetRoleEditor), id, nil)
 	require.NoError(t, err)
 	require.True(t, result.CanConfirm)
+}
+
+func TestCheckpointBalanceSign(t *testing.T) {
+	account, end := uuid.New(), "2026-11-30"
+	ctx := utils.WithBudgetID(context.Background(), uuid.New())
+	for _, tt := range []struct {
+		kind          string
+		printed, want float64
+	}{
+		{model.StatementKindCard, 500, -500},
+		{model.StatementKindCard, -500, 500}, // overpaid: the bank owes the user
+		{model.StatementKindCard, 0, 0},
+		{model.StatementKindBank, 500, 500},
+		{model.StatementKindBank, -500, -500},
+	} {
+		statement := &checkpointStatement{imp: model.StatementImport{Status: model.StatementImportReady, Sections: []model.StatementSection{{AccountID: &account, Kind: tt.kind, PeriodEnd: &end, ClosingBalance: &tt.printed}}}}
+		c, err := NewCheckpointService(statement, &AuditService{history: checkpointHistory{}}).Check(ctx, uuid.New(), 0, nil)
+		require.NoError(t, err)
+		require.Equal(t, tt.want, c.Expected, "%s printed %v", tt.kind, tt.printed)
+	}
 }

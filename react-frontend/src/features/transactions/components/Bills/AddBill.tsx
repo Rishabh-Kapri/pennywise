@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
 import { FilePlusIcon, XIcon } from '@phosphor-icons/react';
 import { useAppSelector } from '@/app/hooks';
-import { Button, Field, Modal, Select } from '@/components/common';
+import { Button, Field, Modal, Options, Select } from '@/components/common';
 import { MAX_BILL_PAGES } from '../../bill';
 import { paidFrom } from './paidFrom';
-import styles from './Bills.module.css';
+import parts from './BillParts.module.css';
+import styles from './AddBill.module.css';
 
 const LAST_ACCOUNT = 'pennywise.billAccount';
 
@@ -37,8 +38,8 @@ export function AddBill({ accountId, onAdd, onClose }: AddBillProps) {
 
   return (
     <Modal isOpen onClose={onClose}>
-      <div className={styles.dialog} role="group" aria-label="Upload a bill">
-        <header className={styles.dialogHeader}>
+      <div className={parts.dialog} role="group" aria-label="Upload a bill">
+        <header className={parts.dialogHeader}>
           <h2>Upload a bill</h2>
           <p>Pennywise reads it and adds the transaction, or attaches it to the payment if you already have it.</p>
         </header>
@@ -58,7 +59,7 @@ export function AddBill({ accountId, onAdd, onClose }: AddBillProps) {
           }}>
           <FilePlusIcon size={24} aria-hidden />
           <span>{files.length ? 'Add another page' : 'Choose a photo or PDF, or drop it here'}</span>
-          <span className={styles.quiet}>Several photos are read as pages of one bill.</span>
+          <span className={parts.quiet}>Several photos are read as pages of one bill.</span>
         </button>
         <input
           ref={input}
@@ -92,15 +93,11 @@ export function AddBill({ accountId, onAdd, onClose }: AddBillProps) {
           {(id) => (
             <Select id={id} value={account} onChange={(event) => setAccount(event.target.value)}>
               <option value="">Choose an account</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
+              <Options items={accounts} />
             </Select>
           )}
         </Field>
-        <div className={styles.dialogActions}>
+        <div className={parts.dialogActions}>
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

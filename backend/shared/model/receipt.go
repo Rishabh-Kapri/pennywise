@@ -8,9 +8,10 @@ import (
 
 // Receipt is what a model read off a receipt's pages. Amounts are as printed.
 type Receipt struct {
-	Shop  string        `json:"shop,omitempty"`
-	Date  string        `json:"date,omitempty"` // YYYY-MM-DD, or blank when it prints none
-	Items []ReceiptItem `json:"items"`
+	Currency string        `json:"currency,omitempty"` // ISO 4217, blank when unknown
+	Shop     string        `json:"shop,omitempty"`
+	Date     string        `json:"date,omitempty"` // YYYY-MM-DD, or blank when it prints none
+	Items    []ReceiptItem `json:"items"`
 	// Extras change what is paid without being bought: delivery, tax added on
 	// top, tips, discounts (negative).
 	Extras []ReceiptExtra `json:"extras,omitempty"`

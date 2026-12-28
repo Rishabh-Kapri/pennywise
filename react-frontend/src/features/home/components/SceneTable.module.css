@@ -1,0 +1,110 @@
+.table {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card-bg);
+  box-shadow: 0 30px 70px -20px rgb(0 0 0 / 0.35);
+}
+
+.head,
+.row > div {
+  display: grid;
+  grid-template-columns: 1.15fr 1.1fr 1.1fr 0.8fr;
+  align-items: center;
+  height: 84px;
+  padding: 0 34px;
+}
+
+.head {
+  color: var(--muted);
+  font-size: 27px;
+}
+
+.row {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.5s 0.15s;
+}
+
+.row[data-in] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.row > div {
+  min-height: 0;
+  height: auto;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+}
+
+.row[data-in] > div {
+  overflow: visible;
+}
+
+.row > div > span {
+  padding-block: 23px;
+}
+
+.row[data-new] {
+  background: var(--raised-bg);
+}
+
+/* A shallow lens: sharp where the agents work, softer towards the far edge. */
+.head > :nth-child(-n + 2) {
+  filter: blur(1px);
+}
+
+.head > :nth-child(3),
+.row > div > :nth-child(3) {
+  color: var(--muted);
+  filter: blur(2.5px);
+}
+
+.head > :nth-child(4),
+.row > div > :nth-child(4) {
+  text-align: right;
+  filter: blur(4.5px);
+}
+
+.row:last-child > div > :first-child {
+  filter: blur(0.6px);
+}
+
+.table[data-kind='watch'] {
+  width: 1480px;
+  margin-top: 136px;
+  font-size: 36px;
+}
+
+.table[data-kind='watch'] .row > div {
+  grid-template-columns: 1.25fr 1.2fr 0.6fr;
+}
+
+.table[data-kind='watch'] .row > div > span {
+  padding-block: 27px;
+}
+
+.table[data-kind='watch'] .row > div > :nth-child(2) {
+  color: var(--muted);
+}
+
+.table[data-kind='watch'] .row > div > :nth-child(3) {
+  text-align: right;
+  filter: blur(4px);
+}
+
+.table[data-kind='watch'] .row > div > .status {
+  justify-self: start;
+  margin: 12px 0 12px -14px;
+  padding: 15px 14px;
+  border-radius: 10px;
+  color: var(--text);
+  transition: background 0.5s;
+}
+
+.status[data-on] {
+  background: color-mix(in srgb, var(--sage) 34%, transparent);
+}

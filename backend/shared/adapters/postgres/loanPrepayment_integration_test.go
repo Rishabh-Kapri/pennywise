@@ -14,13 +14,8 @@ func TestLoanPrepayments(t *testing.T) {
 	ctx := context.Background()
 	m := newMoneyBudget(t)
 	b, other := m.budgetID, uuid.New()
-	exec := func(sql string, args ...any) {
-		t.Helper()
-		_, err := m.pool.Exec(ctx, sql, args...)
-		require.NoError(t, err)
-	}
-	exec(`INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Top up','loan')`, other, b)
-	exec(`INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date)
+	addAccount(t, m.pool, b, other, "Top up", "loan")
+	mustExec(t, m.pool, `INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date)
  VALUES ($1,8,50000,300,'2026-01-01'),($2,9,20000,100,'2026-01-01')`, m.loan, other)
 	repo := NewLoanLinks(m.pool)
 	report := NewReportRepository(m.pool)
@@ -28,10 +23,7 @@ func TestLoanPrepayments(t *testing.T) {
 	m.transferPair(t, m.checking, m.loan, &m.categories[0], "2026-02-20", -5000)
 	m.transferPair(t, m.checking, m.loan, &m.categories[0], "2026-03-01", -1300)
 
-	audited := func(work func(context.Context, model.AuditOperation) error) error {
-		op := model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "TEST"}
-		return NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return work(ctx, op) })
-	}
+	audited := m.audited
 	save := func(p model.LoanPrepayment) error {
 		return audited(func(ctx context.Context, op model.AuditOperation) error { return repo.SavePrepayment(ctx, op, p) })
 	}
@@ -43,7 +35,7 @@ func TestLoanPrepayments(t *testing.T) {
 	}
 	input := func(account uuid.UUID) model.LoanBalanceInput {
 		t.Helper()
-		rows, err := report.GetLoanBalanceInputs(ctx, b, "2026-06-01", []uuid.UUID{account})
+		rows, err := report.GetLoanBalanceInputs(ctx, model.ReportParams{BudgetID: b, End: "2026-06-01", AccountIDs: []uuid.UUID{account}})
 		require.NoError(t, err)
 		require.Len(t, rows, 1)
 		return rows[0]
@@ -79,10 +71,10 @@ func TestLoanPrepayments(t *testing.T) {
 	require.Len(t, input(m.loan).Terms, 2, "a refused change keeps the earlier one")
 
 	// The lowered EMI goes when its payment does, and comes back with it.
-	exec(`UPDATE transactions SET deleted=TRUE WHERE id=$1`, march.ID)
+	mustExec(t, m.pool, `UPDATE transactions SET deleted=TRUE WHERE id=$1`, march.ID)
 	require.Len(t, input(m.loan).Terms, 1)
 	require.Len(t, input(m.loan).Prepayments, 1)
-	exec(`UPDATE transactions SET deleted=FALSE WHERE id=$1`, march.ID)
+	mustExec(t, m.pool, `UPDATE transactions SET deleted=FALSE WHERE id=$1`, march.ID)
 	require.Len(t, input(m.loan).Terms, 2)
 
 	// It gives way to an existing change on that date, then hands it back.
@@ -112,16 +104,11 @@ func TestLinkedLoanPrepayment(t *testing.T) {
 	ctx := context.Background()
 	m := newMoneyBudget(t)
 	b, other := m.budgetID, uuid.New()
-	_, err := m.pool.Exec(ctx, `INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Top up','loan')`, other, b)
-	require.NoError(t, err)
-	_, err = m.pool.Exec(ctx, `INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date)
+	addAccount(t, m.pool, b, other, "Top up", "loan")
+	mustExec(t, m.pool, `INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date)
  VALUES ($1,8,50000,300,'2026-01-01'),($2,9,20000,100,'2026-01-01')`, m.loan, other)
-	require.NoError(t, err)
 	repo := NewLoanLinks(m.pool)
-	audited := func(work func(context.Context, model.AuditOperation) error) error {
-		op := model.AuditOperation{ID: uuid.New(), BudgetID: b, Kind: "TEST"}
-		return NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return work(ctx, op) })
-	}
+	audited := m.audited
 	require.NoError(t, audited(func(ctx context.Context, op model.AuditOperation) error {
 		return second(repo.SaveSplit(ctx, op, model.LoanSplit{Kind: "link", SourceID: m.loan, EffectiveOn: "2026-01-01", Parts: []model.LoanPart{{AccountID: m.loan}, {AccountID: other}}}))
 	}))
@@ -133,7 +120,7 @@ func TestLinkedLoanPrepayment(t *testing.T) {
 	mark := model.LoanPrepayment{AccountID: other, PaymentID: p.ID, Version: p.Version, Effect: "emi", EMI: 70, EMIFrom: "2026-03-01",
 		Revision: state.Revision, Parts: []model.LoanPart{{AccountID: m.loan}, {AccountID: other, Amount: 7000}}}
 	require.NoError(t, audited(func(ctx context.Context, op model.AuditOperation) error { return repo.SavePrepayment(ctx, op, mark) }))
-	loans, err := NewReportRepository(m.pool).GetLoanBalanceInputs(ctx, b, "2026-06-01", nil)
+	loans, err := NewReportRepository(m.pool).GetLoanBalanceInputs(ctx, model.ReportParams{BudgetID: b, End: "2026-06-01"})
 	require.NoError(t, err)
 	for _, loan := range loans {
 		require.Empty(t, loan.Payments, "neither loan has a recorded EMI")

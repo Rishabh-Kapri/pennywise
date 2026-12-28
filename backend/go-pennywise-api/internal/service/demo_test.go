@@ -27,7 +27,7 @@ func TestGenerateDemoTransactions(t *testing.T) {
 	t.Run("has_no_future_dates", func(t *testing.T) {
 		today := now.Format("2006-01-02")
 		for _, txn := range txns {
-			assert.LessOrEqual(t, txn.date.String(), today)
+			assert.LessOrEqual(t, string(txn.date), today)
 		}
 	})
 
@@ -304,20 +304,16 @@ func TestDemoService_LoginAsDemo_ExistingUser(t *testing.T) {
 		},
 	}
 
-	googleRepo := &svcGoogleProviderRepo{}
+	googleRepo := &mockGoogleProviderRepo{}
 	googleRepo.On("GetUserByGoogleIDAndClientType", mock.Anything, demoGoogleID, model.GoogleOAuthClientTypeWeb).
 		Return(creds, nil)
-	authRepo := &svcAuthRepo{}
+	authRepo := &mockAuthRepo{}
 
 	// seeding dependencies are nil: an existing user must never touch them
-	svc := NewDemoService(
-		newAuthSvcForTest(authRepo),
-		authRepo,
-		googleRepo,
-		nil, nil, nil, nil, nil, nil,
-		fakeDBTxn{},
-		nil,
-	)
+	svc := NewDemoService(DemoDeps{
+		Sessions:  newAuthSvcForTest(authRepo),
+		Providers: googleRepo,
+	})
 
 	user, accessToken, refreshToken, err := svc.LoginAsDemo(context.Background())
 	assert.NoError(t, err)

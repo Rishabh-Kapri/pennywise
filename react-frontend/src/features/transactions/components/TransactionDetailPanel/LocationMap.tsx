@@ -5,7 +5,7 @@ import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import { config } from '@/config/env';
-import styles from './TransactionDetailPanel.module.css';
+import styles from './TransactionLocationSection.module.css';
 
 // Vite bundling breaks leaflet's default icon path resolution; the legacy
 // _getIconUrl ignores merged options, so it has to go first
@@ -36,7 +36,7 @@ interface LocationMapProps {
 /** The map in a transaction's details. Its own chunk: Leaflet is more than half of the Transactions page. */
 export default function LocationMap({ center, zoom, marker, onPick }: LocationMapProps) {
   return (
-    <MapContainer center={center} zoom={zoom} className={styles.locationMap} scrollWheelZoom={false}>
+    <MapContainer center={center} zoom={zoom} className={styles.map} scrollWheelZoom={false}>
       <TileLayer attribution={config.mapTileAttribution} url={config.mapTileUrl} />
       {marker && <Marker position={marker} />}
       {onPick && <PinPicker onPick={onPick} />}

@@ -33,7 +33,7 @@ func TestRememberPayments(t *testing.T) {
 	budget, a, b := uuid.New(), uuid.New(), uuid.New()
 	ctx := utils.WithBudgetID(context.Background(), budget)
 	broker := &learnBroker{}
-	(&transactionService{jobBroker: broker}).rememberPayments(ctx, a, b)
+	(&PredictionFeedback{broker: broker}).rememberPayments(ctx, a, b)
 	var got model.PaymentRememberPayload
 	if err := json.Unmarshal(broker.payload, &got); err != nil {
 		t.Fatal(err)
@@ -44,8 +44,8 @@ func TestRememberPayments(t *testing.T) {
 	}
 
 	broker.jobType = ""
-	(&transactionService{jobBroker: broker}).rememberPayments(ctx)
-	(&transactionService{}).rememberPayments(ctx, a)
+	(&PredictionFeedback{broker: broker}).rememberPayments(ctx)
+	(&PredictionFeedback{}).rememberPayments(ctx, a)
 	if broker.jobType != "" {
 		t.Fatalf("queued %s for nothing", broker.jobType)
 	}

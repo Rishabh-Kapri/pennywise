@@ -1,7 +1,9 @@
 import { useRef } from 'react';
 import { ClockCounterClockwise, X } from '@phosphor-icons/react';
 import { useAppDispatch } from '../../../app/hooks';
-import { fetchAllCategoryGroups, fetchInflowAmount } from '../../category/store/categorySlice';
+import { fetchAllAccounts } from '../../accounts/store/accountSlice';
+import { refreshSelectedCategoryGroups, fetchInflowAmount } from '../../category/store/categorySlice';
+import { refreshTransactionList } from '../../transactions/store/transactionSlice';
 import { useHistory } from '../useHistory';
 import styles from './BudgetHistory.module.css';
 
@@ -9,8 +11,11 @@ export function BudgetHistory({ month }: { month: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const dispatch = useAppDispatch();
   const h = useHistory(() => {
-    dispatch(fetchAllCategoryGroups(month));
+    dispatch(refreshSelectedCategoryGroups());
     dispatch(fetchInflowAmount());
+    // Undo can restore transactions too, which moves account balances.
+    dispatch(fetchAllAccounts());
+    dispatch(refreshTransactionList());
   }, month);
   return (
     <>

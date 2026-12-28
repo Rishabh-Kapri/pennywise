@@ -19,8 +19,7 @@ func (f fakeChildJobs) ListChildren(context.Context, uuid.UUID, uuid.UUID) ([]jo
 
 func statementMessage() model.ReceivedMessage {
 	msg := testMessage
-	verified := true
-	msg.SenderVerified = &verified
+	msg.SenderVerified = new(true)
 	msg.MailAccount = "someone@example.com"
 	msg.Attachments = []model.MessageAttachment{{ID: "b", FileName: "statement.pdf", MimeType: "application/pdf"}}
 	return msg
@@ -32,14 +31,14 @@ func statementMessage() model.ReceivedMessage {
 func TestRetryKeepsTheStatementPath(t *testing.T) {
 	broker := &fakeBroker{}
 	checker := &fakeChecker{verdict: ports.TxnVerdict{IsTransaction: true, MessageType: "transaction"}}
-	deps := WorkerDeps{
+	jobs := fakeChildJobs{children: []job.Job{{ID: uuid.New(), Type: model.JobTypeStatementFetch}}}
+	deps := MessageDeps{
 		Broker:   broker,
 		Pipeline: fakePipeline{checker: checker},
-		Jobs:     fakeChildJobs{children: []job.Job{{ID: uuid.New(), Type: model.JobTypeStatementFetch}}},
 	}
 	j, _ := newJob(t, statementMessage())
 	j.Attempt = 2
-	if _, err := withEarlierChoice(deps, messageReceived(deps))(context.Background(), j); err != nil {
+	if _, err := withEarlierChoice(jobs, messageReceived(deps))(context.Background(), j); err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range broker.got {
@@ -60,13 +59,10 @@ func TestRetryAfterTheNextJobWasQueuedDoesNothing(t *testing.T) {
 	broker := &fakeBroker{}
 	next := uuid.New()
 	ran := false
-	deps := WorkerDeps{
-		Broker: broker,
-		Jobs:   fakeChildJobs{children: []job.Job{{ID: next, Type: model.JobTypeMessageExtract}}},
-	}
+	jobs := fakeChildJobs{children: []job.Job{{ID: next, Type: model.JobTypeMessageExtract}}}
 	j, _ := newJob(t, testMessage)
 	j.Attempt = 2
-	out, err := withEarlierChoice(deps, func(context.Context, *job.Job) (json.RawMessage, error) {
+	out, err := withEarlierChoice(jobs, func(context.Context, *job.Job) (json.RawMessage, error) {
 		ran = true
 		return nil, nil
 	})(context.Background(), j)

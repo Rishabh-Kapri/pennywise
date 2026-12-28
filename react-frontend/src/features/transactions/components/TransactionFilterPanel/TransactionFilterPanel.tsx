@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { XIcon } from '@phosphor-icons/react';
 import { AccountDropdown } from '@/features/accounts/components/AccountDropdown';
 import { PayeeDropdown } from '@/features/payees/components/PayeeDropdown';
@@ -23,6 +23,15 @@ interface TransactionFilterPanelProps {
   facets?: TransactionFacets | null;
 }
 
+function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className={styles.filterGroup}>
+      <label className={styles.filterLabel}>{label}</label>
+      {children}
+    </div>
+  );
+}
+
 export function TransactionFilterPanel({
   filters,
   onChange,
@@ -42,9 +51,7 @@ export function TransactionFilterPanel({
 
   return (
     <div className={styles.filterRow}>
-      {/* Note */}
-      <div className={styles.filterGroup}>
-        <label className={styles.filterLabel}>Note</label>
+      <FilterGroup label="Note">
         <input
           type="text"
           className={styles.filterInput}
@@ -53,38 +60,32 @@ export function TransactionFilterPanel({
           value={filters.note}
           onChange={(e) => update({ note: e.target.value })}
         />
-      </div>
+      </FilterGroup>
 
-      {/* Date from */}
-      <div className={styles.filterGroup}>
-        <label className={styles.filterLabel}>From</label>
+      <FilterGroup label="From">
         <DateDropdown value={filters.dateFrom} onClick={(date) => update({ dateFrom: date })} variant="form" placeholder="Any date" />
-      </div>
+      </FilterGroup>
 
-      {/* Date to */}
-      <div className={styles.filterGroup}>
-        <label className={styles.filterLabel}>To</label>
+      <FilterGroup label="To">
         <DateDropdown value={filters.dateTo} onClick={(date) => update({ dateTo: date })} variant="form" placeholder="Any date" />
-      </div>
+      </FilterGroup>
 
-      {/* Account */}
-      {!hideAccountFilter && <div className={styles.filterGroup}>
-        <label className={styles.filterLabel}>Account</label>
-        <AccountDropdown
-          multiple
-          selectedIds={filters.accountIds}
-          value={filters.accountNames.join(', ')}
-          onChangeMultiple={(ids, names) => update({ accountIds: ids, accountNames: names })}
-          onClick={() => { }}
-          variant="form"
-          placeholder="Any account"
-          counts={facets?.accounts}
-        />
-      </div>}
+      {!hideAccountFilter && (
+        <FilterGroup label="Account">
+          <AccountDropdown
+            multiple
+            selectedIds={filters.accountIds}
+            value={filters.accountNames.join(', ')}
+            onChangeMultiple={(ids, names) => update({ accountIds: ids, accountNames: names })}
+            onClick={() => { }}
+            variant="form"
+            placeholder="Any account"
+            counts={facets?.accounts}
+          />
+        </FilterGroup>
+      )}
 
-      {/* Payee */}
-      <div className={styles.filterGroup}>
-        <label className={styles.filterLabel}>Payee</label>
+      <FilterGroup label="Payee">
         <PayeeDropdown
           multiple
           selectedIds={filters.payeeIds}
@@ -95,11 +96,9 @@ export function TransactionFilterPanel({
           placeholder="Any payee"
           counts={facets?.payees}
         />
-      </div>
+      </FilterGroup>
 
-      {/* Category */}
-      <div className={styles.filterGroup}>
-        <label className={styles.filterLabel}>Category</label>
+      <FilterGroup label="Category">
         <CategoryDropdown
           multiple
           selectedIds={filters.categoryIds}
@@ -110,18 +109,16 @@ export function TransactionFilterPanel({
           placeholder="Any category"
           counts={facets?.categories}
         />
-      </div>
+      </FilterGroup>
 
-      {/* Tags */}
-      <div className={styles.filterGroup}>
-        <label className={styles.filterLabel}>Tags</label>
+      <FilterGroup label="Tags">
         <TagFilterDropdown
           selectedIds={filters.tagIds}
           placeholder="Any tag"
           counts={facets?.tags}
           onChange={(tagIds, tagNames) => update({ tagIds, tagNames })}
         />
-      </div>
+      </FilterGroup>
 
       {/* Match mode + clear */}
       <div className={styles.filterGroup}>

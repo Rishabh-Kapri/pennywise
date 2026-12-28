@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Card } from '../../../components/Card';
 import { colors, radii, spacing } from '../../../theme';
 import type { CipherPrediction } from '../../transactions/types';
@@ -19,7 +20,7 @@ function StatCard({ label, value, sub }: { label: string; value: string | number
     <View style={styles.statCard}>
       <AppText variant="caption" tone="faint">{label}</AppText>
       <AppText variant="heading" tabular>{value}</AppText>
-      {sub ? <AppText variant="caption" muted>{sub}</AppText> : null}
+      {sub ? <Caption>{sub}</Caption> : null}
     </View>
   );
 }
@@ -49,12 +50,12 @@ export function PredictionOverview({ predictions }: { predictions: CipherPredict
     .sort((a, b) => sourceCounts[b] - sourceCounts[a]);
 
   return (
-    <View style={styles.section}>
+    <View style={layout.gapSm}>
       <View style={styles.sectionHead}>
         <AppText variant="label" tone="faint">Prediction overview</AppText>
-        <AppText variant="caption" muted>{total} total</AppText>
+        <Caption>{total} total</Caption>
       </View>
-      <Card style={styles.card}>
+      <Card style={layout.gapMd}>
         <View style={styles.statsRow}>
           <StatCard label="Corrected" value={corrected} />
           <View style={styles.statDivider} />
@@ -66,14 +67,14 @@ export function PredictionOverview({ predictions }: { predictions: CipherPredict
           <StatCard label="Last 30 days" value={countLast30Days(predictions)} />
         </View>
 
-        <AppText variant="caption" muted>
+        <Caption>
           {payeeCorrected} payee ({payeeRate}%) · {categoryCorrected} category ({categoryRate}%)
-        </AppText>
+        </Caption>
 
         {sources.length > 0 ? (
           <View style={styles.sourceBlock}>
             <AppText variant="label" tone="faint">Source breakdown</AppText>
-            <View style={styles.sourceRow}>
+            <View style={layout.wrap}>
               {sources.map((source) => (
                 <View key={source} style={styles.sourceItem}>
                   <View style={[styles.sourceDot, { backgroundColor: SOURCE_COLORS[source] }]} />
@@ -90,17 +91,11 @@ export function PredictionOverview({ predictions }: { predictions: CipherPredict
 }
 
 const styles = StyleSheet.create({
-  section: {
-    gap: spacing.sm
-  },
   sectionHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginLeft: spacing.xs
-  },
-  card: {
-    gap: spacing.md
   },
   statsRow: {
     flexDirection: 'row',
@@ -120,11 +115,6 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border
-  },
-  sourceRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm
   },
   sourceItem: {
     flexDirection: 'row',

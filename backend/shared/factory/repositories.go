@@ -99,6 +99,7 @@ type Repositories struct {
 	AgentConnection      repository.AgentConnectionRepository
 	AgentData            repository.AgentDataRepository
 	Auth                 repository.AuthRepository
+	UserRemoval          repository.UserRemovalRepository
 	Budget               repository.BudgetRepository
 	BudgetMember         repository.BudgetMemberRepository
 	BudgetInvite         repository.BudgetInviteRepository
@@ -126,7 +127,6 @@ type Repositories struct {
 	MonthlyBudget        repository.MonthlyBudgetRepository
 	Payee                repository.PayeesRepository
 	PayeeRule            repository.PayeeRuleRepository
-	PipelineRun          repository.PipelineRunRepository
 	PipelineStep         repository.PipelineStepRepository
 	CounterpartyAlias    repository.CounterpartyAliasRepository
 	TransactionSource    repository.TransactionSourceRepository
@@ -165,6 +165,7 @@ func newPostgresRepositories(pool *pgxpool.Pool) *Repositories {
 		AgentConnection:      postgres.NewAgentConnectionRepository(pool),
 		AgentData:            postgres.NewAgentDataRepository(pool),
 		Auth:                 postgres.NewAuthRepository(pool),
+		UserRemoval:          postgres.NewUserRemoval(pool),
 		Budget:               postgres.NewBudgetRepository(pool),
 		BudgetMember:         postgres.NewBudgetMemberRepository(pool),
 		BudgetInvite:         postgres.NewBudgetInviteRepository(pool),
@@ -192,7 +193,6 @@ func newPostgresRepositories(pool *pgxpool.Pool) *Repositories {
 		MonthlyBudget:        postgres.NewMonthlyBudgetRepository(pool),
 		Payee:                postgres.NewPayeesRepository(pool),
 		PayeeRule:            postgres.NewPayeeRuleRepository(pool),
-		PipelineRun:          postgres.NewPipelineRunRepository(pool),
 		PipelineStep:         postgres.NewPipelineStepRepository(pool),
 		CounterpartyAlias:    postgres.NewCounterpartyAliasRepository(pool),
 		TransactionSource:    postgres.NewTransactionSourceRepository(pool),

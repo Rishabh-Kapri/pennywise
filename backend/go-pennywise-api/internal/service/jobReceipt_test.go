@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
-	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
 )
 
 type fakeOutcomes struct {
@@ -72,8 +73,8 @@ func TestReceiptJobs(t *testing.T) {
 				tt.outcome.ID = upload
 				found = append(found, *tt.outcome)
 			}
-			svc := NewJobService(&fakeJobStore{jobs: map[uuid.UUID]*job.Job{j.ID: j}}, nil, fakeConnections{}, nil,
-				WithReceipts(fakeOutcomes{found: found}, fakeAskers{}))
+			svc := NewJobs(JobDeps{Store: &fakeJobStore{jobs: map[uuid.UUID]*job.Job{j.ID: j}}, Connections: fakeConnections{},
+				Uploads: fakeOutcomes{found: found}, Reads: fakeAskers{}}).Queries
 
 			list, err := svc.List(ctx, JobListInput{})
 			require.NoError(t, err)
@@ -98,8 +99,8 @@ func TestReceiptJobOnAPayment(t *testing.T) {
 	require.NoError(t, err)
 	j := &job.Job{ID: uuid.New(), Type: model.JobTypeReceiptRead, BudgetID: &budget, Status: job.SucceededJobStatus, Payload: payload, Result: []byte(`{"items":3}`)}
 	for asker, items := range map[uuid.UUID]*int{access(ctx).user: new(3), uuid.New(): nil} {
-		svc := NewJobService(&fakeJobStore{jobs: map[uuid.UUID]*job.Job{j.ID: j}}, nil, fakeConnections{}, nil,
-			WithReceipts(fakeOutcomes{}, fakeAskers{by: map[uuid.UUID]uuid.UUID{j.ID: asker}}))
+		svc := NewJobs(JobDeps{Store: &fakeJobStore{jobs: map[uuid.UUID]*job.Job{j.ID: j}}, Connections: fakeConnections{},
+			Uploads: fakeOutcomes{}, Reads: fakeAskers{by: map[uuid.UUID]uuid.UUID{j.ID: asker}}}).Queries
 		detail, err := svc.Get(ctx, j.ID)
 		require.NoError(t, err)
 		require.Equal(t, JobReceipt{Status: JobReceiptAttached, TransactionID: &txn, Items: items}, *detail.Receipt)

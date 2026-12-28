@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils/narration"
-
-	"github.com/google/uuid"
 )
 
 // Card statements mix purchases with the bank's own lines: GST, fees,
@@ -53,10 +53,7 @@ func classifyStatementRow(r *model.StatementRow, card bool) {
 	case narration.ChannelUPI, narration.ChannelNEFT, narration.ChannelIMPS, narration.ChannelNACH:
 		return
 	}
-	text := r.Description
-	if r.RawDescription != "" {
-		text = r.RawDescription
-	}
+	text := statementRowText(*r)
 
 	// Tax first: "IGST ON EMI INTEREST" is a tax, not an instalment.
 	if taxRe.MatchString(text) {
@@ -109,10 +106,7 @@ func emiOffer(text string) bool {
 // stripEMIOffer drops the offer's "EMI" from what the row shows and is
 // created with; RawDescription keeps what was printed.
 func stripEMIOffer(r *model.StatementRow) {
-	text := r.Description
-	if r.RawDescription != "" {
-		text = r.RawDescription
-	}
+	text := statementRowText(*r)
 	if !emiOffer(text) {
 		return
 	}
@@ -171,11 +165,7 @@ func statementCharges(rows []model.StatementRow) []model.StatementChargeTotal {
 func statementCashback(rows []model.StatementRow) *model.StatementChargeTotal {
 	var t *model.StatementChargeTotal
 	for _, r := range rows {
-		text := r.Description
-		if r.RawDescription != "" {
-			text = r.RawDescription
-		}
-		if r.ChargeKind != "" || !cashbackRe.MatchString(text) {
+		if r.ChargeKind != "" || !cashbackRe.MatchString(statementRowText(r)) {
 			continue
 		}
 		if t == nil {

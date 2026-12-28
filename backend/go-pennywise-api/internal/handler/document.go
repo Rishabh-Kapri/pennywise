@@ -3,156 +3,109 @@ package handler
 import (
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"strconv"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
-type DocumentHandler interface {
-	Upload(c *gin.Context)
-	UploadScan(c *gin.Context)
-	ListByTransaction(c *gin.Context)
-	List(c *gin.Context)
-	Content(c *gin.Context)
-	Delete(c *gin.Context)
-}
+type DocumentHandler struct{ Service *service.DocumentService }
 
-type documentHandler struct {
-	service service.DocumentService
-}
-
-func NewDocumentHandler(service service.DocumentService) DocumentHandler {
-	return &documentHandler{service: service}
-}
-
-func (h *documentHandler) Upload(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	transactionId, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Error while parsing id"})
+func (h DocumentHandler) Upload(c *gin.Context) {
+	transactionID, ok := pathUUID(c, "id", "Error while parsing id")
+	if !ok {
 		return
 	}
-
 	// bound the whole request body before touching the multipart reader
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, service.MaxDocumentSizeBytes)
-
 	file, header, err := c.Request.FormFile("file")
 	if err != nil {
-		if _, tooLarge := err.(*http.MaxBytesError); tooLarge {
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{
-				"error": fmt.Sprintf("file exceeds the %dMB limit", service.MaxDocumentSizeBytes>>20),
-			})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": "multipart 'file' field is required"})
+		refuseMultipart(c, err, "file", service.MaxDocumentSizeBytes, "multipart 'file' field is required")
 		return
 	}
 	defer file.Close()
 
-	doc, err := h.service.Upload(ctx, transactionId, header.Filename, file)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusCreated, doc)
+	doc, err := h.Service.Upload(c.Request.Context(), transactionID, header.Filename, file)
+	answer(c, http.StatusCreated, doc, err, http.StatusBadRequest)
 }
 
 // UploadScan takes the pages of a multi-page capture (repeated `pages` parts,
 // in order) and stores them as one PDF.
-func (h *documentHandler) UploadScan(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	transactionId, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Error while parsing id"})
+func (h DocumentHandler) UploadScan(c *gin.Context) {
+	transactionID, ok := pathUUID(c, "id", "Error while parsing id")
+	if !ok {
 		return
 	}
-
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, service.MaxScanTotalBytes)
-
+	const missing = "multipart 'pages' parts are required"
 	form, err := c.MultipartForm()
 	if err != nil {
-		if _, tooLarge := err.(*http.MaxBytesError); tooLarge {
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{
-				"error": fmt.Sprintf("scan exceeds the %dMB limit", service.MaxScanTotalBytes>>20),
-			})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": "multipart 'pages' parts are required"})
+		refuseMultipart(c, err, "scan", service.MaxScanTotalBytes, missing)
 		return
 	}
-
 	headers := form.File["pages"]
 	if len(headers) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "multipart 'pages' parts are required"})
+		refuse(c, http.StatusBadRequest, missing)
 		return
 	}
 	if len(headers) > service.MaxScanPages {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": fmt.Sprintf("a scan can have at most %d pages", service.MaxScanPages),
-		})
+		refuse(c, http.StatusBadRequest, fmt.Sprintf("a scan can have at most %d pages", service.MaxScanPages))
 		return
 	}
 
 	pages := make([]service.ScanPage, 0, len(headers))
 	for _, header := range headers {
-		file, err := header.Open()
+		data, err := readPart(header)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "could not read an uploaded page"})
-			return
-		}
-		data, err := io.ReadAll(file)
-		file.Close()
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "could not read an uploaded page"})
+			refuse(c, http.StatusBadRequest, "could not read an uploaded page")
 			return
 		}
 		pages = append(pages, service.ScanPage{Name: header.Filename, Data: data})
 	}
 
-	doc, err := h.service.UploadScan(ctx, transactionId, pages)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusCreated, doc)
+	doc, err := h.Service.UploadScan(c.Request.Context(), transactionID, pages)
+	answer(c, http.StatusCreated, doc, err, http.StatusBadRequest)
 }
 
-func (h *documentHandler) ListByTransaction(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	transactionId, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Error while parsing id"})
+// refuseMultipart says why an upload couldn't be read: over the limit (what
+// names the upload), or the part is missing.
+func refuseMultipart(c *gin.Context, err error, what string, limit int64, missing string) {
+	if _, tooLarge := err.(*http.MaxBytesError); tooLarge {
+		refuse(c, http.StatusRequestEntityTooLarge, fmt.Sprintf("%s exceeds the %dMB limit", what, limit>>20))
 		return
 	}
+	refuse(c, http.StatusBadRequest, missing)
+}
 
-	docs, err := h.service.ListByTransaction(ctx, transactionId)
+func readPart(header *multipart.FileHeader) ([]byte, error) {
+	file, err := header.Open()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
+		return nil, err
 	}
-	c.JSON(http.StatusOK, docs)
+	defer file.Close()
+	return io.ReadAll(file)
+}
+
+func (h DocumentHandler) ListByTransaction(c *gin.Context) {
+	if id, ok := pathUUID(c, "id", "Error while parsing id"); ok {
+		docs, err := h.Service.ListByTransaction(c.Request.Context(), id)
+		answer(c, http.StatusOK, docs, err, http.StatusInternalServerError)
+	}
 }
 
 // List serves the budget-wide document library:
 // GET /api/documents?search=&type=image|pdf&startDate=&endDate=&limit=&offset=
-func (h *documentHandler) List(c *gin.Context) {
-	ctx := c.Request.Context()
-
+func (h DocumentHandler) List(c *gin.Context) {
 	filter := model.DocumentFilter{
 		Search:    c.Query("search"),
 		Kind:      model.DocumentKind(c.Query("type")),
 		StartDate: c.Query("startDate"),
 		EndDate:   c.Query("endDate"),
 	}
-
 	// Bad paging numbers fall back to the defaults rather than 400: a stray
 	// query param shouldn't stop the library from rendering.
 	if limit, err := strconv.Atoi(c.Query("limit")); err == nil {
@@ -161,55 +114,29 @@ func (h *documentHandler) List(c *gin.Context) {
 	if offset, err := strconv.Atoi(c.Query("offset")); err == nil {
 		filter.Offset = offset
 	}
-
-	result, err := h.service.List(ctx, filter)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, result)
+	result, err := h.Service.List(c.Request.Context(), filter)
+	answer(c, http.StatusOK, result, err, http.StatusBadRequest)
 }
 
-func (h *documentHandler) Content(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	id, err := uuid.Parse(c.Param("docId"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Error while parsing docId"})
+func (h DocumentHandler) Content(c *gin.Context) {
+	id, ok := pathUUID(c, "docId", "Error while parsing docId")
+	if !ok {
 		return
 	}
-
-	doc, reader, err := h.service.Content(ctx, id)
+	doc, reader, err := h.Service.Content(c.Request.Context(), id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		fail(c, http.StatusNotFound, err)
 		return
 	}
 	defer reader.Close()
 
-	disposition := "inline"
-	if c.Query("download") == "true" {
-		disposition = "attachment"
-	}
-	c.Header("Content-Type", doc.MimeType)
+	fileHeaders(c, doc.FileName, doc.MimeType)
 	c.Header("Content-Length", strconv.FormatInt(doc.SizeBytes, 10))
-	c.Header("Content-Disposition", fmt.Sprintf("%s; filename=%q", disposition, doc.FileName))
-	c.Header("Cache-Control", "private, no-store")
-
 	http.ServeContent(c.Writer, c.Request, doc.FileName, doc.UpdatedAt, reader)
 }
 
-func (h *documentHandler) Delete(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	id, err := uuid.Parse(c.Param("docId"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Error while parsing docId"})
-		return
+func (h DocumentHandler) Delete(c *gin.Context) {
+	if id, ok := pathUUID(c, "docId", "Error while parsing docId"); ok {
+		answer(c, http.StatusOK, nil, h.Service.Delete(c.Request.Context(), id), http.StatusBadRequest)
 	}
-
-	if err := h.service.Delete(ctx, id); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, nil)
 }

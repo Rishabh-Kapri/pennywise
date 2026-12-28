@@ -48,22 +48,16 @@ func billFiles(m model.ReceivedMessage) []model.MailFileRequest {
 // When no PDF gives an amount and due date, the email's own text is used, and
 // when that lacks them too the bill waits for the user with the reason. A
 // failure that may pass is retried first.
-func billRead(deps WorkerDeps) jobrunner.HandlerFunc {
-	return func(ctx context.Context, j *job.Job) (json.RawMessage, error) {
-		ctx, budgetID, err := jobrunner.BudgetContext(ctx, j)
-		if err != nil {
-			return nil, err
-		}
-		p, err := jobrunner.DecodePayload[model.MessageExtractPayload](j)
-		if err != nil {
-			return nil, err
-		}
+func billRead(messages MessageDeps, deps BillDeps) jobrunner.HandlerFunc {
+	messageIn := func(p *model.MessageExtractPayload) *model.ReceivedMessage { return &p.Message }
+	return messageStep(messages, messageIn, func(m messageJob, ctx context.Context, p model.MessageExtractPayload) (json.RawMessage, error) {
+		j, budgetID := m.job, m.budgetID
 		jobrunner.ReportProgress(ctx, job.Progress{Message: "Reading the bill"})
-		bill, err := readBillPDF(ctx, deps.Bills, budgetID, billFiles(p.Message))
+		bill, err := readBillPDF(ctx, deps, budgetID, billFiles(p.Message))
 		if noModel(err) {
 			// Its text never goes to a cloud model, but it can be read by rules.
-			if ruled, ok := billByRules(ctx, deps, budgetID, p.Message); ok {
-				return saveBill(ctx, deps, j, budgetID, p.Message, ruled)
+			if ruled, ok := m.billByRules(ctx, deps); ok {
+				return m.saveBill(ctx, ruled)
 			}
 			if wait := waitForServer(ctx, j, err); wait != nil {
 				return nil, wait
@@ -73,18 +67,18 @@ func billRead(deps WorkerDeps) jobrunner.HandlerFunc {
 			if !errs.HasCode(err, errs.CodeInvalidArgument) && (j.Attempt < j.MaxAttempts || ctx.Err() != nil) {
 				return nil, err
 			}
-			logger.Logger(ctx).Warn("couldn't read a bill's PDF, using the email", "error", err)
+			logger.Logger(ctx).Warn("couldn't read a bill's PDF, using the email", "status", errs.StatusOf(err))
 			bill = model.BillNotice{Problem: billProblem(err)}
 		}
 		if bill.Problem != "" {
-			if text, ok := billFromText(ctx, deps, budgetID, p.Message); ok {
+			if text, ok := m.billFromText(ctx); ok {
 				bill = text
 			} else {
 				bill.Biller = cmp.Or(bill.Biller, text.Biller)
 			}
 		}
-		return saveBill(ctx, deps, j, budgetID, p.Message, bill)
-	}
+		return m.saveBill(ctx, bill)
+	})
 }
 
 // noModel reports that a PDF wasn't read because no model could be asked.
@@ -96,13 +90,13 @@ func noModel(err error) bool {
 // billByRules reads a bill without a model seeing its PDF. Who it's from comes
 // from the email. It is false unless that, the amount and the due date are all
 // clear.
-func billByRules(ctx context.Context, deps WorkerDeps, budgetID uuid.UUID, m model.ReceivedMessage) (model.BillNotice, bool) {
-	for _, f := range billFiles(m) {
-		pdf, err := deps.Bills.File(ctx, f)
+func (m messageJob) billByRules(ctx context.Context, deps BillDeps) (model.BillNotice, bool) {
+	for _, f := range billFiles(m.msg) {
+		pdf, err := deps.File(ctx, f)
 		if err != nil {
 			return model.BillNotice{}, false
 		}
-		_, text, err := deps.Bills.Pages.BillPages(ctx, pdf)
+		_, text, err := deps.Pages.BillPages(ctx, pdf)
 		if err != nil {
 			continue
 		}
@@ -110,7 +104,7 @@ func billByRules(ctx context.Context, deps WorkerDeps, budgetID uuid.UUID, m mod
 		if bill.Amount <= 0 || bill.DueDate == "" {
 			continue
 		}
-		email, _ := billFromText(ctx, deps, budgetID, m)
+		email, _ := m.billFromText(ctx)
 		bill.Biller, bill.Autopay = email.Biller, email.Autopay
 		bill = checkBill(bill, text)
 		return bill, bill.Problem == ""
@@ -160,12 +154,12 @@ func cmpErr(a, b error) error {
 }
 
 // billFromText reads the email itself. It is false when that isn't enough.
-func billFromText(ctx context.Context, deps WorkerDeps, budgetID uuid.UUID, m model.ReceivedMessage) (model.BillNotice, bool) {
-	extractor, err := deps.Pipeline.Extract(ctx, budgetID)
+func (m messageJob) billFromText(ctx context.Context) (model.BillNotice, bool) {
+	extractor, err := m.Pipeline.Extract(ctx, m.budgetID)
 	if err != nil {
 		return model.BillNotice{}, false
 	}
-	msg := toPortMessage(m)
+	msg := toPortMessage(m.msg)
 	bill, err := extractor.ExtractBill(llmusage.WithPurpose(ctx, model.LLMPurposePipelineExtract), msg)
 	if err != nil {
 		return model.BillNotice{}, false
@@ -243,16 +237,14 @@ func textBill(kind model.InboundMessageType, m model.ReceivedMessage, n model.Bi
 }
 
 // saveBill hands a bill to the API's upcoming bills and ends the message.
-func saveBill(
-	ctx context.Context, deps WorkerDeps, j *job.Job, budgetID uuid.UUID, m model.ReceivedMessage, bill model.BillNotice,
-) (json.RawMessage, error) {
-	if _, err := jobrunner.EnqueueNext(ctx, deps.Broker, j, model.JobTypeBillSave, model.QueuePennywise,
-		m.IdempotencyKey(budgetID), model.BillSavePayload{Message: m, Bill: bill}); err != nil {
+func (m messageJob) saveBill(ctx context.Context, bill model.BillNotice) (json.RawMessage, error) {
+	if _, err := jobrunner.EnqueueNext(ctx, m.Broker, m.job, model.JobTypeBillSave, model.QueuePennywise,
+		m.msg.IdempotencyKey(m.budgetID), model.BillSavePayload{Message: m.msg, Bill: bill}); err != nil {
 		return nil, err
 	}
 	reason := "a bill: added to upcoming bills"
 	if bill.Problem != "" {
 		reason = "a bill: waiting for you in upcoming bills"
 	}
-	return finish(ctx, deps, j, budgetID, m, model.MessageOutcomeBill, reason, bill)
+	return m.finish(ctx, model.MessageOutcomeBill, reason, bill)
 }

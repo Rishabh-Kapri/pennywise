@@ -16,28 +16,21 @@ func TestCounterpartyAliasesAndSources(t *testing.T) {
 	aliases := NewCounterpartyAliasRepository(pool)
 	sources := NewTransactionSourceRepository(pool)
 
-	userID, budgetID, payeeID, categoryID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	exec := func(sql string, args ...any) {
-		t.Helper()
-		if _, err := pool.Exec(ctx, sql, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	exec(`INSERT INTO auth_users (id) VALUES ($1)`, userID)
-	exec(`INSERT INTO budgets (id, user_id, name) VALUES ($1, $2, 'B')`, budgetID, userID)
-	exec(`INSERT INTO payees (id, budget_id, name) VALUES ($1, $2, 'Swiggy')`, payeeID, budgetID)
-	exec(`INSERT INTO categories (id, budget_id, name) VALUES ($1, $2, 'Food')`, categoryID, budgetID)
+	payeeID, categoryID := uuid.New(), uuid.New()
+	_, budgetID := newOwnedBudget(t, pool)
+	mustExec(t, pool, `INSERT INTO payees (id, budget_id, name) VALUES ($1, $2, 'Swiggy')`, payeeID, budgetID)
+	mustExec(t, pool, `INSERT INTO categories (id, budget_id, name) VALUES ($1, $2, 'Food')`, categoryID, budgetID)
 
 	if m, err := aliases.FindMatch(ctx, budgetID, "UPI", "SWIGGY"); err != nil || m != nil {
 		t.Fatalf("unknown key: %+v, %v", m, err)
 	}
 
 	// No category yet: known, but not usable for a transaction.
-	exec(`INSERT INTO counterparty_aliases(budget_id,channel,merchant,payee_id) VALUES($1,'UPI','SWIGGY',$2)`, budgetID, payeeID)
+	mustExec(t, pool, `INSERT INTO counterparty_aliases(budget_id,channel,merchant,payee_id) VALUES($1,'UPI','SWIGGY',$2)`, budgetID, payeeID)
 	if m, err := aliases.FindMatch(ctx, budgetID, "UPI", "SWIGGY"); err != nil || m != nil {
 		t.Fatalf("alias without a category: %+v, %v", m, err)
 	}
-	exec(`UPDATE counterparty_aliases SET category_id=$2 WHERE budget_id=$1`, budgetID, categoryID)
+	mustExec(t, pool, `UPDATE counterparty_aliases SET category_id=$2 WHERE budget_id=$1`, budgetID, categoryID)
 	m, err := aliases.FindMatch(ctx, budgetID, "UPI", "SWIGGY")
 	if err != nil || m == nil || m.PayeeName != "Swiggy" || m.CategoryName != "Food" {
 		t.Fatalf("match = %+v, %v", m, err)
@@ -47,28 +40,28 @@ func TestCounterpartyAliasesAndSources(t *testing.T) {
 	}
 
 	// A hidden category, or Ready to Assign, can't take a transaction: a miss.
-	exec(`UPDATE categories SET hidden = TRUE WHERE id = $1`, categoryID)
+	mustExec(t, pool, `UPDATE categories SET hidden = TRUE WHERE id = $1`, categoryID)
 	if m, err := aliases.FindMatch(ctx, budgetID, "UPI", "SWIGGY"); err != nil || m != nil {
 		t.Fatalf("hidden category: %+v, %v", m, err)
 	}
-	exec(`UPDATE categories SET hidden = FALSE WHERE id = $1`, categoryID)
-	exec(`UPDATE budgets SET metadata = jsonb_build_object('inflowCategoryId', $2::text) WHERE id = $1`,
+	mustExec(t, pool, `UPDATE categories SET hidden = FALSE WHERE id = $1`, categoryID)
+	mustExec(t, pool, `UPDATE budgets SET metadata = jsonb_build_object('inflowCategoryId', $2::text) WHERE id = $1`,
 		budgetID, categoryID.String())
 	if m, err := aliases.FindMatch(ctx, budgetID, "UPI", "SWIGGY"); err != nil || m != nil {
 		t.Fatalf("Ready to Assign: %+v, %v", m, err)
 	}
-	exec(`UPDATE budgets SET metadata = '{}' WHERE id = $1`, budgetID)
+	mustExec(t, pool, `UPDATE budgets SET metadata = '{}' WHERE id = $1`, budgetID)
 
 	// A deleted category makes it a miss.
-	exec(`UPDATE categories SET deleted = TRUE WHERE id = $1`, categoryID)
+	mustExec(t, pool, `UPDATE categories SET deleted = TRUE WHERE id = $1`, categoryID)
 	if m, err := aliases.FindMatch(ctx, budgetID, "UPI", "SWIGGY"); err != nil || m != nil {
 		t.Fatalf("deleted category: %+v, %v", m, err)
 	}
 
 	// Sources: blank fields become NULL, and a repeat changes nothing.
 	accountID, txnID := uuid.New(), uuid.New()
-	exec(`INSERT INTO accounts (id, budget_id, name, type) VALUES ($1, $2, 'A', 'checking')`, accountID, budgetID)
-	exec(`INSERT INTO transactions (id, budget_id, account_id, amount, date) VALUES ($1, $2, $3, -10, '2026-11-08')`, txnID, budgetID, accountID)
+	addAccount(t, pool, budgetID, accountID, "A", "checking")
+	mustExec(t, pool, `INSERT INTO transactions (id, budget_id, account_id, amount, date) VALUES ($1, $2, $3, -10, '2026-11-08')`, txnID, budgetID, accountID)
 	source := model.MessageSource{Kind: "EMAIL", Text: "first", Channel: "UPI", Merchant: "SWIGGY", Amount: "10.50"}
 	if added, err := sources.RecordFromPipeline(ctx, budgetID, txnID, source); err != nil || !added {
 		t.Fatalf("first record: %v, %v", added, err)
@@ -103,7 +96,7 @@ func TestCounterpartyAliasesAndSources(t *testing.T) {
 	at := time.Date(2026, 11, 8, 14, 35, 0, 0, time.FixedZone("IST", 5*3600+1800))
 	on := time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)
 	smsTxn := uuid.New()
-	exec(`INSERT INTO transactions (id, budget_id, account_id, amount, date) VALUES ($1, $2, $3, -10, '2026-11-08')`, smsTxn, budgetID, accountID)
+	mustExec(t, pool, `INSERT INTO transactions (id, budget_id, account_id, amount, date) VALUES ($1, $2, $3, -10, '2026-11-08')`, smsTxn, budgetID, accountID)
 	if _, err := sources.RecordFromPipeline(ctx, budgetID, smsTxn, model.MessageSource{
 		Kind: "SMS", Text: "sms", OccurredOn: &on, OccurredAt: &at,
 	}); err != nil {

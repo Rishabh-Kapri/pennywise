@@ -1,0 +1,187 @@
+/* What the sections of the panel share. The tints come from the panel itself. */
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1.35rem;
+  min-height: 0;
+  padding: 1.1rem var(--panel-pad) var(--panel-pad);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.formBody {
+  gap: 1rem;
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 1.75rem;
+}
+
+.sectionTitle {
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.emptyValue {
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+}
+
+.errorText {
+  color: var(--color-error);
+  font-size: 0.9rem;
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0.25rem 0.85rem;
+  border-radius: 0.75rem;
+  background: var(--panel-tint);
+}
+
+.fact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-width: 0;
+  min-height: 2.6rem;
+  padding: 0.45rem 0;
+}
+
+.fact + .fact {
+  border-top: 1px solid var(--panel-hairline);
+}
+
+.fact dt {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+}
+
+.fact dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 0.95rem;
+  font-weight: 550;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fact dd.factWrap {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* editable rows: ghost fields that hug their text, logo beside it */
+.fact dd.factEditable {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  margin-right: -0.55rem;
+  overflow: visible;
+}
+
+/* the category picker sits flush with the row's right edge */
+.factControl {
+  display: flex;
+  justify-content: flex-end;
+  margin-right: -0.35rem !important;
+  font-weight: 500 !important;
+}
+
+/* a split needs the row's full width for its categories and amounts */
+.fact.stackedFact {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  padding: 0.6rem 0;
+}
+
+.stackedFact .factControl {
+  margin-right: 0 !important;
+  overflow: visible;
+}
+
+.fact dd.rewards {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--color-success);
+  font-variant-numeric: tabular-nums;
+}
+
+.fact dd.rewardsReversed {
+  color: var(--color-error);
+}
+
+.timeHint {
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rawTextBlock {
+  width: 100%;
+  max-height: 10rem;
+  margin: 0;
+  padding: 0.75rem;
+  overflow: auto;
+  border-radius: 0.65rem;
+  background: var(--panel-tint);
+  color: var(--color-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tagDot {
+  flex: 0 0 auto;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+}
+
+.sourceCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}

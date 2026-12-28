@@ -20,10 +20,8 @@ func TestExpectedPayments(t *testing.T) {
 		return NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return fn(ctx, op) })
 	}
 	shop, other, food := uuid.New(), uuid.New(), uuid.New()
-	_, err := m.pool.Exec(ctx, `INSERT INTO payees(id,budget_id,name) VALUES($1,$3,'Amazon'),($2,$3,'Someone else')`, shop, other, b)
-	require.NoError(t, err)
-	_, err = m.pool.Exec(ctx, `INSERT INTO categories(id,budget_id,name,category_group_id) SELECT $1,$2,'Shopping',category_group_id FROM categories WHERE budget_id=$2 AND category_group_id IS NOT NULL LIMIT 1`, food, b)
-	require.NoError(t, err)
+	mustExec(t, m.pool, `INSERT INTO payees(id,budget_id,name) VALUES($1,$3,'Amazon'),($2,$3,'Someone else')`, shop, other, b)
+	mustExec(t, m.pool, `INSERT INTO categories(id,budget_id,name,category_group_id) SELECT $1,$2,'Shopping',category_group_id FROM categories WHERE budget_id=$2 AND category_group_id IS NOT NULL LIMIT 1`, food, b)
 	add := func(date string, amount float64, payee uuid.UUID, category *uuid.UUID) uuid.UUID {
 		id := uuid.New()
 		_, err := m.pool.Exec(ctx, `INSERT INTO transactions(id,budget_id,account_id,date,amount,status,payee_id,category_id) VALUES($1,$2,$3,$4,$5,'APPROVED',$6,$7)`,
@@ -52,7 +50,7 @@ func TestExpectedPayments(t *testing.T) {
 	purchase := add("2026-03-01", -1000, shop, &food)
 	early := add("2026-02-01", 600, shop, nil)
 	refund := model.ExpectedPaymentInput{Kind: "refund", Party: "Amazon", Amount: 1000.01, TransactionID: &purchase}
-	_, err = create(refund)
+	_, err := create(refund)
 	require.ErrorIs(t, err, repository.ErrNotFound, "a refund can't exceed the purchase")
 	due := "2026-03-15"
 	refund.Amount, refund.DueDate = 600, &due
@@ -104,8 +102,7 @@ func TestExpectedPayments(t *testing.T) {
 	require.ErrorIs(t, match(lent, first, false), repository.ErrAuditConflict, "a credit counts once")
 	require.ErrorIs(t, match(lent, purchase, false), repository.ErrNotFound, "money that left can't settle it")
 	require.NoError(t, match(lent, early, false))
-	_, err = m.pool.Exec(ctx, `UPDATE transactions SET deleted=true WHERE id IN ($1,$2)`, second, early)
-	require.NoError(t, err)
+	mustExec(t, m.pool, `UPDATE transactions SET deleted=true WHERE id IN ($1,$2)`, second, early)
 	require.Equal(t, 400., get(purchase).Received, "a deleted credit stops counting")
 
 	refund.Closed = true

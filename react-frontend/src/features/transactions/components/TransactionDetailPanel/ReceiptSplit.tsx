@@ -4,9 +4,10 @@ import { Button } from '@/components/common';
 import { apiClient, errorMessage } from '@/utils';
 import { CategoryDropdown } from '@/features/category/components/CategoryDropdown';
 import { applyLabel, ASK_NOTE, itemPath, partName, RECEIPT_POLL_MS, sharedNote, suggestedParts, type ReceiptItem, type ReceiptView } from '../../receipt';
+import { useCanEdit } from '@/features/sharing/useCanEdit';
 import { rupees } from '../../split';
 import type { Transaction } from '../../types/transaction.types';
-import { useSplit, type SplitHandlers } from './useSplit';
+import { useSplit } from './useSplit';
 import styles from './ReceiptSplit.module.css';
 
 /** The latest reading of a payment's receipts, followed while one is being read. */
@@ -107,13 +108,15 @@ function MovableItem({ item, categoryId, onMove }: { item: ReceiptItem; category
 }
 
 /** Reads the receipts attached to a payment and offers the split they suggest. Nothing is saved here. */
-export function ReceiptSplit({ txn, ...handlers }: SplitHandlers & { txn: Transaction }) {
-  const { canSplit, total, change, nameOf } = useSplit(txn, handlers);
+export function ReceiptSplit({ txn, onChange }: { txn: Transaction; onChange: (changes: Partial<Transaction>) => void }) {
+  const { canSplit, total, change, nameOf } = useSplit(txn, onChange);
+  const canEdit = useCanEdit();
   const { view, read, move, moveError } = useReceipt(txn.id ?? '');
   if (!canSplit || total > 0 || !view) return null;
 
   const suggestion = view.status === 'ready' ? view.suggestion : undefined;
   if (!suggestion) {
+    if (!canEdit) return null;
     const reading = view.status === 'reading';
     return (
       <div className={styles.start}>
@@ -136,9 +139,11 @@ export function ReceiptSplit({ txn, ...handlers }: SplitHandlers & { txn: Transa
     <section className={styles.card} aria-label="Split from the receipt">
       <header className={styles.header}>
         <span className={styles.title}>{suggestion.shop || 'From the receipt'}</span>
-        <Button variant="ghost" size="sm" onClick={() => void read()}>
-          Read again
-        </Button>
+        {canEdit && (
+          <Button variant="ghost" size="sm" onClick={() => void read()}>
+            Read again
+          </Button>
+        )}
       </header>
       {suggestion.problem ? (
         <>
@@ -156,11 +161,15 @@ export function ReceiptSplit({ txn, ...handlers }: SplitHandlers & { txn: Transa
                   <span>{partName(part, nameOf)}</span>
                   <span className={styles.number}>{rupees(part.amount)}</span>
                 </div>
-                <ul className={styles.items}>
-                  {part.items.map((item) => (
-                    <MovableItem key={item.line} item={item} categoryId={part.categoryId} onMove={(id) => void move(item, id)} />
-                  ))}
-                </ul>
+                {!canEdit ? (
+                  <Items items={part.items} />
+                ) : (
+                  <ul className={styles.items}>
+                    {part.items.map((item) => (
+                      <MovableItem key={item.line} item={item} categoryId={part.categoryId} onMove={(id) => void move(item, id)} />
+                    ))}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>
@@ -170,7 +179,7 @@ export function ReceiptSplit({ txn, ...handlers }: SplitHandlers & { txn: Transa
               {moveError}
             </p>
           )}
-          {label && (
+          {canEdit && label && (
             <Button variant="secondary" size="sm" className={styles.use} onClick={() => change(suggestedParts(suggestion))}>
               {label}
             </Button>

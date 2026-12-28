@@ -1,0 +1,77 @@
+.muted {
+  color: var(--color-text-secondary);
+}
+
+.bad {
+  color: var(--color-error);
+}
+
+.warn {
+  color: var(--color-warning);
+}
+
+.spin {
+  animation: spin 1.2s linear infinite;
+}
+
+.empty {
+  padding: 3rem 1rem;
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.caret {
+  flex: none;
+  transition: transform 0.2s ease;
+}
+
+/* the arrow leans in, so a row reads as clickable */
+button:hover > .caret:not(.caretOpen) {
+  transform: translateX(3px);
+}
+
+.caretOpen {
+  transform: rotate(90deg);
+}
+
+.roll {
+  display: inline-flex;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.roll > span {
+  display: inline-block;
+}
+
+.detailHeading {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.errorText {
+  margin-top: 0.25rem;
+  color: var(--color-error);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

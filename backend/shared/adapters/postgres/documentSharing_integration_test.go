@@ -16,10 +16,9 @@ func TestDocumentSharing(t *testing.T) {
 	db, b := m.pool, m.budgetID
 	owner := newLoginUser(t, db, "Owner", uuid.NewString()+"@example.com")
 	editor := newLoginUser(t, db, "Editor", uuid.NewString()+"@example.com")
-	_, err := db.Exec(ctx, "UPDATE budgets SET user_id=$2 WHERE id=$1", b, owner)
-	require.NoError(t, err)
+	mustExec(t, db, "UPDATE budgets SET user_id=$2 WHERE id=$1", b, owner)
 	members := NewBudgetMemberRepository(db)
-	_, err = members.Add(ctx, b, owner, model.BudgetRoleOwner, nil)
+	_, err := members.Add(ctx, b, owner, model.BudgetRoleOwner, nil)
 	require.NoError(t, err)
 	_, err = members.Add(ctx, b, editor, model.BudgetRoleEditor, &owner)
 	require.NoError(t, err)
@@ -74,11 +73,9 @@ func TestDocumentSharing(t *testing.T) {
 	require.Equal(t, "SET_STATEMENT_SHARING", feed[0].Kind)
 	require.Equal(t, &editor, feed[0].UserID)
 	mailbox := uuid.NewString() + "@example.com"
-	_, err = db.Exec(ctx, `INSERT INTO mail_connections(provider,account,budget_ids,credentials) VALUES('gmail',$1,ARRAY[$2::uuid],'test')`, mailbox, b)
-	require.NoError(t, err)
+	mustExec(t, db, `INSERT INTO mail_connections(provider,account,budget_ids,credentials) VALUES('gmail',$1,ARRAY[$2::uuid],'test')`, mailbox, b)
 	t.Cleanup(func() {
-		_, err := db.Exec(ctx, "DELETE FROM mail_connections WHERE account=$1", mailbox)
-		require.NoError(t, err)
+		mustExec(t, db, "DELETE FROM mail_connections WHERE account=$1", mailbox)
 	})
 	require.NoError(t, docs.SetShared(ctx, b, owner, mailbox, true))
 	_, grants, err = docs.Shared(ctx, b)

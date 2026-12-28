@@ -8,17 +8,19 @@ import (
 	"github.com/google/uuid"
 )
 
+type planRepo struct {
+	BaseRepository
+}
+
 // Serialize assignment decisions within a budget, including the first capture.
-func (r *auditRepo) lockPlan(ctx context.Context, budget uuid.UUID) error {
-	_, err := r.Executor(ctx).Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1::text,45))", budget.String())
-	return err
+func (r *planRepo) lockPlan(ctx context.Context, budget uuid.UUID) error {
+	return r.exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1::text,45))", budget.String())
 }
 
 // Inspect net funding after all legs. Moving money between categories cannot
 // create a baseline, even if Ready to Assign was already zero.
-func (r *auditRepo) captureFunded(ctx context.Context, op model.AuditOperation) error {
-	var month *string
-	err := r.Executor(ctx).QueryRow(ctx, `
+func (r *planRepo) captureFunded(ctx context.Context, op model.AuditOperation) error {
+	month, err := queryValue[*string](ctx, r, `
  WITH funding AS (
  SELECT month,sum(coalesce((changes->'budgeted'->>'delta')::numeric,
    (changes->'budgeted'->>'to')::numeric-coalesce((changes->'budgeted'->>'from')::numeric,0))) AS net
@@ -27,18 +29,18 @@ func (r *auditRepo) captureFunded(ctx context.Context, op model.AuditOperation) 
  SELECT max(month) FROM funding WHERE net>0 AND NOT EXISTS
  (SELECT FROM monthly_plans p WHERE p.budget_id=$2 AND p.month=funding.month)
  AND (SELECT sum(f.budgeted+f.activity) FROM category_flows f JOIN budgets b ON b.id=f.budget_id
- WHERE f.budget_id=$2 AND f.category_id=(b.metadata->>'inflowCategoryId')::uuid)=0`, op.ID, op.BudgetID).Scan(&month)
+ WHERE f.budget_id=$2 AND f.category_id=(b.metadata->>'inflowCategoryId')::uuid)=0`, op.ID, op.BudgetID)
 	if err != nil || month == nil {
 		return err
 	}
 	return r.SavePlan(ctx, op, *month, 0, false)
 }
 
-func (r *auditRepo) SavePlan(ctx context.Context, op model.AuditOperation, month string, revision int64, manual bool) error {
+func (r *planRepo) SavePlan(ctx context.Context, op model.AuditOperation, month string, revision int64, manual bool) error {
 	if err := r.lockPlan(ctx, op.BudgetID); err != nil {
 		return err
 	}
-	tag, err := r.Executor(ctx).Exec(ctx, `
+	return r.execOne(ctx, repository.ErrAuditConflict, `
  WITH saved AS (
  INSERT INTO monthly_plans(budget_id,month,revision,captured_by,manual,assignments)
  SELECT $1,$2,$3::bigint+1,$4,$5,coalesce((
@@ -54,13 +56,9 @@ func (r *auditRepo) SavePlan(ctx context.Context, op model.AuditOperation, month
  SELECT budget_id,$6,'monthly_plans',id,revision,'CREATE',month,
  jsonb_build_object('plan',jsonb_build_object('type','set','from',null,'to',CASE WHEN manual THEN 'Manual' ELSE 'Automatic' END))
  FROM saved`, op.BudgetID, month, revision, op.UserID, manual, op.ID)
-	if err == nil && tag.RowsAffected() != 1 {
-		return repository.ErrAuditConflict
-	}
-	return err
 }
 
-func (r *auditRepo) Plan(ctx context.Context, budget uuid.UUID, month string) (model.MonthlyPlan, error) {
+func (r *planRepo) Plan(ctx context.Context, budget uuid.UUID, month string) (model.MonthlyPlan, error) {
 	var p model.MonthlyPlan
 	err := r.Executor(ctx).QueryRow(ctx, `
  WITH plan AS (SELECT * FROM monthly_plans WHERE budget_id=$1 AND month=$2 ORDER BY revision DESC LIMIT 1),

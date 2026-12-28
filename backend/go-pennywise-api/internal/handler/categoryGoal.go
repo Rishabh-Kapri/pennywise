@@ -1,74 +1,35 @@
 package handler
 
 import (
-	"errors"
 	"net/http"
+
+	"github.com/gin-gonic/gin"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
 // CategoryGoalHandler serves a category's target at /api/categories/:id/goal.
-type CategoryGoalHandler interface {
-	Upsert(c *gin.Context)
-	Delete(c *gin.Context)
-}
+type CategoryGoalHandler struct{ Service service.CategoryGoalService }
 
-type categoryGoalHandler struct {
-	service service.CategoryGoalService
-}
-
-func NewCategoryGoalHandler(service service.CategoryGoalService) CategoryGoalHandler {
-	return &categoryGoalHandler{service: service}
-}
+var categoryGoalErrors = errorMap{cases: []errorCase{
+	{model.ErrInvalidGoal, http.StatusBadRequest, ""},
+	{service.ErrCategoryNotFound, http.StatusNotFound, ""},
+	{service.ErrCategoryGoalNotFound, http.StatusNotFound, ""},
+}}
 
 // Upsert sets (or replaces) a category's target.
-func (h *categoryGoalHandler) Upsert(c *gin.Context) {
-	ctx := c.Request.Context()
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid category id"})
-		return
-	}
+func (h CategoryGoalHandler) Upsert(c *gin.Context) {
 	var body model.CategoryGoal
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	if id, ok := pathUUID(c, "id", "invalid category id"); ok && bindJSON(c, &body) {
+		goal, err := h.Service.Upsert(c.Request.Context(), id, body)
+		categoryGoalErrors.answer(c, http.StatusOK, goal, err)
 	}
-
-	goal, err := h.service.Upsert(ctx, id, body)
-	if err != nil {
-		goalError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, goal)
 }
 
 // Delete removes a category's target.
-func (h *categoryGoalHandler) Delete(c *gin.Context) {
-	ctx := c.Request.Context()
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid category id"})
-		return
-	}
-	if err := h.service.Delete(ctx, id); err != nil {
-		goalError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"goal": nil})
-}
-
-func goalError(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, model.ErrInvalidGoal):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-	case errors.Is(err, service.ErrCategoryNotFound), errors.Is(err, service.ErrCategoryGoalNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+func (h CategoryGoalHandler) Delete(c *gin.Context) {
+	if id, ok := pathUUID(c, "id", "invalid category id"); ok {
+		categoryGoalErrors.answer(c, http.StatusOK, gin.H{"goal": nil}, h.Service.Delete(c.Request.Context(), id))
 	}
 }

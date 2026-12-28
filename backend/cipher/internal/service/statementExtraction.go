@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
@@ -45,10 +46,15 @@ If a page continues an account from an earlier page without repeating its header
 Respond with JSON only:
 {"sections": [{"accountLabel": "", "accountNumber": "", "currency": "", "periodStart": null, "periodEnd": null, "openingBalance": null, "closingBalance": null, "rows": [{"date": "", "description": "", "payee": "", "amount": 0, "direction": "debit", "balance": null, "reference": "", "page": 1}]}]}`
 
+// StatementExtractor reads statement text into rows.
+type StatementExtractor struct {
+	Chain *ModelChain
+}
+
 // ExtractStatement pulls the transaction rows out of one chunk of statement
 // text. It returns what the model produced; the API validates every row and
 // reconciles balances, since it is the side that knows the ledger.
-func (s *predictionService) ExtractStatement(
+func (e StatementExtractor) ExtractStatement(
 	ctx context.Context,
 	req sharedModel.StatementExtractRequest,
 ) (*sharedModel.StatementExtractResponse, error) {
@@ -61,33 +67,20 @@ func (s *predictionService) ExtractStatement(
 			"statement chunk is %d characters, limit is %d", len(runes), maxStatementChunkRunes)
 	}
 
-	res, err := s.chatWithFallback(ctx, "statement:extract", func(model string) sharedModel.ChatRequest {
-		return sharedModel.ChatRequest{
-			Model: model,
-			Messages: []sharedModel.AgentMessage{
-				{
-					Role:    sharedModel.RoleSystem,
-					Content: []sharedModel.ContentBlock{{Type: "text", Text: statementExtractionPrompt}},
-				},
-				{
-					Role:    sharedModel.RoleUser,
-					Content: []sharedModel.ContentBlock{{Type: "text", Text: statementExtractionInput(req, text)}},
-				},
-			},
-			Temperature: 0,
-			MaxTokens:   cloudMaxOutputTokens,
-			Stream:      false,
-			Format:      "json",
-			// Transcription, not analysis: at a reasoning model's default
-			// effort the thinking used most of the output budget and the row
-			// list was cut off mid-JSON.
-			ReasoningEffort: "low",
-		}
+	res, err := e.Chain.chat(ctx, "statement:extract", sharedModel.ChatRequest{
+		Messages:    llm.Prompt(statementExtractionPrompt, statementExtractionInput(req, text)),
+		Temperature: 0,
+		MaxTokens:   cloudMaxOutputTokens,
+		Format:      "json",
+		// Transcription, not analysis: at a reasoning model's default
+		// effort the thinking used most of the output budget and the row
+		// list was cut off mid-JSON.
+		ReasoningEffort: "low",
 	})
 	if err != nil {
 		return nil, err
 	}
-	if res == nil || len(res.Message.Content) == 0 {
+	if len(res.Message.Content) == 0 {
 		return nil, errs.New(errs.CodeInternalError, "statement extraction: no content returned")
 	}
 	if res.StopReason == sharedModel.StopReasonMaxTokens {

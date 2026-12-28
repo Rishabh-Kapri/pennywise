@@ -23,6 +23,9 @@ func AllowList(text string) string {
 // AllowListBlanks is AllowList with what each blank stands for, to turn a
 // model's answer back on this side.
 func AllowListBlanks(text string) (string, map[string]string) {
+	// Before recognizing an account ending, discard credentials such as the
+	// four digits in "use this OTP to verify your account 4829".
+	text = secretSpans(text, "*").apply(text)
 	b := blanks{given: map[string]string{}, values: map[string]string{}}
 	at := 0
 	for _, m := range safeValueRe.FindAllStringSubmatchIndex(text, -1) {

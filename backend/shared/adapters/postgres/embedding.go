@@ -18,29 +18,7 @@ func NewEmbeddingRepository(pool *pgxpool.Pool) repository.EmbeddingRepository {
 }
 
 func (er *embeddingRepository) Get(ctx context.Context, docType string, embedding []float64, limit int64) ([]model.Embedding, error) {
-	embeddingStr := model.FormatVector(embedding)
-	// rows, err := er.db.Query(
-	// 	ctx, `
-	// 		SELECT
-	// 			content,
-	// 			doc_type,
-	// 			source_id,
-	// 			sequence_index,
-	// 			email,
-	// 			created_at,
-	// 			updated_at,
-	// 	    1 - (embedding <=> $2) AS similarity_score
-	// 		FROM
-	// 			embeddings
-	// 		WHERE
-	// 			doc_type = $1
-	// 		ORDER BY
-	// 	    embedding <=> $2 ASC
-	// 		LIMIT $3;
-	//   `, docType, embeddingStr, limit,
-	// )
-	rows, err := er.Executor(ctx).Query(
-		ctx, `
+	return queryAll(ctx, er, byName[model.Embedding], `
 			SELECT
 				content,
 				doc_type,
@@ -54,38 +32,11 @@ func (er *embeddingRepository) Get(ctx context.Context, docType string, embeddin
 			WHERE doc_type = $1
 			ORDER BY embedding <=> $2 ASC
 			LIMIT $3;
-		`, docType, embeddingStr, limit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var embeddings []model.Embedding
-	for rows.Next() {
-		var e model.Embedding
-		if err = rows.Scan(
-			&e.Content,
-			&e.DocType,
-			&e.SourceID,
-			&e.SequenceIndex,
-			&e.Email,
-			&e.CreatedAt,
-			&e.UpdatedAt,
-			&e.SimilarityScore,
-		); err != nil {
-			return nil, err
-		}
-		embeddings = append(embeddings, e)
-	}
-
-	return embeddings, nil
+		`, docType, model.FormatVector(embedding), limit)
 }
 
 func (er *embeddingRepository) Create(ctx context.Context, data model.Embedding, embedding []float64) error {
-	embeddingStr := model.FormatVector(embedding)
-	_, err := er.Executor(ctx).Exec(
-		ctx, `
+	return er.exec(ctx, `
 	  INSERT INTO embeddings (
 		  content,
 		  doc_type,
@@ -96,7 +47,5 @@ func (er *embeddingRepository) Create(ctx context.Context, data model.Embedding,
 		  created_at,
 		  updated_at
 		) VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
-	`, data.Content, data.DocType, embeddingStr, data.SourceID, data.SequenceIndex, data.Email,
-	)
-	return err
+	`, data.Content, data.DocType, model.FormatVector(embedding), data.SourceID, data.SequenceIndex, data.Email)
 }

@@ -20,7 +20,7 @@ const (
 // Health puts seven indicators side by side, each with what it's made of.
 type Health struct {
 	Goals   PlanGoals
-	Reports ReportService
+	Reports *ReportService
 }
 
 // monthMoney is one month's flows and what was there at its end.

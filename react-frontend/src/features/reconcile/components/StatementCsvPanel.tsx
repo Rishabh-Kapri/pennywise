@@ -2,8 +2,10 @@ import { CircleNotch, X } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient, errorMessage } from '@/utils';
 import { parseExport } from '../parseExport';
-import { Button } from '@/components/common';
-import styles from './StatementReconcile.module.css';
+import { IconButton } from '@/components/common';
+import parts from './StatementParts.module.css';
+import panel from './FilePanel.module.css';
+import styles from './StatementCsvPanel.module.css';
 
 /** A line to show, 1-based; `at` makes asking for the same line again count. */
 export interface CsvLineRequest {
@@ -55,19 +57,17 @@ export function StatementCsvPanel({
   }, [request, records]);
 
   return (
-    <aside className={styles.pdfPanel} aria-label="Statement CSV">
-      <div className={styles.pdfBar}>
+    <aside className={panel.pdfPanel} aria-label="Statement CSV">
+      <div className={panel.pdfBar}>
         <span>{request ? `Line ${request.line}` : 'Statement CSV'}</span>
-        <span className={styles.spacer} />
-        <Button variant="ghost" iconOnly title="Close the CSV" aria-label="Close the CSV" onClick={onClose}>
-          <X size={17} />
-        </Button>
+        <span className={parts.spacer} />
+        <IconButton label="Close the CSV" title="Close the CSV" icon={<X size={17} />} onClick={onClose} />
       </div>
       {error ? (
-        <p className={styles.error}>{error}</p>
+        <p className={parts.error}>{error}</p>
       ) : text === null ? (
-        <div className={styles.pdfLoading}>
-          <CircleNotch size={24} className={styles.spin} />
+        <div className={panel.pdfLoading}>
+          <CircleNotch size={24} className={parts.spin} />
         </div>
       ) : (
         <div ref={bodyRef} className={styles.csvBody}>

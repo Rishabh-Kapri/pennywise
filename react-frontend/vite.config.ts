@@ -30,6 +30,7 @@ const PAGES: Record<string, string> = {
   accounts: 'features/accounts/components/Accounts.tsx',
   payees: 'features/payees/components/Payees.tsx',
   reports: 'features/reports/components/Reports.tsx',
+  plan: 'features/planning/Plan.tsx',
   settings: 'features/settings/components/Settings.tsx',
 };
 

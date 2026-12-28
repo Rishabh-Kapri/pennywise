@@ -25,7 +25,7 @@ func TestARefundMessageIsAskedAbout(t *testing.T) {
 	run := func(m model.ReceivedMessage, verdict ports.TxnVerdict, read model.RefundRead) *fakeBroker {
 		t.Helper()
 		b := &fakeBroker{}
-		deps := WorkerDeps{Broker: b, Pipeline: fakePipeline{checker: &fakeChecker{verdict: verdict}, extractor: fakeExtractor{refund: read}}}
+		deps := MessageDeps{Broker: b, Pipeline: fakePipeline{checker: &fakeChecker{verdict: verdict}, extractor: fakeExtractor{refund: read}}}
 		j, _ := newJob(t, m)
 		_, err := messageReceived(deps)(context.Background(), j)
 		require.NoError(t, err)

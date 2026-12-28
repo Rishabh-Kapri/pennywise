@@ -9,13 +9,51 @@ import (
 	"image"
 	"image/draw"
 	"image/jpeg"
+	_ "image/png"
 )
+
+// Allow a typical 12 MP phone photo, or four of them together. During
+// rotation the decoder and two RGBA buffers can be live at once. The side
+// limit also bounds row and resampling buffers for extremely thin pictures.
+const (
+	MaxPixels      = 16_000_000
+	MaxBatchPixels = 50_000_000
+	maxSide        = 16_384
+)
+
+// PixelBudget checks a batch of headers before any pixels are unpacked.
+type PixelBudget struct{ used int }
+
+func (b *PixelBudget) Add(size image.Config) bool {
+	if size.Width <= 0 || size.Height <= 0 || size.Width > maxSide || size.Height > maxSide {
+		return false
+	}
+	pixels := size.Width * size.Height
+	if pixels > MaxPixels || b.used+pixels > MaxBatchPixels {
+		return false
+	}
+	b.used += pixels
+	return true
+}
+
+// TooLarge checks the dimensions without decoding pixel data. The caller
+// handles unreadable files separately.
+func TooLarge(file []byte) bool {
+	size, _, err := image.DecodeConfig(bytes.NewReader(file))
+	var budget PixelBudget
+	return err == nil && !budget.Add(size)
+}
 
 // Upright returns a JPEG whose EXIF note says to turn it as one that needs no
 // turning. Any other file, or one that can't be read, comes back as it is.
 func Upright(file []byte) []byte {
 	turned := Orientation(file)
 	if turned < 2 || turned > 8 {
+		return file
+	}
+	size, err := jpeg.DecodeConfig(bytes.NewReader(file))
+	var budget PixelBudget
+	if err != nil || !budget.Add(size) {
 		return file
 	}
 	src, err := jpeg.Decode(bytes.NewReader(file))
@@ -38,10 +76,11 @@ func Turn(src *image.RGBA, orientation int) *image.RGBA {
 		return src
 	}
 	w, h := src.Rect.Dx(), src.Rect.Dy()
-	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	bounds := image.Rect(0, 0, w, h)
 	if orientation >= 5 {
-		dst = image.NewRGBA(image.Rect(0, 0, h, w))
+		bounds = image.Rect(0, 0, h, w)
 	}
+	dst := image.NewRGBA(bounds)
 	for y := range h {
 		for x := range w {
 			dx, dy := x, y

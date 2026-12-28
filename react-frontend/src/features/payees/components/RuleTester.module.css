@@ -1,0 +1,33 @@
+.tester {
+  display: grid;
+  grid-template-columns: minmax(14rem, 22rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6rem 1.25rem;
+  padding: 0.9rem 1.1rem;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.head > svg {
+  flex-shrink: 0;
+  margin-top: 0.15rem;
+  color: var(--color-primary-light);
+}
+
+.result {
+  grid-column: 1 / -1;
+}
+
+.result p {
+  white-space: normal;
+}
+
+@media (max-width: 1100px) {
+  .tester {
+    grid-template-columns: 1fr;
+  }
+}

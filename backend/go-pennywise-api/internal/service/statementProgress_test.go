@@ -3,17 +3,18 @@ package service
 import (
 	"testing"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/google/uuid"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
 func TestStatementProgressReconciled(t *testing.T) {
 	acc := uuid.New()
 	clean := func() model.StatementSectionReconciliation {
 		return model.StatementSectionReconciliation{
-			AccountID:    &acc,
-			Matched:      []model.StatementMatch{{Kind: model.StatementMatchExact}},
-			BalanceCheck: &model.StatementBalanceCheck{OK: true},
+			StatementSection: model.StatementSection{AccountID: &acc},
+			Matched:          []model.StatementMatch{{Kind: model.StatementMatchExact}},
+			BalanceCheck:     &model.StatementBalanceCheck{OK: true},
 		}
 	}
 	if !statementProgress([]model.StatementSectionReconciliation{clean()}, 0).Reconciled {

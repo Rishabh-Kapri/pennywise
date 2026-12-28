@@ -164,7 +164,3 @@ export const llmApi = {
   deleteModel: (id: string) => apiClient.delete<void>(`ai-models/${id}`),
   testModel: (id: string) => apiClient.post<AIModelTestResult>(`ai-models/${id}/test`, {})
 };
-
-export function errorText(err: unknown, fallback: string): string {
-  return err instanceof Error && err.message ? err.message : fallback;
-}

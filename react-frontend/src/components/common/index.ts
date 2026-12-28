@@ -1,11 +1,14 @@
 // The app's UI kit: import primitives from '@/components/common', never restyle
 // a button, pill or input in a feature's CSS module.
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './Button/Button';
+export { IconButton } from './Button/IconButton';
 export { buttonClassName } from './Button/buttonClassName';
 export { Pill, type PillProps, type PillTone } from './Pill/Pill';
 export {
   Field,
+  InputField,
   Input,
+  Options,
   Select,
   Textarea,
   type FieldProps,

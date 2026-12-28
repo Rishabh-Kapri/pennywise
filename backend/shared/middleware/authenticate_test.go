@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
@@ -61,9 +63,7 @@ func (f *fakeKeys) UpdateLastUsed(context.Context, uuid.UUID) error { return nil
 func signToken(t *testing.T, claims jwt.MapClaims, secret string) string {
 	t.Helper()
 	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return tok
 }
 
@@ -261,9 +261,7 @@ func TestInternalRequestWithAKnownTokenIsAServicePrincipal(t *testing.T) {
 	s := newSetup()
 	services, err := factory.NewServiceAuthenticator(context.Background(),
 		factory.ServiceAuthConfig{Tokens: "cipher:secret"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	r := newRouter(s, middleware.InternalRequestAuth("own", services))
 	w := do(r, func(req *http.Request) {
 		req.Header.Set(utils.HeaderInternalService, "true")

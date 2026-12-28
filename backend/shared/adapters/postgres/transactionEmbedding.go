@@ -20,9 +20,7 @@ func NewTransactionEmbeddingRepository(pool *pgxpool.Pool) repository.Transactio
 }
 
 func (r *transactionEmbeddingRepository) SearchSimilar(ctx context.Context, budgetID uuid.UUID, amount float64, embedding []float64, limit int) ([]model.TransactionEmbedding, error) {
-	embeddingStr := model.FormatVector(embedding)
-	rows, err := r.Executor(ctx).Query(
-		ctx, `
+	results, err := queryAll(ctx, r, byName[model.TransactionEmbedding], `
 			SELECT
 				id,
 				budget_id,
@@ -45,43 +43,15 @@ func (r *transactionEmbeddingRepository) SearchSimilar(ctx context.Context, budg
         (embedding <=> $1) +
         (COALESCE(ABS(ABS(amount) - ABS($4)) / NULLIF(GREATEST(ABS(amount), ABS($4)), 0), 0) * 0.15) ASC
 			LIMIT $3
-		`, embeddingStr, budgetID, limit, amount,
-	)
+		`, model.FormatVector(embedding), budgetID, limit, amount)
 	if err != nil {
 		return nil, errs.Wrap(errs.CodeInternalError, "SearchSimilar", err)
-	}
-	defer rows.Close()
-
-	var results []model.TransactionEmbedding
-	for rows.Next() {
-		var e model.TransactionEmbedding
-		if err := rows.Scan(
-			&e.ID,
-			&e.BudgetID,
-			&e.EmbeddingText,
-			&e.PayeeID,
-			&e.CategoryID,
-			&e.Amount,
-			&e.Source,
-			&e.VectorDistance,
-			&e.AmountPenalty,
-			&e.CreatedAt,
-			&e.UpdatedAt,
-		); err != nil {
-			return nil, errs.Wrap(errs.CodeInternalError, "SearchSimilar scan", err)
-		}
-		results = append(results, e)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
 	}
 	return results, nil
 }
 
 func (r *transactionEmbeddingRepository) Upsert(ctx context.Context, data model.TransactionEmbedding, embedding []float64) error {
-	embeddingStr := model.FormatVector(embedding)
-	executor := r.Executor(ctx)
-	query := `
+	return r.exec(ctx, `
 	  INSERT INTO transaction_embeddings (
 	    budget_id, embedding_text, embedding, payee_id, category_id, amount, source
 	  ) VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -93,13 +63,7 @@ func (r *transactionEmbeddingRepository) Upsert(ctx context.Context, data model.
 	    category_id = EXCLUDED.category_id,
 	    payee_id = EXCLUDED.payee_id,
 	    updated_at = NOW()
-	`
-	_, err := executor.Exec(
-		ctx,
-		query,
-		data.BudgetID, data.EmbeddingText, embeddingStr,
-		data.PayeeID, data.CategoryID,
-		data.Amount, data.Source,
-	)
-	return err
+	`,
+		data.BudgetID, data.EmbeddingText, model.FormatVector(embedding),
+		data.PayeeID, data.CategoryID, data.Amount, data.Source)
 }

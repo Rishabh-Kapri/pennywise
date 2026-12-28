@@ -24,6 +24,8 @@ export const SMS_TASK_KEY = 'SmsReceived';
 export const SMS_INGEST_PATH = 'ingest/sms';
 export const SMS_OUTBOX_KEY = 'pennywise_sms_outbox';
 export const SMS_OUTBOX_MAX = 50;
+// SmsHeadlessTaskService allows 30 seconds, including startup and outbox writes.
+const DRAIN_TIMEOUT_MS = 25_000;
 
 export type SmsMessage = { sender?: string | null; body?: string | null; timestamp?: number };
 
@@ -84,6 +86,13 @@ export async function configureSms(budgetId: string | null, userId: string) {
   if (!budgetId) return;
   const deviceId = await installationId();
   await AsyncStorage.setItem(ROUTE_KEY, JSON.stringify({ userId, budgetId, deviceId }));
+}
+
+/** Remove only the departing member's messages, even if an old drain is still finishing. */
+export async function clearSmsForUser(userId: string) {
+  await mutateOutbox((items) => ({ items: items.filter((item) => item.route.userId !== userId), result: undefined }));
+  const raw = await AsyncStorage.getItem(ROUTE_KEY);
+  if (raw && JSON.parse(raw).userId === userId) await AsyncStorage.removeItem(ROUTE_KEY);
 }
 
 async function readOutbox(): Promise<OutboxItem[]> {
@@ -152,7 +161,7 @@ export type DrainResult = { kind: 'empty' } | { kind: 'stopped'; error: string }
  * stops at the first failure. Signed out means nobody to send for, so the
  * outbox is cleared.
  */
-async function runDrain(): Promise<DrainResult> {
+async function runDrain(deadline: number): Promise<DrainResult> {
   for (;;) {
     const next = await mutateOutbox((items) => ({ items, result: items[0] }));
     if (!next) return { kind: 'empty' };
@@ -163,11 +172,14 @@ async function runDrain(): Promise<DrainResult> {
     }
     try {
       await headlessApi.post(SMS_INGEST_PATH, { ...next.payload, deviceId: route.deviceId }, {
-        baseUrl: config.ingestBaseUrl, budgetId: route.budgetId, expectedUserId: route.userId
+        baseUrl: config.ingestBaseUrl, budgetId: route.budgetId, expectedUserId: route.userId, deadline
       });
     } catch (error) {
       if (error instanceof NotAuthenticatedError) {
-        await mutateOutbox(() => ({ items: [], result: undefined }));
+        await mutateOutbox((items) => ({
+          items: items.filter((item) => item.route.userId !== route.userId),
+          result: undefined
+        }));
         return { kind: 'signedOut' };
       }
       const message = error instanceof Error ? error.message : String(error);
@@ -205,7 +217,8 @@ const accepted = new Set<string>();
  * The later drain finds whatever the earlier one left.
  */
 function drain(): Promise<DrainResult> {
-  const run = drainChain.then(runDrain);
+  const deadline = Date.now() + DRAIN_TIMEOUT_MS;
+  const run = drainChain.then(() => runDrain(deadline));
   drainChain = run.catch(() => undefined);
   return run;
 }

@@ -2,7 +2,6 @@ package worker
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/jobrunner"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -17,15 +16,10 @@ type MerchantMemory interface {
 
 // paymentRemember handles model.JobTypePaymentRemember.
 func paymentRemember(merchants MerchantMemory) jobrunner.HandlerFunc {
-	return func(ctx context.Context, j *job.Job) (json.RawMessage, error) {
-		ctx, budgetID, err := jobrunner.BudgetContext(ctx, j)
-		if err != nil {
-			return nil, err
-		}
-		p, err := jobrunner.DecodePayload[model.PaymentRememberPayload](j)
-		if err != nil || len(p.TransactionIDs) == 0 {
-			return nil, err
+	return jobrunner.ForBudget(func(ctx context.Context, _ *job.Job, budgetID uuid.UUID, p model.PaymentRememberPayload) (any, error) {
+		if len(p.TransactionIDs) == 0 {
+			return nil, nil
 		}
 		return nil, merchants.Remember(ctx, budgetID, p.TransactionIDs)
-	}
+	})
 }

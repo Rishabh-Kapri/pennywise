@@ -53,7 +53,6 @@ func NewResolver(
 		httpClient:        httpClient,
 		tel:               tel,
 		usage:             usage,
-		mu:                sync.Mutex{},
 		llmRegistry:       make(map[string]*llm.ObservedLLM),
 		decisionsRegistry: make(map[string]decisions.Decisions),
 		embedderRegistry:  make(map[string]client.Embedder),
@@ -67,26 +66,47 @@ func (r *resolver) cacheKey(m sharedModel.UserLLMModel) string {
 	return base64.StdEncoding.EncodeToString([]byte(key))
 }
 
-func (r *resolver) ResolveLLM(m sharedModel.UserLLMModel) (*llm.ObservedLLM, error) {
+// cached returns the client an earlier call made for m, or makes one with m's
+// decrypted key.
+func cached[C any](
+	r *resolver,
+	clients map[string]C,
+	m sharedModel.UserLLMModel,
+	build func(apikey string) (C, error),
+) (C, error) {
 	key := r.cacheKey(m)
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if client, ok := r.llmRegistry[key]; ok {
+	if client, ok := clients[key]; ok {
 		return client, nil
 	}
-
+	var zero C
 	apikey, err := r.openKey(m)
 	if err != nil {
-		return nil, err
+		return zero, err
 	}
+	client, err := build(apikey)
+	if err != nil {
+		return zero, err
+	}
+	clients[key] = client
+	return client, nil
+}
+
+func (r *resolver) ResolveLLM(m sharedModel.UserLLMModel) (*llm.ObservedLLM, error) {
+	return cached(r, r.llmRegistry, m, func(apikey string) (*llm.ObservedLLM, error) { return r.newLLM(m, apikey) })
+}
+
+func (r *resolver) newLLM(m sharedModel.UserLLMModel, apikey string) (*llm.ObservedLLM, error) {
 	providerType := "cloud"
 	if m.Local() {
 		providerType = "local"
 	}
 
 	var client llm.LLM
+	var err error
 	switch m.Provider {
 	case sharedModel.LLMProviderOpenAI:
 		client, err = llmProviders.NewOpenAIClientWithKey(apikey)
@@ -108,12 +128,10 @@ func (r *resolver) ResolveLLM(m sharedModel.UserLLMModel) (*llm.ObservedLLM, err
 	if m.Local() {
 		client = ownServer{client}
 	}
-	observed := llm.NewObservedLLM(llmusage.WrapLLM(client, usageKey(m), r.usage), r.tel, providerType).
+	return llm.NewObservedLLM(llmusage.WrapLLM(client, usageKey(m), r.usage), r.tel, providerType).
 		WithPrivacy(func(ctx context.Context) *privacy.Session {
 			return privacy.ForModel(ctx, m, llmusage.PurposeFrom(ctx, sharedModel.LLMPurposeOther))
-		})
-	r.llmRegistry[key] = observed
-	return observed, nil
+		}), nil
 }
 
 // usageKey says which saved model, on whose key, a call ran on, for its
@@ -138,49 +156,22 @@ func (r *resolver) openKey(m sharedModel.UserLLMModel) (string, error) {
 }
 
 func (r *resolver) ResolveEmbedder(m sharedModel.UserLLMModel) (client.Embedder, error) {
-	key := r.cacheKey(m)
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if embedder, ok := r.embedderRegistry[key]; ok {
-		return embedder, nil
-	}
-
-	apikey, err := r.openKey(m)
-	if err != nil {
-		return nil, err
-	}
-	embedder, err := client.NewUserEmbedder(m.Provider, m.BaseURL, apikey, r.httpClient)
-	if err != nil {
-		return nil, err
-	}
-	embedder = maskedEmbedder{llmusage.WrapEmbedder(embedder, usageKey(m), r.usage), m.UserID, m.Local()}
-	r.embedderRegistry[key] = embedder
-	return embedder, nil
+	return cached(r, r.embedderRegistry, m, func(apikey string) (client.Embedder, error) {
+		embedder, err := client.NewUserEmbedder(m.Provider, m.BaseURL, apikey, r.httpClient)
+		if err != nil {
+			return nil, err
+		}
+		return maskedEmbedder{llmusage.WrapEmbedder(embedder, usageKey(m), r.usage), m.UserID, m.Local()}, nil
+	})
 }
 
 func (r *resolver) ResolveDecisions(m sharedModel.UserLLMModel) (decisions.Decisions, error) {
-	key := r.cacheKey(m)
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if client, ok := r.decisionsRegistry[key]; ok {
-		return client, nil
-	}
-
-	apikey, err := r.openKey(m)
-	if err != nil {
-		return nil, err
-	}
-
-	// Any key can be used with a decisions endpoint, whichever provider it's for.
-	client, err := decisionProviders.NewOpenRouterClient(m.Endpoint, apikey, r.httpClient)
-	if err != nil {
-		return nil, err
-	}
-	client = maskedDecisions{llmusage.WrapDecisions(client, usageKey(m), r.usage), m}
-	r.decisionsRegistry[key] = client
-	return client, nil
+	return cached(r, r.decisionsRegistry, m, func(apikey string) (decisions.Decisions, error) {
+		// Any key can be used with a decisions endpoint, whichever provider it's for.
+		client, err := decisionProviders.NewOpenRouterClient(m.Endpoint, apikey, r.httpClient)
+		if err != nil {
+			return nil, err
+		}
+		return maskedDecisions{llmusage.WrapDecisions(client, usageKey(m), r.usage), m}, nil
+	})
 }

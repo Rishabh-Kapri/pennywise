@@ -29,11 +29,10 @@ func ServerTiming() gin.HandlerFunc {
 		// A response with no body is flushed by gin itself, not through w.
 		w.stamp()
 
-		db, queries := timing.DB()
 		trace.SpanFromContext(ctx).SetAttributes(
-			attribute.Float64("pennywise.db.duration_ms", millis(db)),
-			attribute.Int64("pennywise.db.queries", queries),
-			attribute.Float64("pennywise.db.pool_wait_ms", millis(timing.PoolWait())),
+			attribute.Float64("pennywise.db.duration_ms", millis(timing.QueryTime.Load())),
+			attribute.Int64("pennywise.db.queries", timing.Queries.Load()),
+			attribute.Float64("pennywise.db.pool_wait_ms", millis(timing.PoolWait.Load())),
 		)
 	}
 }
@@ -53,14 +52,14 @@ func (w *timingWriter) stamp() {
 		return
 	}
 	w.stamped = true
-	db, queries := w.timing.DB()
 	w.Header().Set(serverTimingHeader, fmt.Sprintf(
 		`db;dur=%.1f;desc="%d queries", pool;dur=%.1f, total;dur=%.1f`,
-		millis(db), queries, millis(w.timing.PoolWait()), millis(time.Since(w.start)),
+		millis(w.timing.QueryTime.Load()), w.timing.Queries.Load(),
+		millis(w.timing.PoolWait.Load()), millis(int64(time.Since(w.start))),
 	))
 }
 
-func millis(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
+func millis(nanos int64) float64 { return float64(nanos) / float64(time.Millisecond) }
 
 func (w *timingWriter) WriteHeader(code int) {
 	w.stamp()

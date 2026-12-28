@@ -8,54 +8,36 @@ import { preloadCurrentPage } from './pages';
 import { openingAccountId } from './startupRequests';
 import { store, type AppDispatch } from './store';
 
-let startupBudgets: Promise<unknown> | null = null;
+let startupBudgets: { sessionId: string | null; request: Promise<unknown> } | null = null;
 /** The page `startApp` loaded everything for, until that page asks. */
-let startedPage: 'dashboard' | 'payees' | null = null;
+const started = new Map<'dashboard' | 'payees', number>();
 
-/** Loads the figures only the dashboard shows, when the visit opens on it. */
-function startDashboard() {
-  const { budgets, dashboard } = store.getState();
-  const { selectedBudget, selectedMonth } = budgets;
-  const path = window.location.pathname;
-  // Already requested, by this function or by the page itself.
-  if (dashboard.activityRequestId) return;
-  if (!selectedBudget || (path !== '/' && path !== '/dashboard')) return;
-  startedPage = 'dashboard';
-  void store.dispatch(fetchDashboardActivity());
-  void store.dispatch(fetchDashboardCashFlow(selectedMonth));
-}
+/** True once, for the page that `startApp` already loaded everything for. */
+export const takeStarted = (page: 'dashboard' | 'payees') =>
+  started.get(page) === store.getState().budgets.visit && started.delete(page);
 
 /**
- * Loads what the other pages open with. Their requests are already out
+ * Loads what only the open page shows. Its requests are already out
  * (`early.ts`), so the first render usually has the server's figures.
  */
 function startPage() {
   const { budgets, reports } = store.getState();
-  const budgetId = budgets.selectedBudget?.id;
-  if (!budgetId) return;
-  switch (window.location.pathname) {
-    case '/accounts': {
-      const accountId = openingAccountId(budgetId);
-      if (accountId) void store.dispatch(fetchAllTransaction({ accountIds: [accountId] }));
-      break;
-    }
-    case '/payees':
-      // `loadBudgetData` has the payees themselves.
-      startedPage = 'payees';
-      void store.dispatch(fetchPayeeStats());
-      void store.dispatch(fetchPayeeRules());
-      break;
-    case '/reports':
-      void store.dispatch(fetchCashFlowReport({ range: reports.range, filters: reports.filters }));
-      break;
+  const path = window.location.pathname;
+  if (path === '/' || path === '/dashboard') {
+    started.set('dashboard', budgets.visit);
+    void store.dispatch(fetchDashboardActivity());
+    void store.dispatch(fetchDashboardCashFlow(budgets.selectedMonth));
+  } else if (path === '/payees') {
+    // `loadBudgetData` has the payees themselves.
+    started.set('payees', budgets.visit);
+    void store.dispatch(fetchPayeeStats());
+    void store.dispatch(fetchPayeeRules());
+  } else if (path === '/reports') {
+    void store.dispatch(fetchCashFlowReport({ range: reports.range, filters: reports.filters }));
+  } else if (path === '/accounts') {
+    const accountId = openingAccountId(budgets.selectedBudget?.id ?? '');
+    if (accountId) void store.dispatch(fetchAllTransaction({ accountIds: [accountId] }));
   }
-}
-
-/** True once, for the page that `startApp` already loaded everything for. */
-export function takeStarted(page: 'dashboard' | 'payees'): boolean {
-  if (startedPage !== page) return false;
-  startedPage = null;
-  return true;
 }
 
 /**
@@ -66,22 +48,19 @@ export function takeStarted(page: 'dashboard' | 'payees'): boolean {
  */
 export function startApp(): Promise<unknown> {
   const { auth, budgets } = store.getState();
-  const signedIn = Boolean(auth.tokens);
-  const page = preloadCurrentPage(signedIn);
-  if (!signedIn) return page;
+  const page = preloadCurrentPage(Boolean(auth.tokens));
+  if (!auth.tokens) return page;
   if (budgets.isRestored) {
     loadBudgetData(store.dispatch, store.getState);
-    startDashboard();
     startPage();
   }
-  startupBudgets = store.dispatch(fetchAllBudgets());
-  void startupBudgets.then(startDashboard);
+  startupBudgets = { sessionId: auth.sessionId, request: store.dispatch(fetchAllBudgets()) };
   return page;
 }
 
 /** Loads the budgets for `Layout`, joining the load from `startApp` the first time. */
 export function loadBudgets(dispatch: AppDispatch): Promise<unknown> {
-  const started = startupBudgets;
+  const joined = startupBudgets;
   startupBudgets = null;
-  return started ?? dispatch(fetchAllBudgets());
+  return joined?.sessionId === store.getState().auth.sessionId ? joined.request : dispatch(fetchAllBudgets());
 }

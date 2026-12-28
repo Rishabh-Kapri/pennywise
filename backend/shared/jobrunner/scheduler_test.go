@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	jobPort "github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/google/uuid"
 )
@@ -81,9 +83,7 @@ func TestFireDueSkipsABadCronAndKeepsGoing(t *testing.T) {
 	}}
 	broker := &scheduleBroker{}
 	fireDue(context.Background(), store, broker, time.Now())
-	if len(broker.got) != 1 {
-		t.Fatalf("queued %d", len(broker.got))
-	}
+	require.Len(t, broker.got, 1, "queued")
 	if _, moved := store.advanced[good]; !moved {
 		t.Fatal("the good schedule should move on")
 	}

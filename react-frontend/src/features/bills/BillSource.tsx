@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/common';
 import { apiClient } from '../../utils/api';
-import { shortDay } from '../owed/shortDay';
+import { shortDay } from '@/utils/date.utils';
 import styles from '../owed/Owed.module.css';
 import type { Bill, BillMessage } from './useBills';
 

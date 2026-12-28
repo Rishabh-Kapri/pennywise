@@ -7,6 +7,9 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -141,4 +144,18 @@ func TestSortReceiptLeavesOutWhatItCannotPlace(t *testing.T) {
 	}
 	require.Contains(t, f.got.Messages[1].Content[0].Text, "Names used before:\n- frying pan\n")
 	require.Nil(t, r.Items[0].CategoryID, "the caller's items are untouched")
+}
+
+func TestLongPDFRejectedBeforeRendering(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses shell scripts in place of Poppler")
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("RENDER_STARTED", filepath.Join(dir, "rendered"))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "pdfinfo"), []byte("#!/bin/sh\necho 'Pages: 9'\n"), 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "pdftoppm"), []byte("#!/bin/sh\n: > \"$RENDER_STARTED\"\n"), 0700))
+	_, err := (Renderer{}).Pages(t.Context(), [][]byte{[]byte("%PDF-1.4")})
+	require.ErrorContains(t, err, "at most 8 pages")
+	require.NoFileExists(t, os.Getenv("RENDER_STARTED"))
 }

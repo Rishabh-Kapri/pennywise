@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { ChevronLeft } from 'lucide-react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Card } from '../../../components/Card';
 import { Screen } from '../../../components/Screen';
-import { colors, spacing } from '../../../theme';
+import { colors } from '../../../theme';
 import { apiClient } from '../../../utils/api';
 import type { CipherPrediction } from '../../transactions/types';
 import { useAppSelector } from '../../../app/hooks';
@@ -16,6 +17,7 @@ import { APIKeys } from '../components/APIKeys';
 import { ClassificationPipeline } from '../components/ClassificationPipeline';
 import { PredictionHistory } from '../components/PredictionHistory';
 import { PredictionOverview } from '../components/PredictionOverview';
+import { errorText } from '../../../utils/errors';
 
 export function AIScreen() {
   const navigation = useNavigation();
@@ -32,7 +34,7 @@ export function AIScreen() {
       setError(null);
     } catch (err: unknown) {
       setPredictions([]);
-      setError(err instanceof Error ? err.message : 'Failed to load prediction data');
+      setError(errorText(err, 'Failed to load prediction data'));
     }
   }, []);
 
@@ -48,30 +50,28 @@ export function AIScreen() {
 
   return (
     <Screen
-      style={styles.screen}
+      style={layout.gapXl}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.primary} />
       }
     >
-      <View style={styles.headerRow}>
+      <View style={layout.rowMd}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
+          style={({ pressed }) => [layout.iconButton, pressed && layout.pressed]}
           onPress={() => navigation.goBack()}
         >
           <ChevronLeft size={20} color={colors.text} />
         </Pressable>
         <View style={styles.headerMain}>
           <AppText variant="title">AI & Predictions</AppText>
-          <AppText variant="caption" muted>
-            How the classifier is performing, and the keys that reach this budget
-          </AppText>
+          <Caption>How the classifier is performing, and the keys that reach this budget</Caption>
         </View>
       </View>
 
       {error ? (
-        <Card style={styles.errorCard}>
+        <Card style={layout.tintDanger}>
           <AppText variant="caption" tone="danger">{error}</AppText>
         </Card>
       ) : null}
@@ -84,16 +84,16 @@ export function AIScreen() {
       ) : (
         // The API refuses AI settings to members: a shared budget runs on its owner's keys and models.
         <Card>
-          <AppText variant="caption" muted>
+          <Caption>
             {budget?.name ?? 'This budget'} is shared with you. Its AI runs on the owner's keys and models, so only
             they can change them.
-          </AppText>
+          </Caption>
         </Card>
       )}
 
       {loading ? (
         <Card>
-          <AppText variant="caption" muted>Loading prediction data…</AppText>
+          <Caption>Loading prediction data…</Caption>
         </Card>
       ) : (
         <>
@@ -109,30 +109,8 @@ export function AIScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    gap: spacing.xl
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md
-  },
   headerMain: {
     flex: 1,
     gap: 2
-  },
-  backButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceStrong
-  },
-  errorCard: {
-    backgroundColor: colors.dangerMuted
-  },
-  pressed: {
-    opacity: 0.7
   }
 });

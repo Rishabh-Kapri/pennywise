@@ -1,125 +1,54 @@
-import type {
-  LoanPayoffProjection,
-  PayoffComparison,
-  PayoffSimulatorInput,
-} from '../types/loan.types';
+import type { LoanHistory, LoanMetadata } from '../types/loan.types';
 
-const MAX_MONTHS = 360 * 2; // 60 years cap to avoid infinite loops
+const MAX_MONTHS = 60 * 12; // a payment smaller than the interest never ends the loan
 
-/**
- * Calculate monthly interest from an annual rate for a given balance
- */
-export function calculateMonthlyInterest(
-  balance: number,
-  annualRate: number,
-): number {
-  const monthlyRate = annualRate / 100 / 12;
-  return balance * monthlyRate;
-}
+const cents = (value: number) => Math.round(value * 100) / 100;
 
-/**
- * Generate a full amortization schedule
- */
-export function calculateAmortizationSchedule(
-  input: PayoffSimulatorInput,
-): LoanPayoffProjection[] {
-  const { currentBalance, interestRate, monthlyPayment } = input;
-  const extraMonthly = input.extraMonthlyPayment ?? 0;
-  const oneTimeExtra = input.oneTimeExtraPayment ?? 0;
-  const oneTimeMonth = input.oneTimeExtraPaymentMonth ?? 1;
-
-  const schedule: LoanPayoffProjection[] = [];
-  let balance = currentBalance;
-  let totalInterestPaid = 0;
-
-  const startDate = new Date();
-
+/** The balance and the interest paid so far after each month until the loan ends, with `extra` paid in `extraMonth`. */
+export function payoffSchedule(balance: number, annualRate: number, payment: number, extra = 0, extraMonth = 1) {
+  const schedule = [];
+  let interestPaid = 0;
   for (let month = 1; month <= MAX_MONTHS && balance > 0; month++) {
-    const interestPayment = calculateMonthlyInterest(balance, interestRate);
-    const totalPayment = monthlyPayment + extraMonthly;
-    const oneTime = month === oneTimeMonth ? oneTimeExtra : 0;
-
-    // Principal is total payment minus interest (plus any one-time extra)
-    let principalPayment = totalPayment - interestPayment + oneTime;
-
-    // Can't pay more than the remaining balance + interest
-    if (principalPayment > balance) {
-      principalPayment = balance;
-    }
-
-    balance = Math.max(0, balance - principalPayment);
-    totalInterestPaid += interestPayment;
-
-    const projectionDate = new Date(startDate);
-    projectionDate.setMonth(projectionDate.getMonth() + month);
-
-    schedule.push({
-      month,
-      date: projectionDate.toISOString().split('T')[0],
-      principalPayment: Math.round(principalPayment * 100) / 100,
-      interestPayment: Math.round(interestPayment * 100) / 100,
-      extraPayment: Math.round((extraMonthly + oneTime) * 100) / 100,
-      remainingBalance: Math.round(balance * 100) / 100,
-      totalInterestPaid: Math.round(totalInterestPaid * 100) / 100,
-    });
-
-    if (balance <= 0) break;
+    const interest = balance * (annualRate / 100 / 12);
+    balance = Math.max(0, balance - (payment - interest + (month === extraMonth ? extra : 0)));
+    interestPaid += interest;
+    schedule.push({ month, balance: cents(balance), interestPaid: cents(interestPaid) });
   }
-
-  return schedule;
+  return { months: schedule, interest: schedule.at(-1)?.interestPaid ?? 0 };
 }
 
 /**
- * Calculate projected payoff date
+ * How far along a loan is. The balance comes from the API's amortized history,
+ * where each recorded payment first clears accrued interest; only the rest
+ * reduces principal. Until it loads (or if it fails), fall back to treating
+ * every payment as principal, which overstates progress.
  */
-/**
- * Calculate total interest over the life of the loan
- */
-export function calculateTotalInterest(input: PayoffSimulatorInput): number {
-  const schedule = calculateAmortizationSchedule(input);
-  if (schedule.length === 0) return 0;
-  return schedule[schedule.length - 1].totalInterestPaid;
-}
-
-/**
- * Compare two payoff scenarios and return savings
- */
-export function compareScenarios(
-  baseInput: PayoffSimulatorInput,
-  targetInput: PayoffSimulatorInput,
-): PayoffComparison {
-  const baseSchedule = calculateAmortizationSchedule(baseInput);
-  const targetSchedule = calculateAmortizationSchedule(targetInput);
-
-  const baseMonths = baseSchedule.length;
-  const targetMonths = targetSchedule.length;
-  const baseTotalInterest =
-    baseSchedule.length > 0
-      ? baseSchedule[baseSchedule.length - 1].totalInterestPaid
-      : 0;
-  const targetTotalInterest =
-    targetSchedule.length > 0
-      ? targetSchedule[targetSchedule.length - 1].totalInterestPaid
-      : 0;
-
+export function payoffSummary(loan: LoanMetadata, accountBalance: number, history: LoanHistory | null) {
+  const paid = Math.abs(accountBalance);
+  const currentBalance = history?.balance ?? Math.max(loan.originalBalance - paid, 0);
+  const principalPaid = history?.principalPaid ?? paid;
+  const { months, interest } = payoffSchedule(currentBalance, loan.interestRate, loan.monthlyPayment);
+  const payoffDate = new Date();
+  payoffDate.setMonth(payoffDate.getMonth() + months.length);
   return {
-    interestSaved: Math.round((baseTotalInterest - targetTotalInterest) * 100) / 100,
-    monthsSaved: baseMonths - targetMonths,
-    basePayoffMonths: baseMonths,
-    targetPayoffMonths: targetMonths,
-    baseTotalInterest: Math.round(baseTotalInterest * 100) / 100,
-    targetTotalInterest: Math.round(targetTotalInterest * 100) / 100,
+    currentBalance,
+    principalPaid,
+    interestPaid: history?.interestPaid ?? 0,
+    remainingInterest: interest,
+    payoffMonths: months.length,
+    percentPaid: loan.originalBalance > 0 ? Math.min(Math.round((principalPaid / loan.originalBalance) * 100), 100) : 0,
+    nextInterest: months[0]?.interestPaid ?? 0,
+    payoffDate,
+    exact: history !== null,
   };
 }
 
-/**
- * Format months into a human-readable string like "2 years 3 months"
- */
+const count = (value: number, unit: string) => `${value} ${unit}${value === 1 ? '' : 's'}`;
+
+/** Months as "2 years 3 months". */
 export function formatPayoffDuration(months: number): string {
   const years = Math.floor(months / 12);
-  const remainingMonths = months % 12;
-
-  if (years === 0) return `${remainingMonths} month${remainingMonths !== 1 ? 's' : ''}`;
-  if (remainingMonths === 0) return `${years} year${years !== 1 ? 's' : ''}`;
-  return `${years} year${years !== 1 ? 's' : ''} ${remainingMonths} month${remainingMonths !== 1 ? 's' : ''}`;
+  const rest = months % 12;
+  if (years === 0) return count(rest, 'month');
+  return rest === 0 ? count(years, 'year') : `${count(years, 'year')} ${count(rest, 'month')}`;
 }

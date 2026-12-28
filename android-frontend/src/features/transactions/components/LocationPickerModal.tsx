@@ -2,10 +2,12 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { MapPin, Search, X } from 'lucide-react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { apiClient } from '../../../utils/api';
 import { colors, radii, spacing } from '../../../theme';
+import { errorText } from '../../../utils/errors';
 
 type Coords = { lat: number; lng: number };
 
@@ -165,7 +167,7 @@ export function LocationPickerModal({
       setResults(Array.isArray(found) ? found : []);
       if (!found?.length) setError('No places found');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Search failed');
+      setError(errorText(err, 'Search failed'));
       setResults([]);
     } finally {
       setIsSearching(false);
@@ -220,7 +222,7 @@ export function LocationPickerModal({
                 style={styles.resultRow}
               >
                 <MapPin size={14} color={colors.primary} />
-                <AppText variant="caption" numberOfLines={2} style={styles.resultText}>
+                <AppText variant="caption" numberOfLines={2} style={layout.fill}>
                   {place.name}
                 </AppText>
               </Pressable>
@@ -234,16 +236,16 @@ export function LocationPickerModal({
             source={{ html, baseUrl: WEBVIEW_BASE_URL }}
             originWhitelist={['*']}
             onMessage={onMessage}
-            style={styles.map}
+            style={layout.canvas}
             // The map is the only content; nothing to scroll around it.
             scrollEnabled={false}
           />
         </View>
 
         <View style={styles.footer}>
-          <AppText variant="caption" muted numberOfLines={1} style={styles.coords}>
+          <Caption numberOfLines={1} style={layout.fill}>
             {pin ? `${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}` : 'Tap the map to drop a pin'}
-          </AppText>
+          </Caption>
           <Button
             size="sm"
             disabled={!pin}
@@ -295,7 +297,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm
   },
-  resultText: { flex: 1 },
   mapWrap: {
     flex: 1,
     margin: spacing.xl,
@@ -303,7 +304,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: colors.surface
   },
-  map: { flex: 1, backgroundColor: colors.background },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -311,6 +311,5 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.xl,
     paddingBottom: spacing.xl
-  },
-  coords: { flex: 1 }
+  }
 });

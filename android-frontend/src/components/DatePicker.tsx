@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react-native';
+import { layout } from './layout';
 import { AppText } from './AppText';
 import { SheetOverlay } from './Sheet';
 import { colors, radii, spacing } from '../theme';
@@ -43,19 +44,19 @@ export function Calendar({ value, onChange }: { value: string; onChange: (date: 
   for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
 
   return (
-    <View style={styles.calendar}>
+    <View style={layout.gapXs}>
       <View style={styles.monthRow}>
-        <Pressable accessibilityLabel="Previous year" hitSlop={8} style={styles.navButton} onPress={() => shift(-12)}>
+        <Pressable accessibilityLabel="Previous year" hitSlop={8} style={layout.iconButtonMd} onPress={() => shift(-12)}>
           <ChevronsLeft size={18} color={colors.text} />
         </Pressable>
-        <Pressable accessibilityLabel="Previous month" hitSlop={8} style={styles.navButton} onPress={() => shift(-1)}>
+        <Pressable accessibilityLabel="Previous month" hitSlop={8} style={layout.iconButtonMd} onPress={() => shift(-1)}>
           <ChevronLeft size={18} color={colors.text} />
         </Pressable>
         <AppText weight="semibold">{monthTitle(cursor.year, cursor.month)}</AppText>
-        <Pressable accessibilityLabel="Next month" hitSlop={8} style={styles.navButton} onPress={() => shift(1)}>
+        <Pressable accessibilityLabel="Next month" hitSlop={8} style={layout.iconButtonMd} onPress={() => shift(1)}>
           <ChevronRight size={18} color={colors.text} />
         </Pressable>
-        <Pressable accessibilityLabel="Next year" hitSlop={8} style={styles.navButton} onPress={() => shift(12)}>
+        <Pressable accessibilityLabel="Next year" hitSlop={8} style={layout.iconButtonMd} onPress={() => shift(12)}>
           <ChevronsRight size={18} color={colors.text} />
         </Pressable>
       </View>
@@ -87,7 +88,7 @@ export function Calendar({ value, onChange }: { value: string; onChange: (date: 
                   <AppText
                     tabular
                     weight={selected || isToday ? 'semibold' : 'regular'}
-                    style={selected ? styles.selectedText : isToday ? styles.todayText : undefined}
+                    style={selected ? styles.selectedText : isToday ? layout.textPrimary : undefined}
                   >
                     {Number(date.slice(8))}
                   </AppText>
@@ -123,16 +124,16 @@ export function DatePickerOverlay({
   return (
     <SheetOverlay title={title} onClose={onClose}>
       <View style={styles.body}>
-        <View style={styles.shortcuts}>
+        <View style={layout.columns}>
           {shortcuts.map((shortcut) => {
             const active = shortcut.date === value;
             return (
               <Pressable
                 key={shortcut.label}
-                style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.chip, active && layout.tintPrimary, pressed && layout.pressed]}
                 onPress={() => onSelect(shortcut.date)}
               >
-                <AppText variant="caption" weight="semibold" style={active ? styles.chipActiveText : styles.chipText}>
+                <AppText variant="caption" weight="semibold" style={active ? layout.textPrimary : layout.textMuted}>
                   {shortcut.label}
                 </AppText>
               </Pressable>
@@ -150,10 +151,6 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     paddingBottom: spacing.sm
   },
-  shortcuts: {
-    flexDirection: 'row',
-    gap: spacing.sm
-  },
   chip: {
     minHeight: 34,
     justifyContent: 'center',
@@ -161,34 +158,11 @@ const styles = StyleSheet.create({
     borderRadius: radii.full,
     backgroundColor: colors.surfaceStrong
   },
-  chipActive: {
-    backgroundColor: colors.primaryMuted
-  },
-  chipText: {
-    color: colors.muted
-  },
-  chipActiveText: {
-    color: colors.primary
-  },
-  pressed: {
-    opacity: 0.7
-  },
-  calendar: {
-    gap: spacing.xs
-  },
   monthRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: spacing.xs
-  },
-  navButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceStrong
   },
   week: {
     flexDirection: 'row'
@@ -209,9 +183,6 @@ const styles = StyleSheet.create({
   today: {
     borderWidth: 1,
     borderColor: colors.primary
-  },
-  todayText: {
-    color: colors.primary
   },
   selected: {
     backgroundColor: colors.primary,

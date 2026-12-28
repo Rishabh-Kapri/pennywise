@@ -6,13 +6,14 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/jobrunner"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
-	"github.com/google/uuid"
 )
 
 // AgentRuns is the part of the agent repository a pipeline job's run needs.
@@ -39,8 +40,8 @@ const runErrorLimit = 500
 // the job, every model call the handler makes is linked to it in llm_usage,
 // and when the handler returns the run's totals are rolled up and its status
 // set. Recording is best effort: it never fails or holds up the job.
-func withAgentRun(deps WorkerDeps, h jobrunner.HandlerFunc) jobrunner.HandlerFunc {
-	if deps.AgentRuns == nil {
+func withAgentRun(runs AgentRuns, h jobrunner.HandlerFunc) jobrunner.HandlerFunc {
+	if runs == nil {
 		return h
 	}
 	return func(ctx context.Context, j *job.Job) (json.RawMessage, error) {
@@ -48,7 +49,7 @@ func withAgentRun(deps WorkerDeps, h jobrunner.HandlerFunc) jobrunner.HandlerFun
 			return h(ctx, j)
 		}
 		budgetID := *j.BudgetID
-		run, err := deps.AgentRuns.StartJobRun(ctx, repository.StartJobRunParams{
+		run, err := runs.StartJobRun(ctx, repository.StartJobRunParams{
 			JobID:    j.ID,
 			BudgetID: budgetID,
 			AgentKey: model.AgentKeyPipeline,
@@ -63,7 +64,7 @@ func withAgentRun(deps WorkerDeps, h jobrunner.HandlerFunc) jobrunner.HandlerFun
 
 		finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runFinishTimeout)
 		defer cancel()
-		finishAgentRun(finishCtx, deps.AgentRuns, run.ID, budgetID, handlerErr)
+		finishAgentRun(finishCtx, runs, run.ID, budgetID, handlerErr)
 		return out, handlerErr
 	}
 }

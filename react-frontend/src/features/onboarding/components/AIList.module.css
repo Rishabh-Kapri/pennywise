@@ -1,0 +1,333 @@
+/* ── Groups ─────────────────────────────────────────────────────────────── */
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.groupHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.groupTitle {
+  min-width: 0;
+}
+
+.groupTitle h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.groupTitle p {
+  margin: 0.15rem 0 0;
+  max-width: 62ch;
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.count {
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--color-surface-tertiary);
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border: 1px dashed var(--color-border-muted);
+  border-radius: 0.75rem;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+/* ── List rows ──────────────────────────────────────────────────────────── */
+
+.list {
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 0.75rem;
+  background: var(--color-surface-secondary);
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  transition: background-color 0.15s ease;
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-border-muted);
+}
+
+.row:hover {
+  background: color-mix(in srgb, var(--color-text) 3%, transparent);
+}
+
+.rowOff .mark,
+.rowOff .rowText {
+  opacity: 0.55;
+}
+
+.mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, var(--mark) 16%, transparent);
+  color: var(--mark);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+/* Sized to fit the space the app's dropdowns leave for a logo. */
+.markSmall {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 0.3rem;
+  font-size: 0.56rem;
+}
+
+.mark[data-provider='openai'] {
+  --mark: #10a37f;
+}
+
+.mark[data-provider='anthropic'] {
+  --mark: #d97757;
+}
+
+.mark[data-provider='openrouter'] {
+  --mark: #6467f2;
+}
+
+.mark[data-provider='typesafe'] {
+  --mark: #2f80ed;
+}
+
+.mark[data-provider='lumo'] {
+  --mark: #6d4aff;
+}
+
+.mark[data-provider='ollama'] {
+  --mark: var(--color-text-secondary);
+}
+
+.rowText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.rowTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.slug {
+  overflow: hidden;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMeta {
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowError {
+  color: var(--color-error);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.rowStatus {
+  flex: none;
+}
+
+.actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+/* ── Pills ──────────────────────────────────────────────────────────────── */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pillGood {
+  background: var(--color-budget-positive-bg);
+  color: var(--color-budget-positive-fg);
+}
+
+.pillBad {
+  background: var(--color-budget-negative-bg);
+  color: var(--color-budget-negative-fg);
+}
+
+.pillNeutral {
+  background: var(--color-surface-tertiary);
+  color: var(--color-text-secondary);
+}
+
+.pillAccent {
+  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  color: var(--color-primary);
+}
+
+.secondaryButton,
+.textButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: 2.25rem;
+  padding: 0 0.9rem;
+  border: 1px solid transparent;
+  border-radius: 0.6rem;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.secondaryButton {
+  flex: none;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border-color: var(--color-border-muted);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.secondaryButton:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--color-border) 70%, transparent);
+  background: var(--color-surface-secondary);
+}
+
+.textButton {
+  height: 2rem;
+  padding: 0 0.6rem;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+
+.textButton:hover {
+  background: var(--color-surface-tertiary);
+  color: var(--color-text);
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.iconButton:hover:not(:disabled) {
+  background: var(--color-surface-tertiary);
+  color: var(--color-text);
+}
+
+.danger:hover:not(:disabled) {
+  background: var(--color-budget-negative-bg);
+  color: var(--color-error);
+}
+
+.secondaryButton:disabled,
+.iconButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* ── Narrow ─────────────────────────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+  .groupHeader {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .rowText {
+    flex-basis: calc(100% - 2.75rem);
+  }
+
+  .rowStatus {
+    margin-left: 2.75rem;
+  }
+
+  .actions {
+    margin-left: auto;
+  }
+}
+
+/* Sits under its model, across the whole row. */
+.privacy {
+  flex-basis: 100%;
+}
+
+.row:has(> .privacy) {
+  flex-wrap: wrap;
+}

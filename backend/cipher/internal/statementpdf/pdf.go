@@ -25,6 +25,29 @@ var (
 	pdftoppmBinary  = "pdftoppm"
 )
 
+// PageCount inspects an unlocked PDF without rasterizing it. Metadata can
+// contain line breaks, so reject ambiguous counts instead of trusting one.
+func PageCount(ctx context.Context, pdf []byte) (int, error) {
+	out, err := runPoppler(ctx, "pdfinfo", pdf, "", nil)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for line := range strings.Lines(string(out)) {
+		if raw, ok := strings.CutPrefix(line, "Pages:"); ok {
+			n, err := strconv.Atoi(strings.TrimSpace(raw))
+			if err != nil || n <= 0 || count != 0 {
+				return 0, errs.New(errs.CodeStatementExtractFailed, "invalid PDF page count")
+			}
+			count = n
+		}
+	}
+	if count == 0 {
+		return 0, errs.New(errs.CodeStatementExtractFailed, "missing PDF page count")
+	}
+	return count, nil
+}
+
 // Render renders every page of the PDF as a PNG in dir and returns their
 // paths in page order, and which of passwords opened it (-1: none was
 // needed). The caller owns dir and removes it.
@@ -37,10 +60,19 @@ func RenderFirst(ctx context.Context, dir string, pdf []byte, passwords []string
 	var pages []string
 	opened, err := withPasswords(passwords, func(pw string) error {
 		var err error
-		pages, err = renderPages(ctx, dir, pdf, pw, last)
+		pages, err = renderPages(ctx, dir, pdf, pw, last, 0)
 		return err
 	})
 	return pages, opened, err
+}
+
+// RenderBounded caps both the number of pages and the longest raster edge
+// before Poppler allocates an image, even for unusually large paper sizes.
+func RenderBounded(ctx context.Context, dir string, pdf []byte, last, maxSide int) ([]string, error) {
+	if last <= 0 || maxSide <= 0 {
+		return nil, errs.New(errs.CodeInvalidArgument, "missing PDF render limits")
+	}
+	return renderPages(ctx, dir, pdf, "", last, maxSide)
 }
 
 // Text returns each page's text with its column layout kept, in page order,
@@ -161,11 +193,14 @@ func runPoppler(
 
 // renderPages renders the PDF's pages up to last (0: all of them) as a PNG in dir and returns their
 // paths in page order. The caller owns dir and removes it.
-func renderPages(ctx context.Context, dir string, pdf []byte, password string, last int) ([]string, error) {
+func renderPages(ctx context.Context, dir string, pdf []byte, password string, last, maxSide int) ([]string, error) {
 	// pdftoppm writes <prefix>-1.png, <prefix>-2.png, ... and pads the number
 	// once there are 10 or more pages (page-01.png), so order by the number.
 	prefix := filepath.Join(dir, "page")
 	opts := []string{"-png", "-r", "200"}
+	if maxSide > 0 {
+		opts = []string{"-png", "-scale-to", strconv.Itoa(maxSide)}
+	}
 	if last > 0 {
 		opts = append(opts, "-l", strconv.Itoa(last))
 	}

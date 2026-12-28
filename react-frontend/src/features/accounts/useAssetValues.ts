@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLoadAndSave } from '@/hooks/useLoadAndSave';
 import { apiClient } from '@/utils';
 
 export type AssetValue = {
@@ -12,42 +12,23 @@ export type AssetValue = {
 
 /** An asset's dated values, newest first. `onSaved` reloads the account's current value. */
 export function useAssetValues(accountId: string, balance: number, onSaved: () => void) {
-  const [values, setValues] = useState<AssetValue[]>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    let live = true;
-    apiClient
-      .get<AssetValue[]>(`accounts/${accountId}/valuations`)
-      .then((list) => {
-        if (!live) return;
-        setValues(list);
-        setError('');
-      })
-      .catch(() => {
-        if (live) setError('Could not load the values.');
-      });
-    return () => {
-      live = false;
-    };
-  }, [accountId, balance, reload]);
+  const path = `accounts/${accountId}/valuations`;
+  // The list loads again when the balance moves.
+  const {
+    data: values,
+    busy,
+    error,
+    reload,
+    run,
+  } = useLoadAndSave(`${path} ${balance}`, () => apiClient.get<AssetValue[]>(path), {
+    loadFailed: 'Could not load the values.',
+    saveFailed: 'Could not save the value.',
+  });
   /** A null value removes the one on that date. */
   const save = async (asOf: string, value: number | null) => {
-    if (busy) return false;
-    setBusy(true);
-    setError('');
-    try {
-      await apiClient.put(`accounts/${accountId}/valuations`, { asOf, value });
-      setReload((v) => v + 1);
-      onSaved();
-      return true;
-    } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'Could not save the value.');
-      return false;
-    } finally {
-      setBusy(false);
-    }
+    const saved = await run(() => apiClient.put(path, { asOf, value }));
+    if (saved) onSaved();
+    return saved;
   };
-  return { values, busy, error, save, retry: () => setReload((v) => v + 1) };
+  return { values, busy, error, save, retry: reload };
 }

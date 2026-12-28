@@ -16,18 +16,16 @@ func NewAssetValuationRepository(pool *pgxpool.Pool) repository.AssetValuationRe
 }
 
 func (r *assetValuationRepo) Valuations(ctx context.Context, b, account uuid.UUID) ([]model.AssetValuation, error) {
-	values := []model.AssetValuation{}
-	err := r.Executor(ctx).QueryRow(ctx, `
+	return queryValue[[]model.AssetValuation](ctx, r, `
  SELECT coalesce(jsonb_agg(jsonb_build_object('asOf',v.as_of,'value',v.value,'change',g.amount,
  'moneyIn',coalesce((SELECT sum(l.amount) FROM account_ledger l WHERE l.budget_id=$1 AND l.account_id=$2 AND l.date<=v.as_of::text),0)
  ) ORDER BY v.as_of DESC),'[]')
  FROM asset_valuations v JOIN asset_revaluations g ON g.account_id=v.account_id AND g.date=v.as_of::text
- WHERE v.budget_id=$1 AND v.account_id=$2`, b, account).Scan(&values)
-	return values, err
+ WHERE v.budget_id=$1 AND v.account_id=$2`, b, account)
 }
 
 func (r *assetValuationRepo) SaveValuation(ctx context.Context, op model.AuditOperation, account uuid.UUID, asOf string, value *float64) error {
-	tag, err := r.Executor(ctx).Exec(ctx, `WITH asset AS (
+	return r.execOne(ctx, notFoundError("asset valuation"), `WITH asset AS (
  SELECT a.id,(SELECT value FROM asset_valuations WHERE account_id=a.id AND as_of=$3::text::date) AS old
  FROM accounts a WHERE a.budget_id=$1 AND a.id=$2 AND a.type='asset' AND NOT a.deleted FOR UPDATE
  ), saved AS (
@@ -39,12 +37,7 @@ func (r *assetValuationRepo) SaveValuation(ctx context.Context, op model.AuditOp
  INSERT INTO audit_history(budget_id,operation_id,entity_type,entity_id,entity_version,action,changes)
  SELECT $1,$5,'asset_valuation',account_id,1,CASE WHEN $4::numeric IS NULL THEN 'DELETE' WHEN old IS NULL THEN 'CREATE' ELSE 'UPDATE' END,
  jsonb_build_object('value',jsonb_build_object('type','set','from',old,'to',$4::numeric),'as_of',jsonb_build_object('type','set','to',$3::text))
- FROM (SELECT * FROM saved UNION ALL SELECT * FROM gone) x JOIN asset ON asset.id=x.account_id`, op.BudgetID, account, asOf, value, op.ID)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return notFoundError("asset valuation")
-	}
-	return nil
+ FROM (SELECT * FROM saved UNION ALL SELECT * FROM gone) x JOIN asset ON asset.id=x.account_id`,
+		op.BudgetID, account, asOf, value, op.ID,
+	)
 }

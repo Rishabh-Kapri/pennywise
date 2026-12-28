@@ -80,7 +80,6 @@ func (h *httpTransport) requestWithBody(
 	headers map[string][]string,
 	data any,
 ) (doResult, error) {
-	// logger.Logger(ctx).Debug("httpTransport."+method, "url", h.baseUrl, "path", path, "data", data)
 	var url string
 	if strings.HasPrefix(path, "https://") {
 		url = path
@@ -129,10 +128,9 @@ func (h *httpTransport) handleBodyParse(ctx context.Context, req doResult) (tran
 		return resp, errs.Wrap(errs.CodeHTTPClientError,
 			fmt.Sprintf("%s request for %s: reading the response body failed", originalReq.Method, originalReq.URL.String()), err)
 	}
-	// Bodies carry LLM output and bank text, so they are only logged at debug.
+	// A provider can echo bank text in successful responses and errors.
 	log.Info("response", "method", originalReq.Method, "url", originalReq.URL.String(),
 		"status", req.StatusCode, "bytes", len(parsedBody))
-	log.Debug("response body", "url", originalReq.URL.String(), "body", string(parsedBody))
 
 	resp.StatusCode = req.StatusCode
 	resp.Body = parsedBody
@@ -140,7 +138,7 @@ func (h *httpTransport) handleBodyParse(ctx context.Context, req doResult) (tran
 	return resp, nil
 }
 
-func (h *httpTransport) handleSSE(ctx context.Context, doReq doResult) <-chan transport.SSEEvent {
+func (h *httpTransport) readEvents(ctx context.Context, doReq doResult) <-chan transport.SSEEvent {
 	out := make(chan transport.SSEEvent)
 
 	if doReq.Body == nil {
@@ -157,9 +155,21 @@ func (h *httpTransport) handleSSE(ctx context.Context, doReq doResult) <-chan tr
 		scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 		var eventName string
 		var dataLines []string
+		ndjson := doReq.OriginalReq.Header.Get("Accept") == "application/x-ndjson"
 
 		for scanner.Scan() {
 			line := scanner.Text()
+			if ndjson {
+				// Ollama sends one JSON object per line without SSE framing.
+				if strings.TrimSpace(line) != "" {
+					select {
+					case out <- transport.SSEEvent{Data: []byte(line)}:
+					case <-ctx.Done():
+						return
+					}
+				}
+				continue
+			}
 			if line == "" {
 				if eventName != "" || len(dataLines) > 0 {
 					select {
@@ -222,7 +232,7 @@ func (h *httpTransport) do(
 			errBody = errBody[:512] + "..."
 		}
 		log.Error("request failed", "method", req.Method, "url", req.URL.String(),
-			"status", res.StatusCode, "body", errBody)
+			"status", res.StatusCode, "bytes", len(body))
 		msg := fmt.Sprintf("%s request for %s failed with status code: %d", req.Method, req.URL.String(), res.StatusCode)
 		if errBody != "" {
 			msg += ": " + errBody
@@ -265,9 +275,8 @@ func (h *httpTransport) Stream(ctx context.Context, req *transport.Request) (tra
 	if err != nil {
 		return transport.StreamResponse{}, err
 	}
-	sseChan := h.handleSSE(ctx, doReq)
 	return transport.StreamResponse{
 		StatusCode: doReq.StatusCode,
-		Events:     sseChan,
+		Events:     h.readEvents(ctx, doReq),
 	}, nil
 }

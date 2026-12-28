@@ -20,6 +20,10 @@ type ReportParams struct {
 	AccountIDs  []uuid.UUID
 	CategoryIDs []uuid.UUID
 	TagIDs      []uuid.UUID
+
+	// What the repository reads. The service sets them from the request.
+	BudgetID   uuid.UUID
+	Start, End string // the first day, and the day after the last
 }
 
 // SpendingReport is the response for GET /api/reports/spending.
@@ -143,18 +147,12 @@ type AccountFlow struct {
 
 // Flat rows returned by the report repository; the service assembles
 // them into the response matrices above.
-type SpendingRow struct {
-	GroupID      uuid.UUID
-	GroupName    string
-	CategoryID   uuid.UUID
-	CategoryName string
-	Net          float64
-}
-
 type IncomeRow struct {
 	Month     string
 	PayeeID   uuid.UUID
 	PayeeName string
+	Opening   bool // a starting balance
+	Transfer  bool
 	Amount    float64
 }
 
@@ -165,14 +163,6 @@ type ExpenseRow struct {
 	CategoryID   uuid.UUID
 	CategoryName string
 	Net          float64
-}
-
-type CashFlowIncomeRow struct {
-	Month     string
-	PayeeID   uuid.UUID
-	PayeeName string
-	Opening   bool
-	Amount    float64
 }
 
 type TransferFlowRow struct {

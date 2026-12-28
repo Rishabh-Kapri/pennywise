@@ -9,24 +9,30 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
+
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/receipt"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/google/uuid"
 )
 
 // receiptWait is how long a reading may take before it counts as lost, so a
 // worker that stopped can't leave a receipt being read for good.
 const receiptWait = 10 * time.Minute
 
+// receiptFiles opens attached documents.
+type receiptFiles interface {
+	Content(ctx context.Context, id uuid.UUID) (*model.TransactionDocument, io.ReadSeekCloser, error)
+}
+
 // Receipts reads the receipts attached to a payment and suggests a split. It
 // never changes the payment: the user saves the split like any other.
 type Receipts struct {
 	Documents    repository.TransactionDocumentRepository
-	Files        DocumentService
+	Files        receiptFiles
 	Access       *DocumentAccessPolicy
 	Transactions repository.TransactionRepository
 	Reads        repository.ReceiptReadRepository
@@ -63,7 +69,15 @@ func (s Receipts) Read(ctx context.Context, transactionID uuid.UUID) (model.Rece
 		return view, err
 	}
 	payload := model.ReceiptReadPayload{TransactionID: transactionID}
+	if len(documents) > receipt.MaxPages {
+		return model.ReceiptView{}, errs.New(errs.CodeInvalidArgument, "At most %d receipt pages can be read.", receipt.MaxPages)
+	}
+	var total int64
 	for _, d := range documents {
+		total += d.SizeBytes
+		if total > receipt.MaxBytes {
+			return model.ReceiptView{}, errs.New(errs.CodeInvalidArgument, "A receipt can be up to %d MB.", receipt.MaxBytes>>20)
+		}
 		payload.DocumentIDs = append(payload.DocumentIDs, d.ID)
 	}
 	user, err := utils.UserIDFromContext(ctx)

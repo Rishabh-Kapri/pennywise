@@ -38,7 +38,7 @@ earned AS (
  GROUP BY 1,2,3
 ), usual_income AS (
  SELECT payee_id,(array_agg(account_id ORDER BY month DESC))[1] AS account_id,round(avg(amount) FILTER (WHERE n<=3),2) AS amount,max(on_date) AS last
- FROM (SELECT *,row_number() OVER (PARTITION BY payee_id ORDER BY month DESC) AS n,count(*) OVER (PARTITION BY payee_id,month) AS same FROM earned) e
+ FROM (SELECT *,row_number() OVER (PARTITION BY payee_id ORDER BY month DESC) AS n FROM earned) e
  WHERE n<=3 AND payee_id IS NOT NULL GROUP BY payee_id
  -- Three months running, still arriving, and about the same each time.
  HAVING count(DISTINCT month)=3 AND max(month)-min(month)<=interval '62 days' AND max(on_date)>=$2::text::date-45 AND max(amount)<=min(amount)*2
@@ -80,38 +80,31 @@ SELECT jsonb_build_object(
 )`
 
 func (r *forecastRepo) ForecastBase(ctx context.Context, b uuid.UUID, today string) (model.ForecastBase, error) {
-	var out model.ForecastBase
-	err := r.Executor(ctx).QueryRow(ctx, forecastBaseSQL, b, today).Scan(&out)
-	return out, err
+	return queryValue[model.ForecastBase](ctx, r, forecastBaseSQL, b, today)
 }
 
 func (r *forecastRepo) SetMinimum(ctx context.Context, b, account uuid.UUID, amount float64) error {
 	if amount == 0 {
-		_, err := r.Executor(ctx).Exec(ctx, `DELETE FROM account_minimums WHERE budget_id=$1 AND account_id=$2`, b, account)
-		return err
+		return r.exec(ctx, `DELETE FROM account_minimums WHERE budget_id=$1 AND account_id=$2`, b, account)
 	}
-	tag, err := r.Executor(ctx).Exec(ctx, `INSERT INTO account_minimums(account_id,budget_id,amount) SELECT id,budget_id,$3::numeric FROM accounts
- WHERE id=$2 AND budget_id=$1 AND NOT deleted AND type IN ('checking','savings') ON CONFLICT (account_id) DO UPDATE SET amount=excluded.amount`, b, account, amount)
-	if err == nil && tag.RowsAffected() == 0 {
-		return notFoundError("account")
-	}
-	return err
+	return r.execOne(ctx, notFoundError("account"), `INSERT INTO account_minimums(account_id,budget_id,amount) SELECT id,budget_id,$3::numeric FROM accounts
+ WHERE id=$2 AND budget_id=$1 AND NOT deleted AND type IN ('checking','savings') ON CONFLICT (account_id) DO UPDATE SET amount=excluded.amount`,
+		b, account, amount,
+	)
 }
 
 func (r *forecastRepo) HealthMonths(ctx context.Context, b uuid.UUID, fund []uuid.UUID, from, to string) ([]model.HealthMonth, error) {
-	out := []model.HealthMonth{}
-	err := r.Executor(ctx).QueryRow(ctx, `WITH months AS (SELECT to_char(m,'YYYY-MM') AS month FROM generate_series(($3||'-01')::date,($4||'-01')::date,interval '1 month') m),
- fixed AS (
+	return queryValue[[]model.HealthMonth](ctx, r, `WITH months AS (SELECT to_char(m,'YYYY-MM') AS month FROM generate_series(($3||'-01')::date,($4||'-01')::date,interval '1 month') m),
+ fixed AS MATERIALIZED (
   SELECT left(t.date,7) AS month,-sum(t.amount) AS amount FROM transactions t JOIN accounts a ON a.id=t.account_id AND NOT a.deleted AND a.type IN `+budgetAccountTypes+`
   WHERE t.budget_id=$1 AND NOT t.deleted AND t.status<>'REJECTED' AND t.amount<0 AND t.transfer_account_id IS NULL AND left(t.date,7) BETWEEN $3 AND $4
   AND (EXISTS (SELECT FROM recurring_transactions r WHERE r.budget_id=$1 AND r.payee_id=t.payee_id AND NOT r.deleted AND NOT r.paused AND r.amount<0)
    OR EXISTS (SELECT FROM emi_instalments e WHERE e.transaction_id=t.id AND NOT e.refused)) GROUP BY 1
- ), balances AS (
+ ), balances AS MATERIALIZED (
   SELECT left(l.date,7) AS month,sum(l.amount) FILTER (WHERE a.type IN ('checking','savings')) AS cash,sum(l.amount) FILTER (WHERE a.type='creditCard') AS cards
   FROM account_ledger l JOIN accounts a ON a.id=l.account_id AND NOT a.deleted AND a.type IN `+budgetAccountTypes+` WHERE l.budget_id=$1 GROUP BY 1
- ), funds AS (SELECT month,sum(budgeted+activity) AS amount FROM category_flows WHERE budget_id=$1 AND category_id=ANY($2) GROUP BY month)
+ ), funds AS MATERIALIZED (SELECT month,sum(budgeted+activity) AS amount FROM category_flows WHERE budget_id=$1 AND category_id=ANY($2) GROUP BY month)
  SELECT coalesce(jsonb_agg(jsonb_build_object('month',m.month,'fixed',coalesce((SELECT amount FROM fixed f WHERE f.month=m.month),0),
   'cash',coalesce((SELECT sum(cash) FROM balances x WHERE x.month<=m.month),0),'cards',coalesce((SELECT sum(cards) FROM balances x WHERE x.month<=m.month),0),
-  'fund',coalesce((SELECT sum(amount) FROM funds x WHERE x.month<=m.month),0)) ORDER BY m.month),'[]') FROM months m`, b, fund, from, to).Scan(&out)
-	return out, err
+  'fund',coalesce((SELECT sum(amount) FROM funds x WHERE x.month<=m.month),0)) ORDER BY m.month),'[]') FROM months m`, b, fund, from, to)
 }

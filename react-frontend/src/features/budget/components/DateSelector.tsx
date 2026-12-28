@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Calendar as CalendarIcon, CaretDown as ChevronDown, CaretLeft as ChevronLeft, CaretRight as ChevronRight, CircleNotch as LoaderCircle } from '@phosphor-icons/react';
 import { Popover } from '@/components/common/Popover/Popover';
-import { Button } from '@/components/common';
+import { IconButton } from '@/components/common';
 import styles from './DateSelector.module.css';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { LoadingState } from '@/utils';
@@ -56,9 +56,12 @@ export default function DateSelector() {
 
   return (
     <div className={styles.container}>
-      <Button variant="ghost" size="sm" iconOnly aria-label="Previous month" onClick={() => handleMonthChange(-1)}>
-        <ChevronLeft size="1rem" />
-      </Button>
+      <IconButton
+        label="Previous month"
+        size="sm"
+        icon={<ChevronLeft size="1rem" />}
+        onClick={() => handleMonthChange(-1)}
+      />
       <button
         ref={trigger}
         type="button"
@@ -114,9 +117,12 @@ export default function DateSelector() {
           </div>
         </div>
       </Popover>
-      <Button variant="ghost" size="sm" iconOnly aria-label="Next month" onClick={() => handleMonthChange(1)}>
-        <ChevronRight size="1rem" />
-      </Button>
+      <IconButton
+        label="Next month"
+        size="sm"
+        icon={<ChevronRight size="1rem" />}
+        onClick={() => handleMonthChange(1)}
+      />
     </div>
   );
 }

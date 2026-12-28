@@ -3,12 +3,13 @@ package service
 import (
 	"context"
 	"errors"
+	"math"
+	"time"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/google/uuid"
-	"math"
-	"time"
 )
 
 type LoanLinks struct {
@@ -42,7 +43,7 @@ func (s LoanLinks) List(ctx context.Context) (model.LoanLinks, error) {
 	if len(ids) == 0 {
 		return links, nil
 	}
-	loans, err := s.Report.GetLoanBalanceInputs(ctx, b, last, ids)
+	loans, err := s.Report.GetLoanBalanceInputs(ctx, model.ReportParams{BudgetID: b, End: last, AccountIDs: ids})
 	if err != nil {
 		return links, err
 	}
@@ -126,7 +127,7 @@ func (s LoanLinks) Checks(ctx context.Context, account uuid.UUID) ([]model.LoanB
 		if err != nil {
 			return nil, err
 		}
-		loans, err := s.Report.GetLoanBalanceInputs(ctx, b, day.AddDate(0, 0, 1).Format(time.DateOnly), []uuid.UUID{account})
+		loans, err := s.Report.GetLoanBalanceInputs(ctx, model.ReportParams{BudgetID: b, End: day.AddDate(0, 0, 1).Format(time.DateOnly), AccountIDs: []uuid.UUID{account}})
 		if err != nil {
 			return nil, err
 		}

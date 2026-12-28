@@ -1,6 +1,6 @@
 import { changeDetails, summarize, money, type Change } from './historyDisplay';
 import { formatRelativeDay, formatShortDate, getSelectedMonthInHumanFormat, todayKey } from '../../utils/date';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { apiClient } from '../../utils/api';
 import { useAppSelector } from '../../app/hooks';
 
@@ -27,6 +27,8 @@ type Leg = {
   currentMinor: number;
   deltaMinor: number;
 };
+
+type Preview = { id: string; legs: Leg[] } | null;
 
 type Plan = {
   revision: number;
@@ -68,7 +70,7 @@ export function useHistory(refresh: () => void, month: string) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [more, setMore] = useState(false);
-  const [preview, setPreview] = useState<{ id: string; legs: Leg[] } | null>(null);
+  const [preview, setPreview] = useState<Preview>(null);
 
   async function load(older = false) {
     setBusy(true);
@@ -131,19 +133,41 @@ export function useHistory(refresh: () => void, month: string) {
     }
   }
 
-  const names = new Map<string, string>();
-  if (entries.length) {
-    for (const row of [
-      ...people,
-      ...accounts,
-      ...payees,
-      ...tags,
-      ...groups.flatMap((group) => group.categories),
-    ]) {
-      if (row.id) names.set(row.id, row.name);
+  const hasEntries = entries.length > 0;
+  const names = useMemo(() => {
+    const map = new Map<string, string>();
+    if (hasEntries) {
+      for (const row of [...people, ...accounts, ...payees, ...tags, ...groups.flatMap((group) => group.categories)]) {
+        if (row.id) map.set(row.id, row.name);
+      }
     }
-  }
-  const items = entries.map((entry) => {
+    return map;
+  }, [hasEntries, people, accounts, payees, tags, groups]);
+  const today = todayKey();
+  const items = useMemo(
+    () => historyItems(entries, names, userId, preview, today),
+    [entries, names, userId, preview, today],
+  );
+  return {
+    plan,
+    planStatus,
+    planTitle,
+    showPlan,
+    togglePlan: () => setShowPlan(!showPlan),
+    savePlan,
+    items,
+    busy,
+    error,
+    more,
+    load,
+    review,
+    confirm,
+    cancel: () => setPreview(null),
+  };
+}
+
+function historyItems(entries: Entry[], names: Map<string, string>, userId: string | undefined, preview: Preview, today: string) {
+  return entries.map((entry) => {
     const actor =
       entry.userId && entry.userId === userId
         ? 'You'
@@ -202,7 +226,7 @@ export function useHistory(refresh: () => void, month: string) {
       canUndo: entry.canUndo && !entry.reversed,
       details,
       reversal,
-      day: formatRelativeDay(todayKey(date)),
+      day: formatRelativeDay(todayKey(date), today),
       actor:
         actor +
         ' · ' +
@@ -210,20 +234,4 @@ export function useHistory(refresh: () => void, month: string) {
       time: date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }),
     };
   });
-  return {
-    plan,
-    planStatus,
-    planTitle,
-    showPlan,
-    togglePlan: () => setShowPlan(!showPlan),
-    savePlan,
-    items,
-    busy,
-    error,
-    more,
-    load,
-    review,
-    confirm,
-    cancel: () => setPreview(null),
-  };
 }

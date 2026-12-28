@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Pdf, { type PdfRef } from 'react-native-pdf';
 import { Maximize2, Minimize2, X } from 'lucide-react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { colors, radii, spacing } from '../../../theme';
 import { ensureDocumentCached } from '../../documents/documentFile';
+import { errorText } from '../../../utils/errors';
+import { PdfPasswordPrompt } from './PdfPasswordPrompt';
 
 /** A page to turn to, 1-based; `at` makes asking for the same page again count. */
 export interface PageRequest {
@@ -55,14 +58,14 @@ export function StatementPdfPane({
       contentPath: `statements/${statementId}/file`
     })
       .then((local) => !cancelled && setUri(local))
-      .catch((err: unknown) => !cancelled && setError(err instanceof Error ? err.message : 'Could not load the PDF'));
+      .catch((err: unknown) => !cancelled && setError(errorText(err, 'Could not load the PDF')));
     return () => {
       cancelled = true;
     };
   }, [statementId, fileName]);
 
   const onPdfError = (err: unknown) => {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorText(err, String(err));
     if (/password/i.test(message)) {
       setNeedsPassword(true);
       setError(password ? 'That password didn\'t open it.' : null);
@@ -74,9 +77,9 @@ export function StatementPdfPane({
   return (
     <View style={[styles.pane, { height: height * (tall ? 0.7 : 0.42) }]}>
       <View style={styles.bar}>
-        <AppText variant="caption" muted numberOfLines={1} style={styles.flex}>
+        <Caption numberOfLines={1} style={layout.fill}>
           {pageCount ? `Page ${page} of ${pageCount}` : fileName}
-        </AppText>
+        </Caption>
         <Pressable accessibilityLabel={tall ? 'Make the PDF smaller' : 'Make the PDF taller'} hitSlop={8} onPress={() => setTall(!tall)}>
           {tall ? <Minimize2 size={17} color={colors.muted} /> : <Maximize2 size={17} color={colors.muted} />}
         </Pressable>
@@ -86,32 +89,10 @@ export function StatementPdfPane({
       </View>
 
       {needsPassword && !password ? (
-        <View style={styles.center}>
-          <AppText variant="caption" muted style={styles.text}>
-            This statement is locked. Enter its password to view it.
-          </AppText>
-          <TextInput
-            value={typed}
-            onChangeText={setTyped}
-            onSubmitEditing={() => typed && setPassword(typed)}
-            secureTextEntry
-            autoFocus
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="go"
-            placeholder="PDF password"
-            placeholderTextColor={colors.faint}
-            style={styles.input}
-          />
-          {error ? (
-            <AppText variant="caption" tone="danger">
-              {error}
-            </AppText>
-          ) : null}
-        </View>
+        <PdfPasswordPrompt value={typed} onChange={setTyped} onSubmit={setPassword} error={error} style={styles.center} />
       ) : error && !needsPassword ? (
         <View style={styles.center}>
-          <AppText variant="caption" tone="danger" style={styles.text}>
+          <AppText variant="caption" tone="danger" style={layout.textCenter}>
             {error}
           </AppText>
         </View>
@@ -158,17 +139,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     backgroundColor: colors.surfaceStrong
   },
-  flex: { flex: 1 },
   pdf: { flex: 1, backgroundColor: colors.surface },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.lg },
-  text: { textAlign: 'center' },
-  input: {
-    alignSelf: 'stretch',
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.sm,
-    backgroundColor: colors.surfaceStrong,
-    color: colors.text,
-    fontSize: 15
-  }
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.lg }
 });

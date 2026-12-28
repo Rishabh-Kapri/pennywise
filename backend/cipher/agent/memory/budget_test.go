@@ -11,7 +11,7 @@ import (
 // approxTokenCounter stands in for tiktoken, which downloads its encoding file
 // on first use and so cannot run in a unit test. Character count is a fine
 // proxy: these tests care about which messages survive, not exact token maths.
-func approxTokenCounter(messages []sharedModel.AgentMessage, _ int) (int, error) {
+func approxTokenCounter(messages []sharedModel.AgentMessage) (int, error) {
 	total := 0
 	for _, msg := range messages {
 		for _, block := range msg.Content {
@@ -27,8 +27,8 @@ func approxTokenCounter(messages []sharedModel.AgentMessage, _ int) (int, error)
 	return total, nil
 }
 
-func newTestMemory(messageTokens int) *memory {
-	return &memory{messageTokens: messageTokens, countTokensFn: approxTokenCounter}
+func newTestMemory(messageTokens int) *ContextBuilder {
+	return &ContextBuilder{messageTokens: messageTokens, countTokens: approxTokenCounter}
 }
 
 func textMessage(role sharedModel.Role, sequence int, text string) sharedModel.AgentMessage {

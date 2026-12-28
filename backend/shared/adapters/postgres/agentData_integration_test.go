@@ -94,7 +94,7 @@ func TestAgentSummaryMatchesCashFlow(t *testing.T) {
 		return rows
 	}
 
-	report, err := reports.GetCashFlowSpendingRows(ctx, m.budgetID, "2026-01-01", "2026-03-01", nil, nil, nil)
+	report, err := reports.GetCashFlowSpendingRows(ctx, model.ReportParams{BudgetID: m.budgetID, Start: "2026-01-01", End: "2026-03-01"})
 	require.NoError(t, err)
 	want := map[uuid.UUID]float64{}
 	for _, row := range report {

@@ -1,6 +1,7 @@
 package llmusage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"math"
@@ -46,20 +47,15 @@ func (c call) finish(model string, usage *sharedModel.Usage, stopReason sharedMo
 	row := sharedModel.LLMUsage{
 		Purpose:   c.purpose,
 		Provider:  string(c.key.Provider),
-		Model:     c.model,
+		Model:     cmp.Or(model, c.model),
 		LatencyMs: int(time.Since(c.started).Milliseconds()),
 		Status:    sharedModel.LLMUsageStatusOK,
 	}
-	if model != "" {
-		row.Model = model
-	}
 	if c.key.OwnerID != uuid.Nil {
-		owner := c.key.OwnerID
-		row.UserID = &owner
+		row.UserID = new(c.key.OwnerID)
 	}
 	if c.key.ModelID != uuid.Nil {
-		modelID := c.key.ModelID
-		row.ModelID = &modelID
+		row.ModelID = new(c.key.ModelID)
 	}
 	if budgetID, berr := utils.BudgetIDFromContext(c.ctx); berr == nil && budgetID != uuid.Nil {
 		row.BudgetID = &budgetID
@@ -71,8 +67,7 @@ func (c call) finish(model string, usage *sharedModel.Usage, stopReason sharedMo
 		row.PromptVersion = &version
 	}
 	if stopReason != "" {
-		reason := string(stopReason)
-		row.StopReason = &reason
+		row.StopReason = new(string(stopReason))
 	}
 	if err != nil {
 		row.Status = sharedModel.LLMUsageStatusError
@@ -80,19 +75,14 @@ func (c call) finish(model string, usage *sharedModel.Usage, stopReason sharedMo
 			row.Status = sharedModel.LLMUsageStatusCancelled
 		}
 		msg := []rune(err.Error())
-		if len(msg) > errorLimit {
-			msg = msg[:errorLimit]
-		}
-		text := string(msg)
-		row.Error = &text
+		row.Error = new(string(msg[:min(len(msg), errorLimit)]))
 	}
 	if usage != nil {
 		applyUsage(&row, *usage)
 	}
 	// A local model costs nothing per call.
 	if c.key.Provider == sharedModel.LLMProviderOllama && row.CostMicros == nil {
-		zero := int64(0)
-		row.CostMicros = &zero
+		row.CostMicros = new(int64(0))
 	}
 	return row
 }
@@ -101,15 +91,13 @@ func (c call) finish(model string, usage *sharedModel.Usage, stopReason sharedMo
 // nothing leaves them NULL rather than claiming zero.
 func applyUsage(row *sharedModel.LLMUsage, u sharedModel.Usage) {
 	if u.Available || u.InputTokens > 0 || u.OutputTokens > 0 || u.CacheReadTokens > 0 || u.CacheWriteTokens > 0 {
-		input, output, cacheRead, cacheWrite := u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens
-		row.InputTokens = &input
-		row.OutputTokens = &output
-		row.CacheReadTokens = &cacheRead
-		row.CacheWriteTokens = &cacheWrite
+		row.InputTokens = &u.InputTokens
+		row.OutputTokens = &u.OutputTokens
+		row.CacheReadTokens = &u.CacheReadTokens
+		row.CacheWriteTokens = &u.CacheWriteTokens
 	}
 	if u.Cost != nil && *u.Cost >= 0 && !math.IsNaN(*u.Cost) && !math.IsInf(*u.Cost, 0) {
-		micros := int64(math.Round(*u.Cost * 1_000_000))
-		row.CostMicros = &micros
+		row.CostMicros = new(int64(math.Round(*u.Cost * 1_000_000)))
 	}
 }
 

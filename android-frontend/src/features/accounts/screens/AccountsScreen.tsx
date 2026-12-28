@@ -1,14 +1,15 @@
+import { useCanEdit } from '../../sharing/useCanEdit';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ChevronDown, ChevronRight, Plus, WalletCards } from 'lucide-react-native';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { EmptyState } from '../../../components/EmptyState';
 import { Screen } from '../../../components/Screen';
 import { StackHeader } from '../../../components/StackHeader';
-import type { RootStackParamList } from '../../../navigation/types';
+import type { RootNavigation } from '../../../navigation/types';
 import { colors, radii, spacing } from '../../../theme';
 import { formatCurrency } from '../../../utils/date';
 import { AccountForm } from '../components/AccountForm';
@@ -43,13 +44,11 @@ function AccountRow({ account, onPress }: { account: Account; onPress: () => voi
       onPress={onPress}
     >
       <BankBadge name={account.name} bank={account.bank} type={account.type} size={38} />
-      <View style={styles.rowText}>
+      <View style={layout.growDense}>
         <AppText weight="medium" numberOfLines={1}>
           {account.name}
         </AppText>
-        <AppText variant="caption" muted numberOfLines={1}>
-          {detail}
-        </AppText>
+        <Caption numberOfLines={1}>{detail}</Caption>
       </View>
       <AppText weight="semibold" tabular tone={balance < 0 ? 'danger' : undefined}>
         {formatCurrency(balance)}
@@ -64,8 +63,9 @@ function AccountRow({ account, onPress }: { account: Account; onPress: () => voi
  * Tapping one opens its page; New adds an account.
  */
 export function AccountsScreen() {
+  const canEdit = useCanEdit();
   const dispatch = useAppDispatch();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<RootNavigation>();
   const all = useAppSelector((state) => state.accounts.allAccounts);
   const loading = useAppSelector((state) => state.accounts.loading);
   const [creating, setCreating] = useState(false);
@@ -111,7 +111,7 @@ export function AccountsScreen() {
       <StackHeader
         title="Accounts"
         subtitle={`${accounts.length - closed.length} open${closed.length ? ` · ${closed.length} closed` : ''}`}
-        right={
+        right={canEdit && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="New account"
@@ -120,21 +120,19 @@ export function AccountsScreen() {
           >
             <Plus size={18} color={colors.onPrimary} />
           </Pressable>
-        }
+        )}
       />
 
       {accounts.length ? (
         <>
-          <View style={styles.stats}>
+          <View style={layout.columns}>
             {[
               { label: 'Net worth', value: totals.net },
               { label: 'Assets', value: totals.assets },
               { label: 'Debts', value: totals.debts }
             ].map((stat) => (
               <View key={stat.label} style={styles.stat}>
-                <AppText variant="caption" muted>
-                  {stat.label}
-                </AppText>
+                <Caption>{stat.label}</Caption>
                 <AppText weight="bold" tabular numberOfLines={1} adjustsFontSizeToFit tone={stat.value < 0 ? 'danger' : undefined}>
                   {formatCurrency(stat.value)}
                 </AppText>
@@ -147,9 +145,9 @@ export function AccountsScreen() {
           {groups.map((group) => {
             const total = group.accounts.reduce((sum, account) => sum + (account.value ?? account.balance ?? 0), 0);
             return (
-              <View key={group.key} style={styles.group}>
+              <View key={group.key} style={layout.gapSm}>
                 <View style={styles.groupHead}>
-                  <AppText variant="label" tone="faint" style={styles.grow}>
+                  <AppText variant="label" tone="faint" style={layout.fill}>
                     {`${group.name} · ${group.accounts.length}`}
                   </AppText>
                   <AppText variant="caption" tone={total < 0 ? 'danger' : 'faint'} tabular>
@@ -169,14 +167,14 @@ export function AccountsScreen() {
           })}
 
           {closed.length ? (
-            <View style={styles.group}>
+            <View style={layout.gapSm}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ expanded: showClosed }}
                 style={styles.groupHead}
                 onPress={() => setShowClosed((value) => !value)}
               >
-                <AppText variant="label" tone="faint" style={styles.grow}>
+                <AppText variant="label" tone="faint" style={layout.fill}>
                   {`Closed · ${closed.length}`}
                 </AppText>
                 {showClosed ? <ChevronDown size={16} color={colors.faint} /> : <ChevronRight size={16} color={colors.faint} />}
@@ -202,7 +200,7 @@ export function AccountsScreen() {
         />
       )}
 
-      {creating ? (
+      {canEdit && creating ? (
         <AccountForm
           onClose={() => setCreating(false)}
           onSaved={(account) => account.id && navigation.navigate('Account', { id: account.id })}
@@ -224,10 +222,6 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.75
   },
-  stats: {
-    flexDirection: 'row',
-    gap: spacing.sm
-  },
   stat: {
     flex: 1,
     minWidth: 0,
@@ -237,17 +231,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm + 2
   },
-  group: {
-    gap: spacing.sm
-  },
   groupHead: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.xs
-  },
-  grow: {
-    flex: 1
   },
   card: {
     borderRadius: radii.lg,
@@ -260,11 +248,6 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.md,
     paddingVertical: 10
-  },
-  rowText: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1
   },
   divider: {
     height: StyleSheet.hairlineWidth,

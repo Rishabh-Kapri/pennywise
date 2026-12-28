@@ -1,5 +1,6 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSlice, isPending, isRejected } from '@reduxjs/toolkit';
 import { apiClient, LoadingState } from '@/utils';
+import { addLoadingCases } from '@/utils/loadingCases';
 import type { RootState } from '@/app/store';
 import type {
   RecurringRunResult,
@@ -12,33 +13,23 @@ const ENDPOINT = 'recurring-transactions';
 
 export const fetchRecurringTransactions = createAsyncThunk<RecurringTransaction[]>(
   'recurring/fetchAll',
-  async () => {
-    const data = await apiClient.get<RecurringTransaction[] | null>(ENDPOINT);
-    return data ?? [];
-  },
+  async () => (await apiClient.get<RecurringTransaction[] | null>(ENDPOINT)) ?? [],
 );
 
-export const createRecurringTransaction = createAsyncThunk<
-  RecurringTransaction,
-  RecurringTransactionDraft
->('recurring/create', async (draft) => {
-  return await apiClient.post<RecurringTransaction>(ENDPOINT, draft);
-});
+export const createRecurringTransaction = createAsyncThunk<RecurringTransaction, RecurringTransactionDraft>(
+  'recurring/create',
+  (draft) => apiClient.post<RecurringTransaction>(ENDPOINT, draft),
+);
 
 export const updateRecurringTransaction = createAsyncThunk<
   RecurringTransaction,
   { id: string; draft: RecurringTransactionDraft }
->('recurring/update', async ({ id, draft }) => {
-  return await apiClient.patch<RecurringTransaction>(`${ENDPOINT}/${id}`, draft);
-});
+>('recurring/update', ({ id, draft }) => apiClient.patch<RecurringTransaction>(`${ENDPOINT}/${id}`, draft));
 
-export const deleteRecurringTransaction = createAsyncThunk<string, string>(
-  'recurring/delete',
-  async (id) => {
-    await apiClient.delete(`${ENDPOINT}/${id}`);
-    return id;
-  },
-);
+export const deleteRecurringTransaction = createAsyncThunk<string, string>('recurring/delete', async (id) => {
+  await apiClient.delete(`${ENDPOINT}/${id}`);
+  return id;
+});
 
 export const runRecurringTransactions = createAsyncThunk<RecurringRunResult, void>(
   'recurring/run',
@@ -63,58 +54,42 @@ const recurringSlice = createSlice({
   initialState,
   reducers: {},
   extraReducers: (builder) => {
+    addLoadingCases(builder, fetchRecurringTransactions, 'Failed to load recurring transactions', (state, action) => {
+      state.rules = action.payload;
+    });
     builder
-      .addCase(fetchRecurringTransactions.pending, (state) => {
-        state.loading = LoadingState.PENDING;
-        state.error = null;
-      })
-      .addCase(fetchRecurringTransactions.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
-        state.rules = action.payload;
-      })
-      .addCase(fetchRecurringTransactions.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
-        state.error = action.error.message ?? 'Failed to load recurring transactions';
-      })
-      .addCase(createRecurringTransaction.pending, (state) => {
-        state.saving = true;
-        state.error = null;
-      })
       .addCase(createRecurringTransaction.fulfilled, (state, action) => {
         state.saving = false;
         state.rules.push(action.payload);
       })
-      .addCase(createRecurringTransaction.rejected, (state, action) => {
-        state.saving = false;
-        state.error = action.error.message ?? 'Failed to create recurring transaction';
-      })
-      .addCase(updateRecurringTransaction.pending, (state) => {
-        state.saving = true;
-        state.error = null;
-      })
       .addCase(updateRecurringTransaction.fulfilled, (state, action) => {
         state.saving = false;
-        const index = state.rules.findIndex((rule) => rule.id === action.payload.id);
-        if (index >= 0) {
-          state.rules[index] = action.payload;
-        }
-      })
-      .addCase(updateRecurringTransaction.rejected, (state, action) => {
-        state.saving = false;
-        state.error = action.error.message ?? 'Failed to update recurring transaction';
+        state.rules = state.rules.map((rule) => (rule.id === action.payload.id ? action.payload : rule));
       })
       .addCase(deleteRecurringTransaction.fulfilled, (state, action) => {
         state.rules = state.rules.filter((rule) => rule.id !== action.payload);
       })
-      .addCase(deleteRecurringTransaction.rejected, (state, action) => {
-        state.error = action.error.message ?? 'Failed to delete recurring transaction';
-      })
       .addCase(runRecurringTransactions.fulfilled, (state, action) => {
         state.lastRun = action.payload;
       })
-      .addCase(runRecurringTransactions.rejected, (state, action) => {
-        state.error = action.error.message ?? 'Failed to run recurring transactions';
+      .addMatcher(isPending(createRecurringTransaction, updateRecurringTransaction), (state) => {
+        state.saving = true;
+        state.error = null;
+      })
+      .addMatcher(isRejected(createRecurringTransaction, updateRecurringTransaction), (state) => {
+        state.saving = false;
       });
+    const failures = [
+      [createRecurringTransaction, 'create recurring transaction'],
+      [updateRecurringTransaction, 'update recurring transaction'],
+      [deleteRecurringTransaction, 'delete recurring transaction'],
+      [runRecurringTransactions, 'run recurring transactions'],
+    ] as const;
+    for (const [thunk, what] of failures) {
+      builder.addMatcher(thunk.rejected.match, (state, action) => {
+        state.error = action.error.message ?? `Failed to ${what}`;
+      });
+    }
   },
 });
 

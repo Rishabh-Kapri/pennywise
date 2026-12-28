@@ -1,71 +1,35 @@
 package handler
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"strconv"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-
-	"github.com/gin-gonic/gin"
 )
 
-type EmbeddingHandler interface {
-	Search(c *gin.Context)
-	Create(c *gin.Context)
-}
+type EmbeddingHandler struct{ Service service.EmbeddingService }
 
-type embeddingHandler struct {
-	service service.EmbeddingService
-}
-
-func NewEmbeddingHandler(service service.EmbeddingService) EmbeddingHandler {
-	return &embeddingHandler{service}
-}
-
-func (h *embeddingHandler) Search(c *gin.Context) {
-	ctx := context.Background()
-
-	queryStr := strings.TrimSpace(c.Query("query"))
-	docTypeQuery := strings.TrimSpace(c.Query("type"))
-	limitQuery := c.Query("limit")
-
-	limit := int64(5)
-	if limitQuery != "" {
-		var err error
-		limit, err = strconv.ParseInt(limitQuery, 10, 64)
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
-	}
-	docType := "journal_bullet"
-	if docTypeQuery != "" {
-		docType = docTypeQuery
-	}
-
-	docs, err := h.service.Get(ctx, docType, queryStr, limit)
+func (h EmbeddingHandler) Search(c *gin.Context) {
+	limit, err := strconv.ParseInt(cmp.Or(c.Query("limit"), "5"), 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		fail(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, docs)
+	docType := cmp.Or(strings.TrimSpace(c.Query("type")), "journal_bullet")
+	docs, err := h.Service.Get(context.Background(), docType, strings.TrimSpace(c.Query("query")), limit)
+	answer(c, http.StatusOK, docs, err, http.StatusBadRequest)
 }
 
-func (h *embeddingHandler) Create(c *gin.Context) {
-	ctx := context.Background()
+func (h EmbeddingHandler) Create(c *gin.Context) {
 	var body model.Embedding
-
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	if bindJSON(c, &body) {
+		err := h.Service.Create(context.Background(), body)
+		answer(c, http.StatusOK, gin.H{"message": "Embedding Created!"}, err, http.StatusBadRequest)
 	}
-	err := h.service.Create(ctx, body)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"message": "Embedding Created!"})
 }

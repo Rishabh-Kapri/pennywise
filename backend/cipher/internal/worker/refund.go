@@ -9,48 +9,28 @@ import (
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/billread"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
-	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/jobrunner"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
-	"github.com/google/uuid"
 )
 
 // A shop saying it will send money back is not the money: the bank's own alert
 // is. So a refund message never becomes a transaction. It is handed to the API,
 // which asks whether to expect it.
 
-// extractRefund reads a refund message and hands it to the API.
-func extractRefund(
-	ctx context.Context,
-	deps WorkerDeps,
-	j *job.Job,
-	budgetID uuid.UUID,
-	p model.MessageExtractPayload,
-	extractor ports.ExtractTxn,
-	failed func(error) (json.RawMessage, error),
-) (json.RawMessage, error) {
-	msg := toPortMessage(p.Message)
-	read, err := extractor.ExtractRefund(llmusage.WithPurpose(ctx, model.LLMPurposePipelineExtract), msg)
-	if err != nil {
-		return failed(errs.Wrap(errs.CodeMessageExtractFailed, "read refund", err))
-	}
-	received := p.Message.ReceivedAt
+func (m messageJob) saveRefund(ctx context.Context, read model.RefundRead) (json.RawMessage, error) {
+	received := m.msg.ReceivedAt
 	if received.IsZero() {
-		received = j.CreatedAt
+		received = m.job.CreatedAt
 	}
-	read, problem := checkRefund(read, msg.Text(), received)
+	read, problem := checkRefund(read, toPortMessage(m.msg).Text(), received)
 	if problem != "" {
-		return finish(ctx, deps, j, budgetID, p.Message, model.MessageOutcomeNotTransaction, problem, read)
+		return m.finish(ctx, model.MessageOutcomeNotTransaction, problem, read)
 	}
-	if _, err := jobrunner.EnqueueNext(ctx, deps.Broker, j, model.JobTypeRefundSave, model.QueuePennywise,
-		p.Message.IdempotencyKey(budgetID), model.RefundSavePayload{Message: p.Message, Refund: read}); err != nil {
+	if _, err := jobrunner.EnqueueNext(ctx, m.Broker, m.job, model.JobTypeRefundSave, model.QueuePennywise,
+		m.msg.IdempotencyKey(m.budgetID), model.RefundSavePayload{Message: m.msg, Refund: read}); err != nil {
 		return nil, err
 	}
-	return finish(ctx, deps, j, budgetID, p.Message, model.MessageOutcomeRefund,
-		"a refund on its way: confirm it under Money owed to me", read)
+	return m.finish(ctx, model.MessageOutcomeRefund, "a refund on its way: confirm it under Money owed to me", read)
 }
 
 // checkRefund keeps only what text really says and works out the day the money

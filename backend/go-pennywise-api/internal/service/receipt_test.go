@@ -7,12 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
 )
 
 type receiptStore struct {
@@ -67,7 +68,7 @@ func TestPlacingAnItem(t *testing.T) {
 	ctx := utils.WithUserID(utils.WithBudgetID(context.Background(), uuid.New()), user)
 	doc := uuid.New()
 	store := &receiptStore{documents: []model.TransactionDocument{{ID: doc}}, read: &model.ReceiptRead{DocumentIDs: []uuid.UUID{doc}, Receipt: &model.Receipt{
-		Total: 100, Items: []model.ReceiptItem{{Name: "BAG", Amount: 0}, {Name: "MILK", Amount: 60, CategoryID: &food}, {Name: "LAMP", Amount: 40, Ask: true}},
+		Currency: "INR", Total: 100, Items: []model.ReceiptItem{{Name: "BAG", Amount: 0}, {Name: "MILK", Amount: 60, CategoryID: &food}, {Name: "LAMP", Amount: 40, Ask: true}},
 	}}}
 	s := Receipts{
 		Documents: store, Transactions: &receiptTxn{txn: model.Transaction{ID: id, Amount: -100}}, Reads: store,
@@ -148,7 +149,7 @@ func TestReceipts(t *testing.T) {
 	require.Equal(t, user, store.read.RequestedBy)
 
 	food := uuid.New()
-	store.read.Receipt = &model.Receipt{Total: 100, Items: []model.ReceiptItem{{Name: "milk", Amount: 100, CategoryID: &food}}}
+	store.read.Receipt = &model.Receipt{Currency: "INR", Total: 100, Items: []model.ReceiptItem{{Name: "milk", Amount: 100, CategoryID: &food}}}
 	view, err := s.View(ctx, id)
 	require.NoError(t, err)
 	require.Equal(t, 100.0, view.Suggestion.Parts[0].Amount)
@@ -176,12 +177,11 @@ func TestReceipts(t *testing.T) {
 	require.ErrorContains(t, err, "Only a payment")
 }
 
-type receiptFiles struct {
-	DocumentService
+type fakeReceiptFiles struct {
 	readers []uuid.UUID
 }
 
-func (f *receiptFiles) Content(ctx context.Context, id uuid.UUID) (*model.TransactionDocument, io.ReadSeekCloser, error) {
+func (f *fakeReceiptFiles) Content(ctx context.Context, id uuid.UUID) (*model.TransactionDocument, io.ReadSeekCloser, error) {
 	f.readers = utils.OriginalReaders(ctx)
 	return &model.TransactionDocument{ID: id}, nil, nil
 }
@@ -206,7 +206,7 @@ func TestReceiptFilesAreOnlyForAReadingUnderWay(t *testing.T) {
 		m.VerifiedInternal = true
 		return m
 	}())
-	files := &receiptFiles{}
+	files := &fakeReceiptFiles{}
 	store := &receiptStore{read: &model.ReceiptRead{DocumentIDs: []uuid.UUID{listed}, RequestedBy: asker}}
 	s := Receipts{Reads: store, Files: files, Access: &DocumentAccessPolicy{repo: noSharing{}}}
 

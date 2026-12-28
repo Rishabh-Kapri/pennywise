@@ -5,12 +5,14 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ArrowLeftRight, ChevronDown, ChevronUp, Clock, MessageSquareText, Sparkle } from 'lucide-react-native';
 import { useAppSelector } from '../../../app/hooks';
+import { layout } from '../../../components/layout';
 import { TransferConfirmation } from './TransferConfirmation';
-import { AppText } from '../../../components/AppText';
+import { AppText, Caption } from '../../../components/AppText';
 import { apiClient } from '../../../utils/api';
 import { formatCurrency, formatRelativeDay } from '../../../utils/date';
 import { colors, radii, spacing } from '../../../theme';
 import type { Transaction, TransactionSource, TransactionSourceKind } from '../types';
+import { errorText } from '../../../utils/errors';
 
 const KIND_LABELS: Record<TransactionSourceKind, string> = {
   EMAIL: 'Email',
@@ -57,7 +59,7 @@ function useTransactionSources(transactionId?: string) {
       .catch((err: unknown) => {
         if (ignore) return;
         setSources([]);
-        setError(err instanceof Error ? err.message : 'Failed to load sources');
+        setError(errorText(err, 'Failed to load sources'));
       })
       .finally(() => {
         if (!ignore) setIsLoading(false);
@@ -74,10 +76,8 @@ function Fact({ icon, label, children }: { icon: ReactNode; label: string; child
   return (
     <View style={styles.fact}>
       <View style={styles.factIcon}>{icon}</View>
-      <AppText variant="caption" muted style={styles.factLabel}>
-        {label}
-      </AppText>
-      <View style={styles.factValue}>{children}</View>
+      <Caption style={styles.factLabel}>{label}</Caption>
+      <View style={layout.growDense}>{children}</View>
     </View>
   );
 }
@@ -85,10 +85,8 @@ function Fact({ icon, label, children }: { icon: ReactNode; label: string; child
 function SourceFact({ label, value }: { label: string; value?: string | null }) {
   if (!value) return null;
   return (
-    <View style={styles.sourceFact}>
-      <AppText variant="caption" muted>
-        {label}
-      </AppText>
+    <View style={layout.columnsMd}>
+      <Caption>{label}</Caption>
       <AppText variant="caption" weight="medium" numberOfLines={2} style={styles.sourceFactValue} selectable>
         {value}
       </AppText>
@@ -170,9 +168,9 @@ export function TransactionDetails({ txn }: { txn: Transaction }) {
         <AppText variant="caption" weight="semibold" tone={rewards.points < 0 ? 'danger' : undefined}>
           {formatPoints(rewards.points)}
         </AppText>
-        <AppText variant="caption" muted>
+        <Caption>
           {rewards.statements === 1 ? 'on a card statement' : `on ${rewards.statements} card statements`}
-        </AppText>
+        </Caption>
       </Fact>
     );
   }
@@ -183,9 +181,9 @@ export function TransactionDetails({ txn }: { txn: Transaction }) {
           {transferAccount?.name ?? 'Another account'}
         </AppText>
         {linked ? (
-          <AppText variant="caption" muted numberOfLines={1}>
+          <Caption numberOfLines={1}>
             {`${formatRelativeDay(linked.date)} · ${linked.payeeName || linked.accountName}`}
-          </AppText>
+          </Caption>
         ) : null}
       </Fact>
     );
@@ -209,11 +207,11 @@ export function TransactionDetails({ txn }: { txn: Transaction }) {
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
-          style={({ pressed }) => [styles.header, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.header, pressed && layout.pressed]}
           onPress={() => setOpen((value) => !value)}
         >
           <MessageSquareText size={15} color={colors.primary} />
-          <AppText variant="caption" weight="semibold" style={styles.grow}>
+          <AppText variant="caption" weight="semibold" style={layout.fill}>
             {`Source${sourceCount}`}
           </AppText>
           {isLoading ? <ActivityIndicator size="small" color={colors.faint} /> : null}
@@ -222,9 +220,7 @@ export function TransactionDetails({ txn }: { txn: Transaction }) {
         {open ? (
           <View style={styles.body}>
             {isLoading ? (
-              <AppText variant="caption" muted>
-                Loading sources…
-              </AppText>
+              <Caption>Loading sources…</Caption>
             ) : error ? (
               <AppText variant="caption" tone="danger">
                 {error}
@@ -232,9 +228,7 @@ export function TransactionDetails({ txn }: { txn: Transaction }) {
             ) : sources.length ? (
               sources.map((source) => <SourceCard key={source.id} source={source} />)
             ) : (
-              <AppText variant="caption" muted>
-                No bank message behind this transaction.
-              </AppText>
+              <Caption>No bank message behind this transaction.</Caption>
             )}
             {txn.summary ? (
               <View style={styles.sourceCard}>
@@ -272,11 +266,6 @@ const styles = StyleSheet.create({
   factLabel: {
     width: 86
   },
-  factValue: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1
-  },
   section: {
     backgroundColor: colors.surfaceStrong,
     borderRadius: radii.md,
@@ -289,12 +278,6 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: spacing.lg
   },
-  grow: {
-    flex: 1
-  },
-  pressed: {
-    opacity: 0.7
-  },
   body: {
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
@@ -305,10 +288,6 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
     backgroundColor: colors.surface,
     padding: spacing.md
-  },
-  sourceFact: {
-    flexDirection: 'row',
-    gap: spacing.md
   },
   sourceFactValue: {
     flex: 1,

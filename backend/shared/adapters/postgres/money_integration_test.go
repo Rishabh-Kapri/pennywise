@@ -39,7 +39,6 @@ func newMoneyBudget(t *testing.T) *moneyBudget {
 
 func seedMoneyBudget(t *testing.T, pool *pgxpool.Pool) *moneyBudget {
 	t.Helper()
-	ctx := context.Background()
 	m := &moneyBudget{
 		budgetID: uuid.New(), groupID: uuid.New(), inflowID: uuid.New(),
 		checking: uuid.New(), savings: uuid.New(), loan: uuid.New(), payee: uuid.New(),
@@ -51,24 +50,20 @@ func seedMoneyBudget(t *testing.T, pool *pgxpool.Pool) *moneyBudget {
 		budgets:      NewMonthlyBudgetRepository(pool),
 		categoryRepo: NewCategoryRepository(pool),
 	}
-	exec := func(sql string, args ...any) {
-		_, err := pool.Exec(ctx, sql, args...)
-		require.NoError(t, err)
-	}
-	exec(`INSERT INTO budgets (id, name, metadata) VALUES ($1, 'Money', jsonb_build_object('inflowCategoryId', $2::text))`,
+	mustExec(t, pool, `INSERT INTO budgets (id, name, metadata) VALUES ($1, 'Money', jsonb_build_object('inflowCategoryId', $2::text))`,
 		m.budgetID, m.inflowID)
-	exec(`INSERT INTO category_groups (id, name, budget_id) VALUES ($1, 'Everyday', $2)`, m.groupID, m.budgetID)
-	exec(`INSERT INTO categories (id, name, budget_id, category_group_id, is_system) VALUES ($1, 'Inflow: Ready to Assign', $2, $3, TRUE)`,
+	mustExec(t, pool, `INSERT INTO category_groups (id, name, budget_id) VALUES ($1, 'Everyday', $2)`, m.groupID, m.budgetID)
+	mustExec(t, pool, `INSERT INTO categories (id, name, budget_id, category_group_id, is_system) VALUES ($1, 'Inflow: Ready to Assign', $2, $3, TRUE)`,
 		m.inflowID, m.budgetID, m.groupID)
 	for i, id := range m.categories {
-		exec(`INSERT INTO categories (id, name, budget_id, category_group_id) VALUES ($1, $2, $3, $4)`,
+		mustExec(t, pool, `INSERT INTO categories (id, name, budget_id, category_group_id) VALUES ($1, $2, $3, $4)`,
 			id, fmt.Sprintf("Category %d", i), m.budgetID, m.groupID)
 	}
-	exec(`INSERT INTO payees (id, name, budget_id) VALUES ($1, 'Shop', $2)`, m.payee, m.budgetID)
+	mustExec(t, pool, `INSERT INTO payees (id, name, budget_id) VALUES ($1, 'Shop', $2)`, m.payee, m.budgetID)
 	for id, typ := range map[uuid.UUID]string{m.checking: "checking", m.savings: "savings", m.loan: "loan"} {
 		payee := uuid.New()
-		exec(`INSERT INTO accounts (id, name, budget_id, type) VALUES ($1, $2, $3, $4)`, id, typ, m.budgetID, typ)
-		exec(`INSERT INTO payees (id, name, budget_id, transfer_account_id) VALUES ($1, $2, $3, $4)`,
+		mustExec(t, pool, `INSERT INTO accounts (id, name, budget_id, type) VALUES ($1, $2, $3, $4)`, id, typ, m.budgetID, typ)
+		mustExec(t, pool, `INSERT INTO payees (id, name, budget_id, transfer_account_id) VALUES ($1, $2, $3, $4)`,
 			payee, "Transfer : "+typ, m.budgetID, id)
 		m.transfer[id] = payee
 		m.accountTypes[id] = typ
@@ -412,8 +407,7 @@ func TestMoney_GroupTotalsSumTheirCategories(t *testing.T) {
 	require.NoError(t, m.budgets.SetBudgeted(ctx, m.budgetID, m.categories[0], "2026-09", 300))
 	require.NoError(t, m.budgets.SetBudgeted(ctx, m.budgetID, m.categories[1], "2026-11", 200))
 	m.create(t, m.txn(m.checking, &m.categories[0], "2026-10-04", -120))
-	_, err := m.pool.Exec(ctx, `UPDATE categories SET hidden = TRUE WHERE id = $1`, m.categories[2])
-	require.NoError(t, err)
+	mustExec(t, m.pool, `UPDATE categories SET hidden = TRUE WHERE id = $1`, m.categories[2])
 	require.NoError(t, m.budgets.SetBudgeted(ctx, m.budgetID, m.categories[2], "2026-10", 50))
 
 	groups, err := NewCategoryGroupRepository(m.pool).GetAll(ctx, m.budgetID)
@@ -497,7 +491,9 @@ func TestSpendingWithoutCardGroup(t *testing.T) {
 	for _, acc := range []uuid.UUID{m.checking, m.loan} {
 		mustCreate(t, m.txns, m.txn(acc, &m.categories[0], "2026-04-15", -25))
 	}
-	rows, err := NewReportRepository(m.pool).GetSpendingRows(context.Background(), m.budgetID, "2026-04-01", "2026-05-01", nil, nil, nil)
+	rows, err := NewReportRepository(m.pool).GetExpenseRows(context.Background(), model.ReportParams{
+		BudgetID: m.budgetID, Start: "2026-04-01", End: "2026-05-01",
+	})
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	require.Equal(t, -25.0, rows[0].Net)
@@ -513,23 +509,29 @@ func TestReportScopesAgreeOnBudgetAndTrackingAccounts(t *testing.T) {
 		mustCreate(t, m.txns, m.txn(acc, &m.inflowID, start, 100))
 		mustCreate(t, m.txns, m.txn(acc, &m.categories[0], start, -25))
 	}
-	income, err := r.GetIncomeRows(ctx, m.budgetID, start, end, nil, nil)
+	income, err := r.GetIncomeRows(ctx, model.ReportParams{BudgetID: m.budgetID, Start: start, End: end})
 	require.NoError(t, err)
 	require.Len(t, income, 1)
 	require.Equal(t, 100.0, income[0].Amount)
-	expenses, err := r.GetExpenseRows(ctx, m.budgetID, start, end, nil, nil, nil)
+	expenses, err := r.GetExpenseRows(ctx, model.ReportParams{BudgetID: m.budgetID, Start: start, End: end})
 	require.NoError(t, err)
 	require.Len(t, expenses, 1)
-	cash, err := r.GetCashFlowIncomeRows(ctx, m.budgetID, start, end, nil, nil)
+	cash, err := r.GetIncomeRows(ctx, model.ReportParams{BudgetID: m.budgetID, Start: start, End: end})
 	require.NoError(t, err)
 	require.Len(t, cash, 1)
-	spending, err := r.GetCashFlowSpendingRows(ctx, m.budgetID, start, end, nil, nil, nil)
+	spending, err := r.GetCashFlowSpendingRows(ctx, model.ReportParams{BudgetID: m.budgetID, Start: start, End: end})
 	require.NoError(t, err)
 	require.Len(t, spending, 1)
-	_, err = r.GetTransferFlowRows(ctx, m.budgetID, start, end, nil, nil)
+	_, err = r.GetTransferFlowRows(ctx, model.ReportParams{BudgetID: m.budgetID, Start: start, End: end})
 	require.NoError(t, err)
-	_, err = r.GetNetWorthByMonth(ctx, m.budgetID, start, start, start, end, nil)
+	_, err = r.GetNetWorthByMonth(ctx, model.ReportParams{BudgetID: m.budgetID, Start: start, End: end})
 	require.NoError(t, err)
-	_, err = r.GetLoanBalanceInputs(ctx, m.budgetID, end, nil)
+	_, err = r.GetLoanBalanceInputs(ctx, model.ReportParams{BudgetID: m.budgetID, End: end})
 	require.NoError(t, err)
+}
+
+// audited runs work as one audited operation on the budget.
+func (m *moneyBudget) audited(work func(context.Context, model.AuditOperation) error) error {
+	op := model.AuditOperation{ID: uuid.New(), BudgetID: m.budgetID, Kind: "TEST"}
+	return NewAudit(m.pool).Do(context.Background(), op, func(ctx context.Context) error { return work(ctx, op) })
 }

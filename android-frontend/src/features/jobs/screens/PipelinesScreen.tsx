@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { PickerField, PickerOverlay } from '../../../components/Picker';
@@ -9,8 +10,9 @@ import { SheetOverlay } from '../../../components/Sheet';
 import { StackHeader } from '../../../components/StackHeader';
 import { colors, radii, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
-import { AI_PROVIDERS, errorText, llmApi, usableModels, type AIModel, type AIModelKind } from '../../ai/llmSetup';
+import { AI_PROVIDERS, llmApi, usableModels, type AIModel, type AIModelKind } from '../../ai/llmSetup';
 import type { PipelineAdapter, PipelineCatalog, PipelineStep, PipelineStepChoice } from '../types';
+import { errorText } from '../../../utils/errors';
 
 const KIND_NOUN: Record<AIModelKind, string> = {
   chat: 'chat model',
@@ -118,26 +120,26 @@ function StepEditor({
       subtitle={step.description}
       onClose={onClose}
       footer={
-        <View style={styles.footer}>
+        <View style={layout.columns}>
           {step.override ? (
             <Button
               variant="secondary"
-              style={styles.flex}
+              style={layout.grow}
               disabled={saving}
               onPress={() => void run(() => apiClient.delete<PipelineStep>(stepPath(pipelineId, step.id)))}
             >
               Reset
             </Button>
           ) : null}
-          <Button style={styles.flex} disabled={saving} onPress={save}>
+          <Button style={layout.grow} disabled={saving} onPress={save}>
             {saving ? 'Saving…' : 'Save'}
           </Button>
         </View>
       }
     >
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.form}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={layout.gapLg}>
         {step.adapters.length > 1 ? (
-          <View style={styles.adapters}>
+          <View style={layout.gapSm}>
             <AppText variant="label" tone="faint">How it runs</AppText>
             {step.adapters.map((adapter) => {
               const on = form.adapter === adapter.id;
@@ -147,7 +149,7 @@ function StepEditor({
                   accessibilityRole="radio"
                   accessibilityState={{ selected: on, disabled: adapter.unavailable }}
                   disabled={adapter.unavailable}
-                  style={[styles.adapter, on && styles.adapterOn, adapter.unavailable && styles.off]}
+                  style={[styles.adapter, on && layout.tintPrimary, adapter.unavailable && styles.off]}
                   onPress={() => setForm({ ...form, adapter: adapter.id, modelId: '' })}
                 >
                   <AppText weight="medium">
@@ -155,10 +157,10 @@ function StepEditor({
                     {adapter.id === step.defaultAdapter ? ' · default' : ''}
                     {adapter.unavailable ? ' · coming later' : ''}
                   </AppText>
-                  <AppText variant="caption" muted>
+                  <Caption>
                     {adapter.description}
                     {adapter.modelKind ? ` Uses a ${KIND_NOUN[adapter.modelKind]}.` : ''}
-                  </AppText>
+                  </Caption>
                 </Pressable>
               );
             })}
@@ -167,9 +169,7 @@ function StepEditor({
 
         {chosen?.usesModel && kind ? (
           choices.length === 0 ? (
-            <AppText variant="caption" muted>
-              This needs a {KIND_NOUN[kind]}, and none is set up. Add one in AI & Predictions.
-            </AppText>
+            <Caption>This needs a {KIND_NOUN[kind]}, and none is set up. Add one in AI & Predictions.</Caption>
           ) : (
             <>
               <PickerField
@@ -177,10 +177,10 @@ function StepEditor({
                 value={modelLabel}
                 onPress={() => setPicking(true)}
               />
-              <View style={styles.switchRow}>
-                <View style={styles.flex}>
+              <View style={layout.rowMd}>
+                <View style={layout.grow}>
                   <AppText>If this model fails, try my other {KIND_NOUN[kind]}s</AppText>
-                  <AppText variant="caption" muted>In the order set in AI & Predictions. Cloud models never see the whole message or statement.</AppText>
+                  <Caption>In the order set in AI & Predictions. Cloud models never see the whole message or statement.</Caption>
                 </View>
                 <Switch value={form.fallback} onValueChange={(fallback) => setForm({ ...form, fallback })} />
               </View>
@@ -259,7 +259,7 @@ export function PipelinesScreen() {
 
   return (
     <Screen
-      style={styles.screen}
+      style={layout.gapLg}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}
     >
       <StackHeader title="Pipelines" subtitle="How this budget's messages are processed" />
@@ -270,18 +270,18 @@ export function PipelinesScreen() {
         </Card>
       ) : !catalog || !selected ? (
         <Card>
-          <AppText variant="caption" muted>{catalog ? 'No pipelines on this server.' : 'Loading pipelines…'}</AppText>
+          <Caption>{catalog ? 'No pipelines on this server.' : 'Loading pipelines…'}</Caption>
         </Card>
       ) : (
         <>
           {catalog.pipelines.length > 1 ? (
-            <View style={styles.chips}>
+            <View style={layout.wrap}>
               {catalog.pipelines.map((p) => (
                 <Pressable
                   key={p.id}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: p.id === selected.id }}
-                  style={[styles.chip, p.id === selected.id && styles.chipOn]}
+                  style={[styles.chip, p.id === selected.id && layout.tintPrimary]}
                   onPress={() => setSelectedId(p.id)}
                 >
                   <AppText variant="caption" weight="medium" tone={p.id === selected.id ? 'primary' : 'muted'}>{p.label}</AppText>
@@ -290,9 +290,9 @@ export function PipelinesScreen() {
             </View>
           ) : null}
 
-          <AppText variant="caption" muted>
+          <Caption>
             {selected.description} Steps run in this order, and changes apply to what this budget processes next.
-          </AppText>
+          </Caption>
 
           {selected.steps.map((step, index) => {
             const locked = isLocked(step);
@@ -301,20 +301,20 @@ export function PipelinesScreen() {
                 key={step.id}
                 accessibilityRole="button"
                 disabled={locked}
-                style={({ pressed }) => pressed && styles.pressed}
+                style={({ pressed }) => pressed && layout.pressed}
                 onPress={() => setEditing(step)}
               >
-                <Card style={styles.step}>
+                <Card style={layout.columnsMd}>
                   <View style={styles.number}>
                     <AppText variant="caption" weight="semibold">{index + 1}</AppText>
                   </View>
-                  <View style={styles.stepText}>
-                    <View style={styles.stepTitle}>
+                  <View style={layout.growTight}>
+                    <View style={layout.rowSm}>
                       <AppText weight="medium">{step.label}</AppText>
                       {step.override ? <AppText variant="caption" tone="primary">Changed</AppText> : null}
                       {locked ? <AppText variant="caption" tone="faint">Fixed</AppText> : null}
                     </View>
-                    <AppText variant="caption" muted>{step.description}</AppText>
+                    <Caption>{step.description}</Caption>
                     <AppText variant="caption">{describeChoice(step, step.effective)}</AppText>
                     {step.warning ? <AppText variant="caption" tone="danger">{step.warning}</AppText> : null}
                   </View>
@@ -343,20 +343,9 @@ export function PipelinesScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { gap: spacing.lg },
-  flex: { flex: 1, minWidth: 0 },
-  footer: { flexDirection: 'row', gap: spacing.sm },
-  form: { gap: spacing.lg },
-  adapters: { gap: spacing.sm },
   adapter: { gap: 2, padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceStrong },
-  adapterOn: { backgroundColor: colors.primaryMuted },
   off: { opacity: 0.5 },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radii.full, backgroundColor: colors.surface },
-  chipOn: { backgroundColor: colors.primaryMuted },
-  pressed: { opacity: 0.7 },
-  step: { flexDirection: 'row', gap: spacing.md },
   number: {
     width: 26,
     height: 26,
@@ -364,7 +353,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surfaceStrong
-  },
-  stepText: { flex: 1, minWidth: 0, gap: 2 },
-  stepTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm }
+  }
 });

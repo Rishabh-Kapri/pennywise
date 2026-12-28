@@ -30,16 +30,16 @@ func routedStatement(ctx context.Context) bool {
 //   - A statement.fetch alone: the message was routed as a statement and the
 //     report wasn't queued yet. The step finishes that route without asking.
 //   - Any other next job: the step is done; it completes pointing at it.
-func withEarlierChoice(deps WorkerDeps, h jobrunner.HandlerFunc) jobrunner.HandlerFunc {
+func withEarlierChoice(jobs ChildJobs, h jobrunner.HandlerFunc) jobrunner.HandlerFunc {
 	return func(ctx context.Context, j *job.Job) (json.RawMessage, error) {
-		if deps.Jobs == nil {
+		if jobs == nil {
 			return h(ctx, j)
 		}
 		root := j.ID
 		if j.RootJobID != nil {
 			root = *j.RootJobID
 		}
-		children, err := deps.Jobs.ListChildren(ctx, root, j.ID)
+		children, err := jobs.ListChildren(ctx, root, j.ID)
 		if err != nil {
 			return nil, errs.Wrap(errs.CodeJobLookupFailed, "look for an earlier attempt's next job", err)
 		}

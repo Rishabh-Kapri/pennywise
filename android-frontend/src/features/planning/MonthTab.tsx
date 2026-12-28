@@ -1,8 +1,9 @@
+import { EditOnly } from '../sharing/EditOnly';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useAppDispatch } from '../../app/hooks';
-import { AppText } from '../../components/AppText';
+import { AppText, Caption } from '../../components/AppText';
 import { CircleButton } from '../../components/Blocks';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -22,13 +23,14 @@ import {
   type MonthLine,
   type MonthReview
 } from './monthReview';
+import { layout } from '../../components/layout';
 import { planStyles as styles } from './planStyles';
 import { useResource } from './useResource';
 
 function Row({ label, date, amount }: { label: string; date: string; amount: string }) {
   return (
-    <View style={styles.row}>
-      <AppText variant="caption" style={styles.grow}>
+    <View style={layout.rowSm}>
+      <AppText variant="caption" style={layout.grow}>
         {label} · {formatDayMonth(date)}
       </AppText>
       <AppText variant="caption" tabular>
@@ -66,8 +68,8 @@ function PlanLine({ review, line, max }: { review: MonthReview; line: MonthLine;
   const width = (value: number) => `${Math.min(100, (Math.max(value, 0) / max) * 100)}%` as const;
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} style={styles.line} onPress={() => setOpen(!open)}>
-      <View style={styles.row}>
-        <AppText style={styles.grow}>{line.name}</AppText>
+      <View style={layout.rowSm}>
+        <AppText style={layout.grow}>{line.name}</AppText>
         <AppText tabular>{formatCurrency(line.spent)}</AppText>
       </View>
       <View style={styles.bar}>
@@ -75,12 +77,12 @@ function PlanLine({ review, line, max }: { review: MonthReview; line: MonthLine;
         <View style={[styles.barFill, { width: width(Math.min(line.spent, plan)) }]} />
         {plan > 0 ? <View style={[styles.barMark, { left: width(plan) }]} /> : null}
       </View>
-      <AppText variant="caption" muted>
+      <Caption>
         {formatCurrency(plan)} planned
         {Math.abs(over) < 1 ? '' : ` · ${formatCurrency(Math.abs(over))} ${over > 0 ? 'over' : 'under'}`}
         {review.hasPlan && Math.abs(line.final - line.original) >= 1 ? ` · ended with ${formatCurrency(line.final)}` : ''}
         {Math.abs(line.opening) >= 1 ? ` · ${formatCurrency(line.opening)} carried in` : ''}
-      </AppText>
+      </Caption>
       {open ? <Detail month={review.month} id={line.id} /> : null}
     </Pressable>
   );
@@ -106,7 +108,7 @@ export function MonthTab() {
   };
   return (
     <>
-      <View style={styles.row}>
+      <View style={layout.rowSm}>
         <CircleButton label="Previous month" onPress={() => setMonth(shiftMonth(month, -1))}>
           <ChevronLeft size={18} color={colors.text} />
         </CircleButton>
@@ -128,42 +130,42 @@ export function MonthTab() {
         </View>
       ) : null}
       {over.length ? (
-        <Card style={styles.block}>
+        <Card style={layout.gapMd}>
           <AppText variant="heading">Ended below zero</AppText>
-          <AppText variant="caption" muted>
+          <Caption>
             Cover these, or leave them. What’s left carries into the same category next month and isn’t taken from Ready to
             Assign as well.
-          </AppText>
+          </Caption>
           {over.map((l) => (
-            <View key={l.id} style={styles.row}>
-              <View style={styles.grow}>
+            <View key={l.id} style={layout.rowSm}>
+              <View style={layout.grow}>
                 <AppText>{l.name}</AppText>
                 <AppText variant="caption" tone="danger" tabular>
                   {formatCurrency(l.closing)}
                 </AppText>
-                <AppText variant="caption" muted>
+                <Caption>
                   {l.cover
                     ? `${formatCurrency(l.cover.amount)} from ${l.cover.name} would leave it ${formatCurrency(l.cover.leaves)}`
                     : 'No category has money to spare.'}
-                </AppText>
+                </Caption>
               </View>
-              {l.cover ? <PillButton label="Cover" tone="primary" disabled={h.busy} onPress={() => void cover(l)} /> : null}
+              {l.cover ? <EditOnly><PillButton label="Cover" tone="primary" disabled={h.busy} onPress={() => void cover(l)} /></EditOnly> : null}
             </View>
           ))}
           {month < current ? (
-            <Button
+            <EditOnly><Button
               size="sm"
               variant="ghost"
               disabled={h.busy || !!r?.reviewedAt}
               onPress={() => void h.run(() => apiClient.put(`planning/months/${month}/reviewed`, {}))}
             >
               {r?.reviewedAt ? 'Reviewed' : 'Leave the rest and finish'}
-            </Button>
+            </Button></EditOnly>
           ) : null}
         </Card>
       ) : null}
       {r && totals && lines.length ? (
-        <Card style={styles.block}>
+        <Card style={layout.gapMd}>
           <AppText variant="heading">Plan and spending</AppText>
           <Legend
             items={[
@@ -171,9 +173,7 @@ export function MonthTab() {
               { label: 'Over plan', color: chartColors.oneOff }
             ]}
           />
-          <AppText variant="caption" muted>
-            The mark on each bar is the plan.
-          </AppText>
+          <Caption>The mark on each bar is the plan.</Caption>
           {lines.map((l) => (
             <PlanLine key={l.id} review={r} line={l} max={max} />
           ))}

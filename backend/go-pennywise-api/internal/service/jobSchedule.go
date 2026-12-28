@@ -41,11 +41,7 @@ type JobScheduleList struct {
 }
 
 // JobScheduleService shows the budget's schedules. The budget comes from ctx.
-type JobScheduleService interface {
-	List(ctx context.Context) (JobScheduleList, error)
-}
-
-type jobScheduleService struct {
+type JobScheduleService struct {
 	store       job.ScheduleStore
 	connections repository.MailConnectionRepository
 }
@@ -53,13 +49,13 @@ type jobScheduleService struct {
 func NewJobScheduleService(
 	store job.ScheduleStore,
 	connections repository.MailConnectionRepository,
-) JobScheduleService {
-	return &jobScheduleService{store: store, connections: connections}
+) *JobScheduleService {
+	return &JobScheduleService{store: store, connections: connections}
 }
 
 // List returns the budget's own schedules and its mailboxes' watch renewals,
 // which are system schedules with no budget.
-func (s *jobScheduleService) List(ctx context.Context) (JobScheduleList, error) {
+func (s *JobScheduleService) List(ctx context.Context) (JobScheduleList, error) {
 	list := JobScheduleList{Schedules: []JobScheduleView{}}
 	if s.store == nil {
 		return list, nil

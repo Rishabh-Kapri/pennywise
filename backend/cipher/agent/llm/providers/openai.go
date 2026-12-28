@@ -22,17 +22,14 @@ type openAIClient struct {
 }
 
 type openAIReq struct {
-	Model           string        `json:"model"`
-	Input           []openAIInput `json:"input"`
-	Tools           []openAITool  `json:"tools,omitempty"`
-	ToolChoice      any           `json:"tool_choice,omitempty"`
-	Temperature     float32       `json:"temperature,omitempty"`
-	MaxOutputTokens int           `json:"max_output_tokens,omitempty"`
-	Stream          bool          `json:"stream,omitempty"`
-	Reasoning       *struct {
-		Summary string `json:"summary,omitempty"`
-		Effort  string `json:"effort,omitempty"`
-	} `json:"reasoning,omitempty"`
+	Model           string              `json:"model"`
+	Input           []openAIInput       `json:"input"`
+	Tools           []openAITool        `json:"tools,omitempty"`
+	ToolChoice      any                 `json:"tool_choice,omitempty"`
+	Temperature     float32             `json:"temperature,omitempty"`
+	MaxOutputTokens int                 `json:"max_output_tokens,omitempty"`
+	Stream          bool                `json:"stream,omitempty"`
+	Reasoning       *responsesReasoning `json:"reasoning,omitempty"`
 	// PromptCacheKey is a routing hint, not a cache control: the Responses API
 	// caches long prefixes automatically, and this keeps a conversation's
 	// requests landing on the same cache so the hit rate holds up. There is no
@@ -64,45 +61,6 @@ type openAITool struct {
 	Parameters  map[string]any `json:"parameters"`
 }
 
-type openAIRes struct {
-	ID                string                   `json:"id"`
-	Model             string                   `json:"model"`
-	Output            []openAIOutput           `json:"output"`
-	Usage             *openAIUsage             `json:"usage"`
-	Status            string                   `json:"status"`
-	IncompleteDetails *openAIIncompleteDetails `json:"incomplete_details,omitempty"`
-}
-
-type openAIOutput struct {
-	ID        string                `json:"id"`
-	Type      string                `json:"type"`
-	Role      string                `json:"role"`
-	Content   []openAIOutputContent `json:"content"`
-	CallID    string                `json:"call_id"`
-	Name      string                `json:"name"`
-	Arguments string                `json:"arguments"`
-}
-
-type openAIOutputContent struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
-}
-
-type openAIIncompleteDetails struct {
-	Reason string `json:"reason"`
-}
-
-type openAIUsage struct {
-	InputTokens        int                     `json:"input_tokens"`
-	OutputTokens       int                     `json:"output_tokens"`
-	TotalTokens        int                     `json:"total_tokens"`
-	InputTokensDetails openAIInputTokenDetails `json:"input_tokens_details"`
-}
-
-type openAIInputTokenDetails struct {
-	CachedTokens int `json:"cached_tokens"`
-}
-
 // NewOpenAIClientWithKey builds a client on a user's own key.
 func NewOpenAIClientWithKey(apiKey string) (llm.LLM, error) {
 	if apiKey == "" {
@@ -114,18 +72,34 @@ func NewOpenAIClientWithKey(apiKey string) (llm.LLM, error) {
 
 // newResponsesClient shares the Responses API adapter across compatible providers.
 func newResponsesClient(provider string, engine transport.Transport, apiKey string) *openAIClient {
+	return &openAIClient{httpClient: newProviderClient(provider, engine, jsonHeaders(apiKey))}
+}
+
+func jsonHeaders(apiKey string) map[string][]string {
 	headers := map[string][]string{"content-type": {"application/json"}}
 	if apiKey != "" {
-		headers["Authorization"] = []string{fmt.Sprintf("Bearer %s", apiKey)}
+		headers["Authorization"] = []string{"Bearer " + apiKey}
 	}
-	return &openAIClient{
-		httpClient: transport.NewClient(
-			provider,
-			engine,
-			transport.WithDefaultHeaders(headers),
-			transport.WithPropagateInternalHeaders(false),
-		),
+	return headers
+}
+
+// Apply this after resolution, including when the owner selected a default
+// model. GPT-5 and o-series reasoning models reject sampling controls.
+// On newer GPT-5 versions only pass them with explicit non-reasoning mode.
+func responsesTemperature(model, effort string, temperature float32) float32 {
+	model = strings.TrimPrefix(model, "openai/")
+	if strings.HasPrefix(model, "gpt-5") {
+		if strings.HasPrefix(model, "gpt-5.") && effort == "none" {
+			return temperature
+		}
+		return 0 // omitempty
 	}
+	for _, family := range []string{"o1", "o3", "o4"} {
+		if model == family || strings.HasPrefix(model, family+"-") {
+			return 0
+		}
+	}
+	return temperature
 }
 
 func (c *openAIClient) toOpenAIReq(req sharedModel.ChatRequest) openAIReq {
@@ -134,28 +108,19 @@ func (c *openAIClient) toOpenAIReq(req sharedModel.ChatRequest) openAIReq {
 		Input:           toOpenAIInput(req.Messages),
 		Tools:           toOpenAITools(req.Tools),
 		ToolChoice:      toOpenAIToolChoice(req.ToolChoice),
-		Temperature:     req.Temperature,
+		Temperature:     responsesTemperature(req.Model, req.ReasoningEffort, req.Temperature),
 		MaxOutputTokens: req.MaxTokens,
 		Stream:          req.Stream,
 		PromptCacheKey:  req.Metadata["conversationId"],
 	}
 	if strings.HasPrefix(req.Model, "gpt-5") {
-		request.Reasoning = &struct {
-			Summary string `json:"summary,omitempty"`
-			Effort  string `json:"effort,omitempty"`
-		}{Summary: "auto"}
+		request.Reasoning = &responsesReasoning{Summary: "auto"}
 	} else if req.Provider == "lumo" || strings.HasPrefix(req.Model, "lumo") {
-		request.Reasoning = &struct {
-			Summary string `json:"summary,omitempty"`
-			Effort  string `json:"effort,omitempty"`
-		}{Effort: "high"}
+		request.Reasoning = &responsesReasoning{Effort: "high"}
 	}
 	if req.ReasoningEffort != "" {
 		if request.Reasoning == nil {
-			request.Reasoning = &struct {
-				Summary string `json:"summary,omitempty"`
-				Effort  string `json:"effort,omitempty"`
-			}{}
+			request.Reasoning = &responsesReasoning{}
 		}
 		request.Reasoning.Effort = req.ReasoningEffort
 	}
@@ -170,7 +135,7 @@ func toOpenAIInput(messages []sharedModel.AgentMessage) []openAIInput {
 			out = append(out, openAIInput{
 				Type:   "function_call_output",
 				CallID: msg.ToolResult.ToolCallId,
-				Output: contentBlocksText(msg.ToolResult.Content),
+				Output: llm.JoinText(msg.ToolResult.Content, "\n\n"),
 			})
 			continue
 		}
@@ -180,20 +145,28 @@ func toOpenAIInput(messages []sharedModel.AgentMessage) []openAIInput {
 		}
 
 		for _, call := range msg.ToolCalls {
-			out = append(out, toOpenAIFunctionCall(call))
+			out = append(out, openAIInput{
+				Type:      "function_call",
+				CallID:    call.ID,
+				Name:      call.Name,
+				Arguments: string(call.Arguments),
+			})
 		}
 	}
 
 	return out
 }
 
-func toOpenAIFunctionCall(call sharedModel.ToolCall) openAIInput {
-	return openAIInput{
-		Type:      "function_call",
-		CallID:    call.ID,
-		Name:      call.Name,
-		Arguments: string(call.Arguments),
+func toOpenAIContent(msg sharedModel.AgentMessage) any {
+	text := llm.JoinText(msg.Content, "\n\n")
+	if len(msg.Images) == 0 {
+		return text
 	}
+	out := make([]openAIInputContent, 0, len(msg.Images)+1)
+	for _, image := range msg.Images {
+		out = append(out, openAIInputContent{Type: "input_image", ImageURL: imageURL(image)})
+	}
+	return append(out, openAIInputContent{Type: "input_text", Text: text})
 }
 
 func toOpenAITools(tools []sharedModel.ToolDefiniton) []openAITool {
@@ -268,106 +241,19 @@ func toOpenAIToolChoice(choices []sharedModel.ToolChoice) any {
 	}
 }
 
-func (c *openAIClient) fromOpenAIRes(res openAIRes) (sharedModel.ChatResponse, error) {
-	if len(res.Output) == 0 {
-		return sharedModel.ChatResponse{}, errs.New(errs.CodeInternalError, "openai: no output returned")
-	}
-
-	content := make([]sharedModel.ContentBlock, 0)
-	toolCalls := make([]sharedModel.ToolCall, 0)
-	var reasoning strings.Builder
-	for _, output := range res.Output {
-		switch output.Type {
-		case "message":
-			for _, item := range output.Content {
-				if item.Type == "output_text" && item.Text != "" {
-					content = append(content, sharedModel.ContentBlock{Type: "text", Text: item.Text})
-				}
-			}
-		case "function_call":
-			toolCalls = append(toolCalls, sharedModel.ToolCall{
-				ID:        output.CallID,
-				Name:      output.Name,
-				Arguments: json.RawMessage(output.Arguments),
-			})
-		case "reasoning":
-			for _, item := range output.Content {
-				if item.Type == "reasoning_text" && item.Text != "" {
-					if reasoning.Len() > 0 {
-						reasoning.WriteString("\n\n")
-					}
-					reasoning.WriteString(item.Text)
-				}
-			}
-		}
-	}
-
-	return sharedModel.ChatResponse{
-		ID:    res.ID,
-		Model: res.Model,
-		Message: sharedModel.AgentMessage{
-			Role:      sharedModel.RoleAssistant,
-			Content:   content,
-			ToolCalls: toolCalls,
-		},
-		Reasoning:   reasoning.String(),
-		Usage:       toOpenAIUsage(res.Usage),
-		StopReason:  toOpenAIStopReason(res),
-		RawProvider: res,
-	}, nil
-}
-
-func toOpenAIUsage(usage *openAIUsage) sharedModel.Usage {
+// openAIUsage reads the one spelling OpenAI uses, and no cost: OpenAI reports
+// none.
+func openAIUsage(usage *responsesUsage) sharedModel.Usage {
 	if usage == nil {
 		return sharedModel.Usage{}
 	}
 	return sharedModel.Usage{
-		Available: true, InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens,
-		TotalTokens: usage.TotalTokens, CacheReadTokens: usage.InputTokensDetails.CachedTokens,
+		Available:       true,
+		InputTokens:     usage.InputTokens,
+		OutputTokens:    usage.OutputTokens,
+		TotalTokens:     usage.TotalTokens,
+		CacheReadTokens: usage.InputTokensDetails.CachedTokens,
 	}
-}
-
-func toOpenAIStopReason(res openAIRes) sharedModel.StopReason {
-	for _, output := range res.Output {
-		if output.Type == "function_call" {
-			return sharedModel.StopReasonToolUse
-		}
-	}
-
-	if res.IncompleteDetails != nil && res.IncompleteDetails.Reason == "max_output_tokens" {
-		return sharedModel.StopReasonMaxTokens
-	}
-
-	switch res.Status {
-	case "completed":
-		return sharedModel.StopReasonEndTurn
-	case "incomplete":
-		return sharedModel.StopReasonMaxTokens
-	default:
-		return sharedModel.StopReasonError
-	}
-}
-
-func toOpenAIContent(msg sharedModel.AgentMessage) any {
-	text := contentBlocksText(msg.Content)
-	if len(msg.Images) == 0 {
-		return text
-	}
-	out := make([]openAIInputContent, 0, len(msg.Images)+1)
-	for _, image := range msg.Images {
-		out = append(out, openAIInputContent{Type: "input_image", ImageURL: imageURL(image)})
-	}
-	return append(out, openAIInputContent{Type: "input_text", Text: text})
-}
-
-func contentBlocksText(blocks []sharedModel.ContentBlock) string {
-	parts := make([]string, 0, len(blocks))
-	for _, block := range blocks {
-		if block.Type == "text" && block.Text != "" {
-			parts = append(parts, block.Text)
-		}
-	}
-	return strings.Join(parts, "\n\n")
 }
 
 func (c *openAIClient) Chat(
@@ -376,20 +262,20 @@ func (c *openAIClient) Chat(
 	conversationID *string,
 ) (*sharedModel.ChatResponse, error) {
 	log := logger.Logger(ctx)
-	openAIReq := c.toOpenAIReq(req)
 	log.Debug("openai chat", "model", req.Model, "messages", len(req.Messages))
-	res, err := transport.Post[openAIRes](ctx, c.httpClient, openAIResponsesPath, nil, openAIReq)
+	res, err := transport.Post[responsesRes](ctx, c.httpClient, openAIResponsesPath, nil, c.toOpenAIReq(req))
 	if err != nil {
-		log.Error("error while sending /v1/responses", "error", err)
+
 		return nil, err
 	}
 
-	chatRes, err := c.fromOpenAIRes(res)
+	chatRes, err := fromResponsesRes("openai", res)
 	if err != nil {
 		return nil, err
 	}
-
-	return &chatRes, nil
+	chatRes.Reasoning = res.reasoning()
+	chatRes.Usage = openAIUsage(res.Usage)
+	return chatRes, nil
 }
 
 func (c *openAIClient) Stream(
@@ -397,267 +283,38 @@ func (c *openAIClient) Stream(
 	req sharedModel.ChatRequest,
 	conversationID *string,
 ) <-chan sharedModel.StreamChunk {
-	log := logger.Logger(ctx)
 	openAIReq := c.toOpenAIReq(req)
 	openAIReq.Stream = true
-	log.Info("sending stream req")
-	events := make(chan sharedModel.StreamChunk, 1)
-
-	headers := map[string][]string{
-		"Accept": {"text/event-stream"},
-	}
-	res, err := transport.StreamPost(ctx, c.httpClient, openAIResponsesPath, headers, openAIReq)
-	if err != nil {
-		log.Error("error while sending streaming /v1/responses", "error", err)
-		events <- sharedModel.StreamChunk{Type: sharedModel.ChunkEventError, Text: err.Error()}
-		close(events)
-		return events
-	}
-
-	log.Info("stream req done", "status", res.StatusCode)
-
-	go func() {
-		defer func() {
-			close(events)
-		}()
-
-		for event := range res.Events {
-			// parsed, _ := utils.UnmarshalResponse[any](event.Data)
-			// log.Info("event loop", "event", event.Event, "data", parsed)
-			// log.Info("event loop", "event", event.Event)
-
-			switch event.Event {
-			case "response.created":
-				events <- sharedModel.StreamChunk{
-					Type: sharedModel.ChunkEventStarted,
-				}
-			case "response.output_item.added":
-				var ev struct {
-					OutputIndex int `json:"output_index"`
-					Item        struct {
-						CallID string `json:"call_id"`
-						ID     string `json:"id"`
-						Type   string `json:"type"` // function_call, message
-						Name   string `json:"name"` // function name
-						Role   string `json:"role"` // assistant
-					} `json:"item"`
-				}
-				if err := json.Unmarshal(event.Data, &ev); err != nil {
-					log.Error(
-						"failed to unmarshal stream event",
-						"event",
-						event.Event,
-						"data",
-						string(event.Data),
-						"error",
-						err,
-					)
-					continue
-				}
-				switch ev.Item.Type {
-				case "message":
-					// simple message call, skip
-				case "reasoning":
-					// The item marks the reasoning phase; a summary may arrive later.
-					events <- sharedModel.StreamChunk{Type: sharedModel.ChunkEventReasoning}
-				case "function_call":
-					if ev.Item.CallID == "" {
-						ev.Item.CallID = ev.Item.ID
-					}
-					// function call started, send a tool call event
-					events <- sharedModel.StreamChunk{
-						Type:        sharedModel.ChunkEventToolCallStart,
-						ToolCallID:  ev.Item.CallID,
-						ToolName:    ev.Item.Name,
-						OutputIndex: ev.OutputIndex,
-					}
-				}
-			case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
-				var ev struct {
-					Delta string `json:"delta"`
-				}
-				if err := json.Unmarshal(event.Data, &ev); err != nil {
-					log.Error("failed to unmarshal reasoning delta", "error", err)
-					continue
-				}
-				if ev.Delta != "" {
-					events <- sharedModel.StreamChunk{Type: sharedModel.ChunkEventReasoning, Text: ev.Delta}
-				}
-			case "response.output_text.delta":
-				var ev struct {
-					Delta string `json:"delta"`
-				}
-				if err := json.Unmarshal(event.Data, &ev); err != nil {
-					log.Error(
-						"failed to unmarshal stream event",
-						"event",
-						event.Event,
-						"data",
-						string(event.Data),
-						"error",
-						err,
-					)
-					continue
-				}
-				events <- sharedModel.StreamChunk{
-					Type: sharedModel.ChunkEventText,
-					Text: ev.Delta,
-				}
-			case "response.function_call_arguments.delta":
-				var ev struct {
-					OutputIndex int    `json:"output_index"`
-					Delta       string `json:"delta"`
-				}
-				if err := json.Unmarshal(event.Data, &ev); err != nil {
-					log.Error(
-						"failed to unmarshal stream event",
-						"event",
-						event.Event,
-						"data",
-						string(event.Data),
-						"error",
-						err,
-					)
-					continue
-				}
-				events <- sharedModel.StreamChunk{
-					Type:          sharedModel.ChunkEventToolCallDelta,
-					ToolArgsDelta: ev.Delta,
-					OutputIndex:   ev.OutputIndex,
-				}
-			case "response.function_call_arguments.done":
-				var ev struct {
-					OutputIndex int `json:"output_index"`
-				}
-				if err := json.Unmarshal(event.Data, &ev); err != nil {
-					log.Error(
-						"failed to unmarshal stream event",
-						"event",
-						event.Event,
-						"data",
-						string(event.Data),
-						"error",
-						err,
-					)
-					continue
-				}
-				events <- sharedModel.StreamChunk{
-					Type:        sharedModel.ChunkEventToolCall, // this event should merge all the tool related chunks
-					OutputIndex: ev.OutputIndex,
-				}
-			// @TODO: handle incomplete here too
-			case "response.completed":
-				var ev struct {
-					Response struct {
-						ID                string `json:"id"`
-						Model             string `json:"model"`
-						Status            string `json:"status"`
-						IncompleteDetails *struct {
-							Reason string `json:"reason"`
-						} `json:"incomplete_details"`
-						Usage *struct {
-							InputTokens         int `json:"input_tokens"`
-							OutputTokens        int `json:"output_tokens"`
-							OutputTokensDetails *struct {
-								ReasoningTokens int `json:"reasoning_tokens"`
-							} `json:"output_tokens_details"`
-							InputTokensDetails *struct {
-								CachedTokens int `json:"cached_tokens"`
-							} `json:"input_tokens_details"`
-						} `json:"usage"`
-					} `json:"response"`
-				}
-
-				if err := json.Unmarshal(event.Data, &ev); err != nil {
-					log.Error(
-						"failed to unmarshal stream event",
-						"event",
-						event.Event,
-						"data",
-						string(event.Data),
-						"error",
-						err,
-					)
-					continue
-				}
-				response := openAIRes{
-					Status: ev.Response.Status,
-					IncompleteDetails: func() *openAIIncompleteDetails {
-						if ev.Response.IncompleteDetails == nil {
-							return nil
-						}
-						return &openAIIncompleteDetails{Reason: ev.Response.IncompleteDetails.Reason}
-					}(),
-				}
-				usage := sharedModel.Usage{}
-				if ev.Response.Usage != nil {
-					usage.Available = true
-					usage.InputTokens = ev.Response.Usage.InputTokens
-					usage.OutputTokens = ev.Response.Usage.OutputTokens
-					usage.TotalTokens = usage.InputTokens + usage.OutputTokens
-					if ev.Response.Usage.InputTokensDetails != nil {
-						usage.CacheReadTokens = ev.Response.Usage.InputTokensDetails.CachedTokens
-					}
-				}
-				events <- sharedModel.StreamChunk{
-					Type:       sharedModel.ChunkEventCompleted,
-					Usage:      usage,
-					StopReason: toOpenAIStopReason(response),
-					Model:      ev.Response.Model,
-				}
-			case "response.failed", "response.error", "response.incomplete", "error":
-				errMsg := openAIStreamErrorMessage(event.Event, event.Data)
-				log.Error("openai stream returned an error event", "event", event.Event, "data", string(event.Data))
-				events <- sharedModel.StreamChunk{
-					Type: sharedModel.ChunkEventError,
-					Text: errMsg,
-				}
-			}
-		}
-	}()
-
-	return events
+	return streamChunks(ctx, c.httpClient, openAIResponsesPath, openAIReq, responsesReader())
 }
 
 // openAIStreamErrorMessage extracts a human-readable error message from a
 // response.failed / response.error / response.incomplete stream event so the
 // real provider error survives into logs and run status instead of a generic
 // "llm responded with error".
-func openAIStreamErrorMessage(eventName string, data []byte) string {
+func openAIStreamErrorMessage(event transport.SSEEvent) string {
 	var ev struct {
-		// top-level shape used by "error" events
+		responsesFailure
+		// Where an "error" event puts its error.
 		Code    string `json:"code"`
 		Message string `json:"message"`
-		Error   *struct {
-			Code    string `json:"code"`
-			Message string `json:"message"`
-		} `json:"error"`
-		Response *struct {
-			Status string `json:"status"`
-			Error  *struct {
-				Code    string `json:"code"`
-				Message string `json:"message"`
-			} `json:"error"`
-			IncompleteDetails *struct {
-				Reason string `json:"reason"`
-			} `json:"incomplete_details"`
-		} `json:"response"`
 	}
-	if err := json.Unmarshal(data, &ev); err == nil {
-		if ev.Response != nil {
-			if ev.Response.Error != nil && ev.Response.Error.Message != "" {
-				return fmt.Sprintf("%s: %s (%s)", eventName, ev.Response.Error.Message, ev.Response.Error.Code)
-			}
-			if ev.Response.IncompleteDetails != nil && ev.Response.IncompleteDetails.Reason != "" {
-				return fmt.Sprintf("%s: %s", eventName, ev.Response.IncompleteDetails.Reason)
-			}
-		}
-		if ev.Error != nil && ev.Error.Message != "" {
-			return fmt.Sprintf("%s: %s (%s)", eventName, ev.Error.Message, ev.Error.Code)
-		}
-		if ev.Message != "" {
-			return fmt.Sprintf("%s: %s (%s)", eventName, ev.Message, ev.Code)
-		}
+	if err := json.Unmarshal(event.Data, &ev); err != nil {
+		return fmt.Sprintf("%s: %s", event.Event, event.Data)
 	}
-	return fmt.Sprintf("%s: %s", eventName, string(data))
+	withCode := func(message, code string) string {
+		return fmt.Sprintf("%s: %s (%s)", event.Event, message, code)
+	}
+	switch {
+	case ev.Response.Error != nil && ev.Response.Error.Message != "":
+		return withCode(ev.Response.Error.Message, ev.Response.Error.Code)
+	case ev.Response.IncompleteDetails != nil && ev.Response.IncompleteDetails.Reason != "":
+		return fmt.Sprintf("%s: %s", event.Event, ev.Response.IncompleteDetails.Reason)
+	case ev.Error != nil && ev.Error.Message != "":
+		return withCode(ev.Error.Message, ev.Error.Code)
+	case ev.Message != "":
+		return withCode(ev.Message, ev.Code)
+	default:
+		return fmt.Sprintf("%s: %s", event.Event, event.Data)
+	}
 }

@@ -1,106 +1,37 @@
 package handler
 
 import (
-	"errors"
+	"context"
 	"net/http"
 	"regexp"
 	"strings"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-	utils "github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
 var monthKeyRegex = regexp.MustCompile(`^\d{4}-\d{2}$`)
 
-type ReportHandler interface {
-	GetSpending(c *gin.Context)
-	GetIncomeExpense(c *gin.Context)
-	GetNetWorth(c *gin.Context)
-	GetCashFlow(c *gin.Context)
-	GetLoanHistories(c *gin.Context)
-}
+type ReportHandler struct{ Service *service.ReportService }
 
-type reportHandler struct {
-	service service.ReportService
-}
+func (h ReportHandler) GetSpending(c *gin.Context)      { answerReport(c, h.Service.GetSpending) }
+func (h ReportHandler) GetIncomeExpense(c *gin.Context) { answerReport(c, h.Service.GetIncomeExpense) }
+func (h ReportHandler) GetNetWorth(c *gin.Context)      { answerReport(c, h.Service.GetNetWorth) }
+func (h ReportHandler) GetCashFlow(c *gin.Context)      { answerReport(c, h.Service.GetCashFlow) }
+func (h ReportHandler) GetLoanHistories(c *gin.Context) { answerReport(c, h.Service.GetLoanHistories) }
 
-func NewReportHandler(service service.ReportService) ReportHandler {
-	return &reportHandler{service: service}
-}
-
-func (h *reportHandler) GetSpending(c *gin.Context) {
-	params, ok := parseReportParams(c)
-	if !ok {
-		return
+func answerReport[T any](c *gin.Context, read func(context.Context, model.ReportParams) (T, error)) {
+	if params, ok := parseReportParams(c); ok {
+		report, err := read(c.Request.Context(), params)
+		errorMap{cases: []errorCase{{service.ErrInvalidReportRange, http.StatusBadRequest, ""}}}.
+			answer(c, http.StatusOK, report, err)
 	}
-	report, err := h.service.GetSpending(c.Request.Context(), params)
-	if err != nil {
-		respondReportError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, report)
-}
-
-func (h *reportHandler) GetIncomeExpense(c *gin.Context) {
-	params, ok := parseReportParams(c)
-	if !ok {
-		return
-	}
-	report, err := h.service.GetIncomeExpense(c.Request.Context(), params)
-	if err != nil {
-		respondReportError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, report)
-}
-
-func (h *reportHandler) GetNetWorth(c *gin.Context) {
-	params, ok := parseReportParams(c)
-	if !ok {
-		return
-	}
-	report, err := h.service.GetNetWorth(c.Request.Context(), params)
-	if err != nil {
-		respondReportError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, report)
-}
-
-func (h *reportHandler) GetCashFlow(c *gin.Context) {
-	params, ok := parseReportParams(c)
-	if !ok {
-		return
-	}
-	report, err := h.service.GetCashFlow(c.Request.Context(), params)
-	if err != nil {
-		respondReportError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, report)
-}
-
-func (h *reportHandler) GetLoanHistories(c *gin.Context) {
-	params, ok := parseReportParams(c)
-	if !ok {
-		return
-	}
-	histories, err := h.service.GetLoanHistories(c.Request.Context(), params)
-	if err != nil {
-		respondReportError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, histories)
 }
 
 func parseReportParams(c *gin.Context) (model.ReportParams, bool) {
-	ctx := c.Request.Context()
-	utils.MustBudgetID(ctx)
-
 	params := model.ReportParams{
 		StartMonth: c.Query("startMonth"),
 		EndMonth:   c.Query("endMonth"),
@@ -111,32 +42,31 @@ func parseReportParams(c *gin.Context) (model.ReportParams, bool) {
 	default:
 		id, err := uuid.Parse(string(person))
 		if err != nil || id == uuid.Nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "expected a person ID, joint or unknown"})
+			refuse(c, http.StatusBadRequest, "expected a person ID, joint or unknown")
 			return params, false
 		}
 		params.Person = model.ReportPerson(id.String())
 	}
-	if params.StartMonth != "" && !monthKeyRegex.MatchString(params.StartMonth) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid startMonth, expected YYYY-MM"})
-		return params, false
+	for _, name := range []string{"startMonth", "endMonth"} {
+		if month := c.Query(name); month != "" && !monthKeyRegex.MatchString(month) {
+			refuse(c, http.StatusBadRequest, "invalid "+name+", expected YYYY-MM")
+			return params, false
+		}
 	}
-	if params.EndMonth != "" && !monthKeyRegex.MatchString(params.EndMonth) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid endMonth, expected YYYY-MM"})
-		return params, false
-	}
-
-	var err error
-	if params.AccountIDs, err = parseUUIDList(c.Query("accountIds")); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid accountIds"})
-		return params, false
-	}
-	if params.CategoryIDs, err = parseUUIDList(c.Query("categoryIds")); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid categoryIds"})
-		return params, false
-	}
-	if params.TagIDs, err = parseUUIDList(c.Query("tagIds")); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid tagIds"})
-		return params, false
+	for _, list := range []struct {
+		name string
+		into *[]uuid.UUID
+	}{
+		{"accountIds", &params.AccountIDs},
+		{"categoryIds", &params.CategoryIDs},
+		{"tagIds", &params.TagIDs},
+	} {
+		ids, err := parseUUIDList(c.Query(list.name))
+		if err != nil {
+			refuse(c, http.StatusBadRequest, "invalid "+list.name)
+			return params, false
+		}
+		*list.into = ids
 	}
 	return params, true
 }
@@ -155,12 +85,4 @@ func parseUUIDList(value string) ([]uuid.UUID, error) {
 		ids = append(ids, id)
 	}
 	return ids, nil
-}
-
-func respondReportError(c *gin.Context, err error) {
-	if errors.Is(err, service.ErrInvalidReportRange) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 }

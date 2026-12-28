@@ -7,7 +7,8 @@ import (
 	"github.com/google/uuid"
 )
 
-type BillRepository interface {
+// BillStore holds bills and the debits that paid them.
+type BillStore interface {
 	// BillSource is the source_key of the message a bill was read from:
 	// source:provider:external id. ErrNotFound when it has none.
 	BillSource(ctx context.Context, budgetID, id uuid.UUID) (string, error)
@@ -17,6 +18,8 @@ type BillRepository interface {
 	// AddOccurrence records a tracked rule's occurrence once. A bill that
 	// already arrived for it is adopted instead of adding a second.
 	AddOccurrence(ctx context.Context, rule model.RecurringTransaction, date model.Date) error
+	// NeedsRefresh reports missing (rule, period) pairs or a payment ready to match.
+	NeedsRefresh(ctx context.Context, budget uuid.UUID, rules []uuid.UUID, periods []string) (bool, error)
 	// MatchPayments links open bills to debits that are surely them. A nil
 	// budget covers every budget.
 	MatchPayments(ctx context.Context, budget *uuid.UUID) error
@@ -42,12 +45,26 @@ type BillRepository interface {
 	// ErrAuditConflict when the debit already paid another bill.
 	PayBill(ctx context.Context, op model.AuditOperation, id uuid.UUID, transaction *uuid.UUID) error
 	BillCandidates(ctx context.Context, budget, id uuid.UUID) ([]model.ExpectedTransaction, error)
+}
+
+// CardDues reads what card statements ask to be paid.
+type CardDues interface {
 	CardDues(ctx context.Context, budget uuid.UUID, today string) ([]model.CardDue, error)
 	// ConfirmCardDue records or takes back the user's word that a statement is
 	// settled.
 	ConfirmCardDue(ctx context.Context, op model.AuditOperation, statement, account uuid.UUID, paid bool) error
+}
+
+// BillSuggestions finds payments that look like a bill nobody has set up.
+type BillSuggestions interface {
 	// Suggestions finds payees paid monthly that no rule tracks and the user
 	// hasn't turned down.
 	Suggestions(ctx context.Context, budget uuid.UUID, today string) ([]model.RecurringSuggestion, error)
 	DismissSuggestion(ctx context.Context, budget, payee uuid.UUID) error
+}
+
+type BillRepository interface {
+	BillStore
+	CardDues
+	BillSuggestions
 }

@@ -24,3 +24,19 @@ func TestUpright(t *testing.T) {
 	require.Equal(t, 10, size.Width)
 	require.Equal(t, 20, size.Height)
 }
+
+func TestPixelBudgetRejectsOversizedAndCumulativeImages(t *testing.T) {
+	var budget PixelBudget
+	for _, size := range []image.Config{
+		{Width: 0, Height: 1},
+		{Width: maxSide + 1, Height: 1},
+		{Width: 4001, Height: 4000},
+	} {
+		require.False(t, budget.Add(size))
+	}
+	for range 4 {
+		require.True(t, budget.Add(image.Config{Width: 4000, Height: 3000}))
+	}
+	require.True(t, budget.Add(image.Config{Width: 2000, Height: 1000}))
+	require.False(t, budget.Add(image.Config{Width: 1, Height: 1}))
+}

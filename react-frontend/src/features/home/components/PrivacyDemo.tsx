@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
-import styles from './HomeDemos.module.css';
+import demo from './DemoPanel.module.css';
+import styles from './PrivacyDemo.module.css';
 
 /** The assistant's four settings, in the words of Settings → AI, and what each lets a model have. */
 const MODES: { name: string; note: string; sees: [label: string, value: string][] }[] = [
@@ -46,8 +47,8 @@ export function PrivacyDemo() {
   const [mode, setMode] = useState(1);
   const { note, sees } = MODES[mode];
   return (
-    <div className={`${styles.panel} ${styles.ask}`}>
-      <div className={styles.questions}>
+    <div className={`${demo.panel} ${demo.ask}`}>
+      <div className={demo.questions}>
         <p>Your chats with Penny</p>
         {MODES.map(({ name }, i) => (
           <button key={name} type="button" aria-pressed={mode === i} onClick={() => setMode(i)}>
@@ -57,7 +58,7 @@ export function PrivacyDemo() {
       </div>
       <div className={styles.sees} aria-live="polite">
         <p>What the model is sent</p>
-        <dl className={styles.fields}>
+        <dl className={demo.fields}>
           {sees.map(([label, value]) => (
             <div key={label} data-on={!/not sent/i.test(value) || undefined}>
               <dt>{label}</dt>

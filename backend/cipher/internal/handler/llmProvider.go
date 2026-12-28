@@ -14,25 +14,20 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type LLMProviderHandler interface {
-	TestModel(c *gin.Context)
-}
-
-type llmProviderHandler struct {
+type LLMProviderHandler struct {
 	resolver *userllm.Resolver
 }
 
-func NewLLMProviderHandler(resolver *userllm.Resolver) LLMProviderHandler {
-	return &llmProviderHandler{resolver: resolver}
+func NewLLMProviderHandler(resolver *userllm.Resolver) *LLMProviderHandler {
+	return &LLMProviderHandler{resolver: resolver}
 }
 
 // TestModel makes a tiny call to a model with the budget owner's saved key. A
 // failing model is a 200 with ok=false; only a missing key or bad input is an
 // error.
-func (h *llmProviderHandler) TestModel(c *gin.Context) {
+func (h *LLMProviderHandler) TestModel(c *gin.Context) {
 	var body sharedModel.TestUserLLMModelRequest
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !bind(c, &body) {
 		return
 	}
 	body.Slug = strings.TrimSpace(body.Slug)

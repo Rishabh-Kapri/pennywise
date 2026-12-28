@@ -32,7 +32,7 @@ func TestCategoryGoalHandler_Upsert(t *testing.T) {
 	run := func(svc *mockCategoryGoalService, body any) int {
 		w, c := makeReq("PUT", "/categories/"+id.String()+"/goal", body)
 		c.Params = gin.Params{{Key: "id", Value: id.String()}}
-		NewCategoryGoalHandler(svc).Upsert(c)
+		CategoryGoalHandler{Service: svc}.Upsert(c)
 		return w.Code
 	}
 	t.Run("stores_goal", func(t *testing.T) {
@@ -57,7 +57,7 @@ func TestCategoryGoalHandler_Delete(t *testing.T) {
 	run := func(svc *mockCategoryGoalService) int {
 		w, c := makeReq("DELETE", "/categories/"+id.String()+"/goal", nil)
 		c.Params = gin.Params{{Key: "id", Value: id.String()}}
-		NewCategoryGoalHandler(svc).Delete(c)
+		CategoryGoalHandler{Service: svc}.Delete(c)
 		return w.Code
 	}
 	t.Run("deletes_goal", func(t *testing.T) {

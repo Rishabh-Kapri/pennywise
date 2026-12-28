@@ -1,7 +1,6 @@
 import type { Reducer, UnknownAction } from '@reduxjs/toolkit';
 import { AppState } from 'react-native';
 import { hydrateAuth } from '../features/auth/store/authSlice';
-import { LoadingState } from '../utils/constants';
 import { getCurrentMonthKey } from '../utils/date';
 import { clearLastVisit, saveLastVisit, type LastVisit } from '../utils/storage';
 import type { RootState } from './store';
@@ -48,7 +47,7 @@ function snapshot(state: RootState): LastVisit | null {
     const { allAccounts, budgetAccounts, trackingAccounts, loanAccounts } = accounts;
     slices.accounts = { allAccounts, budgetAccounts, trackingAccounts, loanAccounts };
   }
-  if (selectedMonth === month && categories.loading === LoadingState.SUCCESS && categories.inflowLoaded) {
+  if (selectedMonth === month && categories.loading === 'success' && categories.inflowLoaded) {
     const { allCategoryGroups, inflowAmount, inflowLoaded } = categories;
     slices.categories = { allCategoryGroups, inflowAmount, inflowLoaded };
   }

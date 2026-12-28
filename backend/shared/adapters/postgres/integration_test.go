@@ -14,8 +14,10 @@ import (
 	"testing"
 	"time"
 
-	sharedsql "github.com/Rishabh-Kapri/pennywise/backend/shared/migrations/sql"
+	"github.com/stretchr/testify/require"
 
+	sharedsql "github.com/Rishabh-Kapri/pennywise/backend/shared/migrations/sql"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -57,9 +59,7 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	integrationOnce.Do(func() {
 		integrationPool, integrationDrop, integrationErr = createMigratedDatabase(adminURL, "")
 	})
-	if integrationErr != nil {
-		t.Fatalf("set up test database: %v", integrationErr)
-	}
+	require.Nil(t, integrationErr, "set up test database")
 	return integrationPool
 }
 
@@ -158,7 +158,6 @@ type seed struct {
 
 func newSeed(t *testing.T, pool *pgxpool.Pool) seed {
 	t.Helper()
-	ctx := context.Background()
 	s := seed{
 		budgetID: uuid.New(), accountID: uuid.New(), account2ID: uuid.New(),
 		payeeID: uuid.New(), payee2ID: uuid.New(), categoryID: uuid.New(), category2: uuid.New(),
@@ -178,9 +177,39 @@ func newSeed(t *testing.T, pool *pgxpool.Pool) seed {
 		{`INSERT INTO categories (id, name, budget_id, category_group_id) VALUES ($1, 'Groceries', $2, $3)`, []any{s.category2, s.budgetID, groupID}},
 	}
 	for _, st := range stmts {
-		if _, err := pool.Exec(ctx, st.sql, st.args...); err != nil {
-			t.Fatalf("seed: %v", err)
-		}
+		mustExec(t, pool, st.sql, st.args...)
 	}
 	return s
+}
+
+func mustExec(t *testing.T, db DBTX, sql string, args ...any) {
+	t.Helper()
+	_, err := db.Exec(context.Background(), sql, args...)
+	require.NoError(t, err)
+}
+
+// undo reverses an audited operation on transactions.
+func undo(a *auditRepo, budget, original uuid.UUID) error {
+	op := model.AuditOperation{ID: uuid.New(), BudgetID: budget, Kind: "UNDO", Reverses: &original}
+	return a.Do(context.Background(), op, func(ctx context.Context) error {
+		steps, err := a.TransactionInverse(ctx, budget, original)
+		if err != nil {
+			return err
+		}
+		return a.RestoreTransactions(ctx, budget, steps)
+	})
+}
+
+// newOwnedBudget adds an empty budget with an owner.
+func newOwnedBudget(t *testing.T, pool *pgxpool.Pool) (userID, budgetID uuid.UUID) {
+	t.Helper()
+	userID, budgetID = uuid.New(), uuid.New()
+	mustExec(t, pool, `INSERT INTO auth_users (id) VALUES ($1)`, userID)
+	mustExec(t, pool, `INSERT INTO budgets (id, user_id, name) VALUES ($1, $2, 'B')`, budgetID, userID)
+	return userID, budgetID
+}
+
+func addAccount(t *testing.T, pool *pgxpool.Pool, budgetID, id uuid.UUID, name, accountType string) {
+	t.Helper()
+	mustExec(t, pool, `INSERT INTO accounts (id, budget_id, name, type) VALUES ($1, $2, $3, $4)`, id, budgetID, name, accountType)
 }

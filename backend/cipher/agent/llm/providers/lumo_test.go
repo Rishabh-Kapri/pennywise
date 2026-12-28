@@ -11,7 +11,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/handler"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
@@ -113,16 +112,8 @@ func TestLumoStreamReportsProviderErrors(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				tc.response(w)
-			}))
-			defer server.Close()
-			client, err := NewLumoClient(server.URL, "", nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			req := sharedModel.ChatRequest{Model: "lumo-max"}
-			result := handler.ProcessStream(context.Background(), &req, client.Stream(context.Background(), req, nil), handler.StreamHandler{})
+			client := newTestLumo(t, func(w http.ResponseWriter, _ openAIReq) { tc.response(w) })
+			result := streamAll(client, sharedModel.ChatRequest{Model: "lumo-max"})
 			if result.Err == nil || !strings.Contains(result.Err.Error(), tc.want) {
 				t.Fatalf("stream error = %v, want %q", result.Err, tc.want)
 			}
@@ -133,12 +124,7 @@ func TestLumoStreamReportsProviderErrors(t *testing.T) {
 func TestLumoStreamFallsBackToLiteAfterPremiumQuota(t *testing.T) {
 	var modelsMu sync.Mutex
 	var models []string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req openAIReq
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			t.Error(err)
-			return
-		}
+	client := newTestLumo(t, func(w http.ResponseWriter, req openAIReq) {
 		modelsMu.Lock()
 		models = append(models, req.Model)
 		modelsMu.Unlock()
@@ -151,14 +137,8 @@ func TestLumoStreamFallsBackToLiteAfterPremiumQuota(t *testing.T) {
 		}
 		fmt.Fprint(w, "event: response.output_text.delta\ndata: {\"delta\":\"Lite answer\"}\n\n")
 		fmt.Fprint(w, "event: response.completed\ndata: {\"response\":{\"model\":\"lumo-lite\",\"status\":\"completed\"}}\n\n")
-	}))
-	defer server.Close()
-	client, err := NewLumoClient(server.URL, "", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req := sharedModel.ChatRequest{Model: "lumo-max"}
-	result := handler.ProcessStream(context.Background(), &req, client.Stream(context.Background(), req, nil), handler.StreamHandler{})
+	})
+	result := streamAll(client, sharedModel.ChatRequest{Model: "lumo-max"})
 	if result.Err != nil || result.Text != "Lite answer" || result.Model != "lumo-lite" {
 		t.Fatalf("stream result = %+v", result)
 	}
@@ -171,19 +151,13 @@ func TestLumoStreamFallsBackToLiteAfterPremiumQuota(t *testing.T) {
 
 func TestLumoStreamDoesNotRetryAfterOutput(t *testing.T) {
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	client := newTestLumo(t, func(w http.ResponseWriter, _ openAIReq) {
 		requests.Add(1)
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "event: response.output_text.delta\ndata: {\"delta\":\"Partial answer\"}\n\n")
 		fmt.Fprint(w, "event: error\ndata: {\"type\":\"error\",\"message\":\"You have reached your daily quota for premium models\"}\n\n")
-	}))
-	defer server.Close()
-	client, err := NewLumoClient(server.URL, "", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req := sharedModel.ChatRequest{Model: "lumo-max"}
-	result := handler.ProcessStream(context.Background(), &req, client.Stream(context.Background(), req, nil), handler.StreamHandler{})
+	})
+	result := streamAll(client, sharedModel.ChatRequest{Model: "lumo-max"})
 	if result.Err == nil || requests.Load() != 1 {
 		t.Fatalf("stream result = %+v, requests = %d", result, requests.Load())
 	}
@@ -191,12 +165,7 @@ func TestLumoStreamDoesNotRetryAfterOutput(t *testing.T) {
 
 func TestLumoChatFallsBackToLiteAfterPremiumQuota(t *testing.T) {
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req openAIReq
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			t.Error(err)
-			return
-		}
+	client := newTestLumo(t, func(w http.ResponseWriter, req openAIReq) {
 		requests.Add(1)
 		if req.Model == "lumo-max" {
 			w.WriteHeader(http.StatusTooManyRequests)
@@ -204,12 +173,7 @@ func TestLumoChatFallsBackToLiteAfterPremiumQuota(t *testing.T) {
 			return
 		}
 		fmt.Fprint(w, `{"model":"lumo-lite","status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Lite answer"}]}]}`)
-	}))
-	defer server.Close()
-	client, err := NewLumoClient(server.URL, "", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	})
 	response, err := client.Chat(context.Background(), sharedModel.ChatRequest{Model: "lumo-max"}, nil)
 	if err != nil || response == nil || response.Model != "lumo-lite" || requests.Load() != 2 {
 		t.Fatalf("response = %+v, error = %v, requests = %d", response, err, requests.Load())

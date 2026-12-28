@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Button, Field, Input } from '@/components/common';
+import { Button, InputField } from '@/components/common';
 import { Card } from '@/components/common/Card/Card';
+import { getLocaleDate, shortDay } from '@/utils/date.utils';
 import { formatBudgetAmount } from '@/utils/format';
 import {
   changeShare,
@@ -11,14 +12,11 @@ import {
   type LoanReview,
 } from '../useLoanLinks';
 import { PrepaymentForm } from './Prepayments';
-import styles from './LoanOverview.module.css';
+import parts from './LoanParts.module.css';
+import styles from './LoanReviews.module.css';
 
 const day = (value: string, year = true) =>
-  new Date(value + 'T00:00:00').toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    ...(year ? { year: 'numeric' } : {}),
-  });
+  year ? shortDay(value) : getLocaleDate(value, { day: 'numeric', month: 'short' }, ['en-IN']);
 const keyOf = (r: LoanReview) => r.payments[0].id;
 const count = (n: number) => `${n} ${n === 1 ? 'payment' : 'payments'}`;
 
@@ -63,7 +61,7 @@ export function LoanReviews({ links: l }: { links: LoanLinks }) {
         )
       }
     >
-      <p className={styles.muted} role="status">
+      <p className={parts.muted} role="status">
         {count(total)} {total === 1 ? "isn't" : "aren't"} counted in your loan balances until you confirm the split.
       </p>
       <ul className={styles.reviews}>
@@ -82,25 +80,22 @@ export function LoanReviews({ links: l }: { links: LoanLinks }) {
                     ? `${count(r.payments.length)}, ${day(first, first.slice(0, 4) !== last.slice(0, 4))} to ${day(last)}`
                     : day(first)}
                 </span>
-                <span className={styles.muted}>{reviewReason(r)}</span>
+                <span className={parts.muted}>{reviewReason(r)}</span>
               </div>
               <div className={styles.reviewSplit}>
                 {r.parts.map((x) => (
-                  <Field key={x.accountId} label={`${l.name(x.accountId)} (₹)`}>
-                    {(id) => (
-                      <Input
-                        id={id}
-                        inputMode="decimal"
-                        value={shares[x.accountId]}
-                        onChange={(e) =>
+                  <InputField
+                    key={x.accountId}
+                    label={`${l.name(x.accountId)} (₹)`}
+                    inputMode="decimal"
+                    value={shares[x.accountId]}
+                    onChange={(e) =>
                           setEdited({ ...edited, [key]: changeShare(r, shares, x.accountId, e.target.value) })
                         }
-                      />
-                    )}
-                  </Field>
+                  />
                 ))}
               </div>
-              {!decisions[i] && <p className={styles.bad}>The shares must add up to {formatBudgetAmount(r.total)}.</p>}
+              {!decisions[i] && <p className={parts.bad}>The shares must add up to {formatBudgetAmount(r.total)}.</p>}
               {r.canContinue && (
                 <label className={styles.check}>
                   <input
@@ -130,7 +125,7 @@ export function LoanReviews({ links: l }: { links: LoanLinks }) {
                     <summary>One of these is different</summary>
                     <ul>
                       {r.payments.map((p) => (
-                        <li key={p.id} className={styles.linkRow}>
+                        <li key={p.id} className={parts.linkRow}>
                           {day(p.date)}
                           <Button size="sm" variant="ghost" disabled={l.busy} onClick={() => l.setPrepaying(p.id)}>
                             It's a prepayment
@@ -138,7 +133,7 @@ export function LoanReviews({ links: l }: { links: LoanLinks }) {
                         </li>
                       ))}
                     </ul>
-                    <p className={styles.muted}>To split one differently, use Adjust under Combined EMI.</p>
+                    <p className={parts.muted}>To split one differently, use Adjust under Combined EMI.</p>
                   </details>
                 )}
               </div>
@@ -147,7 +142,7 @@ export function LoanReviews({ links: l }: { links: LoanLinks }) {
         })}
       </ul>
       {l.error && (
-        <p role="alert" className={styles.bad}>
+        <p role="alert" className={parts.bad}>
           {l.error}
         </p>
       )}

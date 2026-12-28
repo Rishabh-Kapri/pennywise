@@ -2,7 +2,8 @@ import { Warning } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { formatAgo } from '../jobTime';
 import type { MessageReview } from '../types/job.types';
-import styles from './Jobs.module.css';
+import parts from './JobParts.module.css';
+import styles from './MessageReviewPanel.module.css';
 
 const CHANNEL_LABELS: Record<string, string> = {
   UPI: 'UPI',
@@ -65,7 +66,7 @@ export function MessageReviewPanel({ reason, sender, receivedAt, review, loading
       <div>
         <p className={styles.reviewReason}>{reason}</p>
         {(sender || receivedAt) && (
-          <p className={styles.muted}>
+          <p className={parts.muted}>
             {sender && `From ${sender}`}
             {sender && receivedAt && ' · '}
             {receivedAt && formatAgo(receivedAt)}
@@ -74,7 +75,7 @@ export function MessageReviewPanel({ reason, sender, receivedAt, review, loading
       </div>
 
       {loading ? (
-        <p className={styles.muted}>Loading the message…</p>
+        <p className={parts.muted}>Loading the message…</p>
       ) : (
         review?.text && <div className={styles.reviewText}>{review.text}</div>
       )}

@@ -1,7 +1,7 @@
 import { Outlet, useLocation } from 'react-router-dom';
-import { lazy, Suspense, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Navbar } from '../Navbar/Navbar';
-import { LayoutSlotContentContext, LayoutSlotSettersContext } from '../slots';
+import { SidePanelContentContext, SidePanelSetterContext } from '../slots';
 import styles from './Layout.module.css';
 import { selectAllBudgets, selectSelectedBudget } from '@/features/budget/store/budgetSlice';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -10,7 +10,8 @@ import { loadBudgets } from '@/app/startup';
 import { WebSocketProvider } from '@/features/websocket/WebSocketProvider';
 import { selectIsDemoUser } from '@/features/auth/store/authSlice';
 import { selectOnboarding } from '@/features/onboarding/hooks/useOnboarding';
-import { useQuestion } from '@/features/memory/paymentQuestion';
+import { useCanEdit } from '@/features/sharing/useCanEdit';
+import { setQuestion, useQuestion } from '@/features/memory/paymentQuestion';
 import { isOwner } from '@/features/sharing/types';
 import { AppLoader } from '@/components/common/AppLoader/AppLoader';
 
@@ -20,25 +21,18 @@ const AgentChat = lazy<ComponentType>(() =>
     .then((module) => ({ default: module.AgentChat }))
     .catch(() => ({ default: () => null })),
 );
-const PaymentQuestionCard = lazy<ComponentType>(() => import('@/features/memory/PaymentQuestionCard').catch(() => ({ default: () => null })));
 const BudgetOnboarding = lazy(() => import('@/features/budget/components/BudgetOnboarding'));
 const OnboardingWizard = lazy(() => import('@/features/onboarding/components/OnboardingWizard'));
 
-function LayoutSlotsProvider({ children }: { children: ReactNode }) {
-  const [headerContent, setHeaderContent] = useState<ReactNode>(null);
-  const [sidePanelContent, setSidePanelContent] = useState<ReactNode>(null);
-  const setters = useMemo(() => ({ setHeaderContent, setSidePanelContent }), []);
-  const content = useMemo(() => ({ headerContent, sidePanelContent }), [headerContent, sidePanelContent]);
-  return (
-    <LayoutSlotSettersContext.Provider value={setters}>
-      <LayoutSlotContentContext.Provider value={content}>{children}</LayoutSlotContentContext.Provider>
-    </LayoutSlotSettersContext.Provider>
-  );
-}
+const PaymentQuestionCard = lazy<ComponentType>(() =>
+  import('@/features/memory/PaymentQuestionCard').catch(() => ({ default: () => null })),
+);
 
-/** Its chunk is fetched with the first question. */
 function PaymentQuestion() {
-  if (!useQuestion()) return null;
+  const canEdit = useCanEdit();
+  // The question lives outside React. Drop it with the budget visit.
+  useEffect(() => () => setQuestion(null), []);
+  if (!useQuestion() || !canEdit) return null;
   return (
     <Suspense fallback={null}>
       <PaymentQuestionCard />
@@ -46,13 +40,17 @@ function PaymentQuestion() {
   );
 }
 
-function Header() {
-  const { headerContent } = useContext(LayoutSlotContentContext);
-  return <header>{headerContent}</header>;
+function SidePanelProvider({ children }: { children: ReactNode }) {
+  const [content, setContent] = useState<ReactNode>(null);
+  return (
+    <SidePanelSetterContext.Provider value={setContent}>
+      <SidePanelContentContext.Provider value={content}>{children}</SidePanelContentContext.Provider>
+    </SidePanelSetterContext.Provider>
+  );
 }
 
 function MainWithSidePanel() {
-  const { sidePanelContent } = useContext(LayoutSlotContentContext);
+  const sidePanelContent = useContext(SidePanelContentContext);
   const isDashboard = useLocation().pathname === '/dashboard';
 
   return (
@@ -75,6 +73,7 @@ export default function Layout() {
   const budgets = useAppSelector(selectAllBudgets);
   const onboarding = useAppSelector(selectOnboarding);
   const isDemoUser = useAppSelector(selectIsDemoUser);
+  const visit = useAppSelector((state) => state.budgets.visit);
   const selectedRole = useAppSelector(selectSelectedBudget)?.role;
   const [hasLoadedBudgets, setHasLoadedBudgets] = useState(false);
 
@@ -103,24 +102,26 @@ export default function Layout() {
   // member can't change. Someone who joined an unfinished budget gets the app.
   if (hasLoadedBudgets && onboarding && onboarding.step !== 'done' && !isDemoUser && isOwner(selectedRole)) {
     return (
-      <>
+      <Fragment key={visit}>
         <WebSocketProvider />
         <Suspense fallback={<AppLoader fullScreen />}>
           <OnboardingWizard />
         </Suspense>
-      </>
+      </Fragment>
     );
   }
 
+  // Drop local editors, panels, socket subscriptions and page requests together.
   return (
-    <div className={styles.layout}>
+    <div className={styles.layout} key={visit}>
       <WebSocketProvider />
       <Navbar />
-      <LayoutSlotsProvider>
-        <Header />
+      {/* Empty, but its gap is part of the space above the page. */}
+      <header />
+      <SidePanelProvider>
         <MainWithSidePanel />
         <PaymentQuestion />
-      </LayoutSlotsProvider>
+      </SidePanelProvider>
     </div>
   );
 }

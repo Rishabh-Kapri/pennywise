@@ -1,14 +1,11 @@
 import { Fragment, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { CaretDown, CaretRight, ChartBar, ListBullets } from '@phosphor-icons/react';
+import { CaretDown, CaretRight, ListBullets } from '@phosphor-icons/react';
 import { useAppDispatch } from '@/app/hooks';
 import { Card } from '@/components/common/Card/Card';
-import { Segmented } from '@/components/common';
 import { formatCurrency } from '@/utils/format';
 import {
   defaultTreatment,
   formatPercent,
-  monthLabel,
   shareOfIncome,
   type CashFlowSummary,
   type GroupSummary,
@@ -16,8 +13,10 @@ import {
 import { useCashFlowSummary } from '../hooks/useCashFlowSummary';
 import { setGroupTreatment } from '../store/reportSlice';
 import type { GroupTreatment } from '../types/report.types';
-import { AXIS_TICK, COLORS, CURSOR_FILL, GRID_COLOR, SERIES, axisCurrency, formatMonthTick } from '../chartTheme';
-import { EmptyState, MonthTable, RowBar, TooltipCard, type MonthTableRow } from './ReportParts';
+import { COLORS, SERIES } from '../chartTheme';
+import { StackedTrendCard } from './ReportCharts';
+import { EmptyState, ReportStack, RowBar, Swatch, type MonthTableRow } from './ReportParts';
+import { Options } from '@/components/common';
 import styles from './SpendingReport.module.css';
 
 const TREATMENT_OPTIONS: { value: GroupTreatment; label: string }[] = [
@@ -25,13 +24,6 @@ const TREATMENT_OPTIONS: { value: GroupTreatment; label: string }[] = [
   { value: 'oneOff', label: 'One-off' },
   { value: 'saving', label: 'Saving' },
 ];
-
-const VIEW_OPTIONS = [
-  { value: 'chart', label: 'Chart' },
-  { value: 'table', label: 'Table' },
-] as const;
-
-const OTHER_KEY = '__other__';
 
 /** Top spending groups keep a fixed series color; the rest fold into Other. */
 function colorGroups(groups: GroupSummary[]): Map<string, string> {
@@ -55,10 +47,10 @@ export default function SpendingReport() {
   const colors = colorGroups(summary.groups);
 
   return (
-    <div className={styles.stack}>
+    <ReportStack>
       <GroupsCard summary={summary} colors={colors} />
       <TrendCard summary={summary} colors={colors} />
-    </div>
+    </ReportStack>
   );
 }
 
@@ -103,7 +95,7 @@ function GroupsCard({ summary, colors }: { summary: CashFlowSummary; colors: Map
             disabled={group.categories.length === 0}
           >
             {open ? <CaretDown size={13} /> : <CaretRight size={13} />}
-            <span className={styles.dot} style={{ background: color }} />
+            <Swatch color={color} />
             <span className={styles.nameText}>{group.name}</span>
             {group.treatment === 'oneOff' && <span className={styles.tag}>One-off</span>}
           </button>
@@ -114,11 +106,7 @@ function GroupsCard({ summary, colors }: { summary: CashFlowSummary; colors: Map
             title={group.isDefault ? 'Guessed from the group name' : 'Your choice'}
             onChange={(e) => changeTreatment(group, e.target.value as GroupTreatment)}
           >
-            {TREATMENT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
+            <Options items={TREATMENT_OPTIONS} />
           </select>
           <RowBar value={group.total} max={max} color={color} />
           <span className={styles.amount}>{formatSigned(group.total)}</span>
@@ -173,26 +161,9 @@ function formatSigned(value: number) {
 }
 
 function TrendCard({ summary, colors }: { summary: CashFlowSummary; colors: Map<string, string> }) {
-  const [view, setView] = useState<'chart' | 'table'>('chart');
   const spent = summary.groups.filter((group) => group.treatment !== 'saving');
   const named = spent.filter((group) => colors.get(group.id) !== COLORS.other && colors.has(group.id));
   const rest = spent.filter((group) => !named.includes(group));
-
-  const data = summary.months.map((month) => {
-    const row: Record<string, number | string> = { month };
-    for (const group of named) row[group.id] = Math.max(group.monthly[month] ?? 0, 0);
-    if (rest.length > 0) {
-      row[OTHER_KEY] = Math.max(
-        rest.reduce((sum, group) => sum + (group.monthly[month] ?? 0), 0),
-        0,
-      );
-    }
-    return row;
-  });
-  const series = [
-    ...named.map((group) => ({ key: group.id, name: group.name, color: colors.get(group.id)! })),
-    ...(rest.length > 0 ? [{ key: OTHER_KEY, name: `Other (${rest.length})`, color: COLORS.other }] : []),
-  ];
 
   const tableRows: MonthTableRow[] = spent.flatMap((group) => [
     { key: group.id, label: group.name, monthly: group.monthly, emphasis: true },
@@ -205,75 +176,13 @@ function TrendCard({ summary, colors }: { summary: CashFlowSummary; colors: Map<
   ]);
 
   return (
-    <Card
+    <StackedTrendCard
       title="Spending trend"
-      icon={<ChartBar size={18} />}
-      actions={<Segmented label="View" options={VIEW_OPTIONS} value={view} onChange={setView} />}
-    >
-      {view === 'chart' ? (
-        <>
-          <div className={styles.legend}>
-            {series.map((s) => (
-              <span key={s.key} className={styles.legendItem}>
-                <span className={styles.dot} style={{ background: s.color }} />
-                {s.name}
-              </span>
-            ))}
-          </div>
-          <ResponsiveContainer width="100%" height={300} initialDimension={{ width: 600, height: 300 }}>
-            <BarChart data={data} barCategoryGap="24%">
-              <CartesianGrid vertical={false} stroke={GRID_COLOR} />
-              <XAxis
-                dataKey="month"
-                tickFormatter={formatMonthTick}
-                axisLine={{ stroke: GRID_COLOR }}
-                tickLine={false}
-                tick={AXIS_TICK}
-                minTickGap={8}
-              />
-              <YAxis axisLine={false} tickLine={false} width={56} tick={AXIS_TICK} tickFormatter={axisCurrency} />
-              <Tooltip
-                cursor={{ fill: CURSOR_FILL }}
-                content={({ active, payload, label }) => {
-                  if (!active || !payload?.length) return null;
-                  const rows = [...payload]
-                    .filter((entry) => Number(entry.value) > 0)
-                    .reverse()
-                    .map((entry) => ({
-                      name: String(entry.name),
-                      color: String(entry.color),
-                      value: formatCurrency(Number(entry.value)),
-                    }));
-                  const total = payload.reduce((sum, entry) => sum + Number(entry.value ?? 0), 0);
-                  return (
-                    <TooltipCard
-                      title={monthLabel(String(label))}
-                      rows={rows}
-                      footer={`Total ${formatCurrency(total)}`}
-                    />
-                  );
-                }}
-              />
-              {series.map((s, i) => (
-                <Bar
-                  key={s.key}
-                  dataKey={s.key}
-                  name={s.name}
-                  stackId="spend"
-                  fill={s.color}
-                  stroke="var(--dash-surface)"
-                  strokeWidth={1}
-                  radius={i === series.length - 1 ? [4, 4, 0, 0] : 0}
-                  maxBarSize={28}
-                  isAnimationActive={false}
-                />
-              ))}
-            </BarChart>
-          </ResponsiveContainer>
-        </>
-      ) : (
-        <MonthTable months={summary.months} rows={tableRows} />
-      )}
-    </Card>
+      height={300}
+      months={summary.months}
+      named={named.map((group) => ({ ...group, color: colors.get(group.id)! }))}
+      rest={rest}
+      rows={tableRows}
+    />
   );
 }

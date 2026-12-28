@@ -1,0 +1,37 @@
+.accountSwitcher {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  padding: 0.2rem;
+  background: var(--color-surface-secondary);
+  border-radius: 10px;
+  align-self: flex-start;
+}
+
+.accountPill {
+  background: none;
+  border: none;
+  border-radius: 8px;
+  padding: 0.3rem 0.8rem;
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.accountPill:hover {
+  color: var(--color-text);
+}
+
+.accountPillActive {
+  composes: accountPill;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.settled summary { cursor: pointer; font-size: .9rem; color: var(--color-text-secondary); margin-bottom: .75rem; }
+
+.switcherRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+
+.switcherRow > button { margin-left: auto; }

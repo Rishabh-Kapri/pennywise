@@ -4,121 +4,61 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
+	"github.com/gin-gonic/gin"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-	utils "github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 )
 
-type RecurringTransactionHandler interface {
-	List(c *gin.Context)
-	Create(c *gin.Context)
-	Update(c *gin.Context)
-	DeleteById(c *gin.Context)
-	Run(c *gin.Context)
+type RecurringTransactionHandler struct {
+	Service *service.RecurringTransactionService
 }
 
-type recurringTransactionHandler struct {
-	service service.RecurringTransactionService
+func (h RecurringTransactionHandler) List(c *gin.Context) {
+	rules, err := h.Service.GetAll(c.Request.Context())
+	answer(c, http.StatusOK, rules, err, http.StatusInternalServerError)
 }
 
-func NewRecurringTransactionHandler(service service.RecurringTransactionService) RecurringTransactionHandler {
-	return &recurringTransactionHandler{service: service}
-}
-
-func (h *recurringTransactionHandler) List(c *gin.Context) {
-	ctx := c.Request.Context()
-	utils.MustBudgetID(ctx)
-
-	rules, err := h.service.GetAll(ctx)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, rules)
-}
-
-func (h *recurringTransactionHandler) Create(c *gin.Context) {
-	ctx := c.Request.Context()
-	utils.MustBudgetID(ctx)
-
+func (h RecurringTransactionHandler) Create(c *gin.Context) {
 	var body model.RecurringTransaction
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !bindJSON(c, &body) {
 		return
 	}
-
-	created, err := h.service.Create(ctx, body)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusCreated, created)
+	created, err := h.Service.Create(c.Request.Context(), body)
+	answer(c, http.StatusCreated, created, err, http.StatusBadRequest)
 }
 
-func (h *recurringTransactionHandler) Update(c *gin.Context) {
-	ctx := c.Request.Context()
-	utils.MustBudgetID(ctx)
-
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
-		return
-	}
-
+func (h RecurringTransactionHandler) Update(c *gin.Context) {
 	var body model.RecurringTransaction
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	id, ok := pathID(c, "id")
+	if !ok || !bindJSON(c, &body) {
 		return
 	}
-
-	updated, err := h.service.Update(ctx, id, body)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "recurring transaction not found"})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	updated, err := h.Service.Update(c.Request.Context(), id, body)
+	if errors.Is(err, repository.ErrNotFound) {
+		refuse(c, http.StatusNotFound, "recurring transaction not found")
 		return
 	}
-	c.JSON(http.StatusOK, updated)
+	answer(c, http.StatusOK, updated, err, http.StatusBadRequest)
 }
 
-func (h *recurringTransactionHandler) DeleteById(c *gin.Context) {
-	ctx := c.Request.Context()
-	utils.MustBudgetID(ctx)
-
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+func (h RecurringTransactionHandler) DeleteById(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
 		return
 	}
-
-	if err := h.service.DeleteById(ctx, id); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "recurring transaction not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	err := h.Service.DeleteById(c.Request.Context(), id)
+	if errors.Is(err, repository.ErrNotFound) {
+		refuse(c, http.StatusNotFound, "recurring transaction not found")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "recurring transaction deleted"})
+	answer(c, http.StatusOK, gin.H{"message": "recurring transaction deleted"}, err, http.StatusInternalServerError)
 }
 
 // Run materializes everything currently due for this budget, so the user
 // doesn't have to wait for the next scheduler tick.
-func (h *recurringTransactionHandler) Run(c *gin.Context) {
-	ctx := c.Request.Context()
-	utils.MustBudgetID(ctx)
-
-	result, err := h.service.RunDue(ctx)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, result)
+func (h RecurringTransactionHandler) Run(c *gin.Context) {
+	result, err := h.Service.RunDue(c.Request.Context())
+	answer(c, http.StatusOK, result, err, http.StatusInternalServerError)
 }

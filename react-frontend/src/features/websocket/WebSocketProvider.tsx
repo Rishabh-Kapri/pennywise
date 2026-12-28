@@ -7,7 +7,7 @@ import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
 import { dashboardOutdated } from '@/features/dashboard/store/dashboardSlice';
 import { jobsMayHaveChanged, jobUpdated } from '@/features/jobs/store/jobSlice';
 import type { JobUpdate } from '@/features/jobs/types/job.types';
-import { fetchAllTransaction } from '@/features/transactions/store/transactionSlice';
+import { refreshTransactionList } from '@/features/transactions/store/transactionSlice';
 import { apiClient } from '@/utils/api';
 import { parseJWT } from '@/utils/auth.utils';
 import { agentRoomId, agentRoomSubscription, isForAgentRoom, publishAgentMessage } from '@/features/agent/protocol';
@@ -137,7 +137,7 @@ export function WebSocketProvider() {
           }
 
           if (message.eventName === TRANSACTION_CREATED_EVENT) {
-            dispatch(fetchAllTransaction());
+            dispatch(refreshTransactionList());
             dispatch(dashboardOutdated());
           }
 

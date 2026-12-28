@@ -1,14 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as Notifications from 'expo-notifications';
 import { useAppSelector } from '../../app/hooks';
-import type { RootStackParamList } from '../../navigation/types';
+import type { RootNavigation } from '../../navigation/types';
 import { openAlert } from './alertScreen';
 
 /** Opens the screen behind a tapped reminder, also when the tap started the app. */
 export function AlertTaps() {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<RootNavigation>();
   const budgetId = useAppSelector((state) => state.budgets.selectedBudget?.id);
   const response = Notifications.useLastNotificationResponse();
   const handled = useRef<string>(undefined);

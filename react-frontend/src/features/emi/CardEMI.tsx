@@ -1,9 +1,11 @@
+import { useCanEdit } from '@/features/sharing/useCanEdit';
 import { useState } from 'react';
 import { useAppDispatch } from '@/app/hooks';
 import { Button, Field, Input } from '@/components/common';
-import { fetchAllTransaction } from '@/features/transactions/store/transactionSlice';
+import { refreshTransactionList } from '@/features/transactions/store/transactionSlice';
 import { formatCurrency } from '@/utils/format';
-import { shortDay } from '../owed/shortDay';
+import { shortDay } from '@/utils/date.utils';
+import { EntryForm, PastList, Progress } from '../owed/OwedParts';
 import styles from '../owed/Owed.module.css';
 import {
   emiRemaining,
@@ -21,13 +23,7 @@ function EMIForm({ from, busy, onSave, onCancel }: { from?: EMIPlan; busy: boole
   const [firstDate, setFirstDate] = useState(from?.firstDate ?? '');
   const input = readEMI(months, instalment, firstDate);
   return (
-    <form
-      className={styles.form}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (input) void onSave(input).then((saved) => saved && onCancel());
-      }}
-    >
+    <EntryForm busy={busy} valid={input !== undefined} onSave={async () => input !== undefined && onSave(input)} onCancel={onCancel}>
       <Field label="Months">
         {(id) => <Input id={id} inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} />}
       </Field>
@@ -37,19 +33,12 @@ function EMIForm({ from, busy, onSave, onCancel }: { from?: EMIPlan; busy: boole
       <Field label="First instalment">
         {(id) => <Input id={id} type="date" value={firstDate} onChange={(e) => setFirstDate(e.target.value)} />}
       </Field>
-      <div className={`${styles.actions} ${styles.wide}`}>
-        <Button type="submit" size="sm" disabled={busy || !input}>
-          Save
-        </Button>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </form>
+    </EntryForm>
   );
 }
 
 function EMICard({ plan, h }: { plan: EMIPlan; h: EMIPlans }) {
+  const canEdit = useCanEdit();
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(false);
   const [useCategory, setUseCategory] = useState(true);
@@ -62,11 +51,9 @@ function EMICard({ plan, h }: { plan: EMIPlan; h: EMIPlans }) {
       <span className={styles.muted}>
         {plan.months} × {formatCurrency(plan.instalment)} from {shortDay(plan.firstDate)} · {plan.purchase.account}
       </span>
-      <div className={styles.track}>
-        <span style={{ width: `${Math.min(100, (plan.paid / plan.total) * 100)}%` }} />
-      </div>
+      <Progress done={plan.paid} total={plan.total} />
       <span className={plan.status === 'credit_missing' ? styles.overdue : styles.muted}>{emiSpending(plan)}</span>
-      {plan.creditCandidates.length > 0 && (
+      {canEdit && plan.creditCandidates.length > 0 && (
         <>
           <span className={styles.muted}>Is this the bank’s EMI credit? It could also be a refund.</span>
           <label className={styles.check}>
@@ -95,9 +82,11 @@ function EMICard({ plan, h }: { plan: EMIPlan; h: EMIPlans }) {
                 Credit {formatCurrency(plan.credit.amount)}{' '}
                 <span className={styles.muted}>· {shortDay(plan.credit.date)}</span>
               </span>
-              <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.unlinkCredit(plan)}>
-                Not the credit
-              </Button>
+              {canEdit && (
+                <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.unlinkCredit(plan)}>
+                  Not the credit
+                </Button>
+              )}
             </li>
           )}
           {plan.instalments.map((i) => (
@@ -105,14 +94,16 @@ function EMICard({ plan, h }: { plan: EMIPlan; h: EMIPlans }) {
               <span>
                 {formatCurrency(-i.amount)} <span className={styles.muted}>· {shortDay(i.date)}</span>
               </span>
-              <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.unlinkInstalment(plan, i.id)}>
-                Not an instalment
-              </Button>
+              {canEdit && (
+                <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.unlinkInstalment(plan, i.id)}>
+                  Not an instalment
+                </Button>
+              )}
             </li>
           ))}
         </ul>
       )}
-      {editing ? (
+      {canEdit && editing ? (
         <EMIForm from={plan} busy={h.busy} onSave={(input) => h.save(plan.purchase.id, input)} onCancel={() => setEditing(false)} />
       ) : (
         <div className={styles.actions}>
@@ -121,12 +112,16 @@ function EMICard({ plan, h }: { plan: EMIPlan; h: EMIPlans }) {
               {open ? 'Hide entries' : 'Show entries'}
             </Button>
           )}
-          <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
-            Edit
-          </Button>
-          <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.remove(plan)}>
-            Not an EMI
-          </Button>
+          {canEdit && (
+            <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+              Edit
+            </Button>
+          )}
+          {canEdit && (
+            <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.remove(plan)}>
+              Not an EMI
+            </Button>
+          )}
         </div>
       )}
     </section>
@@ -147,11 +142,12 @@ function Failed({ h }: { h: EMIPlans }) {
 
 /** In a card transaction's details: the EMI it was converted to or belongs to. */
 export function CardEMI({ id, canConvert }: { id: string; canConvert: boolean }) {
+  const canEdit = useCanEdit();
   const dispatch = useAppDispatch();
-  const h = useEMIPlans(id, () => void dispatch(fetchAllTransaction({})));
+  const h = useEMIPlans(id, () => void dispatch(refreshTransactionList()));
   const [adding, setAdding] = useState(false);
   const none = h.plans?.length === 0;
-  if (none && !canConvert) return null;
+  if (none && (!canEdit || !canConvert)) return null;
   return (
     <section className={styles.section} aria-label="Card EMI">
       <div className={styles.row}>
@@ -171,8 +167,8 @@ export function CardEMI({ id, canConvert }: { id: string; canConvert: boolean })
 
 /** What is still committed on card EMIs, under Upcoming bills. */
 export function CardEMIList() {
-  const h = useEMIPlans();
-  const [past, setPast] = useState(false);
+  const dispatch = useAppDispatch();
+  const h = useEMIPlans(undefined, () => void dispatch(refreshTransactionList()));
   const open = h.plans?.filter((p) => p.remaining > 0) ?? [];
   const done = h.plans?.filter((p) => p.remaining <= 0) ?? [];
   if (!h.plans?.length) return <Failed h={h} />;
@@ -185,12 +181,12 @@ export function CardEMIList() {
       {open.map((p) => (
         <EMICard key={p.id} plan={p} h={h} />
       ))}
-      {done.length > 0 && (
-        <Button size="sm" variant="ghost" aria-expanded={past} onClick={() => setPast(!past)}>
-          {past ? 'Hide finished EMIs' : `Show ${done.length} finished`}
-        </Button>
-      )}
-      {past && done.map((p) => <EMICard key={p.id} plan={p} h={h} />)}
+      <PastList
+        items={done}
+        word="finished"
+        hide="Hide finished EMIs"
+        render={(p) => <EMICard key={p.id} plan={p} h={h} />}
+      />
       <Failed h={h} />
     </>
   );

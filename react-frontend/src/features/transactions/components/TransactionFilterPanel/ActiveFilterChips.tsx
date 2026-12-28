@@ -52,35 +52,34 @@ export function ActiveFilterChips({
   if (filters.note.trim()) {
     chips.push({ key: 'note', kind: 'Note', label: `“${filters.note.trim()}”`, remove: () => set({ note: '' }) });
   }
-  if (!hideAccounts) {
-    for (const id of filters.accountIds) {
-      const next = filters.accountIds.filter((x) => x !== id);
+  /** A chip per picked id; `without` is the filter with that id taken out. */
+  const addEach = (kind: string, ids: string[], label: (id: string) => string, without: (rest: string[]) => Partial<TransactionFilters>) => {
+    for (const id of ids) {
       chips.push({
-        key: `account-${id}`,
-        kind: 'Account',
-        label: allAccounts.find((a) => a.id === id)?.name ?? 'Unknown account',
-        remove: () => set({ accountIds: next, accountNames: namesOf(allAccounts, next) }),
+        key: `${kind.toLowerCase()}-${id}`,
+        kind,
+        label: label(id),
+        remove: () => set(without(ids.filter((x) => x !== id))),
       });
     }
+  };
+  const nameIn = (list: { id?: string; name: string }[], fallback: string) => (id: string) =>
+    list.find((item) => item.id === id)?.name ?? fallback;
+
+  if (!hideAccounts) {
+    addEach('Account', filters.accountIds, nameIn(allAccounts, 'Unknown account'), (ids) => ({
+      accountIds: ids,
+      accountNames: namesOf(allAccounts, ids),
+    }));
   }
-  for (const id of filters.payeeIds) {
-    const next = filters.payeeIds.filter((x) => x !== id);
-    chips.push({
-      key: `payee-${id}`,
-      kind: 'Payee',
-      label: allPayees.find((p) => p.id === id)?.name ?? 'Unknown payee',
-      remove: () => set({ payeeIds: next, payeeNames: namesOf(allPayees, next) }),
-    });
-  }
-  for (const id of filters.categoryIds) {
-    const next = filters.categoryIds.filter((x) => x !== id);
-    chips.push({
-      key: `category-${id}`,
-      kind: 'Category',
-      label: allCategories.find((c) => c.id === id)?.name ?? 'Unknown category',
-      remove: () => set({ categoryIds: next, categoryNames: namesOf(allCategories, next) }),
-    });
-  }
+  addEach('Payee', filters.payeeIds, nameIn(allPayees, 'Unknown payee'), (ids) => ({
+    payeeIds: ids,
+    payeeNames: namesOf(allPayees, ids),
+  }));
+  addEach('Category', filters.categoryIds, nameIn(allCategories, 'Unknown category'), (ids) => ({
+    categoryIds: ids,
+    categoryNames: namesOf(allCategories, ids),
+  }));
   for (const id of filters.tagIds) {
     const next = filters.tagIds.filter((x) => x !== id);
     const tag = allTags.find((t) => t.id === id);

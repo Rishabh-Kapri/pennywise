@@ -1,7 +1,9 @@
+import { useCanEdit } from '../../sharing/useCanEdit';
 import { useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { layout } from '../../../components/layout';
 import { AmountSheetBody } from '../../../components/AmountKeypad';
-import { AppText } from '../../../components/AppText';
+import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { DatePickerOverlay } from '../../../components/DatePicker';
 import { PickerOverlay } from '../../../components/Picker';
@@ -9,16 +11,17 @@ import { Segmented } from '../../../components/charts';
 import { SheetOverlay } from '../../../components/Sheet';
 import { colors, radii, spacing } from '../../../theme';
 import { formatDayMonth } from '../../../utils/date';
-import { errorText } from '../../ai/llmSetup';
 import type { RerunOptions } from '../hooks/useRerunOptions';
 import { useReviewChoices } from '../hooks/useReviewChoices';
 import { formatAgo } from '../jobText';
 import { continueMessage, createFromReview, dismissMessage, rerunMessages, samePayment } from '../reviewApi';
-import { REASON_LABELS, prefill, reasonOf, toChoice, type ReviewForm } from '../reviewForm';
+import { REASON_LABELS, canContinueReview, prefill, reasonOf, toChoice, type ReviewForm } from '../reviewForm';
 import { SOURCE_LABELS, formatMoney } from '../reviewList';
 import type { InboundMessage, RerunInput } from '../types';
 import { RerunOverlay } from './RerunOverlay';
 import { FormRow, TextAction } from './ReviewParts';
+import { confirmDestructive } from '../../../utils/confirm';
+import { errorText } from '../../../utils/errors';
 
 type Overlay = 'payee' | 'category' | 'account' | 'amount' | 'date' | 'rerun' | null;
 
@@ -87,7 +90,8 @@ function ReviewBody({
   const text = review?.text?.trim() ?? '';
   const long = text.length > LONG_TEXT || text.split('\n').length > TEXT_LINES;
   const canCreate = Boolean(review?.draft);
-  const canContinue = Boolean(review?.resume);
+  const canEdit = useCanEdit();
+  const canContinue = canContinueReview(review);
   const set = (patch: Partial<ReviewForm>) => {
     setForm((current) => ({ ...current, ...patch }));
     setError(null);
@@ -127,14 +131,12 @@ function ReviewBody({
   };
 
   const dismiss = () =>
-    Alert.alert('Not a transaction?', "It leaves Review and won't come back here.", [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Not a transaction',
-        style: 'destructive',
-        onPress: () => void run(() => dismissMessage(message), "Couldn't dismiss it")
-      }
-    ]);
+    confirmDestructive(
+      'Not a transaction?',
+      "It leaves Review and won't come back here.",
+      'Not a transaction',
+      () => void run(() => dismissMessage(message), "Couldn't dismiss it")
+    );
 
   const rerun = (choice: Omit<RerunInput, 'messageIds'>) =>
     void run(async () => {
@@ -148,7 +150,7 @@ function ReviewBody({
         title={REASON_LABELS[reasonOf(message)]}
         subtitle={[position, SOURCE_LABELS[message.source], formatAgo(message.reportedAt)].filter(Boolean).join(' · ')}
         onClose={onClose}
-        footer={
+        footer={canEdit ? (
           <View>
             {error ? (
               <AppText variant="caption" tone="danger" style={styles.error}>{error}</AppText>
@@ -162,9 +164,14 @@ function ReviewBody({
                 Same payment
               </Button>
             ) : null}
-            <View style={styles.actions}>
+            <View style={layout.rowSm}>
               {canCreate ? (
-                <Button variant={review?.duplicateOf ? 'secondary' : 'primary'} style={styles.main} disabled={busy} onPress={create}>
+                <Button
+                  variant={review?.duplicateOf ? 'secondary' : 'primary'}
+                  style={styles.main}
+                  disabled={busy}
+                  onPress={create}
+                >
                   {busy ? 'Sending…' : hasNext ? 'Create and next' : 'Create'}
                 </Button>
               ) : null}
@@ -177,7 +184,7 @@ function ReviewBody({
                 Run again
               </Button>
             </View>
-            <View style={styles.actions}>
+            <View style={layout.rowSm}>
               {hasNext ? <TextAction disabled={busy} onPress={onSkip}>Skip</TextAction> : null}
               {canContinue ? (
                 <TextAction disabled={busy} onPress={() => void run(() => continueMessage(message), "Couldn't continue it")}>
@@ -187,9 +194,9 @@ function ReviewBody({
               <TextAction tone="danger" disabled={busy} onPress={dismiss}>Not a transaction</TextAction>
             </View>
           </View>
-        }
+        ) : undefined}
       >
-        <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={layout.gapMd} showsVerticalScrollIndicator={false}>
           {text ? (
             <View style={styles.message}>
               <AppText variant="caption" selectable numberOfLines={long && !whole ? TEXT_LINES : undefined}>
@@ -205,11 +212,11 @@ function ReviewBody({
 
           {message.reason ? <AppText variant="caption">{message.reason}</AppText> : null}
           {review?.suggestion?.reasoning ? (
-            <AppText variant="caption" muted>The model said: {review.suggestion.reasoning}</AppText>
+            <Caption>The model said: {review.suggestion.reasoning}</Caption>
           ) : null}
           {review?.error ? <AppText variant="caption" tone="danger" selectable numberOfLines={4}>{review.error}</AppText> : null}
 
-          {canCreate ? (
+          {!canEdit ? null : canCreate ? (
             <View>
               <FormRow label="Payee" value={form.payeeName} unsure={unsure('merchant')} divider={false} onPress={() => setOverlay('payee')} />
               <FormRow label="Category" value={category?.name} onPress={() => setOverlay('category')} />
@@ -220,18 +227,18 @@ function ReviewBody({
                 onPress={() => setOverlay('account')}
               />
               <FormRow
-                label="Amount"
+                label="Amount in INR"
                 value={amount ? `${formatMoney(amount)} ${form.direction === 'credit' ? 'in' : 'out'}` : undefined}
-                placeholder="Enter"
+                placeholder={form.requiresINR ? "Enter INR" : "Enter"}
                 unsure={unsure('amount')}
                 onPress={() => setOverlay('amount')}
               />
               <FormRow label="Date" value={formatDayMonth(form.date)} unsure={unsure('date')} onPress={() => setOverlay('date')} />
             </View>
           ) : (
-            <AppText variant="caption" muted>
+            <Caption>
               Its details weren't read. Run it again, or add the transaction yourself and mark this as not a transaction.
-            </AppText>
+            </Caption>
           )}
         </ScrollView>
       </SheetOverlay>
@@ -267,7 +274,7 @@ function ReviewBody({
       ) : null}
       {overlay === 'amount' ? (
         <SheetOverlay title="Amount" onClose={() => setOverlay(null)}>
-          <View style={styles.amount}>
+          <View style={layout.gapMd}>
             <View style={styles.direction}>
               <Segmented options={DIRECTIONS} value={form.direction} onChange={(direction) => set({ direction })} />
             </View>
@@ -286,13 +293,10 @@ function ReviewBody({
 }
 
 const styles = StyleSheet.create({
-  body: { gap: spacing.md },
   message: { gap: spacing.sm, padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceStrong },
   error: { paddingBottom: spacing.sm },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   same: { marginBottom: spacing.sm },
   main: { flex: 1.5, paddingHorizontal: spacing.md },
   side: { flex: 1, paddingHorizontal: spacing.md },
-  amount: { gap: spacing.md },
   direction: { alignItems: 'center' }
 });

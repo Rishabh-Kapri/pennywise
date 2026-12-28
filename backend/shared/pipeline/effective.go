@@ -3,9 +3,7 @@ package pipeline
 import (
 	"fmt"
 	"strings"
-	"time"
 
-	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 
 	"github.com/google/uuid"
@@ -33,42 +31,6 @@ type Choice struct {
 	Fallback bool `json:"fallback"`
 	// Enabled: the step runs. Only an optional step can be off.
 	Enabled bool `json:"enabled"`
-}
-
-// OverrideView is a stored override as the UI sees it.
-type OverrideView struct {
-	Adapter   *string    `json:"adapter"`
-	ModelID   *uuid.UUID `json:"modelId"`
-	Fallback  *bool      `json:"fallback"`
-	Enabled   *bool      `json:"enabled"`
-	UpdatedAt time.Time  `json:"updatedAt"`
-}
-
-// StepView is a pipeline step with a budget's override applied.
-type StepView struct {
-	Step
-	Override  *OverrideView `json:"override"`
-	Effective Choice        `json:"effective"`
-	// Warning says why a stored override isn't being used, or that the step
-	// needs a model the owner hasn't set up.
-	Warning string `json:"warning,omitempty"`
-}
-
-// PipelineView is one pipeline with a budget's overrides applied.
-type PipelineView struct {
-	ID          string     `json:"id"`
-	Label       string     `json:"label"`
-	Description string     `json:"description"`
-	Version     int        `json:"version"`
-	Steps       []StepView `json:"steps"`
-}
-
-// CatalogView is every pipeline for one budget.
-type CatalogView struct {
-	// Defaults are the owner's default model of each kind they have set up,
-	// shared by every pipeline.
-	Defaults  map[model.LLMModelKind]*ModelRef `json:"defaults"`
-	Pipelines []PipelineView                   `json:"pipelines"`
 }
 
 const (
@@ -262,45 +224,6 @@ func Attempts(step Step, override *model.PipelineStepOverride, models []model.Us
 	return attempts
 }
 
-// BuildView resolves every step of p for a budget. overrides may include
-// other pipelines' rows; they're ignored.
-func BuildView(p *Pipeline, overrides []model.PipelineStepOverride, models []model.UserLLMModel) PipelineView {
-	byStep := map[string]*model.PipelineStepOverride{}
-	for i := range overrides {
-		if overrides[i].Pipeline == p.ID {
-			byStep[overrides[i].Step] = &overrides[i]
-		}
-	}
-	view := PipelineView{
-		ID:          p.ID,
-		Label:       p.Label,
-		Description: p.Description,
-		Version:     p.Version,
-		Steps:       make([]StepView, 0, len(p.Steps)),
-	}
-	for _, s := range p.Steps {
-		view.Steps = append(view.Steps, Resolve(s, byStep[string(s.ID)], models))
-	}
-	return view
-}
-
-// BuildCatalogView resolves every pipeline for a budget.
-func BuildCatalogView(c *Catalog, overrides []model.PipelineStepOverride, models []model.UserLLMModel) CatalogView {
-	view := CatalogView{
-		Defaults:  map[model.LLMModelKind]*ModelRef{},
-		Pipelines: make([]PipelineView, 0, len(c.Pipelines)),
-	}
-	for _, kind := range []model.LLMModelKind{model.LLMModelChat, model.LLMModelDecision} {
-		if m, ok := DefaultOf(models, kind); ok {
-			view.Defaults[kind] = refOf(m)
-		}
-	}
-	for _, p := range c.Pipelines {
-		view.Pipelines = append(view.Pipelines, BuildView(p, overrides, models))
-	}
-	return view
-}
-
 func findModel(models []model.UserLLMModel, id uuid.UUID) (model.UserLLMModel, bool) {
 	for _, m := range models {
 		if m.ID == id {
@@ -308,121 +231,4 @@ func findModel(models []model.UserLLMModel, id uuid.UUID) (model.UserLLMModel, b
 		}
 	}
 	return model.UserLLMModel{}, false
-}
-
-// ValidateOverride checks a budget's requested change to step before it's
-// stored. Unlike Resolve, it rejects instead of falling back: the user is
-// there to fix it. Every rejection has code errs.CodePipelineInvalidOverride
-// and a Message written for the user.
-func ValidateOverride(step Step, o model.PipelineStepOverride, models []model.UserLLMModel) error {
-	invalid := func(format string, args ...any) error {
-		return errs.New(errs.CodePipelineInvalidOverride, format, args...)
-	}
-	if !step.Editable() {
-		return invalid("%s has nothing to change", step.Label)
-	}
-
-	adapterID := step.DefaultAdapter
-	if o.Adapter != nil {
-		a, ok := step.Adapter(*o.Adapter)
-		if !ok {
-			return invalid("%s can't run with %q", step.Label, *o.Adapter)
-		}
-		if a.Unavailable {
-			return invalid("%s isn't available yet", a.Label)
-		}
-		adapterID = a.ID
-	}
-	adapter, _ := step.Adapter(adapterID)
-
-	if o.Enabled != nil && !*o.Enabled && !step.Optional {
-		return invalid("%s can't be turned off", step.Label)
-	}
-
-	if o.Fallback != nil && !adapter.UsesModel {
-		return invalid("%s doesn't use a model, so it has nothing to fall back to", adapter.Label)
-	}
-
-	if o.ModelID != nil {
-		if !adapter.UsesModel {
-			return invalid("%s doesn't use a model", adapter.Label)
-		}
-		m, ok := findModel(models, *o.ModelID)
-		if !ok {
-			return invalid("that model isn't set up in Settings → AI")
-		}
-		if m.Kind != adapter.ModelKind {
-			return invalid(
-				"%s needs a %s model, and %s is a %s model",
-				adapter.Label,
-				adapter.ModelKind,
-				m.Slug,
-				m.Kind,
-			)
-		}
-		if m.PrivacyRule(step.Task()).Mode == model.LLMPrivacyOff {
-			return invalid("%s's privacy settings don't allow this step", m.Slug)
-		}
-	}
-	return nil
-}
-
-// ValidateRerun rejects an override that would leave a step and the step it
-// reruns (RerunOf) with the same adapter and model: the rerun would read the
-// same way again. o is the change being made to stepID; overrides are the
-// budget's stored ones for p, whose row for stepID o replaces.
-func ValidateRerun(
-	p *Pipeline,
-	stepID StepID,
-	o *model.PipelineStepOverride,
-	overrides []model.PipelineStepOverride,
-	models []model.UserLLMModel,
-) error {
-	choice := func(id StepID) (Step, Choice, bool) {
-		step, ok := p.Step(id)
-		if !ok {
-			return Step{}, Choice{}, false
-		}
-		if id == stepID {
-			return step, Resolve(step, o, models).Effective, true
-		}
-		for i := range overrides {
-			if overrides[i].Pipeline == p.ID && overrides[i].Step == string(id) {
-				return step, Resolve(step, &overrides[i], models).Effective, true
-			}
-		}
-		return step, Resolve(step, nil, models).Effective, true
-	}
-
-	for _, s := range p.Steps {
-		if s.RerunOf == "" || (s.ID != stepID && s.RerunOf != stepID) {
-			continue
-		}
-		rerun, a, okA := choice(s.ID)
-		first, b, okB := choice(s.RerunOf)
-		// A rerun that's off never runs, so it can't read the same way again.
-		if !okA || !okB || !a.Enabled || !sameChoice(a, b) {
-			continue
-		}
-		with := a.Adapter
-		if a.Model != nil {
-			with += " with " + a.Model.Slug
-		}
-		return errs.New(
-			errs.CodePipelineInvalidOverride,
-			"%s runs %s again another way, so the two can't both use %s. Pick a different way or model for one of them.",
-			rerun.Label, first.Label, with,
-		)
-	}
-	return nil
-}
-
-func sameChoice(a, b Choice) bool {
-	if a.Adapter != b.Adapter {
-		return false
-	}
-	if a.Model == nil || b.Model == nil {
-		return a.Model == nil && b.Model == nil
-	}
-	return a.Model.ID == b.Model.ID
 }

@@ -23,7 +23,7 @@ import InvestingReport from './InvestingReport';
 import NetworthReport from './NetworthReport';
 import { SyncNotice } from '@/features/mail/SyncNotice';
 import { useReportPeople } from '../useReportPeople';
-import { Button, Select } from '@/components/common';
+import { Button, Options, Select } from '@/components/common';
 import styles from './Reports.module.css';
 
 const TABS: { key: ReportTab; label: string }[] = [
@@ -77,7 +77,7 @@ export default function Reports() {
                 onChange={(e) => dispatch(setReportFilters({ ...filters, person: e.target.value }))}>
                 {filters.person && !people.options.some((option) => option.value === filters.person) &&
                   <option value={filters.person}>Selected person</option>}
-                {people.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                <Options items={people.options} />
               </Select>
             </div>
             <ReportRangePicker />

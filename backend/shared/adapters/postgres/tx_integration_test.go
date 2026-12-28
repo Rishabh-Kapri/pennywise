@@ -69,7 +69,7 @@ func TestDBTxn_FailedStatementRollsBackEarlierWrites(t *testing.T) {
 			return err
 		}
 		bad := newTxn(s, "2026-10-12", -1)
-		bad.AccountID = ptrUUID(uuid.New()) // foreign key violation
+		bad.AccountID = ptr(uuid.New()) // foreign key violation
 		_, err := repo.Create(ctx, bad)
 		return err
 	})
@@ -239,7 +239,7 @@ func TestDBTxn_WithoutDoEveryCallAutocommits(t *testing.T) {
 
 	mustCreate(t, repo, newTxn(s, "2026-10-12", -1))
 	bad := newTxn(s, "2026-10-12", -1)
-	bad.AccountID = ptrUUID(uuid.New())
+	bad.AccountID = ptr(uuid.New())
 	_, err := repo.Create(ctx, bad)
 
 	require.Error(t, err)

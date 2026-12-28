@@ -2,6 +2,7 @@
 package config
 
 import (
+	"cmp"
 	"os"
 	"strings"
 
@@ -46,7 +47,7 @@ type Config struct {
 func Load() Config {
 	_ = godotenv.Load()
 	return Config{
-		Port:              getEnv("PORT", "5180"),
+		Port:              cmp.Or(os.Getenv("PORT"), "5180"),
 		DatabaseDriver:    os.Getenv("DATABASE_DRIVER"),
 		DatabaseURL:       os.Getenv("DATABASE_URL"),
 		JWTSecret:         os.Getenv("JWT_SECRET"),
@@ -68,13 +69,6 @@ func Load() Config {
 		GooglePubsubSubscription: os.Getenv("SUB_NAME"),
 		GoogleCredentialsJSON:    os.Getenv("GOOGLE_APPLICATION_CREDENTIALS_JSON"),
 	}
-}
-
-func getEnv(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
 }
 
 // splitList splits a comma-separated setting, trimming spaces and dropping

@@ -1,11 +1,15 @@
 package factory
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
+	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
+	"github.com/stretchr/testify/require"
 )
 
 type fakeLink struct {
@@ -84,4 +88,21 @@ func TestCheckChain(t *testing.T) {
 			t.Fatal("want an error")
 		}
 	})
+}
+
+func TestCheckChainKeepsProviderErrorsOutOfLogs(t *testing.T) {
+	var logs bytes.Buffer
+	original := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	defer slog.SetDefault(original)
+
+	failure := errs.NewWith(errs.CodeHTTPClientError, "private echoed input", errs.WithStatus(429))
+	calls := 0
+	link := fakeLink{err: failure, calls: &calls}
+	chain := checkChain{links(link, link)}
+	_, err := chain.Check(t.Context(), ports.Message{})
+	require.ErrorIs(t, err, failure)
+	require.Equal(t, 2, calls)
+	require.Contains(t, logs.String(), `"status":429`)
+	require.NotContains(t, logs.String(), "private echoed input")
 }

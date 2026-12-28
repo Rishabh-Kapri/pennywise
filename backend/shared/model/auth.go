@@ -124,18 +124,3 @@ type RefreshTokenResponse struct {
 	RefreshToken string `json:"refreshToken,omitempty"`
 	ExpiresIn    int    `json:"expiresIn"`
 }
-
-// GoogleUserInfo is returned for internal service lookups by email.
-// Contains google provider data plus the user's budget context. The Gmail
-// fields are always empty: Gmail access moved to mail_connections, and they stay
-// only until the Temporal workflows that read them are removed.
-type GoogleUserInfo struct {
-	GoogleID        string                `json:"googleId"`
-	OAuthClientType GoogleOAuthClientType `json:"oauthClientType"`
-	Email           string                `json:"email"`
-	GmailHistoryID  uint64                `json:"gmailHistoryId"`
-	RefreshToken    string                `json:"refreshToken"`
-	LastGmailSync   *time.Time            `json:"lastGmailSync"`
-	UserID          uuid.UUID             `json:"userId"`
-	BudgetID        uuid.UUID             `json:"budgetId"`
-}

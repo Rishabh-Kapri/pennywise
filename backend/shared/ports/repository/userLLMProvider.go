@@ -46,10 +46,8 @@ type UserLLMModelCreate struct {
 	VerifiedAt  bool // the model passed a test just before saving
 }
 
-// UserLLMModelRepository stores the models a user runs with their keys. Each
-// kind has at most one default per user; the first model of a kind becomes it,
-// and deleting the default promotes the oldest remaining one.
-type UserLLMModelRepository interface {
+// UserLLMModelStore holds the models a user added.
+type UserLLMModelStore interface {
 	ListByUser(ctx context.Context, userID uuid.UUID) ([]model.UserLLMModel, error)
 	// ListUsableForBudget returns the budget owner's enabled models whose key
 	// is enabled too, with the key's encrypted secret and base URL, defaults
@@ -66,6 +64,17 @@ type UserLLMModelRepository interface {
 	Create(ctx context.Context, userID uuid.UUID, in UserLLMModelCreate) (*model.UserLLMModel, error)
 	// Update changes the slug and endpoint and marks the model verified now.
 	Update(ctx context.Context, userID, id uuid.UUID, slug, endpoint string) (*model.UserLLMModel, error)
+	// SetPrivacy replaces what the model may be sent.
+	SetPrivacy(ctx context.Context, userID, id uuid.UUID, privacy model.LLMPrivacy) (*model.UserLLMModel, error)
+	// SetPricing replaces the model's prices and reprices its past calls that
+	// have no provider cost (and their agent runs' totals) in one transaction.
+	SetPricing(ctx context.Context, userID, id uuid.UUID, pricing model.LLMModelPricing) (*model.UserLLMModel, error)
+	// RecordVerification stores a test result on a model of the budget's owner.
+	RecordVerification(ctx context.Context, budgetID, id uuid.UUID, testErr string) error
+}
+
+// UserLLMModelRank decides which model of a kind runs, and in what order.
+type UserLLMModelRank interface {
 	SetDefault(ctx context.Context, userID, id uuid.UUID) (*model.UserLLMModel, error)
 	// SetEnabled switches a model on or off. A disabled default stays the
 	// default; the next model by priority stands in until it's enabled again.
@@ -75,11 +84,12 @@ type UserLLMModelRepository interface {
 	// with ErrLLMModelNotFound.
 	Reorder(ctx context.Context, userID uuid.UUID, kind model.LLMModelKind, ids []uuid.UUID) error
 	Delete(ctx context.Context, userID, id uuid.UUID) error
-	// SetPricing replaces the model's prices and reprices its past calls that
-	// have no provider cost (and their agent runs' totals) in one transaction.
-	SetPricing(ctx context.Context, userID, id uuid.UUID, pricing model.LLMModelPricing) (*model.UserLLMModel, error)
-	// SetPrivacy replaces what the model may be sent.
-	SetPrivacy(ctx context.Context, userID, id uuid.UUID, privacy model.LLMPrivacy) (*model.UserLLMModel, error)
-	// RecordVerification stores a test result on a model of the budget's owner.
-	RecordVerification(ctx context.Context, budgetID, id uuid.UUID, testErr string) error
+}
+
+// UserLLMModelRepository stores the models a user runs with their keys. Each
+// kind has at most one default per user; the first model of a kind becomes it,
+// and deleting the default promotes the oldest remaining one.
+type UserLLMModelRepository interface {
+	UserLLMModelStore
+	UserLLMModelRank
 }

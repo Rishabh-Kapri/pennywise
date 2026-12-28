@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { selectIsDemoUser } from '@/features/auth/store/authSlice';
 import { Check, CaretRight as ChevronRight } from '@phosphor-icons/react';
-import { createBudget, fetchAllBudgets, selectAllBudgets, selectBudgetError, selectBudgetLoading } from '@/features/budget/store/budgetSlice';
+import { createBudget, selectAllBudgets, selectBudgetError, selectBudgetLoading } from '@/features/budget/store/budgetSlice';
 import {
   DEFAULT_SELECTED_TEMPLATE_GROUPS,
   STARTER_BUDGET_TEMPLATE_GROUPS,
@@ -66,7 +66,6 @@ export default function BudgetOnboarding() {
       .unwrap()
       .then(() => {
         toast.success('Budget created');
-        dispatch(fetchAllBudgets());
         // The new budget opens the setup wizard (Layout shows it until it's done).
         navigate('/dashboard', { replace: true });
       })

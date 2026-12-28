@@ -35,6 +35,29 @@ func DecodePayload[T any](j *job.Job) (T, error) {
 	return v, nil
 }
 
+// ForBudget is a handler of a budget-scoped job: it prepares the context
+// (BudgetContext), decodes the payload for run and encodes what run returns.
+// A nil result leaves the job without one.
+func ForBudget[P any](
+	run func(ctx context.Context, j *job.Job, budgetID uuid.UUID, payload P) (any, error),
+) HandlerFunc {
+	return func(ctx context.Context, j *job.Job) (json.RawMessage, error) {
+		ctx, budgetID, err := BudgetContext(ctx, j)
+		if err != nil {
+			return nil, err
+		}
+		payload, err := DecodePayload[P](j)
+		if err != nil {
+			return nil, err
+		}
+		result, err := run(ctx, j, budgetID, payload)
+		if err != nil || result == nil {
+			return nil, err
+		}
+		return EncodeResult(result)
+	}
+}
+
 // EncodeResult marshals a handler's result. A failure returns CodeInternalError.
 func EncodeResult(v any) (json.RawMessage, error) {
 	b, err := json.Marshal(v)

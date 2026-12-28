@@ -187,6 +187,10 @@ func TestRememberFollowsThePayment(t *testing.T) {
 	remember()
 	require.Len(t, h.learned(t, h.me), 1)
 	p.txn.Status = model.TransactionStatusApproved
+	p.read.Receipt.Currency = "USD"
+	remember()
+	require.Equal(t, []string{"treadmill > Health"}, h.learned(t, h.me), "another currency cannot confirm the suggested split")
+	p.read.Receipt.Currency = ""
 	remember()
 	require.ElementsMatch(t, []string{"treadmill > Health", "lamp > Home"}, h.learned(t, h.me))
 

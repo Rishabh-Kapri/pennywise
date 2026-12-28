@@ -54,32 +54,22 @@ func initDeps(
 	}, pennywiseClient
 }
 
-func (d *BackfillDeps) getPayee(
-	ctx context.Context,
-	budgetID uuid.UUID,
-	payeeName string,
-) (*model.Payee, error) {
-	foundPayee, err := d.PayeeRepo.Search(ctx, budgetID, payeeName)
-	if err != nil {
-		return nil, err
-	}
-	if len(foundPayee) == 0 {
-		return nil, errs.New(errs.CodeInternalError, "payee not found")
-	}
-	return &foundPayee[0], nil
+func (d *BackfillDeps) getPayee(ctx context.Context, name string) (*model.Payee, error) {
+	found, err := d.PayeeRepo.Search(ctx, d.BudgetID, name)
+	return first(found, err, "payee")
 }
 
-func (d *BackfillDeps) getCategory(
-	ctx context.Context,
-	budgetID uuid.UUID,
-	categoryName string,
-) (*model.Category, error) {
-	foundCategory, err := d.CategoryRepo.Search(ctx, budgetID, categoryName)
+func (d *BackfillDeps) getCategory(ctx context.Context, name string) (*model.Category, error) {
+	found, err := d.CategoryRepo.Search(ctx, d.BudgetID, name)
+	return first(found, err, "category")
+}
+
+func first[T any](found []T, err error, what string) (*T, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(foundCategory) == 0 {
-		return nil, errs.New(errs.CodeInternalError, "category not found")
+	if len(found) == 0 {
+		return nil, errs.New(errs.CodeInternalError, "%s not found", what)
 	}
-	return &foundCategory[0], nil
+	return &found[0], nil
 }

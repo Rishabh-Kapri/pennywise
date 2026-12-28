@@ -11,13 +11,17 @@ import (
 
 var ErrUserNotFound = errors.New("user not found")
 
-type AuthRepository interface {
+// AuthUserRepository holds sign-in accounts.
+type AuthUserRepository interface {
 	CreateUser(ctx context.Context) (*model.AuthUser, error)
 	FindByID(ctx context.Context, id uuid.UUID) (*model.AuthUser, error)
 	GetUserWithProviders(ctx context.Context, id uuid.UUID) (*model.CurrentAuthUserResponse, error)
 	UpdateTokenVersion(ctx context.Context, id uuid.UUID) error
 	GetTokenVersion(ctx context.Context, id uuid.UUID) (int, error)
+}
 
+// RefreshSessionRepository holds one session per signed-in device.
+type RefreshSessionRepository interface {
 	// Refresh sessions: one per signed-in device, holding a hash of its
 	// current refresh token.
 	CreateRefreshSession(ctx context.Context, session *model.RefreshSession) error
@@ -29,4 +33,9 @@ type AuthRepository interface {
 	RotateRefreshSession(ctx context.Context, id uuid.UUID, oldHash, newHash string, expiresAt time.Time) (bool, error)
 	RevokeRefreshSession(ctx context.Context, id uuid.UUID) error
 	RevokeUserRefreshSessions(ctx context.Context, userID uuid.UUID) error
+}
+
+type AuthRepository interface {
+	AuthUserRepository
+	RefreshSessionRepository
 }

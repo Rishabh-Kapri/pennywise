@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
@@ -17,7 +16,11 @@ import (
 )
 
 // ReceiptUploadHandler serves /api/receipts: bills added on their own.
-type ReceiptUploadHandler struct{ Uploads service.ReceiptUploads }
+type ReceiptUploadHandler struct {
+	Intake  service.ReceiptIntake
+	Answers service.ReceiptAnswers
+	Inbox   service.ReceiptInbox
+}
 
 // Add is POST /api/receipts: multipart accountId and the bill's `pages`, in order.
 func (h ReceiptUploadHandler) Add(c *gin.Context) {
@@ -26,83 +29,75 @@ func (h ReceiptUploadHandler) Add(c *gin.Context) {
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": fmt.Sprintf("A bill can be up to %d MB.", service.MaxScanTotalBytes>>20)})
+			refuse(c, http.StatusRequestEntityTooLarge, fmt.Sprintf("A bill can be up to %d MB.", service.MaxScanTotalBytes>>20))
 			return
 		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Choose a photo or PDF of the bill."})
+		refuse(c, http.StatusBadRequest, "Choose a photo or PDF of the bill.")
 		return
 	}
 	defer func() { _ = form.RemoveAll() }()
 	account, err := uuid.Parse(c.PostForm("accountId"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Choose the account you paid from."})
+		refuse(c, http.StatusBadRequest, "Choose the account you paid from.")
 		return
 	}
 	headers := form.File["pages"]
 	if len(headers) > service.MaxReceiptPages {
-		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("A bill can have up to %d pages.", service.MaxReceiptPages)})
+		refuse(c, http.StatusBadRequest, fmt.Sprintf("A bill can have up to %d pages.", service.MaxReceiptPages))
 		return
 	}
 	files := make([]service.ScanPage, 0, len(headers))
 	for _, header := range headers {
-		file, err := header.Open()
+		data, err := readPart(header)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "One of the files couldn't be read. Add them again."})
-			return
-		}
-		data, err := io.ReadAll(file)
-		file.Close()
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "One of the files couldn't be read. Add them again."})
+			refuse(c, http.StatusBadRequest, "One of the files couldn't be read. Add them again.")
 			return
 		}
 		files = append(files, service.ScanPage{Name: header.Filename, Data: data})
 	}
-	view, err := h.Uploads.Add(c.Request.Context(), account, files)
+	view, err := h.Intake.Add(c.Request.Context(), account, files)
 	h.respond(c, http.StatusAccepted, view, err)
 }
 
 // List is GET /api/receipts.
 func (h ReceiptUploadHandler) List(c *gin.Context) {
-	views, err := h.Uploads.List(c.Request.Context())
+	views, err := h.Inbox.List(c.Request.Context())
 	h.respond(c, http.StatusOK, views, err)
 }
 
 // Finish is POST /api/receipts/:id/finish with a service.ReceiptFinish.
 func (h ReceiptUploadHandler) Finish(c *gin.Context) {
 	var in service.ReceiptFinish
-	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+	if !bindJSONAs(c, &in, "invalid body") {
 		return
 	}
 	h.one(c, func(ctx context.Context, id uuid.UUID) (model.ReceiptUploadView, error) {
-		return h.Uploads.Finish(ctx, id, in)
+		return h.Answers.Finish(ctx, id, in)
 	})
 }
 
 // Separate is POST /api/receipts/:id/separate.
-func (h ReceiptUploadHandler) Separate(c *gin.Context) { h.one(c, h.Uploads.Separate) }
+func (h ReceiptUploadHandler) Separate(c *gin.Context) { h.one(c, h.Answers.Separate) }
 
 // Again is POST /api/receipts/:id/read.
-func (h ReceiptUploadHandler) Again(c *gin.Context) { h.one(c, h.Uploads.Again) }
+func (h ReceiptUploadHandler) Again(c *gin.Context) { h.one(c, h.Intake.Again) }
 
 // Clear is DELETE /api/receipts/:id.
 func (h ReceiptUploadHandler) Clear(c *gin.Context) {
 	h.one(c, func(ctx context.Context, id uuid.UUID) (model.ReceiptUploadView, error) {
-		return model.ReceiptUploadView{ID: id}, h.Uploads.Clear(ctx, id)
+		return model.ReceiptUploadView{ID: id}, h.Inbox.Clear(ctx, id)
 	})
 }
 
 // File is GET /api/receipts/:id/file.
 func (h ReceiptUploadHandler) File(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Error while parsing id"})
+	id, ok := pathUUID(c, "id", "Error while parsing id")
+	if !ok {
 		return
 	}
-	upload, reader, err := h.Uploads.File(c.Request.Context(), id)
+	upload, reader, err := h.Inbox.File(c.Request.Context(), id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "bill not found"})
+		refuse(c, http.StatusNotFound, "bill not found")
 		return
 	}
 	defer reader.Close()
@@ -112,9 +107,8 @@ func (h ReceiptUploadHandler) File(c *gin.Context) {
 }
 
 func (h ReceiptUploadHandler) one(c *gin.Context, run func(context.Context, uuid.UUID) (model.ReceiptUploadView, error)) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Error while parsing id"})
+	id, ok := pathUUID(c, "id", "Error while parsing id")
+	if !ok {
 		return
 	}
 	view, err := run(c.Request.Context(), id)
@@ -128,13 +122,13 @@ func (h ReceiptUploadHandler) respond(c *gin.Context, status int, body any, err 
 	case err == nil:
 		c.JSON(status, body)
 	case errors.Is(err, repository.ErrNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": "That bill isn't there any more."})
+		refuse(c, http.StatusNotFound, "That bill isn't there any more.")
 	case errors.As(err, &e) && e.Code == errs.CodeInvalidArgument:
-		c.JSON(http.StatusBadRequest, gin.H{"error": e.Message})
+		refuse(c, http.StatusBadRequest, e.Message)
 	case errors.As(err, &e) && e.Code == errs.CodeJobInvalidState:
-		c.JSON(http.StatusConflict, gin.H{"error": e.Message})
+		refuse(c, http.StatusConflict, e.Message)
 	default:
 		logger.Logger(c.Request.Context()).Error("bill request failed", "error", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Couldn't do that right now. Try again."})
+		refuse(c, http.StatusInternalServerError, "Couldn't do that right now. Try again.")
 	}
 }

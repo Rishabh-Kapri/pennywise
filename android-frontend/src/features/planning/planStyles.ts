@@ -2,11 +2,7 @@ import { StyleSheet } from 'react-native';
 import { colors, radii, spacing } from '../../theme';
 
 export const planStyles = StyleSheet.create({
-  block: { gap: spacing.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  grow: { flex: 1, minWidth: 0 },
   center: { flex: 1, textAlign: 'center' },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   line: { gap: 5, paddingVertical: spacing.xs },
   bar: { height: 8, borderRadius: 4, backgroundColor: colors.surfaceStrong },

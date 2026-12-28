@@ -1,7 +1,6 @@
 import { createAsyncThunk, createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { apiClient } from '../../../utils/api';
 import { getCurrentMonthKey, getSelectedMonthInHumanFormat } from '../../../utils/date';
-import { LoadingState } from '../../../utils/constants';
 import type { RootState } from '../../../app/store';
 import { hydrateAuth } from '../../auth/store/authSlice';
 import type { Budget, BudgetState, CreateBudgetPayload } from '../types';
@@ -11,7 +10,7 @@ const initialState: BudgetState = {
   selectedBudget: null,
   selectedMonth: '',
   isRestored: false,
-  loading: LoadingState.IDLE,
+  loading: 'idle',
   error: null
 };
 
@@ -39,6 +38,8 @@ const budgetSlice = createSlice({
       state.selectedMonth = action.payload;
     },
     setSelectedBudget: (state, action: PayloadAction<Budget>) => {
+      state.loading = 'success';
+      state.error = null;
       state.selectedBudget = { ...action.payload, isSelected: true };
       state.isRestored = false;
       state.allBudgets = state.allBudgets.map((budget) => ({
@@ -58,11 +59,11 @@ const budgetSlice = createSlice({
         state.isRestored = true;
       })
       .addCase(fetchAllBudgets.pending, (state) => {
-        state.loading = LoadingState.PENDING;
+        state.loading = 'pending';
         state.error = null;
       })
       .addCase(fetchAllBudgets.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
+        state.loading = 'success';
         state.allBudgets = action.payload;
         // A restored selection is only a guess: the server's wins, since the
         // user may have switched budgets on another device. A budget the user
@@ -75,19 +76,20 @@ const budgetSlice = createSlice({
         state.selectedMonth = state.selectedMonth || getCurrentMonthKey();
       })
       .addCase(fetchAllBudgets.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
+        state.loading = 'error';
         state.error = action.error.message ?? 'Failed to load budgets';
       })
       .addCase(createBudget.pending, (state) => {
-        state.loading = LoadingState.PENDING;
+        state.loading = 'pending';
         state.error = null;
       })
       .addCase(createBudget.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
+        state.loading = 'error';
         state.error = action.error.message ?? 'Failed to create budget';
       })
       .addCase(createBudget.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
+        state.loading = 'success';
+        state.isRestored = false;
         state.selectedBudget = action.payload;
         state.allBudgets = [action.payload, ...state.allBudgets.filter((budget) => budget.id !== action.payload.id)];
         state.selectedMonth = getCurrentMonthKey();

@@ -1,190 +1,118 @@
-import { useState, useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { X } from '@phosphor-icons/react';
-import { calculateAmortizationSchedule, compareScenarios, formatPayoffDuration } from '../utils/payoffCalculator';
-import type { PayoffSimulatorInput } from '../types/loan.types';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { Button, Field, Input } from '@/components/common';
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { IconButton, InputField } from '@/components/common';
 import { Modal } from '@/components/common/Modal/Modal';
-import styles from './PayoffSimulator.module.css';
 import { formatCurrency } from '@/utils/format';
+import type { LoanMetadata } from '../types/loan.types';
+import { formatPayoffDuration, payoffSchedule } from '../utils/payoffCalculator';
+import styles from './PayoffSimulator.module.css';
 
-interface PayoffSimulatorProps {
-  isOpen: boolean;
-  onClose: () => void;
-  currentBalance: number;
-  interestRate: number;
-  minimumPayment: number;
+const MUTED = 'var(--color-text-secondary)';
+const AXIS_TEXT = { fill: MUTED, fontSize: 12 };
+const LINES = [
+  { dataKey: 'baseline', name: 'Your EMI only', stroke: MUTED, strokeWidth: 2, strokeDasharray: '6 4' },
+  { dataKey: 'target', name: 'With this plan', stroke: 'var(--color-primary)', strokeWidth: 2.5 },
+];
+
+function Breakdown({ items }: { items: { label: string; value: string; className?: string }[] }) {
+  return (
+    <div className={styles.breakdown}>
+      {items.map(({ label, value, className = styles.breakdownValue }) => (
+        <div key={label} className={styles.breakdownItem}>
+          <span className={styles.breakdownLabel}>{label}</span>
+          <span className={className}>{value}</span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
-export default function PayoffSimulator({
-  isOpen,
-  onClose,
-  currentBalance,
-  interestRate,
-  minimumPayment,
-}: PayoffSimulatorProps) {
-  const [monthlyPayment, setMonthlyPayment] = useState(minimumPayment.toString());
-  const [extraOneTime, setExtraOneTime] = useState('');
-  const [extraOneTimeMonth, setExtraOneTimeMonth] = useState('1');
+interface PayoffSimulatorProps {
+  loan: LoanMetadata;
+  balance: number;
+  onClose: () => void;
+}
 
-  const paymentAmount = parseFloat(monthlyPayment) || minimumPayment;
-  const oneTimeAmount = parseFloat(extraOneTime) || 0;
-  const oneTimeMonth = parseInt(extraOneTimeMonth) || 1;
+/** What paying more each month, or once, does to a loan's end and interest. */
+export default function PayoffSimulator({ loan, balance, onClose }: PayoffSimulatorProps) {
+  const { interestRate, monthlyPayment: emi } = loan;
+  const [draft, setDraft] = useState({ payment: String(emi), extra: '', extraMonth: '1' });
+  const payment = parseFloat(draft.payment) || emi;
+  const extra = parseFloat(draft.extra) || 0;
+  const extraMonth = parseInt(draft.extraMonth) || 1;
+  const fields = [
+    { key: 'payment', label: 'Monthly payment (₹)', hint: `Your EMI is ${formatCurrency(emi)}`, min: emi, step: 100 },
+    { key: 'extra', label: 'One-off extra payment (₹)', min: 0, step: 100, placeholder: '0' },
+    { key: 'extraMonth', label: 'Paid in month', hint: '1 is next month', min: 1 },
+  ] as const;
 
-  const baseInput: PayoffSimulatorInput = useMemo(
-    () => ({
-      currentBalance,
-      interestRate,
-      monthlyPayment: minimumPayment,
-    }),
-    [currentBalance, interestRate, minimumPayment],
-  );
+  const { base, target, chart } = useMemo(() => {
+    const base = payoffSchedule(balance, interestRate, emi);
+    const target = payoffSchedule(balance, interestRate, payment, extra, extraMonth);
+    // at most about 60 points, always with the last month
+    const longer = base.months.length > target.months.length ? base.months : target.months;
+    const step = Math.ceil(longer.length / 60);
+    const chart = longer
+      .filter(({ month }) => (month - 1) % step === 0 || month === longer.length)
+      .map(({ month }) => ({
+        month,
+        baseline: base.months[month - 1]?.balance ?? 0,
+        target: target.months[month - 1]?.balance ?? 0,
+      }));
+    return { base, target, chart };
+  }, [balance, interestRate, emi, payment, extra, extraMonth]);
 
-  const targetInput: PayoffSimulatorInput = useMemo(
-    () => ({
-      currentBalance,
-      interestRate,
-      monthlyPayment: paymentAmount,
-      extraMonthlyPayment: 0,
-      oneTimeExtraPayment: oneTimeAmount,
-      oneTimeExtraPaymentMonth: oneTimeMonth,
-    }),
-    [currentBalance, interestRate, paymentAmount, oneTimeAmount, oneTimeMonth],
-  );
-
-  const comparison = useMemo(() => compareScenarios(baseInput, targetInput), [baseInput, targetInput]);
-
-  const baseSchedule = useMemo(() => calculateAmortizationSchedule(baseInput), [baseInput]);
-
-  const targetSchedule = useMemo(() => calculateAmortizationSchedule(targetInput), [targetInput]);
-
-  // Build chart data — merge both schedules by month
-  const chartData = useMemo(() => {
-    const maxMonths = Math.max(baseSchedule.length, targetSchedule.length);
-    const data = [];
-    // Sample every N months for readability
-    const step = maxMonths > 60 ? Math.ceil(maxMonths / 60) : 1;
-    for (let i = 0; i < maxMonths; i += step) {
-      const basePoint = baseSchedule[i];
-      const targetPoint = targetSchedule[i];
-      data.push({
-        month: i + 1,
-        label: basePoint?.date ?? targetPoint?.date ?? '',
-        baseline: basePoint?.remainingBalance ?? 0,
-        target: targetPoint?.remainingBalance ?? 0,
-      });
-    }
-    // Always include the last point
-    const lastBase = baseSchedule[baseSchedule.length - 1];
-    const lastTarget = targetSchedule[targetSchedule.length - 1];
-    if (data.length > 0 && data[data.length - 1]?.month !== maxMonths) {
-      data.push({
-        month: maxMonths,
-        label: lastBase?.date ?? lastTarget?.date ?? '',
-        baseline: lastBase?.remainingBalance ?? 0,
-        target: lastTarget?.remainingBalance ?? 0,
-      });
-    }
-    return data;
-  }, [baseSchedule, targetSchedule]);
+  const interestSaved = Math.max(base.interest - target.interest, 0);
+  const monthsSaved = base.months.length - target.months.length;
+  const savedClass = (saved: number) => (saved > 0 ? styles.savingsValue : styles.savingsNeutral);
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className={styles.modal}>
+    <Modal isOpen onClose={onClose} className={styles.modal}>
       <div className={styles.header}>
         <h2>Try paying more</h2>
-        <Button variant="ghost" size="sm" iconOnly aria-label="Close" onClick={onClose}>
-          <X size={20} />
-        </Button>
+        <IconButton label="Close" size="sm" icon={<X size={20} />} onClick={onClose} />
       </div>
       <div className={styles.inputs}>
-        <Field label="Monthly payment (₹)" hint={`Your EMI is ${formatCurrency(minimumPayment)}`}>
-          {(id) => (
-            <Input
-              id={id}
-              type="number"
-              min={minimumPayment}
-              step="100"
-              value={monthlyPayment}
-              onChange={(e) => setMonthlyPayment(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="One-off extra payment (₹)">
-          {(id) => (
-            <Input
-              id={id}
-              type="number"
-              min="0"
-              step="100"
-              placeholder="0"
-              value={extraOneTime}
-              onChange={(e) => setExtraOneTime(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="Paid in month" hint="1 is next month">
-          {(id) => (
-            <Input
-              id={id}
-              type="number"
-              min="1"
-              value={extraOneTimeMonth}
-              onChange={(e) => setExtraOneTimeMonth(e.target.value)}
-            />
-          )}
-        </Field>
+        {fields.map(({ key, ...field }) => (
+          <InputField
+            key={key}
+            type="number"
+            value={draft[key]}
+            onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+            {...field}
+          />
+        ))}
       </div>
-      <div className={styles.breakdown}>
-        <div className={styles.breakdownItem}>
-          <span className={styles.breakdownLabel}>Interest saved</span>
-          <span className={comparison.interestSaved > 0 ? styles.savingsValue : styles.savingsNeutral}>
-            {formatCurrency(Math.max(comparison.interestSaved, 0))}
-          </span>
-        </div>
-        <div className={styles.breakdownItem}>
-          <span className={styles.breakdownLabel}>Time saved</span>
-          <span className={comparison.monthsSaved > 0 ? styles.savingsValue : styles.savingsNeutral}>
-            {comparison.monthsSaved > 0 ? formatPayoffDuration(comparison.monthsSaved) : 'None'}
-          </span>
-        </div>
-      </div>
-
-      {/* Breakdown */}
-      <div className={styles.breakdown}>
-        <div className={styles.breakdownItem}>
-          <span className={styles.breakdownLabel}>Payoff in</span>
-          <span className={styles.breakdownValue}>{formatPayoffDuration(comparison.targetPayoffMonths)}</span>
-        </div>
-        <div className={styles.breakdownItem}>
-          <span className={styles.breakdownLabel}>Total interest</span>
-          <span className={styles.breakdownValue}>{formatCurrency(comparison.targetTotalInterest)}</span>
-        </div>
-        <div className={styles.breakdownItem}>
-          <span className={styles.breakdownLabel}>Total cost</span>
-          <span className={styles.breakdownValue}>
-            {formatCurrency(currentBalance + comparison.targetTotalInterest)}
-          </span>
-        </div>
-      </div>
-
-      {/* Burndown Chart */}
+      <Breakdown
+        items={[
+          { label: 'Interest saved', value: formatCurrency(interestSaved), className: savedClass(interestSaved) },
+          {
+            label: 'Time saved',
+            value: monthsSaved > 0 ? formatPayoffDuration(monthsSaved) : 'None',
+            className: savedClass(monthsSaved),
+          },
+        ]}
+      />
+      <Breakdown
+        items={[
+          { label: 'Payoff in', value: formatPayoffDuration(target.months.length) },
+          { label: 'Total interest', value: formatCurrency(target.interest) },
+          { label: 'Total cost', value: formatCurrency(balance + target.interest) },
+        ]}
+      />
       <div className={styles.chartContainer}>
         <div className={styles.chartTitle}>Balance over time</div>
         <ResponsiveContainer width="100%" height={280}>
-          <LineChart data={chartData}>
+          <LineChart data={chart}>
             <CartesianGrid vertical={false} stroke="var(--color-border-muted)" />
             <XAxis
               dataKey="month"
-              tick={{ fill: 'var(--color-text-secondary)', fontSize: 12 }}
-              label={{
-                value: 'Months',
-                position: 'insideBottom',
-                offset: -5,
-                fill: 'var(--color-text-secondary)',
-              }}
+              tick={AXIS_TEXT}
+              label={{ value: 'Months', position: 'insideBottom', offset: -5, fill: MUTED }}
             />
             <YAxis
-              tick={{ fill: 'var(--color-text-secondary)', fontSize: 12 }}
+              tick={AXIS_TEXT}
               tickFormatter={(v: number) => (v >= 100000 ? `${(v / 100000).toFixed(1)}L` : `${(v / 1000).toFixed(0)}K`)}
             />
             <Tooltip
@@ -197,34 +125,18 @@ export default function PayoffSimulator({
               formatter={(value) => formatCurrency(value as number)}
               labelFormatter={(label) => `Month ${label}`}
             />
-            <Line
-              type="monotone"
-              dataKey="baseline"
-              name="Your EMI only"
-              stroke="var(--color-text-secondary)"
-              strokeWidth={2}
-              strokeDasharray="6 4"
-              dot={false}
-            />
-            <Line
-              type="monotone"
-              dataKey="target"
-              name="With this plan"
-              stroke="var(--color-primary)"
-              strokeWidth={2.5}
-              dot={false}
-            />
+            {LINES.map((line) => (
+              <Line key={line.dataKey} type="monotone" dot={false} {...line} />
+            ))}
           </LineChart>
         </ResponsiveContainer>
         <div className={styles.chartLegend}>
-          <div className={styles.legendItem}>
-            <span className={styles.legendDashed} />
-            Your EMI only
-          </div>
-          <div className={styles.legendItem}>
-            <span className={styles.legendSolid} />
-            With this plan
-          </div>
+          {LINES.map(({ name, strokeDasharray }) => (
+            <div key={name} className={styles.legendItem}>
+              <span className={strokeDasharray ? styles.legendDashed : styles.legendSolid} />
+              {name}
+            </div>
+          ))}
         </div>
       </div>
     </Modal>

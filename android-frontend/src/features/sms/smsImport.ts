@@ -61,7 +61,7 @@ export async function sendPicked(
       const reply = await headlessApi.post<{ jobs?: { duplicate?: boolean }[] }>(
         SMS_INGEST_PATH,
         { ...payload, deviceId },
-        { baseUrl: config.ingestBaseUrl, budgetId: to.budgetId, expectedUserId: to.userId }
+        { baseUrl: config.ingestBaseUrl, budgetId: to.budgetId, expectedUserId: to.userId, deadline: Date.now() + 25_000 }
       );
       outcome.sent.push(id);
       if (reply.jobs?.some((job) => job.duplicate)) outcome.duplicates += 1;

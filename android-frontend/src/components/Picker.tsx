@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { Check, ChevronDown, Plus, Search, X } from 'lucide-react-native';
-import { AppText } from './AppText';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { Check, ChevronDown, Plus } from 'lucide-react-native';
+import { layout } from './layout';
+import { AppText, Caption } from './AppText';
+import { SearchField } from './SearchField';
 import { Sheet, SheetOverlay } from './Sheet';
 import { colors, radii, spacing } from '../theme';
 
@@ -27,17 +29,17 @@ export function PickerField({
   onPress: () => void;
 }) {
   return (
-    <View style={styles.field}>
+    <View style={layout.gapSm}>
       <AppText variant="label" tone="faint">
         {label}
       </AppText>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${value ?? placeholder}`}
-        style={({ pressed }) => [styles.fieldButton, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.fieldButton, pressed && layout.pressed]}
         onPress={onPress}
       >
-        <AppText numberOfLines={1} style={[styles.fieldValue, !value && styles.fieldPlaceholder]}>
+        <AppText numberOfLines={1} style={[layout.fill, !value && layout.textFaint]}>
           {value || placeholder}
         </AppText>
         <ChevronDown size={16} color={colors.faint} />
@@ -132,28 +134,21 @@ function PickerBody({
 
   return (
     <View style={styles.body}>
-      <View style={styles.searchBox}>
-        <Search size={16} color={colors.faint} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder={searchPlaceholder}
-          placeholderTextColor={colors.faint}
-          style={styles.searchInput}
-          autoCorrect={false}
-          autoFocus={autoFocusSearch}
-          returnKeyType="done"
-        />
-        {query ? (
-          <Pressable accessibilityLabel="Clear search" hitSlop={8} onPress={() => setQuery('')}>
-            <X size={16} color={colors.faint} />
-          </Pressable>
-        ) : null}
-      </View>
+      <SearchField
+        value={query}
+        onChangeText={setQuery}
+        iconSize={16}
+        placeholder={searchPlaceholder}
+        style={layout.tintStrong}
+        inputStyle={styles.searchInput}
+        autoCorrect={false}
+        autoFocus={autoFocusSearch}
+        returnKeyType="done"
+      />
 
       <FlatList
         data={rows}
-        style={styles.list}
+        style={layout.fill}
         keyExtractor={(row) => row.key}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -165,9 +160,7 @@ function PickerBody({
           index
         })}
         ListEmptyComponent={
-          <AppText variant="caption" muted style={styles.empty}>
-            No matches
-          </AppText>
+          <Caption style={styles.empty}>No matches</Caption>
         }
         renderItem={({ item: row }) => {
           if (row.kind === 'header') {
@@ -182,13 +175,13 @@ function PickerBody({
           if (row.kind === 'create') {
             return (
               <Pressable
-                style={({ pressed }) => [styles.option, pressed && styles.optionPressed]}
+                style={({ pressed }) => [styles.option, pressed && layout.tintStrong]}
                 onPress={() => onCreate?.(row.name)}
               >
                 <View style={styles.createIcon}>
                   <Plus size={15} color={colors.primary} />
                 </View>
-                <AppText numberOfLines={1} style={[styles.grow, styles.createText]}>
+                <AppText numberOfLines={1} style={[layout.grow, styles.createText]}>
                   Create “{row.name}”
                 </AppText>
               </Pressable>
@@ -197,10 +190,10 @@ function PickerBody({
           if (row.kind === 'clear') {
             return (
               <Pressable
-                style={({ pressed }) => [styles.option, nothingSelected && styles.optionSelected, pressed && styles.optionPressed]}
+                style={({ pressed }) => [styles.option, nothingSelected && layout.tintPrimary, pressed && layout.tintStrong]}
                 onPress={() => onSelect(null)}
               >
-                <AppText muted style={styles.grow}>
+                <AppText muted style={layout.grow}>
                   {clearLabel}
                 </AppText>
                 {nothingSelected ? <Check size={16} color={colors.primary} /> : null}
@@ -211,18 +204,16 @@ function PickerBody({
           const selected = selectedIds ? selectedIds.includes(option.id) : option.id === selectedId;
           return (
             <Pressable
-              style={({ pressed }) => [styles.option, selected && styles.optionSelected, pressed && styles.optionPressed]}
+              style={({ pressed }) => [styles.option, selected && layout.tintPrimary, pressed && layout.tintStrong]}
               onPress={() => onSelect(option.id)}
             >
               {option.color ? <View style={[styles.dot, { backgroundColor: option.color }]} /> : null}
-              <View style={styles.grow}>
+              <View style={layout.grow}>
                 <AppText numberOfLines={1} style={selected ? styles.optionSelectedText : undefined}>
                   {option.label}
                 </AppText>
                 {option.sublabel ? (
-                  <AppText variant="caption" muted numberOfLines={1}>
-                    {option.sublabel}
-                  </AppText>
+                  <Caption numberOfLines={1}>{option.sublabel}</Caption>
                 ) : null}
               </View>
               {selected ? <Check size={16} color={colors.primary} /> : null}
@@ -258,9 +249,6 @@ export function PickerModal({ visible, title, onClose, ...props }: PickerListPro
 }
 
 const styles = StyleSheet.create({
-  field: {
-    gap: spacing.sm
-  },
   fieldButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -270,39 +258,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     backgroundColor: colors.surfaceStrong
   },
-  fieldValue: {
-    flex: 1
-  },
-  fieldPlaceholder: {
-    color: colors.faint
-  },
-  pressed: {
-    opacity: 0.7
-  },
-  grow: {
-    flex: 1,
-    minWidth: 0
-  },
   body: {
     flex: 1,
     gap: spacing.sm
   },
-  list: {
-    flex: 1
-  },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: 44,
-    borderRadius: radii.full,
-    paddingHorizontal: spacing.lg,
-    backgroundColor: colors.surfaceStrong
-  },
   searchInput: {
-    flex: 1,
-    color: colors.text,
-    fontSize: 15,
     paddingVertical: 0
   },
   groupHeader: {
@@ -318,12 +278,6 @@ const styles = StyleSheet.create({
     height: ROW_HEIGHT,
     paddingHorizontal: spacing.md,
     borderRadius: radii.md
-  },
-  optionSelected: {
-    backgroundColor: colors.primaryMuted
-  },
-  optionPressed: {
-    backgroundColor: colors.surfaceStrong
   },
   optionSelectedText: {
     color: colors.primary,

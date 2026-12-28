@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState, type ComponentProps } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,28 +10,36 @@ import {
   EyeSlash,
   FolderSimple,
   PencilSimple,
+  Plus,
 } from '@phosphor-icons/react';
 import { Popover } from '@/components/common/Popover/Popover';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import { errorMessage, toast } from '@/utils';
+import { attempt, toast } from '@/utils';
 import type { Category, CategoryGroup } from '../types/category.types';
 import {
+  createCategory,
   isUserGroup,
   renameCategoryGroup,
   selectCategoryGroups,
   updateCategory,
   type CategoryChanges,
 } from '../store/categorySlice';
-import { Button } from '@/components/common';
+import { IconButton } from '@/components/common';
+import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
 import styles from './CategoryActions.module.css';
+import groupStyles from './CategoryGroup.module.css';
 
-interface RenameFormProps {
+interface NameFormProps extends ComponentProps<'input'> {
   label: string;
-  initial: string;
-  onSave: (name: string) => Promise<void>;
+  saveLabel?: string;
+  hint?: string;
+  initial?: string;
+  onSave: (name: string) => Promise<unknown>;
 }
 
-function RenameForm({ label, initial, onSave }: RenameFormProps) {
+/** Asks for one name, starting from `initial` when it's a rename. */
+function NameForm({ label, saveLabel = 'Save name', hint = 'Enter to save', initial = '', onSave, ...input }: NameFormProps) {
+  const id = useId();
   const [name, setName] = useState(initial);
   const [saving, setSaving] = useState(false);
   const trimmed = name.trim();
@@ -49,31 +57,30 @@ function RenameForm({ label, initial, onSave }: RenameFormProps) {
 
   return (
     <form className={styles.form} onSubmit={submit}>
-      <label className={styles.formLabel} htmlFor="rename-input">
+      <label className={styles.formLabel} htmlFor={id}>
         {label}
       </label>
       <div className={styles.inputRow}>
         <input
-          id="rename-input"
+          id={id}
           className={styles.input}
           value={name}
           onChange={(e) => setName(e.target.value)}
           onFocus={(e) => e.target.select()}
-          maxLength={100}
           autoComplete="off"
           autoFocus
+          {...input}
         />
-        <Button
+        <IconButton
+          label={saveLabel}
           variant="primary"
           size="sm"
-          iconOnly
           type="submit"
           disabled={!trimmed || trimmed === initial || saving}
-          aria-label="Save name">
-          <ArrowRight size={16} weight="bold" />
-        </Button>
+          icon={<ArrowRight size={16} weight="bold" />}
+        />
       </div>
-      <span className={styles.hint}>Enter to save · Esc to cancel</span>
+      <span className={styles.hint}>{hint} · Esc to cancel</span>
     </form>
   );
 }
@@ -123,15 +130,12 @@ export function CategoryActions({ category }: CategoryActionsProps) {
     setMode('menu');
   };
 
-  const apply = async (changes: CategoryChanges, success: string) => {
-    try {
+  const apply = (changes: CategoryChanges, success: string) =>
+    attempt("Couldn't update category", async () => {
       await dispatch(updateCategory({ category, changes })).unwrap();
       toast.success(success);
       close();
-    } catch (error) {
-      toast.error("Couldn't update category", { description: errorMessage(error, 'Please try again.') });
-    }
-  };
+    }, 'Please try again.');
 
   return (
     <>
@@ -188,8 +192,9 @@ export function CategoryActions({ category }: CategoryActionsProps) {
             )}
   
             {mode === 'rename' && (
-              <RenameForm
+              <NameForm
                 label="Rename category"
+                maxLength={100}
                 initial={category.name}
                 onSave={(name) => apply({ name }, 'Category renamed')}
               />
@@ -219,15 +224,12 @@ export function GroupRenameButton({ group }: { group: CategoryGroup }) {
 
   if (!group.id || !isUserGroup(group)) return null;
 
-  const save = async (name: string) => {
-    try {
+  const save = (name: string) =>
+    attempt("Couldn't rename group", async () => {
       await dispatch(renameCategoryGroup({ group, name })).unwrap();
       toast.success('Group renamed');
       setIsOpen(false);
-    } catch (error) {
-      toast.error("Couldn't rename group", { description: errorMessage(error, 'Please try again.') });
-    }
-  };
+    }, 'Please try again.');
 
   return (
     <>
@@ -252,10 +254,60 @@ export function GroupRenameButton({ group }: { group: CategoryGroup }) {
           placement="bottom"
           width={280}>
           <div onClick={(e) => e.stopPropagation()}>
-            <RenameForm label="Rename group" initial={group.name} onSave={save} />
+            <NameForm label="Rename group" maxLength={100} initial={group.name} onSave={save} />
           </div>
         </Popover>
       )}
     </>
+  );
+}
+
+/** The plus on a group's row, which asks for a new category's name. */
+export function AddCategoryButton({ group }: { group: CategoryGroup }) {
+  const dispatch = useAppDispatch();
+  const budgetId = useAppSelector(selectSelectedBudget)?.id ?? '';
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+
+  if (!group.id || !isUserGroup(group)) return null;
+
+  const add = async (name: string) => {
+    const result = await dispatch(createCategory({ name, budgetId, categoryGroupId: group.id!, budgeted: {} }));
+    if (createCategory.rejected.match(result)) {
+      toast.error('Failed to create category');
+      return;
+    }
+    setIsOpen(false);
+    toast.success('Category created');
+  };
+
+  return (
+    <div className={`${groupStyles.addCategory} ${isOpen ? groupStyles.addOpen : ''}`}>
+      <div ref={triggerRef} onClick={() => setIsOpen(!isOpen)}>
+        <span
+          className={groupStyles.addButton}
+          role="button"
+          tabIndex={0}
+          aria-label={`Add category to ${group.name}`}
+          title="Add category">
+          <Plus size={13} weight="bold" />
+        </span>
+      </div>
+      <Popover
+        id={`category-form-${group.id}`}
+        isOpen={isOpen}
+        onClose={() => setIsOpen(false)}
+        triggerRef={triggerRef}
+        width={300}>
+        <NameForm
+          label="New category"
+          saveLabel="Create category"
+          hint="Press Enter to add"
+          placeholder="e.g. Groceries"
+          required
+          onSave={add}
+        />
+      </Popover>
+    </div>
   );
 }

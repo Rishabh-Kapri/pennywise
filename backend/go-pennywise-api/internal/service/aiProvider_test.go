@@ -12,6 +12,7 @@ import (
 	utils "github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 )
 
 // fakeLLMProviderRepo serves ListByUser and records the last upsert.
@@ -34,12 +35,10 @@ func (f *fakeLLMProviderRepo) Upsert(
 	return &model.UserLLMProvider{Provider: in.Provider}, nil
 }
 
-func newTestAIProviderService(t *testing.T, repo *fakeLLMProviderRepo, demo bool) (AIProviderService, *utils.SecretBox) {
+func newTestAIProviderService(t *testing.T, repo *fakeLLMProviderRepo, demo bool) (*AIProviderService, *utils.SecretBox) {
 	t.Helper()
 	box, err := utils.NewSecretBox(base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 32))))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	isDemo := func(context.Context, uuid.UUID) bool { return demo }
 	return NewAIProviderService(repo, box, isDemo), box
 }
@@ -55,9 +54,7 @@ func TestAIProviderUpsert(t *testing.T) {
 		_, err := svc.Upsert(ctx, userID, model.LLMProviderOpenAI, model.UpsertUserLLMProviderRequest{
 			APIKey: key("sk-test-abcd1234"),
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		if repo.upserted.APIKeyHint != "1234" || repo.upserted.KeepAPIKey {
 			t.Fatalf("upsert = %+v", repo.upserted)
 		}
@@ -81,9 +78,7 @@ func TestAIProviderUpsert(t *testing.T) {
 		}}
 		svc, _ := newTestAIProviderService(t, repo, false)
 		_, err := svc.Upsert(ctx, userID, model.LLMProviderOpenRouter, model.UpsertUserLLMProviderRequest{})
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		if !repo.upserted.KeepAPIKey {
 			t.Fatalf("upsert = %+v", repo.upserted)
 		}

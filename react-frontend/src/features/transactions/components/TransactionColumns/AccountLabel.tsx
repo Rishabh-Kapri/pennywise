@@ -1,6 +1,6 @@
 import { AccountLogo } from '@/features/accounts/components/BankLogo/AccountLogo';
 import type { Transaction } from '../../types/transaction.types';
-import styles from '../Transaction/Transaction.module.css';
+import styles from './TransactionColumns.module.css';
 
 /** Account cell: just the bank's logo (or card art); the name is in the tooltip and the detail panel. */
 export function AccountLabel({ txn }: { txn: Transaction }) {

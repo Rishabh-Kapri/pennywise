@@ -27,7 +27,7 @@ func waitForServer(ctx context.Context, j *job.Job, err error) error {
 		return nil
 	}
 	after := min(max(age/2, firstServerIn), lastServerIn)
-	logger.Logger(ctx).Info("the owner's AI server is off, waiting", "age", age, "nextIn", after, "error", err)
+	logger.Logger(ctx).Info("the owner's AI server is off, waiting", "age", age, "nextIn", after, "status", errs.StatusOf(err))
 	jobrunner.ReportProgress(ctx, job.Progress{Message: "Waiting for your AI server"})
 	return jobrunner.Later(errs.New(errs.CodeAIModelUnreachable, "your AI server isn't answering; this runs when it does"), after)
 }

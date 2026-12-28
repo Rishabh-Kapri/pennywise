@@ -1,6 +1,6 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import styles from './AgentChat.module.css';
+import styles from './AgentMarkdown.module.css';
 
 /** An answer's markdown. Its own chunk: the parser is larger than the rest of the chat. */
 export default function AgentMarkdown({ text }: { text: string }) {

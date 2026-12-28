@@ -1,10 +1,10 @@
+import { EditOnly } from '../sharing/EditOnly';
 import { useState } from 'react';
-import { Button, Field, Input, Segmented, Select } from '@/components/common';
+import { Button, Field, Input, Options, Segmented, Select } from '@/components/common';
 import { Card } from '@/components/common/Card/Card';
 import { apiClient } from '@/utils/api';
-import { addDays, getTodaysDate } from '@/utils/date.utils';
+import { addDays, getTodaysDate, shortDay } from '@/utils/date.utils';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
-import { shortDay } from '../owed/shortDay';
 import { Stat } from '../reports/components/ReportParts';
 import { BalanceChart } from './BalanceChart';
 import {
@@ -40,9 +40,9 @@ export function ItemRow({ item, onRemove }: { item: PlanItem; onRemove?: () => v
       <span className={styles.end}>
         <span className={styles.amount}>{formatSignedCurrency(item.amount, true)}</span>
         {onRemove && item.billId && (
-          <Button size="sm" variant="ghost" aria-label={`Remove ${item.name}`} onClick={onRemove}>
+          <EditOnly><Button size="sm" variant="ghost" aria-label={`Remove ${item.name}`} onClick={onRemove}>
             Remove
-          </Button>
+          </Button></EditOnly>
         )}
       </span>
     </li>
@@ -140,11 +140,7 @@ function PlanPayment({ f, busy, onSave, onCancel }: { f: Forecast; busy: boolean
       <Field label="Paid from">
         {(id) => (
           <Select id={id} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-            {f.accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
+            <Options items={f.accounts} />
           </Select>
         )}
       </Field>
@@ -185,11 +181,7 @@ export function ForecastTab() {
         <Segmented label="How far ahead" options={RANGES} value={range} onChange={setRange} />
         <Select size="sm" aria-label="Account" value={account} onChange={(e) => setChosen(e.target.value)}>
           <option value={ALL}>All accounts together</option>
-          {f.accounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
+          <Options items={f.accounts} />
         </Select>
       </div>
       {h.error && (
@@ -235,9 +227,9 @@ export function ForecastTab() {
           title="Expected"
           actions={
             !adding && (
-              <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
+              <EditOnly><Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
                 Add a one-off payment
-              </Button>
+              </Button></EditOnly>
             )
           }
         >
@@ -267,7 +259,7 @@ export function ForecastTab() {
                     {formatSignedCurrency(a.balance)} now, {formatSignedCurrency(a.lowest)} at its lowest
                   </span>
                 </span>
-                <Minimum account={a} busy={h.busy} onSave={(amount) => h.run(() => apiClient.put(`planning/minimums/${a.id}`, { amount }))} />
+                <EditOnly><Minimum account={a} busy={h.busy} onSave={(amount) => h.run(() => apiClient.put(`planning/minimums/${a.id}`, { amount }))} /></EditOnly>
               </li>
             ))}
           </ul>

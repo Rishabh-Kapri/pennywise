@@ -7,6 +7,7 @@ import type {
   StatementImport,
   StatementReconciliation
 } from './types';
+import { errorText } from '../../utils/errors';
 
 // A statement is read by a job in cipher. The web follows that job over the
 // websocket; this app has no job updates, so screens poll while one is read.
@@ -16,6 +17,12 @@ const PROCESSING_POLL_MS = 5000;
 export function statementProgressLabel(imp: StatementImport): string {
   const stage = imp.stage ? imp.stage.charAt(0).toUpperCase() + imp.stage.slice(1) : 'Waiting to start';
   return imp.pageCount ? `${stage} ${imp.pagesProcessed}/${imp.pageCount}…` : `${stage}…`;
+}
+
+/** How much of a statement has been read; null before its pages are counted. */
+export function percentOf(imp: StatementImport): number | null {
+  if (!imp.pageCount) return null;
+  return Math.min(100, Math.round((imp.pagesProcessed / imp.pageCount) * 100));
 }
 
 /** Whether a statement belongs to this account: matched to it, or uploaded for it. */
@@ -57,7 +64,7 @@ export function useStatementList() {
       setImports((await apiClient.get<StatementImport[]>('statements')) ?? []);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load statements');
+      setError(errorText(err, 'Failed to load statements'));
     } finally {
       setIsLoading(false);
     }
@@ -98,7 +105,7 @@ export function useStatementList() {
           outcomes.push({
             fileName: file.name,
             ok: false,
-            message: err instanceof Error ? err.message : 'Upload failed'
+            message: errorText(err, 'Upload failed')
           });
         }
       }
@@ -146,7 +153,7 @@ export function useStatementReconciliation(id: string) {
       setData(await apiClient.get<StatementReconciliation>(`statements/${id}`));
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load the statement');
+      setError(errorText(err, 'Failed to load the statement'));
     } finally {
       setIsLoading(false);
     }

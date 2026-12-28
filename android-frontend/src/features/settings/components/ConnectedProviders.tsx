@@ -1,6 +1,7 @@
 import { Image, StyleSheet, View } from 'react-native';
 import { Mail } from 'lucide-react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Card } from '../../../components/Card';
 import { IconTile } from '../../../components/IconTile';
 import { colors, spacing } from '../../../theme';
@@ -20,7 +21,7 @@ function formatSync(value: string) {
 
 function ProviderRow({ provider, divider }: { provider: ConnectedProvider; divider: boolean }) {
   return (
-    <View style={[styles.row, divider && styles.rowDivider]}>
+    <View style={[styles.row, divider && layout.dividerTop]}>
       {provider.picture ? (
         <Image source={{ uri: provider.picture }} style={styles.avatar} />
       ) : (
@@ -32,9 +33,7 @@ function ProviderRow({ provider, divider }: { provider: ConnectedProvider; divid
         <AppText weight="medium" style={styles.providerType}>
           {provider.providerType}
         </AppText>
-        <AppText variant="caption" muted numberOfLines={1}>
-          {provider.email || provider.name || provider.providerId}
-        </AppText>
+        <Caption numberOfLines={1}>{provider.email || provider.name || provider.providerId}</Caption>
         {provider.lastGmailSync ? (
           <AppText variant="caption" tone="faint">
             Last Gmail sync: {formatSync(provider.lastGmailSync)}
@@ -51,14 +50,14 @@ export function ConnectedProviders({ providers: all }: { providers: ConnectedPro
   const android = all.filter((provider) => provider.oauthClientType === 'android');
   const providers = android.length ? android : all.slice(0, 1);
   return (
-    <View style={styles.section}>
+    <View style={layout.gapSm}>
       <View style={styles.sectionHead}>
         <AppText variant="label" tone="faint">Connected providers</AppText>
-        {providers.length > 1 ? <AppText variant="caption" muted>{providers.length} connected</AppText> : null}
+        {providers.length > 1 ? <Caption>{providers.length} connected</Caption> : null}
       </View>
-      <Card style={styles.card}>
+      <Card style={layout.padYXs}>
         {providers.length === 0 ? (
-          <AppText variant="caption" muted>No connected providers found.</AppText>
+          <Caption>No connected providers found.</Caption>
         ) : (
           providers.map((provider, index) => (
             <ProviderRow
@@ -74,27 +73,17 @@ export function ConnectedProviders({ providers: all }: { providers: ConnectedPro
 }
 
 const styles = StyleSheet.create({
-  section: {
-    gap: spacing.sm
-  },
   sectionHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginLeft: spacing.xs
   },
-  card: {
-    paddingVertical: spacing.xs
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     paddingVertical: spacing.md
-  },
-  rowDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border
   },
   avatar: {
     width: 38,

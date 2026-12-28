@@ -25,9 +25,9 @@ func toInbound(conn model.MailConnection, msg *gmailv1.Message) ports.InboundMes
 		in.Sender = headerValue(msg.Payload.Headers, "From")
 		in.Subject = headerValue(msg.Payload.Headers, "Subject")
 		in.Body = body(msg.Payload)
+		in.PlainText = collect(msg.Payload, "text/plain")
 		in.Attachments = attachments(msg.Payload)
-		verified := senderVerified(msg.Payload.Headers)
-		in.SenderVerified = &verified
+		in.SenderVerified = new(senderVerified(msg.Payload.Headers))
 	}
 	return in
 }
@@ -53,7 +53,7 @@ func attachments(part *gmailv1.MessagePart) []model.MessageAttachment {
 	return out
 }
 
-// decodeBytes reads Gmail's URL-safe base64 into bytes.
+// decodeBytes reads Gmail's URL-safe base64, with or without padding.
 func decodeBytes(data string) ([]byte, error) {
 	if raw, err := base64.URLEncoding.DecodeString(data); err == nil {
 		return raw, nil
@@ -86,12 +86,9 @@ func collect(part *gmailv1.MessagePart, mimeType string) string {
 	return b.String()
 }
 
-// decode reads Gmail's URL-safe base64, with or without padding.
+// decode is decodeBytes for text, which it returns as far as it can be read.
 func decode(data string) string {
-	if raw, err := base64.URLEncoding.DecodeString(data); err == nil {
-		return string(raw)
-	}
-	raw, _ := base64.RawURLEncoding.DecodeString(data)
+	raw, _ := decodeBytes(data)
 	return string(raw)
 }
 

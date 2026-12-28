@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Plus, Trash } from '@phosphor-icons/react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAttempt } from '@/hooks/useAttempt';
 import { createCategory, fetchAllCategoryGroups, updateCategoryGoal } from '@/features/category/store/categorySlice';
 import type { CategoryGroup } from '@/features/category/types/category.types';
-import { apiClient, errorMessage, getCurrentMonthKey, toast } from '@/utils';
+import { apiClient, getCurrentMonthKey, toast } from '@/utils';
 import type { StepProps } from '../OnboardingWizard';
-import { Button, Chip, Input } from '@/components/common';
+import { Button, Chip, IconButton, Input } from '@/components/common';
 import styles from './steps.module.css';
 
 interface BillRow {
@@ -30,7 +31,7 @@ export function BillsStep({ onNext, onBack, busy }: StepProps) {
   const budgetId = useAppSelector((state) => state.budgets.selectedBudget?.id);
   const groups = useAppSelector((state) => state.categories.allCategoryGroups);
   const [rows, setRows] = useState<BillRow[]>([emptyRow()]);
-  const [saving, setSaving] = useState(false);
+  const [saving, attempt] = useAttempt();
   const month = getCurrentMonthKey();
 
   useEffect(() => {
@@ -68,8 +69,7 @@ export function BillsStep({ onNext, onBack, busy }: StepProps) {
       await onNext({ skipped: true });
       return;
     }
-    setSaving(true);
-    try {
+    await attempt('Could not save your bills', async () => {
       const groupId = await billsGroup();
       const byName = new Map(
         groups.flatMap((group) => group.categories).map((category) => [category.name.toLowerCase(), category]),
@@ -98,11 +98,7 @@ export function BillsStep({ onNext, onBack, busy }: StepProps) {
       dispatch(fetchAllCategoryGroups(month));
       toast.success(`${valid.length} bill${valid.length === 1 ? '' : 's'} added`);
       await onNext();
-    } catch (err) {
-      toast.error('Could not save your bills', { description: errorMessage(err, 'Try again.') });
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   return (
@@ -155,17 +151,16 @@ export function BillsStep({ onNext, onBack, busy }: StepProps) {
                   style={{ flex: 1 }}
                   onChange={(event) => update(row.key, { day: event.target.value.replace(/\D/g, '') })}
                 />
-                <Button
-                  variant="ghost"
+                <IconButton
+                  label={`Remove ${row.name || 'bill'}`}
                   size="sm"
-                  iconOnly
-                  aria-label={`Remove ${row.name || 'bill'}`}
+                  icon={<Trash size={16} />}
                   onClick={() =>
-                    setRows((current) => (current.length > 1 ? current.filter((r) => r.key !== row.key) : [emptyRow()]))
+                    setRows((current) =>
+                      current.length > 1 ? current.filter((r) => r.key !== row.key) : [emptyRow()],
+                    )
                   }
-                >
-                  <Trash size={16} />
-                </Button>
+                />
               </div>
             </label>
           </div>

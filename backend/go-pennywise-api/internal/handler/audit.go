@@ -5,88 +5,65 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
-type AuditHandler struct{ s *service.AuditService }
+type AuditHandler struct{ Service *service.AuditService }
 
-func NewAuditHandler(s *service.AuditService) *AuditHandler { return &AuditHandler{s} }
+var auditErrors = errorMap{cases: []errorCase{
+	{service.ErrHouseholdInput, 400, ""},
+	{service.ErrInvalidMove, 400, "Invalid money move"},
+	{service.ErrUndoDenied, 403, "Write access required"},
+	{repository.ErrNotFound, 404, "Record not found"},
+	{repository.ErrPersonUnavailable, 409, "Only unused automatic profiles can be linked to an available person. Refresh sharing and check the member’s history."},
+	{repository.ErrAuditConflict, 409, "This operation has changed or was already undone. Refresh history."},
+}, fallback: "Could not complete budget operation"}
 
 func auditResponse(c *gin.Context, data any, err error) {
-	switch {
-	case err == nil:
-		c.JSON(http.StatusOK, data)
-	case errors.Is(err, service.ErrHouseholdInput):
-		c.JSON(400, gin.H{"error": err.Error()})
-	case errors.Is(err, service.ErrInvalidPeriod):
+	if errors.Is(err, service.ErrInvalidPeriod) {
 		c.Status(400)
-	case errors.Is(err, service.ErrInvalidMove):
-		c.JSON(400, gin.H{"error": "Invalid money move"})
-	case errors.Is(err, service.ErrUndoDenied):
-		c.JSON(403, gin.H{"error": "Write access required"})
-	case errors.Is(err, repository.ErrNotFound):
-		c.JSON(404, gin.H{"error": "Record not found"})
-	case errors.Is(err, repository.ErrPersonUnavailable):
-		c.JSON(409, gin.H{"error": "Only unused automatic profiles can be linked to an available person. Refresh sharing and check the member’s history."})
-	case errors.Is(err, repository.ErrAuditConflict):
-		c.JSON(409, gin.H{"error": "This operation has changed or was already undone. Refresh history."})
-	default:
-		c.JSON(500, gin.H{"error": "Could not complete budget operation"})
+		return
 	}
+	auditErrors.answer(c, http.StatusOK, data, err)
 }
 
-func (h *AuditHandler) Move(c *gin.Context) {
+func (h AuditHandler) Move(c *gin.Context) {
 	var m service.MoneyMove
-	if c.ShouldBindJSON(&m) != nil {
-		auditResponse(c, nil, service.ErrInvalidMove)
-		return
+	if bindJSONAs(c, &m, "Invalid money move") {
+		id, err := h.Service.Move(c.Request.Context(), m)
+		auditResponse(c, gin.H{"operationId": id}, err)
 	}
-	id, err := h.s.Move(c.Request.Context(), m)
-	auditResponse(c, gin.H{"operationId": id}, err)
 }
 
-func (h *AuditHandler) History(c *gin.Context) {
-	var before *uuid.UUID
-	if v := c.Query("before"); v != "" {
-		id, err := uuid.Parse(v)
-		if err != nil {
-			c.Status(400)
-			return
-		}
-		before = &id
+func (h AuditHandler) History(c *gin.Context) {
+	if before, ok := queryUUID(c, "before", ""); ok {
+		entries, err := h.Service.History(c.Request.Context(), before)
+		auditResponse(c, entries, err)
 	}
-	entries, err := h.s.History(c.Request.Context(), before)
-	auditResponse(c, entries, err)
 }
 
-func (h *AuditHandler) Preview(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.Status(400)
-		return
+func (h AuditHandler) Preview(c *gin.Context) {
+	if id, ok := pathUUID(c, "id", ""); ok {
+		legs, err := h.Service.Preview(c.Request.Context(), id)
+		auditResponse(c, legs, err)
 	}
-	legs, err := h.s.Preview(c.Request.Context(), id)
-	auditResponse(c, legs, err)
 }
 
-func (h *AuditHandler) Undo(c *gin.Context) {
+func (h AuditHandler) Undo(c *gin.Context) {
 	var body struct {
 		Versions map[uuid.UUID]int64 `json:"versions"`
 	}
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil || c.ShouldBindJSON(&body) != nil {
-		c.Status(400)
-		return
+	if id, ok := pathUUID(c, "id", ""); ok && bindJSONAs(c, &body, "") {
+		auditResponse(c, gin.H{"undone": true}, h.Service.Undo(c.Request.Context(), id, body.Versions))
 	}
-	err = h.s.Undo(c.Request.Context(), id, body.Versions)
-	auditResponse(c, gin.H{"undone": err == nil}, err)
 }
 
-func (h *AuditHandler) Plan(c *gin.Context) {
+func (h AuditHandler) Plan(c *gin.Context) {
 	var body struct {
 		Revision *int64 `json:"revision"`
 	}
@@ -94,18 +71,21 @@ func (h *AuditHandler) Plan(c *gin.Context) {
 		c.Status(400)
 		return
 	}
-	p, err := h.s.Plan(c.Request.Context(), c.Param("month"), body.Revision)
+	p, err := h.Service.Plan(c.Request.Context(), c.Param("month"), body.Revision)
 	auditResponse(c, p, err)
 }
 
 func Checkpoint(s *service.CheckpointService) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		id, err := uuid.Parse(c.Param("statement"))
-		index, e := strconv.Atoi(c.Param("section"))
 		var body struct {
 			Version *int64 `json:"version"`
 		}
-		if err != nil || e != nil || index < 0 || (c.Request.Method == http.MethodPost && (c.ShouldBindJSON(&body) != nil || body.Version == nil)) {
+		id, ok := pathUUID(c, "statement", "")
+		if !ok {
+			return
+		}
+		index, err := strconv.Atoi(c.Param("section"))
+		if err != nil || index < 0 || (c.Request.Method == http.MethodPost && (c.ShouldBindJSON(&body) != nil || body.Version == nil)) {
 			c.Status(400)
 			return
 		}
@@ -114,23 +94,26 @@ func Checkpoint(s *service.CheckpointService) gin.HandlerFunc {
 	}
 }
 
-func (h *AuditHandler) Transfer(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
+func (h AuditHandler) Transfer(c *gin.Context) {
 	var body struct {
 		Version *int64 `json:"version"`
 	}
-	if err != nil || (c.Request.Method == http.MethodPost && (c.ShouldBindJSON(&body) != nil || body.Version == nil || *body.Version < 1)) {
-		c.Status(http.StatusBadRequest)
+	id, ok := pathUUID(c, "id", "")
+	if !ok {
 		return
 	}
-	result, err := h.s.Transfer(c.Request.Context(), id, body.Version)
+	if c.Request.Method == http.MethodPost && (c.ShouldBindJSON(&body) != nil || body.Version == nil || *body.Version < 1) {
+		c.Status(400)
+		return
+	}
+	result, err := h.Service.Transfer(c.Request.Context(), id, body.Version)
 	auditResponse(c, result, err)
 }
 
-func (h *AuditHandler) TransferCandidates(c *gin.Context) {
+func (h AuditHandler) TransferCandidates(c *gin.Context) {
 	ctx := c.Request.Context()
 	if c.Request.Method == http.MethodGet {
-		pairs, err := h.s.TransferCandidates(ctx)
+		pairs, err := h.Service.TransferCandidates(ctx)
 		auditResponse(c, pairs, err)
 		return
 	}
@@ -142,5 +125,5 @@ func (h *AuditHandler) TransferCandidates(c *gin.Context) {
 		c.Status(400)
 		return
 	}
-	auditResponse(c, gin.H{"ok": true}, h.s.ResolveTransfer(ctx, req.Pair, req.Action == "separate"))
+	auditResponse(c, gin.H{"ok": true}, h.Service.ResolveTransfer(ctx, req.Pair, req.Action == "separate"))
 }

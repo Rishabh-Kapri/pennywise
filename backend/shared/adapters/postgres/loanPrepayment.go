@@ -2,19 +2,21 @@ package postgres
 
 import (
 	"context"
-	"errors"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
+
+type loanPrepaymentRepo struct {
+	BaseRepository
+	splits loanSplitRepo
+}
 
 // Postings suggests a payment well above the EMI, or a second one in a month
 // that already has its EMI.
-func (r *loanMetadataRepo) Postings(ctx context.Context, b, account uuid.UUID) ([]model.LoanPosting, error) {
-	postings := []model.LoanPosting{}
-	err := r.Executor(ctx).QueryRow(ctx, `
+func (r *loanPrepaymentRepo) Postings(ctx context.Context, b, account uuid.UUID) ([]model.LoanPosting, error) {
+	return queryValue[[]model.LoanPosting](ctx, r, `
  WITH posted AS (
  SELECT p.id,p.date,p.amount,t.version,(SELECT l.amount FROM loan_terms l WHERE l.budget_id=$1 AND l.account_id=$2
   AND l.effective_on<=p.date::date ORDER BY l.effective_on DESC LIMIT 1) AS due
@@ -32,40 +34,35 @@ func (r *loanMetadataRepo) Postings(ctx context.Context, b, account uuid.UUID) (
  FROM seen p LEFT JOIN loan_prepayments m ON m.payment_id=p.id AND m.account_id=$2
  LEFT JOIN loan_prepaid d ON d.id=p.id AND d.account_id=$2
  LEFT JOIN loan_splits s ON s.revision=m.emi_revision
- LEFT JOIN loan_split_parts l ON l.revision=m.emi_revision AND l.account_id=$2`, b, account).Scan(&postings)
-	return postings, err
+ LEFT JOIN loan_split_parts l ON l.revision=m.emi_revision AND l.account_id=$2`, b, account)
 }
 
 // SavePrepayment runs inside the audited transaction. It replaces the payment's
 // earlier mark, and with it any EMI that mark had lowered.
-func (r *loanMetadataRepo) SavePrepayment(ctx context.Context, op model.AuditOperation, p model.LoanPrepayment) error {
-	db := r.Executor(ctx)
+func (r *loanPrepaymentRepo) SavePrepayment(ctx context.Context, op model.AuditOperation, p model.LoanPrepayment) error {
 	b := op.BudgetID
-	if _, err := db.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('loans:'||$1::uuid::text,0))`, b); err != nil {
+	if err := lockLoans(ctx, r, b); err != nil {
 		return err
 	}
 	var source uuid.UUID
 	var date string
-	err := db.QueryRow(ctx, `SELECT account_id,date FROM transactions WHERE budget_id=$1 AND id=$2 AND version=$3
+	err := r.Executor(ctx).QueryRow(ctx, `SELECT account_id,date FROM transactions WHERE budget_id=$1 AND id=$2 AND version=$3
  AND NOT deleted AND status<>'REJECTED' FOR UPDATE`, b, p.PaymentID, p.Version).Scan(&source, &date)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return repository.ErrAuditConflict
-	}
 	if err != nil {
-		return err
+		return orNotFound(err, repository.ErrAuditConflict)
 	}
 	if len(p.Parts) > 0 {
-		if _, err = r.SaveSplit(ctx, op, model.LoanSplit{Kind: "terms", Revision: p.Revision, SourceID: source,
+		if _, err = r.splits.SaveSplit(ctx, op, model.LoanSplit{Kind: "terms", Revision: p.Revision, SourceID: source,
 			EffectiveOn: date, PaymentID: &p.PaymentID, PaymentVersion: p.Version, Parts: p.Parts}); err != nil {
 			return err
 		}
 	}
 	// Dropping the old mark first restores the rate and EMI it was made against.
-	if _, err = db.Exec(ctx, `DELETE FROM loan_prepayments WHERE payment_id=$1 AND account_id=$2 AND budget_id=$3`,
+	if err = r.exec(ctx, `DELETE FROM loan_prepayments WHERE payment_id=$1 AND account_id=$2 AND budget_id=$3`,
 		p.PaymentID, p.AccountID, b); err != nil {
 		return err
 	}
-	tag, err := db.Exec(ctx, `WITH saved AS (
+	saved, err := r.execChanged(ctx, `WITH saved AS (
  INSERT INTO loan_prepayments(payment_id,account_id,budget_id,amount,effect)
  SELECT p.id,p.account_id,p.budget_id,nullif($4::numeric,p.amount),$5 FROM loan_postings p JOIN accounts a ON a.id=p.account_id
  WHERE p.budget_id=$1 AND p.id=$2 AND p.account_id=$3 AND p.amount>0 AND coalesce($4::numeric,p.amount)<=p.amount
@@ -80,7 +77,7 @@ func (r *loanMetadataRepo) SavePrepayment(ctx context.Context, op model.AuditOpe
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 || (p.Effect == "emi" && p.EMIFrom <= date) {
+	if !saved || (p.Effect == "emi" && p.EMIFrom <= date) {
 		return repository.ErrAuditConflict
 	}
 	if p.Effect != "emi" {
@@ -88,33 +85,27 @@ func (r *loanMetadataRepo) SavePrepayment(ctx context.Context, op model.AuditOpe
 	}
 	split := model.LoanSplit{Kind: "prepayment", SourceID: p.AccountID, EffectiveOn: p.EMIFrom,
 		Parts: []model.LoanPart{{AccountID: p.AccountID, Amount: p.EMI}}}
-	err = db.QueryRow(ctx, `SELECT coalesce((SELECT max(revision) FROM loan_splits WHERE budget_id=$1),0),
+	err = r.Executor(ctx).QueryRow(ctx, `SELECT coalesce((SELECT max(revision) FROM loan_splits WHERE budget_id=$1),0),
  coalesce((SELECT rate::float8 FROM loan_terms WHERE budget_id=$1 AND account_id=$2 AND effective_on<=$3::text::date ORDER BY effective_on DESC LIMIT 1),0)`,
 		b, p.AccountID, p.EMIFrom).Scan(&split.Revision, &split.Parts[0].Rate)
 	if err != nil {
 		return err
 	}
-	if _, err = r.SaveSplit(ctx, op, split); err != nil {
+	revision, err := r.splits.SaveSplit(ctx, op, split)
+	if err != nil {
 		return err
 	}
-	_, err = db.Exec(ctx, `UPDATE loan_prepayments SET emi_revision=(SELECT max(revision) FROM loan_splits WHERE budget_id=$3)
- WHERE payment_id=$1 AND account_id=$2`, p.PaymentID, p.AccountID, b)
-	return err
+	return r.exec(ctx, `UPDATE loan_prepayments SET emi_revision=$3 WHERE payment_id=$1 AND account_id=$2`,
+		p.PaymentID, p.AccountID, revision)
 }
 
-func (r *loanMetadataRepo) RemovePrepayment(ctx context.Context, op model.AuditOperation, account, payment uuid.UUID) error {
-	tag, err := r.Executor(ctx).Exec(ctx, `WITH gone AS (
+func (r *loanPrepaymentRepo) RemovePrepayment(ctx context.Context, op model.AuditOperation, account, payment uuid.UUID) error {
+	return r.execOne(ctx, notFoundError("loan prepayment"), `WITH gone AS (
  DELETE FROM loan_prepayments WHERE budget_id=$1 AND account_id=$2 AND payment_id=$3 RETURNING *)
  INSERT INTO audit_history(budget_id,operation_id,entity_type,entity_id,entity_version,action,changes)
  SELECT $1,$4,'loan_prepayment',g.account_id,1,'DELETE',jsonb_build_object(
  'amount',jsonb_build_object('type','set','from',coalesce(g.amount,p.amount)),'effective_on',jsonb_build_object('type','set','from',t.date))
  FROM gone g JOIN transactions t ON t.id=g.payment_id LEFT JOIN loan_postings p ON p.id=g.payment_id AND p.account_id=g.account_id`,
-		op.BudgetID, account, payment, op.ID)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return notFoundError("loan prepayment")
-	}
-	return nil
+		op.BudgetID, account, payment, op.ID,
+	)
 }

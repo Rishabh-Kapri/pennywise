@@ -1,0 +1,168 @@
+.detailTabs button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  /* the transaction inspector can take a third of the page; size off this column, not the viewport */
+  container-type: inline-size;
+}
+
+.accountHeader {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--accounts-hairline);
+}
+
+.headerIdentity {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.headerText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--color-text-secondary);
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.accountTitle {
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 1.45rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headerBalance {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+}
+
+.heroAmount {
+  color: var(--color-text);
+  font-size: clamp(1.9rem, 3vw, 2.4rem);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+/* Too narrow for name and balance side by side: the balance drops below,
+   so line it up on the left instead of hanging off the right edge. */
+
+.negative {
+  color: var(--color-error) !important;
+}
+
+@container (max-width: 34rem) {
+  .accountHeader {
+    align-items: flex-start;
+  }
+
+  .headerBalance {
+    align-items: flex-start;
+  }
+
+  .heroAmount {
+    font-size: 1.9rem;
+  }
+}
+
+/* segmented control */
+.detailTabs {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-self: flex-start;
+  gap: 0.2rem;
+  margin-top: 1rem;
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--color-text) 6%, transparent);
+}
+
+.detailTabs button {
+  padding: 0.4rem 0.95rem;
+  border: 0;
+  border-radius: 0.55rem;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.detailTabs button:hover {
+  color: var(--color-text);
+}
+
+.detailTabs button[aria-current='page'] {
+  background: var(--color-popover, var(--color-surface-secondary));
+  color: var(--color-text);
+  box-shadow: var(--shadow-sm);
+}
+
+.transactions {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding-top: 0.25rem;
+}
+
+@media (max-width: 768px) {
+  .accountHeader {
+    align-items: flex-start;
+  }
+
+  .headerBalance {
+    align-items: flex-start;
+  }
+
+  .accountHeader {
+    padding-bottom: 0.85rem;
+  }
+
+  .accountTitle {
+    font-size: 1.2rem;
+  }
+
+  .heroAmount {
+    font-size: 1.6rem;
+  }
+}
+
+.editAccount {
+  align-self: flex-start;
+}

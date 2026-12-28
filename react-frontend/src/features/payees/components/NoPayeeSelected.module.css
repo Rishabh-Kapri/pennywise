@@ -1,0 +1,32 @@
+.empty {
+  height: 100%;
+  min-height: 18rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 2rem;
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.empty h3 {
+  margin: 0.25rem 0 0;
+  color: var(--color-text);
+  font-size: 1.12rem;
+}
+
+.empty p {
+  max-width: 24rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.98rem;
+}
+
+.kbdHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 1rem !important;
+  font-size: 0.88rem !important;
+}

@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/transport"
 )
+
+const anthropicMessagesPath = "/v1/messages"
 
 type anthropicClient struct {
 	httpClient *transport.Client
@@ -79,22 +82,14 @@ type anthropicToolChoice struct {
 // anthropicRes and its nested structs are provider wire types. Keep them
 // private so the rest of the agent only depends on sharedModel.ChatResponse.
 type anthropicRes struct {
-	ID           string                  `json:"id"`
-	Type         string                  `json:"type"`
-	Role         sharedModel.Role        `json:"role"`
-	Model        string                  `json:"model"`
-	Content      []anthropicContentBlock `json:"content"`
-	StopReason   string                  `json:"stop_reason"`
-	StopSequence string                  `json:"stop_sequence"`
-	Usage        *anthropicUsage         `json:"usage"`
-}
-
-type anthropicContentBlock struct {
-	Type  string          `json:"type"`
-	Text  string          `json:"text,omitempty"`
-	ID    string          `json:"id,omitempty"`
-	Name  string          `json:"name,omitempty"`
-	Input json.RawMessage `json:"input,omitempty"`
+	ID           string           `json:"id"`
+	Type         string           `json:"type"`
+	Role         sharedModel.Role `json:"role"`
+	Model        string           `json:"model"`
+	Content      []content        `json:"content"`
+	StopReason   string           `json:"stop_reason"`
+	StopSequence string           `json:"stop_sequence"`
+	Usage        *anthropicUsage  `json:"usage"`
 }
 
 type anthropicUsage struct {
@@ -108,7 +103,7 @@ type anthropicStreamEvent struct {
 	Type         string                     `json:"type"`
 	Message      anthropicStreamMessage     `json:"message"`
 	Index        int                        `json:"index"`
-	ContentBlock anthropicContentBlock      `json:"content_block"`
+	ContentBlock content                    `json:"content_block"`
 	Delta        anthropicStreamDelta       `json:"delta"`
 	Usage        *anthropicUsage            `json:"usage"`
 	Error        *anthropicStreamErrorEvent `json:"error,omitempty"`
@@ -137,25 +132,12 @@ func NewAnthropicClientWithKey(apiKey string) (llm.LLM, error) {
 	if apiKey == "" {
 		return nil, errs.New(errs.CodeInternalError, "no api key found")
 	}
-	headers := map[string][]string{
+	engine := httpclient.NewHttpTransport("https://api.anthropic.com")
+	return &anthropicClient{httpClient: newProviderClient("anthropic", engine, map[string][]string{
 		"content-type":      {"application/json"},
 		"x-api-key":         {apiKey},
 		"anthropic-version": {"2023-06-01"},
-	}
-
-	headerOpt := transport.WithDefaultHeaders(headers)
-
-	httpTransport := httpclient.NewHttpTransport(
-		"https://api.anthropic.com",
-	)
-	return &anthropicClient{
-		httpClient: transport.NewClient(
-			"anthropic",
-			httpTransport,
-			headerOpt,
-			transport.WithPropagateInternalHeaders(false),
-		),
-	}, nil
+	})}, nil
 }
 
 // imageSource is a picture in a message.
@@ -183,30 +165,6 @@ func toAnthropicContent(blocks []sharedModel.ContentBlock) []content {
 		})
 	}
 	return out
-}
-
-func toAnthropicToolResult(result *sharedModel.ToolResult) content {
-	if result == nil {
-		return content{}
-	}
-
-	return content{
-		Type:      "tool_result",
-		ToolUseID: result.ToolCallId,
-		Content:   toAnthropicContent(result.Content),
-		IsError:   result.IsError,
-	}
-}
-
-// toAnthropicToolUse replays a prior assistant tool call when sending the next
-// turn back to Anthropic after local tool execution.
-func toAnthropicToolUse(call sharedModel.ToolCall) content {
-	return content{
-		Type:  "tool_use",
-		ID:    call.ID,
-		Name:  call.Name,
-		Input: call.Arguments,
-	}
 }
 
 // toModelUsage carries cache counters through so a silently-broken cache prefix
@@ -310,15 +268,26 @@ func (c *anthropicClient) toAnthropicReq(req sharedModel.ChatRequest) anthropicR
 		// tool_result blocks, not as role=tool messages.
 		if msg.ToolResult != nil {
 			messages = append(messages, message{
-				Role:    sharedModel.RoleUser,
-				Content: []content{toAnthropicToolResult(msg.ToolResult)},
+				Role: sharedModel.RoleUser,
+				Content: []content{{
+					Type:      "tool_result",
+					ToolUseID: msg.ToolResult.ToolCallId,
+					Content:   toAnthropicContent(msg.ToolResult.Content),
+					IsError:   msg.ToolResult.IsError,
+				}},
 			})
 			continue
 		}
 
 		msgContent := append(toAnthropicImages(msg.Images), toAnthropicContent(msg.Content)...)
+		// Replay a prior assistant tool call after local tool execution.
 		for _, toolCall := range msg.ToolCalls {
-			msgContent = append(msgContent, toAnthropicToolUse(toolCall))
+			msgContent = append(msgContent, content{
+				Type:  "tool_use",
+				ID:    toolCall.ID,
+				Name:  toolCall.Name,
+				Input: toolCall.Arguments,
+			})
 		}
 
 		messages = append(messages, message{
@@ -341,7 +310,7 @@ func (c *anthropicClient) toAnthropicReq(req sharedModel.ChatRequest) anthropicR
 // fromAnthropicRes normalizes Anthropic's response into the framework sharedModel.
 // Text blocks become assistant content and tool_use blocks become ToolCalls for
 // the runtime to execute.
-func (c *anthropicClient) fromAnthropicRes(res anthropicRes) sharedModel.ChatResponse {
+func fromAnthropicRes(res anthropicRes) *sharedModel.ChatResponse {
 	content := make([]sharedModel.ContentBlock, 0, len(res.Content))
 	toolCalls := make([]sharedModel.ToolCall, 0)
 
@@ -361,7 +330,7 @@ func (c *anthropicClient) fromAnthropicRes(res anthropicRes) sharedModel.ChatRes
 		}
 	}
 
-	return sharedModel.ChatResponse{
+	return &sharedModel.ChatResponse{
 		ID:    res.ID,
 		Model: res.Model,
 		Message: sharedModel.AgentMessage{
@@ -369,9 +338,8 @@ func (c *anthropicClient) fromAnthropicRes(res anthropicRes) sharedModel.ChatRes
 			Content:   content,
 			ToolCalls: toolCalls,
 		},
-		Usage:       toModelUsage(res.Usage),
-		StopReason:  toModelStopReason(res.StopReason),
-		RawProvider: res,
+		Usage:      toModelUsage(res.Usage),
+		StopReason: toModelStopReason(res.StopReason),
 	}
 }
 
@@ -390,173 +358,102 @@ func toModelStopReason(stopReason string) sharedModel.StopReason {
 	}
 }
 
-func (c *anthropicClient) Chat(ctx context.Context, req sharedModel.ChatRequest, conversationID *string) (*sharedModel.ChatResponse, error) {
+func (c *anthropicClient) Chat(
+	ctx context.Context,
+	req sharedModel.ChatRequest,
+	conversationID *string,
+) (*sharedModel.ChatResponse, error) {
 	log := logger.Logger(ctx)
 	// Never log prompts or replies: they carry the user's financial data.
-	anthropicReq := c.toAnthropicReq(req)
 	log.Debug("anthropic chat", "model", req.Model, "messages", len(req.Messages))
-	res, err := transport.Post[anthropicRes](ctx, c.httpClient, "/v1/messages", nil, anthropicReq)
+	res, err := transport.Post[anthropicRes](ctx, c.httpClient, anthropicMessagesPath, nil, c.toAnthropicReq(req))
 	if err != nil {
-		log.Error("error while sending /v1/messages", "error", err)
+
 		return nil, err
 	}
-	chatRes := c.fromAnthropicRes(res)
-	return &chatRes, nil
+	return fromAnthropicRes(res), nil
 }
 
-func (c *anthropicClient) Stream(ctx context.Context, req sharedModel.ChatRequest, conversationID *string) <-chan sharedModel.StreamChunk {
-	log := logger.Logger(ctx)
+func (c *anthropicClient) Stream(
+	ctx context.Context,
+	req sharedModel.ChatRequest,
+	conversationID *string,
+) <-chan sharedModel.StreamChunk {
 	anthropicReq := c.toAnthropicReq(req)
 	anthropicReq.Stream = true
-	events := make(chan sharedModel.StreamChunk, 1)
-
-	headers := map[string][]string{
-		"Accept": {"text/event-stream"},
-	}
-	res, err := transport.StreamPost(ctx, c.httpClient, "/v1/messages", headers, anthropicReq)
-	if err != nil {
-		log.Error("error while sending anthropic streaming /v1/messages", "error", err)
-		events <- sharedModel.StreamChunk{
-			Type: sharedModel.ChunkEventError,
-			Text: err.Error(),
-		}
-		close(events)
-		return events
-	}
-
-	go func() {
-		defer close(events)
-
-		usage := sharedModel.Usage{}
-		stopReason := sharedModel.StopReasonEndTurn
-
-		for event := range res.Events {
-			var ev anthropicStreamEvent
-			if err := json.Unmarshal(event.Data, &ev); err != nil {
-				log.Error("error while unmarshalling anthropic stream event", "event", event.Event, "error", err)
-				sendAnthropicChunk(ctx, events, sharedModel.StreamChunk{
-					Type: sharedModel.ChunkEventError,
-					Text: err.Error(),
-				})
-				return
-			}
-
-			eventType := event.Event
-			if eventType == "" {
-				eventType = ev.Type
-			}
-
-			switch eventType {
-			case "message_start":
-				if ev.Message.Usage != nil {
-					usage.Available = true
-					usage.InputTokens = promptTokens(ev.Message.Usage)
-					if ev.Message.Usage.OutputTokens > 0 {
-						usage.OutputTokens = ev.Message.Usage.OutputTokens
-					}
-					usage.CacheReadTokens = ev.Message.Usage.CacheReadInputTokens
-					usage.CacheWriteTokens = ev.Message.Usage.CacheCreationInputTokens
-				}
-				if !sendAnthropicChunk(ctx, events, sharedModel.StreamChunk{
-					Type: sharedModel.ChunkEventStarted,
-				}) {
-					return
-				}
-
-			case "content_block_start":
-				if ev.ContentBlock.Type == "tool_use" {
-					if !sendAnthropicChunk(ctx, events, sharedModel.StreamChunk{
-						Type:        sharedModel.ChunkEventToolCallStart,
-						ToolCallID:  ev.ContentBlock.ID,
-						ToolName:    ev.ContentBlock.Name,
-						OutputIndex: ev.Index,
-					}) {
-						return
-					}
-				}
-
-			case "content_block_delta":
-				switch ev.Delta.Type {
-				case "text_delta":
-					if ev.Delta.Text == "" {
-						continue
-					}
-					if !sendAnthropicChunk(ctx, events, sharedModel.StreamChunk{
-						Type: sharedModel.ChunkEventText,
-						Text: ev.Delta.Text,
-					}) {
-						return
-					}
-				case "input_json_delta":
-					if ev.Delta.PartialJSON == "" {
-						continue
-					}
-					if !sendAnthropicChunk(ctx, events, sharedModel.StreamChunk{
-						Type:          sharedModel.ChunkEventToolCallDelta,
-						ToolArgsDelta: ev.Delta.PartialJSON,
-						OutputIndex:   ev.Index,
-					}) {
-						return
-					}
-				}
-
-			case "content_block_stop":
-				if !sendAnthropicChunk(ctx, events, sharedModel.StreamChunk{
-					Type:        sharedModel.ChunkEventToolCall,
-					OutputIndex: ev.Index,
-				}) {
-					return
-				}
-
-			case "message_delta":
-				if ev.Usage != nil {
-					usage.Available = true
-					usage.OutputTokens = ev.Usage.OutputTokens
-				}
-				if ev.Delta.StopReason != "" {
-					stopReason = toModelStopReason(ev.Delta.StopReason)
-				}
-
-			case "message_stop":
-				usage.TotalTokens = usage.InputTokens + usage.OutputTokens
-				sendAnthropicChunk(ctx, events, sharedModel.StreamChunk{
-					Type:       sharedModel.ChunkEventCompleted,
-					Usage:      usage,
-					StopReason: stopReason,
-				})
-				return
-
-			case "error":
-				message := "anthropic stream error"
-				if ev.Error != nil && ev.Error.Message != "" {
-					message = ev.Error.Message
-				}
-				sendAnthropicChunk(ctx, events, sharedModel.StreamChunk{
-					Type: sharedModel.ChunkEventError,
-					Text: message,
-				})
-				return
-
-			case "ping":
-				continue
-			default:
-				continue
-			}
-		}
-	}()
-
-	return events
+	return streamChunks(ctx, c.httpClient, anthropicMessagesPath, anthropicReq, anthropicReader(logger.Logger(ctx)))
 }
 
-func sendAnthropicChunk(
-	ctx context.Context,
-	events chan<- sharedModel.StreamChunk,
-	chunk sharedModel.StreamChunk,
-) bool {
-	select {
-	case events <- chunk:
-		return true
-	case <-ctx.Done():
+func anthropicReader(log *logger.ContextLogger) eventReader {
+	usage := sharedModel.Usage{}
+	stopReason := sharedModel.StopReasonEndTurn
+
+	return func(event transport.SSEEvent, emit func(sharedModel.StreamChunk)) bool {
+		var ev anthropicStreamEvent
+		if err := json.Unmarshal(event.Data, &ev); err != nil {
+			log.Error("error while unmarshalling anthropic stream event")
+			emit(errorChunk(err.Error()))
+			return true
+		}
+
+		switch cmp.Or(event.Event, ev.Type) {
+		case "message_start":
+			if ev.Message.Usage != nil {
+				usage = toModelUsage(ev.Message.Usage)
+			}
+			emit(sharedModel.StreamChunk{Type: sharedModel.ChunkEventStarted})
+
+		case "content_block_start":
+			if ev.ContentBlock.Type == "tool_use" {
+				emit(sharedModel.StreamChunk{
+					Type:        sharedModel.ChunkEventToolCallStart,
+					ToolCallID:  ev.ContentBlock.ID,
+					ToolName:    ev.ContentBlock.Name,
+					OutputIndex: ev.Index,
+				})
+			}
+
+		case "content_block_delta":
+			switch {
+			case ev.Delta.Type == "text_delta" && ev.Delta.Text != "":
+				emit(sharedModel.StreamChunk{Type: sharedModel.ChunkEventText, Text: ev.Delta.Text})
+			case ev.Delta.Type == "input_json_delta" && ev.Delta.PartialJSON != "":
+				emit(sharedModel.StreamChunk{
+					Type:          sharedModel.ChunkEventToolCallDelta,
+					ToolArgsDelta: ev.Delta.PartialJSON,
+					OutputIndex:   ev.Index,
+				})
+			}
+
+		case "content_block_stop":
+			emit(sharedModel.StreamChunk{Type: sharedModel.ChunkEventToolCall, OutputIndex: ev.Index})
+
+		case "message_delta":
+			if ev.Usage != nil {
+				usage.Available = true
+				usage.OutputTokens = ev.Usage.OutputTokens
+			}
+			if ev.Delta.StopReason != "" {
+				stopReason = toModelStopReason(ev.Delta.StopReason)
+			}
+
+		case "message_stop":
+			usage.TotalTokens = usage.InputTokens + usage.OutputTokens
+			emit(sharedModel.StreamChunk{
+				Type:       sharedModel.ChunkEventCompleted,
+				Usage:      usage,
+				StopReason: stopReason,
+			})
+			return true
+
+		case "error":
+			message := "anthropic stream error"
+			if ev.Error != nil && ev.Error.Message != "" {
+				message = ev.Error.Message
+			}
+			emit(errorChunk(message))
+			return true
+		}
 		return false
 	}
 }

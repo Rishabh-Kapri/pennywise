@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"strings"
@@ -22,28 +23,33 @@ type eventToolCall struct {
 	args strings.Builder
 }
 
-func appendCompletedToolCall(
-	stepResult *sharedModel.StepResult,
-	activeTool *eventToolCall,
-) bool {
-	if activeTool == nil {
+// eventToolCalls holds the calls still being streamed, by output index.
+type eventToolCalls map[int]*eventToolCall
+
+func (c eventToolCalls) at(index int) *eventToolCall {
+	if c[index] == nil {
+		c[index] = &eventToolCall{}
+	}
+	return c[index]
+}
+
+// complete moves the call at index into the step. It reports false for a call
+// that never started or whose arguments aren't valid JSON.
+func (c eventToolCalls) complete(index int, stepResult *sharedModel.StepResult) bool {
+	tool := c[index]
+	if tool == nil {
 		return false
 	}
-
-	toolArgs := activeTool.args.String()
-	if toolArgs == "" {
-		toolArgs = "{}"
-	}
-	if !json.Valid([]byte(toolArgs)) {
+	args := json.RawMessage(cmp.Or(tool.args.String(), "{}"))
+	if !json.Valid(args) {
 		return false
 	}
-
-	tool := sharedModel.ToolCall{
-		ID:        activeTool.id,
-		Name:      activeTool.name,
-		Arguments: json.RawMessage(toolArgs),
-	}
-	stepResult.ToolCalls = append(stepResult.ToolCalls, tool)
+	stepResult.ToolCalls = append(stepResult.ToolCalls, sharedModel.ToolCall{
+		ID:        tool.id,
+		Name:      tool.name,
+		Arguments: args,
+	})
+	delete(c, index)
 	return true
 }
 
@@ -63,7 +69,7 @@ func ProcessStream(
 	defer func() { stepResult.Reasoning = reasoning.String() }()
 	var hasFunctionCall bool
 
-	activeTools := make(map[int]*eventToolCall)
+	activeTools := make(eventToolCalls)
 
 	// this blocks until the stream is closed or the context is cancelled
 	// used to accumulate the stream events into a single StepResult
@@ -94,18 +100,9 @@ func ProcessStream(
 
 			case sharedModel.ChunkEventToolCallStart:
 				hasFunctionCall = true
-				// create new eventTool
-				eventTool := activeTools[event.OutputIndex]
-				if eventTool == nil {
-					eventTool = &eventToolCall{}
-					activeTools[event.OutputIndex] = eventTool
-				}
-				if event.ToolCallID != "" {
-					eventTool.id = event.ToolCallID
-				}
-				if event.ToolName != "" {
-					eventTool.name = event.ToolName
-				}
+				tool := activeTools.at(event.OutputIndex)
+				tool.id = cmp.Or(event.ToolCallID, tool.id)
+				tool.name = cmp.Or(event.ToolName, tool.name)
 				if handlerCallback.OnToolCallStart != nil {
 					handlerCallback.OnToolCallStart(ctx, sharedModel.ToolCall{
 						ID:   event.ToolCallID,
@@ -114,40 +111,29 @@ func ProcessStream(
 				}
 
 			case sharedModel.ChunkEventToolCallDelta:
-				activeTool := activeTools[event.OutputIndex]
-				if activeTool == nil {
-					activeTool = &eventToolCall{}
-					activeTools[event.OutputIndex] = activeTool
-				}
-				activeTool.args.WriteString(event.ToolArgsDelta)
+				activeTools.at(event.OutputIndex).args.WriteString(event.ToolArgsDelta)
 
 			case sharedModel.ChunkEventToolCall:
-				// tool call stream is done
-				activeTool := activeTools[event.OutputIndex]
-				if appendCompletedToolCall(&stepResult, activeTool) {
-					activeTool.args.Reset()
-					delete(activeTools, event.OutputIndex)
-				}
+				activeTools.complete(event.OutputIndex, &stepResult)
 
 			case sharedModel.ChunkEventCompleted:
-				for outputIndex, activeTool := range activeTools {
-					if appendCompletedToolCall(&stepResult, activeTool) {
-						activeTool.args.Reset()
-						delete(activeTools, outputIndex)
-					} else if activeTool != nil {
+				for outputIndex := range activeTools {
+					if !activeTools.complete(outputIndex, &stepResult) {
 						// The stream is over, so this call is lost. Say why, or the
 						// run only reports a tool-use stop with no tool calls.
 						log.Warn("dropping tool call with invalid JSON arguments",
-							"tool", activeTool.name, "id", activeTool.id)
+							"outputIndex", outputIndex)
 					}
 				}
 				stepResult.Usage = event.Usage
 				stepResult.Model = event.Model
 				stepResult.Text = text.String()
 
-				text.Reset()
-
-				if hasFunctionCall || len(stepResult.ToolCalls) > 0 {
+				if event.StopReason == sharedModel.StopReasonMaxTokens {
+					// Never execute a call from a truncated response.
+					stepResult.ToolCalls = nil
+					stepResult.StopReason = event.StopReason
+				} else if hasFunctionCall || len(stepResult.ToolCalls) > 0 {
 					stepResult.StopReason = sharedModel.StopReasonToolUse
 				} else if event.StopReason != "" {
 					stepResult.StopReason = event.StopReason
@@ -161,7 +147,7 @@ func ProcessStream(
 				return stepResult
 
 			case sharedModel.ChunkEventError:
-				log.Error("llm stream returned an error chunk", "error", event.Text)
+				log.Error("llm stream returned an error chunk")
 				stepResult.StopReason = sharedModel.StopReasonError
 				if event.Text != "" {
 					stepResult.Err = errs.New(errs.CodeInternalError, "llm stream error: %s", event.Text)

@@ -10,6 +10,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 )
 
 type fakeScheduleStore struct {
@@ -48,9 +49,7 @@ func TestJobScheduleListScopesToBudgetMailboxes(t *testing.T) {
 	connections := &fakeScheduleConnections{connections: []model.MailConnection{connection}}
 
 	list, err := NewJobScheduleService(store, connections).List(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 
 	if store.scope.BudgetID != budgetID || !reflect.DeepEqual(store.scope.SystemNames, []string{name}) {
 		t.Fatalf("scope = %+v", store.scope)
@@ -66,9 +65,7 @@ func TestJobScheduleListScopesToBudgetMailboxes(t *testing.T) {
 
 func TestJobScheduleListWithoutStore(t *testing.T) {
 	list, err := NewJobScheduleService(nil, nil).List(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	if list.Enabled || list.Schedules == nil || len(list.Schedules) != 0 {
 		t.Fatalf("list = %+v", list)
 	}

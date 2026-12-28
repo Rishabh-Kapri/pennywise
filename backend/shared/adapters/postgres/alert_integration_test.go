@@ -13,8 +13,7 @@ func TestAlerts(t *testing.T) {
 	ctx := context.Background()
 	m := newMoneyBudget(t)
 	me, other := uuid.New(), uuid.New()
-	_, err := m.pool.Exec(ctx, `INSERT INTO auth_users(id) VALUES($1),($2)`, me, other)
-	require.NoError(t, err)
+	mustExec(t, m.pool, `INSERT INTO auth_users(id) VALUES($1),($2)`, me, other)
 	repo, b := NewAlertRepository(m.pool), m.budgetID
 	bill := model.Alert{Key: "bill:1:due", Kind: "bill", Title: "Power", Body: "₹100"}
 	mine := model.Alert{Key: "sync:1", Kind: "sync", Title: "Gmail", Body: "Reconnect", UserID: &me}

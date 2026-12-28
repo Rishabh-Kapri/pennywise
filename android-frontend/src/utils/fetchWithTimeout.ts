@@ -4,8 +4,8 @@ const TIMEOUT_MS = 30_000;
 /**
  * `fetch` that gives up. React Native sets no network timeout on Android, so a
  * request on a connection that died (the phone slept or changed networks) would
- * otherwise stay pending for good. For reads and the token refresh only: a
- * write that timed out may still have reached the server.
+ * otherwise stay pending for good. Use for reads, refresh and idempotent
+ * writes (e.g. ingest deduplicates SMS). A timed-out write may have reached the server.
  */
 export async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();

@@ -35,7 +35,7 @@ func TestFormatMessagesForObserverCarriesRealTimestamps(t *testing.T) {
 		timedMessage(2, sharedModel.RoleAssistant, "You spent 4200.", time.Time{}),
 	}
 
-	transcript := formatMessagesForObserver(messages, nil, now, loc)
+	transcript := formatMessagesForObserver(messages, now, loc)
 
 	if !strings.Contains(transcript, "1. [2026-07-14 09:00] User:") {
 		t.Errorf("stored timestamp missing or not in Asia/Kolkata:\n%s", transcript)
@@ -125,7 +125,7 @@ func TestObservedTimeBounds(t *testing.T) {
 		timedMessage(3, sharedModel.RoleAssistant, "b", time.Date(2026, 8, 1, 11, 30, 0, 0, time.UTC)),
 	}
 
-	earliest, latest := observedTimeBounds(messages, 1, now, loc)
+	earliest, latest := observedTimeBounds(after(messages, 1), now, loc)
 
 	if got := earliest.UTC(); !got.Equal(time.Date(2026, 8, 1, 11, 0, 0, 0, time.UTC)) {
 		t.Errorf("earliest = %v, want 2026-08-01T11:00Z", got)

@@ -1,12 +1,11 @@
+import { localDay } from '@/utils/date.utils';
 import type { Account } from '@/features/accounts/types/account.types';
 import type { Payee } from '@/features/payees/types/payee.types';
 import type { TransactionPrefill } from '@/features/transactions/types/filter.types';
-import type { JobDetail } from './types/job.types';
+import { needsINR } from './reviewForm';
+import type { JobDetail, MessageDraft, MessageReview } from './types/job.types';
 
-interface StepPayload {
-  entities?: { account?: string; merchant?: string; amount?: number; date?: string };
-  verdict?: { type?: string };
-  message?: { receivedAt?: string; subject?: string };
+interface StepPayload extends MessageDraft {
   receivedAt?: string;
   subject?: string;
 }
@@ -17,17 +16,19 @@ function dateOnly(value?: string): string | undefined {
 }
 
 /** What a stopped or failed message already worked out, for the add-transaction form. */
-export function messagePrefill(detail: JobDetail, accounts: Account[], payees: Payee[]): TransactionPrefill {
+export function messagePrefill(detail: JobDetail, accounts: Account[], payees: Payee[], review?: MessageReview): TransactionPrefill {
   const payload = (detail.payload ?? {}) as StepPayload;
   const { entities, verdict } = payload;
   const message = payload.message ?? payload;
   const prefill: TransactionPrefill = {};
 
-  const date = dateOnly(entities?.date) ?? dateOnly(message.receivedAt);
+  // A bank date is a calendar day. The receipt time is an instant stored in UTC.
+  const received = message.receivedAt && dateOnly(message.receivedAt) ? new Date(message.receivedAt) : null;
+  const date = dateOnly(entities?.date) ?? (received && !Number.isNaN(received.getTime()) ? localDay(received) : undefined);
   if (date) prefill.date = date;
 
   const amount = entities?.amount ?? 0;
-  if (amount !== 0) {
+  if (amount !== 0 && !needsINR(review) && !needsINR({ draft: payload })) {
     const inflow = verdict?.type === 'credit' || (verdict?.type !== 'debit' && amount > 0);
     if (inflow) prefill.inflow = Math.abs(amount);
     else prefill.outflow = Math.abs(amount);

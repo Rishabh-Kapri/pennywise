@@ -1,3 +1,4 @@
+import { EditOnly } from '../../sharing/EditOnly';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
@@ -11,7 +12,8 @@ import {
   Undo2,
   Users,
 } from 'lucide-react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Sheet } from '../../../components/Sheet';
 import { Button } from '../../../components/Button';
 import { colors, radii, spacing } from '../../../theme';
@@ -85,25 +87,25 @@ export function BudgetHistory({ month, refresh }: { month: string; refresh: () =
         footer={
           current?.canUndo &&
           (current.reversal ? (
-            <View style={styles.row}>
+            <View style={layout.rowSm}>
               <Button variant="secondary" disabled={h.busy} onPress={h.cancel}>
                 Cancel
               </Button>
-              <Button style={styles.fill} disabled={h.busy} onPress={() => void h.confirm()}>
+              <EditOnly><Button style={styles.fill} disabled={h.busy} onPress={() => void h.confirm()}>
                 Confirm undo
-              </Button>
+              </Button></EditOnly>
             </View>
           ) : (
-            <Button variant="secondary" disabled={h.busy} onPress={() => void h.review(current.id)}>
+            <EditOnly><Button variant="secondary" disabled={h.busy} onPress={() => void h.review(current.id)}>
               {h.busy ? 'Loading…' : 'Preview undo'}
-            </Button>
+            </Button></EditOnly>
           ))
         }
       >
         {h.error ? <AppText tone="danger">{h.error}</AppText> : null}
         {current && (
           <>
-            <Pressable accessibilityRole="button" onPress={back} style={[styles.row, styles.back]}>
+            <Pressable accessibilityRole="button" onPress={back} style={[layout.rowSm, styles.back]}>
               <ArrowLeft size={17} color={colors.primary} />
               <AppText tone="primary" weight="semibold">
                 All activity
@@ -111,9 +113,9 @@ export function BudgetHistory({ month, refresh }: { month: string; refresh: () =
             </Pressable>
             <ScrollView key={current.reversal ? 'preview' : 'details'} contentContainerStyle={styles.detail}>
               <AppText variant="heading">{current.reversal ? 'After undo' : current.action}</AppText>
-              <AppText variant="caption" muted>
+              <Caption>
                 {current.actor} · {current.day} · {current.time}
-              </AppText>
+              </Caption>
               {current.reversed && <AppText tone="primary">Undone</AppText>}
               <Changes rows={current.reversal ?? current.details} />
             </ScrollView>
@@ -126,14 +128,12 @@ export function BudgetHistory({ month, refresh }: { month: string; refresh: () =
                 accessibilityRole="button"
                 accessibilityState={{ expanded: h.showPlan }}
                 onPress={h.togglePlan}
-                style={[styles.row, styles.plan]}
+                style={[layout.rowSm, styles.plan]}
               >
                 <CalendarDays color={colors.primary} size={20} />
                 <View style={styles.fill}>
                   <AppText weight="semibold">{h.planTitle} plan</AppText>
-                  <AppText variant="caption" muted>
-                    {h.planStatus}
-                  </AppText>
+                  <Caption>{h.planStatus}</Caption>
                 </View>
                 <PlanChevron color={colors.muted} size={18} />
               </Pressable>
@@ -163,9 +163,9 @@ export function BudgetHistory({ month, refresh }: { month: string; refresh: () =
                         <AppText tabular>
                           Assigned {money(line.original)} → {money(line.current)}
                         </AppText>
-                        <AppText variant="caption" muted tabular>
+                        <Caption tabular>
                           Opening {money(line.opening)} · Activity {money(line.activity)}
-                        </AppText>
+                        </Caption>
                       </View>
                     ))}
                 </View>
@@ -202,19 +202,17 @@ export function BudgetHistory({ month, refresh }: { month: string; refresh: () =
                     <Icon size={16} color={colors.primary} />
                   </View>
                   <View style={styles.fill}>
-                    <View style={styles.row}>
+                    <View style={layout.rowSm}>
                       <AppText style={styles.fill} numberOfLines={1} weight="semibold">
                         {item.title}
                       </AppText>
-                      <AppText variant="caption" muted tabular>
-                        {item.time}
-                      </AppText>
+                      <Caption tabular>{item.time}</Caption>
                     </View>
                     {!!item.summary && <AppText numberOfLines={2}>{item.summary}</AppText>}
-                    <AppText variant="caption" muted>
+                    <Caption>
                       {item.actor}
                       {item.reversed ? ' · Undone' : ''}
-                    </AppText>
+                    </Caption>
                   </View>
                   <ChevronRight size={16} color={colors.muted} />
                 </Pressable>
@@ -235,7 +233,6 @@ export function BudgetHistory({ month, refresh }: { month: string; refresh: () =
 const styles = StyleSheet.create({
   feed: { paddingVertical: spacing.sm, paddingHorizontal: spacing.xs },
   hidden: { display: 'none' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   control: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   back: { minHeight: 44, alignSelf: 'flex-start' },
   fill: { flex: 1, gap: 3 },
@@ -256,5 +253,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pressed: { opacity: 0.65 },
+  pressed: { opacity: 0.65 }
 });

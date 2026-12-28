@@ -11,9 +11,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/memory"
 	agent "github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/runtime"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/tools"
 	receiptAdapter "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/receipt"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agentrun"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agenttools"
@@ -26,9 +28,6 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/userllm"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/worker"
-	"github.com/redis/go-redis/v9"
-	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
-
 	sharedFactory "github.com/Rishabh-Kapri/pennywise/backend/shared/factory"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/httpclient"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
@@ -38,18 +37,9 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/transport"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/google/uuid"
-
-	"github.com/gin-contrib/cors"
-	"github.com/gin-contrib/gzip"
-	"github.com/gin-gonic/gin"
 )
 
 const shutdownTimeout = 10 * time.Second
-
-func healthPage(c *gin.Context) {
-	c.String(http.StatusOK, "cipher Health OK!")
-}
 
 func main() {
 	cfg := config.Load()
@@ -98,43 +88,12 @@ func main() {
 	pennywiseEngine := httpclient.NewHttpTransport(cfg.PennywiseServiceURL)
 	pennywiseHttpTransport := transport.NewClient("pennywise", pennywiseEngine)
 
-	// Service
+	// Services
 
-	// Read-only pool for the agent's query tools. The built-in query tools bind
-	// the budget as a parameter, so they are safe on any pool. execute_sql runs
-	// SQL the model wrote, so it is registered only on a pool whose role
-	// row-level security actually confines (tools.CheckAgentRole): without
-	// AGENT_DB_URL, or with a role that fails the check, the agent has no
-	// free-form SQL at all rather than SQL that can read every budget.
-	agentReadDB := database.Pool
-	agentSQLAllowed := false
-	if cfg.AgentReadOnlyDatabaseURL != "" {
-		agentReadDB, err = sharedFactory.OpenSQLPool(
-			ctx,
-			sharedFactory.Config{Driver: cfg.DatabaseDriver, URL: cfg.AgentReadOnlyDatabaseURL},
-		)
-		if err != nil {
-			logger.Fatal("error connecting to agent read-only database", "error", err)
-		}
+	agentReadDB, agentSQLAllowed := openAgentDB(ctx, cfg, database)
+	if agentReadDB != database.Pool {
 		defer agentReadDB.Close()
-		var appRole string
-		if err := database.Pool.QueryRow(ctx, "SELECT current_user").Scan(&appRole); err != nil {
-			logger.Fatal("error reading the application role", "error", err)
-		}
-		if err := tools.CheckAgentRole(ctx, agentReadDB, appRole); err != nil {
-			logger.Logger(ctx).Error("AGENT_DB_URL role can't confine agent SQL: execute_sql is disabled", "error", err)
-		} else {
-			agentSQLAllowed = true
-		}
-	} else {
-		logger.Logger(ctx).Warn(
-			"AGENT_DB_URL is not set: execute_sql is disabled; the agent keeps its budget-scoped query tools",
-		)
 	}
-
-	// Registration order is the order tools are sent to the provider, and it must
-	// stay stable for prompt caching. Specific tools come before execute_sql so
-	// the model sees the purpose-built options first.
 	agentLocation := time.Local
 	if cfg.AgentTimezone != "" {
 		loaded, err := time.LoadLocation(cfg.AgentTimezone)
@@ -143,17 +102,6 @@ func main() {
 		}
 		agentLocation = loaded
 	}
-
-	toolRegistry := tools.NewToolRegistry()
-	toolRegistry.RegisterTool(tools.NewGetTodayTool(agentLocation))
-	toolRegistry.RegisterTool(tools.NewGetBudgetInfoTool(agentReadDB))
-	toolRegistry.RegisterTool(tools.NewGetSpendingSummaryTool(agentReadDB))
-	toolRegistry.RegisterTool(tools.NewGetTopTransactionsTool(agentReadDB))
-	toolRegistry.RegisterTool(tools.NewGetSchemaTool())
-	if agentSQLAllowed {
-		toolRegistry.RegisterTool(tools.NewExecuteSQLTool(agentReadDB))
-	}
-	toolRegistry.RegisterTool(tools.NewUpdateWorkingMemoryTool(database.AgentMemory))
 
 	// Every chat model call (pipeline, statements, agent) runs on the budget
 	// owner's own AI providers. There is no server-key fallback.
@@ -174,56 +122,45 @@ func main() {
 	)
 	llmResolver := userllm.New(database.UserLLMModel, database.UserLLMProvider, modelClients)
 	llmProviderHandler := handler.NewLLMProviderHandler(llmResolver)
-	memoryService := memory.NewMemoryService(database.AgentMemory, llmResolver, agentLocation)
+	chatEvents := agent.NewChatEvents(redisClient)
 
 	longTermMemory := longterm.Service{
 		Store: database.Memory, Txn: database.DBTxn,
 		Embedder: longterm.OwnerEmbedder{Models: database.UserLLMModel, Clients: modelClients, Timeout: cfg.LLMCallTimeout},
 	}
 	merchants := longterm.Merchants{Service: longTermMemory}
-	toolRegistry.RegisterTool(tools.NewFindPurchasesTool(longTermMemory, agentLocation))
 
-	agent, err := agent.NewAgent(
-		llmResolver,
-		toolRegistry,
-		agent.WithTelemetry(tel),
-		agent.WithRedis(redisClient),
-		agent.WithPennywiseAPI(pennywiseHttpTransport),
-		agent.WithMemory(memoryService),
-		agent.WithTitleModel(cfg.AgentTitleModel),
-		agent.WithMaxTurns(cfg.AgentMaxTurns),
-		agent.WithMaxToolCalls(cfg.AgentMaxToolCalls),
-		agent.WithRunStore(database.Agent),
-	)
-	if err != nil {
-		logger.Fatal("error while creating agent", "error", err)
-	}
-
-	predictionService := service.NewPredictionService(service.PredictionDeps{
-		LLMResolver:    llmResolver,
-		EmbeddingRepo:  database.TransactionEmbedding,
-		AccountRepo:    database.Account,
-		PayeeRepo:      database.Payee,
-		PayeeRuleRepo:  database.PayeeRule,
-		CategoryRepo:   database.Category,
-		LLMModels:      database.UserLLMModel,
-		Embedders:      modelClients,
-		Tracer:         tel.Tracer,
-		LLMCallTimeout: cfg.LLMCallTimeout,
+	chatAgent := agent.NewAgent(agent.Config{
+		LLMResolver: llmResolver,
+		Tools:       agentTools(agentReadDB, agentSQLAllowed, agentLocation, database.AgentMemory, longTermMemory),
+		Telemetry:   tel,
+		Events:      chatEvents,
+		Saver: agent.RunSaver{
+			PennywiseAPI: pennywiseHttpTransport,
+			RunStore:     database.Agent,
+			Observer:     memory.NewObserver(database.AgentMemory, llmResolver, agentLocation),
+		},
+		MaxTurns:     cfg.AgentMaxTurns,
+		MaxToolCalls: cfg.AgentMaxToolCalls,
 	})
 
-	agentService := agentrun.NewAgentService(agent, pennywiseHttpTransport, memoryService, llmResolver)
+	// The model calls go-pennywise-api asks for.
+	chain := &service.ModelChain{Resolver: llmResolver, CallTimeout: cfg.LLMCallTimeout}
+	budgetEmbedder := &service.BudgetEmbedder{
+		Models: database.UserLLMModel, Clients: modelClients, CallTimeout: cfg.LLMCallTimeout,
+	}
+	emailExtractor := &service.EmailExtractor{Chain: chain, Tracer: tel.Tracer}
+	transactionEmbedder := &service.TransactionEmbedder{Emails: emailExtractor, Embedder: budgetEmbedder}
 
-	// Handler
-	predictionHandler := handler.NewPredictionHandler(predictionService)
+	agentService := agentrun.NewAgentService(chatAgent, memory.NewContextBuilder(database.AgentMemory), agentrun.Titles{
+		LLMResolver:  llmResolver,
+		Model:        cfg.AgentTitleModel,
+		PennywiseAPI: pennywiseHttpTransport,
+		Events:       chatEvents,
+	}, database.Agent)
+
 	agentHandler := handler.NewAgentHandler(agentService)
 
-	// Router
-	router := gin.New()
-	router.Use(gin.Recovery())
-	router.Use(gzip.Gzip(gzip.DefaultCompression))
-	router.Use(sharedMiddleware.StripInternalHeaders())
-	router.Use(sharedMiddleware.RequestMetadata("cipher"))
 	serviceAuth, err := sharedFactory.NewServiceAuthenticator(ctx, sharedFactory.ServiceAuthConfig{
 		Tokens:   cfg.ServiceTokens,
 		OwnToken: cfg.InternalAuthToken,
@@ -231,28 +168,7 @@ func main() {
 	if err != nil {
 		logger.Fatal("invalid SERVICE_TOKENS", "error", err)
 	}
-	router.Use(sharedMiddleware.InternalRequestAuth(cfg.InternalAuthToken, serviceAuth))
-	router.Use(sharedMiddleware.InternalUserIDMiddleware())
-	router.Use(sharedMiddleware.RequestLogger())
-	router.Use(otelgin.Middleware(otelConfig.ServiceName))
-
-	router.Use(cors.New(cors.Config{
-		AllowOrigins: []string{"http://localhost:5173"},
-		AllowMethods: []string{"GET", "POST"},
-		AllowHeaders: []string{
-			"Origin",
-			"Content-Type",
-			utils.HeaderInternalService,
-			utils.HeaderInternalToken,
-			utils.HeaderBudgetID,
-			utils.HeaderCorrelationID,
-			utils.HeaderCallerService,
-			utils.HeaderOriginService,
-		},
-		ExposeHeaders:    []string{"Content-Length"},
-		AllowCredentials: false,
-	}))
-
+	router := newRouter(cfg.InternalAuthToken, otelConfig.ServiceName, serviceAuth)
 	{
 		api := router.Group("/api")
 		api.GET("", healthPage)
@@ -268,11 +184,9 @@ func main() {
 
 		budgetApi := api.Group("")
 		budgetApi.Use(sharedMiddleware.BudgetIdMiddleware(database.BudgetMember))
-		budgetApi.POST("/email/extract", predictionHandler.ExtractEmailData)
-		budgetApi.POST("/predict", predictionHandler.Predict)
-		budgetApi.POST("/embeddings/transaction", predictionHandler.GenerateTransactionEmbedding)
-		budgetApi.POST("/categories/describe", predictionHandler.SuggestCategoryDescription)
-		budgetApi.POST("/statements/extract", predictionHandler.ExtractStatement)
+		budgetApi.POST("/embeddings/transaction", handler.GenerateTransactionEmbedding(transactionEmbedder))
+		budgetApi.POST("/categories/describe", handler.SuggestCategoryDescription(service.CategoryDescriber{Chain: chain}))
+		budgetApi.POST("/statements/extract", handler.ExtractStatement(service.StatementExtractor{Chain: chain}))
 		budgetApi.POST("/llm/models/test", llmProviderHandler.TestModel)
 
 		learned := handler.Memory{Merchants: merchants}
@@ -286,6 +200,7 @@ func main() {
 			agentApi := api.Group("/agent")
 			agentApi.Use(sharedMiddleware.BudgetIdMiddleware(database.BudgetMember))
 			agentApi.POST("/runs", agentHandler.CreateRun)
+			agentApi.POST("/runs/:id/cancel", agentHandler.CancelRun)
 		}
 	}
 
@@ -325,25 +240,7 @@ func main() {
 		}
 	}
 
-	statementImport, err := factory.NewStatementPipelineFactory(factory.StatementImportDeps{
-		PipelineSteps:  database.PipelineStep,
-		LLMModels:      database.UserLLMModel,
-		Clients:        modelClients,
-		LLMCallTimeout: cfg.LLMCallTimeout,
-	})
-	if err != nil {
-		logger.Fatal("error building statement pipeline", "err", err)
-	}
-	receiptPipeline, err := factory.NewReceiptPipeline(factory.ReceiptPipelineDeps{
-		PipelineSteps:  database.PipelineStep,
-		LLMModels:      database.UserLLMModel,
-		Clients:        modelClients,
-		LLMCallTimeout: cfg.LLMCallTimeout,
-	})
-	if err != nil {
-		logger.Fatal("error building receipt pipeline", "err", err)
-	}
-	messagePipeline, err := factory.NewMessagePipeline(factory.MessagePipelineDeps{
+	pipelineDeps := factory.Deps{
 		PipelineSteps:  database.PipelineStep,
 		LLMModels:      database.UserLLMModel,
 		Categories:     database.Category,
@@ -352,7 +249,16 @@ func main() {
 		Sources:        database.TransactionSource,
 		Clients:        modelClients,
 		LLMCallTimeout: cfg.LLMCallTimeout,
-	})
+	}
+	statementImport, err := factory.NewStatementPipelineFactory(pipelineDeps)
+	if err != nil {
+		logger.Fatal("error building statement pipeline", "err", err)
+	}
+	receiptPipeline, err := factory.NewReceiptPipeline(pipelineDeps)
+	if err != nil {
+		logger.Fatal("error building receipt pipeline", "err", err)
+	}
+	messagePipeline, err := factory.NewMessagePipeline(pipelineDeps)
 	if err != nil {
 		logger.Fatal("error building message pipeline", "err", err)
 	}
@@ -362,13 +268,23 @@ func main() {
 	go func() {
 		defer close(workerDone)
 		err := worker.Setup(ctx, worker.WorkerDeps{
-			Queues:   cfg.JobQueues,
-			Broker:   broker,
-			Pipeline: messagePipeline,
-
-			ParkLowConfidence: cfg.MessageReviewPark,
-			StatementImport:   statementImport,
-			Merchants:         merchants,
+			Queues: cfg.JobQueues,
+			Broker: broker,
+			Messages: worker.MessageDeps{
+				Broker:            broker,
+				Pipeline:          messagePipeline,
+				StatementSteps:    statementImport,
+				ParkLowConfidence: cfg.MessageReviewPark,
+			},
+			Statements: worker.StatementDeps{
+				Broker: broker,
+				Import: statementImport,
+				Passwords: worker.StatementPasswords{
+					Repo: database.StatementPassword,
+					Box:  llmCredentialsBox,
+				},
+			},
+			Merchants: merchants,
 			Receipts: worker.ReceiptDeps{
 				Pipeline:   receiptPipeline,
 				Pages:      receiptAdapter.Renderer{},
@@ -393,10 +309,8 @@ func main() {
 					return transport.PostBytes(ctx, pennywiseHttpTransport, "/api/bills/email-file", req)
 				},
 			},
-			StatementPasswords: database.StatementPassword,
-			SecretBox:          llmCredentialsBox,
-			AgentRuns:          database.Agent,
-			Jobs:               childJobs,
+			AgentRuns: database.Agent,
+			Jobs:      childJobs,
 		})
 		if err != nil {
 			workerErr <- err

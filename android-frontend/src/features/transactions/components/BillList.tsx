@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { CheckCircle2, Link2, ReceiptText, X } from 'lucide-react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { colors, radii, spacing } from '../../../theme';
 import { TextAction } from '../../jobs/components/ReviewParts';
 import { billText, type Bill } from '../bill';
@@ -30,9 +31,9 @@ export function BillList({ bills, onOpen }: { bills: Bills; onOpen: (transaction
       <View key={bill.id} style={[styles.row, index > 0 && styles.divider]}>
         <View style={styles.top}>
           {Icon ? <Icon size={18} color={colors.muted} /> : <ActivityIndicator size="small" color={colors.primary} />}
-          <View style={styles.text}>
+          <View style={layout.growTight}>
             <AppText weight="medium">{title}</AppText>
-            {detail ? <AppText variant="caption" muted>{detail}</AppText> : null}
+            {detail ? <Caption>{detail}</Caption> : null}
           </View>
           {bill.transaction ? (
             <Pressable
@@ -72,6 +73,5 @@ const styles = StyleSheet.create({
   row: { paddingTop: spacing.md, paddingBottom: spacing.xs },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderLight },
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingBottom: spacing.xs },
-  text: { flex: 1, minWidth: 0, gap: 2 },
   actions: { flexDirection: 'row' }
 });

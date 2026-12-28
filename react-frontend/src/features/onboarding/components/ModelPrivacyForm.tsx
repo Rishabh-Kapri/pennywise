@@ -3,7 +3,8 @@ import { errorMessage, toast } from '@/utils';
 import { setAIModelPrivacy } from '../api';
 import { PRIVACY_INTRO, privacyModeLabel, privacyModes, privacyRule, privacyTasks, type ModelPrivacy, type PrivacyMode } from '../modelPrivacy';
 import type { AIModel } from '../types';
-import styles from './AIProvidersPanel.module.css';
+import styles from './AIForm.module.css';
+import list from './AIList.module.css';
 
 interface ModelPrivacyFormProps {
   model: AIModel;
@@ -30,7 +31,7 @@ export function ModelPrivacyForm({ model, onSaved, onClose }: ModelPrivacyFormPr
 
   return (
     <form
-      className={`${styles.editor} ${styles.privacy}`}
+      className={`${styles.editor} ${list.privacy}`}
       aria-label={`What ${model.slug} can see`}
       onSubmit={(event) => {
         event.preventDefault();

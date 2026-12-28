@@ -19,103 +19,38 @@ func NewPayeesRepository(pool *pgxpool.Pool) repository.PayeesRepository {
 }
 
 func (r *payeeRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.Payee, error) {
-	rows, err := r.Executor(ctx).Query(
-		ctx, `
+	return queryAll(ctx, r, byName[model.Payee], `
 		SELECT id, name, budget_id, transfer_account_id, created_at, updated_at
-		FROM payees WHERE budget_id = $1 AND deleted = FALSE`,
-		budgetId,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var payees []model.Payee
-	for rows.Next() {
-		var payee model.Payee
-		err := rows.Scan(&payee.ID, &payee.Name, &payee.BudgetID, &payee.TransferAccountID, &payee.CreatedAt, &payee.UpdatedAt)
-		if err != nil {
-			return nil, err
-		}
-		payees = append(payees, payee)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return payees, nil
+		FROM payees WHERE budget_id = $1 AND deleted = FALSE`, budgetId)
 }
 
 func (r *payeeRepo) Search(ctx context.Context, budgetId uuid.UUID, query string) ([]model.Payee, error) {
-	rows, err := r.Executor(ctx).Query(
-		ctx,
-		`SELECT id, name, budget_id, transfer_account_id, created_at, updated_at FROM payees 
-		   WHERE budget_id = $1 AND deleted = FALSE AND name = $2`,
-		// budgetId, "%"+query+"%",
-		budgetId, query,
-		// budgetId, "[[:<:]]"+query+"[[:>:]]",
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var payees []model.Payee
-	for rows.Next() {
-		var payee model.Payee
-		err := rows.Scan(&payee.ID, &payee.Name, &payee.BudgetID, &payee.TransferAccountID, &payee.CreatedAt, &payee.UpdatedAt)
-		if err != nil {
-			return nil, err
-		}
-		payees = append(payees, payee)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return payees, nil
+	return queryAll(ctx, r, byName[model.Payee], `SELECT id, name, budget_id, transfer_account_id, created_at, updated_at FROM payees
+		   WHERE budget_id = $1 AND deleted = FALSE AND name = $2`, budgetId, query)
 }
 
 func (r *payeeRepo) GetById(ctx context.Context, budgetId, id uuid.UUID) (*model.Payee, error) {
-	var payee model.Payee
-	err := r.Executor(ctx).QueryRow(
-		ctx, `
+	return queryOne(ctx, r, byName[model.Payee], `
 		  SELECT id, name, budget_id, transfer_account_id
 		  FROM payees
 		  WHERE id = $1 AND budget_id = $2 AND deleted = FALSE
-		`, id, budgetId,
-	).Scan(
-		&payee.ID,
-		&payee.Name,
-		&payee.BudgetID,
-		&payee.TransferAccountID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	return &payee, nil
+		`, id, budgetId)
 }
 
 func (r *payeeRepo) Create(ctx context.Context, payee model.Payee) (*model.Payee, error) {
-	var createdPayee model.Payee
-
-	err := r.Executor(ctx).QueryRow(
-		ctx, `
+	return queryOne(ctx, r, byName[model.Payee], `
 				INSERT INTO payees (
 				name, budget_id, transfer_account_id
 				) VALUES ($1, $2, $3)
 				RETURNING id, name, transfer_account_id
-			`, payee.Name, payee.BudgetID, payee.TransferAccountID,
-	).Scan(&createdPayee.ID, &createdPayee.Name, &createdPayee.TransferAccountID)
-	if err != nil {
-		return nil, err
-	}
-	return &createdPayee, nil
+			`, payee.Name, payee.BudgetID, payee.TransferAccountID)
 }
 
 func (r *payeeRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {
 	// Retire the payee's rules with it: cipher resolves a matched rule's payee
 	// with deleted = FALSE, so a surviving rule would fail the email pipeline.
-	cmdTag, err := r.Executor(ctx).Exec(
-		ctx,
-		`WITH target AS (
+	deleted, err := r.execChanged(ctx, `
+		 WITH target AS (
 		   SELECT id FROM payees p
 		   WHERE p.id = $1 AND p.budget_id = $2 AND p.deleted = FALSE
 		     AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.payee_id = p.id AND t.deleted = FALSE)
@@ -131,56 +66,44 @@ func (r *payeeRepo) DeleteById(ctx context.Context, budgetId uuid.UUID, id uuid.
 		   deleted = TRUE,
 		   updated_at = NOW()
 		WHERE id IN (SELECT id FROM target)`,
-		id, budgetId,
-	)
+		id, budgetId)
+	if err != nil || deleted {
+		return err
+	}
+	// Still used: deleting it would leave transactions and recurring
+	// rules pointing at a payee that can't be saved again. Merge instead.
+	exists, err := queryValue[bool](ctx, r,
+		`SELECT EXISTS (SELECT 1 FROM payees WHERE id = $1 AND budget_id = $2 AND deleted = FALSE)`,
+		id, budgetId)
 	if err != nil {
 		return err
 	}
-	if cmdTag.RowsAffected() == 0 {
-		// Still used: deleting it would leave transactions and recurring
-		// rules pointing at a payee that can't be saved again. Merge instead.
-		var exists bool
-		if err := r.Executor(ctx).QueryRow(ctx,
-			`SELECT EXISTS (SELECT 1 FROM payees WHERE id = $1 AND budget_id = $2 AND deleted = FALSE)`,
-			id, budgetId,
-		).Scan(&exists); err != nil {
-			return err
-		}
-		if exists {
-			return repository.ErrInUse
-		}
-		return notFoundError("Payee")
+	if exists {
+		return repository.ErrInUse
 	}
-	return nil
+	return notFoundError("Payee")
 }
 
 func (r *payeeRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UUID, payee model.Payee) error {
-	cmdTag, err := r.Executor(ctx).Exec(
-		ctx,
-		`UPDATE payees SET
-		   name = $1,
-			 updated_at = NOW()
+	changed, err := r.execChanged(ctx, `
+		UPDATE payees SET name = $1, updated_at = NOW()
 		WHERE id = $2 AND budget_id = $3 AND deleted = FALSE`,
-		payee.Name, id, budgetId,
-	)
-
-	if cmdTag.RowsAffected() == 0 {
+		payee.Name, id, budgetId)
+	if !changed {
 		return notFoundError("Payee")
 	}
-
 	return err
 }
 
 func (r *payeeRepo) GetStats(ctx context.Context, budgetId uuid.UUID) ([]model.PayeeStats, error) {
-	rows, err := r.Executor(ctx).Query(
-		ctx, `
-		SELECT p.id,
-		       COALESCE(t.txn_count, 0),
-		       COALESCE(t.inflow, 0)::float8,
-		       COALESCE(t.outflow, 0)::float8,
+	return queryList(ctx, r, byName[model.PayeeStats], `
+		SELECT p.id AS payee_id,
+		       COALESCE(t.txn_count, 0) AS transaction_count,
+		       COALESCE(t.inflow, 0)::float8 AS total_inflow,
+		       COALESCE(t.outflow, 0)::float8 AS total_outflow,
 		       t.last_used,
 		       t.top_category_id,
-		       COALESCE(r.rule_count, 0)
+		       COALESCE(r.rule_count, 0) AS rule_count
 		FROM payees p
 		LEFT JOIN (
 		  SELECT payee_id,
@@ -199,31 +122,7 @@ func (r *payeeRepo) GetStats(ctx context.Context, budgetId uuid.UUID) ([]model.P
 		  WHERE budget_id = $1 AND deleted = FALSE
 		  GROUP BY payee_id
 		) r ON r.payee_id = p.id
-		WHERE p.budget_id = $1 AND p.deleted = FALSE`,
-		budgetId,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	stats := []model.PayeeStats{}
-	for rows.Next() {
-		var st model.PayeeStats
-		if err := rows.Scan(
-			&st.PayeeID,
-			&st.TransactionCount,
-			&st.TotalInflow,
-			&st.TotalOutflow,
-			&st.LastUsed,
-			&st.TopCategoryID,
-			&st.RuleCount,
-		); err != nil {
-			return nil, err
-		}
-		stats = append(stats, st)
-	}
-	return stats, rows.Err()
+		WHERE p.budget_id = $1 AND p.deleted = FALSE`, budgetId)
 }
 
 // Merge moves everything that references the source payees onto the target,
@@ -234,95 +133,60 @@ func (r *payeeRepo) Merge(
 	budgetId, targetId uuid.UUID,
 	sourceIds []uuid.UUID,
 ) (*model.PayeeMergeResult, error) {
-	var result *model.PayeeMergeResult
-	err := r.InTx(ctx, func(ctx context.Context) error {
-		var err error
-		result, err = r.merge(ctx, budgetId, targetId, sourceIds)
-		return err
-	})
-	return result, err
-}
-
-func (r *payeeRepo) merge(
-	ctx context.Context,
-	budgetId, targetId uuid.UUID,
-	sourceIds []uuid.UUID,
-) (*model.PayeeMergeResult, error) {
 	result := &model.PayeeMergeResult{TargetID: targetId, MergedPayees: len(sourceIds)}
-
-	repoint := func(query string) (int64, error) {
-		tag, err := r.Executor(ctx).Exec(ctx, query, targetId, sourceIds, budgetId)
-		if err != nil {
-			return 0, err
+	var ignored int64
+	repoints := []struct {
+		moved *int64
+		sql   string
+	}{
+		{&result.Transactions, `
+			UPDATE transactions SET payee_id = $1, updated_at = NOW(), version = version + 1
+			WHERE payee_id = ANY($2) AND budget_id = $3`},
+		{&result.Rules, `
+			UPDATE payee_rules SET payee_id = $1, updated_at = NOW()
+			WHERE payee_id = ANY($2) AND budget_id = $3 AND deleted = FALSE`},
+		{&result.Recurring, `
+			UPDATE recurring_transactions SET payee_id = $1, updated_at = NOW()
+			WHERE payee_id = ANY($2) AND budget_id = $3`},
+		{&ignored, `
+			UPDATE bills SET payee_id = $1, updated_at = NOW()
+			WHERE payee_id = ANY($2) AND budget_id = $3`},
+		{&result.Embeddings, `
+			UPDATE transaction_embeddings SET payee_id = $1, updated_at = NOW()
+			WHERE payee_id = ANY($2) AND budget_id = $3`},
+		{&ignored, `
+			UPDATE cipher_predictions SET
+			  predicted_payee_id = CASE WHEN predicted_payee_id = ANY($2) THEN $1 ELSE predicted_payee_id END,
+			  actual_payee_id = CASE WHEN actual_payee_id = ANY($2) THEN $1 ELSE actual_payee_id END,
+			  updated_at = NOW()
+			WHERE (predicted_payee_id = ANY($2) OR actual_payee_id = ANY($2)) AND budget_id = $3`},
+		{&ignored, `
+			UPDATE counterparty_aliases SET payee_id = $1, updated_at = NOW()
+			WHERE payee_id = ANY($2) AND budget_id = $3`},
+		{&ignored, `UPDATE memory_feedback SET payee_id = $1 WHERE payee_id = ANY($2) AND budget_id = $3`},
+		{&ignored, `UPDATE memory_feedback SET suggested_payee_id = $1 WHERE suggested_payee_id = ANY($2) AND budget_id = $3`},
+		{&ignored, `UPDATE memory_notes SET payee_id = $1 WHERE payee_id = ANY($2) AND budget_id = $3`},
+	}
+	err := r.InTx(ctx, func(ctx context.Context) error {
+		for _, repoint := range repoints {
+			tag, err := r.Executor(ctx).Exec(ctx, repoint.sql, targetId, sourceIds, budgetId)
+			if err != nil {
+				return err
+			}
+			*repoint.moved = tag.RowsAffected()
 		}
-		return tag.RowsAffected(), nil
-	}
 
-	var err error
-	if result.Transactions, err = repoint(`
-		UPDATE transactions SET payee_id = $1, updated_at = NOW(), version = version + 1
-		WHERE payee_id = ANY($2) AND budget_id = $3`); err != nil {
-		return nil, err
-	}
-	if result.Rules, err = repoint(`
-		UPDATE payee_rules SET payee_id = $1, updated_at = NOW()
-		WHERE payee_id = ANY($2) AND budget_id = $3 AND deleted = FALSE`); err != nil {
-		return nil, err
-	}
-	if result.Recurring, err = repoint(`
-		UPDATE recurring_transactions SET payee_id = $1, updated_at = NOW()
-		WHERE payee_id = ANY($2) AND budget_id = $3`); err != nil {
-		return nil, err
-	}
-	if _, err = repoint(`
-		UPDATE bills SET payee_id = $1, updated_at = NOW()
-		WHERE payee_id = ANY($2) AND budget_id = $3`); err != nil {
-		return nil, err
-	}
-	if result.Embeddings, err = repoint(`
-		UPDATE transaction_embeddings SET payee_id = $1, updated_at = NOW()
-		WHERE payee_id = ANY($2) AND budget_id = $3`); err != nil {
-		return nil, err
-	}
-	if _, err = repoint(`
-		UPDATE cipher_predictions SET
-		  predicted_payee_id = CASE WHEN predicted_payee_id = ANY($2) THEN $1 ELSE predicted_payee_id END,
-		  actual_payee_id = CASE WHEN actual_payee_id = ANY($2) THEN $1 ELSE actual_payee_id END,
-		  updated_at = NOW()
-		WHERE (predicted_payee_id = ANY($2) OR actual_payee_id = ANY($2)) AND budget_id = $3`); err != nil {
-		return nil, err
-	}
-
-	if _, err = repoint(`
-		UPDATE counterparty_aliases SET payee_id = $1, updated_at = NOW()
-		WHERE payee_id = ANY($2) AND budget_id = $3`); err != nil {
-		return nil, err
-	}
-
-	for _, sql := range []string{
-		`UPDATE memory_feedback SET payee_id = $1 WHERE payee_id = ANY($2) AND budget_id = $3`,
-		`UPDATE memory_feedback SET suggested_payee_id = $1 WHERE suggested_payee_id = ANY($2) AND budget_id = $3`,
-		`UPDATE memory_notes SET payee_id = $1 WHERE payee_id = ANY($2) AND budget_id = $3`,
-	} {
-		if _, err = repoint(sql); err != nil {
-			return nil, err
+		// the sources' name embeddings would keep resolving queries to dead ids
+		if err := r.exec(ctx, `
+			DELETE FROM entity_embeddings
+			WHERE entity_type = 'payee' AND entity_id = ANY($1) AND budget_id = $2`, sourceIds, budgetId); err != nil {
+			return err
 		}
-	}
-
-	// the sources' name embeddings would keep resolving queries to dead ids
-	if _, err = r.Executor(ctx).Exec(ctx, `
-		DELETE FROM entity_embeddings
-		WHERE entity_type = 'payee' AND entity_id = ANY($1) AND budget_id = $2`,
-		sourceIds, budgetId,
-	); err != nil {
-		return nil, err
-	}
-
-	if _, err = r.Executor(ctx).Exec(ctx, `
-		UPDATE payees SET deleted = TRUE, updated_at = NOW()
-		WHERE id = ANY($1) AND budget_id = $2`,
-		sourceIds, budgetId,
-	); err != nil {
+		return r.exec(ctx, `
+			UPDATE payees SET deleted = TRUE, updated_at = NOW()
+			WHERE id = ANY($1) AND budget_id = $2`, sourceIds, budgetId)
+	})
+	if err != nil {
 		return nil, err
 	}
 	return result, nil

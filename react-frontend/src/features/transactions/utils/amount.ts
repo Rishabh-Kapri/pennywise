@@ -10,3 +10,10 @@ export function amountIn(txn: Transaction, categoryIds: readonly string[] = []):
   const share = shareIn(txn.categoryParts, categoryIds);
   return share === null ? { net: whole } : { net: whole < 0 ? -share : share, whole };
 }
+
+/** Which way the money went. With nothing entered yet, the direction toggle nulls the other side. */
+export function isMoneyIn(txn: Pick<Transaction, 'inflow' | 'outflow'>) {
+  if (Number(txn.inflow)) return true;
+  if (Number(txn.outflow)) return false;
+  return txn.inflow != null && txn.outflow == null;
+}

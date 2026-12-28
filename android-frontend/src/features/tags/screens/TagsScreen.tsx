@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Check, ChevronLeft, Pencil, Tags as TagsIcon, Trash2, X } from 'lucide-react-native';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { EmptyState } from '../../../components/EmptyState';
@@ -15,7 +16,7 @@ import { TAG_COLORS, getAutoColor } from '../utils';
 
 function ColorSwatchRow({ selected, onSelect }: { selected: string; onSelect: (color: string) => void }) {
   return (
-    <View style={styles.swatchRow}>
+    <View style={layout.wrap}>
       {TAG_COLORS.map((color) => (
         <Pressable
           key={color}
@@ -27,7 +28,7 @@ function ColorSwatchRow({ selected, onSelect }: { selected: string; onSelect: (c
             styles.swatch,
             { backgroundColor: color },
             selected === color && styles.swatchSelected,
-            pressed && styles.pressed
+            pressed && layout.pressed
           ]}
         />
       ))}
@@ -60,7 +61,7 @@ function IconButton({
       accessibilityLabel={label}
       onPress={onPress}
       hitSlop={6}
-      style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+      style={({ pressed }) => [layout.iconButtonSm, pressed && layout.pressed]}
     >
       {children}
     </Pressable>
@@ -96,9 +97,9 @@ function TagRow({ tag, isLast }: { tag: Tag; isLast: boolean }) {
   if (isEditing) {
     return (
       <View style={[styles.row, styles.rowEditing, !isLast && styles.rowDivider]}>
-        <View style={styles.editHeader}>
+        <View style={layout.rowBetween}>
           <TagChip name={name.trim() || tag.name} color={color} />
-          <View style={styles.rowActions}>
+          <View style={layout.rowXs}>
             <IconButton label="Save tag" onPress={save}>
               <Check size={17} color={colors.success} />
             </IconButton>
@@ -126,13 +127,13 @@ function TagRow({ tag, isLast }: { tag: Tag; isLast: boolean }) {
   return (
     <View style={[styles.row, !isLast && styles.rowDivider]}>
       <TagChip name={tag.name} color={tag.color || getAutoColor(tag.name)} />
-      <View style={styles.rowActions}>
+      <View style={layout.rowXs}>
         {isConfirmingDelete ? (
           <>
             <Pressable
               accessibilityRole="button"
               onPress={() => tag.id && void dispatch(deleteTag(tag.id))}
-              style={({ pressed }) => [styles.deleteConfirm, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.deleteConfirm, pressed && layout.pressed]}
             >
               <AppText variant="caption" weight="semibold" tone="danger">
                 Delete?
@@ -187,25 +188,23 @@ export function TagsScreen() {
   };
 
   return (
-    <Screen style={styles.screen}>
-      <View style={styles.headerRow}>
+    <Screen style={layout.gapLg}>
+      <View style={layout.rowMd}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
+          style={({ pressed }) => [layout.iconButton, pressed && layout.pressed]}
           onPress={() => navigation.goBack()}
         >
           <ChevronLeft size={20} color={colors.text} />
         </Pressable>
         <View style={styles.headerMain}>
           <AppText variant="title">Tags</AppText>
-          <AppText variant="caption" muted>
-            Create, rename, and recolor the tags used on transactions
-          </AppText>
+          <Caption>Create, rename, and recolor the tags used on transactions</Caption>
         </View>
       </View>
 
-      <Card style={styles.createCard}>
+      <Card style={layout.gapMd}>
         <TextInput
           value={newName}
           onChangeText={setNewName}
@@ -249,7 +248,7 @@ export function TagsScreen() {
           body="Create one above, or type a new tag name directly on a transaction."
         />
       ) : (
-        <Card style={styles.listCard}>
+        <Card style={layout.padYXs}>
           {allTags.map((tag, index) => (
             <TagRow key={tag.id ?? tag.name} tag={tag} isLast={index === allTags.length - 1} />
           ))}
@@ -260,35 +259,13 @@ export function TagsScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    gap: spacing.lg
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md
-  },
   headerMain: {
     flex: 1,
     gap: 2
   },
-  backButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceStrong
-  },
-  createCard: {
-    gap: spacing.md
-  },
   errorCard: {
     paddingVertical: spacing.md,
     backgroundColor: colors.dangerMuted
-  },
-  listCard: {
-    paddingVertical: spacing.xs
   },
   row: {
     flexDirection: 'row',
@@ -305,25 +282,6 @@ const styles = StyleSheet.create({
   rowDivider: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border
-  },
-  editHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md
-  },
-  rowActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs
-  },
-  iconButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceStrong
   },
   deleteConfirm: {
     paddingHorizontal: spacing.md,
@@ -348,11 +306,6 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 15
   },
-  swatchRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm
-  },
   swatch: {
     width: 28,
     height: 28,
@@ -362,8 +315,5 @@ const styles = StyleSheet.create({
   },
   swatchSelected: {
     borderColor: colors.text
-  },
-  pressed: {
-    opacity: 0.7
   }
 });

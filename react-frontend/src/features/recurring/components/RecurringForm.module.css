@@ -1,0 +1,90 @@
+/* form */
+.formCard {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+  background: var(--color-surface-secondary);
+  border: 1px solid color-mix(in srgb, var(--color-text) 6%, transparent);
+  border-radius: 14px;
+}
+
+.formHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.formHeader h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.9rem;
+}
+
+.field,
+.fieldWide {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.fieldWide {
+  grid-column: 1 / -1;
+}
+
+.fieldLabel {
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+}
+
+.amountRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.amountRow input {
+  flex: 1;
+  min-width: 0;
+}
+
+.repeatRow {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.everyLabel {
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+}
+
+.intervalInput {
+  width: 4rem;
+}
+
+.formActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.checkRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.hint {
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+}

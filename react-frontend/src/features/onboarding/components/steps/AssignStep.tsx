@@ -8,7 +8,7 @@ import {
   updateCategoryBudget,
 } from '@/features/category/store/categorySlice';
 import { formatCurrency } from '@/utils/format';
-import { errorMessage, getCurrentMonthKey, toast } from '@/utils';
+import { attempt, getCurrentMonthKey, toast } from '@/utils';
 import type { StepProps } from '../OnboardingWizard';
 import { Button } from '@/components/common';
 import styles from './steps.module.css';
@@ -48,7 +48,7 @@ export function AssignStep({ onNext, onBack, busy }: StepProps) {
   const fundBills = async () => {
     setFunding(true);
     let left = readyToAssign;
-    try {
+    await attempt('Could not assign the money', async () => {
       for (const bill of bills) {
         if (left <= 0) break;
         const add = Math.min(bill.target - bill.budgeted, left);
@@ -58,11 +58,8 @@ export function AssignStep({ onNext, onBack, busy }: StepProps) {
       dispatch(fetchInflowAmount());
       dispatch(fetchAllCategoryGroups(month));
       toast.success('Bills funded');
-    } catch (err) {
-      toast.error('Could not assign the money', { description: errorMessage(err, 'Try again.') });
-    } finally {
-      setFunding(false);
-    }
+    });
+    setFunding(false);
   };
 
   const finishTo = async (path: string) => {

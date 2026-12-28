@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 
@@ -16,7 +18,6 @@ import (
 // newLoginUser creates an auth user with a Google login named name/email.
 func newLoginUser(t *testing.T, pool *pgxpool.Pool, name, email string) uuid.UUID {
 	t.Helper()
-	ctx := context.Background()
 	userID := uuid.New()
 	googleID := "g-" + userID.String()
 	for _, stmt := range []struct {
@@ -28,9 +29,7 @@ func newLoginUser(t *testing.T, pool *pgxpool.Pool, name, email string) uuid.UUI
 			[]any{userID, googleID}},
 		{`INSERT INTO google_provider_users (id, name, email) VALUES ($1, $2, $3)`, []any{googleID, name, email}},
 	} {
-		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
-			t.Fatalf("create user: %v", err)
-		}
+		mustExec(t, pool, stmt.sql, stmt.args...)
 	}
 	return userID
 }
@@ -48,13 +47,9 @@ func TestBudgetMembersAndInvites(t *testing.T) {
 	partnerID := newLoginUser(t, pool, "Partner", "Partner-"+suffix+"@Example.com")
 
 	first, err := budgets.Create(ctx, "Home", ownerID)
-	if err != nil {
-		t.Fatalf("create budget: %v", err)
-	}
+	require.NoError(t, err, "create budget")
 	second, err := budgets.Create(ctx, "Side", ownerID)
-	if err != nil {
-		t.Fatalf("create second budget: %v", err)
-	}
+	require.NoError(t, err, "create second budget")
 	if !first.IsSelected || second.IsSelected {
 		t.Fatalf("only the first budget should open selected: first %v, second %v", first.IsSelected, second.IsSelected)
 	}
@@ -74,16 +69,12 @@ func TestBudgetMembersAndInvites(t *testing.T) {
 			BudgetID: first.ID, Email: partnerEmail, Role: model.BudgetRoleEditor,
 			InvitedBy: ownerID, ExpiresAt: time.Now().Add(time.Hour),
 		})
-		if err != nil {
-			t.Fatalf("create invite: %v", err)
-		}
+		require.NoError(t, err, "create invite")
 		_, err := invites.Create(ctx, model.BudgetInvite{
 			BudgetID: first.ID, Email: partnerEmail, Role: model.BudgetRoleViewer,
 			InvitedBy: ownerID, ExpiresAt: time.Now().Add(time.Hour),
 		})
-		if !errors.Is(err, repository.ErrInviteExists) {
-			t.Fatalf("second open invite: %v, want ErrInviteExists", err)
-		}
+		require.ErrorIs(t, err, repository.ErrInviteExists, "second open invite")
 
 		emails, err := members.EmailsOfUser(ctx, partnerID)
 		if err != nil || len(emails) != 1 || emails[0] != partnerEmail {
@@ -99,12 +90,8 @@ func TestBudgetMembersAndInvites(t *testing.T) {
 	})
 
 	t.Run("accept_adds_member_once", func(t *testing.T) {
-		if err := invites.MarkAccepted(ctx, invite.ID, partnerID); err != nil {
-			t.Fatalf("accept: %v", err)
-		}
-		if err := invites.MarkAccepted(ctx, invite.ID, partnerID); !errors.Is(err, repository.ErrNotFound) {
-			t.Fatalf("accept twice: %v, want ErrNotFound", err)
-		}
+		require.NoError(t, invites.MarkAccepted(ctx, invite.ID, partnerID), "accept")
+		require.ErrorIs(t, invites.MarkAccepted(ctx, invite.ID, partnerID), repository.ErrNotFound, "accept twice")
 		added, err := members.Add(ctx, first.ID, partnerID, model.BudgetRoleEditor, &ownerID)
 		if err != nil || !added {
 			t.Fatalf("Add = %v, %v", added, err)
@@ -137,15 +124,11 @@ func TestBudgetMembersAndInvites(t *testing.T) {
 		if partnerBudgets[0].IsSelected || partnerBudgets[0].MemberCount != 2 {
 			t.Fatalf("partner's budget = %+v, want unselected with 2 members", partnerBudgets[0])
 		}
-		if err := members.SetSelected(ctx, partnerID, first.ID); err != nil {
-			t.Fatalf("SetSelected: %v", err)
-		}
+		require.NoError(t, members.SetSelected(ctx, partnerID, first.ID), "SetSelected")
 		if err := members.SetSelected(ctx, partnerID, second.ID); !errors.Is(err, repository.ErrNotFound) {
 			t.Fatalf("SetSelected on a budget they're not in: %v, want ErrNotFound", err)
 		}
-		if err := members.SetSelected(ctx, ownerID, second.ID); err != nil {
-			t.Fatalf("owner SetSelected: %v", err)
-		}
+		require.NoError(t, members.SetSelected(ctx, ownerID, second.ID), "owner SetSelected")
 		ownerBudgets, _ := budgets.GetAll(ctx, ownerID)
 		selected := map[uuid.UUID]bool{}
 		for _, b := range ownerBudgets {
@@ -164,15 +147,11 @@ func TestBudgetMembersAndInvites(t *testing.T) {
 		if err := members.UpdateRole(ctx, first.ID, ownerID, model.BudgetRoleViewer); !errors.Is(err, repository.ErrNotFound) {
 			t.Fatalf("demote owner: %v, want ErrNotFound", err)
 		}
-		if err := members.Remove(ctx, first.ID, ownerID); !errors.Is(err, repository.ErrNotFound) {
-			t.Fatalf("remove owner: %v, want ErrNotFound", err)
-		}
+		require.ErrorIs(t, members.Remove(ctx, first.ID, ownerID), repository.ErrNotFound, "remove owner")
 	})
 
 	t.Run("remove_member_and_reinvite_after_expiry", func(t *testing.T) {
-		if err := members.Remove(ctx, first.ID, partnerID); err != nil {
-			t.Fatalf("remove: %v", err)
-		}
+		require.NoError(t, members.Remove(ctx, first.ID, partnerID), "remove")
 		if _, err := members.Role(ctx, first.ID, partnerID); !errors.Is(err, repository.ErrNotFound) {
 			t.Fatalf("removed member still has a role: %v", err)
 		}
@@ -180,9 +159,7 @@ func TestBudgetMembersAndInvites(t *testing.T) {
 			BudgetID: first.ID, Email: partnerEmail, Role: model.BudgetRoleViewer,
 			InvitedBy: ownerID, ExpiresAt: time.Now().Add(-time.Minute),
 		})
-		if err != nil {
-			t.Fatalf("create expired invite: %v", err)
-		}
+		require.NoError(t, err, "create expired invite")
 		if _, err := invites.GetOpen(ctx, expired.ID); !errors.Is(err, repository.ErrNotFound) {
 			t.Fatalf("expired invite is open: %v", err)
 		}
@@ -192,9 +169,7 @@ func TestBudgetMembersAndInvites(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("an expired invite blocked a new one: %v", err)
 		}
-		if err := invites.RevokeForEmails(ctx, first.ID, []string{partnerEmail}); err != nil {
-			t.Fatalf("RevokeForEmails: %v", err)
-		}
+		require.NoError(t, invites.RevokeForEmails(ctx, first.ID, []string{partnerEmail}), "RevokeForEmails")
 		open, err := invites.ListByBudget(ctx, first.ID)
 		if err != nil || len(open) != 0 {
 			t.Fatalf("ListByBudget after revoke = %v, %v; want none", open, err)

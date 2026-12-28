@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { AppText } from '../../../components/AppText';
+import { ScrollView, View } from 'react-native';
+import { layout } from '../../../components/layout';
+import { Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { SheetOverlay } from '../../../components/Sheet';
-import { spacing } from '../../../theme';
 import type { RerunOptions } from '../hooks/useRerunOptions';
 import { RERUN_STEPS, rerunChoice, stepAdapter } from '../reviewList';
 import type { RerunInput, RerunStep } from '../types';
@@ -38,9 +38,9 @@ export function RerunOverlay({
         </Button>
       }
     >
-      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={layout.gapLg} showsVerticalScrollIndicator={false}>
         <View>
-          <AppText variant="caption" muted>Start from</AppText>
+          <Caption>Start from</Caption>
           {RERUN_STEPS.map((step, index) => (
             <ChoiceRow
               key={step.id}
@@ -56,7 +56,7 @@ export function RerunOverlay({
         </View>
         {models.length > 0 ? (
           <View>
-            <AppText variant="caption" muted>Model, this time only</AppText>
+            <Caption>Model, this time only</Caption>
             <ChoiceRow label="Usual model" selected={modelId === ''} divider={false} onPress={() => setModelId('')} />
             {models.map((model) => (
               <ChoiceRow key={model.id} label={model.slug} selected={modelId === model.id} divider onPress={() => setModelId(model.id)} />
@@ -67,7 +67,3 @@ export function RerunOverlay({
     </SheetOverlay>
   );
 }
-
-const styles = StyleSheet.create({
-  body: { gap: spacing.lg }
-});

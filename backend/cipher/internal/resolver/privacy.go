@@ -23,14 +23,8 @@ func (d maskedDecisions) Ask(
 	req sharedModel.DecisionRequest,
 ) (*sharedModel.DecisionResponse, error) {
 	session := privacy.ForModel(ctx, d.model, llmusage.PurposeFrom(ctx, sharedModel.LLMPurposeDecision))
-	if err := session.Allowed(); err != nil {
-		return nil, err
-	}
-	if privacy.Rebuilt(ctx) {
-		// Nothing is left to mask, and an alias in the message wouldn't
-		// match the same digits beside it.
-		return d.inner.Ask(ctx, req)
-	}
+	// Rebuilding the message does not independently validate answer choices.
+	// Apply the same query and choice filtering at both provider boundaries.
 	req, err := session.Decision(req)
 	if err != nil {
 		return nil, err

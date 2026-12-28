@@ -9,7 +9,7 @@ cp .env.example .env   # fill in real values as needed
 make run               # or: go run ./cmd/api
 ```
 
-Listens on `PORT` (default `5151`). Requires PostgreSQL with the pgvector extension; Redis and Temporal are optional (websocket agent streaming and workflow features degrade gracefully without them).
+Listens on `PORT` (default `5151`). Requires PostgreSQL with the pgvector extension; Redis is optional (websocket agent streaming degrades gracefully without it).
 
 ## Common commands
 
@@ -27,7 +27,7 @@ A **fresh database** just needs `make migrate-up`. The migrations and how to wri
 
 ## Routes
 
-All routes are under `/api` and wired in `cmd/api/main.go`.
+All routes are under `/api` and wired in `cmd/api/routes*.go`.
 
 | Group | Auth | Notes |
 |-------|------|-------|
@@ -42,11 +42,7 @@ All routes are under `/api` and wired in `cmd/api/main.go`.
 
 ## Demo mode
 
-`DEMO_MODE=true` enables `POST /api/auth/demo`, which logs into a persistent demo user (`demo@pennywise.local`). On first login `internal/service/demo.go` + `demo_seed.go` seed — in a **single database transaction** (bulk `CopyFrom`, safe to interrupt, idempotent) — a full budget: categories, 3 accounts, payees, ~4 months of transactions (with linked credit-card transfer pairs and carryover balances), payee rules, and cipher predictions across all sources (RULE/VECTOR/LLM/UNCATEGORIZED, including user corrections).
-
-## Temporal
-
-`internal/temporal/activities` holds activities (e.g. create-prediction → create-transaction) executed by the [workflows worker](../workflows). Correlation metadata crosses workflow boundaries via `backend/shared/temporal/propagator.go`.
+`DEMO_MODE=true` enables `POST /api/auth/demo`, which logs into a persistent demo user (`demo@pennywise.local`). On first login `internal/service/demoSeeder.go` seeds — in a **single database transaction** (bulk `CopyFrom`, safe to interrupt, idempotent) — a full budget: categories, 3 accounts, payees, ~4 months of transactions (with linked credit-card transfer pairs and carryover balances), payee rules, and cipher predictions across all sources (RULE/VECTOR/LLM/UNCATEGORIZED, including user corrections).
 
 ## Environment
 

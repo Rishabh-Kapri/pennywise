@@ -69,3 +69,18 @@ export const toast = {
 
   show: (title: string, options?: ToastOptions) => void showToast(title, 'default', options),
 };
+
+/** Runs a change and toasts `failed`, with the reason or else `hint`, when it throws. True when it worked. */
+export async function attempt(
+  failed: string,
+  change: () => Promise<unknown>,
+  hint = 'Try again.',
+): Promise<boolean> {
+  try {
+    await change();
+    return true;
+  } catch (err) {
+    toast.error(failed, { description: errorMessage(err, hint) });
+    return false;
+  }
+}

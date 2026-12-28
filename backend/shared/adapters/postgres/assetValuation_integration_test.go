@@ -14,11 +14,9 @@ func TestAssetValuations(t *testing.T) {
 	ctx := context.Background()
 	m := newMoneyBudget(t)
 	b, fund := m.budgetID, uuid.New()
-	_, err := m.pool.Exec(ctx, `INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Fund','asset')`, fund, b)
-	require.NoError(t, err)
+	addAccount(t, m.pool, b, fund, "Fund", "asset")
 	move := func(date string, amount float64) {
-		_, err := m.pool.Exec(ctx, `INSERT INTO transactions(id,budget_id,account_id,date,amount,status) VALUES(gen_random_uuid(),$1,$2,$3,$4,'APPROVED')`, b, fund, date, amount)
-		require.NoError(t, err)
+		mustExec(t, m.pool, `INSERT INTO transactions(id,budget_id,account_id,date,amount,status) VALUES(gen_random_uuid(),$1,$2,$3,$4,'APPROVED')`, b, fund, date, amount)
 	}
 	repo := NewAssetValuationRepository(m.pool)
 	save := func(account uuid.UUID, asOf string, value *float64) error {
@@ -28,7 +26,9 @@ func TestAssetValuations(t *testing.T) {
 	at := func(v float64) *float64 { return &v }
 	worth := func() []float64 {
 		t.Helper()
-		points, err := NewReportRepository(m.pool).GetNetWorthByMonth(ctx, b, "2026-02-01", "2026-05-01", "2026-02-01", "2026-06-01", []uuid.UUID{fund})
+		points, err := NewReportRepository(m.pool).GetNetWorthByMonth(ctx, model.ReportParams{
+			BudgetID: b, Start: "2026-02-01", End: "2026-06-01", AccountIDs: []uuid.UUID{fund},
+		})
 		require.NoError(t, err)
 		values := []float64{}
 		for _, p := range points {

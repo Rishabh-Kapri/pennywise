@@ -1,51 +1,24 @@
 import type { LoadingState } from '../../utils/constants';
 import type { CategoryPart } from './split';
 
-export const TransactionStatus = {
-  MANUAL: 'MANUAL',
-  APPROVED: 'APPROVED',
-  REJECTED: 'REJECTED',
-  UNAPPROVED: 'UNAPPROVED'
-} as const;
+export type TransactionStatus = 'MANUAL' | 'APPROVED' | 'REJECTED' | 'UNAPPROVED';
 
-export type TransactionStatus = (typeof TransactionStatus)[keyof typeof TransactionStatus];
+export type LocationSource = 'auto' | 'manual';
 
-export const LocationSource = {
-  AUTO: 'auto',
-  MANUAL: 'manual'
-} as const;
-
-export type LocationSource = (typeof LocationSource)[keyof typeof LocationSource];
-
-export interface Transaction {
+/** What a transaction read from the API and one sent to it have in common. */
+interface TransactionFields {
   id?: string;
   budgetId: string;
   date: string;
-  amount?: number;
-  outflow: number | null;
-  inflow: number | null;
-  balance: number;
   note?: string;
   status?: TransactionStatus;
-  transferTransactionId: string | null;
-  transferAccountId: string | null;
-  tagIds: string[];
-  accountName: string;
   accountId: string;
-  payeeName: string;
   payeeId: string;
-  categoryName: string | null;
   categoryId: string | null;
-  /** A payment split over several categories; categoryId is then the largest part. Absent when it isn't split. */
-  categoryParts?: CategoryPart[] | null;
   locationLat?: number | null;
   locationLng?: number | null;
   locationName?: string | null;
   locationSource?: LocationSource | null;
-  /** What the pipeline wrote about where it came from. */
-  summary?: string | null;
-  /** When it happened, if the bank's message gave a time of day. */
-  occurredAt?: string | null;
   /**
    * Goes up by one on every write to the row. Sent back as If-Match so a save
    * from an old copy is refused (412) instead of overwriting a newer change.
@@ -53,11 +26,34 @@ export interface Transaction {
   version?: number;
 }
 
+export interface Transaction extends TransactionFields {
+  amount?: number;
+  outflow: number | null;
+  inflow: number | null;
+  balance: number;
+  transferTransactionId: string | null;
+  transferAccountId: string | null;
+  tagIds: string[];
+  accountName: string;
+  payeeName: string;
+  categoryName: string | null;
+  /** A payment split over several categories; categoryId is then the largest part. Absent when it isn't split. */
+  categoryParts?: CategoryPart[] | null;
+  /** What the pipeline wrote about where it came from. */
+  summary?: string | null;
+  /** When it happened, if the bank's message gave a time of day. */
+  occurredAt?: string | null;
+}
+
+export interface TransactionDTO extends TransactionFields {
+  /** Left out to keep the split it has; [] removes it. */
+  categoryParts?: CategoryPart[];
+  amount: number;
+  tagIds?: string[];
+}
+
 export interface TransactionPrediction {
   id: string;
-  budgetId: string;
-  transactionId: string;
-  emailText?: string | null;
   amount?: number | null;
   account?: string | null;
   accountPrediction?: number | null;
@@ -73,9 +69,6 @@ export interface TransactionPrediction {
 
 export interface CipherPrediction {
   id: string;
-  budgetId: string;
-  transactionId: string;
-  emailText?: string | null;
   llmReasoning?: string | null;
   amount?: number | null;
   extractedAccount?: string | null;
@@ -91,8 +84,6 @@ export interface CipherPrediction {
   actualCategoryId?: string | null;
   metadata?: unknown;
   createdAt?: string;
-  updatedAt?: string;
-  deleted?: boolean;
 }
 
 export interface TransactionPredictionDetails {
@@ -110,7 +101,6 @@ export type TransactionSourceKind = 'EMAIL' | 'SMS' | 'STATEMENT_LINE';
 export interface TransactionSource {
   id: string;
   kind: TransactionSourceKind;
-  origin: 'BACKFILL' | 'PIPELINE';
   rawText: string;
   channel?: string;
   merchant?: string;
@@ -119,33 +109,11 @@ export interface TransactionSource {
   accountHint?: string;
   direction?: 'DEBIT' | 'CREDIT';
   amount?: number;
-  currency?: string;
   occurredOn?: string;
   occurredAt?: string;
   /** Points a card statement printed for this line (negative: taken back). */
   rewardPoints?: number;
   createdAt: string;
-}
-
-export interface TransactionDTO {
-  id?: string;
-  budgetId: string;
-  accountId: string;
-  payeeId: string;
-  categoryId: string | null;
-  /** Left out to keep the split it has; [] removes it. */
-  categoryParts?: CategoryPart[];
-  date: string;
-  amount: number;
-  note?: string;
-  status?: TransactionStatus;
-  tagIds?: string[];
-  locationLat?: number | null;
-  locationLng?: number | null;
-  locationName?: string | null;
-  locationSource?: LocationSource | null;
-  /** The version the edit started from; sent as If-Match, not in the body. */
-  version?: number;
 }
 
 /** Payload for PATCH /transactions/:id/location; null lat/lng clears the pin. */
@@ -159,20 +127,16 @@ export interface TransactionLocationDTO {
 /** Receipt/document attached to a transaction. */
 export interface TransactionDocument {
   id: string;
-  budgetId: string;
-  transactionId: string;
   fileName: string;
   mimeType: string;
   sizeBytes: number;
   /** The PDF of an emailed bill, which is never read as a receipt. */
   fromBill?: boolean;
   createdAt: string;
-  updatedAt: string;
 }
 
 export interface TransactionState {
   transactions: Transaction[];
-  optimisticTransactions: Record<string, Transaction>;
   loading: LoadingState;
   loadingMore: LoadingState;
   nextCursor: string | null;

@@ -1,0 +1,155 @@
+.row:hover > :last-child {
+  opacity: 1;
+}
+
+.view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.toolbarEnd {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.table {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.head,
+.row {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1.5fr) minmax(9rem, 1fr) minmax(8rem, 1fr) 7rem 4.5rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0 1rem;
+}
+
+.head {
+  height: 2.4rem;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--payees-hairline);
+  color: var(--color-text-secondary);
+  font-size: 0.84rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.row {
+  min-height: 3rem;
+  border-bottom: 1px solid var(--payees-hairline);
+}
+
+.row:hover {
+  background: var(--payees-hover);
+}
+
+.row.matched {
+  background: color-mix(in srgb, var(--color-success) 6%, transparent);
+}
+
+.row.winner {
+  background: color-mix(in srgb, var(--color-success) 13%, transparent);
+  box-shadow: inset 3px 0 0 var(--color-success);
+}
+
+.match,
+.payee {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.payee button {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.payee button:not(:hover) {
+  color: var(--color-text);
+}
+
+.date {
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.editRow {
+  padding: 0.6rem;
+  border-bottom: 1px solid var(--payees-hairline);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+  .head,
+  .row {
+    grid-template-columns: minmax(10rem, 1.4fr) minmax(8rem, 1fr) minmax(7rem, 1fr) 4.5rem;
+  }
+
+  .head > :nth-child(4),
+  .row > :nth-child(4) {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .head {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: 1fr auto;
+    gap: 0.35rem 0.75rem;
+    padding: 0.65rem 0.85rem;
+  }
+
+  .row > :nth-child(1) {
+    grid-column: 1;
+  }
+
+  .row > :nth-child(2),
+  .row > :nth-child(3) {
+    grid-column: 1;
+  }
+
+  .row > :nth-child(5) {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    opacity: 1;
+  }
+}

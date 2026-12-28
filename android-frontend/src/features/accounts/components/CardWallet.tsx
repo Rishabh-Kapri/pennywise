@@ -3,7 +3,8 @@ import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 're
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Circle, ClipPath, Defs, G, Image as SvgImage, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { Eye, EyeOff } from 'lucide-react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { useAppSelector } from '../../../app/hooks';
 import { colors, screenPadding, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
@@ -112,7 +113,7 @@ export function CardWallet({ name, suffix, balance, dueDate, hidden, onToggleHid
       </Svg>
 
       <View style={[styles.cardTop, { top: height * (16 / VIEW_H), left: width * (52 / VIEW_W), right: width * (26 / VIEW_W) }]}>
-        <AppText variant="caption" weight="semibold" numberOfLines={1} style={[styles.onCard, styles.grow]}>
+        <AppText variant="caption" weight="semibold" numberOfLines={1} style={[layout.textOnHero, layout.grow]}>
           {name}
         </AppText>
         {suffix ? (
@@ -123,11 +124,11 @@ export function CardWallet({ name, suffix, balance, dueDate, hidden, onToggleHid
       </View>
 
       <View style={[styles.pocketText, { left: width * (26 / VIEW_W), right: width * (26 / VIEW_W), bottom: height * (18 / VIEW_H) }]}>
-        <AppText variant="caption" style={styles.onCardMuted}>
+        <AppText variant="caption" style={layout.textOnHeroMuted}>
           {owed ? 'Balance owed' : balance > 0 ? 'Credit balance' : 'Nothing owed'}
         </AppText>
-        <View style={styles.amountRow}>
-          <AppText variant="title" tabular numberOfLines={1} style={[styles.onCard, styles.amount]}>
+        <View style={layout.rowMd}>
+          <AppText variant="title" tabular numberOfLines={1} style={[layout.textOnHero, layout.shrink]}>
             {hidden ? '₹ • • • • •' : amount}
           </AppText>
           <Pressable
@@ -138,9 +139,9 @@ export function CardWallet({ name, suffix, balance, dueDate, hidden, onToggleHid
           >
             {hidden ? <EyeOff size={16} color={colors.onHeroMuted} /> : <Eye size={16} color={colors.onHeroMuted} />}
           </Pressable>
-          <View style={styles.grow} />
+          <View style={layout.grow} />
           {dueDate ? (
-            <AppText variant="caption" style={styles.onCardMuted}>
+            <AppText variant="caption" style={layout.textOnHeroMuted}>
               Due {formatDayMonth(dueDate)}
             </AppText>
           ) : null}
@@ -216,15 +217,13 @@ export function CardWalletRow({ onOpen, title = 'Your cards' }: { onOpen?: (acco
   const interval = cardWidth + spacing.md;
 
   return (
-    <View style={styles.row}>
+    <View style={layout.gapMd}>
       <View style={styles.head}>
-        <AppText variant="heading" style={styles.grow}>
+        <AppText variant="heading" style={layout.grow}>
           {title}
         </AppText>
         {single ? null : (
-          <AppText variant="caption" muted tabular>
-            {`${page + 1} of ${cards.length}`}
-          </AppText>
+          <Caption tabular>{`${page + 1} of ${cards.length}`}</Caption>
         )}
       </View>
       {single ? (
@@ -286,9 +285,6 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.85
   },
-  row: {
-    gap: spacing.md
-  },
   head: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -302,10 +298,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: screenPadding,
     gap: spacing.md
   },
-  grow: {
-    flex: 1,
-    minWidth: 0
-  },
   cardTop: {
     position: 'absolute',
     flexDirection: 'row',
@@ -316,23 +308,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     gap: 2
   },
-  amountRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md
-  },
-  amount: {
-    flexShrink: 1
-  },
-  onCard: {
-    color: colors.onHero
-  },
   onCardSoft: {
     color: 'rgba(255, 255, 255, 0.85)',
     letterSpacing: 1
-  },
-  onCardMuted: {
-    color: colors.onHeroMuted
   },
   dots: {
     flexDirection: 'row',

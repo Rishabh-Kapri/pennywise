@@ -4,116 +4,65 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-	utils "github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
-type BudgetHandler interface {
-	List(c *gin.Context)
-	Create(c *gin.Context)
-	UpdateById(c *gin.Context)
-}
+type BudgetHandler struct{ Service service.BudgetService }
 
-type budgetHandler struct {
-	service service.BudgetService
-}
-
-func NewBudgetHandler(service service.BudgetService) BudgetHandler {
-	return &budgetHandler{service: service}
-}
-
-func (h *budgetHandler) List(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	userID, err := utils.UserIDFromContext(ctx)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
+func (h BudgetHandler) List(c *gin.Context) {
+	userID, ok := currentUser(c)
+	if !ok {
 		return
 	}
-
-	budgets, err := h.service.GetAll(ctx, userID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
+	budgets, err := h.Service.GetAll(c.Request.Context(), userID)
 	if budgets == nil {
 		budgets = []model.Budget{} // a new user: clients expect a list, not null
 	}
-	c.JSON(http.StatusOK, budgets)
+	answer(c, http.StatusOK, budgets, err, http.StatusInternalServerError)
 }
 
-func (h *budgetHandler) Create(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	userID, err := utils.UserIDFromContext(ctx)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
-		return
-	}
-
+func (h BudgetHandler) Create(c *gin.Context) {
 	var body model.CreateBudgetRequest
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	userID, ok := currentUser(c)
+	if !ok || !bindJSON(c, &body) {
 		return
 	}
-
-	budget, err := h.service.Create(ctx, body, userID)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusCreated, budget)
+	budget, err := h.Service.Create(c.Request.Context(), body, userID)
+	answer(c, http.StatusCreated, budget, err, http.StatusBadRequest)
 }
 
 // UpdateById is PATCH /budgets/:id: rename (owner) and select (any member).
-func (h *budgetHandler) UpdateById(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	userID, err := utils.UserIDFromContext(ctx)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
-		return
-	}
-	id, ok := c.Params.Get("id")
+func (h BudgetHandler) UpdateById(c *gin.Context) {
+	userID, ok := currentUser(c)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "ID is needed"})
-		return
-	}
-	parsedId, err := uuid.Parse(id)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "error while parsing ID"})
 		return
 	}
 	var body model.UpdateBudgetRequest
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	id, ok := pathUUID(c, "id", "error while parsing ID")
+	if !ok || !bindJSON(c, &body) {
 		return
 	}
-	if err := h.service.Update(ctx, userID, parsedId, body); err != nil {
-		writeStatusError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, nil)
+	answerStatus(c, http.StatusOK, nil, h.Service.Update(c.Request.Context(), userID, id, body))
 }
 
-// writeStatusError answers with the status an errs.Error carries (500 when it
-// has none) and its code.
-func writeStatusError(c *gin.Context, err error) {
-	status := errs.StatusOf(err)
-	if status == 0 {
-		status = http.StatusInternalServerError
+// answerStatus sends body with status, or the error with the status an
+// errs.Error carries (500 when it has none) and its code.
+func answerStatus(c *gin.Context, status int, body any, err error) {
+	if err == nil {
+		send(c, status, body)
+		return
 	}
-	body := gin.H{"error": err.Error()}
-	var e *errs.Error
-	if errors.As(err, &e) {
-		body["error"] = e.Message
-		body["code"] = e.Code
+	errStatus := errs.StatusOf(err)
+	if errStatus == 0 {
+		errStatus = http.StatusInternalServerError
 	}
-	c.JSON(status, body)
+	if e, ok := errors.AsType[*errs.Error](err); ok {
+		c.JSON(errStatus, gin.H{"error": e.Message, "code": e.Code})
+		return
+	}
+	fail(c, errStatus, err)
 }

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
+import { useLoadAndSave } from '../../hooks/useLoadAndSave';
 import { apiClient } from '../../utils/api';
 import { refundInto, type CategoryPart } from '../transactions/split';
 
@@ -78,51 +79,23 @@ export const offersCategory = (e: ExpectedPayment, credit: ExpectedTransaction) 
 
 /** Money expected back, for the whole budget or one transaction. */
 export function useExpectedPayments(transactionId?: string, onCategory?: () => void) {
-  const [list, setList] = useState<ExpectedPayment[]>();
-  const [notices, setNotices] = useState<RefundNotice[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    let live = true;
-    apiClient
-      .get<ExpectedPayment[]>(transactionId ? `${path}?transactionId=${transactionId}` : path)
-      .then((items) => {
-        if (!live) return;
-        setList(items);
-        setError('');
-      })
-      .catch(() => {
-        if (live) setError('Could not load the money you expect.');
-      });
-    if (!transactionId) {
-      apiClient.get<RefundNotice[]>(`${path}/notices`).then(
-        (items) => {
-          if (live) setNotices(items);
-        },
-        () => {
-          if (live) setError('Could not load the money you expect.');
-        },
-      );
-    }
-    return () => {
-      live = false;
-    };
-  }, [transactionId, reload]);
+  const url = transactionId ? `${path}?transactionId=${transactionId}` : path;
+  const {
+    data: list,
+    busy,
+    error,
+    reload,
+    run: save,
+  } = useLoadAndSave(url, () => apiClient.get<ExpectedPayment[]>(url), {
+    loadFailed: 'Could not load the money you expect.',
+  });
+  const notices = useLoadAndSave(transactionId ? '' : `${path}/notices`, () => apiClient.get<RefundNotice[]>(`${path}/notices`), {
+    loadFailed: 'Could not load refund notices.',
+  });
   const run = async (call: () => Promise<unknown>) => {
-    if (busy) return false;
-    setBusy(true);
-    setError('');
-    try {
-      await call();
-      setReload((v) => v + 1);
-      return true;
-    } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'Could not save this.');
-      return false;
-    } finally {
-      setBusy(false);
-    }
+    const done = await save(call);
+    if (done && !transactionId) notices.reload();
+    return done;
   };
   const update = (e: ExpectedPayment, change: Partial<ExpectedInput>) =>
     run(() =>
@@ -144,14 +117,15 @@ export function useExpectedPayments(transactionId?: string, onCategory?: () => v
   };
   return {
     list,
-    /** Refunds waiting for an answer. Only for the whole budget. */
-    notices,
+    notices: transactionId ? [] : notices.data ?? [],
     busy,
-    error,
-    retry: () => setReload((v) => v + 1),
+    error: error || notices.error,
+    retry: () => {
+      reload();
+      if (!transactionId) notices.reload();
+    },
     create: (input: ExpectedInput) => run(() => apiClient.post(path, input)),
     update,
-    /** Expect an announced refund, for one of its purchases or for none. */
     acceptNotice: (n: RefundNotice, purchase: string) =>
       run(() => apiClient.post(`${path}/notices/${n.id}`, { transactionId: purchase || null })),
     dismissNotice: (n: RefundNotice) => run(() => apiClient.delete(`${path}/notices/${n.id}`)),

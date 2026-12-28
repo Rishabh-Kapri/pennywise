@@ -101,7 +101,7 @@ func (t dbTracer) TraceAcquireEnd(ctx context.Context, _ *pgxpool.Pool, data pgx
 		return
 	}
 	wait := time.Since(start)
-	utils.RequestTimingFromContext(ctx).AddPoolWait(wait)
+	utils.RequestTimingFromContext(ctx).PoolWait.Add(int64(wait))
 	if wait < slowPoolWait || !trace.SpanContextFromContext(ctx).IsValid() {
 		return
 	}

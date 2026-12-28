@@ -151,6 +151,13 @@ func (r *RecurringTransaction) Validate() error {
 
 // RecurringRunResult reports what a materialization pass created.
 type RecurringRunResult struct {
-	Created int `json:"created"`
-	Skipped int `json:"skipped"`
+	Created  int                   `json:"created"`
+	Skipped  int                   `json:"skipped"`
+	Failures []RecurringRunFailure `json:"failures,omitempty"`
+}
+
+type RecurringRunFailure struct {
+	RuleID uuid.UUID `json:"ruleId"`
+	Name   string    `json:"name"`
+	Reason string    `json:"reason"`
 }

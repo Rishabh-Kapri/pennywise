@@ -5,13 +5,13 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
+
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	utils "github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-
-	"github.com/google/uuid"
 )
 
 // maxCatchUpPerRule caps how many past occurrences a single rule can
@@ -19,30 +19,24 @@ import (
 // far-past start date) can't flood the ledger in one tick.
 const maxCatchUpPerRule = 60
 
-type RecurringTransactionService interface {
-	GetAll(ctx context.Context) ([]model.RecurringTransaction, error)
-	Create(ctx context.Context, rule model.RecurringTransaction) (*model.RecurringTransaction, error)
-	Update(ctx context.Context, id uuid.UUID, rule model.RecurringTransaction) (*model.RecurringTransaction, error)
-	DeleteById(ctx context.Context, id uuid.UUID) error
-	// RunDue materializes everything due for the budget in context.
-	RunDue(ctx context.Context) (*model.RecurringRunResult, error)
-	// RunDueAllBudgets materializes everything due across all budgets; used
-	// by the background scheduler, which has no budget in context.
-	RunDueAllBudgets(ctx context.Context) (*model.RecurringRunResult, error)
+// transactionCreator books one transaction.
+type transactionCreator interface {
+	ValidateBooking(context.Context, model.Transaction) error
+	Create(ctx context.Context, txn model.Transaction) ([]model.Transaction, error)
 }
 
-type recurringTransactionService struct {
-	repo               repository.RecurringTransactionRepository
-	transactionService TransactionService
-	dbTxn              repository.DBTxn
+type RecurringTransactionService struct {
+	repo         repository.RecurringTransactionRepository
+	transactions transactionCreator
+	dbTxn        repository.DBTxn
 }
 
 func NewRecurringTransactionService(
 	repo repository.RecurringTransactionRepository,
-	transactionService TransactionService,
+	transactions transactionCreator,
 	dbTxn repository.DBTxn,
-) RecurringTransactionService {
-	return &recurringTransactionService{repo: repo, transactionService: transactionService, dbTxn: dbTxn}
+) *RecurringTransactionService {
+	return &RecurringTransactionService{repo: repo, transactions: transactions, dbTxn: dbTxn}
 }
 
 // errRuleAlreadyRun rolls back an occurrence another run already created.
@@ -52,43 +46,61 @@ var errRuleAlreadyRun = errors.New("recurring rule already moved on")
 var ErrRecurringRefs = errs.New(errs.CodeInvalidArgument,
 	"the account, payee or category isn't in this budget (or a category is set on a tracking account)")
 
-func (s *recurringTransactionService) GetAll(ctx context.Context) ([]model.RecurringTransaction, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.GetAll(ctx, budgetId)
+func (s *RecurringTransactionService) GetAll(ctx context.Context) ([]model.RecurringTransaction, error) {
+	return s.repo.GetAll(ctx, utils.MustBudgetID(ctx))
 }
 
-func (s *recurringTransactionService) Create(
-	ctx context.Context,
-	rule model.RecurringTransaction,
-) (*model.RecurringTransaction, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	rule.BudgetID = budgetId
+func recurringBooking(rule model.RecurringTransaction, occurrence model.Date) model.Transaction {
+	return model.Transaction{
+		BudgetID:   rule.BudgetID,
+		Date:       occurrence,
+		AccountID:  &rule.AccountID,
+		PayeeID:    rule.PayeeID,
+		CategoryID: rule.CategoryID,
+		Amount:     rule.Amount,
+		Note:       rule.Note,
+		Status:     model.TransactionStatusManual,
+	}
+}
+
+func (s *RecurringTransactionService) validateRule(ctx context.Context, rule *model.RecurringTransaction) error {
+	rule.BudgetID = utils.MustBudgetID(ctx)
 	if rule.IntervalCount == 0 {
 		rule.IntervalCount = 1
 	}
 	if err := rule.Validate(); err != nil {
+		return err
+	}
+	err := s.transactions.ValidateBooking(ctx, recurringBooking(*rule, rule.NextDate))
+	if errors.Is(err, repository.ErrNotFound) {
+		return ErrRecurringRefs
+	}
+	return err
+}
+
+func (s *RecurringTransactionService) Create(
+	ctx context.Context,
+	rule model.RecurringTransaction,
+) (*model.RecurringTransaction, error) {
+	if err := s.validateRule(ctx, &rule); err != nil {
 		return nil, err
 	}
-	created, err := s.repo.Create(ctx, budgetId, rule)
+	created, err := s.repo.Create(ctx, rule.BudgetID, rule)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, ErrRecurringRefs
 	}
 	return created, err
 }
 
-func (s *recurringTransactionService) Update(
+func (s *RecurringTransactionService) Update(
 	ctx context.Context,
 	id uuid.UUID,
 	rule model.RecurringTransaction,
 ) (*model.RecurringTransaction, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	rule.BudgetID = budgetId
-	if rule.IntervalCount == 0 {
-		rule.IntervalCount = 1
-	}
-	if err := rule.Validate(); err != nil {
+	if err := s.validateRule(ctx, &rule); err != nil {
 		return nil, err
 	}
+	budgetId := rule.BudgetID
 	if err := s.repo.Update(ctx, budgetId, id, rule); err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			// the rule itself may be the missing one
@@ -104,21 +116,22 @@ func (s *recurringTransactionService) Update(
 	return s.repo.GetById(ctx, budgetId, id)
 }
 
-func (s *recurringTransactionService) DeleteById(ctx context.Context, id uuid.UUID) error {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.repo.DeleteById(ctx, budgetId, id)
+func (s *RecurringTransactionService) DeleteById(ctx context.Context, id uuid.UUID) error {
+	return s.repo.DeleteById(ctx, utils.MustBudgetID(ctx), id)
 }
 
-func (s *recurringTransactionService) RunDue(ctx context.Context) (*model.RecurringRunResult, error) {
-	budgetId := utils.MustBudgetID(ctx)
-	return s.runDue(ctx, &budgetId)
+// RunDue materializes everything due for the budget in context.
+func (s *RecurringTransactionService) RunDue(ctx context.Context) (*model.RecurringRunResult, error) {
+	return s.runDue(ctx, new(utils.MustBudgetID(ctx)))
 }
 
-func (s *recurringTransactionService) RunDueAllBudgets(ctx context.Context) (*model.RecurringRunResult, error) {
+// RunDueAllBudgets materializes everything due across all budgets; used
+// by the background scheduler, which has no budget in context.
+func (s *RecurringTransactionService) RunDueAllBudgets(ctx context.Context) (*model.RecurringRunResult, error) {
 	return s.runDue(ctx, nil)
 }
 
-func (s *recurringTransactionService) runDue(
+func (s *RecurringTransactionService) runDue(
 	ctx context.Context,
 	budgetId *uuid.UUID,
 ) (*model.RecurringRunResult, error) {
@@ -135,6 +148,11 @@ func (s *recurringTransactionService) runDue(
 		if err != nil {
 			// one bad rule must not stop the rest of the run
 			result.Skipped++
+			if budgetId != nil {
+				result.Failures = append(result.Failures, model.RecurringRunFailure{
+					RuleID: rule.ID, Name: rule.Name, Reason: recurringFailureReason(err),
+				})
+			}
 			logger.Logger(ctx).Error(
 				"failed to materialize recurring transaction",
 				"ruleId", rule.ID,
@@ -146,12 +164,24 @@ func (s *recurringTransactionService) runDue(
 	return result, nil
 }
 
+// Do not send database errors or wrapped causes back in a run report.
+func recurringFailureReason(err error) string {
+	var problem *errs.Error
+	if errors.As(err, &problem) && problem.Code == errs.CodeInvalidArgument {
+		return problem.Message
+	}
+	if errors.Is(err, repository.ErrNotFound) {
+		return "Check that the account, payee and category still exist in this budget."
+	}
+	return "Could not book the transaction. Try again later."
+}
+
 // materializeRule creates every occurrence that is due on or before today.
 // Each occurrence is one database transaction: the transaction is created and
 // the rule moved on together, and only if the rule is still at that
 // occurrence. A failure, or another run (a second replica) getting there
 // first, leaves nothing behind, so an occurrence is never created twice.
-func (s *recurringTransactionService) materializeRule(
+func (s *RecurringTransactionService) materializeRule(
 	ctx context.Context,
 	rule model.RecurringTransaction,
 	today string,
@@ -173,16 +203,7 @@ func (s *recurringTransactionService) materializeRule(
 		if err != nil {
 			return created, err
 		}
-		txn := model.Transaction{
-			BudgetID:   rule.BudgetID,
-			Date:       occurrence,
-			AccountID:  &rule.AccountID,
-			PayeeID:    rule.PayeeID,
-			CategoryID: rule.CategoryID,
-			Amount:     rule.Amount,
-			Note:       rule.Note,
-			Status:     model.TransactionStatusManual,
-		}
+		txn := recurringBooking(rule, occurrence)
 		err = s.dbTxn.Do(ruleCtx, func(ctx context.Context) error {
 			// Reserve under the rule lock before Create can emit side effects.
 			rule.NextDate = occurrence
@@ -193,7 +214,10 @@ func (s *recurringTransactionService) materializeRule(
 			if !moved {
 				return errRuleAlreadyRun
 			}
-			if _, err := s.transactionService.Create(ctx, txn); err != nil {
+			if _, err := s.transactions.Create(ctx, txn); err != nil {
+				if errs.HasCode(err, errs.CodeInvalidArgument) {
+					return err
+				}
 				return errs.Wrap(errs.CodeTransactionCreateFailed, "failed to create recurring transaction", err)
 			}
 			return nil

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 )
 
@@ -28,9 +30,7 @@ func TestReportProgress(t *testing.T) {
 	ReportProgress(ctx, job.Progress{Message: "Queuing", Current: 3, Total: 3}) // the last always goes
 	ReportProgress(ctx, job.Progress{Message: "Done"})                          // a new message always goes
 
-	if len(broker.sent) != 3 {
-		t.Fatalf("sent %v", broker.sent)
-	}
+	require.Len(t, broker.sent, 3, "sent")
 	if broker.sent[1] != `{"message":"Queuing","current":3,"total":3}` {
 		t.Fatalf("second = %s", broker.sent[1])
 	}

@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/transport"
 )
@@ -26,9 +28,7 @@ func TestNon2xxErrorCarriesStatus(t *testing.T) {
 
 			c := transport.NewClient("test", NewHttpTransport(srv.URL), transport.WithPropagateInternalHeaders(false))
 			_, err := transport.Post[map[string]any](context.Background(), c, "/v1/x", nil, map[string]string{"a": "b"})
-			if err == nil {
-				t.Fatal("want an error for a 429")
-			}
+			require.Error(t, err, "want an error for a 429")
 			if got := errs.StatusOf(err); got != http.StatusTooManyRequests {
 				t.Fatalf("StatusOf = %d, want 429", got)
 			}
@@ -47,9 +47,7 @@ func TestNetworkErrorHasNoStatus(t *testing.T) {
 
 	c := transport.NewClient("test", NewHttpTransport(url), transport.WithPropagateInternalHeaders(false))
 	_, err := transport.Post[map[string]any](context.Background(), c, "/v1/x", nil, nil)
-	if err == nil {
-		t.Fatal("want a connection error")
-	}
+	require.Error(t, err, "want a connection error")
 	if got := errs.StatusOf(err); got != 0 {
 		t.Fatalf("StatusOf = %d, want 0 for a network failure", got)
 	}

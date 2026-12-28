@@ -9,11 +9,13 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/client"
@@ -115,18 +117,9 @@ func printWrong(aliases []alias, matches []match, limit int) {
 			wrong = append(wrong, m)
 		}
 	}
-	for i := 0; i < len(wrong); i++ {
-		for j := i + 1; j < len(wrong); j++ {
-			if wrong[j].Score > wrong[i].Score {
-				wrong[i], wrong[j] = wrong[j], wrong[i]
-			}
-		}
-	}
+	slices.SortFunc(wrong, func(a, b match) int { return cmp.Compare(b.Score, a.Score) })
 	fmt.Println("Closest wrong matches:")
-	for i, m := range wrong {
-		if i == limit {
-			break
-		}
+	for _, m := range wrong[:min(limit, len(wrong))] {
 		q, c := aliases[m.Query], aliases[m.Candidate]
 		fmt.Printf("  %.2f  %s (%s) -> %s (%s)\n", m.Score, q.Merchant, q.PayeeName, c.Merchant, c.PayeeName)
 	}
@@ -142,16 +135,11 @@ func loadAliases(ctx context.Context, tx pgx.Tx, budget string) ([]alias, error)
 	if err != nil {
 		return nil, fmt.Errorf("load aliases: %w", err)
 	}
-	defer rows.Close()
-	out := []alias{}
-	for rows.Next() {
-		var a alias
-		if err := rows.Scan(&a.Budget, &a.Merchant, &a.PayeeID, &a.PayeeName); err != nil {
-			return nil, fmt.Errorf("load aliases: %w", err)
-		}
-		out = append(out, a)
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[alias])
+	if err != nil {
+		return nil, fmt.Errorf("load aliases: %w", err)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func trigramScores(ctx context.Context, tx pgx.Tx, aliases []alias) (scoreFn, error) {

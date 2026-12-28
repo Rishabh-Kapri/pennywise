@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 var migrationName = regexp.MustCompile(`^(\d{5})_[a-z0-9]+(_[a-z0-9]+)*\.sql$`)
@@ -13,9 +15,7 @@ var migrationName = regexp.MustCompile(`^(\d{5})_[a-z0-9]+(_[a-z0-9]+)*\.sql$`)
 func migrationFiles(t *testing.T) []string {
 	t.Helper()
 	entries, err := Migrations.ReadDir(MigrationsDir)
-	if err != nil {
-		t.Fatalf("read %s: %v", MigrationsDir, err)
-	}
+	require.NoErrorf(t, err, "read %s", MigrationsDir)
 	if len(entries) == 0 {
 		t.Fatal("no migrations embedded; embed pattern is probably wrong")
 	}
@@ -50,9 +50,7 @@ func TestMigrationVersionsAreSequential(t *testing.T) {
 func TestMigrationsHaveUpAndDown(t *testing.T) {
 	for _, name := range migrationFiles(t) {
 		body, err := Migrations.ReadFile(path.Join(MigrationsDir, name))
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
-		}
+		require.NoErrorf(t, err, "read %s", name)
 		up := strings.Index(string(body), "-- +goose Up")
 		down := strings.Index(string(body), "-- +goose Down")
 		if up < 0 || down < 0 || up > down {

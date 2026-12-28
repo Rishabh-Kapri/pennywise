@@ -1,3 +1,4 @@
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { PlanTab } from '../features/planning/PlanScreen';
 import type { NavigatorScreenParams } from '@react-navigation/native';
 
@@ -54,3 +55,5 @@ export type RootStackParamList = {
   /** a budget category, for the budget's selected month */
   Category: { id: string };
 };
+
+export type RootNavigation = NativeStackNavigationProp<RootStackParamList>;

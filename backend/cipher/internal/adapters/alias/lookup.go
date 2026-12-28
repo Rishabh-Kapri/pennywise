@@ -53,7 +53,7 @@ func (l *lookup) Lookup(
 			return ports.PredictionResult{}, false, errs.Wrap(errs.CodeMessageLookupFailed, "ask memory", err)
 		}
 		if known.Place != nil {
-			log.Info("merchant remembered", "key", key, "payee", known.Place.PayeeName, "category", known.Place.CategoryName)
+			log.Info("merchant remembered")
 			return ports.PredictionResult{
 				PayeeName: known.Place.PayeeName, CategoryID: &known.CategoryID, CategoryName: known.Place.CategoryName, Confidence: personConfidence,
 			}, true, nil
@@ -61,7 +61,7 @@ func (l *lookup) Lookup(
 		if known.Known {
 			// People changed their mind, disagree, or said it depends: predict
 			// decides, with what they chose before.
-			log.Info("merchant remembered, but its category isn't settled", "key", key)
+			log.Info("merchant remembered, but its category isn't settled")
 			return ports.PredictionResult{}, false, nil
 		}
 	}
@@ -72,15 +72,15 @@ func (l *lookup) Lookup(
 			return ports.PredictionResult{}, false, errs.Wrap(errs.CodeMessageLookupFailed, "find alias", err)
 		}
 		if match == nil {
-			log.Debug("no alias for key", "key", key)
+			log.Debug("no alias for key")
 			continue
 		}
 		if model.IsUncategorized(match.CategoryName) {
 			// It knows the payee but not where the money goes, so predict.
-			log.Debug("alias has no real category", "key", key)
+			log.Debug("alias has no real category")
 			continue
 		}
-		log.Info("alias matched", "key", key, "payee", match.PayeeName, "category", match.CategoryName, "source", match.Source)
+		log.Info("alias matched", "source", match.Source)
 		return ports.PredictionResult{
 			PayeeName:    match.PayeeName,
 			CategoryID:   &match.CategoryID,

@@ -2,10 +2,14 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
+
+	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
+	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
@@ -17,6 +21,86 @@ import (
 // defaults to ?, which pgx would reject.
 var psql = sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
 
+// dateRange is the inclusive range the query tools take and echo back.
+type dateRange struct {
+	End   string `json:"end"`
+	Start string `json:"start"`
+}
+
+func (d dateRange) isComplete() bool {
+	return d.Start != "" && d.End != ""
+}
+
+func dateRangeSchema() sharedModel.ToolSchema {
+	return sharedModel.ToolSchema{
+		Type: "object",
+		Properties: map[string]sharedModel.ToolSchema{
+			"start": {Type: "string", Description: "Inclusive start date, YYYY-MM-DD."},
+			"end":   {Type: "string", Description: "Inclusive end date, YYYY-MM-DD."},
+		},
+		Required: []string{"start", "end"},
+	}
+}
+
+// queryToolSchema is the input of a tool that queries a date range: the range,
+// a row limit, the entity filters and the tool's own properties.
+func queryToolSchema(limit, tagHint string, own map[string]sharedModel.ToolSchema) sharedModel.ToolSchema {
+	own["dateRange"] = dateRangeSchema()
+	own["limit"] = sharedModel.ToolSchema{Type: "integer", Description: limit}
+	for name, hint := range map[string]string{"category": "", "payee": "", "tag": tagHint} {
+		own[name+"Name"] = sharedModel.ToolSchema{
+			Type: "string",
+			Description: "Optional " + name + " filter, matched case-insensitively as a partial name." +
+				hint,
+		}
+	}
+	return sharedModel.ToolSchema{Type: "object", Properties: own, Required: []string{"dateRange"}}
+}
+
+// queryArgs are the arguments every query tool takes, so a name accepted by one
+// is never dropped by another.
+type queryArgs struct {
+	DateRange dateRange `json:"dateRange"`
+	Limit     int       `json:"limit"`
+	entityFilters
+}
+
+// decodeQueryArgs reads a query tool's arguments into args, whose shared part
+// is query, and trims its filters.
+func decodeQueryArgs(tool string, raw json.RawMessage, args any, query *queryArgs) error {
+	if err := decodeToolArgs(tool, raw, args); err != nil {
+		return err
+	}
+	if !query.DateRange.isComplete() {
+		return errs.New(errs.CodeInvalidArgument, "%s requires dateRange.start and dateRange.end", tool)
+	}
+	for _, name := range []*string{&query.CategoryName, &query.PayeeName, &query.TagName} {
+		*name = strings.TrimSpace(*name)
+	}
+	return nil
+}
+
+// rowLimit is the limit the model asked for, or fallback, but at most most.
+func rowLimit(asked, fallback, most int) int {
+	if asked <= 0 {
+		return fallback
+	}
+	return min(asked, most)
+}
+
+// queryRows reads a built query into T, column by column in field order.
+func queryRows[T any](ctx context.Context, tx pgx.Tx, query sq.SelectBuilder) ([]T, error) {
+	querySQL, args, err := query.ToSql()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, querySQL, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[T])
+}
+
 // transactionScope is which transactions a query tool counts. Defined once so
 // every query of get_spending_summary (grouped rows and total) and
 // get_top_transactions counts the same set.
@@ -26,8 +110,7 @@ var psql = sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
 // amount outside the system inflow category; income a positive one.
 type transactionScope struct {
 	budgetID  uuid.UUID
-	start     string
-	end       string
+	dates     dateRange
 	direction string // directionSpending or directionIncome
 	filters   entityFilters
 }
@@ -40,8 +123,8 @@ func (s transactionScope) apply(query sq.SelectBuilder) sq.SelectBuilder {
  WHERE budget_account.id=t.account_id AND budget_account.budget_id=t.budget_id
  AND NOT budget_account.deleted AND budget_account.type IN ('checking','savings','creditCard'))`)).
 		Where(sq.NotEq{"t.status": "REJECTED"}). // rejected isn't real money
-		Where(sq.GtOrEq{"t.date": s.start}).
-		Where(sq.LtOrEq{"t.date": s.end}).
+		Where(sq.GtOrEq{"t.date": s.dates.Start}).
+		Where(sq.LtOrEq{"t.date": s.dates.End}).
 		Where(sq.Eq{"t.transfer_account_id": nil})
 	if s.direction == directionIncome {
 		query = query.Where(sq.Gt{"t.amount": 0})
@@ -61,18 +144,13 @@ func (s transactionScope) apply(query sq.SelectBuilder) sq.SelectBuilder {
 // Defined once and shared, so get_spending_summary and get_top_transactions
 // cannot drift apart. A filter honored by one tool and silently dropped by the
 // other is how a tagged question came back with untagged totals.
+//
+// Tool results echo them back, so the model states the scope of a number
+// instead of assuming it got what it asked for.
 type entityFilters struct {
-	categoryName string
-	payeeName    string
-	tagName      string
-}
-
-func newEntityFilters(categoryName, payeeName, tagName string) entityFilters {
-	return entityFilters{
-		categoryName: strings.TrimSpace(categoryName),
-		payeeName:    strings.TrimSpace(payeeName),
-		tagName:      strings.TrimSpace(tagName),
-	}
+	CategoryName string `json:"categoryName,omitempty"`
+	PayeeName    string `json:"payeeName,omitempty"`
+	TagName      string `json:"tagName,omitempty"`
 }
 
 // apply adds a predicate per non-empty filter. An unset filter contributes no
@@ -83,61 +161,36 @@ func newEntityFilters(categoryName, payeeName, tagName string) entityFilters {
 // alias, so the same filter works on any query aliasing transactions as t
 // regardless of which joins that query happens to have.
 func (f entityFilters) apply(query sq.SelectBuilder) sq.SelectBuilder {
-	if f.categoryName != "" {
+	if f.CategoryName != "" {
 		query = query.Where(sq.Expr(
 			`EXISTS (SELECT 1 FROM categories fc
 			         WHERE fc.id = t.category_id
 			           AND fc.budget_id = t.budget_id
 			           AND fc.name ILIKE ?)`,
-			"%"+f.categoryName+"%",
+			"%"+f.CategoryName+"%",
 		))
 	}
-	if f.payeeName != "" {
+	if f.PayeeName != "" {
 		query = query.Where(sq.Expr(
 			`EXISTS (SELECT 1 FROM payees fp
 			         WHERE fp.id = t.payee_id
 			           AND fp.budget_id = t.budget_id
 			           AND fp.name ILIKE ?)`,
-			"%"+f.payeeName+"%",
+			"%"+f.PayeeName+"%",
 		))
 	}
 	// tag_ids is a UUID[] column on transactions, not a join table.
-	if f.tagName != "" {
+	if f.TagName != "" {
 		query = query.Where(sq.Expr(
 			`EXISTS (SELECT 1 FROM tags ftg
 			         WHERE ftg.id = ANY(t.tag_ids)
 			           AND ftg.budget_id = t.budget_id
 			           AND ftg.deleted = FALSE
 			           AND ftg.name ILIKE ?)`,
-			"%"+f.tagName+"%",
+			"%"+f.TagName+"%",
 		))
 	}
 	return query
-}
-
-func (f entityFilters) any() bool {
-	return f.categoryName != "" || f.payeeName != "" || f.tagName != ""
-}
-
-// applied reports the filters actually in force, echoed back in tool results so
-// the model states the scope of a number instead of assuming it got what it
-// asked for.
-func (f entityFilters) applied() map[string]string {
-	if !f.any() {
-		return nil
-	}
-
-	out := map[string]string{}
-	for key, value := range map[string]string{
-		"categoryName": f.categoryName,
-		"payeeName":    f.payeeName,
-		"tagName":      f.tagName,
-	} {
-		if value != "" {
-			out[key] = value
-		}
-	}
-	return out
 }
 
 // defaultToolQueryTimeout bounds any single agent-issued query. The model can
@@ -185,9 +238,10 @@ func withBudgetScopedTx(
 // SQL, or nil when it can. Row-level security only confines a role that is not
 // a superuser, can't bypass RLS, is a member of pennywise_agent_ro, is not a
 // member of the application's role (which policies exempt), and can't call
-// set_config (which would let it move app.budget_id).
+// set_config (which would let it move app.budget_id). The login is shared by
+// budgets, so it must also lack access to the SQL of other sessions.
 func CheckAgentRole(ctx context.Context, pool *pgxpool.Pool, appRole string) error {
-	var super, bypass, agentMember, isApp, appMember, canSetConfig, canLock bool
+	var super, bypass, agentMember, isApp, appMember, canSetConfig, canLock, canSeeActivity bool
 	err := pool.QueryRow(ctx, `
 		SELECT r.rolsuper, r.rolbypassrls,
 		       EXISTS (SELECT 1 FROM pg_roles g WHERE g.rolname = 'pennywise_agent_ro'
@@ -199,9 +253,12 @@ func CheckAgentRole(ctx context.Context, pool *pgxpool.Pool, appRole string) err
 		       EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'pg_catalog'::regnamespace
 		               AND p.proname IN ('pg_advisory_lock', 'pg_try_advisory_lock',
 		                                 'pg_advisory_lock_shared', 'pg_try_advisory_lock_shared')
-		               AND has_function_privilege(current_user, p.oid, 'EXECUTE'))
+		               AND has_function_privilege(current_user, p.oid, 'EXECUTE')),
+		       has_any_column_privilege(current_user, 'pg_catalog.pg_stat_activity', 'SELECT')
+		         OR has_function_privilege(current_user, 'pg_catalog.pg_stat_get_activity(integer)', 'EXECUTE')
+		         OR has_function_privilege(current_user, 'pg_catalog.pg_stat_get_backend_activity(integer)', 'EXECUTE')
 		FROM pg_roles r WHERE r.rolname = current_user`, appRole).
-		Scan(&super, &bypass, &agentMember, &isApp, &appMember, &canSetConfig, &canLock)
+		Scan(&super, &bypass, &agentMember, &isApp, &appMember, &canSetConfig, &canLock, &canSeeActivity)
 	if err != nil {
 		return fmt.Errorf("check agent role: %w", err)
 	}
@@ -220,6 +277,8 @@ func CheckAgentRole(ctx context.Context, pool *pgxpool.Pool, appRole string) err
 		return fmt.Errorf("agent role can acquire session advisory locks")
 	case canSetConfig:
 		return fmt.Errorf("agent role can call set_config; run migration 00035 as a superuser")
+	case canSeeActivity:
+		return fmt.Errorf("agent role can read session activity; check grants and run migration 00081 as a superuser")
 	}
 	return nil
 }

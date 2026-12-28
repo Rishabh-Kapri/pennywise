@@ -20,7 +20,6 @@ type Config struct {
 	GoogleAndroidClientID string
 	CallbackURL           string
 	RedisURL              string
-	GmailServiceURL       string
 	GmailServiceName      string
 	CipherServiceURL      string
 	CipherServiceName     string
@@ -70,7 +69,6 @@ func Load() Config {
 		CallbackURL:           os.Getenv("CALLBACK_URL"),
 		RedisURL:              os.Getenv("REDIS_URL"),
 
-		GmailServiceURL:  os.Getenv("GMAIL_SERVICE_URL"),
 		GmailServiceName: "gmail-watch",
 
 		CipherServiceURL:  os.Getenv("CIPHER_SERVICE_URL"),
@@ -119,13 +117,6 @@ func splitList(s string) []string {
 		}
 	}
 	return out
-}
-
-func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
 }
 
 func uploadsDir() string {

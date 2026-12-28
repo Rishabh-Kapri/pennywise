@@ -1,0 +1,46 @@
+/* What a bill's row and its two dialogs share. */
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--color-text);
+  font-size: 0.95rem;
+}
+
+.quiet {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.dialogHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.dialogHeader h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.dialogHeader p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.95rem;
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

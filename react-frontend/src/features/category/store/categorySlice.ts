@@ -1,19 +1,10 @@
-import {
-  createAsyncThunk,
-  createSelector,
-  createSlice,
-  type PayloadAction,
-} from '@reduxjs/toolkit';
-import type {
-  CategoryState,
-  Category,
-  CategoryGoal,
-  CategoryGroup,
-} from '../types/category.types';
+import { createAsyncThunk, createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import type { CategoryState, Category, CategoryGoal, CategoryGroup } from '../types/category.types';
 import { apiClient, LoadingState } from '@/utils';
 import { categoryGroupsEndpoint } from '@/app/startupRequests';
-import type { RootState } from '@/app/store';
-import { createBudget, setSelectedBudget } from '@/features/budget/store/budgetSlice';
+import { addLoadingCases } from '@/utils/loadingCases';
+import type { AppDispatch, RootState } from '@/app/store';
+import { createBudget, selectSelectedMonth, setSelectedBudget } from '@/features/budget/store/budgetSlice';
 
 interface CreateCategoryPayload {
   name: string;
@@ -41,34 +32,22 @@ const initialCategoryState: CategoryState = {
   error: null,
 };
 
-export const fetchInflowAmount = createAsyncThunk<number>(
-  'categories/fetchInflowAmount',
-  async () => {
-    return await apiClient.get<number>('categories/inflow');
-  },
+export const fetchInflowAmount = createAsyncThunk<number>('categories/fetchInflowAmount', () =>
+  apiClient.get<number>('categories/inflow'),
 );
 
-export const fetchAllCategories = createAsyncThunk<Category[]>(
-  'categories/fetchAllCategories',
-  async () => {
-    return await apiClient.get<Category[]>('categories');
-  },
+export const fetchAllCategories = createAsyncThunk<Category[]>('categories/fetchAllCategories', () =>
+  apiClient.get<Category[]>('categories'),
 );
 
-export const fetchCategoryById = createAsyncThunk<Category, string>(
-  'categories/fetchCategoryById',
-  async (id: string) => {
-    const res = await apiClient.get<Category>(`categories/${id}`);
-    return res;
-  },
+export const fetchCategoryById = createAsyncThunk<Category, string>('categories/fetchCategoryById', (id) =>
+  apiClient.get<Category>(`categories/${id}`),
 );
 
-export const createCategory = createAsyncThunk<
-  CreateCategoryResponse,
-  CreateCategoryPayload
->('categories/createCategory', async (category) => {
-  return await apiClient.post<CreateCategoryResponse>('categories', category);
-});
+export const createCategory = createAsyncThunk<CreateCategoryResponse, CreateCategoryPayload>(
+  'categories/createCategory',
+  (category) => apiClient.post<CreateCategoryResponse>('categories', category),
+);
 
 export const moveMoney = createAsyncThunk<
   { operationId: string },
@@ -78,27 +57,20 @@ export const moveMoney = createAsyncThunk<
 export const updateCategoryBudget = createAsyncThunk<
   { budgeted: number },
   { budgeted: number; categoryId: string; month: string }
->(
-  'categories/updateCategoryBudget',
-  async ({ budgeted, categoryId, month }) => {
-    await apiClient.patch(`categories/${categoryId}/${month}`, {
-      budgeted: budgeted,
-    });
-    return { budgeted, categoryId, month };
-  },
-);
+>('categories/updateCategoryBudget', async ({ budgeted, categoryId, month }) => {
+  await apiClient.patch(`categories/${categoryId}/${month}`, { budgeted });
+  return { budgeted };
+});
 
 export interface CategoryDetails {
   note?: string;
   description?: string;
 }
 
-export const updateCategoryDetails = createAsyncThunk<
-  CategoryDetails,
-  { categoryId: string } & CategoryDetails
->('categories/updateCategoryDetails', async ({ categoryId, ...details }) => {
-  return await apiClient.put<CategoryDetails>(`categories/${categoryId}/details`, details);
-});
+export const updateCategoryDetails = createAsyncThunk<CategoryDetails, { categoryId: string } & CategoryDetails>(
+  'categories/updateCategoryDetails',
+  ({ categoryId, ...details }) => apiClient.put<CategoryDetails>(`categories/${categoryId}/details`, details),
+);
 
 // Only drafts a description; nothing is stored until updateCategoryDetails.
 export async function suggestCategoryDescription(categoryId: string): Promise<string> {
@@ -110,12 +82,10 @@ export async function suggestCategoryDescription(categoryId: string): Promise<st
 }
 
 // The server returns the goal as stored, with fields its type does not use cleared.
-export const updateCategoryGoal = createAsyncThunk<
-  CategoryGoal,
-  { categoryId: string; goal: CategoryGoal }
->('categories/updateCategoryGoal', async ({ categoryId, goal }) => {
-  return await apiClient.put<CategoryGoal>(`categories/${categoryId}/goal`, goal);
-});
+export const updateCategoryGoal = createAsyncThunk<CategoryGoal, { categoryId: string; goal: CategoryGoal }>(
+  'categories/updateCategoryGoal',
+  ({ categoryId, goal }) => apiClient.put<CategoryGoal>(`categories/${categoryId}/goal`, goal),
+);
 
 export const deleteCategoryGoal = createAsyncThunk<void, string>(
   'categories/deleteCategoryGoal',
@@ -188,26 +158,23 @@ export const fetchAllCategoryGroups = createAsyncThunk<CategoryGroup[], string>(
   'categoryGroups/fetchAllCategoryGroups',
   async (month: string) => {
     const res = await apiClient.get<CategoryGroup[]>(categoryGroupsEndpoint(month));
-    return res.map((group) => {
-      if (group.id === HIDDEN_GROUP_ID) {
-        group.collapsed = true;
-      }
-      return group;
-    });
+    return res.map((group) => (group.id === HIDDEN_GROUP_ID ? { ...group, collapsed: true } : group));
   },
 );
+
+/** A write may finish after the user has moved to another month. */
+export const refreshSelectedCategoryGroups = () => (dispatch: AppDispatch, getState: () => RootState) => {
+  const month = selectSelectedMonth(getState());
+  if (month) void dispatch(fetchAllCategoryGroups(month));
+};
 
 const categoriesSlice = createSlice({
   name: 'categories',
   initialState: initialCategoryState,
   reducers: {
     toggleGroupCollapse: (state, action: PayloadAction<string>) => {
-      const group = state.allCategoryGroups.find(
-        (group) => group.id === action.payload,
-      );
-      if (group) {
-        group.collapsed = !group.collapsed;
-      }
+      const group = state.allCategoryGroups.find((g) => g.id === action.payload);
+      if (group) group.collapsed = !group.collapsed;
     },
   },
   extraReducers: (builder) => {
@@ -227,22 +194,7 @@ const categoriesSlice = createSlice({
       })
       .addCase(fetchInflowAmount.rejected, (state, action) => {
         state.inflowLoading = LoadingState.ERROR;
-        state.inflowAmount = 0;
         state.error = action.error.message ?? null;
-      })
-      .addCase(fetchAllCategories.pending, (state) => {
-        state.loading = LoadingState.PENDING;
-        state.error = null;
-      })
-      .addCase(fetchAllCategories.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
-        state.allCategories = action.payload;
-        state.error = null;
-      })
-      .addCase(fetchAllCategories.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
-        state.allCategories = [];
-        state.error = action.error.message ?? 'Failed to load categories';
       })
       .addCase(createCategory.fulfilled, (state, action) => {
         const { id, name, categoryGroupId } = action.payload;
@@ -262,11 +214,7 @@ const categoriesSlice = createSlice({
 
         state.allCategories.push(newCategory);
 
-        const group = state.allCategoryGroups.find((g) => g.id === categoryGroupId);
-        if (group) {
-          group.categories.push(newCategory);
-        }
-
+        state.allCategoryGroups.find((g) => g.id === categoryGroupId)?.categories.push(newCategory);
         state.error = null;
       })
       .addCase(createCategory.rejected, (state, action) => {
@@ -296,14 +244,10 @@ const categoriesSlice = createSlice({
         const { categoryId } = action.meta.arg;
         // the server returns the trimmed values it stored
         const { note, description } = action.payload;
-        const apply = (cat: Category) => {
+        forEachCategoryCopy(state, categoryId, (cat) => {
           if (note !== undefined && note !== null) cat.note = note;
           if (description !== undefined && description !== null) cat.description = description;
-        };
-        state.allCategories.filter((c) => c.id === categoryId).forEach(apply);
-        for (const group of state.allCategoryGroups) {
-          group.categories.filter((c) => c.id === categoryId).forEach(apply);
-        }
+        });
       })
       .addCase(updateCategory.fulfilled, (state, action) => {
         const { category, changes } = action.meta.arg;
@@ -356,30 +300,42 @@ const categoriesSlice = createSlice({
       })
       .addCase(fetchCategoryById.fulfilled, (state, action) => {
         state.loading = LoadingState.SUCCESS;
-        const index = state.allCategories.findIndex(
-          (c) => c.id === action.payload.id,
-        );
-        if (index !== -1) {
-          state.allCategories[index] = action.payload;
-        } else {
-          state.allCategories.push(action.payload);
-        }
+        const index = state.allCategories.findIndex((c) => c.id === action.payload.id);
+        if (index !== -1) state.allCategories[index] = action.payload;
+        else state.allCategories.push(action.payload);
         state.error = null;
       })
-      .addCase(fetchAllCategoryGroups.pending, (state) => {
+      .addCase(fetchAllCategoryGroups.pending, (state, action) => {
+        state.groupsRequestId = action.meta.requestId;
         state.loading = LoadingState.PENDING;
         state.error = null;
       })
       .addCase(fetchAllCategoryGroups.fulfilled, (state, action) => {
+        if (state.groupsRequestId !== action.meta.requestId) return;
+        delete state.groupsRequestId;
         state.loading = LoadingState.SUCCESS;
         state.allCategoryGroups = action.payload ?? [];
         state.groupsMonth = action.meta.arg;
         state.error = null;
       })
       .addCase(fetchAllCategoryGroups.rejected, (state, action) => {
+        if (state.groupsRequestId !== action.meta.requestId) return;
+        delete state.groupsRequestId;
         state.loading = LoadingState.ERROR;
         state.error = action.error.message ?? 'Failed to load category groups';
       });
+    addLoadingCases(
+      builder,
+      fetchAllCategories,
+      'Failed to load categories',
+      (state, action) => {
+        state.allCategories = action.payload;
+        state.error = null;
+      },
+      (state) => {
+        state.allCategories = [];
+      },
+    );
   },
 });
 
@@ -391,10 +347,8 @@ const selectCategoriesState = (state: RootState) => state.categories;
 const selectBudgetState = (state: RootState) => state.budgets;
 
 export const selectCategoryGroups = (state: RootState) => state.categories;
-export const selectInflowAmount = (state: RootState) =>
-  state.categories.inflowAmount;
-export const selectCategoryLoading = (state: RootState) =>
-  state.categories.loading;
+export const selectInflowAmount = (state: RootState) => state.categories.inflowAmount;
+export const selectCategoryLoading = (state: RootState) => state.categories.loading;
 /** True once Ready to Assign is known; it stays up while it reloads. */
 export const selectInflowLoaded = (state: RootState) => state.categories.inflowLoaded;
 

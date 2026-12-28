@@ -24,19 +24,19 @@ func TestOpenTypedPassword(t *testing.T) {
 	ctx := context.Background()
 
 	tests := []struct {
-		name string
-		deps WorkerDeps
-		in   model.StatementInput
-		want string
+		name      string
+		passwords StatementPasswords
+		in        model.StatementInput
+		want      string
 	}{
-		{"sealed", WorkerDeps{SecretBox: box}, model.StatementInput{SealedPassword: sealed}, "hunter2"},
-		{"plain, from an older job", WorkerDeps{SecretBox: box}, model.StatementInput{Password: "old"}, "old"},
-		{"none", WorkerDeps{SecretBox: box}, model.StatementInput{}, ""},
-		{"no key on cipher", WorkerDeps{}, model.StatementInput{SealedPassword: sealed}, ""},
-		{"different key", WorkerDeps{SecretBox: other}, model.StatementInput{SealedPassword: sealed}, ""},
+		{"sealed", StatementPasswords{Box: box}, model.StatementInput{SealedPassword: sealed}, "hunter2"},
+		{"plain, from an older job", StatementPasswords{Box: box}, model.StatementInput{Password: "old"}, "old"},
+		{"none", StatementPasswords{Box: box}, model.StatementInput{}, ""},
+		{"no key on cipher", StatementPasswords{}, model.StatementInput{SealedPassword: sealed}, ""},
+		{"different key", StatementPasswords{Box: other}, model.StatementInput{SealedPassword: sealed}, ""},
 	}
 	for _, tt := range tests {
-		if got := openTypedPassword(ctx, tt.deps, tt.in); got != tt.want {
+		if got := tt.passwords.typed(ctx, tt.in); got != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
 		}
 	}

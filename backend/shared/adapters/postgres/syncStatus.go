@@ -22,8 +22,7 @@ const mailGap = `CASE WHEN c.paused_at IS NOT NULL THEN least(c.paused_at,coales
  WHEN c.status<>'active' OR coalesce(c.last_sync_at,c.created_at)<now()-interval '2 days' THEN coalesce(c.last_sync_at,c.created_at) END`
 
 func (r *syncStatusRepo) SyncStatus(ctx context.Context, b, user uuid.UUID) (model.SyncStatus, error) {
-	var out model.SyncStatus
-	err := r.Executor(ctx).QueryRow(ctx, `WITH mailbox AS (
+	return queryValue[model.SyncStatus](ctx, r, `WITH mailbox AS (
   SELECT c.id,c.account,c.connected_by,`+mailGap+` AS gap FROM mail_connections c WHERE $1=ANY(c.budget_ids) AND c.deleted_at IS NULL
  ), imported AS (
   SELECT mail_account,max(reported_at) AS at FROM inbound_messages WHERE budget_id=$1 AND outcome='transaction_created' GROUP BY mail_account
@@ -32,6 +31,6 @@ func (r *syncStatusRepo) SyncStatus(ctx context.Context, b, user uuid.UUID) (mod
   'lastImportAt',(SELECT max(at) FROM imported),
   'failed',(SELECT count(*) FROM jobs WHERE budget_id=$1 AND status='dead' AND deleted_at IS NULL AND completed_at>now()-interval '30 days'),
   'mailboxes',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'lastImportAt',i.at)),'[]') FROM mailbox m LEFT JOIN imported i ON i.mail_account=m.account WHERE m.connected_by=$2))`,
-		b, user).Scan(&out)
-	return out, err
+		b, user,
+	)
 }

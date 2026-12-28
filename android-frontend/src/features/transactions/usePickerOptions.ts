@@ -6,9 +6,10 @@ import { formatCurrency } from '../../utils/date';
 /**
  * Account, payee and category choices in the order the transaction editor
  * lists them: open accounts; payees then transfers; Inflow then the budget's
- * groups. For forms other than the editor (recurring rules, prediction review).
+ * groups, like the web picker. With a month, each category also says what is
+ * available in it.
  */
-export function usePickerOptions() {
+export function usePickerOptions(month?: string) {
   const accounts = useAppSelector((state) => state.accounts.allAccounts);
   const payees = useAppSelector((state) => state.payees.allPayees);
   const groups = useAppSelector((state) => state.categories.allCategoryGroups);
@@ -47,13 +48,17 @@ export function usePickerOptions() {
       .flatMap((group) =>
         group.categories
           .filter((category) => category.id && !category.hidden && !category.deleted)
-          .map((category) => ({
-            id: category.id as string,
-            label: category.name,
-            group: group.isSystem ? 'Inflow' : group.name
-          }))
+          .map((category) => {
+            const available = month ? category.balance?.[month] : undefined;
+            return {
+              id: category.id as string,
+              label: category.name,
+              sublabel: group.isSystem || available === undefined ? undefined : `${formatCurrency(available)} available`,
+              group: group.isSystem ? 'Inflow' : group.name
+            };
+          })
       );
-  }, [groups]);
+  }, [groups, month]);
 
   return { accountOptions, payeeOptions, categoryOptions };
 }

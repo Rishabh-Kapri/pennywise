@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '../../../utils/api';
 import type { AmountTotals, PaginationResponse } from '../../../utils/constants';
 import type { Transaction } from '../types';
+import { errorText } from '../../../utils/errors';
+
+export type TransactionTotals = AmountTotals & { count: number };
 
 /**
  * A filtered, paged transaction list kept by the screen rather than the store,
@@ -15,7 +18,7 @@ export function useTransactionPages(query: string | null) {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // the server sums every match, so these hold before the last page is loaded
-  const [totals, setTotals] = useState<(AmountTotals & { count: number }) | null>(null);
+  const [totals, setTotals] = useState<TransactionTotals | null>(null);
   // the newest request wins; an older one finishing late is dropped
   const requestId = useRef(0);
 
@@ -41,7 +44,7 @@ export function useTransactionPages(query: string | null) {
       setItems([]);
       setNextCursor(null);
       setTotals(null);
-      setError(err instanceof Error ? err.message : 'Failed to load transactions');
+      setError(errorText(err, 'Failed to load transactions'));
     } finally {
       if (id === requestId.current) setIsLoading(false);
     }

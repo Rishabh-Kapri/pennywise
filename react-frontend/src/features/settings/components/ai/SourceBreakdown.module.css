@@ -1,0 +1,121 @@
+/* ── Source breakdown ────────────────────────────────────────── */
+
+.breakdown {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.subheading {
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* 2px surface gaps between segments, rounded only at the two ends */
+.bar {
+  height: 12px;
+  display: flex;
+  gap: 2px;
+}
+
+.barSegment {
+  position: relative;
+  min-width: 4px;
+  flex-basis: 0;
+  background: var(--src);
+  transition: opacity 0.15s ease;
+}
+
+.barSegment:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.barSegment:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.barSegment:only-child {
+  border-radius: 4px;
+}
+
+/* taller invisible hit area than the 12px mark */
+.barSegment::after {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+
+.barSegmentDim {
+  opacity: 0.35;
+}
+
+.barTooltip {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 240px;
+  padding: 0.5rem 0.65rem;
+  display: grid;
+  gap: 0.1rem;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 8px;
+  background: var(--color-popover, var(--color-surface));
+  box-shadow: var(--shadow-popover, 0 8px 24px rgba(0, 0, 0, 0.2));
+  color: var(--color-text);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.barTooltip small {
+  color: var(--color-text-secondary);
+}
+
+.legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 0.35rem 1.25rem;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  transition: opacity 0.15s ease;
+}
+
+.legendDim {
+  opacity: 0.45;
+}
+
+.legendLabel {
+  flex: 1;
+  color: var(--color-text);
+}
+
+.legendValue {
+  color: var(--color-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.legendShare {
+  min-width: 3ch;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barSegment,
+.legend li {
+    transition: none;
+  }
+}

@@ -59,6 +59,8 @@ export interface Transaction {
    * from an old copy is refused (412) instead of overwriting a newer change.
    */
   version?: number;
+  /** Only on an optimistic row. A draft copied from it depends on this save. */
+  pendingEditId?: string;
 }
 
 export interface TransactionPrediction {
@@ -173,6 +175,7 @@ export interface TransactionStatusDTO {
 
 export interface TransactionState {
   transactions: Transaction[];
+  /** Displayed over the confirmed rows until each transaction's last edit settles. */
   optimisticTransactions: Record<string, Transaction>;
   loading: LoadingState;
   loadingMore: LoadingState;
@@ -195,7 +198,7 @@ export interface MonthGroupStats {
 
 export type ListItem =
   | { type: 'header'; key: string; label: string; stats: MonthGroupStats }
-  | { type: 'row'; txn: Transaction; originalIndex: number };
+  | { type: 'row'; txn: Transaction };
 
 /** A column of the transactions table. */
 export interface TransactionColumns {
@@ -207,7 +210,6 @@ export interface TransactionColumns {
     minWidth?: number | string;
     overflow?: string;
   };
-  className?: string[];
-  headerClassName?: string[];
+  className?: string;
   render?: (txn: Transaction) => ReactNode;
 }

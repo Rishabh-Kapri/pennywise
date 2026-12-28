@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { getTodaysDate } from '@/utils/date.utils';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { apiClient } from '../../utils/api';
 
 type Part = { accountId: string; amount: number; rate?: number };
@@ -72,10 +73,6 @@ export type LoanQuote = { balance: number; emi: number; rate: number; nextDue: s
 type Details = { interestRate: number; monthlyPayment: number; loanStartDate: string; interestByMonth?: boolean };
 const path = 'loan-metadata/links';
 
-export const today = () => {
-  const d = new Date();
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-};
 export const isDay = (value: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   !Number.isNaN(Date.parse(value)) &&
@@ -146,13 +143,34 @@ export function useLoanLinks(
   accounts: { id?: string; name: string; budgetId: string; balance?: number }[],
   metadata: Record<string, Details>,
 ) {
-  const [links, setLinks] = useState<Links>();
-  const [checks, setChecks] = useState<LoanCheck[]>([]);
-  const [postings, setPostings] = useState<LoanPosting[]>([]);
+  // A return to the same loan is a new selection. All three responses must
+  // belong to this visit before the history or its write actions are available.
+  const selection = useMemo(() => ({ id }), [id]);
+  const active = useRef<typeof selection | null>(null);
+  const [loaded, setLoaded] = useState<{
+    selection: typeof selection;
+    links: Links;
+    checks: LoanCheck[];
+    postings: LoanPosting[];
+  }>();
+  const history = loaded?.selection === selection ? loaded : undefined;
+  const links = history?.links;
+  const checks = history?.checks ?? [];
+  const postings = history?.postings ?? [];
   const [prepaying, setPrepaying] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+  useLayoutEffect(() => {
+    active.current = selection;
+    setPrepaying('');
+    setBusy(false);
+    setError('');
+    return () => {
+      active.current = null;
+    };
+  }, [selection]);
+
   // Editing a loan's details moves its calculated balance and first terms.
   const key = JSON.stringify([accounts.map((a) => [a.budgetId, a.id, a.balance]), metadata]);
   useEffect(() => {
@@ -164,19 +182,20 @@ export function useLoanLinks(
       apiClient.get<LoanPosting[]>(`loan-metadata/${id}/prepayments`),
     ])
       .then(([value, balances, paid]) => {
-        if (!live) return;
-        setLinks(value);
-        setChecks(balances);
-        setPostings(paid);
+        if (!live || active.current !== selection) return;
+        setLoaded({ selection, links: value, checks: balances, postings: paid });
         setError('');
       })
       .catch(() => {
-        if (live) setError('Could not load the loan history.');
+        if (live && active.current === selection) {
+          setLoaded(undefined);
+          setError('Could not load the loan history.');
+        }
       });
     return () => {
       live = false;
     };
-  }, [key, id, reload]);
+  }, [key, id, reload, selection]);
 
   const termsOf = (accountId: string) => (links?.terms ?? []).filter((t) => t.accountId === accountId);
   const termOn = (accountId: string, day: string) => termsOf(accountId).find((t) => t.effectiveOn <= day);
@@ -207,27 +226,27 @@ export function useLoanLinks(
     ...postings,
   ];
   const choices = accounts.flatMap((a) =>
-    a.id && metadata[a.id] && a.id !== id && !open.some((p) => covers(p, a.id as string))
-      ? [a.id]
-      : [],
+    a.id && metadata[a.id] && a.id !== id && !open.some((p) => covers(p, a.id as string)) ? [a.id] : [],
   );
   const name = (accountId: string) => accounts.find((a) => a.id === accountId)?.name ?? 'Loan';
   const startOf = (accountId: string) => metadata[accountId]?.loanStartDate ?? '';
 
   async function run(work: () => Promise<unknown>) {
-    if (busy) return false;
+    if (!links || busy || active.current !== selection) return false;
     setBusy(true);
     setError('');
     try {
       await work();
+      if (active.current !== selection) return false;
       setReload((v) => v + 1);
       return true;
     } catch (e) {
+      if (active.current !== selection) return false;
       const message = e instanceof Error ? e.message : '';
       setError(message || 'Could not save. Refresh and try again.');
       return false;
     } finally {
-      setBusy(false);
+      if (active.current === selection) setBusy(false);
     }
   }
   const post = (body: object) => run(() => apiClient.post(path, { revision: links?.revision, ...body }));
@@ -237,14 +256,13 @@ export function useLoanLinks(
     ready: !!links,
     revision: links?.revision,
     terms,
-    current: termOn(id, today()) ?? terms[terms.length - 1],
+    current: termOn(id, getTodaysDate()) ?? terms[terms.length - 1],
     termOn,
     start: startOf(id),
     startOf,
     interestByMonth: !!metadata[id]?.interestByMonth,
     linkableFrom,
     settlement: links?.settlements.find((x) => x.accountId === id),
-    settlements: links?.settlements ?? [],
     plan,
     source,
     payments,

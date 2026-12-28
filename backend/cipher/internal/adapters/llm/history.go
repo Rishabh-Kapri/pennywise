@@ -1,6 +1,7 @@
 package llmAdapter
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
@@ -96,10 +97,7 @@ func clockOf(at time.Time) *time.Duration {
 }
 
 func closeInTime(a, b time.Duration) bool {
-	gap := a - b
-	if gap < 0 {
-		gap = -gap
-	}
+	gap := (a - b).Abs()
 	return gap <= sameTimeOfDay || 24*time.Hour-gap <= sameTimeOfDay
 }
 
@@ -145,10 +143,7 @@ func groupHistory(past []sharedModel.PastPayment, names map[string]string, clock
 		}
 	}
 	slices.SortStableFunc(groups, func(x, y historyGroup) int {
-		if x.count != y.count {
-			return y.count - x.count
-		}
-		return y.sameTime - x.sameTime
+		return cmp.Or(y.count-x.count, y.sameTime-x.sameTime)
 	})
 	return groups[:min(len(groups), historyGroups)]
 }

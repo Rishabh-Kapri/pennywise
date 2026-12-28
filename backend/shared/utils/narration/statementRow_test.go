@@ -1,6 +1,10 @@
 package narration
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
 
 // Made-up narrations in the shapes banks print.
 
@@ -12,15 +16,11 @@ func TestParseStatementRowUPITail(t *testing.T) {
 	if line.Clean != "UPI-Example Coffee Ro-paytm.d12345678901@pty-YESB0MCHUPI-111122223333-Payment from Phone" {
 		t.Errorf("clean = %q", line.Clean)
 	}
-	if line.ValueDate != "2026-10-02" {
-		t.Errorf("value date = %q", line.ValueDate)
-	}
+	assert.EqualValues(t, "2026-10-02", line.ValueDate, "value date")
 	if line.Channel != ChannelUPI || line.Ref != "111122223333" || line.VPA != "paytm.d12345678901@pty" {
 		t.Errorf("parsed = %+v", line.Parsed)
 	}
-	if line.Merchant != "EXAMPLE COFFEE RO" {
-		t.Errorf("merchant = %q", line.Merchant)
-	}
+	assert.EqualValues(t, "EXAMPLE COFFEE RO", line.Merchant, "merchant")
 }
 
 func TestParseStatementRowWrapSpaces(t *testing.T) {
@@ -32,9 +32,7 @@ func TestParseStatementRowWrapSpaces(t *testing.T) {
 	if line.Channel != ChannelUPI || line.Ref != "444455556666" || line.VPA != "getepay.abc123@icici" {
 		t.Errorf("parsed = %+v", line.Parsed)
 	}
-	if line.Merchant != "EXAMPLE CAFE" {
-		t.Errorf("merchant = %q", line.Merchant)
-	}
+	assert.EqualValues(t, "EXAMPLE CAFE", line.Merchant, "merchant")
 }
 
 func TestParseStatementRowGenericRef(t *testing.T) {

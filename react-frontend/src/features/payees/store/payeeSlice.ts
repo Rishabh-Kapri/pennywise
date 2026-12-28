@@ -1,5 +1,6 @@
 import { apiClient, LoadingState } from '@/utils';
 import type { Payee, PayeeMatchType, PayeeMergeResult, PayeeRule, PayeeState, PayeeStats } from '../types/payee.types';
+import { addLoadingCases } from '@/utils/loadingCases';
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 const initialState: PayeeState = {
@@ -12,12 +13,8 @@ const initialState: PayeeState = {
   rulesError: null,
 };
 
-export const fetchAllPayees = createAsyncThunk<Payee[]>(
-  'payees/fetchAllPayees',
-  async () => {
-    const res = await apiClient.get<Payee[]>(`payees`);
-    return res;
-  },
+export const fetchAllPayees = createAsyncThunk<Payee[]>('payees/fetchAllPayees', () =>
+  apiClient.get<Payee[]>('payees'),
 );
 
 export const fetchPayeeStats = createAsyncThunk<PayeeStats[]>('payees/fetchPayeeStats', async () => {
@@ -116,20 +113,11 @@ const payeesSlice = createSlice({
   initialState,
   reducers: {},
   extraReducers: (builder) => {
+    addLoadingCases(builder, fetchAllPayees, 'Failed to load payees', (state, action) => {
+      state.allPayees = action.payload ?? [];
+      state.error = null;
+    });
     builder
-      .addCase(fetchAllPayees.pending, (state) => {
-        state.loading = LoadingState.PENDING;
-        state.error = null;
-      })
-      .addCase(fetchAllPayees.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
-        state.allPayees = action.payload ?? [];
-        state.error = null;
-      })
-      .addCase(fetchAllPayees.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
-        state.error = action.error.message ?? 'Failed to load payees';
-      })
       .addCase(fetchPayeeStats.fulfilled, (state, action) => {
         state.statsById = Object.fromEntries(action.payload.map((stats) => [stats.payeeId, stats]));
       })

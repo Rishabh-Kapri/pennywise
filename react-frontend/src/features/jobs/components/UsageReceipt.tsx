@@ -1,7 +1,8 @@
 import { formatTokens, formatUsd } from '@/utils/format';
 import { stepUsage, totalUsage } from '../jobUsage';
 import type { JobSummary } from '../types/job.types';
-import styles from './Jobs.module.css';
+import parts from './JobParts.module.css';
+import styles from './UsageReceipt.module.css';
 
 /** "$0.0021", or "not reported" for a provider that doesn't say what it charged. */
 function costText(priced: boolean, micros: number): string {
@@ -23,7 +24,7 @@ export function UsageReceipt({ jobs }: { jobs: JobSummary[] }) {
 
   return (
     <div className={styles.usage}>
-      <h4 className={styles.detailHeading}>AI cost</h4>
+      <h4 className={parts.detailHeading}>AI cost</h4>
       <dl className={styles.usageLines}>
         {steps.map((step) => (
           <div key={step.jobId} className={styles.usageLine}>

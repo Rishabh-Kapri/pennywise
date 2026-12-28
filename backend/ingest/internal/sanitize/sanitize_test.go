@@ -75,3 +75,49 @@ func TestBankAlertFormatting(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyReallyHiddenTextIsRemoved(t *testing.T) {
+	const page = `<div class="container"><p class="note big">PAID</p><p class="preheader note">SECRET</p></div>`
+	for name, c := range map[string]struct{ css, body, want string }{
+		"descendant rule hides only its target": {`.container .preheader{display:none}`, page, "PAID"},
+		"compound rule needs every class":       {`.note.preheader{display:none}`, page, "PAID"},
+		"tag, id and child selectors":           {`#x > p.a, td span{display:none}`, `<div id="x"><p class="a">SECRET</p><b><p class="a">PAID</p></b></div>`, "PAID"},
+		"a rule for small screens":              {`@media only screen and (max-width:600px){.a{display:none!important}}`, `<p class="a">PAID</p>`, "PAID"},
+		"a small-screen range":                  {`@media (width <= 480px), print{.a{display:none}}`, `<p class="a">PAID</p>`, "PAID"},
+		"a rule for wide screens":               {`@media screen and (min-width:1px){.b{display:none}}`, `<p>PAID</p><p class="b">SECRET</p>`, "PAID"},
+		"a nested rule and an HTML comment":     {`<!-- @media screen{@supports (display:grid){.b{display:none}}} -->`, `<p>PAID</p><p class="b">SECRET</p>`, "PAID"},
+		"inline style beats a class":            {`.a{display:none}`, `<p class="a" style="display:block">PAID</p><p class="a">SECRET</p>`, "PAID"},
+		"important beats inline style":          {`.a{display:none!important}`, `<p>PAID</p><p class="a" style="display:block">SECRET</p>`, "PAID"},
+		"the more specific rule wins":           {`p.a{display:block}.a{display:none}`, `<p class="a">PAID</p><div class="a">SECRET</div>`, "PAID"},
+
+		"white on a stylesheet background":     {`.h{background:#004c8f}`, `<div class="h"><span style="color:#ffffff">PAID</span></div>`, "PAID"},
+		"white on a background image":          {`.h{background:url(x.png) #fff}`, `<div class="h"><span style="color:#fff">PAID</span></div>`, "PAID"},
+		"white wrapper around dark text":       {``, `<div style="color:#fff"><b style="color:#111">PAID</b><font color="#333"></font>SECRET</div>`, "PAID"},
+		"white wrapper around a coloured cell": {``, `<div style="color:#fff"><p style="background-color:#004c8f">PAID</p>SECRET</div>`, "PAID"},
+		"white on white from the stylesheet":   {`.h{background:#FFF} .s{color:white}`, `<div class="h">PAID<span class="s">SECRET</span></div>`, "PAID"},
+		"colour matching a class background":   {`.h{background-color:rgb(0, 76, 143)}`, `<div class="h">PAID<span style="color:#004c8f">SECRET</span></div>`, "PAID"},
+		"transparent colour":                   {``, `<p>PAID</p><p style="color:rgba(0,0,0,0)">SECRET</p>`, "PAID"},
+
+		"font size 0 wrapper with a sized child": {``, `<div style="font-size:0px">SECRET<div style="font-size:13px">PAID</div></div>`, "PAID"},
+		"font shorthand resets the size":         {``, `<div style="font-size:0">SECRET<p style="font:bold 14px/20px Arial">PAID</p></div>`, "PAID"},
+		"font size 0 children stay hidden":       {`.s{font-size:0}`, `<p>PAID</p><div class="s"><p style="font-size:2em">SECRET</p></div>`, "PAID"},
+		"font shorthand hides":                   {``, `<p>PAID</p><p style="font:0/0 a">SECRET</p>`, "PAID"},
+		"visible child of a hidden parent":       {``, `<div style="visibility:hidden">SECRET<p style="visibility:visible">PAID</p></div>`, "PAID"},
+		"nothing shows inside display none":      {``, `<p>PAID</p><div style="display:none"><p style="display:block;font-size:13px">SECRET</p></div>`, "PAID"},
+	} {
+		if got := Text(`<style>` + c.css + `</style>` + c.body); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestStylesheetLimitsLeaveThePlainTextFallbackInControl(t *testing.T) {
+	for _, css := range []string{
+		strings.Repeat(" ", maxCSSBytes+1),
+		strings.Repeat("@media all {", maxCSSDepth+2) + ".hidden{display:none}" + strings.Repeat("}", maxCSSDepth+2),
+	} {
+		if got := Text("<style>" + css + "</style>paid<span class='hidden'>hidden</span>"); got != "" {
+			t.Fatalf("partial HTML after exceeding CSS limits: %q", got)
+		}
+	}
+}

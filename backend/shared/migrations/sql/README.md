@@ -87,6 +87,9 @@ top to bottom with no ALTER history to replay.
 | `00078_memory` | The agent's long-term memory: episodes with the facts they link, feedback, and notes |
 | `00079_refund_notices` | Refunds a shop has written about, until someone says whether to expect them |
 | `00080_bill_files` | PDFs of emailed bills, and the mailbox of a document that came from one |
+| `00081_agent_activity_privileges` | Restrict the session activity view and query text functions to privileged roles. Requires the catalog owner. Without it, cipher disables free-form SQL. Monitoring logins can use `pg_read_all_stats`. |
+| `00082_user_removal` | Purge history of permanently removed budgets and retry local file cleanup |
+| `00083_loan_split_edits` | Keep corrected loan allocations across approval and note edits |
 
 ## Commands (from `backend/go-pennywise-api`)
 

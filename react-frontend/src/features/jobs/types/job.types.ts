@@ -150,6 +150,7 @@ export interface MessagePrediction {
 
 /** The transaction a parked message would make. Only the parts Review reads. */
 export interface MessageDraft {
+  source?: { currency?: string };
   message?: { source?: string; sender?: string; subject?: string; receivedAt?: string };
   verdict?: { type?: string };
   entities?: { account?: string; merchant?: string; amount?: number; date?: string; currency?: string };
@@ -175,7 +176,7 @@ export interface MessageReview {
   /** Which of amount, account, date and merchant to double-check. */
   unsure?: string[];
   /** Set when the message has what a transaction needs, so it can continue. */
-  resume?: unknown;
+  resume?: { payload?: MessageDraft };
   /** The model's answer when it wasn't enough to go on. */
   suggestion?: MessagePrediction;
   /** The transaction it would make, for Review to finish. Absent before the details were read. */
@@ -188,6 +189,8 @@ export interface MessageReview {
 
 /** POST /messages/:id/create body: a person's own payee, category and account. */
 export interface ReviewChoice {
+  /** Only set after the reviewer enters the converted amount. */
+  currency?: 'INR';
   payeeName: string;
   categoryId: string;
   accountId: string;

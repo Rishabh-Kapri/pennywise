@@ -1,9 +1,11 @@
 package model
 
 import (
-	"errors"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func intPtr(v int) *int { return &v }
@@ -13,9 +15,7 @@ func TestCategoryGoalNormalize(t *testing.T) {
 
 	t.Run("defaults a NEED target to monthly and stamps the creation month", func(t *testing.T) {
 		g := CategoryGoal{Type: GoalTypeNeed, Target: 500, NeedsWholeAmount: true}
-		if err := g.Normalize(now); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, g.Normalize(now))
 		if g.Cadence != GoalCadenceMonthly || g.CadenceFrequency != 1 || g.CreationMonth != "2026-10" {
 			t.Fatalf("unexpected normalized goal: %+v", g)
 		}
@@ -26,9 +26,7 @@ func TestCategoryGoalNormalize(t *testing.T) {
 			Type: GoalTypeMonthlyFunding, Target: 100, Cadence: GoalCadenceWeekly,
 			Day: intPtr(3), NeedsWholeAmount: true, TargetMonth: "2027-01",
 		}
-		if err := g.Normalize(now); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, g.Normalize(now))
 		if g.Cadence != "" || g.Day != nil || g.NeedsWholeAmount || g.TargetMonth != "" {
 			t.Fatalf("stale schedule kept: %+v", g)
 		}
@@ -36,12 +34,8 @@ func TestCategoryGoalNormalize(t *testing.T) {
 
 	t.Run("monthly every month drops a stray target month", func(t *testing.T) {
 		g := CategoryGoal{Type: GoalTypeNeed, Target: 100, Cadence: GoalCadenceMonthly, TargetMonth: "2027-01"}
-		if err := g.Normalize(now); err != nil {
-			t.Fatal(err)
-		}
-		if g.TargetMonth != "" {
-			t.Fatalf("target month kept: %+v", g)
-		}
+		require.NoError(t, g.Normalize(now))
+		require.EqualValuesf(t, "", g.TargetMonth, "target month kept: %+v", g)
 	})
 
 	valid := []CategoryGoal{
@@ -55,9 +49,7 @@ func TestCategoryGoalNormalize(t *testing.T) {
 		{Type: GoalTypeNeed, Target: 50, Cadence: GoalCadenceNone, TargetMonth: "2027-03"},
 	}
 	for _, g := range valid {
-		if err := g.Normalize(now); err != nil {
-			t.Errorf("%+v: unexpected error %v", g, err)
-		}
+		assert.NoErrorf(t, g.Normalize(now), "%+v: unexpected error", g)
 	}
 
 	invalid := map[string]CategoryGoal{
@@ -75,8 +67,6 @@ func TestCategoryGoalNormalize(t *testing.T) {
 		"bad creation month":   {Type: GoalTypeDebt, Target: 10, CreationMonth: "Oct 2026"},
 	}
 	for name, g := range invalid {
-		if err := g.Normalize(now); !errors.Is(err, ErrInvalidGoal) {
-			t.Errorf("%s: want ErrInvalidGoal, got %v", name, err)
-		}
+		assert.ErrorIsf(t, g.Normalize(now), ErrInvalidGoal, "%s: want ErrInvalidGoal", name)
 	}
 }

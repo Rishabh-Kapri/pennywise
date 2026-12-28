@@ -2,7 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { ArrowRightLeft, ChevronRight, Eye, EyeOff, FolderInput, Pencil } from 'lucide-react-native';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { ErrorNote, TextField } from '../../../components/Form';
 import { PickerField, PickerOverlay, type PickerOption } from '../../../components/Picker';
@@ -12,29 +13,27 @@ import { formatCurrency } from '../../../utils/date';
 import { evaluateAmount } from '../../../utils/expression';
 import { fetchAllCategoryGroups, fetchInflowAmount, isUserGroup, updateCategory, moveMoney } from '../store/categorySlice';
 import type { Category } from '../types';
+import { errorText } from '../../../utils/errors';
 
 type Mode = 'menu' | 'rename' | 'move' | 'money';
 const READY_TO_ASSIGN = '__ready';
 
 /**
  * A category's actions (the web's CategoryActions menu and MovePopover):
- * rename, move to another group, hide or unhide, and move money. Opens on
- * the money move when `startWith` says so.
+ * rename, move to another group, hide or unhide, and move money.
  */
 export function CategoryActionsSheet({
   category,
   month,
-  startWith = 'menu',
   onClose
 }: {
   category: Category;
   month: string;
-  startWith?: Mode;
   onClose: () => void;
 }) {
   const dispatch = useAppDispatch();
   const groups = useAppSelector((state) => state.categories.allCategoryGroups);
-  const [mode, setMode] = useState<Mode>(startWith);
+  const [mode, setMode] = useState<Mode>('menu');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // the money move's other side; its picker sits beside the sheet, not in it
@@ -51,7 +50,7 @@ export function CategoryActionsSheet({
       dispatch(fetchInflowAmount());
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Please try again.');
+      setError(errorText(err));
       setBusy(false);
     }
   };
@@ -151,15 +150,13 @@ function MenuRow({
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.menuRow, pressed && styles.pressed, disabled && styles.disabled]}
+      style={({ pressed }) => [styles.menuRow, pressed && layout.pressed, disabled && styles.disabled]}
     >
       {icon}
-      <View style={styles.grow}>
+      <View style={layout.grow}>
         <AppText weight="semibold">{label}</AppText>
         {detail ? (
-          <AppText variant="caption" muted>
-            {detail}
-          </AppText>
+          <Caption>{detail}</Caption>
         ) : null}
       </View>
       {disabled ? null : <ChevronRight size={16} color={colors.faint} />}
@@ -181,7 +178,7 @@ export function RenameForm({
   const [name, setName] = useState(initial);
   const trimmed = name.trim();
   return (
-    <View style={styles.form}>
+    <View style={layout.gapMd}>
       <TextField
         label={label}
         value={name}
@@ -264,12 +261,12 @@ function MoveMoney({
   };
 
   return (
-    <View style={styles.form}>
-      <AppText variant="caption" muted>
+    <View style={layout.gapMd}>
+      <Caption>
         {covering
           ? `${category.name} is overspent by ${formatCurrency(-available)}.`
           : `${formatCurrency(available)} available in ${category.name}.`}
-      </AppText>
+      </Caption>
       <TextField label="Amount" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0" />
       <PickerField label={covering ? 'From' : 'To'} value={otherLabel} placeholder="Choose a category" onPress={onPick} />
       {error ? <ErrorNote>{error}</ErrorNote> : null}
@@ -290,8 +287,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     borderRadius: radii.md
   },
-  pressed: { opacity: 0.7 },
-  disabled: { opacity: 0.5 },
-  grow: { flex: 1, minWidth: 0 },
-  form: { gap: spacing.md }
+  disabled: { opacity: 0.5 }
 });

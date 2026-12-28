@@ -1,0 +1,67 @@
+.ruleCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.1rem;
+  background: var(--color-surface-secondary);
+  border: 1px solid color-mix(in srgb, var(--color-text) 6%, transparent);
+  border-radius: 12px;
+}
+
+.ruleCardPaused {
+  composes: ruleCard;
+  opacity: 0.62;
+}
+
+.ruleMain {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.ruleTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ruleName {
+  color: var(--color-text);
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+
+.ruleMeta {
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+}
+
+.ruleRight {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex: 0 0 auto;
+}
+
+.amountOutflow,
+.amountInflow {
+  font-size: 0.98rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.amountOutflow {
+  color: var(--color-text);
+}
+
+.amountInflow {
+  color: #1baf7a;
+}
+
+.ruleActions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}

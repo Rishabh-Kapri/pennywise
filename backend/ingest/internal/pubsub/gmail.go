@@ -39,7 +39,7 @@ type Config struct {
 }
 
 // Notifier queues the job for one mailbox notification
-// (service.MailboxService.Changed).
+// (service.SyncRequests.Changed).
 type Notifier interface {
 	Changed(ctx context.Context, n model.MailboxChanged) (job.EnqueueResult, error)
 }

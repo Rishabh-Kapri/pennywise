@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/google/uuid"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/google/uuid"
 )
 
 // JobReceiptStatus is what became of a receipt job's bill, as it stands now.
@@ -37,12 +37,6 @@ type JobReceipt struct {
 	TransactionID *uuid.UUID `json:"transactionId,omitempty"`
 }
 
-// WithReceipts lets the job list say what became of receipts, and show their
-// jobs in full to whoever added them.
-func WithReceipts(uploads repository.ReceiptUploadRepository, reads repository.ReceiptReadRepository) JobServiceOption {
-	return func(s *jobService) { s.uploads, s.reads = uploads, reads }
-}
-
 // jobReceipts is what a list of jobs needs to describe its receipt jobs.
 type jobReceipts struct {
 	user    uuid.UUID
@@ -60,7 +54,7 @@ func receiptPayload(j *job.Job) (p model.ReceiptReadPayload, ok bool) {
 }
 
 // receipts loads what became of the receipts among jobs. Nil when there are none.
-func (s *jobService) receipts(ctx context.Context, jobs []*job.Job) (*jobReceipts, error) {
+func (s *JobQueries) receipts(ctx context.Context, jobs []*job.Job) (*jobReceipts, error) {
 	if s.uploads == nil || s.reads == nil {
 		return nil, nil
 	}

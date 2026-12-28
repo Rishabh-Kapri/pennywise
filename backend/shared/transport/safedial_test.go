@@ -7,6 +7,8 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestIsPublicAddr(t *testing.T) {
@@ -39,8 +41,6 @@ func TestUserURLClientRefusesLoopback(t *testing.T) {
 		t.Fatalf("expected the dial to be refused as a non-public address, got %v", err)
 	}
 	res, err := NewUserURLClient(true).Do(req)
-	if err != nil {
-		t.Fatalf("allowPrivate should permit loopback: %v", err)
-	}
+	require.NoError(t, err, "allowPrivate should permit loopback")
 	res.Body.Close()
 }

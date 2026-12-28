@@ -89,13 +89,11 @@ func TestMigration00012_BackfillsEmptyKeyIDs(t *testing.T) {
 	up := strings.SplitN(strings.SplitN(string(body), "-- +goose Down", 2)[0], "-- +goose Up", 2)[1]
 
 	// Recreate the broken state: drop the constraint, store a key the old way.
-	_, err = pool.Exec(ctx, `ALTER TABLE api_keys DROP CONSTRAINT api_keys_key_id_not_empty`)
-	require.NoError(t, err)
+	mustExec(t, pool, `ALTER TABLE api_keys DROP CONSTRAINT api_keys_key_id_not_empty`)
 	broken := apiKeyRow(user, "")
 	require.NoError(t, NewAPIKeyRepository(pool).Create(ctx, broken))
 
-	_, err = pool.Exec(ctx, up)
-	require.NoError(t, err)
+	mustExec(t, pool, up)
 
 	var keyID string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT key_id FROM api_keys WHERE hashed_key = $1`, broken.HashedKey).Scan(&keyID))
@@ -124,10 +122,8 @@ func TestMigration00013_RenamesTheOldReferrerColumn(t *testing.T) {
 	require.NoError(t, err, "no-op on a database that already has the right name")
 	assert.Equal(t, "allowed_referrers", column())
 
-	_, err = pool.Exec(ctx, `ALTER TABLE api_keys RENAME COLUMN allowed_referrers TO allowed_referers`)
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, up)
-	require.NoError(t, err)
+	mustExec(t, pool, `ALTER TABLE api_keys RENAME COLUMN allowed_referrers TO allowed_referers`)
+	mustExec(t, pool, up)
 	assert.Equal(t, "allowed_referrers", column(), "an old database is brought in line")
 	require.NoError(t, NewAPIKeyRepository(pool).Create(ctx, apiKeyRow(newAuthUser(t, ctx), "k_"+uuid.NewString()[:12])))
 }

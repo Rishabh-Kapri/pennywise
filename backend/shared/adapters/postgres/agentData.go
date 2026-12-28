@@ -7,6 +7,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -72,14 +73,13 @@ func (r *agentDataRepo) Summarize(ctx context.Context, budgetID uuid.UUID, q mod
 	 JOIN budgets b ON b.id=t.budget_id
 	 JOIN accounts a ON a.id=t.account_id AND a.budget_id=t.budget_id AND NOT a.deleted
 	 LEFT JOIN categories c ON c.id=t.category_id AND c.budget_id=t.budget_id ` + tags + `
-	 WHERE t.budget_id=$1 AND NOT t.deleted AND t.status<>'REJECTED' AND t.date>=$2 AND t.date<=$3
-	  AND a.type IN ` + budgetAccountTypes + ` AND t.transfer_account_id IS NULL AND ` + only
-	args := []any{budgetID, q.StartDate, q.EndDate}
-	query, args = appendUUIDFilter(query, args, "t.account_id", q.AccountIDs)
-	query, args = appendUUIDFilter(query, args, "t.category_id", q.CategoryIDs)
-	query, args = appendUUIDFilter(query, args, "t.payee_id", q.PayeeIDs)
-	query, args = appendUUIDOverlapFilter(query, args, "t.tag_ids", q.TagIDs)
-	rows, err := r.Executor(ctx).Query(ctx, query+` GROUP BY 1,2 ORDER BY 2,3 DESC,1`, args...)
+	 WHERE t.budget_id=@budget AND NOT t.deleted AND t.status<>'REJECTED' AND t.date>=@start AND t.date<=@end
+      AND (COALESCE(cardinality(@tags::uuid[]), 0) = 0 OR t.tag_ids && @tags)
+      AND (COALESCE(cardinality(@payees::uuid[]), 0) = 0 OR t.payee_id = ANY(@payees))` + inAccounts + inCategories + `
+      AND a.type IN ` + budgetAccountTypes + ` AND t.transfer_account_id IS NULL AND ` + only
+	args := pgx.NamedArgs{"budget": budgetID, "start": q.StartDate, "end": q.EndDate,
+		"accounts": q.AccountIDs, "categories": q.CategoryIDs, "payees": q.PayeeIDs, "tags": q.TagIDs}
+	rows, err := r.Executor(ctx).Query(ctx, query+` GROUP BY 1,2 ORDER BY 2,3 DESC,1`, args)
 	if err != nil {
 		return nil, err
 	}

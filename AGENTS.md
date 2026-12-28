@@ -7,14 +7,12 @@ Personal budgeting app (YNAB-style) with AI transaction classification from bank
 |---|---|---|
 | `backend/go-pennywise-api` | Core REST API (Gin, pgx) | [AGENTS.md](backend/go-pennywise-api/AGENTS.md) |
 | `backend/cipher` | Email classification pipeline + chat agent | [AGENTS.md](backend/cipher/AGENTS.md) |
-| `backend/go-gmail` | Gmail Pub/Sub watcher → Temporal. Replaced by `ingest`; CI no longer builds or deploys it | [AGENTS.md](backend/go-gmail/AGENTS.md) |
 | `backend/ingest` | Message ingestion (email, SMS, API) → job queue | [AGENTS.md](backend/ingest/AGENTS.md) |
-| `backend/workflows` | Temporal worker + workflows. Replaced by the job queue; CI no longer builds or deploys it | [AGENTS.md](backend/workflows/AGENTS.md) |
 | `backend/shared` | Shared Go module (repos, models, middleware, transport) | [AGENTS.md](backend/shared/AGENTS.md) |
 | `react-frontend` | Main web app (React 19, Redux Toolkit) | [AGENTS.md](react-frontend/AGENTS.md) |
 | `android-frontend` | Expo React Native app | [AGENTS.md](android-frontend/AGENTS.md) |
 
-`backend/file-parser` (experimental) is not run anywhere. Don't extend it. `docs/` holds architecture notes.
+`docs/` holds architecture notes. Code from before the job queue (go-gmail, Temporal workflows, file-parser, the Redis queue) is on the `archive/old-code-2026-12-24` branch.
 
 ## Main flow
 
@@ -25,7 +23,6 @@ Gmail push → `ingest` → Postgres job queue → `cipher` classification → g
 - **Changed `backend/shared`? Re-vendor every Go service.** Docker and CI build with `-mod=vendor`. See [backend/shared/AGENTS.md](backend/shared/AGENTS.md).
 - **Migration numbers must be sequential and unique.** goose panics on a duplicate. Renumber yours to the end after rebasing (`backend/shared/migrations/sql`, guide in its `README.md`). A change to an existing table is a new file with an `ALTER`; never edit an applied one.
 - Every API call is budget-scoped by the `X-Budget-ID` header, and the user must be in `budget_members` (roles owner/editor/viewer; viewers may only read). `budgets.user_id` is the owner, whose AI keys run the budget. Service-to-service calls send the caller's own `INTERNAL_AUTH_TOKEN`; receivers accept the tokens listed in `SERVICE_TOKENS`.
-- Keep `workflow.GetVersion` gates intact. In-flight workflows replay against them.
 
 ## Run
 

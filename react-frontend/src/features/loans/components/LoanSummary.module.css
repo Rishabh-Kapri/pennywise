@@ -1,0 +1,5 @@
+.progress { display: grid; gap: .6rem; }
+
+.track { height: 8px; overflow: hidden; border-radius: 4px; background: var(--color-border-muted); }
+
+.track i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }

@@ -26,29 +26,9 @@ func (s *embeddingService) Get(
 	queryStr string,
 	limit int64,
 ) ([]model.Embedding, error) {
-	// url := "http://localhost:8000/embeddings"
-	// postData := map[string]string{
-	// 	"content": queryStr,
-	// }
-	// embedding, err := httpclient.Post[[]float64](ctx, url, postData)
-	// if err != nil {
-	// 	return nil, err
-	// }
-	// embeddingStr := utils.Float64SliceToVectorString(embedding)
-	// return s.repo.Get(ctx, docType, embeddingStr, limit)
 	return nil, nil
 }
 
 func (s *embeddingService) Create(ctx context.Context, data model.Embedding) error {
-	// url := "http://localhost:8000/embeddings"
-	// postData := map[string]string{
-	// 	"content": data.Content,
-	// }
-	// embedding, err := httpclient.Post[[]float64](ctx, url, postData)
-	// if err != nil {
-	// 	return err
-	// }
-	// embeddingStr := utils.Float64SliceToVectorString(embedding)
-	// return s.repo.Create(ctx, data, embeddingStr)
 	return nil
 }

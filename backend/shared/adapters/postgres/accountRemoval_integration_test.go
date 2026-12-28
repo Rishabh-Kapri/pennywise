@@ -15,11 +15,6 @@ func TestAccountRemoval(t *testing.T) {
 	m := newMoneyBudget(t)
 	b := m.budgetID
 	repo := NewAccountRemoval(m.pool)
-	exec := func(sql string, args ...any) {
-		t.Helper()
-		_, err := m.pool.Exec(ctx, sql, args...)
-		require.NoError(t, err)
-	}
 	remove := func(budget, account uuid.UUID) error {
 		op := model.AuditOperation{ID: uuid.New(), BudgetID: budget, Kind: "DELETE_ACCOUNT"}
 		return NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error { return repo.Delete(ctx, op, account) })
@@ -43,14 +38,14 @@ func TestAccountRemoval(t *testing.T) {
 	require.ErrorIs(t, remove(b, m.savings), repository.ErrInUse)
 
 	// With this side gone, the other account's half still blocks it.
-	exec(`UPDATE transactions SET deleted=TRUE WHERE account_id=$1`, m.savings)
+	mustExec(t, m.pool, `UPDATE transactions SET deleted=TRUE WHERE account_id=$1`, m.savings)
 	require.Equal(t, map[string]int{"transfers": 1}, counts(m.savings))
 	require.ErrorIs(t, remove(b, m.savings), repository.ErrInUse)
-	exec(`UPDATE transactions SET deleted=TRUE WHERE budget_id=$1`, b)
+	mustExec(t, m.pool, `UPDATE transactions SET deleted=TRUE WHERE budget_id=$1`, b)
 
-	exec(`INSERT INTO recurring_transactions(budget_id,name,account_id,payee_id,amount,frequency,next_date,anchor_day,paused)
+	mustExec(t, m.pool, `INSERT INTO recurring_transactions(budget_id,name,account_id,payee_id,amount,frequency,next_date,anchor_day,paused)
  VALUES($1,'Save',$2,$3,-10,'monthly','2026-03-01',1,TRUE)`, b, m.checking, m.transfer[m.savings])
-	exec(`INSERT INTO statement_imports(budget_id,file_name,file_hash,status,sections)
+	mustExec(t, m.pool, `INSERT INTO statement_imports(budget_id,file_name,file_hash,status,sections)
  VALUES($1,'private.pdf','x','ready',jsonb_build_array(jsonb_build_object('accountId',$2::text)))`, b, m.savings)
 	require.Equal(t, map[string]int{"recurring": 1, "statements": 1}, counts(m.savings))
 	u, err := repo.Usage(ctx, b, m.savings)
@@ -59,8 +54,8 @@ func TestAccountRemoval(t *testing.T) {
 		require.NotContains(t, use.Items[0].Label, "private")
 	}
 	require.ErrorIs(t, remove(b, m.savings), repository.ErrInUse)
-	exec(`UPDATE recurring_transactions SET deleted=TRUE WHERE budget_id=$1`, b)
-	exec(`UPDATE statement_imports SET deleted=TRUE WHERE budget_id=$1`, b)
+	mustExec(t, m.pool, `UPDATE recurring_transactions SET deleted=TRUE WHERE budget_id=$1`, b)
+	mustExec(t, m.pool, `UPDATE statement_imports SET deleted=TRUE WHERE budget_id=$1`, b)
 
 	// Only its own budget can see or delete it.
 	_, err = repo.Usage(ctx, uuid.New(), m.savings)
@@ -68,7 +63,7 @@ func TestAccountRemoval(t *testing.T) {
 	other := seedMoneyBudget(t, m.pool)
 	require.ErrorIs(t, remove(other.budgetID, m.savings), repository.ErrNotFound)
 
-	exec(`INSERT INTO payee_rules(budget_id,payee_id,match_string) VALUES($1,$2,'SAVE')`, b, m.transfer[m.savings])
+	mustExec(t, m.pool, `INSERT INTO payee_rules(budget_id,payee_id,match_string) VALUES($1,$2,'SAVE')`, b, m.transfer[m.savings])
 	u, err = repo.Usage(ctx, b, m.savings)
 	require.NoError(t, err)
 	require.True(t, u.CanDelete)
@@ -96,8 +91,8 @@ func TestAccountRemoval(t *testing.T) {
 
 	// A loan's own details don't block it; sharing an EMI does.
 	topUp := uuid.New()
-	exec(`INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Top up','loan')`, topUp, b)
-	exec(`INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date)
+	addAccount(t, m.pool, b, topUp, "Top up", "loan")
+	mustExec(t, m.pool, `INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date)
  VALUES ($1,7.2,5000,300,'2026-01-01'),($2,8,2000,100,'2026-01-01')`, m.loan, topUp)
 	u, err = repo.Usage(ctx, b, topUp)
 	require.NoError(t, err)
@@ -124,20 +119,20 @@ func TestAccountRemoval(t *testing.T) {
 
 	// A goal to pay a loan off blocks it; a bill it would have paid doesn't.
 	car := uuid.New()
-	exec(`INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Car','loan')`, car, b)
-	exec(`INSERT INTO plan_goals(budget_id,name,kind,deadline,loan_id,start_month) VALUES($1,'Clear the car','loan','2030-01',$2,'2026-01')`, b, car)
-	exec(`INSERT INTO bills(budget_id,party,billed,due_date,period,account_id) VALUES($1,'Power',500,'2026-03-01','2026-03-01',$2)`, b, car)
+	addAccount(t, m.pool, b, car, "Car", "loan")
+	mustExec(t, m.pool, `INSERT INTO plan_goals(budget_id,name,kind,deadline,loan_id,start_month) VALUES($1,'Clear the car','loan','2030-01',$2,'2026-01')`, b, car)
+	mustExec(t, m.pool, `INSERT INTO bills(budget_id,party,billed,due_date,period,account_id) VALUES($1,'Power',500,'2026-03-01','2026-03-01',$2)`, b, car)
 	require.Equal(t, map[string]int{"goals": 1}, counts(car))
 	require.ErrorIs(t, remove(b, car), repository.ErrInUse)
-	exec(`DELETE FROM plan_goals WHERE budget_id=$1`, b)
+	mustExec(t, m.pool, `DELETE FROM plan_goals WHERE budget_id=$1`, b)
 	require.NoError(t, remove(b, car))
 	var unnamed bool
 	require.NoError(t, m.pool.QueryRow(ctx, `SELECT account_id IS NULL FROM bills WHERE budget_id=$1`, b).Scan(&unnamed))
 	require.True(t, unnamed)
 
 	gold := uuid.New()
-	exec(`INSERT INTO accounts(id,budget_id,name,type) VALUES($1,$2,'Gold','asset')`, gold, b)
-	exec(`INSERT INTO asset_valuations(account_id,budget_id,as_of,value) VALUES($1,$2,'2026-02-01',900)`, gold, b)
+	addAccount(t, m.pool, b, gold, "Gold", "asset")
+	mustExec(t, m.pool, `INSERT INTO asset_valuations(account_id,budget_id,as_of,value) VALUES($1,$2,'2026-02-01',900)`, gold, b)
 	u, err = repo.Usage(ctx, b, gold)
 	require.NoError(t, err)
 	require.True(t, u.CanDelete)

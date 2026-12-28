@@ -21,6 +21,9 @@ export interface Budget {
 }
 
 export interface BudgetState {
+  /** Changes each time a budget opens, even when returning to the same id. */
+  visit: number;
+  listRequestId?: string;
   allBudgets: Budget[];
   selectedBudget: Budget | null;
   selectedMonth: string;

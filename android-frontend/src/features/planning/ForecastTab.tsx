@@ -1,10 +1,11 @@
+import { EditOnly } from '../sharing/EditOnly';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { AppText } from '../../components/AppText';
+import { AppText, Caption } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { LineChart, Segmented, Stat } from '../../components/charts';
-import { DateField } from '../../features/loans/screens/DateField';
+import { DateField } from '../../components/DateField';
 import { ChoiceChips, ErrorNote, PillButton, SwitchRow, TextField } from '../../components/Form';
 import { colors } from '../../theme';
 import { apiClient } from '../../utils/api';
@@ -23,6 +24,7 @@ import {
   type Range
 } from './forecast';
 import { MonthsAhead } from './MonthsAhead';
+import { layout } from '../../components/layout';
 import { planStyles as styles } from './planStyles';
 import { useResource } from './useResource';
 
@@ -31,16 +33,16 @@ const money = (v: string) => /^\d+(\.\d{1,2})?$/.test(v);
 export function ItemRow({ item, onRemove }: { item: PlanItem; onRemove?: () => void }) {
   const note = itemNote(item);
   return (
-    <View style={styles.row}>
-      <View style={styles.grow}>
+    <View style={layout.rowSm}>
+      <View style={layout.grow}>
         <AppText>{item.name}</AppText>
-        <AppText variant="caption" muted>
+        <Caption>
           {formatDayMonth(item.date)}
           {note ? ` · ${note}` : ''}
-        </AppText>
+        </Caption>
       </View>
       <AppText tabular>{formatCurrency(item.amount, { signed: true })}</AppText>
-      {onRemove && item.billId ? <PillButton label="Remove" onPress={onRemove} /> : null}
+      {onRemove && item.billId ? <EditOnly><PillButton label="Remove" onPress={onRemove} /></EditOnly> : null}
     </View>
   );
 }
@@ -50,21 +52,21 @@ function Warning({ account }: { account: AccountForecast }) {
   const [open, setOpen] = useState(false);
   return (
     <View style={styles.line}>
-      <View style={styles.row}>
-        <AppText style={styles.grow}>
+      <View style={layout.rowSm}>
+        <AppText style={layout.grow}>
           {account.name} {short.date === todayKey() ? 'is short now' : `runs short on ${formatDayMonth(short.date)}`}
         </AppText>
         <AppText tone="danger" tabular>
           {formatCurrency(short.balance)}
         </AppText>
       </View>
-      <AppText variant="caption" muted>
+      <Caption>
         It needs {formatCurrency(short.amount)} more to stay above {account.minimum > 0 ? formatCurrency(account.minimum) : 'zero'}
         {short.nextIncome ? ` until money arrives on ${formatDayMonth(short.nextIncome)}.` : '. No money is expected into it after that.'}{' '}
         {short.transfer
           ? `Moving ${formatCurrency(short.transfer.amount)} from ${short.transfer.from} by ${formatDayMonth(short.transfer.by)} would cover it.`
           : 'No other account can cover all of it and stay above its own minimum.'}
-      </AppText>
+      </Caption>
       {short.items.length ? (
         <Button size="sm" variant="ghost" onPress={() => setOpen(!open)}>
           {open ? 'Hide payments' : 'What takes it there'}
@@ -85,23 +87,23 @@ function AccountRow({ account, busy, onSave }: { account: AccountForecast; busy:
   const [value, setValue] = useState<string>();
   return (
     <View style={styles.line}>
-      <View style={styles.row}>
-        <View style={styles.grow}>
+      <View style={layout.rowSm}>
+        <View style={layout.grow}>
           <AppText>{account.name}</AppText>
-          <AppText variant="caption" muted tabular>
+          <Caption tabular>
             {formatCurrency(account.balance)} now, {formatCurrency(account.lowest)} at its lowest
-          </AppText>
+          </Caption>
         </View>
         {value === undefined ? (
-          <PillButton
+          <EditOnly><PillButton
             label={account.minimum > 0 ? `Keeps ${formatCurrency(account.minimum)}` : 'Set a minimum'}
             onPress={() => setValue(account.minimum ? String(account.minimum) : '')}
-          />
+          /></EditOnly>
         ) : null}
       </View>
       {value === undefined ? null : (
-        <View style={styles.row}>
-          <View style={styles.grow}>
+        <View style={layout.rowSm}>
+          <View style={layout.grow}>
             <TextField
               accessibilityLabel={`Minimum balance of ${account.name}`}
               placeholder="₹ to keep"
@@ -130,15 +132,13 @@ function PlanPayment({ f, busy, onSave, onCancel }: { f: Forecast; busy: boolean
   const [accountId, setAccountId] = useState(f.accounts[0]?.id ?? '');
   const valid = party.trim() && money(amount) && Number(amount) > 0 && dueDate >= todayKey();
   return (
-    <View style={styles.block}>
+    <View style={layout.gapMd}>
       <TextField label="What for" maxLength={100} value={party} onChangeText={setParty} />
       <TextField label="Amount ₹" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
       <DateField label="When" value={dueDate} onChange={setDueDate} />
-      <AppText variant="caption" muted>
-        Paid from
-      </AppText>
+      <Caption>Paid from</Caption>
       <ChoiceChips options={f.accounts.map((a) => ({ value: a.id, label: a.name }))} value={accountId} onChange={setAccountId} />
-      <View style={styles.row}>
+      <View style={layout.rowSm}>
         <Button
           size="sm"
           disabled={busy || !valid}
@@ -185,7 +185,7 @@ export function ForecastTab() {
       />
       {h.error ? <ErrorNote>{h.error}</ErrorNote> : null}
       {short.length ? (
-        <Card style={styles.block}>
+        <Card style={layout.gapMd}>
           {short.map((a) => (
             <Warning key={a.id} account={a} />
           ))}
@@ -197,13 +197,13 @@ export function ForecastTab() {
         <Stat label="Coming in" value={formatCurrency(moved(1))} detail={`Next ${range} days`} />
         <Stat label="Going out" value={formatCurrency(moved(-1))} detail="Known so far" />
       </View>
-      <Card style={styles.block}>
+      <Card style={layout.gapMd}>
         <AppText variant="heading">{picked?.name ?? 'All accounts'}</AppText>
-        <AppText variant="caption" muted tabular>
+        <Caption tabular>
           {date
             ? `${formatDayMonth(date)} · ${formatCurrency(balances[day!])}`
             : 'Tap the chart to see a day'}
-        </AppText>
+        </Caption>
         <LineChart
           points={balances.map((balance, i) => {
             const key = addDays(f.from, i);
@@ -222,12 +222,10 @@ export function ForecastTab() {
           />
         ) : null}
         {f.notes.map((n) => (
-          <AppText key={n} variant="caption" muted>
-            {n}
-          </AppText>
+          <Caption key={n}>{n}</Caption>
         ))}
       </Card>
-      <Card style={styles.block}>
+      <Card style={layout.gapMd}>
         <AppText variant="heading">Expected</AppText>
         {items.map((i, n) => (
           <ItemRow
@@ -242,19 +240,17 @@ export function ForecastTab() {
         {adding ? (
           <PlanPayment f={f} busy={h.busy} onSave={(b) => h.run(() => apiClient.post('bills', b))} onCancel={() => setAdding(false)} />
         ) : (
-          <Button size="sm" variant="secondary" onPress={() => setAdding(true)}>
+          <EditOnly><Button size="sm" variant="secondary" onPress={() => setAdding(true)}>
             Add a one-off payment
-          </Button>
+          </Button></EditOnly>
         )}
       </Card>
-      <Card style={styles.block}>
+      <Card style={layout.gapMd}>
         <AppText variant="heading">Accounts</AppText>
         {f.accounts.map((a) => (
           <AccountRow key={a.id} account={a} busy={h.busy} onSave={(amount) => h.run(() => apiClient.put(`planning/minimums/${a.id}`, { amount }))} />
         ))}
-        <AppText variant="caption" muted>
-          {idleText(f, range, formatCurrency)}
-        </AppText>
+        <Caption>{idleText(f, range, formatCurrency)}</Caption>
       </Card>
       <MonthsAhead />
     </>

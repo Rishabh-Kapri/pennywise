@@ -4,38 +4,17 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
-
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
-	utils "github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 )
 
 // AIModelHandler serves /api/ai-models: the models a user runs with their
 // saved keys.
-type AIModelHandler interface {
-	List(c *gin.Context)
-	Create(c *gin.Context)
-	Update(c *gin.Context)
-	SetDefault(c *gin.Context)
-	Delete(c *gin.Context)
-	Test(c *gin.Context)
-	SetEnabled(c *gin.Context)
-	SetPricing(c *gin.Context)
-	SetPrivacy(c *gin.Context)
-	Reorder(c *gin.Context)
-}
-
-type aiModelHandler struct {
-	service service.AIModelService
-}
-
-func NewAIModelHandler(service service.AIModelService) AIModelHandler {
-	return &aiModelHandler{service: service}
-}
+type AIModelHandler struct{ Service *service.AIModelService }
 
 func aiModelErrorStatus(err error) int {
 	switch {
@@ -55,187 +34,92 @@ func aiModelErrorStatus(err error) int {
 
 // userAndID reads the user and the :id param, writing the error response
 // itself when either is missing.
-func userAndID(c *gin.Context) (uuid.UUID, uuid.UUID, bool) {
-	userID, err := utils.UserIDFromContext(c.Request.Context())
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
-		return uuid.Nil, uuid.Nil, false
+func userAndID(c *gin.Context) (userID, id uuid.UUID, ok bool) {
+	if userID, ok = currentUser(c); ok {
+		id, ok = pathUUID(c, "id", "invalid model id")
 	}
-	id, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid model id"})
-		return uuid.Nil, uuid.Nil, false
-	}
-	return userID, id, true
+	return userID, id, ok
 }
 
-func (h *aiModelHandler) List(c *gin.Context) {
-	ctx := c.Request.Context()
-	userID, err := utils.UserIDFromContext(ctx)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
-		return
+func (h AIModelHandler) List(c *gin.Context) {
+	if userID, ok := currentUser(c); ok {
+		models, err := h.Service.List(c.Request.Context(), userID)
+		answer(c, http.StatusOK, models, err, http.StatusInternalServerError)
 	}
-	models, err := h.service.List(ctx, userID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, models)
 }
 
-func (h *aiModelHandler) Create(c *gin.Context) {
-	ctx := c.Request.Context()
-	userID, err := utils.UserIDFromContext(ctx)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
-		return
-	}
+func (h AIModelHandler) Create(c *gin.Context) {
 	var body model.CreateUserLLMModelRequest
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	if userID, ok := currentUser(c); ok && bindJSON(c, &body) {
+		m, err := h.Service.Create(c.Request.Context(), userID, body)
+		answer(c, http.StatusCreated, m, err, aiModelErrorStatus(err))
 	}
-	m, err := h.service.Create(ctx, userID, body)
-	if err != nil {
-		c.JSON(aiModelErrorStatus(err), gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusCreated, m)
 }
 
-func (h *aiModelHandler) Update(c *gin.Context) {
-	userID, id, ok := userAndID(c)
-	if !ok {
-		return
-	}
+func (h AIModelHandler) Update(c *gin.Context) {
 	var body model.UpdateUserLLMModelRequest
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	if userID, id, ok := userAndID(c); ok && bindJSON(c, &body) {
+		m, err := h.Service.Update(c.Request.Context(), userID, id, body)
+		answer(c, http.StatusOK, m, err, aiModelErrorStatus(err))
 	}
-	m, err := h.service.Update(c.Request.Context(), userID, id, body)
-	if err != nil {
-		c.JSON(aiModelErrorStatus(err), gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, m)
 }
 
-func (h *aiModelHandler) SetDefault(c *gin.Context) {
-	userID, id, ok := userAndID(c)
-	if !ok {
-		return
+func (h AIModelHandler) SetDefault(c *gin.Context) {
+	if userID, id, ok := userAndID(c); ok {
+		m, err := h.Service.SetDefault(c.Request.Context(), userID, id)
+		answer(c, http.StatusOK, m, err, aiModelErrorStatus(err))
 	}
-	m, err := h.service.SetDefault(c.Request.Context(), userID, id)
-	if err != nil {
-		c.JSON(aiModelErrorStatus(err), gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, m)
 }
 
-func (h *aiModelHandler) SetEnabled(c *gin.Context) {
-	userID, id, ok := userAndID(c)
-	if !ok {
-		return
-	}
+func (h AIModelHandler) SetEnabled(c *gin.Context) {
 	var body model.SetUserLLMModelEnabledRequest
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	if userID, id, ok := userAndID(c); ok && bindJSON(c, &body) {
+		m, err := h.Service.SetEnabled(c.Request.Context(), userID, id, *body.Enabled)
+		answer(c, http.StatusOK, m, err, aiModelErrorStatus(err))
 	}
-	m, err := h.service.SetEnabled(c.Request.Context(), userID, id, *body.Enabled)
-	if err != nil {
-		c.JSON(aiModelErrorStatus(err), gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, m)
 }
 
 // SetPricing replaces the model's prices; an omitted price is cleared. Its
 // past calls without a provider cost are repriced in the same request.
-func (h *aiModelHandler) SetPricing(c *gin.Context) {
-	userID, id, ok := userAndID(c)
-	if !ok {
-		return
-	}
+func (h AIModelHandler) SetPricing(c *gin.Context) {
 	var body model.SetUserLLMModelPricingRequest
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	if userID, id, ok := userAndID(c); ok && bindJSON(c, &body) {
+		m, err := h.Service.SetPricing(c.Request.Context(), userID, id, body)
+		answer(c, http.StatusOK, m, err, aiModelErrorStatus(err))
 	}
-	m, err := h.service.SetPricing(c.Request.Context(), userID, id, body)
-	if err != nil {
-		c.JSON(aiModelErrorStatus(err), gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, m)
 }
 
 // SetPrivacy replaces what the model may be sent for each task.
-func (h *aiModelHandler) SetPrivacy(c *gin.Context) {
-	userID, id, ok := userAndID(c)
-	if !ok {
-		return
-	}
+func (h AIModelHandler) SetPrivacy(c *gin.Context) {
 	var body model.SetUserLLMModelPrivacyRequest
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	if userID, id, ok := userAndID(c); ok && bindJSON(c, &body) {
+		m, err := h.Service.SetPrivacy(c.Request.Context(), userID, id, body.Privacy)
+		answer(c, http.StatusOK, m, err, aiModelErrorStatus(err))
 	}
-	m, err := h.service.SetPrivacy(c.Request.Context(), userID, id, body.Privacy)
-	if err != nil {
-		c.JSON(aiModelErrorStatus(err), gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, m)
 }
 
-func (h *aiModelHandler) Reorder(c *gin.Context) {
-	ctx := c.Request.Context()
-	userID, err := utils.UserIDFromContext(ctx)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not authenticated"})
-		return
-	}
+func (h AIModelHandler) Reorder(c *gin.Context) {
 	var body model.ReorderUserLLMModelsRequest
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	if userID, ok := currentUser(c); ok && bindJSON(c, &body) {
+		err := h.Service.Reorder(c.Request.Context(), userID, body)
+		answer(c, http.StatusNoContent, nil, err, aiModelErrorStatus(err))
 	}
-	if err := h.service.Reorder(ctx, userID, body); err != nil {
-		c.JSON(aiModelErrorStatus(err), gin.H{"error": err.Error()})
-		return
-	}
-	c.Status(http.StatusNoContent)
 }
 
-func (h *aiModelHandler) Delete(c *gin.Context) {
-	userID, id, ok := userAndID(c)
-	if !ok {
-		return
+func (h AIModelHandler) Delete(c *gin.Context) {
+	if userID, id, ok := userAndID(c); ok {
+		err := h.Service.Delete(c.Request.Context(), userID, id)
+		answer(c, http.StatusNoContent, nil, err, aiModelErrorStatus(err))
 	}
-	if err := h.service.Delete(c.Request.Context(), userID, id); err != nil {
-		c.JSON(aiModelErrorStatus(err), gin.H{"error": err.Error()})
-		return
-	}
-	c.Status(http.StatusNoContent)
 }
 
-func (h *aiModelHandler) Test(c *gin.Context) {
-	userID, id, ok := userAndID(c)
-	if !ok {
-		return
-	}
-	res, err := h.service.Test(c.Request.Context(), userID, id)
-	if err != nil {
+func (h AIModelHandler) Test(c *gin.Context) {
+	if userID, id, ok := userAndID(c); ok {
+		res, err := h.Service.Test(c.Request.Context(), userID, id)
 		status := aiModelErrorStatus(err)
 		if status == http.StatusInternalServerError {
 			status = http.StatusBadGateway
 		}
-		c.JSON(status, gin.H{"error": err.Error()})
-		return
+		answer(c, http.StatusOK, res, err, status)
 	}
-	c.JSON(http.StatusOK, res)
 }

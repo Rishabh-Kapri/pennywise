@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { refreshReports } from '../reports/store/reportSlice';
 import { apiClient } from '../../utils/api';
 import { useAppDispatch } from '../../app/hooks';
-import { fetchAllTransaction, payerSaved } from '../transactions/store/transactionSlice';
+import { refreshTransactionList, payerSaved } from '../transactions/store/transactionSlice';
 
 interface Account {
   accountId: string;
@@ -34,7 +34,7 @@ interface Household {
   };
 }
 
-export function useHousehold(transactionId?: string) {
+export function useHousehold(transactionId?: string, onPayerSaved?: (id: string, version: number) => void) {
   const dispatch = useAppDispatch();
   const url = transactionId ? 'household/transactions/' + transactionId : 'household';
   const [data, setData] = useState<Household>();
@@ -69,11 +69,14 @@ export function useHousehold(transactionId?: string) {
     setBusy(true);
     try {
       const result = await apiClient.post<{ version?: number }>(path, body);
-      if (transactionId && result.version) dispatch(payerSaved({ id: transactionId, version: result.version }));
+      if (transactionId && result.version) {
+        dispatch(payerSaved({ id: transactionId, version: result.version }));
+        onPayerSaved?.(transactionId, result.version);
+      }
       dispatch(refreshReports());
       if (path === 'household/owners') {
         setEdits({});
-        if (count) void dispatch(fetchAllTransaction({}));
+        if (count) void dispatch(refreshTransactionList());
       }
       if (path === 'household/people') setName('');
       setData(undefined);

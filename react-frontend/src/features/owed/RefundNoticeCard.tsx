@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import { Button } from '@/components/common';
 import { formatCurrency } from '@/utils/format';
-import { shortDay } from './shortDay';
+import { shortDay } from '@/utils/date.utils';
+import { EditOnly } from '../sharing/EditOnly';
 import type { ExpectedPayments, RefundNotice } from './useExpectedPayments';
 import styles from './Owed.module.css';
 
@@ -22,31 +23,33 @@ export function RefundNoticeCard({ n, h }: { n: RefundNotice; h: ExpectedPayment
         {n.reference && ` · Ref ${n.reference}`}
         {n.dueDate && ` · Expected by ${shortDay(n.dueDate)}`}
       </span>
-      {n.purchases.length > 0 ? (
-        <fieldset className={styles.choices}>
-          <legend className={styles.muted}>Which payment is it for?</legend>
-          {n.purchases.map((p) => (
-            <label key={p.id} className={styles.check}>
-              <input type="radio" name={group} checked={picked === p.id} onChange={() => setPicked(p.id)} />
-              {formatCurrency(-p.amount)} to {p.payee || p.account} on {shortDay(p.date)}
+      <EditOnly>
+        {n.purchases.length > 0 ? (
+          <fieldset className={styles.choices}>
+            <legend className={styles.muted}>Which payment is it for?</legend>
+            {n.purchases.map((p) => (
+              <label key={p.id} className={styles.check}>
+                <input type="radio" name={group} checked={picked === p.id} onChange={() => setPicked(p.id)} />
+                {formatCurrency(-p.amount)} to {p.payee || p.account} on {shortDay(p.date)}
+              </label>
+            ))}
+            <label className={styles.check}>
+              <input type="radio" name={group} checked={picked === ''} onChange={() => setPicked('')} />
+              None of these
             </label>
-          ))}
-          <label className={styles.check}>
-            <input type="radio" name={group} checked={picked === ''} onChange={() => setPicked('')} />
-            None of these
-          </label>
-        </fieldset>
-      ) : (
-        <span className={styles.muted}>No payment to {n.party} of at least this much was found. You can still expect it.</span>
-      )}
-      <div className={styles.actions}>
-        <Button size="sm" disabled={h.busy || purchase === undefined} onClick={() => void h.acceptNotice(n, purchase ?? '')}>
-          Expect it
-        </Button>
-        <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.dismissNotice(n)}>
-          Dismiss
-        </Button>
-      </div>
+          </fieldset>
+        ) : (
+          <span className={styles.muted}>No payment to {n.party} of at least this much was found. You can still expect it.</span>
+        )}
+        <div className={styles.actions}>
+          <Button size="sm" disabled={h.busy || purchase === undefined} onClick={() => void h.acceptNotice(n, purchase ?? '')}>
+            Expect it
+          </Button>
+          <Button size="sm" variant="ghost" disabled={h.busy} onClick={() => void h.dismissNotice(n)}>
+            Dismiss
+          </Button>
+        </div>
+      </EditOnly>
     </section>
   );
 }

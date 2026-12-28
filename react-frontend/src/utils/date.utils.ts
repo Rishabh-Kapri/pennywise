@@ -94,7 +94,10 @@ export function getMonthKey(year: number, month: number): string {
  * Returns the today's date in format yyyy-mm-dd
  */
 export function getTodaysDate(): string {
-  const date = new Date();
+  return localDay(new Date());
+}
+
+export function localDay(date: Date): string {
   const month = pad((date.getMonth() + 1).toString());
   const day = pad(date.getDate().toString());
   return `${date.getFullYear()}-${month}-${day}`;
@@ -125,3 +128,7 @@ export function getSelectedMonthInHumanFormat(key: string): string {
 
   return `${formatDate(date, { month: 'short' }, 'en-US')}, ${year}`;
 }
+
+/** A YYYY-MM-DD day as "5 Mar 2026". */
+export const shortDay = (day: string) =>
+  getLocaleDate(day.slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' }, ['en-IN']);

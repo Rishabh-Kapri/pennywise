@@ -1,11 +1,10 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { apiClient } from '../../../utils/api';
-import { LoadingState } from '../../../utils/constants';
 import type { LoanMetadata, LoanState } from '../types';
 
 const initialState: LoanState = {
   loanMetadata: {},
-  loading: LoadingState.IDLE,
+  loading: 'idle',
   error: null
 };
 
@@ -26,14 +25,14 @@ const loanSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(fetchAllLoanMetadata.pending, (state) => {
-        state.loading = LoadingState.PENDING;
+        state.loading = 'pending';
       })
       .addCase(fetchAllLoanMetadata.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
+        state.loading = 'success';
         state.loanMetadata = Object.fromEntries(action.payload.map((item) => [item.accountId, item]));
       })
       .addCase(fetchAllLoanMetadata.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
+        state.loading = 'error';
         state.error = action.error.message ?? 'Failed to load loan metadata';
       })
       .addCase(updateLoanMetadata.fulfilled, (state, action) => {

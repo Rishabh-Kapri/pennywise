@@ -1,12 +1,12 @@
 import { StyleSheet, View } from 'react-native';
 import { spacing } from '../theme';
-import { AppText } from './AppText';
+import { AppText, Caption } from './AppText';
 
 export function SectionHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
     <View style={styles.container}>
       <AppText variant="title">{title}</AppText>
-      {subtitle ? <AppText variant="caption" muted>{subtitle}</AppText> : null}
+      {subtitle ? <Caption>{subtitle}</Caption> : null}
     </View>
   );
 }

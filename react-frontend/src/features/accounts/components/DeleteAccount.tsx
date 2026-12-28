@@ -8,7 +8,7 @@ import { fetchAllCategoryGroups, fetchInflowAmount } from '@/features/category/s
 import { fetchAllLoanMetadata } from '@/features/loans/store/loanSlice';
 import { fetchAllPayees } from '@/features/payees/store/payeeSlice';
 import { apiClient, errorMessage, toast } from '@/utils';
-import { formatDate } from '@/utils/date.utils';
+import { shortDay } from '@/utils/date.utils';
 import { formatBudgetAmount } from '@/utils/format';
 import { fetchAllAccounts } from '../store/accountSlice';
 import type { Account } from '../types/account.types';
@@ -24,9 +24,6 @@ interface Usage {
   inUse: Use[];
   removes: { openingBalance: number; loanDetails: boolean; statementPassword: boolean; payeeRules: number; assetValues: number };
 }
-
-const day = (date: string) =>
-  formatDate(new Date(`${date}T00:00:00`), { day: 'numeric', month: 'short', year: 'numeric' }, 'en-IN');
 
 /** Each kind of use: its name, what to do about it, and where. */
 function describe(kind: string, accountId: string) {
@@ -130,7 +127,7 @@ export function DeleteAccount({ account, onBack, onClose }: { account: Account; 
                     {use.items.map((item) => (
                       <li key={item.id}>
                         <span className={styles.label}>{item.label}</span>
-                        {item.date && <span className={styles.date}>{day(item.date)}</span>}
+                        {item.date && <span className={styles.date}>{shortDay(item.date)}</span>}
                         {item.amount !== undefined && <span className={styles.amount}>{formatBudgetAmount(item.amount)}</span>}
                       </li>
                     ))}

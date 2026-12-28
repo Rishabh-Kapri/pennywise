@@ -1,8 +1,9 @@
 import { ArrowSquareOut, CircleNotch, X } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import { apiClient, errorMessage } from '@/utils';
-import { Button, buttonClassName } from '@/components/common';
-import styles from './StatementReconcile.module.css';
+import { buttonClassName, IconButton } from '@/components/common';
+import parts from './StatementParts.module.css';
+import panel from './FilePanel.module.css';
 
 /** A page to turn to, 1-based; `at` makes asking for the same page again count. */
 export interface PdfPageRequest {
@@ -48,10 +49,10 @@ export function StatementPdfPanel({
   const src = url ? `${url}#page=${request?.page ?? 1}` : undefined;
 
   return (
-    <aside className={styles.pdfPanel} aria-label="Statement PDF">
-      <div className={styles.pdfBar}>
+    <aside className={panel.pdfPanel} aria-label="Statement PDF">
+      <div className={panel.pdfBar}>
         <span>{request ? `Page ${request.page}` : 'Statement PDF'}</span>
-        <span className={styles.spacer} />
+        <span className={parts.spacer} />
         {url && (
           <a
             className={buttonClassName({ variant: 'ghost', iconOnly: true })}
@@ -63,18 +64,16 @@ export function StatementPdfPanel({
             <ArrowSquareOut size={17} />
           </a>
         )}
-        <Button variant="ghost" iconOnly title="Close the PDF" aria-label="Close the PDF" onClick={onClose}>
-          <X size={17} />
-        </Button>
+        <IconButton label="Close the PDF" title="Close the PDF" icon={<X size={17} />} onClick={onClose} />
       </div>
       {error ? (
-        <p className={styles.error}>{error}</p>
+        <p className={parts.error}>{error}</p>
       ) : !src ? (
-        <div className={styles.pdfLoading}>
-          <CircleNotch size={24} className={styles.spin} />
+        <div className={panel.pdfLoading}>
+          <CircleNotch size={24} className={parts.spin} />
         </div>
       ) : (
-        <iframe key={url} className={styles.pdfFrame} src={src} title="Statement PDF" />
+        <iframe key={url} className={panel.pdfFrame} src={src} title="Statement PDF" />
       )}
     </aside>
   );

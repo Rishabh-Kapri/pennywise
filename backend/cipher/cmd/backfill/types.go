@@ -1,6 +1,10 @@
 package main
 
-import "github.com/google/uuid"
+import (
+	"cmp"
+
+	"github.com/google/uuid"
+)
 
 // Prediction represents a prediction record from the API or a JSON file.
 type Prediction struct {
@@ -80,24 +84,15 @@ func resolvePrediction(p Prediction, budgetID uuid.UUID) *resolvedPrediction {
 	}
 
 	source := "AUTO_LEARNED"
-	payee := deref(p.Payee)
-	category := deref(p.Category)
-	account := deref(p.Account)
-
+	payee, category, account := p.Payee, p.Category, p.Account
 	if p.HasUserCorrected != nil && *p.HasUserCorrected {
-		if p.UserCorrectedPayee != nil {
-			payee = *p.UserCorrectedPayee
-		}
-		if p.UserCorrectedCategory != nil {
-			category = *p.UserCorrectedCategory
-		}
-		if p.UserCorrectedAccount != nil {
-			account = *p.UserCorrectedAccount
-		}
+		payee = cmp.Or(p.UserCorrectedPayee, payee)
+		category = cmp.Or(p.UserCorrectedCategory, category)
+		account = cmp.Or(p.UserCorrectedAccount, account)
 		source = "MANUAL"
 	}
 
-	if payee == "" || category == "" || account == "" {
+	if deref(payee) == "" || deref(category) == "" || deref(account) == "" {
 		return nil
 	}
 
@@ -110,9 +105,9 @@ func resolvePrediction(p Prediction, budgetID uuid.UUID) *resolvedPrediction {
 		ID:              p.ID,
 		EmailText:       p.EmailText,
 		Amount:          p.Amount,
-		Payee:           payee,
-		Category:        category,
-		Account:         account,
+		Payee:           *payee,
+		Category:        *category,
+		Account:         *account,
 		Source:          source,
 		TransactionType: transactionType,
 		BudgetID:        budgetID,

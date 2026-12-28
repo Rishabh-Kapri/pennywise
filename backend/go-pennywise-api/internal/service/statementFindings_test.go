@@ -1,10 +1,12 @@
 package service
 
 import (
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"testing"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
-	"testing"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
 func TestStatementFindings(t *testing.T) {

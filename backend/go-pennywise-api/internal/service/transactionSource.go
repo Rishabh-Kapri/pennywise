@@ -11,20 +11,16 @@ import (
 )
 
 // TransactionSourceService serves the bank text behind a transaction.
-type TransactionSourceService interface {
-	// ListByTransaction returns the transaction's sources, oldest first.
-	ListByTransaction(ctx context.Context, transactionID uuid.UUID) ([]model.TransactionSource, error)
-}
-
-type transactionSourceService struct {
+type TransactionSourceService struct {
 	repo repository.TransactionSourceRepository
 }
 
-func NewTransactionSourceService(repo repository.TransactionSourceRepository) TransactionSourceService {
-	return &transactionSourceService{repo: repo}
+func NewTransactionSourceService(repo repository.TransactionSourceRepository) *TransactionSourceService {
+	return &TransactionSourceService{repo: repo}
 }
 
-func (s *transactionSourceService) ListByTransaction(
+// ListByTransaction returns the transaction's sources, oldest first.
+func (s *TransactionSourceService) ListByTransaction(
 	ctx context.Context,
 	transactionID uuid.UUID,
 ) ([]model.TransactionSource, error) {

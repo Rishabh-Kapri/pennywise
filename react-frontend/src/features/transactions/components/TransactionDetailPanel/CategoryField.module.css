@@ -1,0 +1,15 @@
+.single {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.single > :first-child {
+  min-width: 0;
+}
+
+.singleForm > :first-child {
+  flex: 1;
+}

@@ -38,8 +38,7 @@ func TestReportPerson(t *testing.T) {
 	m.create(t, m.txn(m.savings, &m.categories[0], start, -100))
 	partner := m.create(t, m.txn(m.savings, &m.categories[0], start, -400))
 	require.NoError(t, h.Attribute(ctx, m.budgetID, partner.ID, model.Attribution{Version: 1, Type: "INDIVIDUAL", PersonID: &taylor}))
-	_, err = m.pool.Exec(ctx, `INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date) VALUES($1,7,5000,300,'2026-01-01')`, m.loan)
-	require.NoError(t, err)
+	mustExec(t, m.pool, `INSERT INTO loan_metadata(account_id,interest_rate,original_balance,monthly_payment,loan_start_date) VALUES($1,7,5000,300,'2026-01-01')`, m.loan)
 	m.transferPair(t, m.checking, m.loan, nil, start, -300)
 	for _, tc := range []struct {
 		person                model.ReportPerson
@@ -53,31 +52,33 @@ func TestReportPerson(t *testing.T) {
 		{model.ReportPerson(uuid.NewString()), 0, 0, 0, 0},
 		{"", 1150, 3000, 2550, 1},
 	} {
-		view := r.ForPerson(tc.person)
-		rows, err := view.GetCashFlowSpendingRows(ctx, m.budgetID, start, end, nil, nil, nil)
+		q := model.ReportParams{BudgetID: m.budgetID, Start: start, End: end, Person: tc.person}
+		rows, err := r.GetCashFlowSpendingRows(ctx, q)
 		require.NoError(t, err)
 		var spent, income float64
 		for _, row := range rows {
 			spent -= row.Net
 		}
 		require.Equal(t, tc.spent, spent)
-		incomes, err := view.GetCashFlowIncomeRows(ctx, m.budgetID, start, end, nil, nil)
+		incomes, err := r.GetIncomeRows(ctx, q)
 		require.NoError(t, err)
 		for _, row := range incomes {
 			income += row.Amount
 		}
 		require.Equal(t, tc.income, income)
-		points, err := view.GetNetWorthByMonth(ctx, m.budgetID, start, start, start, end, nil)
+		points, err := r.GetNetWorthByMonth(ctx, q)
 		require.NoError(t, err)
 		require.Equal(t, tc.assets, points[0].Assets)
-		transfers, err := view.GetTransferFlowRows(ctx, m.budgetID, start, end, nil, nil)
+		transfers, err := r.GetTransferFlowRows(ctx, q)
 		require.NoError(t, err)
 		require.Len(t, transfers, tc.loans)
-		loans, err := view.GetLoanBalanceInputs(ctx, m.budgetID, end, nil)
+		loans, err := r.GetLoanBalanceInputs(ctx, q)
 		require.NoError(t, err)
 		require.Len(t, loans, tc.loans)
 	}
-	rows, err := r.ForPerson(model.ReportPerson(alex.String())).GetExpenseRows(ctx, m.budgetID, start, end, []uuid.UUID{m.savings}, nil, nil)
+	rows, err := r.GetExpenseRows(ctx, model.ReportParams{
+		Person: model.ReportPerson(alex.String()), BudgetID: m.budgetID, Start: start, End: end, AccountIDs: []uuid.UUID{m.savings},
+	})
 	require.NoError(t, err)
 	require.Empty(t, rows)
 }

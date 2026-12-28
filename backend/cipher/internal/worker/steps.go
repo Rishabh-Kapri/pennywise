@@ -6,8 +6,6 @@ import (
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/pipeline"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
-	"github.com/google/uuid"
 )
 
 // A budget can turn off the message steps after extract (verify, lookup,
@@ -35,43 +33,31 @@ func turnedOff(step pipeline.StepID) skippedOutput {
 // sendEntities queues the first of steps the budget runs, with p. With none
 // on, nothing is left that can choose a payee and category, so the message is
 // parked for a person.
-func sendEntities(
-	ctx context.Context,
-	deps WorkerDeps,
-	j *job.Job,
-	budgetID uuid.UUID,
-	p model.MessageEntitiesPayload,
-	output any,
-	steps ...pipeline.StepID,
+func (m messageJob) sendEntities(
+	ctx context.Context, p model.MessageEntitiesPayload, output any, steps ...pipeline.StepID,
 ) (json.RawMessage, error) {
 	for _, step := range steps {
-		on, err := deps.Pipeline.Enabled(ctx, budgetID, step)
+		on, err := m.Pipeline.Enabled(ctx, m.budgetID, step)
 		if err != nil {
 			return nil, err
 		}
 		if on {
-			return next(ctx, deps, j, budgetID, p.Message, entitiesJobs[step], p, output)
+			return m.next(ctx, entitiesJobs[step], p, output)
 		}
 	}
-	return parkNoPrediction(ctx, deps, j, budgetID, p, output)
+	return m.parkNoPrediction(ctx, p, output)
 }
 
 // parkNoPrediction parks a message that memory had no answer for while
 // predict is turned off. Nothing can continue it: a person picks the payee
 // and category and creates it, or dismisses it.
-func parkNoPrediction(
-	ctx context.Context,
-	deps WorkerDeps,
-	j *job.Job,
-	budgetID uuid.UUID,
-	p model.MessageEntitiesPayload,
-	output any,
+func (m messageJob) parkNoPrediction(
+	ctx context.Context, p model.MessageEntitiesPayload, output any,
 ) (json.RawMessage, error) {
-	entities := p.Entities
-	return park(ctx, deps, j, budgetID, p.Message,
+	return m.park(ctx,
 		"Predict is turned off and nothing on record names this payee, so choose the payee and category.",
 		model.MessageReview{
 			Step: string(pipeline.StepPredict), Reason: model.ReviewReasonPredictOff,
-			Entities: &entities, Draft: draftOf(p, model.MessagePrediction{}),
+			Entities: &p.Entities, Draft: draftOf(p, model.MessagePrediction{}),
 		}, output)
 }

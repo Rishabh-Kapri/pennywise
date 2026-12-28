@@ -5,10 +5,10 @@ import { Prompt, ResponseType } from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
 import { WalletCards } from 'lucide-react-native';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
+import { layout } from '../../../components/layout';
 import { Button } from '../../../components/Button';
 import { Screen } from '../../../components/Screen';
 import { AppText } from '../../../components/AppText';
-import { LoadingState } from '../../../utils/constants';
 import { config } from '../../../config/env';
 import { colors, radii, spacing } from '../../../theme';
 import { loginWithGoogle } from '../store/authSlice';
@@ -54,7 +54,7 @@ export function LoginScreen() {
     }
   }, [dispatch, request?.codeVerifier, request?.redirectUri, response]);
 
-  const isLoading = loading === LoadingState.PENDING;
+  const isLoading = loading === 'pending';
 
   return (
     <Screen scroll={false} style={styles.screen}>
@@ -68,9 +68,9 @@ export function LoginScreen() {
         </AppText>
       </View>
 
-      <View style={styles.footer}>
+      <View style={layout.gapMd}>
         {googleConfigError || error || flowMessage ? (
-          <AppText variant="caption" tone="danger" style={styles.error}>
+          <AppText variant="caption" tone="danger" style={layout.textCenter}>
             {googleConfigError ?? error ?? flowMessage}
           </AppText>
         ) : null}
@@ -112,12 +112,6 @@ const styles = StyleSheet.create({
   subtitle: {
     textAlign: 'center',
     maxWidth: 260
-  },
-  footer: {
-    gap: spacing.md
-  },
-  error: {
-    textAlign: 'center'
   },
   hint: {
     textAlign: 'center',

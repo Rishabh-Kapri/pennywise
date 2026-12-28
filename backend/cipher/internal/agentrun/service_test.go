@@ -4,8 +4,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/google/uuid"
+
+	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
 func TestAgentRunToChatRequestReplaysPreviousRunToolResult(t *testing.T) {

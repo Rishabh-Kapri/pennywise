@@ -1,24 +1,46 @@
-import { isAnyOf, type Middleware } from '@reduxjs/toolkit';
+import { isAnyOf, isFulfilled, isPending, isRejected, type Middleware } from '@reduxjs/toolkit';
 import { AppState } from 'react-native';
 import { fetchAllAccounts } from '../features/accounts/store/accountSlice';
 import { hydrateAuth } from '../features/auth/store/authSlice';
-import { fetchAllBudgets, setSelectedBudget, setSelectedMonth } from '../features/budget/store/budgetSlice';
+import { createBudget, fetchAllBudgets, setSelectedBudget, setSelectedMonth } from '../features/budget/store/budgetSlice';
 import { fetchAllCategoryGroups, fetchCategoryById, fetchInflowAmount, moveMoney, updateCategoryBudget } from '../features/category/store/categorySlice';
 import { fetchAllLoanMetadata } from '../features/loans/store/loanSlice';
 import { fetchAllPayees } from '../features/payees/store/payeeSlice';
 import { fetchAllTags } from '../features/tags/store/tagSlice';
 import {
+  clearTransactionVersions,
   createTransaction,
   deleteTransactionById,
   fetchAllTransactions,
   updateTransaction
 } from '../features/transactions/store/transactionSlice';
 import { refreshWidgets, SPEND_SENSITIVE_WIDGETS } from '../features/widgets/refresh';
-import { reloadApp } from '../utils/reloadApp';
-import { saveBudgets, saveSelectedBudgetId } from '../utils/storage';
+import { resetDevicePushToken } from '../features/notifications/push';
+import { clearAuthFromStorage, clearSavedBudget, saveBudgets, saveSelectedBudgetId } from '../utils/storage';
 import type { AppDispatch, RootState } from './store';
 
+// Drop both results and errors before they reach reducers or trigger retries.
+// A token refresh belongs to the session and can outlive a budget switch.
+export const requestScopeMiddleware: Middleware = (store) => {
+  const pending = new Map<string, number>();
+  return (next) => (action) => {
+    const { scope } = store.getState() as RootState;
+    if (isPending(action) || isFulfilled(action) || isRejected(action)) {
+      const revision = action.type.startsWith('auth/') ? scope.session : scope.budget;
+      const { requestId, requestStatus } = action.meta;
+      if (requestStatus === 'pending') pending.set(requestId, revision);
+      else {
+        const started = pending.get(requestId);
+        pending.delete(requestId);
+        if (started !== undefined && started !== revision) return action;
+      }
+    }
+    return next(action);
+  };
+};
+
 function loadBudgetData(dispatch: AppDispatch, { selectedBudget, selectedMonth }: RootState['budgets']) {
+  if (!selectedBudget?.id) return;
   dispatch(fetchAllAccounts());
   dispatch(fetchAllTransactions());
   if (selectedMonth) dispatch(fetchAllCategoryGroups(selectedMonth));
@@ -37,19 +59,14 @@ export const dataFetchMiddleware: Middleware = (store) => (next) => (action) => 
   const dispatch = store.dispatch as AppDispatch;
   const budgets = (store.getState() as RootState).budgets;
 
-  if (hydrateAuth.fulfilled.match(action)) {
-    // The last launch's budget is known, so its data needn't wait for the budget list.
-    if (budgets.isRestored) loadBudgetData(dispatch, budgets);
-  } else if (fetchAllBudgets.fulfilled.match(action) && before.isRestored) {
-    const selectedId = budgets.selectedBudget?.id;
-    if (selectedId && selectedId !== before.selectedBudget?.id) {
-      // Another device switched budgets since. Start over rather than let the
-      // old budget's answers, still on their way, mix with the new one's.
-      void saveBudgets(budgets.allBudgets, selectedId)
-        .then(reloadApp)
-        .catch(() => loadBudgetData(dispatch, budgets));
-    }
-  } else if (fetchAllBudgets.fulfilled.match(action) || setSelectedBudget.match(action)) {
+  // A restored budget was already loaded in parallel with GET /budgets.
+  // If the server picks a different one, start its load in the new scope.
+  if (
+    (hydrateAuth.fulfilled.match(action) && budgets.isRestored) ||
+    (fetchAllBudgets.fulfilled.match(action) && (!before.isRestored || before.selectedBudget?.id !== budgets.selectedBudget?.id)) ||
+    createBudget.fulfilled.match(action) ||
+    setSelectedBudget.match(action)
+  ) {
     loadBudgetData(dispatch, budgets);
   }
 
@@ -105,7 +122,16 @@ export const reloadMiddleware: Middleware = (store) => {
   });
 
   return (next) => (action) => {
+    const { scope } = store.getState() as RootState;
     const result = next(action);
+    if (scope !== (store.getState() as RootState).scope) {
+      clearTimeout(timer);
+      timer = undefined;
+      failed = false;
+      retries = 0;
+    }
+    // List scrolling retries just this page, retaining all previous pages.
+    if (fetchAllTransactions.rejected.match(action) && action.meta.arg?.cursor) return result;
     if (loadFailed(action)) {
       failed = true;
       if (timer === undefined && leftAt === null && retries < RETRY_DELAYS_MS.length) {
@@ -122,30 +148,27 @@ export const reloadMiddleware: Middleware = (store) => {
  * which budget to send as `x-budget-id`. Fire-and-forget: a failed write must
  * not interfere with the action being dispatched.
  */
-export const budgetPersistenceMiddleware: Middleware = (store) => {
-  // Every dispatched action passes through here, so only touch storage when the
-  // id actually changes rather than writing on each one.
-  let lastWritten: string | null = null;
-  let lastBudgets: RootState['budgets'] | null = null;
+export const budgetPersistenceMiddleware: Middleware = (store) => (next) => (action) => {
+  const before = store.getState() as RootState;
+  const result = next(action);
+  const { auth, budgets, scope } = store.getState() as RootState;
+  const budgetId = budgets.selectedBudget?.id;
 
-  return (next) => (action) => {
-    const result = next(action);
-    const { auth, budgets } = store.getState() as RootState;
-    const budgetId = budgets.selectedBudget?.id ?? null;
-    if (
-      budgetId &&
-      auth.isAuthenticated &&
-      (budgets.allBudgets !== lastBudgets?.allBudgets || budgets.selectedBudget !== lastBudgets?.selectedBudget)
-    ) {
-      lastBudgets = budgets;
+  if (scope !== before.scope) clearTransactionVersions();
+  if (before.auth.isAuthenticated && !auth.isAuthenticated) {
+    resetDevicePushToken();
+    void clearAuthFromStorage().then(() => refreshWidgets(SPEND_SENSITIVE_WIDGETS)).catch(() => undefined);
+  } else if (auth.isAuthenticated && budgetId) {
+    if (budgets.allBudgets !== before.budgets.allBudgets || budgets.selectedBudget !== before.budgets.selectedBudget) {
       void saveBudgets(budgets.allBudgets, budgetId).catch(() => undefined);
     }
-    if (budgetId && budgetId !== lastWritten) {
-      lastWritten = budgetId;
-      void saveSelectedBudgetId(budgetId).catch(() => undefined);
+    if (scope !== before.scope) {
+      void saveSelectedBudgetId(budgetId).then(() => refreshWidgets(SPEND_SENSITIVE_WIDGETS)).catch(() => undefined);
     }
-    return result;
-  };
+  } else if (before.budgets.selectedBudget) {
+    void clearSavedBudget().then(() => refreshWidgets(SPEND_SENSITIVE_WIDGETS)).catch(() => undefined);
+  }
+  return result;
 };
 
 export const dateChangeMiddleware: Middleware = (store) => (next) => (action) => {

@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowClockwise, CheckCircle, Warning, WarningCircle } from '@phosphor-icons/react';
-import { useHeader } from '@/components/layout/slots';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { takeStarted } from '@/app/startup';
 import { Skeleton } from '@/components/common/Skeleton/Skeleton';
@@ -41,7 +40,7 @@ function ReadyToAssign({ amount }: { amount: number }) {
   }
   if (amount === 0) {
     return (
-      <Link to="/budget" className={`${styles.ready} ${styles.readyDone}`}>
+      <Link to="/budget" className={styles.ready}>
         <CheckCircle size={15} weight="fill" aria-hidden="true" />
         Every rupee has a job
       </Link>
@@ -64,7 +63,6 @@ const DashboardSkeleton = () => (
 );
 
 export default function Dashboard() {
-  const { setHeaderContent } = useHeader();
   const dispatch = useAppDispatch();
   const user = useAppSelector(selectUser);
   const budgetId = useAppSelector(selectSelectedBudget)?.id;
@@ -74,11 +72,6 @@ export default function Dashboard() {
   const error = useAppSelector(selectDashboardError);
   const inflowAmount = useAppSelector(selectInflowAmount);
   const inflowLoaded = useAppSelector(selectInflowLoaded);
-
-  // The greeting is the page heading, so the shared header slot stays empty.
-  useEffect(() => {
-    setHeaderContent(null);
-  }, [setHeaderContent]);
 
   // Balance history walks back from the current balances through the
   // activity, so both reload together whenever a transaction changes.

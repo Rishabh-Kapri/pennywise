@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useAppDispatch } from '../../app/hooks';
+import { useCallback } from 'react';
+import { useLoadAndSave } from '../../hooks/useLoadAndSave';
 import { apiClient } from '../../utils/api';
+import { toast } from '../../utils/toast.utils';
+import { fetchRecurringTransactions } from '../recurring/store/recurringSlice';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
 
 export type Bill = {
@@ -80,61 +84,31 @@ export function billWaiting(b: Bill, today: string): string {
 
 /** Upcoming bills and payments that look like they repeat. */
 export function useBills() {
-  const [bills, setBills] = useState<Bill[]>();
-  const [cards, setCards] = useState<CardDue[]>([]);
-  const [repeating, setRepeating] = useState<Repeating[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    let live = true;
-    Promise.all([
-      apiClient.get<Bill[]>('bills'),
-      apiClient.get<Repeating[]>('bills/suggestions'),
-      apiClient.get<CardDue[]>('bills/cards'),
-    ])
-      .then(([list, found, dues]) => {
-        if (!live) return;
-        setBills(list);
-        setRepeating(found);
-        setCards(dues);
-        setError('');
-      })
-      .catch(() => {
-        if (live) setError('Could not load your bills.');
-      });
-    return () => {
-      live = false;
-    };
-  }, [reload]);
-  const run = async (call: () => Promise<unknown>) => {
-    if (busy) return false;
-    setBusy(true);
-    setError('');
-    try {
-      await call();
-      setReload((v) => v + 1);
-      return true;
-    } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'Could not save this.');
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+  const dispatch = useAppDispatch();
+  const { data, busy, error, reload, run } = useLoadAndSave(
+    'bills',
+    () =>
+      Promise.all([
+        apiClient.get<Bill[]>('bills'),
+        apiClient.get<Repeating[]>('bills/suggestions'),
+        apiClient.get<CardDue[]>('bills/cards'),
+      ]),
+    { loadFailed: 'Could not load your bills.' },
+  );
+  const [bills, repeating = [], cards = []] = data ?? [];
   return {
     bills,
     cards,
     repeating,
     busy,
     error,
-    retry: () => setReload((v) => v + 1),
+    retry: reload,
     add: (input: BillInput) => run(() => apiClient.post('bills', input)),
     update: (b: Bill, change: Partial<BillInput>) =>
       run(() => apiClient.put(`bills/${b.id}`, { party: b.party, amount: b.amount, dueDate: b.dueDate, ...change })),
     pay: (b: Bill, transactionId: string) => run(() => apiClient.put(`bills/${b.id}/payment/${transactionId}`, {})),
     openFile: (b: Bill, file: string) =>
-      apiClient.openFile(`bills/${b.id}/files/${file}`).catch(() => setError('Could not open this bill.')),
+      apiClient.openFile(`bills/${b.id}/files/${file}`).catch(() => toast.error('Could not open this bill.')),
     unpay: (b: Bill) => run(() => apiClient.delete(`bills/${b.id}/payment`)),
     candidates: useCallback((id: string) => apiClient.get<ExpectedTransaction[]>(`bills/${id}/candidates`), []),
     /** The user's word that a card statement is settled, or taking it back. */
@@ -144,8 +118,8 @@ export function useBills() {
     },
     /** Watches for the payment from now on. */
     track: (r: Repeating, autopay: boolean, subscription: boolean) =>
-      run(() =>
-        apiClient.post('recurring-transactions', {
+      run(async () => {
+        await apiClient.post('recurring-transactions', {
           name: r.payee,
           accountId: r.accountId,
           payeeId: r.payeeId,
@@ -158,8 +132,9 @@ export function useBills() {
           mode: 'track',
           autopay,
           subscription,
-        }),
-      ),
+        });
+        void dispatch(fetchRecurringTransactions());
+      }),
     dismiss: (r: Repeating) => run(() => apiClient.delete(`bills/suggestions/${r.payeeId}`)),
   };
 }

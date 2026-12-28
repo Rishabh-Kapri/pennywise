@@ -2,12 +2,10 @@ package postgres
 
 import (
 	"context"
-	"errors"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -20,8 +18,7 @@ func NewPayeeRuleRepository(pool *pgxpool.Pool) repository.PayeeRuleRepository {
 }
 
 func (r *payeeRuleRepo) CreatePayeeRule(ctx context.Context, payeeMatch model.PayeeRule) error {
-	_, err := r.Executor(ctx).Exec(
-		ctx, `
+	return r.exec(ctx, `
 		INSERT INTO payee_rules (budget_id, payee_id, category_id, match_string, match_type, deleted) 
 		VALUES ($1, $2, $3, $4, COALESCE(NULLIF($5, ''), 'EXACT')::payee_match_type, FALSE)
 		ON CONFLICT (budget_id, match_string)
@@ -38,13 +35,10 @@ func (r *payeeRuleRepo) CreatePayeeRule(ctx context.Context, payeeMatch model.Pa
 		payeeMatch.MatchString,
 		payeeMatch.MatchType,
 	)
-	return err
 }
 
 func (r *payeeRuleRepo) FindByMatchString(ctx context.Context, budgetId uuid.UUID, matchString string) (*model.PayeeRule, error) {
-	var payeeMatch model.PayeeRule
-	err := r.Executor(ctx).QueryRow(
-		ctx, `
+	rule, err := queryOne(ctx, r, byName[model.PayeeRule], `
 		  SELECT id, budget_id, payee_id, category_id, match_string, match_type, created_at, updated_at
 		  FROM payee_rules
 		  WHERE budget_id = $1
@@ -55,110 +49,36 @@ func (r *payeeRuleRepo) FindByMatchString(ctx context.Context, budgetId uuid.UUI
 		      (match_type = 'PATTERN' AND $2 ILIKE match_string)
 		    )
 		  ORDER BY match_type ASC
-		  LIMIT 1`,
-		budgetId, matchString,
-	).Scan(
-		&payeeMatch.ID,
-		&payeeMatch.BudgetID,
-		&payeeMatch.PayeeID,
-		&payeeMatch.CategoryID,
-		&payeeMatch.MatchString,
-		&payeeMatch.MatchType,
-		&payeeMatch.CreatedAt,
-		&payeeMatch.UpdatedAt,
-	)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return &payeeMatch, nil
+		  LIMIT 1`, budgetId, matchString)
+	return rule, orNotFound(err, nil)
 }
 
 func (r *payeeRuleRepo) FindByPayeeID(ctx context.Context, budgetId uuid.UUID, payeeId uuid.UUID) ([]model.PayeeRuleDetails, error) {
-	rows, err := r.Executor(ctx).Query(
-		ctx, `
-		  SELECT pr.id, pr.budget_id, pr.payee_id, pr.category_id, c.name, pr.match_string, pr.match_type, pr.created_at, pr.updated_at
+	return queryAll(ctx, r, byName[model.PayeeRuleDetails], `
+		  SELECT pr.id, pr.budget_id, pr.payee_id, pr.category_id, c.name AS category_name, pr.match_string, pr.match_type, pr.created_at, pr.updated_at
 		  FROM payee_rules pr
 		  LEFT JOIN categories c ON c.id = pr.category_id AND c.budget_id = pr.budget_id AND c.deleted = FALSE
 		  WHERE pr.budget_id = $1
 		    AND pr.payee_id = $2
 		    AND pr.deleted = FALSE
-		  ORDER BY pr.match_string ASC`,
-		budgetId, payeeId,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var rules []model.PayeeRuleDetails
-	for rows.Next() {
-		var rule model.PayeeRuleDetails
-		if err := rows.Scan(
-			&rule.ID,
-			&rule.BudgetID,
-			&rule.PayeeID,
-			&rule.CategoryID,
-			&rule.CategoryName,
-			&rule.MatchString,
-			&rule.MatchType,
-			&rule.CreatedAt,
-			&rule.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		rules = append(rules, rule)
-	}
-
-	return rules, rows.Err()
+		  ORDER BY pr.match_string ASC`, budgetId, payeeId)
 }
 
 // GetAll lists every live rule in the budget with its payee and category names,
 // for searching rules across payees.
 func (r *payeeRuleRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.PayeeRuleDetails, error) {
-	rows, err := r.Executor(ctx).Query(
-		ctx, `
-		  SELECT pr.id, pr.budget_id, pr.payee_id, pr.category_id, c.name, p.name, pr.match_string, pr.match_type, pr.created_at, pr.updated_at
+	return queryList(ctx, r, byName[model.PayeeRuleDetails], `
+		  SELECT pr.id, pr.budget_id, pr.payee_id, pr.category_id, c.name AS category_name, p.name AS payee_name, pr.match_string, pr.match_type, pr.created_at, pr.updated_at
 		  FROM payee_rules pr
 		  JOIN payees p ON p.id = pr.payee_id AND p.budget_id = pr.budget_id AND p.deleted = FALSE
 		  LEFT JOIN categories c ON c.id = pr.category_id AND c.budget_id = pr.budget_id AND c.deleted = FALSE
 		  WHERE pr.budget_id = $1
 		    AND pr.deleted = FALSE
-		  ORDER BY pr.match_string ASC`,
-		budgetId,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	rules := []model.PayeeRuleDetails{}
-	for rows.Next() {
-		var rule model.PayeeRuleDetails
-		if err := rows.Scan(
-			&rule.ID,
-			&rule.BudgetID,
-			&rule.PayeeID,
-			&rule.CategoryID,
-			&rule.CategoryName,
-			&rule.PayeeName,
-			&rule.MatchString,
-			&rule.MatchType,
-			&rule.CreatedAt,
-			&rule.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		rules = append(rules, rule)
-	}
-	return rules, rows.Err()
+		  ORDER BY pr.match_string ASC`, budgetId)
 }
 
 func (r *payeeRuleRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UUID, payeeRule model.PayeeRule) error {
-	_, err := r.Executor(ctx).Exec(
-		ctx, `
+	return r.exec(ctx, `
 		  UPDATE payee_rules
 		  SET category_id = $1,
 		      match_string = $2,
@@ -175,20 +95,14 @@ func (r *payeeRuleRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.
 		budgetId,
 		payeeRule.PayeeID,
 	)
-	return err
 }
 
 func (r *payeeRuleRepo) DeleteByID(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {
-	_, err := r.Executor(ctx).Exec(
-		ctx, `
+	return r.exec(ctx, `
 		  UPDATE payee_rules
 		  SET deleted = TRUE,
 		      updated_at = NOW()
 		  WHERE id = $1
 		    AND budget_id = $2
-		    AND deleted = FALSE`,
-		id,
-		budgetId,
-	)
-	return err
+		    AND deleted = FALSE`, id, budgetId)
 }

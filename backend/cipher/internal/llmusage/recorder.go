@@ -1,3 +1,5 @@
+// Package llmusage writes one llm_usage row per model call: provider, model,
+// tokens, duration and what the call was for.
 package llmusage
 
 import (

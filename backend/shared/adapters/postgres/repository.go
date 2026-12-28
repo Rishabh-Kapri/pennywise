@@ -24,10 +24,6 @@ func NewBaseRepository(db *pgxpool.Pool) BaseRepository {
 	return BaseRepository{DB: db}
 }
 
-func (r *BaseRepository) GetDB() *pgxpool.Pool {
-	return r.DB
-}
-
 // Executor returns the transaction carried in ctx (see DBTxn.Do), otherwise
 // the pool. Single-row lookups that find nothing return an error matching
 // both ports.ErrNotFound and pgx.ErrNoRows.

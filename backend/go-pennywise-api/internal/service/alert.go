@@ -11,11 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
-	"github.com/google/uuid"
 )
 
 const (
@@ -38,7 +39,7 @@ type Alerts struct {
 	Bills    Bills
 	Expected repository.ExpectedPaymentRepository
 	Accounts repository.AccountRepository
-	Push     PushNotificationService
+	Push     *PushNotificationService
 	Months   repository.MonthReviewRepository
 }
 

@@ -1,6 +1,5 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { apiClient } from '../../../utils/api';
-import { LoadingState } from '../../../utils/constants';
 import type { RootState } from '../../../app/store';
 import type {
   RecurringRunResult,
@@ -53,7 +52,7 @@ export const runRecurringTransactions = createAsyncThunk<RecurringRunResult, voi
 
 const initialState: RecurringState = {
   rules: [],
-  loading: LoadingState.IDLE,
+  loading: 'idle',
   saving: false,
   lastRun: null,
   error: null,
@@ -66,15 +65,15 @@ const recurringSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(fetchRecurringTransactions.pending, (state) => {
-        state.loading = LoadingState.PENDING;
+        state.loading = 'pending';
         state.error = null;
       })
       .addCase(fetchRecurringTransactions.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
+        state.loading = 'success';
         state.rules = action.payload;
       })
       .addCase(fetchRecurringTransactions.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
+        state.loading = 'error';
         state.error = action.error.message ?? 'Failed to load recurring transactions';
       })
       .addCase(createRecurringTransaction.pending, (state) => {

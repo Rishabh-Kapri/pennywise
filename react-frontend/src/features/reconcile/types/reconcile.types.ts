@@ -239,4 +239,4 @@ export interface StatementCreateResult {
 }
 
 /** signed in ledger convention: inflows positive */
-export const signedAmount = (row: StatementRow) => (row.direction === 'credit' ? row.amount : -row.amount);
+export const signedAmount = (row: Pick<StatementRow, 'amount' | 'direction'>) => (row.direction === 'credit' ? row.amount : -row.amount);

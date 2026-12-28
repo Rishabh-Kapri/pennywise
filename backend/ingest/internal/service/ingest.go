@@ -39,6 +39,21 @@ func (noQueue) Enqueue(context.Context, string, []byte, ...job.EnqueueOption) (j
 	return job.EnqueueResult{}, errs.New(errs.CodeIngestQueueUnavailable, "no job queue configured")
 }
 
+// enqueue queues a job with payload as JSON.
+func enqueue(
+	ctx context.Context,
+	queue Enqueuer,
+	jobType string,
+	payload any,
+	opts ...job.EnqueueOption,
+) (job.EnqueueResult, error) {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return job.EnqueueResult{}, errs.Wrap(errs.CodeInternalError, "encode "+jobType+" payload", err)
+	}
+	return queue.Enqueue(ctx, jobType, raw, opts...)
+}
+
 // Queued is the job created (or found) for one budget.
 type Queued struct {
 	BudgetID  uuid.UUID `json:"budgetId"`
@@ -148,10 +163,22 @@ func validate(budgets []uuid.UUID, msg ports.InboundMessage) error {
 	return nil
 }
 
+// emailText is what a reader sees of an email: its HTML, else its plain-text
+// copy. When neither has any (all pictures, or hidden), the subject stands in,
+// so the email still goes through and can be looked at.
+func emailText(msg ports.InboundMessage) string {
+	for _, raw := range []string{msg.Body, msg.PlainText} {
+		if text := sanitize.Text(raw); text != "" {
+			return text
+		}
+	}
+	return strings.TrimSpace(msg.Subject)
+}
+
 // prepareMessage applies the same sanitization to new deliveries and Gmail re-fetches.
 func prepareMessage(budgets []uuid.UUID, msg ports.InboundMessage) (model.ReceivedMessage, error) {
 	if msg.Source == model.MessageSourceEmail {
-		msg.Body = sanitize.Text(msg.Body)
+		msg.Body = emailText(msg)
 	}
 	if err := validate(budgets, msg); err != nil {
 		return model.ReceivedMessage{}, err

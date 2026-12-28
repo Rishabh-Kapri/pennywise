@@ -9,26 +9,22 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
-type AgentHandler interface {
-	CreateRun(c *gin.Context)
+type AgentHandler struct {
+	service *agentrun.AgentService
 }
 
-type agentHandler struct {
-	service agentrun.AgentService
+func NewAgentHandler(service *agentrun.AgentService) *AgentHandler {
+	return &AgentHandler{service: service}
 }
 
-func NewAgentHandler(agentService agentrun.AgentService) AgentHandler {
-	return &agentHandler{service: agentService}
-}
-
-func (h *agentHandler) CreateRun(c *gin.Context) {
+func (h *AgentHandler) CreateRun(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	var req sharedModel.AgentRunCreateRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !bind(c, &req) {
 		return
 	}
 
@@ -47,4 +43,17 @@ func (h *agentHandler) CreateRun(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, res)
+}
+
+func (h *AgentHandler) CancelRun(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil || id == uuid.Nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid run ID"})
+		return
+	}
+	if err := h.service.CancelRun(c.Request.Context(), id); err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "missing user context"})
+		return
+	}
+	c.Status(http.StatusNoContent)
 }

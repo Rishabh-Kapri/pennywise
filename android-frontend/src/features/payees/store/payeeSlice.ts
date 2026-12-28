@@ -1,15 +1,14 @@
 import { apiClient } from '../../../utils/api';
-import { LoadingState } from '../../../utils/constants';
 import type { Payee, PayeeMatchType, PayeeMergeResult, PayeeRule, PayeeState, PayeeStats } from '../types';
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 const initialState: PayeeState = {
   allPayees: [],
-  loading: LoadingState.IDLE,
+  loading: 'idle',
   error: null,
   statsById: {},
   rules: [],
-  rulesLoading: LoadingState.IDLE,
+  rulesLoading: 'idle',
   rulesError: null,
 };
 
@@ -117,16 +116,16 @@ const payeesSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(fetchAllPayees.pending, (state) => {
-        state.loading = LoadingState.PENDING;
+        state.loading = 'pending';
         state.error = null;
       })
       .addCase(fetchAllPayees.fulfilled, (state, action) => {
-        state.loading = LoadingState.SUCCESS;
+        state.loading = 'success';
         state.allPayees = action.payload ?? [];
         state.error = null;
       })
       .addCase(fetchAllPayees.rejected, (state, action) => {
-        state.loading = LoadingState.ERROR;
+        state.loading = 'error';
         state.error = action.error.message ?? 'Failed to load payees';
       })
       .addCase(createPayee.fulfilled, (state, action) => {
@@ -136,15 +135,15 @@ const payeesSlice = createSlice({
         state.statsById = Object.fromEntries(action.payload.map((stats) => [stats.payeeId, stats]));
       })
       .addCase(fetchPayeeRules.pending, (state) => {
-        state.rulesLoading = LoadingState.PENDING;
+        state.rulesLoading = 'pending';
         state.rulesError = null;
       })
       .addCase(fetchPayeeRules.fulfilled, (state, action) => {
-        state.rulesLoading = LoadingState.SUCCESS;
+        state.rulesLoading = 'success';
         state.rules = action.payload;
       })
       .addCase(fetchPayeeRules.rejected, (state, action) => {
-        state.rulesLoading = LoadingState.ERROR;
+        state.rulesLoading = 'error';
         state.rulesError = action.error.message ?? 'Failed to load payee rules';
       });
   },

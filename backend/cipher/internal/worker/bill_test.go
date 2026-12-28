@@ -56,7 +56,7 @@ func savedBill(t *testing.T, b *fakeBroker) model.BillNotice {
 func TestBillWithAPDFIsReadFromIt(t *testing.T) {
 	broker := &fakeBroker{}
 	j, _ := newJob(t, billEmail())
-	_, err := messageReceived(WorkerDeps{Broker: broker, Pipeline: fakePipeline{
+	_, err := messageReceived(MessageDeps{Broker: broker, Pipeline: fakePipeline{
 		checker: &fakeChecker{verdict: ports.TxnVerdict{MessageType: ports.BillMessageType}}}})(context.Background(), j)
 	require.NoError(t, err)
 	require.Len(t, broker.got, 1)
@@ -72,7 +72,7 @@ func TestBillWithAPDFIsReadFromIt(t *testing.T) {
 		if j.Attempt, j.MaxAttempts = 1, 3; last {
 			j.Attempt = 3
 		}
-		_, err := billRead(WorkerDeps{Broker: broker, Bills: f.deps(), Pipeline: fakePipeline{extractor: fakeExtractor{bill: email}}})(context.Background(), j)
+		_, err := billRead(MessageDeps{Broker: broker, Pipeline: fakePipeline{extractor: fakeExtractor{bill: email}}}, f.deps())(context.Background(), j)
 		return broker, err
 	}
 
@@ -137,7 +137,7 @@ func TestBillWithoutAModel(t *testing.T) {
 		deps.Reader = func(context.Context, uuid.UUID) (ports.BillReader, error) { return nil, readErr }
 		j, _ := newJob(t, model.MessageExtractPayload{Message: billEmail()})
 		j.Attempt, j.MaxAttempts, j.CreatedAt = 3, 3, time.Now().Add(-age)
-		_, err := billRead(WorkerDeps{Broker: broker, Bills: deps, Pipeline: fakePipeline{extractor: fakeExtractor{bill: model.BillNotice{Biller: "Zipnet"}}}})(context.Background(), j)
+		_, err := billRead(MessageDeps{Broker: broker, Pipeline: fakePipeline{extractor: fakeExtractor{bill: model.BillNotice{Biller: "Zipnet"}}}}, deps)(context.Background(), j)
 		return broker, err
 	}
 	for _, readErr := range []error{off, errs.New(errs.CodeAIModelNotAllowed, "cloud only")} {

@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, TextInput, ToastAndroid, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, ToastAndroid, View } from 'react-native';
 import Pdf from 'react-native-pdf';
 import { Download, X } from 'lucide-react-native';
-import { AppText } from '../../../components/AppText';
+import { layout } from '../../../components/layout';
+import { AppText, Caption } from '../../../components/AppText';
 import { colors, radii, spacing } from '../../../theme';
 import { ensureDocumentCached, saveDocumentToDevice, type DocumentFileRef } from '../../documents/documentFile';
 import type { StatementImport } from '../types';
+import { errorText } from '../../../utils/errors';
+import { PdfPageBadge } from '../../documents/components/PdfPageBadge';
+import { PdfPasswordPrompt } from './PdfPasswordPrompt';
 
 type ViewMode = 'original' | 'rebuilt';
 
@@ -51,7 +55,7 @@ export function StatementViewer({ statement, title, onClose }: { statement: Stat
       const result = await saveDocumentToDevice(doc);
       if (result.status === 'saved') ToastAndroid.show(`Saved ${result.fileName}`, ToastAndroid.SHORT);
     } catch (err) {
-      ToastAndroid.show(err instanceof Error ? err.message : 'Could not save the PDF', ToastAndroid.LONG);
+      ToastAndroid.show(errorText(err, 'Could not save the PDF'), ToastAndroid.LONG);
     } finally {
       setSaving(false);
     }
@@ -59,15 +63,13 @@ export function StatementViewer({ statement, title, onClose }: { statement: Stat
 
   return (
     <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.container}>
+      <View style={layout.canvas}>
         <View style={styles.header}>
-          <View style={styles.flex}>
+          <View style={layout.fill}>
             <AppText variant="heading" numberOfLines={1}>
               {title}
             </AppText>
-            <AppText variant="caption" muted numberOfLines={1}>
-              {statement.fileName}
-            </AppText>
+            <Caption numberOfLines={1}>{statement.fileName}</Caption>
           </View>
           <Pressable
             accessibilityRole="button"
@@ -75,7 +77,7 @@ export function StatementViewer({ statement, title, onClose }: { statement: Stat
             disabled={saving}
             onPress={() => void save()}
             hitSlop={10}
-            style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+            style={({ pressed }) => [layout.iconButtonSm, pressed && layout.pressed]}
           >
             {saving ? <ActivityIndicator size="small" color={colors.primary} /> : <Download size={17} color={colors.text} />}
           </Pressable>
@@ -84,7 +86,7 @@ export function StatementViewer({ statement, title, onClose }: { statement: Stat
             accessibilityLabel="Close"
             onPress={onClose}
             hitSlop={10}
-            style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+            style={({ pressed }) => [layout.iconButtonSm, pressed && layout.pressed]}
           >
             <X size={18} color={colors.text} />
           </Pressable>
@@ -110,9 +112,9 @@ export function StatementViewer({ statement, title, onClose }: { statement: Stat
 
         {!hasOriginal && !canRebuild ? (
           <View style={styles.centered}>
-            <AppText variant="caption" muted style={styles.centeredText}>
+            <Caption style={layout.textCenter}>
               This statement hasn't been read yet, so there is nothing to show.
-            </AppText>
+            </Caption>
           </View>
         ) : (
           <PdfView key={doc.id} doc={doc} />
@@ -135,7 +137,7 @@ function PdfView({ doc }: { doc: DocumentFileRef }) {
     let cancelled = false;
     ensureDocumentCached(doc)
       .then((local) => !cancelled && setUri(local))
-      .catch((err: unknown) => !cancelled && setError(err instanceof Error ? err.message : 'Could not load the PDF'));
+      .catch((err: unknown) => !cancelled && setError(errorText(err, 'Could not load the PDF')));
     return () => {
       cancelled = true;
     };
@@ -143,35 +145,13 @@ function PdfView({ doc }: { doc: DocumentFileRef }) {
 
   if (needsPassword && !password) {
     return (
-      <View style={styles.centered}>
-        <AppText variant="caption" muted style={styles.centeredText}>
-          This statement is locked. Enter its password to view it.
-        </AppText>
-        <TextInput
-          value={typed}
-          onChangeText={setTyped}
-          onSubmitEditing={() => typed && setPassword(typed)}
-          secureTextEntry
-          autoFocus
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="go"
-          placeholder="PDF password"
-          placeholderTextColor={colors.faint}
-          style={styles.input}
-        />
-        {error ? (
-          <AppText variant="caption" tone="danger">
-            {error}
-          </AppText>
-        ) : null}
-      </View>
+      <PdfPasswordPrompt value={typed} onChange={setTyped} onSubmit={setPassword} error={error} style={styles.centered} />
     );
   }
   if (error) {
     return (
       <View style={styles.centered}>
-        <AppText variant="caption" tone="danger" style={styles.centeredText}>
+        <AppText variant="caption" tone="danger" style={layout.textCenter}>
           {error}
         </AppText>
       </View>
@@ -181,14 +161,12 @@ function PdfView({ doc }: { doc: DocumentFileRef }) {
     return (
       <View style={styles.centered}>
         <ActivityIndicator color={colors.primary} />
-        <AppText variant="caption" muted>
-          Opening…
-        </AppText>
+        <Caption>Opening…</Caption>
       </View>
     );
   }
   return (
-    <View style={styles.flex}>
+    <View style={layout.fill}>
       <Pdf
         // a new password needs a fresh document
         key={password ?? 'none'}
@@ -203,7 +181,7 @@ function PdfView({ doc }: { doc: DocumentFileRef }) {
         }}
         onPageChanged={(current) => setPage(current)}
         onError={(err: unknown) => {
-          const message = err instanceof Error ? err.message : String(err);
+          const message = errorText(err, String(err));
           if (/password/i.test(message)) {
             setNeedsPassword(true);
             setError(password ? "That password didn't open it." : null);
@@ -213,20 +191,12 @@ function PdfView({ doc }: { doc: DocumentFileRef }) {
           setError('This PDF could not be opened');
         }}
       />
-      {pageCount > 1 ? (
-        <View style={styles.pageBadge}>
-          <AppText variant="caption" muted tabular>
-            {page} / {pageCount}
-          </AppText>
-        </View>
-      ) : null}
+      <PdfPageBadge page={page} pageCount={pageCount} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  flex: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -235,15 +205,6 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xxl,
     paddingBottom: spacing.md
   },
-  round: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceStrong
-  },
-  pressed: { opacity: 0.7 },
   segment: {
     flexDirection: 'row',
     marginHorizontal: spacing.lg,
@@ -266,24 +227,5 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.xxl
   },
-  centeredText: { textAlign: 'center' },
-  input: {
-    alignSelf: 'stretch',
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.sm,
-    backgroundColor: colors.surfaceStrong,
-    color: colors.text,
-    fontSize: 15
-  },
-  pdf: { flex: 1, width: '100%', backgroundColor: colors.background },
-  pageBadge: {
-    position: 'absolute',
-    alignSelf: 'center',
-    bottom: spacing.xl,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.full,
-    backgroundColor: colors.scrim
-  }
+  pdf: { flex: 1, width: '100%', backgroundColor: colors.background }
 });
