@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -31,6 +32,7 @@ func TestListModels(t *testing.T) {
 		"GET /v1/models": `{"data":[{"id":"claude-x","display_name":"Claude X","max_input_tokens":500000,"capabilities":{"image_input":{"supported":true}}},
 			{"id":"text-embedding-3","created":9},{"id":"gpt-new","created":8}]}`,
 	}
+	var mu sync.Mutex // models are asked about side by side
 	headers := map[string]http.Header{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := r.Method + " " + r.URL.Path
@@ -38,6 +40,8 @@ func TestListModels(t *testing.T) {
 			body, _ := io.ReadAll(r.Body)
 			key += " " + strings.Split(string(body), `"`)[3]
 		}
+		mu.Lock()
+		defer mu.Unlock()
 		headers[r.URL.Path] = r.Header
 		if answer, ok := answers[key]; ok {
 			_, _ = io.WriteString(w, answer)
