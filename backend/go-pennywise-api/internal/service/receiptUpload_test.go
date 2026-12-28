@@ -218,6 +218,17 @@ func TestReceiptUploads(t *testing.T) {
 		_, err := s.Finish(ctx, view.ID, ReceiptFinish{TransactionID: &exact.ID})
 		require.ErrorContains(t, err, "already been added")
 	})
+	t.Run("a bill without a printed currency is in rupees, a foreign one waits", func(t *testing.T) {
+		_, w, _, view := read(t, bill(func(r *model.Receipt) { r.Currency = "" }))
+		require.Equal(t, model.ReceiptUploadAdded, view.Status)
+		require.Len(t, w.created[0].CategoryParts, 2)
+
+		_, w, _, view = read(t, bill(func(r *model.Receipt) { r.Currency = "USD" }), exact)
+		require.Equal(t, model.ReceiptUploadWaiting, view.Status)
+		require.Zero(t, view.Draft.Amount)
+		require.Empty(t, view.Payments)
+		require.Empty(t, w.created)
+	})
 	t.Run("items that don't add up wait, even if a payment has that total", func(t *testing.T) {
 		off := bill(func(r *model.Receipt) { r.Total = 150 })
 		s, w, ctx, view := read(t, off)

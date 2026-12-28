@@ -68,6 +68,22 @@ func TestSuggestKeepsItemsWithoutACategoryApart(t *testing.T) {
 	require.Equal(t, 100.0, s.Parts[1].Amount)
 }
 
+func TestCurrency(t *testing.T) {
+	r := model.Receipt{Total: 343, Items: []model.ReceiptItem{item("milk", 144, food), item("soap", 199, home)}}
+	for _, currency := range []string{"", " ", "INR", "inr"} {
+		r.Currency = currency
+		s := Suggest(r, 343)
+		require.Empty(t, s.Problem, "%q", currency)
+		require.Len(t, s.Parts, 2, "%q", currency)
+	}
+	for _, currency := range []string{"USD", "$"} {
+		r.Currency = currency
+		s := Suggest(r, 343)
+		require.Contains(t, s.Problem, "couldn't be confirmed as INR", currency)
+		require.Empty(t, s.Parts, currency)
+	}
+}
+
 func TestSuggestNothingWhenItDoesNotAddUp(t *testing.T) {
 	items := []model.ReceiptItem{item("milk", 144, food), item("soap", 199, home)}
 	for name, test := range map[string]struct {

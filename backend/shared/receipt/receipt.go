@@ -24,10 +24,11 @@ const (
 // total from what was paid: shops round to the rupee and don't always print it.
 const rounding = 100
 
-// CurrencyProblem also covers older readings that did not capture a currency.
-// Never treat an unknown amount as rupees, even if a payment matches it.
+// CurrencyProblem stops a receipt that names another currency. Many Indian
+// receipts print none, and older readings didn't capture it, so blank is fine.
 func CurrencyProblem(currency string) string {
-	if strings.EqualFold(strings.TrimSpace(currency), model.BudgetCurrency) {
+	currency = strings.TrimSpace(currency)
+	if currency == "" || strings.EqualFold(currency, model.BudgetCurrency) {
 		return ""
 	}
 	return "The receipt's currency couldn't be confirmed as INR. Check the payment and enter its amount in rupees."
