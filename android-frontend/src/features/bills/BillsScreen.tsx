@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Plus } from 'lucide-react-native';
 import { AppText } from '../../components/AppText';
@@ -12,6 +12,7 @@ import { colors, radii, spacing } from '../../theme';
 import { formatCurrency, formatDayMonthYear, todayKey } from '../../utils/date';
 import { CardEMIList } from '../emi/CardEMI';
 import { SyncNotice } from '../mail/SyncNotice';
+import { DocumentViewer } from '../documents/components/DocumentViewer';
 import { DateField } from '../loans/screens/DateField';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
 import { BillSource } from './BillSource';
@@ -89,6 +90,12 @@ function Payment({ bill, payment, h, onDone }: { bill: Bill; payment: ExpectedTr
 function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
   const [mode, setMode] = useState<'edit' | 'find'>();
   const [found, setFound] = useState<ExpectedTransaction[]>();
+  const [viewing, setViewing] = useState<{ id: string; fileName: string }>();
+  // The viewer downloads again whenever this object changes.
+  const file = useMemo(
+    () => viewing && { ...viewing, mimeType: 'application/pdf', contentPath: `bills/${bill.id}/files/${viewing.id}` },
+    [bill.id, viewing]
+  );
   const open = billOpen(bill);
   const state = open
     ? billWaiting(bill, todayKey())
@@ -158,6 +165,9 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
       ) : null}
       {mode ? null : (
         <View style={styles.actions}>
+          {bill.files?.map((f, n) => (
+            <PillButton key={f.id} label={n ? `Open ${f.fileName}` : 'Open the bill'} onPress={() => setViewing(f)} />
+          ))}
           {open ? (
             <>
               <PillButton
@@ -177,6 +187,7 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
           )}
         </View>
       )}
+      {file ? <DocumentViewer doc={file} title={file.fileName} onClose={() => setViewing(undefined)} /> : null}
     </Card>
   );
 }

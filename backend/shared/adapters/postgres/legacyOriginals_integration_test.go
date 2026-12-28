@@ -33,7 +33,7 @@ func TestLegacyOriginals(t *testing.T) {
 	_, err = db.Exec(ctx, `INSERT INTO statement_imports(budget_id,file_name,file_hash,status,imported_by)
  VALUES ($1,'old.pdf','old',$2,NULL),($1,'partner.pdf','partner',$2,$3)`, s.budgetID, model.StatementImportProcessing, partner)
 	require.NoError(t, err)
-	require.NoError(t, applyMigrations(ctx, db, "00053", "00054"))
+	require.NoError(t, applyMigrations(ctx, db, "00053", "99999"))
 	for id, name := range map[uuid.UUID]string{owner: "old.pdf", partner: "partner.pdf"} {
 		scoped := utils.WithOriginalReaders(ctx, []uuid.UUID{id})
 		files, err := NewTransactionDocumentRepository(db).Search(scoped, s.budgetID, model.DocumentFilter{})

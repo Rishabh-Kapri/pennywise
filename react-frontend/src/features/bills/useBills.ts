@@ -19,6 +19,8 @@ export type Bill = {
   problem?: string;
   /** The message it was read from can be shown. */
   fromMessage?: boolean;
+  /** Its saved PDFs. */
+  files?: { id: string; fileName: string }[];
   /** unconfirmed: due with no payment seen, which doesn't mean unpaid. */
   status: 'upcoming' | 'unconfirmed' | 'paid' | 'dismissed';
   payment?: ExpectedTransaction | null;
@@ -131,6 +133,8 @@ export function useBills() {
     update: (b: Bill, change: Partial<BillInput>) =>
       run(() => apiClient.put(`bills/${b.id}`, { party: b.party, amount: b.amount, dueDate: b.dueDate, ...change })),
     pay: (b: Bill, transactionId: string) => run(() => apiClient.put(`bills/${b.id}/payment/${transactionId}`, {})),
+    openFile: (b: Bill, file: string) =>
+      apiClient.openFile(`bills/${b.id}/files/${file}`).catch(() => setError('Could not open this bill.')),
     unpay: (b: Bill) => run(() => apiClient.delete(`bills/${b.id}/payment`)),
     candidates: useCallback((id: string) => apiClient.get<ExpectedTransaction[]>(`bills/${id}/candidates`), []),
     /** The user's word that a card statement is settled, or taking it back. */

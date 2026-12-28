@@ -36,12 +36,60 @@ const billPayments = `transactions t LEFT JOIN payees p ON p.id=t.payee_id
  WHERE t.budget_id=b.budget_id AND ` + livePayment + ` AND t.date::date BETWEEN b.due_date-25 AND b.due_date+20
  AND t.id<>ALL(b.refused) AND NOT EXISTS (SELECT FROM bills o WHERE o.transaction_id=t.id)`
 
+// billFilesJSON are the saved PDFs of a bills row b, without ones deleted from
+// the payment they were put on.
+const billFilesJSON = `SELECT coalesce(jsonb_agg(jsonb_build_object('id',f.id,'fileName',f.file_name,'size',f.size_bytes,'mailbox',f.mailbox,
+  'sourceKey',f.source_key,'position',f.position,'storagePath',f.storage_path) ORDER BY f.created_at,f.position),'[]') FROM bill_files f
+ WHERE f.bill_id=b.id AND NOT EXISTS (SELECT FROM transaction_documents d WHERE d.id=f.id AND d.deleted)`
+
+func (r *billRepo) BillFiles(ctx context.Context, b, id uuid.UUID) ([]model.BillFile, error) {
+	out := []model.BillFile{}
+	err := r.Executor(ctx).QueryRow(ctx, `SELECT (`+billFilesJSON+`) FROM bills b WHERE b.id=$2 AND b.budget_id=$1`, b, id).Scan(&out)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, notFoundError("bill")
+	}
+	return out, err
+}
+
+func (r *billRepo) KeepBillFiles(ctx context.Context, b, id uuid.UUID, sourceKey string) ([]int, error) {
+	rows, err := r.Executor(ctx).Query(ctx, `UPDATE bill_files SET bill_id=(SELECT id FROM bills WHERE id=$3 AND budget_id=$1)
+ WHERE budget_id=$1 AND source_key=$2 RETURNING position`, b, sourceKey, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int])
+}
+
+func (r *billRepo) AddBillFile(ctx context.Context, b, id uuid.UUID, f model.BillFile) (bool, error) {
+	tag, err := r.Executor(ctx).Exec(ctx, `INSERT INTO bill_files(id,budget_id,bill_id,source_key,position,mailbox,file_name,size_bytes,storage_path)
+ SELECT $3,$1,b.id,$4,$5,lower($6),$7,$8,$9 FROM bills b WHERE b.id=$2 AND b.budget_id=$1 ON CONFLICT (budget_id,source_key,position) DO NOTHING`,
+		b, id, f.ID, f.SourceKey, f.Position, f.Mailbox, f.FileName, f.Size, f.StoragePath)
+	return err == nil && tag.RowsAffected() > 0, err
+}
+
+func (r *billRepo) AttachBillFiles(ctx context.Context, budget *uuid.UUID) error {
+	db := r.Executor(ctx)
+	if _, err := db.Exec(ctx, `DELETE FROM transaction_documents d USING bill_files f JOIN bills b ON b.id=f.bill_id
+ WHERE d.id=f.id AND NOT d.deleted AND b.transaction_id IS NULL AND ($1::uuid IS NULL OR f.budget_id=$1)`, budget); err != nil {
+		return err
+	}
+	// One the user deleted keeps its row, so it isn't put back.
+	_, err := db.Exec(ctx, `INSERT INTO transaction_documents(id,budget_id,transaction_id,file_name,mime_type,size_bytes,storage_path,mailbox)
+ SELECT f.id,f.budget_id,b.transaction_id,coalesce(nullif(regexp_replace(b.party,'[^a-zA-Z0-9]+','','g'),''),'Bill')||'_'||to_char(coalesce(b.due_date,f.created_at::date),'YYYYMMDD')
+  ||CASE WHEN f.position>0 THEN '-'||(f.position+1) ELSE '' END||'.pdf','application/pdf',f.size_bytes,f.storage_path,f.mailbox
+ FROM bill_files f JOIN bills b ON b.id=f.bill_id
+ WHERE b.transaction_id IS NOT NULL AND ($1::uuid IS NULL OR f.budget_id=$1)
+ AND NOT EXISTS (SELECT FROM transaction_documents d WHERE d.id=f.id AND (d.deleted OR d.transaction_id=b.transaction_id))
+ ON CONFLICT (id) DO UPDATE SET transaction_id=excluded.transaction_id,updated_at=now()`, budget)
+	return err
+}
+
 func (r *billRepo) Bills(ctx context.Context, b uuid.UUID, since, today, until string) ([]model.Bill, error) {
 	out := []model.Bill{}
 	err := r.Executor(ctx).QueryRow(ctx, `SELECT coalesce(jsonb_agg(jsonb_build_object('id',b.id,'ruleId',b.rule_id,'party',b.party,
   'accountId',b.account_id,'account',coalesce((SELECT name FROM accounts WHERE id=b.account_id),''),'dueDate',b.due_date,
   'amount',coalesce(b.billed,b.estimate),'estimated',b.billed IS NULL,'autopay',b.autopay,
-  'connection',b.connection,'problem',b.problem,'fromMessage',b.source_key<>'','arrivedOn',b.arrived_on,'status',x.status,
+  'connection',b.connection,'problem',b.problem,'fromMessage',b.source_key<>'','files',(`+billFilesJSON+`),'arrivedOn',b.arrived_on,'status',x.status,
   'payment',(SELECT `+expectedTransactionJSON+` FROM transactions t WHERE t.id=b.transaction_id AND `+livePayment+`),
   'suggestion',CASE WHEN x.status IN ('upcoming','unconfirmed') THEN (SELECT `+expectedTransactionJSON+` FROM (
    SELECT t.* FROM `+billPayments+` AND (fit.same OR fit.named) AND fit.off<=coalesce(b.billed,b.estimate)
@@ -104,27 +152,28 @@ func (r *billRepo) MatchPayments(ctx context.Context, budget *uuid.UUID) error {
 	return err
 }
 
-func (r *billRepo) SaveNotice(ctx context.Context, b uuid.UUID, n model.BillNotice) error {
+func (r *billRepo) SaveNotice(ctx context.Context, b uuid.UUID, n model.BillNotice) (uuid.UUID, error) {
 	db := r.Executor(ctx)
 	// One notice at a time, so two reminders can't both add a bill.
 	if _, err := db.Exec(ctx, `SELECT 1 FROM budgets WHERE id=$1 FOR UPDATE`, b); err != nil {
-		return err
+		return uuid.Nil, err
 	}
 	if n.SourceKey != "" {
 		// Reading a message again replaces a bill still waiting for a person,
 		// and leaves alone one somebody has dealt with.
 		if _, err := db.Exec(ctx, `DELETE FROM bills b WHERE b.budget_id=$1 AND b.source_key=$2 AND b.problem<>'' AND `+openBill, b, n.SourceKey); err != nil {
-			return err
+			return uuid.Nil, err
 		}
-		var known bool
-		if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT FROM bills WHERE budget_id=$1 AND source_key=$2)`, b, n.SourceKey).Scan(&known); err != nil || known {
-			return err
+		var known uuid.UUID
+		err := db.QueryRow(ctx, `SELECT id FROM bills WHERE budget_id=$1 AND source_key=$2`, b, n.SourceKey).Scan(&known)
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return known, err
 		}
 	}
 	if n.Amount > 0 && n.DueDate != "" {
 		id, fit, listed, err := nearestBill(ctx, db, b, n)
 		if err != nil {
-			return err
+			return uuid.Nil, err
 		}
 		if fit != 0 && fit != billUnclear {
 			// Settled or not: a late reminder must not open a paid bill again.
@@ -136,16 +185,17 @@ func (r *billRepo) SaveNotice(ctx context.Context, b uuid.UUID, n model.BillNoti
   problem=CASE WHEN `+openBill+` AND $6<>'' THEN $6 ELSE problem END,
   connection=CASE WHEN $5<>'' THEN $5 ELSE connection END,autopay=autopay OR $4,updated_at=now() WHERE id=$1`,
 				id, n.Amount, n.DueDate, n.Autopay, n.Connection, n.Problem)
-			return err
+			return id, err
 		}
 		if fit == billUnclear && n.Problem == "" {
 			n.Problem = "This may be the " + listed + " bill you already have. Keep it if it's another one."
 		}
 	}
-	_, err := db.Exec(ctx, `INSERT INTO bills(budget_id,party,billed,due_date,period,autopay,connection,problem,source_key,arrived_on)
- VALUES($1,$2,nullif($3::numeric,0),nullif($4,'')::date,coalesce(nullif($4,'')::date,CURRENT_DATE),$5,$6,$7,$8,CURRENT_DATE)`,
-		b, n.Biller, n.Amount, n.DueDate, n.Autopay, n.Connection, n.Problem, n.SourceKey)
-	return err
+	var added uuid.UUID
+	err := db.QueryRow(ctx, `INSERT INTO bills(budget_id,party,billed,due_date,period,autopay,connection,problem,source_key,arrived_on)
+ VALUES($1,$2,nullif($3::numeric,0),nullif($4,'')::date,coalesce(nullif($4,'')::date,CURRENT_DATE),$5,$6,$7,$8,CURRENT_DATE) RETURNING id`,
+		b, n.Biller, n.Amount, n.DueDate, n.Autopay, n.Connection, n.Problem, n.SourceKey).Scan(&added)
+	return added, err
 }
 
 // billUnclear is nearestBill's fit for a bill that may or may not be the one.

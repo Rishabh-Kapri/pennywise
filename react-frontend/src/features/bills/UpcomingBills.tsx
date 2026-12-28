@@ -130,6 +130,11 @@ function BillCard({ bill, h }: { bill: Bill; h: Bills }) {
       )}
       {!mode && (
         <div className={styles.actions}>
+          {bill.files?.map((f, n) => (
+            <Button key={f.id} size="sm" variant="ghost" title={f.fileName} onClick={() => void h.openFile(bill, f.id)}>
+              {n ? `Open ${f.fileName}` : 'Open the bill'}
+            </Button>
+          ))}
           {open && (
             <>
               <Button size="sm" variant="secondary" disabled={h.busy} onClick={() => void h.update(bill, { closed: 'paid' })}>

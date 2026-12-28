@@ -65,6 +65,7 @@ export function TransactionDocumentsSection({ txn, ...split }: SplitHandlers & {
   } = useTransactionDocuments(txn.id || undefined);
 
   if (!txn.id) return null;
+  const receipts = documents.filter((doc) => !doc.fromBill);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
@@ -122,7 +123,7 @@ export function TransactionDocumentsSection({ txn, ...split }: SplitHandlers & {
       </div>
 
       {/* a new or deleted document changes what was read, so it starts over */}
-      {documents.length > 0 && <ReceiptSplit key={documents.map((doc) => doc.id).join()} txn={txn} {...split} />}
+      {receipts.length > 0 && <ReceiptSplit key={receipts.map((doc) => doc.id).join()} txn={txn} {...split} />}
 
       {isLoading && documents.length === 0 && <span className={styles.emptyValue}>Loading documents…</span>}
       {error && <span className={styles.errorText}>{error}</span>}

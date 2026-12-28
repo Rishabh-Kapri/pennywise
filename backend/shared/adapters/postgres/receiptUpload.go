@@ -116,7 +116,7 @@ func (r *receiptUploadRepo) Outcomes(ctx context.Context, budgetID uuid.UUID, id
 }
 
 const receiptPaymentSelect = `SELECT t.id,COALESCE(p.name,''),t.date::date::text,abs(t.amount)::float8,
- EXISTS(SELECT 1 FROM transaction_documents d WHERE d.transaction_id=t.id AND NOT d.deleted)
+ EXISTS(SELECT 1 FROM transaction_documents d WHERE d.transaction_id=t.id AND NOT d.deleted AND d.mailbox='')
  FROM transactions t LEFT JOIN payees p ON p.id=t.payee_id
  WHERE t.budget_id=$1 AND NOT t.deleted `
 

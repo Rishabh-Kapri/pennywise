@@ -23,11 +23,18 @@ func NewTransactionDocumentRepository(pool *pgxpool.Pool) repository.Transaction
 }
 
 // Apply the same predicate before pagination, content retrieval and deletion.
+// Its arguments are documentReaders, from arg on. A bill's PDF follows the
+// sharing of the mailbox it came from, not of uploaded documents.
 func visibleDocument(arg int) string {
-	return fmt.Sprintf(` AND (transaction_documents.mime_type <> 'application/pdf' OR transaction_documents.uploaded_by=ANY($%d::uuid[]))`, arg)
+	return fmt.Sprintf(` AND CASE WHEN transaction_documents.mailbox<>'' THEN transaction_documents.mailbox=ANY($%d::text[])
+	ELSE transaction_documents.mime_type <> 'application/pdf' OR transaction_documents.uploaded_by=ANY($%d::uuid[]) END`, arg+1, arg)
 }
 
-const transactionDocumentColumns = `id, budget_id, transaction_id, file_name, mime_type, size_bytes, storage_path, deleted, created_at, updated_at`
+func documentReaders(ctx context.Context) []any {
+	return []any{utils.OriginalReaders(ctx), utils.ReadableMailboxes(ctx)}
+}
+
+const transactionDocumentColumns = `id, budget_id, transaction_id, file_name, mime_type, size_bytes, storage_path, mailbox<>'', deleted, created_at, updated_at`
 
 func scanTransactionDocument(row interface{ Scan(dest ...any) error }) (model.TransactionDocument, error) {
 	var doc model.TransactionDocument
@@ -39,6 +46,7 @@ func scanTransactionDocument(row interface{ Scan(dest ...any) error }) (model.Tr
 		&doc.MimeType,
 		&doc.SizeBytes,
 		&doc.StoragePath,
+		&doc.FromBill,
 		&doc.Deleted,
 		&doc.CreatedAt,
 		&doc.UpdatedAt,
@@ -56,7 +64,7 @@ func (r *transactionDocumentRepo) GetByTransactionId(
 		`SELECT `+transactionDocumentColumns+`
 		 FROM transaction_documents
 		 WHERE budget_id = $1 AND transaction_id = $2 AND deleted = FALSE`+visibleDocument(3)+` ORDER BY created_at ASC`,
-		budgetId, transactionId, utils.OriginalReaders(ctx),
+		append([]any{budgetId, transactionId}, documentReaders(ctx)...)...,
 	)
 	if err != nil {
 		return nil, err
@@ -84,7 +92,7 @@ func (r *transactionDocumentRepo) GetById(
 		`SELECT `+transactionDocumentColumns+`
 		 FROM transaction_documents
 		 WHERE budget_id = $1 AND id = $2 AND deleted = FALSE`+visibleDocument(3),
-		budgetId, id, utils.OriginalReaders(ctx),
+		append([]any{budgetId, id}, documentReaders(ctx)...)...,
 	))
 	if err != nil {
 		return nil, err
@@ -101,6 +109,7 @@ const documentLibraryColumns = `transaction_documents.id,
 	transaction_documents.mime_type,
 	transaction_documents.size_bytes,
 	transaction_documents.storage_path,
+	transaction_documents.mailbox<>'',
 	transaction_documents.deleted,
 	transaction_documents.created_at,
 	transaction_documents.updated_at`
@@ -159,8 +168,8 @@ func (r *transactionDocumentRepo) Search(
 	filter model.DocumentFilter,
 ) (model.DocumentLibraryResponse, error) {
 	where, args := documentSearchConditions(budgetId, filter)
-	args = append(args, utils.OriginalReaders(ctx))
-	where += visibleDocument(len(args))
+	where += visibleDocument(len(args) + 1)
+	args = append(args, documentReaders(ctx)...)
 
 	var total int
 	err := r.Executor(ctx).QueryRow(
@@ -214,6 +223,7 @@ func (r *transactionDocumentRepo) Search(
 			&item.MimeType,
 			&item.SizeBytes,
 			&item.StoragePath,
+			&item.FromBill,
 			&item.Deleted,
 			&item.CreatedAt,
 			&item.UpdatedAt,
@@ -281,7 +291,7 @@ func (r *transactionDocumentRepo) DeleteById(ctx context.Context, budgetId uuid.
 		 forgotten AS (DELETE FROM receipt_uploads USING gone
 		 WHERE receipt_uploads.budget_id = $1 AND receipt_uploads.document_id = gone.id)
 		 SELECT id FROM gone`,
-		budgetId, id, utils.OriginalReaders(ctx),
+		append([]any{budgetId, id}, documentReaders(ctx)...)...,
 	)
 	if err != nil {
 		return err

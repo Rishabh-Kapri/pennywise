@@ -399,6 +399,7 @@ func main() {
 			transport.WithDefaultHeaders(ingestHeaders),
 		)
 	}
+	bills.EmailFile, bills.Files = service.NewGmailFile(ingestClient), documentStore
 	jobService := service.NewJobService(
 		jobStore, broker, database.MailConnection, database.InboundMessage,
 		service.WithStatementImports(database.StatementImport),
@@ -773,10 +774,11 @@ func main() {
 			accountGroup.PUT("/:id/valuations", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), valuations.Save)
 		}
 		{
-			h := handler.Bills{Service: bills, EmailFile: service.NewGmailFile(ingestClient), Message: jobService.SourceMessage}
+			h := handler.Bills{Service: bills, Message: jobService.SourceMessage}
 			group := router.Group("/api/bills")
 			group.Use(authMiddleware, rateLimitMiddleware, budgetMiddleware)
-			group.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.List)
+			group.GET("", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), access.Load, h.List)
+			group.GET("/:id/files/:fileId", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), access.Load, h.SavedFile)
 			group.POST("", middleware.RouteAuthMiddleware(sharedModel.ScopeWrite), h.Create)
 			// for cipher only; see handler.Bills.File
 			group.POST("/email-file", middleware.RouteAuthMiddleware(sharedModel.ScopeRead), h.File)

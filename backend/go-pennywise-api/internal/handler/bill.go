@@ -17,8 +17,6 @@ import (
 
 type Bills struct {
 	Service service.Bills
-	// EmailFile downloads a file attached to an email.
-	EmailFile func(context.Context, model.MailFileRequest) ([]byte, error)
 	// Message finds a message by its source key, if the caller may read it.
 	Message func(ctx context.Context, sourceKey string) (model.ReceivedMessage, error)
 }
@@ -59,7 +57,34 @@ func (h Bills) SourceMessage(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
-// SourceFile downloads one of that message's PDFs from the mailbox.
+// SavedFile opens one of a bill's saved PDFs.
+func (h Bills) SavedFile(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	if file, ok := pathID(c, "fileId"); ok && !h.savedFile(c, id, func(f model.BillFile) bool { return f.ID == file }) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "That bill's file isn't available"})
+	}
+}
+
+// savedFile answers with the saved PDF, and is false when there is none.
+func (h Bills) savedFile(c *gin.Context, bill uuid.UUID, pick func(model.BillFile) bool) bool {
+	body, size, err := h.Service.OpenFile(c.Request.Context(), bill, pick)
+	if err != nil {
+		if !errors.Is(err, repository.ErrNotFound) {
+			_ = c.Error(err)
+		}
+		return false
+	}
+	defer body.Close()
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.DataFromReader(http.StatusOK, size, "application/pdf", body, nil)
+	return true
+}
+
+// SourceFile opens one of that message's PDFs.
 func (h Bills) SourceFile(c *gin.Context) {
 	msg, ok := h.message(c)
 	if !ok {
@@ -71,7 +96,12 @@ func (h Bills) SourceFile(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "That file isn't in the message"})
 		return
 	}
-	data, err := h.EmailFile(c.Request.Context(), files[n])
+	// The saved copy, or the mailbox for a bill from before they were kept.
+	key := msg.Source + ":" + msg.Provider + ":" + msg.ExternalID
+	if id, ok := pathID(c, "id"); !ok || h.savedFile(c, id, func(f model.BillFile) bool { return f.SourceKey == key && f.Position == n }) {
+		return
+	}
+	data, err := h.Service.EmailFile(c.Request.Context(), files[n])
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusBadGateway, gin.H{"error": "Could not download the bill from your email. Check that the mailbox is still connected."})
@@ -93,7 +123,7 @@ func (h Bills) File(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid file"})
 		return
 	}
-	data, err := h.EmailFile(c.Request.Context(), in)
+	data, err := h.Service.EmailFile(c.Request.Context(), in)
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusBadGateway, gin.H{"error": "Could not download the file"})

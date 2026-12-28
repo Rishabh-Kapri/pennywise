@@ -75,6 +75,7 @@ export function TransactionAttachments({
   };
 
   const [documents, setDocuments] = useState<TransactionDocument[]>([]);
+  const receipts = documents.filter((doc) => !doc.fromBill);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [isBusy, setIsBusy] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -336,9 +337,9 @@ export function TransactionAttachments({
         <AppText muted>{progress ? `Uploading ${progress.done} of ${progress.total}…` : 'Uploading…'}</AppText>
       )}
       {error && <AppText style={styles.errorText}>{error}</AppText>}
-      {split && documents.length > 0 ? (
+      {split && receipts.length > 0 ? (
         // a new or deleted document changes what was read, so it starts over
-        <ReceiptSplit key={documents.map((doc) => doc.id).join()} transactionId={transactionId} {...split} />
+        <ReceiptSplit key={receipts.map((doc) => doc.id).join()} transactionId={transactionId} {...split} />
       ) : null}
     </View>
   );

@@ -13,6 +13,8 @@ export interface DocumentListItem {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
+  /** The PDF of an emailed bill, which is never read as a receipt. */
+  fromBill?: boolean;
   createdAt: string;
   updatedAt: string;
   transactionDate: string;
