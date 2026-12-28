@@ -64,6 +64,13 @@ func (m messageJob) check(ctx context.Context, msg model.ReceivedMessage) (json.
 		}
 		return m.next(ctx, model.JobTypeMessageExtract, extract, verdict)
 	}
+	// Only the bank's own alert about a refund counts as a transaction.
+	if verdict.MessageType == ports.RefundMessageType && !verdict.IsTransaction {
+		if msg.UnverifiedEmail() {
+			return m.finish(ctx, model.MessageOutcomeNotTransaction, "a refund message, but its sender could not be verified", verdict)
+		}
+		return m.next(ctx, model.JobTypeMessageExtract, extract, verdict)
+	}
 	disagrees := m.disagrees(ctx, verdict)
 	if m.shouldPark(ctx, pipeline.StepCheck, verdict.Confidence) || disagrees {
 		// Continuing is the person saying that it is a transaction.

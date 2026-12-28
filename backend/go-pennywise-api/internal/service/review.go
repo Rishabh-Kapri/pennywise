@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -241,4 +242,38 @@ func (s *MessageReview) messageRootID(ctx context.Context, messageID uuid.UUID) 
 		return uuid.Nil, err
 	}
 	return received.ID, nil
+}
+
+// SourceMessage resolves a source:provider:external ID. Private or expired mail
+// is indistinguishable from a missing message.
+func (s *MessageReview) SourceMessage(ctx context.Context, sourceKey string) (msg model.ReceivedMessage, err error) {
+	notFound := errs.New(errs.CodeJobNotFound, "message not found")
+	source, rest, _ := strings.Cut(sourceKey, ":")
+	provider, external, ok := strings.Cut(rest, ":")
+	if !ok || s.messages.repo == nil || s.messages.jobs.store == nil {
+		return msg, notFound
+	}
+	budgetID := utils.MustBudgetID(ctx)
+	row, err := s.messages.repo.Get(ctx, model.InboundMessageKey{BudgetID: budgetID, Source: source, Provider: provider, ExternalID: external})
+	if errors.Is(err, repository.ErrNotFound) {
+		return msg, notFound
+	}
+	if err != nil {
+		return msg, errs.Wrap(errs.CodeJobLookupFailed, "get message", err)
+	}
+	if !access(ctx).message(row) {
+		return msg, notFound
+	}
+	received, err := s.messages.receivedJob(ctx, row)
+	if err != nil {
+		return msg, err
+	}
+	msg, err = receivedMessage(received)
+	if err != nil {
+		return msg, err
+	}
+	if msg.Key(budgetID) != row.Key() {
+		return model.ReceivedMessage{}, notFound
+	}
+	return msg, nil
 }

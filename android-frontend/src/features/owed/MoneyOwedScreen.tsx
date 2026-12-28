@@ -12,6 +12,7 @@ import { colors, spacing } from '../../theme';
 import { formatCurrency } from '../../utils/date';
 import { fetchAllTransactions } from '../transactions/store/transactionSlice';
 import { ExpectedCard, ExpectedForm } from './ExpectedCard';
+import { RefundNoticeCard } from './RefundNoticeCard';
 import { isOpen, totalOwed, useExpectedPayments } from './useExpectedPayments';
 
 /** Refunds, reimbursements and money lent, until they arrive. */
@@ -50,7 +51,10 @@ export function MoneyOwedScreen() {
           {h.error + ' Retry'}
         </Button>
       ) : null}
-      {h.list && open.length === 0 && !adding ? <AppText muted>Nobody owes you anything right now.</AppText> : null}
+      {h.notices.map((n) => (
+        <RefundNoticeCard key={n.id} n={n} h={h} />
+      ))}
+      {h.list && open.length === 0 && h.notices.length === 0 && !adding ? <AppText muted>Nobody owes you anything right now.</AppText> : null}
       {open.map((e) => (
         <ExpectedCard key={e.id} e={e} h={h} />
       ))}

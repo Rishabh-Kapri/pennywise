@@ -5,7 +5,7 @@ import (
 )
 
 // StatementPastChoice is the payee and category a budget gave a statement
-// line with the same text before, from its most recent such transaction.
+// line with the same text before. CategoryID is nil when recent choices disagree.
 type StatementPastChoice struct {
 	PayeeName  string     `json:"payeeName,omitempty"`
 	CategoryID *uuid.UUID `json:"categoryId,omitempty"`

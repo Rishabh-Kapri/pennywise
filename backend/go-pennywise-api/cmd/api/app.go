@@ -38,24 +38,27 @@ type app struct {
 	pipelines   *pipeline.Catalog
 	hub         websocket.ConnectionHub
 
-	audit        *service.AuditService
-	sessions     *service.AuthSessions
-	logins       *service.Logins
-	userRemoval  service.UserRemoval
-	isDemoUser   service.IsDemoUser
-	geocode      service.GeocodeService
-	push         *service.PushNotificationService
-	websocket    service.WebsocketService
-	payees       service.PayeeService
-	predictions  service.PredictionService
-	transactions service.Transactions
-	statements   service.Statements
-	recurring    *service.RecurringTransactionService
-	bills        service.Bills
-	alerts       service.Alerts
-	files        *service.DocumentService
-	access       *service.DocumentAccessPolicy
-	receipts     service.ReceiptUploads
+	audit         *service.AuditService
+	sessions      *service.AuthSessions
+	logins        *service.Logins
+	userRemoval   service.UserRemoval
+	isDemoUser    service.IsDemoUser
+	geocode       service.GeocodeService
+	push          *service.PushNotificationService
+	websocket     service.WebsocketService
+	payees        service.PayeeService
+	predictions   service.PredictionService
+	transactions  service.Transactions
+	statements    service.Statements
+	recurring     *service.RecurringTransactionService
+	bills         service.Bills
+	alerts        service.Alerts
+	files         *service.DocumentService
+	access        *service.DocumentAccessPolicy
+	receipts      service.ReceiptUploads
+	receiptMemory service.ReceiptMemory
+	expected      service.ExpectedPayments
+	jobServices   service.Jobs
 }
 
 func newApp(
@@ -92,9 +95,12 @@ func newApp(
 	a.websocket = service.NewWebsocketService(a.hub, allowedOrigins(config))
 	a.payees = service.NewPayeeService(db.Payee, a.audit)
 	a.predictions = service.NewPredictionService(db.Prediction, db.CipherPrediction)
+	a.receiptMemory = service.ReceiptMemory{Reads: db.ReceiptRead, Broker: jobs.Broker}
+	a.jobServices = a.newJobs()
+	a.expected = service.ExpectedPayments{Repo: db.ExpectedPayments, Sync: db.Alerts, Audit: db.AuditedTxn, Tx: db.DBTxn}
 	a.transactions = a.newTransactions()
 	a.statements = a.newStatements()
-	a.files = service.NewDocumentService(db.TransactionDocument, db.Transaction, db.Payee, a.documents)
+	a.files = service.NewDocumentService(db.TransactionDocument, db.Transaction, db.Payee, a.documents, a.receiptMemory)
 	a.access = service.NewDocumentAccessPolicy(db.DocumentSharing, db.MailConnection, db.AuditedTxn)
 	a.receipts = a.newReceiptUploads()
 	a.recurring = service.NewRecurringTransactionService(db.RecurringTransaction, a.transactions.Writer, db.DBTxn)
@@ -117,6 +123,7 @@ func (a *app) newTransactions() service.Transactions {
 		Accounts:     a.db.Account,
 		Payees:       a.db.Payee,
 		Categories:   a.db.Category,
+		Memory:       a.receiptMemory,
 		Predictions:  a.db.CipherPrediction,
 		PayeeRules:   a.db.PayeeRule,
 		Embeddings:   a.db.TransactionEmbedding,
@@ -148,6 +155,7 @@ func (a *app) newStatements() service.Statements {
 
 func (a *app) newReceiptUploads() service.ReceiptUploads {
 	return service.NewReceiptUploads(service.ReceiptUploadDeps{
+		Memory:          a.receiptMemory,
 		Uploads:         a.db.ReceiptUpload,
 		Reads:           a.db.ReceiptRead,
 		Accounts:        a.db.Account,
@@ -163,6 +171,22 @@ func (a *app) newReceiptUploads() service.ReceiptUploads {
 	})
 }
 
+func (a *app) newJobs() service.Jobs {
+	return service.NewJobs(service.JobDeps{
+		Store:        a.jobs.Store,
+		Broker:       a.jobs.Broker,
+		Connections:  a.db.MailConnection,
+		Messages:     a.db.InboundMessage,
+		Statements:   a.db.StatementImport,
+		Uploads:      a.db.ReceiptUpload,
+		Reads:        a.db.ReceiptRead,
+		Accounts:     a.db.Account,
+		Categories:   a.db.Category,
+		LLMModels:    a.db.UserLLMModel,
+		RefetchGmail: service.NewGmailRefetch(a.ingest),
+	})
+}
+
 func (a *app) newMessageJobs() service.MessageJobs {
 	return service.NewMessageJobs(service.MessageJobDeps{
 		Transactions: a.transactions.Writer,
@@ -172,13 +196,12 @@ func (a *app) newMessageJobs() service.MessageJobs {
 		Push:         a.push,
 		DBTxn:        a.db.DBTxn,
 
-		TransactionRepo:     a.db.Transaction,
-		Accounts:            a.db.Account,
-		Categories:          a.db.Category,
-		CounterpartyAliases: a.db.CounterpartyAlias,
-		TransactionSources:  a.db.TransactionSource,
-		CipherPredictions:   a.db.CipherPrediction,
-		InboundMessages:     a.db.InboundMessage,
+		TransactionRepo:    a.db.Transaction,
+		Accounts:           a.db.Account,
+		Categories:         a.db.Category,
+		Broker:             a.jobs.Broker,
+		TransactionSources: a.db.TransactionSource,
+		InboundMessages:    a.db.InboundMessage,
 	})
 }
 

@@ -35,7 +35,10 @@ test('an account that runs short before payday is flagged with the reason', asyn
   await page.getByRole('button', { name: 'Add a one-off payment' }).click();
   await page.getByLabel('What for').fill(name);
   await page.getByLabel('Amount ₹').fill('9000000');
-  await page.getByLabel('When').fill(new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10));
+  // Before the salary on the 1st: the list stops at the next money in.
+  const now = new Date();
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  await page.getByLabel('When').fill(day(0, Math.min(now.getDate() + 5, monthEnd)));
   await page.getByLabel('Paid from').selectOption(checking.id);
   const balance = (await api.get('accounts')).find((a: { id: string }) => a.id === checking.id).balance;
   await page.getByRole('button', { name: 'Add', exact: true }).click();

@@ -11,11 +11,13 @@ func (a *app) planningRoutes(r routes) {
 	reports := service.NewReportService(a.db.Report)
 	reportHandler := handler.ReportHandler{Service: reports}
 
-	billHandler := handler.Bills{Service: a.bills, EmailFile: service.NewGmailFile(a.ingest)}
+	billHandler := handler.Bills{Service: a.bills, EmailFile: service.NewGmailFile(a.ingest), Message: a.jobServices.Review.SourceMessage}
 	billGroup := r.budget("/api/bills")
 	billGroup.GET("", r.read, billHandler.List)
 	billGroup.POST("", r.write, billHandler.Create)
 	billGroup.POST("/email-file", r.read, billHandler.File)
+	billGroup.GET("/:id/message", r.read, r.access.Load, billHandler.SourceMessage)
+	billGroup.GET("/:id/message/files/:n", r.read, r.access.Load, billHandler.SourceFile)
 	billGroup.GET("/cards", r.read, billHandler.CardDues)
 	billGroup.PUT("/:id/cards/:accountId", r.write, billHandler.ConfirmCardDue)
 	billGroup.DELETE("/:id/cards/:accountId", r.write, billHandler.ConfirmCardDue)
@@ -36,9 +38,12 @@ func (a *app) planningRoutes(r routes) {
 	emiGroup.PUT("/:id/instalments/:transactionId", r.write, emiHandler.SetInstalment)
 	emiGroup.DELETE("/:id/instalments/:transactionId", r.write, emiHandler.SetInstalment)
 
-	expected := handler.ExpectedPayments{Service: service.ExpectedPayments{Repo: a.db.ExpectedPayments, Sync: a.db.Alerts, Audit: a.db.AuditedTxn}}
+	expected := handler.ExpectedPayments{Service: a.expected}
 	expectedGroup := r.budget("/api/expected-payments")
 	expectedGroup.GET("", r.read, expected.List)
+	expectedGroup.GET("/notices", r.read, expected.Notices)
+	expectedGroup.POST("/notices/:id", r.write, expected.AcceptNotice)
+	expectedGroup.DELETE("/notices/:id", r.write, expected.DismissNotice)
 	expectedGroup.POST("", r.write, expected.Create)
 	expectedGroup.PUT("/:id", r.write, expected.Update)
 	expectedGroup.DELETE("/:id", r.write, expected.Delete)

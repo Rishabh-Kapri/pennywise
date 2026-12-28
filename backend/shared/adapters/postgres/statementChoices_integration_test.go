@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -17,32 +18,74 @@ func TestPastStatementChoices(t *testing.T) {
 	pool := testPool(t)
 	sources := NewTransactionSourceRepository(pool)
 
-	accountID := uuid.New()
-	swiggy, cashbacks := uuid.New(), uuid.New()
-	older, newer, deleted := uuid.New(), uuid.New(), uuid.New()
 	_, budgetID := newOwnedBudget(t, pool)
+	accountID := uuid.New()
 	addAccount(t, pool, budgetID, accountID, "Card", "creditCard")
-	mustExec(t, pool, `INSERT INTO payees (id, budget_id, name) VALUES ($1, $2, 'Swiggy')`, swiggy, budgetID)
-	mustExec(t, pool, `INSERT INTO categories (id, budget_id, name) VALUES ($1, $2, 'Cashbacks')`, cashbacks, budgetID)
-	mustExec(t, pool, `INSERT INTO transactions (id, budget_id, account_id, amount, date, payee_id, category_id) VALUES
-		($1, $4, $5, 30, '2026-09-29', $6, NULL),
-		($2, $4, $5, 36.7, '2026-10-29', $6, $7),
-		($3, $4, $5, 40, '2026-11-01', $6, NULL)`, older, newer, deleted, budgetID, accountID, swiggy, cashbacks)
-	mustExec(t, pool, `UPDATE transactions SET deleted = TRUE WHERE id = $1`, deleted)
-	for _, id := range []uuid.UUID{older, newer, deleted} {
-		mustExec(t, pool, `INSERT INTO transaction_sources (budget_id, transaction_id, kind, raw_text, origin)
-			VALUES ($1, $2, 'STATEMENT_LINE', '10% Swiggy CashBack', 'PIPELINE')`, budgetID, id)
+	ids := map[string]uuid.UUID{}
+	for _, name := range []string{"Swiggy", "Zomato"} {
+		ids[name] = uuid.New()
+		mustExec(t, pool, `INSERT INTO payees (id, budget_id, name) VALUES ($1, $2, $3)`, ids[name], budgetID, name)
 	}
-
-	key := model.StatementTextKey("10% Swiggy CashBack")
-	got, err := sources.PastStatementChoices(ctx, budgetID, []string{key, "unknownline"})
-	require.NoError(t, err)
-	c, ok := got[key]
-	if !ok || c.PayeeName != "Swiggy" || c.CategoryID == nil || *c.CategoryID != cashbacks {
-		t.Fatalf("choice = %+v (found %v): want the newest live transaction's Swiggy / Cashbacks", c, ok)
+	for _, name := range []string{"food", "gifts", "fun"} {
+		ids[name] = uuid.New()
+		mustExec(t, pool, `INSERT INTO categories (id, budget_id, name) VALUES ($1, $2, $3)`, ids[name], budgetID, name)
 	}
-	if _, ok := got["unknownline"]; ok {
-		t.Fatal("a line never seen has no choice")
+	type paid struct{ payee, category, status string } // category "" is none
+	ok := func(category string) paid { return paid{"Swiggy", category, "APPROVED"} }
+	cases := map[string]struct {
+		oldestFirst     []paid
+		payee, category string
+	}{
+		"onlyonechoice":     {[]paid{ok("food")}, "Swiggy", "food"},
+		"thesametwice":      {[]paid{ok("gifts"), ok("food"), ok("food")}, "Swiggy", "food"},
+		"backtotheusual":    {[]paid{ok("food"), ok("gifts"), ok("food")}, "Swiggy", "food"},
+		"oneoddpayment":     {[]paid{ok("food"), ok("food"), {"Zomato", "gifts", "MANUAL"}}, "Zomato", ""},
+		"threeways":         {[]paid{ok("gifts"), ok("food"), ok("fun"), ok("gifts")}, "Swiggy", ""},
+		"nocategorylast":    {[]paid{ok("food"), ok("")}, "Swiggy", ""},
+		"nocategorybefore":  {[]paid{ok(""), ok("food")}, "Swiggy", ""},
+		"waitingorrejected": {[]paid{ok("food"), {"Zomato", "gifts", "UNAPPROVED"}, {"Zomato", "gifts", "REJECTED"}}, "Swiggy", "food"},
+		"onlywaiting":       {[]paid{{"Zomato", "gifts", "UNAPPROVED"}}, "", ""},
+		"onlydeleted":       {[]paid{{"Zomato", "gifts", "deleted"}}, "", ""},
+	}
+	var keys []string
+	for text, c := range cases {
+		keys = append(keys, model.StatementTextKey(text))
+		for i, p := range c.oldestFirst {
+			id := uuid.New()
+			status, deleted := p.status, p.status == "deleted"
+			if deleted {
+				status = "APPROVED"
+			}
+			var category *uuid.UUID
+			if p.category != "" {
+				at := ids[p.category]
+				category = &at
+			}
+			day := time.Date(2026, time.Month(i+1), 5, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+			mustExec(t, pool, `INSERT INTO transactions (id, budget_id, account_id, amount, date, payee_id, category_id, status, deleted)
+				VALUES ($1, $2, $3, -30, $4, $5, $6, $7, $8)`, id, budgetID, accountID, day, ids[p.payee], category, status, deleted)
+			mustExec(t, pool, `INSERT INTO transaction_sources (budget_id, transaction_id, kind, raw_text, origin)
+				VALUES ($1, $2, 'STATEMENT_LINE', $3, 'PIPELINE')`, budgetID, id, fmt.Sprintf("10%% %s 04%d", text, i))
+		}
+	}
+	got, err := sources.PastStatementChoices(ctx, budgetID, append(keys, "unknownline"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found := got["unknownline"]; found {
+		t.Error("a line never seen has no choice")
+	}
+	for text, c := range cases {
+		choice, found := got[text]
+		var want *uuid.UUID
+		if c.category != "" {
+			at := ids[c.category]
+			want = &at
+		}
+		if found != (c.payee != "") || choice.PayeeName != c.payee || (want == nil) != (choice.CategoryID == nil) ||
+			want != nil && *want != *choice.CategoryID {
+			t.Errorf("%s: %+v (found %v), want %q %q", text, choice, found, c.payee, c.category)
+		}
 	}
 }
 

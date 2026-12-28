@@ -135,13 +135,14 @@ func TestSortReceiptLeavesOutWhatItCannotPlace(t *testing.T) {
 	categories := []model.CategorySimplified{{ID: food, Name: "Food"}, {ID: home, Name: "Home"}}
 	r := model.Receipt{Items: []model.ReceiptItem{{Name: "milk"}, {Name: "pan"}, {Name: "gift card"}, {Name: "skipped"}, {Name: "odd"}}}
 	f := &fakeLLM{answer: `{"items":[{"item":2,"category":2},{"item":1,"category":1},{"item":3,"category":0},{"item":5,"category":9},{"item":77,"category":1}]}`}
-	got, err := with(f).SortReceipt(context.Background(), r, categories)
+	got, err := with(f).SortReceipt(context.Background(), r, categories, []string{"frying pan"})
 	require.NoError(t, err)
 	require.Equal(t, food, *got.Items[0].CategoryID)
 	require.Equal(t, home, *got.Items[1].CategoryID)
 	for _, it := range got.Items[2:] {
 		require.Nil(t, it.CategoryID, it.Name)
 	}
+	require.Contains(t, f.got.Messages[1].Content[0].Text, "Names used before:\n- frying pan\n")
 	require.Nil(t, r.Items[0].CategoryID, "the caller's items are untouched")
 }
 

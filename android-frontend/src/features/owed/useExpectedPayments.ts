@@ -42,6 +42,21 @@ export type ExpectedInput = {
   closed?: boolean;
 };
 
+/** A refund a shop says is coming. Nothing is expected until someone agrees. */
+export type RefundNotice = {
+  id: string;
+  party: string;
+  amount: number;
+  dueDate?: string | null;
+  /** The order or booking number. */
+  reference?: string;
+  receivedOn: string;
+  /** Payments it could be for, likeliest first. */
+  purchases: ExpectedTransaction[];
+  /** The one it is about, when there is little doubt. */
+  likely?: string;
+};
+
 const path = 'expected-payments';
 export const KINDS: { value: ExpectedKind; label: string }[] = [
   { value: 'refund', label: 'Refund' },
@@ -68,8 +83,15 @@ export function useExpectedPayments(transactionId?: string, onCategory?: () => v
     () => apiClient.get<ExpectedPayment[]>(transactionId ? `${path}?transactionId=${transactionId}` : path),
     [transactionId]
   );
-  const { data: list, busy, error, reload, run } = useLoaded(load, () => 'Could not load the money you expect.');
+  const { data: list, busy, error, reload, run: save } = useLoaded(load, () => 'Could not load the money you expect.');
 
+  const loadNotices = useCallback(() => apiClient.get<RefundNotice[]>(`${path}/notices`), []);
+  const notices = useLoaded(transactionId ? null : loadNotices, () => 'Could not load refund notices.');
+  const run = async (call: () => Promise<unknown>) => {
+    const done = await save(call);
+    if (done && !transactionId) notices.reload();
+    return done;
+  };
   const update = (e: ExpectedPayment, change: Partial<ExpectedInput>) =>
     run(() =>
       apiClient.put(`${path}/${e.id}`, {
@@ -91,11 +113,18 @@ export function useExpectedPayments(transactionId?: string, onCategory?: () => v
   };
   return {
     list,
+    notices: transactionId ? [] : notices.data ?? [],
     busy,
-    error,
-    retry: reload,
+    error: error || notices.error,
+    retry: () => {
+      reload();
+      if (!transactionId) notices.reload();
+    },
     create: (input: ExpectedInput) => run(() => apiClient.post(path, input)),
     update,
+    acceptNotice: (n: RefundNotice, purchase: string) =>
+      run(() => apiClient.post(`${path}/notices/${n.id}`, { transactionId: purchase || null })),
+    dismissNotice: (n: RefundNotice) => run(() => apiClient.delete(`${path}/notices/${n.id}`)),
     remove: (e: ExpectedPayment) => run(() => apiClient.delete(`${path}/${e.id}`)),
     match,
     /** Never suggest this credit for it again. */

@@ -47,3 +47,41 @@ test('a tracked payment waits for the bank entry and is counted once', async ({ 
   await manual.getByRole('button', { name: 'Mark paid' }).click();
   await expect(manual.getByText('Marked paid')).toBeVisible();
 });
+
+// The demo stack reads no email, so the bill and its message are stand-ins.
+test('a bill that could not be read shows its email, to fill it in from', async ({ page }) => {
+  await demo(page);
+  const bill = { id: 'b1', party: 'Skynet', dueDate: '', amount: 0, estimated: false, autopay: false, status: 'upcoming', fromMessage: true,
+    problem: "Couldn't read the amount and the due date. Fill it in from the bill." };
+  let saved: unknown;
+  let opened = false;
+  await page.route(/\/api\/bills(\/b1.*)?$/, async (route) => {
+    const request = route.request();
+    if (request.method() === 'PUT') {
+      saved = request.postDataJSON();
+      return route.fulfill({ json: { id: 'b1' } });
+    }
+    if (request.url().endsWith('/files/0')) {
+      opened = true;
+      return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4' });
+    }
+    if (request.url().endsWith('/message')) {
+      return route.fulfill({ json: { sender: 'Skynet <bills@skynet.example>', subject: 'Your broadband bill is ready', receivedAt: '2026-12-20T06:00:00Z',
+        text: 'Hello,\nYour bill for December is ready.\nAmount payable: Rs 1,178.82\nPay by 5 Jan 2027', files: ['dec-bill.pdf'] } });
+    }
+    return route.fulfill({ json: [bill] });
+  });
+  await page.goto('/settings?section=bills');
+  const card = page.getByRole('region', { name: 'Skynet bill needs you' });
+  await expect(card.getByText('Your broadband bill is ready')).toBeVisible();
+  await expect(card.getByRole('group', { name: 'Message' })).toContainText('Amount payable: Rs 1,178.82');
+  await page.screenshot({ path: 'test-results/bill-message.png' });
+  const popup = page.waitForEvent('popup');
+  await card.getByRole('button', { name: 'Open the bill' }).click();
+  await (await popup).close();
+  expect(opened).toBe(true);
+  await card.getByLabel('Amount ₹').fill('1178.82');
+  await card.getByLabel('Due').fill('2027-01-05');
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => saved).toEqual({ party: 'Skynet', amount: 1178.82, dueDate: '2027-01-05' });
+});

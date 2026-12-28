@@ -32,6 +32,7 @@ const STEP_LABELS = new Map([
   ['statement.import', 'Import statement'],
   ['bill.read', 'Read bill'],
   ['bill.save', 'Save bill'],
+  ['refund.save', 'Save refund'],
   ['receipt.read', 'Read receipt'],
   ['receipt.save', 'Add bill'],
   ...MESSAGE_STEPS.map((step): [string, string] => [step.type, step.label]),
@@ -216,6 +217,10 @@ const OUTCOMES: Record<string, { label: string; reason: string; stopped?: boolea
     reason: 'This matches a transaction that already exists, so nothing new was added.',
   },
   bill: { label: 'Bill', reason: 'It asks for a payment, so it was added to Upcoming bills.' },
+  refund: {
+    label: 'Refund on its way',
+    reason: 'A shop says money is coming back. Say whether to expect it under Money owed to me.'
+  },
   statement: { label: 'Statement', reason: 'A statement email: its PDF was sent to Reconcile to be read.' },
 };
 

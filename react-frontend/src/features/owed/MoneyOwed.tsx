@@ -4,6 +4,7 @@ import { useAppDispatch } from '@/app/hooks';
 import { refreshTransactionList } from '@/features/transactions/store/transactionSlice';
 import { formatCurrency } from '@/utils/format';
 import { ExpectedCard, ExpectedForm } from './ExpectedCard';
+import { RefundNoticeCard } from './RefundNoticeCard';
 import { LoadError, PageHead, PastList } from './OwedParts';
 import { isOpen, totalOwed, useExpectedPayments } from './useExpectedPayments';
 import styles from './Owed.module.css';
@@ -31,7 +32,10 @@ export default function MoneyOwed() {
         </section>
       )}
       <LoadError error={h.error} retry={h.retry} />
-      {h.list && open.length === 0 && !adding && <p className={styles.muted}>Nobody owes you anything right now.</p>}
+      {h.notices.map((n) => (
+        <RefundNoticeCard key={n.id} n={n} h={h} />
+      ))}
+      {h.list && open.length === 0 && h.notices.length === 0 && !adding && <p className={styles.muted}>Nobody owes you anything right now.</p>}
       {open.map((e) => (
         <ExpectedCard key={e.id} e={e} h={h} />
       ))}

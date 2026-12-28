@@ -9,18 +9,7 @@ import (
 
 // pipelineRoutes serve mailboxes, the messages they bring and the jobs that read them.
 func (a *app) pipelineRoutes(r routes) {
-	jobs := service.NewJobs(service.JobDeps{
-		Store:       a.jobs.Store,
-		Broker:      a.jobs.Broker,
-		Connections: a.db.MailConnection,
-		Messages:    a.db.InboundMessage,
-		Statements:  a.db.StatementImport,
-		Uploads:     a.db.ReceiptUpload, Reads: a.db.ReceiptRead,
-		Accounts:     a.db.Account,
-		Categories:   a.db.Category,
-		LLMModels:    a.db.UserLLMModel,
-		RefetchGmail: service.NewGmailRefetch(a.ingest),
-	})
+	jobs := a.jobServices
 	jobHandler := handler.JobHandler{Queries: jobs.Queries, Actions: jobs.Actions}
 	reviewHandler := handler.ReviewHandler{Review: jobs.Review, Reruns: jobs.Reruns}
 	inboundMessageHandler := handler.InboundMessageHandler{Service: service.NewInboundMessageService(a.db.InboundMessage)}

@@ -176,7 +176,7 @@ func TestJobListHidesLearnJobsUnlessLookingForOne(t *testing.T) {
 	if _, err := svc.List(ctx, JobListInput{}); err != nil {
 		t.Fatal(err)
 	}
-	if len(store.filter.HiddenRootTypes) != 1 || store.filter.HiddenRootTypes[0] != model.JobTypeTransactionLearn ||
+	if len(store.filter.HiddenRootTypes) != 3 || store.filter.HiddenRootTypes[0] != model.JobTypeTransactionLearn ||
 		!store.filter.HideEmptySyncs {
 		t.Fatalf("filter = %+v", store.filter)
 	}

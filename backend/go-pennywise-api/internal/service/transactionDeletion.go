@@ -17,10 +17,9 @@ import (
 // TransactionDeletion soft-deletes transactions, with a transfer's other half
 // and the pipeline's predictions.
 type TransactionDeletion struct {
-	store transactionStore
-	// predictions is nil in tests that have none.
-	predictions repository.CipherPredictionRepository
-	tx          repository.DBTxn
+	store    transactionStore
+	feedback *PredictionFeedback
+	tx       repository.DBTxn
 }
 
 func (s *TransactionDeletion) DeleteById(ctx context.Context, id uuid.UUID, ifMatch *int64) error {
@@ -30,7 +29,7 @@ func (s *TransactionDeletion) DeleteById(ctx context.Context, id uuid.UUID, ifMa
 	budgetId := utils.MustBudgetID(ctx)
 	logger.Logger(ctx).Info("deleting transaction", "id", id)
 
-	return write(txCtx, s.tx, "DELETE_TRANSACTION", func(txCtx context.Context) error {
+	err := write(txCtx, s.tx, "DELETE_TRANSACTION", func(txCtx context.Context) error {
 		foundTxn, err := s.store.lock(txCtx, budgetId, id, ifMatch)
 		if err != nil {
 			return err
@@ -39,6 +38,11 @@ func (s *TransactionDeletion) DeleteById(ctx context.Context, id uuid.UUID, ifMa
 
 		return s.deleteFound(txCtx, budgetId, foundTxn)
 	})
+	if err == nil {
+		s.feedback.receipts.Changed(ctx, id)
+		s.feedback.rememberPayments(ctx, id)
+	}
+	return err
 }
 
 // BulkDelete soft-deletes ids together, or none of them, and returns how many
@@ -74,6 +78,8 @@ func (s *TransactionDeletion) BulkDelete(ctx context.Context, ids []uuid.UUID) (
 	if err != nil {
 		return 0, err
 	}
+	s.feedback.receipts.Changed(ctx, ids...)
+	s.feedback.rememberPayments(ctx, ids...)
 	return deleted, nil
 }
 
@@ -109,10 +115,10 @@ func (s *TransactionDeletion) deleteOtherHalf(ctx context.Context, budgetId, id 
 // deleteCipherPrediction deletes a deleted transaction's prediction, which
 // would otherwise stay live, pointing at a deleted row.
 func (s *TransactionDeletion) deleteCipherPrediction(ctx context.Context, budgetId, txnId uuid.UUID) error {
-	if s.predictions == nil {
+	if s.feedback.predictions == nil {
 		return nil
 	}
-	if err := s.predictions.DeleteByTransactionID(ctx, budgetId, txnId); err != nil {
+	if err := s.feedback.predictions.DeleteByTransactionID(ctx, budgetId, txnId); err != nil {
 		return errs.Wrap(errs.CodeTransactionDeleteFailed, "error deleting cipher prediction", err)
 	}
 	return nil

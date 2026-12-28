@@ -252,6 +252,16 @@ func TestInTx_MergeIsAtomicAndJoinsTheCaller(t *testing.T) {
 	payees := NewPayeesRepository(pool)
 	txn := mustCreate(t, repo, newTxn(s, "2026-10-12", -1))
 
+	user := uuid.New()
+	_, err := pool.Exec(ctx, `INSERT INTO auth_users(id) VALUES($1)`, user)
+	require.NoError(t, err)
+	memory := NewMemoryRepository(pool)
+	known, err := memory.AddFeedback(ctx, model.MemoryFeedback{BudgetID: s.budgetID, UserID: user, Kind: model.MemoryMerchant, Verdict: model.MemoryStated,
+		Subject: "SHOP", SubjectKey: "CARD | SHOP", PayeeID: &s.payeeID, CategoryID: &s.categoryID}, nil)
+	require.NoError(t, err)
+	require.NoError(t, memory.SetNotes(ctx, s.budgetID, known.About(), []model.MemoryNote{
+		{Body: "SHOP", PayeeID: &s.payeeID, CategoryID: &s.categoryID, For: []uuid.UUID{known.ID}}}))
+
 	t.Run("standalone merge commits", func(t *testing.T) {
 		res, err := payees.Merge(ctx, s.budgetID, s.payee2ID, []uuid.UUID{s.payeeID})
 		require.NoError(t, err)
@@ -259,6 +269,10 @@ func TestInTx_MergeIsAtomicAndJoinsTheCaller(t *testing.T) {
 		got, err := repo.GetById(ctx, s.budgetID, txn.ID)
 		require.NoError(t, err)
 		assert.Equal(t, s.payee2ID, *got.PayeeID)
+		notes, err := memory.Notes(ctx, s.budgetID, user)
+		require.NoError(t, err)
+		require.Len(t, notes, 1)
+		assert.Equal(t, s.payee2ID, *notes[0].PayeeID, "what was learned about the merchant follows")
 	})
 
 	t.Run("merge inside a failed unit rolls back", func(t *testing.T) {

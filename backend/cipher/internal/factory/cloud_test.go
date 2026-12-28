@@ -172,6 +172,8 @@ func TestCloudModelsGetOnlySafeWords(t *testing.T) {
 			bill, err := extract.ExtractBill(ctx2(ctx, sharedModel.LLMPurposePipelineExtract), tt.msg)
 			require.NoError(t, err)
 			require.Equal(t, tt.merchant, bill.Biller)
+			_, err = extract.ExtractRefund(ctx2(ctx, sharedModel.LLMPurposePipelineExtract), tt.msg)
+			require.NoError(t, err)
 
 			verify, err := steps.Verify(ctx, budget)
 			require.NoError(t, err)

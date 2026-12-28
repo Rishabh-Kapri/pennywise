@@ -279,6 +279,12 @@ func TestBillNoticesFromOneCompany(t *testing.T) {
 	// One that couldn't be read has no amount or date. Reading it again
 	// replaces it; dismissing it keeps it away.
 	bills = save(model.BillNotice{Biller: "Citypower", Problem: "Locked.", SourceKey: "m5"})
+	require.True(t, bills[len(bills)-1].FromMessage)
+	from, err := repo.BillSource(ctx, b, bills[len(bills)-1].ID)
+	require.NoError(t, err)
+	require.Equal(t, "m5", from)
+	_, err = repo.BillSource(ctx, uuid.New(), bills[len(bills)-1].ID)
+	require.ErrorIs(t, err, repository.ErrNotFound, "another budget's bill")
 	require.Len(t, bills, 4)
 	require.Equal(t, "Locked.", bills[3].Problem)
 	require.Zero(t, bills[3].Amount)

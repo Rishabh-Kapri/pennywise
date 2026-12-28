@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { ReceiptIcon } from '@phosphor-icons/react';
 import { Button } from '@/components/common';
 import { apiClient, errorMessage } from '@/utils';
-import { applyLabel, RECEIPT_POLL_MS, sharedNote, suggestedParts, type ReceiptItem, type ReceiptView } from '../../receipt';
+import { CategoryDropdown } from '@/features/category/components/CategoryDropdown';
+import { applyLabel, ASK_NOTE, itemPath, partName, RECEIPT_POLL_MS, sharedNote, suggestedParts, type ReceiptItem, type ReceiptView } from '../../receipt';
+import { useCanEdit } from '@/features/sharing/useCanEdit';
 import { rupees } from '../../split';
 import type { Transaction } from '../../types/transaction.types';
 import { useSplit } from './useSplit';
@@ -40,7 +42,18 @@ function useReceipt(transactionId: string) {
       setView({ status: 'failed', error: errorMessage(err, "The receipt couldn't be read. Try again.") });
     }
   };
-  return { view, read };
+
+  const [moveError, setMoveError] = useState('');
+  const move = async (item: ReceiptItem, categoryId: string) => {
+    setMoveError('');
+    try {
+      setView(await apiClient.put<ReceiptView, object>(itemPath(transactionId, item), { name: item.name, categoryId }));
+    } catch (err) {
+      setMoveError(errorMessage(err, "The item couldn't be moved. Try again."));
+      void load();
+    }
+  };
+  return { view, read, move, moveError };
 }
 
 function Items({ items }: { items: ReceiptItem[] }) {
@@ -56,14 +69,54 @@ function Items({ items }: { items: ReceiptItem[] }) {
   );
 }
 
+/** An item in its category. Clicking it offers another one. */
+function MovableItem({ item, categoryId, onMove }: { item: ReceiptItem; categoryId: string | null; onMove: (categoryId: string) => void }) {
+  const [moving, setMoving] = useState(false);
+  return (
+    <li>
+      <div className={styles.item}>
+        <button
+          type="button"
+          className={styles.move}
+          title="Change category"
+          aria-expanded={moving || Boolean(item.ask)}
+          onClick={() => setMoving((now) => !now)}
+        >
+          {item.name}
+        </button>
+        <span className={styles.number}>{rupees(item.amount)}</span>
+      </div>
+      {item.ask && <p className={styles.note}>{ASK_NOTE}</p>}
+      {(moving || item.ask) && (
+        <div className={styles.picker}>
+          <CategoryDropdown
+            variant="form"
+            required
+            autoFocus={moving}
+            placeholder="Choose a category"
+            value=""
+            exclude={categoryId ? [categoryId] : []}
+            onClick={(id) => {
+              setMoving(false);
+              onMove(id);
+            }}
+          />
+        </div>
+      )}
+    </li>
+  );
+}
+
 /** Reads the receipts attached to a payment and offers the split they suggest. Nothing is saved here. */
 export function ReceiptSplit({ txn, onChange }: { txn: Transaction; onChange: (changes: Partial<Transaction>) => void }) {
   const { canSplit, total, change, nameOf } = useSplit(txn, onChange);
-  const { view, read } = useReceipt(txn.id ?? '');
+  const canEdit = useCanEdit();
+  const { view, read, move, moveError } = useReceipt(txn.id ?? '');
   if (!canSplit || total > 0 || !view) return null;
 
   const suggestion = view.status === 'ready' ? view.suggestion : undefined;
   if (!suggestion) {
+    if (!canEdit) return null;
     const reading = view.status === 'reading';
     return (
       <div className={styles.start}>
@@ -86,9 +139,11 @@ export function ReceiptSplit({ txn, onChange }: { txn: Transaction; onChange: (c
     <section className={styles.card} aria-label="Split from the receipt">
       <header className={styles.header}>
         <span className={styles.title}>{suggestion.shop || 'From the receipt'}</span>
-        <Button variant="ghost" size="sm" onClick={() => void read()}>
-          Read again
-        </Button>
+        {canEdit && (
+          <Button variant="ghost" size="sm" onClick={() => void read()}>
+            Read again
+          </Button>
+        )}
       </header>
       {suggestion.problem ? (
         <>
@@ -103,15 +158,28 @@ export function ReceiptSplit({ txn, onChange }: { txn: Transaction; onChange: (c
             {suggestion.parts.map((part) => (
               <li key={part.categoryId ?? 'none'}>
                 <div className={styles.part}>
-                  <span>{part.categoryId ? (nameOf(part.categoryId) ?? 'Category') : 'No matching category'}</span>
+                  <span>{partName(part, nameOf)}</span>
                   <span className={styles.number}>{rupees(part.amount)}</span>
                 </div>
-                <Items items={part.items} />
+                {!canEdit ? (
+                  <Items items={part.items} />
+                ) : (
+                  <ul className={styles.items}>
+                    {part.items.map((item) => (
+                      <MovableItem key={item.line} item={item} categoryId={part.categoryId} onMove={(id) => void move(item, id)} />
+                    ))}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>
           {note && <p className={styles.note}>{note}</p>}
-          {label && (
+          {moveError && (
+            <p className={styles.problem} role="alert">
+              {moveError}
+            </p>
+          )}
+          {canEdit && label && (
             <Button variant="secondary" size="sm" className={styles.use} onClick={() => change(suggestedParts(suggestion))}>
               {label}
             </Button>

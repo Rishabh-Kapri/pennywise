@@ -3,7 +3,8 @@ import { Alert } from 'react-native';
 import { useAppDispatch, useAppSelector } from '../../../app/hooks';
 import { evaluateAmount } from '../../../utils/expression';
 import { createPayee } from '../../payees/store/payeeSlice';
-import { splitProblem } from '../split';
+import { askAboutPayment } from '../../memory/paymentQuestion';
+import { isSplit, splitProblem } from '../split';
 import {
   createTransaction,
   deleteTransactionById,
@@ -71,6 +72,9 @@ export function useTransactionDraft(initialDraft: TxnDraft, onSaved: () => void)
       if (draft.id) await dispatch(updateTransaction({ ...payload, id: draft.id })).unwrap();
       else await dispatch(createTransaction(payload)).unwrap();
       onSaved();
+      const refiled =
+        draft.categoryId !== initialDraft.categoryId || draft.payeeId !== initialDraft.payeeId || isSplit(initialDraft.categoryParts);
+      if (draft.id && draft.categoryId && !isSplit(draft.categoryParts) && refiled) void askAboutPayment(draft.id, selectedBudget.id);
     } catch (err) {
       setError(errorLine(err, "Couldn't save the transaction"));
     } finally {

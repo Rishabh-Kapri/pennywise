@@ -41,6 +41,68 @@ func (s *receiptStore) Enqueue(_ context.Context, _ string, payload []byte, _ ..
 	return job.EnqueueResult{JobID: uuid.New()}, nil
 }
 
+func (s *receiptStore) Place(_ context.Context, _, _ uuid.UUID, line int, name string, category, by uuid.UUID) error {
+	if line < 1 || line > len(s.read.Receipt.Items) || s.read.Receipt.Items[line-1].Name != name {
+		return repository.ErrNotFound
+	}
+	it := &s.read.Receipt.Items[line-1]
+	it.CategoryID, it.ChosenBy, it.Ask = &category, &by, false
+	return nil
+}
+
+type receiptCategories struct {
+	repository.CategoryRepository
+	ids []uuid.UUID
+}
+
+func (c receiptCategories) GetAllSimplified(context.Context, uuid.UUID) ([]model.CategorySimplified, error) {
+	out := []model.CategorySimplified{}
+	for _, id := range c.ids {
+		out = append(out, model.CategorySimplified{ID: id, Name: "c"})
+	}
+	return out, nil
+}
+
+func TestPlacingAnItem(t *testing.T) {
+	user, id, food, home := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	ctx := utils.WithUserID(utils.WithBudgetID(context.Background(), uuid.New()), user)
+	doc := uuid.New()
+	store := &receiptStore{documents: []model.TransactionDocument{{ID: doc}}, read: &model.ReceiptRead{DocumentIDs: []uuid.UUID{doc}, Receipt: &model.Receipt{
+		Currency: "INR", Total: 100, Items: []model.ReceiptItem{{Name: "BAG", Amount: 0}, {Name: "MILK", Amount: 60, CategoryID: &food}, {Name: "LAMP", Amount: 40, Ask: true}},
+	}}}
+	s := Receipts{
+		Documents: store, Transactions: &receiptTxn{txn: model.Transaction{ID: id, Amount: -100}}, Reads: store,
+		Categories: receiptCategories{ids: []uuid.UUID{food, home}}, Memory: ReceiptMemory{Reads: store, Broker: store},
+	}
+	view, err := s.View(ctx, id)
+	require.NoError(t, err)
+	require.Nil(t, view.Suggestion.Parts[1].CategoryID)
+	lamp := view.Suggestion.Parts[1].Items[0]
+	require.Equal(t, 3, lamp.Line, "its place on the receipt, free lines included")
+	require.True(t, lamp.Ask)
+
+	view, err = s.Place(ctx, id, lamp.Line, lamp.Name, home)
+	require.NoError(t, err)
+	require.Equal(t, home, *view.Suggestion.Parts[1].CategoryID)
+	require.Equal(t, user, *store.read.Receipt.Items[2].ChosenBy)
+	require.Len(t, store.payloads, 1, "memory hears of it")
+	require.NotContains(t, store.payloads[0], "LAMP", "jobs are kept")
+
+	for name, place := range map[string]func() error{
+		"another item's name": func() error { _, err := s.Place(ctx, id, 2, "LAMP", home); return err },
+		"no such line":        func() error { _, err := s.Place(ctx, id, 9, "LAMP", home); return err },
+		"not a category":      func() error { _, err := s.Place(ctx, id, 3, "LAMP", uuid.New()); return err },
+		"can't open the file": func() error {
+			store.documents = nil
+			_, err := s.Place(ctx, id, 3, "LAMP", home)
+			return err
+		},
+	} {
+		require.Error(t, place(), name)
+	}
+	require.Len(t, store.payloads, 1)
+}
+
 type receiptTxn struct {
 	repository.TransactionRepository
 	txn model.Transaction

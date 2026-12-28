@@ -187,8 +187,7 @@ func (s *MessageTransactions) book(
 // An unverified sender a person let through is still not learned from: they
 // said the payment is real, not what it should teach.
 func whatToLearn(txn *model.Transaction, p model.TransactionCreatePayload, byPerson bool) *model.TransactionLearnPayload {
-	if p.Source == nil || txn.PayeeID == nil || p.Message.UnverifiedEmail() ||
-		(!byPerson && !learnable(p.Prediction)) {
+	if p.Source == nil || txn.PayeeID == nil || p.Message.UnverifiedEmail() || !byPerson {
 		return nil
 	}
 	source := *p.Source
@@ -198,8 +197,7 @@ func whatToLearn(txn *model.Transaction, p model.TransactionCreatePayload, byPer
 		PayeeID:       *txn.PayeeID,
 		CategoryID:    txn.CategoryID,
 		Source:        &source,
-		// A person's choice replaces what the alias says.
-		Confirmed: byPerson,
+		Confirmed:     true,
 	}
 }
 

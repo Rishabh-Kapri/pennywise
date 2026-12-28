@@ -95,6 +95,9 @@ func (d *adapter) Check(ctx context.Context, msg ports.Message) (ports.TxnVerdic
 				"receipt": new(
 					"A shop, app or company confirming something the customer already paid for or ordered: a receipt, paid invoice, order or booking confirmation, or a thank-you for a payment received. Not an alert from the customer's own bank.",
 				),
+				"refund": new(
+					"A shop, app, travel or other company telling the customer that it is sending money back, or has sent it: a refund, or a cancelled order, ticket or booking with a refund amount. Not an alert from the customer's own bank or card issuer, and not a refund policy, a return that is only requested, or an offer.",
+				),
 				"none": new(
 					"Anything else: marketing, offers, newsletters, sign-in codes, security notices, delivery updates, confirmations that a bill set up through e-mandate or autopay was 'successfully paid', and mandates that were cancelled, paused or changed.",
 				),
@@ -106,7 +109,7 @@ func (d *adapter) Check(ctx context.Context, msg ports.Message) (ports.TxnVerdic
 			Criteria: map[string]*string{
 				"true": new(transactionAlert + " Includes a bank alert that an amount has been debited from the account for a mandate."),
 				"false": new(
-					"A newsletter, merchant receipt, account or card notice, OTP texts, upcoming payment notice, or e-mandate/auto-payment confirmation. Exclude e-mandate confirmations even when they say 'successfully paid'; a separate bank alert is used for that payment.",
+					"A newsletter, merchant receipt, a refund message from a shop or company rather than the bank, account or card notice, OTP texts, upcoming payment notice, or e-mandate/auto-payment confirmation. Exclude e-mandate confirmations even when they say 'successfully paid'; a separate bank alert is used for that payment.",
 				),
 			},
 		},

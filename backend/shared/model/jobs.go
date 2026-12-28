@@ -52,9 +52,9 @@ const (
 	// payload TransactionCreatePayload.
 	JobTypeTransactionCreate = "transaction.create"
 
-	// JobTypeTransactionLearn: teach the lookup step who a transaction was, after
-	// the pipeline creates one or the user corrects or approves one. On
-	// QueuePennywise; payload TransactionLearnPayload.
+	// JobTypeTransactionLearn: a person's own choice made a transaction, so its
+	// merchant can be learned. Queued on QueuePennywise by pipeline.report;
+	// payload TransactionLearnPayload. Queues JobTypePaymentRemember.
 	JobTypeTransactionLearn = "transaction.learn"
 
 	// JobTypeStatementFetch: download the PDF attachments of an email the
@@ -91,6 +91,18 @@ const (
 	// receipt.read; payload ReceiptSavePayload. Nothing follows it.
 	JobTypeReceiptSave = "receipt.save"
 
+	// JobTypeReceiptRemember: bring the agent's memory of a payment's receipt in
+	// line with the payment and the reading as they are now, including gone.
+	// Queued on [QueueCipher] by the API after either changes; payload
+	// ReceiptRememberPayload. Safe to repeat. Nothing follows it.
+	JobTypeReceiptRemember = "receipt.remember"
+
+	// JobTypePaymentRemember: bring the agent's memory of payments' merchants in
+	// line with the payments as they are now, including deleted. Queued on
+	// [QueueCipher] by the API after a person confirms, refiles or deletes them;
+	// payload PaymentRememberPayload. Safe to repeat. Nothing follows it.
+	JobTypePaymentRemember = "payment.remember"
+
 	// JobTypeBillRead: read the PDF of an email the check step called a bill.
 	// Queued on [QueueCipher] by message.received; payload
 	// MessageExtractPayload. The PDF is fetched while it runs and never kept.
@@ -100,4 +112,9 @@ const (
 	// bills. Queued on [QueuePennywise] by message.extract or bill.read; payload
 	// BillSavePayload. Nothing follows it.
 	JobTypeBillSave = "bill.save"
+
+	// JobTypeRefundSave: ask whether to expect the refund a shop announced.
+	// Queued on [QueuePennywise] by message.extract; payload RefundSavePayload.
+	// Safe to repeat. Nothing follows it.
+	JobTypeRefundSave = "refund.save"
 )

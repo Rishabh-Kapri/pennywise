@@ -110,8 +110,16 @@ type receiptSortChain struct {
 	links []chainLink[ports.ReceiptSorter]
 }
 
-func (c receiptSortChain) SortReceipt(ctx context.Context, r sharedModel.Receipt, categories []sharedModel.CategorySimplified) (sharedModel.Receipt, error) {
+func (c receiptSortChain) SortReceipt(ctx context.Context, r sharedModel.Receipt, categories []sharedModel.CategorySimplified, known []string) (sharedModel.Receipt, error) {
 	return firstSuccess(ctx, pipeline.StepReceiptCategorize, c.links, func(link ports.ReceiptSorter) (sharedModel.Receipt, error) {
-		return link.SortReceipt(ctx, r, categories)
+		return link.SortReceipt(ctx, r, categories, known)
+	})
+}
+
+func (c receiptSortChain) SortLikeBefore(
+	ctx context.Context, items []sharedModel.ReceiptItem, categories []sharedModel.CategorySimplified, past []ports.PastAnswer,
+) ([]ports.ReceiptPick, error) {
+	return firstSuccess(ctx, pipeline.StepReceiptCategorize, c.links, func(link ports.ReceiptSorter) ([]ports.ReceiptPick, error) {
+		return link.SortLikeBefore(ctx, items, categories, past)
 	})
 }

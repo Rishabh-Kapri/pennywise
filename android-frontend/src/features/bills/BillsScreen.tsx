@@ -16,6 +16,7 @@ import { CardEMIList } from '../emi/CardEMI';
 import { SyncNotice } from '../mail/SyncNotice';
 import { DateField } from '../../components/DateField';
 import type { ExpectedTransaction } from '../owed/useExpectedPayments';
+import { BillSource } from './BillSource';
 import {
   billFilledIn,
   billNeedsYou,
@@ -200,6 +201,7 @@ function UnclearCard({ bill, h }: { bill: Bill; h: Bills }) {
         </AppText>
       ) : null}
       <AppText>{bill.problem}</AppText>
+      {bill.fromMessage ? <BillSource bill={bill} /> : null}
       {!canEdit ? null : editing ? (
         <BillForm
           from={bill}
@@ -239,7 +241,9 @@ function CardDueCard({ due, h }: { due: CardDue; h: Bills }) {
         <AppText tabular>{formatCurrency(settled ? due.total : due.remaining)}</AppText>
       </View>
       <Caption>
-        {formatCurrency(due.paid)} of {formatCurrency(due.total)} paid
+        {due.paid > due.total
+          ? `${formatCurrency(due.paid)} paid, more than the ${formatCurrency(due.total)} due`
+          : `${formatCurrency(due.paid)} of ${formatCurrency(due.total)} paid`}
         {!settled && due.minimum ? ` · minimum ${formatCurrency(due.minimum)}` : ''}
       </Caption>
       <AppText variant="caption" muted={due.status !== 'unconfirmed'} tone={due.status === 'unconfirmed' ? 'danger' : undefined}>

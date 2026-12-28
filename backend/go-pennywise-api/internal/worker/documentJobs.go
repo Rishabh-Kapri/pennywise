@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -37,6 +38,25 @@ func billSave(deps Deps) jobrunner.HandlerFunc {
 			p.Bill.SourceKey = m.Source + ":" + m.Provider + ":" + m.ExternalID
 		}
 		return nil, deps.Bills.SaveNotice(ctx, budgetID, p.Bill)
+	})
+}
+
+// refundSave records a shop's notice until the user confirms it.
+func refundSave(deps Deps) jobrunner.HandlerFunc {
+	return jobrunner.ForBudget(func(
+		ctx context.Context, j *job.Job, budgetID uuid.UUID,
+		p model.RefundSavePayload,
+	) (any, error) {
+		m, received := p.Message, p.Message.ReceivedAt
+		if received.IsZero() {
+			received = j.CreatedAt
+		}
+		p.Refund.SourceKey = m.Source + ":" + m.Provider + ":" + m.ExternalID
+		if m.ExternalID == "" {
+			p.Refund.SourceKey = "job:" + j.ID.String()
+		}
+		p.Refund.ReceivedOn = received.Local().Format(time.DateOnly)
+		return nil, deps.Expected.SaveNotice(ctx, budgetID, p.Refund)
 	})
 }
 

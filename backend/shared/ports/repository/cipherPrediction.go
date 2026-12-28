@@ -23,9 +23,6 @@ type CipherPredictionStore interface {
 type CipherLearning interface {
 	MarkUserCorrected(ctx context.Context, budgetID uuid.UUID, txnID uuid.UUID, actualPayeeID *uuid.UUID, actualCategoryID *uuid.UUID) error
 	MarkLearned(ctx context.Context, budgetID uuid.UUID, txnID uuid.UUID) error
-	// ClaimLearning stamps learned_at if nothing has yet, and reports whether
-	// this call did. Learning from a prediction once relies on it.
-	ClaimLearning(ctx context.Context, budgetID uuid.UUID, txnID uuid.UUID) (bool, error)
 	MarkLearnFailed(ctx context.Context, budgetID uuid.UUID, txnID uuid.UUID, reason string) error
 	ListPendingLearning(ctx context.Context, budgetID uuid.UUID, limit int, retryFailed bool) ([]model.LearningCandidate, error)
 	LearningStats(ctx context.Context, budgetID uuid.UUID) (model.LearningStats, error)

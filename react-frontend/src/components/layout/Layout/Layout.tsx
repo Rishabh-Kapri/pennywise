@@ -10,6 +10,8 @@ import { loadBudgets } from '@/app/startup';
 import { WebSocketProvider } from '@/features/websocket/WebSocketProvider';
 import { selectIsDemoUser } from '@/features/auth/store/authSlice';
 import { selectOnboarding } from '@/features/onboarding/hooks/useOnboarding';
+import { useCanEdit } from '@/features/sharing/useCanEdit';
+import { setQuestion, useQuestion } from '@/features/memory/paymentQuestion';
 import { isOwner } from '@/features/sharing/types';
 import { AppLoader } from '@/components/common/AppLoader/AppLoader';
 
@@ -21,6 +23,22 @@ const AgentChat = lazy<ComponentType>(() =>
 );
 const BudgetOnboarding = lazy(() => import('@/features/budget/components/BudgetOnboarding'));
 const OnboardingWizard = lazy(() => import('@/features/onboarding/components/OnboardingWizard'));
+
+const PaymentQuestionCard = lazy<ComponentType>(() =>
+  import('@/features/memory/PaymentQuestionCard').catch(() => ({ default: () => null })),
+);
+
+function PaymentQuestion() {
+  const canEdit = useCanEdit();
+  // The question lives outside React. Drop it with the budget visit.
+  useEffect(() => () => setQuestion(null), []);
+  if (!useQuestion() || !canEdit) return null;
+  return (
+    <Suspense fallback={null}>
+      <PaymentQuestionCard />
+    </Suspense>
+  );
+}
 
 function SidePanelProvider({ children }: { children: ReactNode }) {
   const [content, setContent] = useState<ReactNode>(null);
@@ -102,6 +120,7 @@ export default function Layout() {
       <header />
       <SidePanelProvider>
         <MainWithSidePanel />
+        <PaymentQuestion />
       </SidePanelProvider>
     </div>
   );

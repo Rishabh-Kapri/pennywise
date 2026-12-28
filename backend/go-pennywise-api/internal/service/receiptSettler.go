@@ -21,6 +21,7 @@ type receiptDocuments interface {
 // reading or a person.
 type receiptSettler struct {
 	shelf     receiptShelf
+	memory    ReceiptMemory
 	reads     repository.ReceiptReadRepository
 	payments  repository.TransactionRepository
 	documents receiptDocuments
@@ -56,6 +57,7 @@ func (s receiptSettler) settle(
 	if err != nil || settled == nil {
 		return err
 	}
+	s.memory.Changed(ctx, *settled)
 	// Not the phone notification: it tags the transaction with where the phone
 	// is now, which for a bill is seldom the shop.
 	if txn, err := s.payments.GetById(ctx, budgetID, *settled); err == nil && s.websocket != nil {

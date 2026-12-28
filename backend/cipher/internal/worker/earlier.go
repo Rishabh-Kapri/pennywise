@@ -49,8 +49,8 @@ func withEarlierChoice(jobs ChildJobs, h jobrunner.HandlerFunc) jobrunner.Handle
 				statement = true
 				continue
 			}
-			if c.Type == model.JobTypeBillSave {
-				// The bill was read but its report wasn't queued yet.
+			if c.Type == model.JobTypeBillSave || c.Type == model.JobTypeRefundSave {
+				// It was read but its report wasn't queued yet.
 				continue
 			}
 			logger.Logger(ctx).Info("an earlier attempt already queued the next step",

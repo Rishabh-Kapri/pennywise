@@ -122,7 +122,12 @@ export function TransactionEditor({
               transactionId={draft.id}
               split={
                 split.canSplit && draft.direction === 'outflow'
-                  ? { current: draft, nameOf: split.nameOf, onUse: split.apply }
+                  ? {
+                      current: draft,
+                      nameOf: split.nameOf,
+                      onUse: split.apply,
+                      onPick: (item, categoryId, picked) => openOverlay({ item, categoryId, picked })
+                    }
                   : undefined
               }
             />

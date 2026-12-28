@@ -39,7 +39,7 @@ export function Transaction({ accountId = '' }: { accountId?: string }) {
   const open = useOpenTransaction(accountId, budgetId);
   useTransactionRoute(isPage, open);
   const { filters, setFilters, listArgs, reload, loadMore } = useTransactionList(accountId, budgetId);
-  const saves = useTransactionSaves(open);
+  const saves = useTransactionSaves(open, transactions, budgetId);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [mobileFilter, setMobileFilter] = useState<MobileFilter>('all');

@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,10 +16,17 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 )
 
 const observerMaxTokens = 4096
+
+func usedPurchases(messages []sharedModel.AgentMessage) bool {
+	return slices.ContainsFunc(messages, func(m sharedModel.AgentMessage) bool {
+		return slices.ContainsFunc(m.ToolCalls, func(c sharedModel.ToolCall) bool { return c.Name == privacy.PurchasesTool })
+	})
+}
 
 // Observer notes what a finished run added to its conversation, for
 // ContextBuilder to put in place of the messages it covers.
@@ -89,6 +97,11 @@ func (o *Observer) OnRunPersisted(ctx context.Context, data AgentRunData) error 
 	client, model, err := o.llmResolver.Resolve(ctx, "openrouter", "google/gemini-2.5-flash")
 	if err != nil {
 		log.Error("error while resolving llm for memory persistence", "error", err)
+		return nil
+	}
+
+	if usedPurchases(data.Messages) && !client.Privacy(llmusage.WithPurpose(ctx, sharedModel.LLMPurposeMemoryObserve)).Purchases() {
+		log.Info("skipping observation generation: the chat has what was read off receipts")
 		return nil
 	}
 

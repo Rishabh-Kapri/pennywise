@@ -11,7 +11,7 @@ import (
 )
 
 // suggestFromPast fills each missing row's payee and category with what the
-// budget gave the same line on an earlier statement (a "10% Swiggy CashBack"
+// budget gave the same line on earlier statements (a "10% Swiggy CashBack"
 // filed under Swiggy and Cashbacks last month). It only suggests: the user
 // still picks. A failure is logged and the rows keep their own guesses.
 func suggestFromPast(

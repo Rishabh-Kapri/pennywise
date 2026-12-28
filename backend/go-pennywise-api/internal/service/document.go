@@ -40,6 +40,7 @@ type DocumentService struct {
 	repo      repository.TransactionDocumentRepository
 	txnRepo   repository.TransactionRepository
 	payeeRepo repository.PayeesRepository
+	receipts  ReceiptMemory
 	store     storage.Store
 }
 
@@ -48,8 +49,9 @@ func NewDocumentService(
 	txnRepo repository.TransactionRepository,
 	payeeRepo repository.PayeesRepository,
 	store storage.Store,
+	receipts ReceiptMemory,
 ) *DocumentService {
-	return &DocumentService{repo: repo, txnRepo: txnRepo, payeeRepo: payeeRepo, store: store}
+	return &DocumentService{repo: repo, txnRepo: txnRepo, payeeRepo: payeeRepo, store: store, receipts: receipts}
 }
 
 // nonAlphanumeric strips everything that would make a filename awkward to read
@@ -391,6 +393,7 @@ func (s *DocumentService) Delete(ctx context.Context, id uuid.UUID) error {
 	if err := s.repo.DeleteById(ctx, budgetId, id); err != nil {
 		return errs.Wrap(errs.CodeInternalError, "error deleting document", err)
 	}
+	s.receipts.Unread(ctx, doc.TransactionID)
 	// row is soft-deleted; removing the file is best-effort
 	s.cleanupStored(ctx, doc.StoragePath)
 	return nil

@@ -94,7 +94,7 @@ func (s *PredictionReviewService) Review(
 		}
 
 		// Update owns the correction side effects: it marks the cipher
-		// prediction user-corrected and queues the payee-rule learning
+		// prediction user-corrected and refreshes payment memory.
 		if _, err := s.transactions.Update(ctx, item.TransactionID, *txn, nil); err != nil {
 			return nil, err
 		}

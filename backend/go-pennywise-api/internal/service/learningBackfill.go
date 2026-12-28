@@ -168,7 +168,7 @@ func (s *LearningBackfill) run(
 // an AUTO_LEARNED embedding, then stamps the prediction so a backfill can tell
 // what has already been learned from. Only the backfill runs it now: nothing in
 // the job pipeline reads payee rules or embeddings, so approving a transaction
-// just confirms its alias (LearnFromTransaction).
+// just has cipher remember it (rememberPayments).
 //
 // The outcome is recorded on the cipher prediction either way -- learning is
 // best-effort and nothing upstream surfaces its failures, so learn_error is the

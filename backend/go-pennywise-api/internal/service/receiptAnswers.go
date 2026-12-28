@@ -96,10 +96,12 @@ func (s ReceiptAnswers) Separate(ctx context.Context, id uuid.UUID) (model.Recei
 	if _, err := s.shelf.own(ctx, id); err != nil {
 		return model.ReceiptUploadView{}, err
 	}
+	var previous *uuid.UUID
 	err := s.settler.settle(ctx, id, func(ctx context.Context, u *model.ReceiptUpload) (*uuid.UUID, error) {
 		if !u.Matched || u.DocumentID == nil {
 			return nil, errs.New(errs.CodeJobInvalidState, "This bill isn't on a payment that was already there.")
 		}
+		previous = u.TransactionID
 		document := *u.DocumentID
 		u.TransactionID, u.DocumentID, u.Matched = nil, nil, false
 		// First, so the bill isn't deleted along with the document.
@@ -118,6 +120,9 @@ func (s ReceiptAnswers) Separate(ctx context.Context, id uuid.UUID) (model.Recei
 	})
 	if err != nil {
 		return model.ReceiptUploadView{}, err
+	}
+	if previous != nil {
+		s.settler.memory.Unread(ctx, *previous)
 	}
 	return s.shelf.viewOwn(ctx, id)
 }

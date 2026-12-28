@@ -8,6 +8,7 @@ import (
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/tools"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/config"
+	longterm "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/memory"
 	sharedFactory "github.com/Rishabh-Kapri/pennywise/backend/shared/factory"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
@@ -51,12 +52,14 @@ func openAgentDB(ctx context.Context, cfg config.Config, database *sharedFactory
 // options first.
 func agentTools(
 	db *pgxpool.Pool, sqlAllowed bool, location *time.Location, memory repository.AgentMemoryRepository,
+	purchases longterm.Service,
 ) *tools.ToolRegistry {
 	registry := tools.NewToolRegistry()
 	registry.RegisterTool(tools.NewGetTodayTool(location))
 	registry.RegisterTool(tools.NewGetBudgetInfoTool(db))
 	registry.RegisterTool(tools.NewGetSpendingSummaryTool(db))
 	registry.RegisterTool(tools.NewGetTopTransactionsTool(db))
+	registry.RegisterTool(tools.NewFindPurchasesTool(purchases, location))
 	registry.RegisterTool(tools.NewGetSchemaTool())
 	if sqlAllowed {
 		registry.RegisterTool(tools.NewExecuteSQLTool(db))

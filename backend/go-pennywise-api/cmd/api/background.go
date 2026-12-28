@@ -86,6 +86,7 @@ func (a *app) startWorker(ctx context.Context) (failed <-chan error, done <-chan
 		Messages:            a.newMessageJobs(),
 		StatementUploads:    a.statements.Uploads,
 		StatementExtraction: a.statements.Extraction,
+		Expected:            a.expected,
 		Bills:               a.bills,
 		Receipts:            a.receipts.Matching,
 	}

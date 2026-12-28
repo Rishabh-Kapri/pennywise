@@ -32,6 +32,7 @@ type TransactionDeps struct {
 	Accounts     repository.AccountRepository
 	Payees       repository.PayeesRepository
 	Categories   repository.CategoryRepository
+	Memory       ReceiptMemory
 	Predictions  repository.CipherPredictionRepository
 	PayeeRules   repository.PayeeRuleRepository
 	Embeddings   repository.TransactionEmbeddingRepository
@@ -45,9 +46,9 @@ type TransactionDeps struct {
 func NewTransactions(d TransactionDeps) Transactions {
 	store := transactionStore{d.Transactions}
 	rules := transactionRules{budgets: d.Budgets, accounts: d.Accounts, payees: d.Payees, categories: d.Categories}
-	feedback := &PredictionFeedback{predictions: d.Predictions, broker: d.Broker}
+	feedback := &PredictionFeedback{predictions: d.Predictions, broker: d.Broker, receipts: d.Memory}
 	locations := &TransactionLocations{store: store, geocode: d.Geocode, tx: d.Tx}
-	deletion := &TransactionDeletion{store: store, predictions: d.Predictions, tx: d.Tx}
+	deletion := &TransactionDeletion{store: store, feedback: feedback, tx: d.Tx}
 	return Transactions{
 		Queries: &TransactionQueries{repo: d.Transactions},
 		Writer: &TransactionWriter{

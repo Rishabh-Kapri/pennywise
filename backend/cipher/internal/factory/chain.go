@@ -102,6 +102,12 @@ func (c extractChain) ExtractBill(ctx context.Context, msg ports.Message) (share
 	})
 }
 
+func (c extractChain) ExtractRefund(ctx context.Context, msg ports.Message) (sharedModel.RefundRead, error) {
+	return firstSuccess(ctx, pipeline.StepExtract, c.links, func(link ports.ExtractTxn) (sharedModel.RefundRead, error) {
+		return link.ExtractRefund(ctx, msg)
+	})
+}
+
 type verifyChain struct {
 	links []chainLink[ports.Verifier]
 }

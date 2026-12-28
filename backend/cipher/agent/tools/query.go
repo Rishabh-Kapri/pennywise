@@ -278,7 +278,7 @@ func CheckAgentRole(ctx context.Context, pool *pgxpool.Pool, appRole string) err
 	case canSetConfig:
 		return fmt.Errorf("agent role can call set_config; run migration 00035 as a superuser")
 	case canSeeActivity:
-		return fmt.Errorf("agent role can read session activity; check grants and run migration 00078 as a superuser")
+		return fmt.Errorf("agent role can read session activity; check grants and run migration 00080 as a superuser")
 	}
 	return nil
 }

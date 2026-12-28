@@ -2,12 +2,15 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
+	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
@@ -17,6 +20,66 @@ type Bills struct {
 	Service service.Bills
 	// EmailFile downloads a file attached to an email.
 	EmailFile func(context.Context, model.MailFileRequest) ([]byte, error)
+	// Message finds a message by its source key, if the caller may read it.
+	Message func(ctx context.Context, sourceKey string) (model.ReceivedMessage, error)
+}
+
+// message is what the bill in the path was read from. When there is none, or
+// it is another member's private mail, it answers and ok is false.
+func (h Bills) message(c *gin.Context) (msg model.ReceivedMessage, ok bool) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return msg, false
+	}
+	ctx := c.Request.Context()
+	c.Header("Cache-Control", "private, no-store")
+	key, err := h.Service.Repo.BillSource(ctx, utils.MustBudgetID(ctx), id)
+	if err == nil {
+		msg, err = h.Message(ctx, key)
+	}
+	switch {
+	case errors.Is(err, repository.ErrNotFound), errs.HasCode(err, errs.CodeJobNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "The message isn't available. It may be another member's email."})
+	case err != nil:
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not open the message"})
+	}
+	return msg, err == nil
+}
+
+// SourceMessage shows the message a bill was read from.
+func (h Bills) SourceMessage(c *gin.Context) {
+	msg, ok := h.message(c)
+	if !ok {
+		return
+	}
+	out := model.BillMessage{Sender: msg.Sender, Subject: msg.Subject, Text: msg.Body, ReceivedAt: msg.ReceivedAt, Files: []string{}}
+	for _, f := range msg.PDFs() {
+		out.Files = append(out.Files, f.FileName)
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+// SourceFile downloads one of that message's PDFs from the mailbox.
+func (h Bills) SourceFile(c *gin.Context) {
+	msg, ok := h.message(c)
+	if !ok {
+		return
+	}
+	files := msg.PDFs()
+	n, err := strconv.Atoi(c.Param("n"))
+	if err != nil || n < 0 || n >= len(files) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "That file isn't in the message"})
+		return
+	}
+	data, err := h.EmailFile(c.Request.Context(), files[n])
+	if err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusBadGateway, gin.H{"error": "Could not download the bill from your email. Check that the mailbox is still connected."})
+		return
+	}
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Data(http.StatusOK, "application/pdf", data)
 }
 
 // File gives cipher a bill's PDF from the email it came with. Nobody else may

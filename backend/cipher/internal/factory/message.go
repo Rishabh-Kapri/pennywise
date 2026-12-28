@@ -55,7 +55,7 @@ var (
 	}
 	lookupAdapters = builders[ports.MemoryLookup]{
 		"aliases": func(p Deps, _ pipeline.Attempt) (ports.MemoryLookup, error) {
-			return aliasAdapter.NewLookup(p.Aliases), nil
+			return aliasAdapter.NewLookup(p.Merchants, p.Aliases), nil
 		},
 	}
 	predictAdapters = builders[ports.PredictTxn]{

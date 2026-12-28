@@ -23,6 +23,7 @@ type WorkerDeps struct {
 	Statements StatementDeps
 	Receipts   ReceiptDeps
 	Bills      BillDeps
+	Merchants  MerchantMemory
 
 	// AgentRuns records an agent run for each job of a step that calls
 	// models (withAgentRun). Nil: no runs are recorded.
@@ -70,6 +71,9 @@ func Setup(ctx context.Context, deps WorkerDeps) error {
 	w.RegisterJobHandler(sharedModel.JobTypeStatementExtract, withAgentRun(deps.AgentRuns, statementExtract(deps.Statements)))
 	w.RegisterJobHandler(sharedModel.JobTypeBillRead, modelStep(billRead(deps.Messages, deps.Bills)))
 	w.RegisterJobHandler(sharedModel.JobTypeReceiptRead, withAgentRun(deps.AgentRuns, receiptRead(deps.Receipts)))
+
+	w.RegisterJobHandler(sharedModel.JobTypeReceiptRemember, receiptRemember(deps.Receipts))
+	w.RegisterJobHandler(sharedModel.JobTypePaymentRemember, paymentRemember(deps.Merchants))
 
 	if err := w.Run(ctx); err != nil {
 		return errs.Wrap(errs.CodeWorkerRunError, "worker run failed", err)

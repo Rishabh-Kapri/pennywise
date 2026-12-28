@@ -19,7 +19,8 @@ import (
 //	                              pipeline.report ◄── transaction.create ◄┘
 //
 // A bill, a new mandate or a failed autopay goes from message.extract to
-// bill.save instead. A bill with a PDF goes to bill.read, then bill.save.
+// bill.save instead. A bill with a PDF goes to bill.read, then bill.save. A
+// shop's refund message goes from message.extract to refund.save.
 //
 // Any step that ends the message early goes straight to pipeline.report. Check
 // and verify can also park it there for a person (needs_review); continuing
@@ -45,6 +46,9 @@ const (
 	// MessageOutcomeBill: the message asked for a payment. It went to upcoming
 	// bills (bill.save) and no transaction was made.
 	MessageOutcomeBill MessageOutcome = "bill"
+	// MessageOutcomeRefund: a shop said money is coming back. The user is asked
+	// whether to expect it (refund.save) and no transaction was made.
+	MessageOutcomeRefund MessageOutcome = "refund"
 )
 
 // MessagePredictionSource is the step that produced a prediction.
@@ -69,6 +73,8 @@ const (
 	MandateMessageType InboundMessageType = "mandate"
 	// PaymentFailedMessageType says an automatic payment didn't go through.
 	PaymentFailedMessageType InboundMessageType = "payment_failed"
+	// RefundMessageType is a shop, not the bank, saying it is sending money back.
+	RefundMessageType InboundMessageType = "refund"
 )
 
 // MessageVerdict is the answer of the "is it a transaction" step.

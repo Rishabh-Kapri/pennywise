@@ -40,19 +40,8 @@ func asksForPayment(t model.InboundMessageType) bool {
 
 // billFiles are the PDFs a bill may be in.
 func billFiles(m model.ReceivedMessage) []model.MailFileRequest {
-	if m.Source != model.MessageSourceEmail || m.MailAccount == "" {
-		return nil
-	}
-	var out []model.MailFileRequest
-	seen := map[string]int{}
-	for _, a := range m.Attachments {
-		occurrence := seen[a.FileName]
-		seen[a.FileName]++
-		if a.IsPDF() && len(out) < maxBillPDFs {
-			out = append(out, model.MailFileRequest{Account: m.MailAccount, ExternalID: m.ExternalID, FileName: a.FileName, Occurrence: occurrence})
-		}
-	}
-	return out
+	files := m.PDFs()
+	return files[:min(len(files), maxBillPDFs)]
 }
 
 // billRead handles model.JobTypeBillRead: it reads the PDF of a bill email, with

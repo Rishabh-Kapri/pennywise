@@ -205,6 +205,44 @@ func TestBulkApproveUsesOneTransaction(t *testing.T) {
 	d.assertExpectations(t)
 }
 
+func TestBulkApproveRefreshesMemoryOnlyOnCommit(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		moveSecond bool
+	}{
+		{"committed", true},
+		{"second payment changed", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, d, f := setupTxn()
+			payments, receipts := &countingBroker{}, &countingBroker{}
+			svc.Feedback.broker = payments
+			svc.Feedback.receipts = ReceiptMemory{Reads: &receiptStore{read: &model.ReceiptRead{}}, Broker: receipts}
+			ids := []uuid.UUID{{1}, {2}}
+			for i, id := range ids {
+				found := f.pendingTxn()
+				found.ID = id
+				d.repo.On("GetById", txCtx, f.budgetID, id).Return(&found, nil).Once()
+				d.cipher.On("GetByTransactionID", txCtx, f.budgetID, id).
+					Return(&model.CipherPredictionRecord{TransactionID: id}, nil).Once()
+				d.repo.On("TransitionStatus", txCtx, f.budgetID, id, model.TransactionStatusUnapproved, model.TransactionStatusApproved).
+					Return(i == 0 || tt.moveSecond, nil).Once()
+			}
+			err := svc.BulkApprove(f.ctx, map[uuid.UUID]int64{ids[0]: 1, ids[1]: 1})
+			if tt.moveSecond {
+				require.NoError(t, err)
+				require.Equal(t, 1, payments.queued, "the payments share a job")
+				require.Equal(t, 2, receipts.queued, "each receipt has its own job")
+			} else {
+				require.Error(t, err)
+				require.Zero(t, payments.queued)
+				require.Zero(t, receipts.queued)
+			}
+			d.assertExpectations(t)
+		})
+	}
+}
+
 func TestTxnUpdateStatus_ApprovingNeverEmbeds(t *testing.T) {
 	for name, prediction := range map[string]model.CipherPredictionRecord{
 		"found by vector": {Source: model.PredictionSourceVector},

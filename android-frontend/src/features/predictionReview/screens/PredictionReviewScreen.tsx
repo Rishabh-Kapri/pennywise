@@ -15,6 +15,7 @@ import { StackHeader } from '../../../components/StackHeader';
 import { colors, radii, spacing } from '../../../theme';
 import { formatCurrency, formatShortDate } from '../../../utils/date';
 import { formatConfidence } from '../../ai/utils';
+import { askAboutPayment } from '../../memory/paymentQuestion';
 import { usePickerOptions } from '../../transactions/usePickerOptions';
 import {
   fetchReviewQueue,
@@ -83,10 +84,11 @@ function CorrectSheet({ item, onClose }: { item: PredictionReviewItem; onClose: 
       onClose();
       return;
     }
-    await dispatch(
+    const saved = await dispatch(
       reviewPrediction({ id: item.id, request: { action: 'correct', payeeId: changedPayee, categoryId: changedCategory } })
     );
     onClose();
+    if (reviewPrediction.fulfilled.match(saved)) void askAboutPayment(item.transactionId, item.budgetId);
   };
 
   return (
@@ -114,7 +116,7 @@ function CorrectSheet({ item, onClose }: { item: PredictionReviewItem; onClose: 
             placeholder="Uncategorized"
             onPress={() => setOverlay('category')}
           />
-          <Caption>Corrections update the transaction and teach the payee rules.</Caption>
+          <Caption>Corrections update the transaction and teach Pennywise.</Caption>
         </View>
       </SheetOverlay>
       {overlay === 'payee' ? (
@@ -247,7 +249,7 @@ export function PredictionReviewScreen() {
       style={layout.gapLg}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}
     >
-      <StackHeader title="Prediction review" subtitle="Corrections train the payee rules" />
+      <StackHeader title="Prediction review" subtitle="Pennywise learns from what you correct" />
 
       <Card>
         <SwitchRow

@@ -236,22 +236,3 @@ func TestSplitRefundCategory(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, purchase.CategoryParts, plans[0].Purchase.CategoryParts)
 }
-
-func TestSplitKeepsLearnedCategory(t *testing.T) {
-	ctx := context.Background()
-	pool, _, s := setup(t)
-	aliases := NewCounterpartyAliasRepository(pool)
-	confirm := model.CounterpartyAliasConfirm{BudgetID: s.budgetID, Channel: "CARD", Merchant: "shop", PayeeID: s.payeeID, CategoryID: &s.categoryID}
-	category := func() (out *uuid.UUID) {
-		t.Helper()
-		require.NoError(t, pool.QueryRow(ctx, `SELECT category_id FROM counterparty_aliases WHERE budget_id=$1`, s.budgetID).Scan(&out))
-		return out
-	}
-	require.NoError(t, aliases.Confirm(ctx, confirm))
-	confirm.CategoryID, confirm.Split = nil, true
-	require.NoError(t, aliases.Confirm(ctx, confirm))
-	require.Equal(t, s.categoryID, *category())
-	confirm.PayeeID = s.payee2ID
-	require.NoError(t, aliases.Confirm(ctx, confirm))
-	require.Nil(t, category(), "another payee's category isn't this one's")
-}

@@ -13,7 +13,8 @@ import {
   updateTransaction,
   updateTransactionStatus,
 } from '../store/transactionSlice';
-import { splitProblem } from '../split';
+import { askAboutPayment } from '@/features/memory/paymentQuestion';
+import { isSplit, splitProblem } from '../split';
 import { TransactionStatus, type Transaction, type TransactionLocationDTO } from '../types/transaction.types';
 import { transactionNet } from '../utils/amount';
 import { approvedByEdit, buildTransactionPayload } from '../utils/transactionDraft';
@@ -30,7 +31,7 @@ function describeTxn(txn: Transaction) {
 export type TransactionSaves = ReturnType<typeof useTransactionSaves>;
 
 /** Saves the open transaction: a field at a time from its row, or all of it from the panel. */
-export function useTransactionSaves(open: OpenTransaction) {
+export function useTransactionSaves(open: OpenTransaction, transactions: readonly Transaction[], budgetId: string) {
   const { txn: openTxn, isAddingNew, dismissJobIdRef, reset, setTxn } = open;
   const selectedId = useRef(openTxn?.id);
   selectedId.current = openTxn?.id;
@@ -76,6 +77,17 @@ export function useTransactionSaves(open: OpenTransaction) {
     [openTxn, dispatch, setTxn, writeError],
   );
 
+  /** After a save, an edit to the category or payee may change where future payments go. */
+  const askIfRefiled = useCallback(
+    (after: Transaction) => {
+      if (!after.id || !after.categoryId || isSplit(after.categoryParts)) return;
+      const before = transactions.find((txn) => txn.id === after.id);
+      if (before && before.categoryId === after.categoryId && before.payeeId === after.payeeId && !isSplit(before.categoryParts)) return;
+      void askAboutPayment(after.id, budgetId);
+    },
+    [transactions, budgetId],
+  );
+
   const autoSave = useCallback(
     (changes: Partial<Transaction>) => {
       if (!openTxn?.id || isAddingNew) return;
@@ -91,10 +103,11 @@ export function useTransactionSaves(open: OpenTransaction) {
             ? { ...current, version: saved.version, pendingEditId: undefined }
             : current);
           toast.success('Changes saved', { description: describeTxn(next) });
+          askIfRefiled(next);
         })
         .catch((err) => reportFailure("Couldn't save your change", err));
     },
-    [openTxn, isAddingNew, update, setTxn, reportFailure],
+    [openTxn, isAddingNew, update, setTxn, askIfRefiled, reportFailure],
   );
 
   /** Saves a text field when it loses focus. */
@@ -129,12 +142,13 @@ export function useTransactionSaves(open: OpenTransaction) {
       } else {
         await update(approvedByEdit(openTxn)).unwrap();
         toast.success('Transaction updated', { description: describeTxn(openTxn) });
+        askIfRefiled(openTxn);
       }
       if (selectedId.current === openTxn.id) reset();
     } catch (err) {
       reportFailure(isAddingNew ? "Couldn't add the transaction" : "Couldn't update the transaction", err);
     }
-  }, [openTxn, isAddingNew, dismissJobIdRef, dispatch, reset, update, reportFailure]);
+  }, [openTxn, isAddingNew, dismissJobIdRef, dispatch, reset, update, askIfRefiled, reportFailure]);
 
   const remove = useCallback(async () => {
     if (!openTxn?.id) return;

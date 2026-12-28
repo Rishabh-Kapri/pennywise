@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -21,6 +22,22 @@ func (h ReceiptHandler) Read(c *gin.Context) { h.respond(c, http.StatusAccepted,
 
 // View returns what was read, as a suggested split.
 func (h ReceiptHandler) View(c *gin.Context) { h.respond(c, http.StatusOK, h.Receipts.View) }
+
+// Place files one of the receipt's items in another category.
+func (h ReceiptHandler) Place(c *gin.Context) {
+	line, err := strconv.Atoi(c.Param("line"))
+	var body struct {
+		Name       string    `json:"name"`
+		CategoryID uuid.UUID `json:"categoryId"`
+	}
+	if err != nil || c.ShouldBindJSON(&body) != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Choose a category for the item."})
+		return
+	}
+	h.respond(c, http.StatusOK, func(ctx context.Context, id uuid.UUID) (model.ReceiptView, error) {
+		return h.Receipts.Place(ctx, id, line, body.Name, body.CategoryID)
+	})
+}
 
 func (h ReceiptHandler) respond(c *gin.Context, status int, run func(context.Context, uuid.UUID) (model.ReceiptView, error)) {
 	id, ok := pathUUID(c, "id", "Error while parsing id")

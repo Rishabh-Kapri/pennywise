@@ -44,6 +44,8 @@ import { MoneyOwedScreen } from './features/owed/MoneyOwedScreen';
 import { RecurringScreen } from './features/recurring/screens/RecurringScreen';
 import { PredictionReviewScreen } from './features/predictionReview/screens/PredictionReviewScreen';
 import { ConnectedAgentsScreen } from './features/connectedAgents/ConnectedAgentsScreen';
+import { LearnedScreen } from './features/memory/LearnedScreen';
+import { PaymentQuestionSheet } from './features/memory/PaymentQuestionSheet';
 import { MailScreen } from './features/mail/screens/MailScreen';
 import { SmsImportScreen } from './features/sms/SmsImportScreen';
 import { WebSocketProvider } from './features/websocket/WebSocketProvider';
@@ -145,10 +147,12 @@ function AppNavigator() {
         <RootStack.Screen name="PredictionReview" getComponent={() => PredictionReviewScreen} />
         <RootStack.Screen name="Mail" getComponent={() => MailScreen} />
         <RootStack.Screen name="ConnectedAgents" getComponent={() => ConnectedAgentsScreen} />
+        <RootStack.Screen name="Learned" getComponent={() => LearnedScreen} />
         <RootStack.Screen name="SmsImport" getComponent={() => SmsImportScreen} />
         <RootStack.Screen name="Penny" getComponent={() => AgentChat} />
         <RootStack.Screen name="Category" getComponent={() => CategoryScreen} />
       </RootStack.Navigator>
+      <PaymentQuestionSheet />
       <AlertTaps />
       <WidgetTaps />
     </>

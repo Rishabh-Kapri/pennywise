@@ -44,14 +44,6 @@ func (r *cipherLearning) MarkLearned(
 		 WHERE budget_id = $1 AND transaction_id = $2 AND deleted = FALSE`, budgetID, txnID)
 }
 
-// ClaimLearning implements [repository.CipherPredictionRepository].
-func (r *cipherLearning) ClaimLearning(ctx context.Context, budgetID, txnID uuid.UUID) (bool, error) {
-	return r.execChanged(ctx, `
-		UPDATE cipher_predictions
-		SET learned_at = NOW(), learn_error = NULL, updated_at = NOW()
-		WHERE budget_id = $1 AND transaction_id = $2 AND deleted = FALSE AND learned_at IS NULL`, budgetID, txnID)
-}
-
 // MarkLearnFailed records why learning failed, leaving learned_at NULL so the
 // row stays in the backfill's pending set. Runs outside any caller transaction:
 // the failure it records is usually the reason that transaction is being rolled

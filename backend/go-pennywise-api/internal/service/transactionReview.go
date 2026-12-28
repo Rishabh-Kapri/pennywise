@@ -30,7 +30,11 @@ type TransactionReview struct {
 // twice can't teach the pipeline twice. A transfer's other half moves with it.
 // Returns the version after the write.
 func (s *TransactionReview) UpdateStatus(ctx context.Context, id uuid.UUID, status model.TransactionStatus, ifMatch *int64) (int64, error) {
-	return s.updateStatus(ctx, id, status, ifMatch, s.feedback.LearnFromTransaction)
+	version, err := s.updateStatus(ctx, id, status, ifMatch, func(id uuid.UUID) { s.feedback.rememberPayments(ctx, id) })
+	if err == nil {
+		s.feedback.receipts.Changed(ctx, id)
+	}
+	return version, err
 }
 
 // BulkApprove validates all selected versions before a transfer approval changes its partner.
@@ -40,8 +44,9 @@ func (s *TransactionReview) BulkApprove(ctx context.Context, versions map[uuid.U
 	ids := slices.SortedFunc(maps.Keys(versions), func(a, b uuid.UUID) int {
 		return strings.Compare(a.String(), b.String())
 	})
-	var pending []model.Transaction
+	var pending []uuid.UUID
 	err := write(ctx, s.tx, "BULK_APPROVE", func(ctx context.Context) error {
+		pending = pending[:0] // the transaction may run again
 		for _, id := range ids {
 			v := versions[id]
 			if err := s.store.lockRow(ctx, budget, id, &v); err != nil {
@@ -49,16 +54,15 @@ func (s *TransactionReview) BulkApprove(ctx context.Context, versions map[uuid.U
 			}
 		}
 		for _, id := range ids {
-			if _, err := s.updateStatus(ctx, id, model.TransactionStatusApproved, nil, func(_ context.Context, t model.Transaction) { pending = append(pending, t) }); err != nil {
+			if _, err := s.updateStatus(ctx, id, model.TransactionStatusApproved, nil, func(id uuid.UUID) { pending = append(pending, id) }); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
 	if err == nil {
-		for _, t := range pending {
-			s.feedback.LearnFromTransaction(ctx, t)
-		}
+		s.feedback.rememberPayments(ctx, pending...)
+		s.feedback.receipts.Changed(ctx, ids...)
 	}
 	return err
 }
@@ -68,7 +72,7 @@ func (s *TransactionReview) updateStatus(
 	id uuid.UUID,
 	status model.TransactionStatus,
 	ifMatch *int64,
-	queue func(context.Context, model.Transaction),
+	queue func(uuid.UUID),
 ) (int64, error) {
 	txCtx, txCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer txCancel()
@@ -79,7 +83,6 @@ func (s *TransactionReview) updateStatus(
 		return 0, errs.New(errs.CodeInvalidArgument, "unknown transaction status %q", status)
 	}
 
-	var found *model.Transaction
 	var version int64
 	learn := false
 	err := write(txCtx, s.tx, "UPDATE_STATUS", func(txCtx context.Context) (err error) {
@@ -92,7 +95,7 @@ func (s *TransactionReview) updateStatus(
 				version, err = s.store.currentVersion(txCtx, budgetId, id)
 			}
 		}()
-		found = current
+		learn = false
 		if current.Status == status {
 			return nil
 		}
@@ -135,7 +138,7 @@ func (s *TransactionReview) updateStatus(
 	}
 
 	if learn {
-		queue(ctx, *found)
+		queue(id)
 	}
 	return version, nil
 }

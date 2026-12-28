@@ -19,6 +19,7 @@ type ReceiptUploads struct {
 // ReceiptUploadDeps are what the services are built from.
 type ReceiptUploadDeps struct {
 	Uploads         repository.ReceiptUploadRepository
+	Memory          ReceiptMemory
 	Reads           repository.ReceiptReadRepository
 	Accounts        repository.AccountRepository
 	TransactionRepo repository.TransactionRepository
@@ -37,6 +38,7 @@ func NewReceiptUploads(d ReceiptUploadDeps) ReceiptUploads {
 	settler := receiptSettler{
 		shelf:     shelf,
 		reads:     d.Reads,
+		memory:    d.Memory,
 		payments:  d.TransactionRepo,
 		documents: d.Documents,
 		websocket: d.Websocket,

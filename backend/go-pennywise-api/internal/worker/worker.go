@@ -32,6 +32,7 @@ type Deps struct {
 	StatementUploads    *service.StatementUploads
 	StatementExtraction *service.StatementExtraction
 	Bills               service.Bills
+	Expected            service.ExpectedPayments
 	// Receipts settles bills added on their own, once cipher has read them.
 	Receipts service.ReceiptMatching
 }
@@ -60,6 +61,7 @@ func Setup(ctx context.Context, deps Deps) error {
 	w.RegisterJobHandler(model.JobTypeTransactionLearn, transactionLearn(deps))
 	w.RegisterJobHandler(model.JobTypeStatementSave, statementSave(deps))
 	w.RegisterJobHandler(model.JobTypeBillSave, billSave(deps))
+	w.RegisterJobHandler(model.JobTypeRefundSave, refundSave(deps))
 	w.RegisterJobHandler(model.JobTypeReceiptSave, receiptSave(deps))
 	w.RegisterJobHandler(model.JobTypeStatementImport, statementImport(deps))
 

@@ -49,7 +49,7 @@ func (r *billStore) Bills(ctx context.Context, b uuid.UUID, since, today, until 
 	return queryValue[[]model.Bill](ctx, r, `SELECT coalesce(jsonb_agg(jsonb_build_object('id',b.id,'ruleId',b.rule_id,'party',b.party,
   'accountId',b.account_id,'account',coalesce((SELECT name FROM accounts WHERE id=b.account_id),''),'dueDate',b.due_date,
   'amount',coalesce(b.billed,b.estimate),'estimated',b.billed IS NULL,'autopay',b.autopay,
-  'connection',b.connection,'problem',b.problem,'arrivedOn',b.arrived_on,'status',x.status,
+  'connection',b.connection,'problem',b.problem,'fromMessage',b.source_key<>'','arrivedOn',b.arrived_on,'status',x.status,
   'payment',(SELECT `+expectedTransactionJSON+` FROM transactions t WHERE t.id=b.transaction_id AND `+livePayment+`),
   'suggestion',CASE WHEN x.status IN ('upcoming','unconfirmed') THEN (SELECT `+expectedTransactionJSON+` FROM (
    SELECT t.* FROM `+billPayments+` AND (fit.same OR fit.named) AND fit.off<=coalesce(b.billed,b.estimate)
@@ -62,6 +62,11 @@ func (r *billStore) Bills(ctx context.Context, b uuid.UUID, since, today, until 
  AND NOT (b.rule_id IS NULL AND EXISTS (SELECT FROM card_dues d WHERE d.budget_id=b.budget_id AND abs(d.due_date-b.due_date)<=3 AND b.billed IN (d.total,d.minimum)))
  AND (x.status IN ('upcoming','unconfirmed') OR b.due_date>=$2::text::date)`,
 		b, since, today, until)
+}
+
+func (r *billStore) BillSource(ctx context.Context, budgetID, id uuid.UUID) (string, error) {
+	key, err := queryValue[string](ctx, r, `SELECT source_key FROM bills WHERE id=$1 AND budget_id=$2 AND source_key<>''`, id, budgetID)
+	return key, orNotFound(err, notFoundError("bill"))
 }
 
 func (r *billStore) AddOccurrence(ctx context.Context, rule model.RecurringTransaction, date model.Date) error {

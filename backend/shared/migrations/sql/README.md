@@ -84,9 +84,11 @@ top to bottom with no ALTER history to replay.
 | `00075_receipt_uploads` | Bills added on their own, which become a transaction or join one |
 | `00076_bill_connections` | Connection numbers on bills, and bills that wait for a person because something couldn't be read |
 | `00077_agent_connections` | Outside agents that may use one budget, and what they see |
-| `00078_agent_activity_privileges` | Restrict the session activity view and query text functions to privileged roles. Requires the catalog owner. Without it, cipher disables free-form SQL. Monitoring logins can use `pg_read_all_stats`. |
-| `00079_user_removal` | Purge history of permanently removed budgets and retry local file cleanup |
-| `00080_loan_split_edits` | Keep corrected loan allocations across approval and note edits |
+| `00078_memory` | The agent's long-term memory: episodes with the facts they link, feedback, and notes |
+| `00079_refund_notices` | Refunds a shop has written about, until someone says whether to expect them |
+| `00080_agent_activity_privileges` | Restrict the session activity view and query text functions to privileged roles. Requires the catalog owner. Without it, cipher disables free-form SQL. Monitoring logins can use `pg_read_all_stats`. |
+| `00081_user_removal` | Purge history of permanently removed budgets and retry local file cleanup |
+| `00082_loan_split_edits` | Keep corrected loan allocations across approval and note edits |
 
 ## Commands (from `backend/go-pennywise-api`)
 

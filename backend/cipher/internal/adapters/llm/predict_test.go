@@ -129,3 +129,34 @@ func TestRetryReason(t *testing.T) {
 	require.Equal(t, "You left suggestedTag empty.", retryReason(" "))
 	require.Equal(t, `"Flights" is not a category name from the CATEGORIES list.`, retryReason("Flights"))
 }
+
+type pastChoices []sharedModel.MemoryPast
+
+func (p pastChoices) Past(context.Context, uuid.UUID, ports.ExtractedEntities) ([]sharedModel.MemoryPast, error) {
+	return p, nil
+}
+
+func TestPredictSeesWhereTheMerchantWentBefore(t *testing.T) {
+	tel, err := otelSDK.NewTelemetry(context.Background(), otelSDK.Config{ServiceName: "cipher-test", OtelSdkDisabled: true})
+	require.NoError(t, err)
+	model := &scriptedLLM{replies: []string{`{"merchantName":"Amazon Pay","businessType":"shop","suggestedTag":"Meds","confidence":99}`}}
+	a := NewLLMAdapter(Config{
+		Client: llm.NewObservedLLM(model, tel, "test"), Provider: "ollama", Model: "m", Categories: categoryRepo{categories: budgetCategories}, CallTimeout: time.Minute,
+		Merchants: pastChoices{
+			{PayeeName: "Amazon", CategoryName: "✈️ Travel - LT", Date: time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC), Amount: -899, Applies: sharedModel.MemoryOnce},
+			{PayeeName: "Amazon Pharmacy", CategoryName: "💊 Meds", Date: time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC), Amount: -300},
+			{PayeeName: "Amazon", CategoryName: "Hidden", Date: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)},
+		},
+	})
+	res, err := a.Predict(sharedUtils.WithBudgetID(context.Background(), uuid.New()), ports.Message{Body: "Rs.310 spent at AMAZON"}, ports.ExtractedEntities{Channel: "CARD", Merchant: "AMAZON", Amount: -310})
+	require.NoError(t, err)
+	require.Equal(t, "💊 Meds", res.CategoryName)
+	require.Equal(t, "Amazon Pharmacy", res.PayeeName, "the payee that category had")
+	require.Equal(t, historyMaxConfidence, res.Confidence, "a person still looks at it")
+	sent := model.requests[0].Messages[1].Content[0].Text
+	require.Contains(t, sent, ":\n1. 2 Nov 2026, amount 300.00: category \"Meds\"\nThey")
+	require.NotContains(t, sent, "Hidden")
+	require.NotContains(t, sent, "899", "an exception says nothing about this one")
+
+	require.Empty(t, merchantChoices{{MemoryPast: sharedModel.MemoryPast{Applies: sharedModel.MemoryOnce}}}.prompt(), "only exceptions")
+}

@@ -55,15 +55,15 @@ const extractionPrompt = `You are a financial data extractor. You will receive e
 const checkTransactionPrompt = `You decide whether a message from a bank or card issuer reports a completed transaction. Output strictly JSON. Do not wrap the response in markdown blocks.
 
 {
-  "messageType": "transaction", "statement", "bill", "mandate", "payment_failed", "receipt" or "none",
+  "messageType": "transaction", "statement", "bill", "mandate", "payment_failed", "receipt", "refund" or "none",
   "isTransaction": true or false,
   "type": "debit", "credit" or "none",
   "confidence": a number between 0 and 1
 }
 
-isTransaction is true only for an alert about a completed debit, credit, purchase, transfer or refund. It is false for newsletters, merchant receipts, account or card notices, OTPs, upcoming payment notices and e-mandate or auto-payment confirmations.
+isTransaction is true only for an alert about a completed debit, credit, purchase, transfer or refund. It is false for newsletters, merchant receipts, a shop's own refund message, account or card notices, OTPs, upcoming payment notices and e-mandate or auto-payment confirmations.
 messageType is "bill" for a bill, invoice, premium, subscription renewal or loan EMI reminder that asks for a payment, or says one will be taken automatically, and nothing has been paid yet. isTransaction is false for it. A card or account statement is "statement", not "bill".
-messageType is "mandate" for a confirmation that a new e-mandate, UPI mandate, autopay or standing instruction was set up, "payment_failed" when the customer's automatic payment or mandate debit failed, and "receipt" when a shop, app or company confirms something already paid for or ordered. An e-mandate confirmation that a bill was "successfully paid" is "none". isTransaction is false for all of these.
+messageType is "mandate" for a confirmation that a new e-mandate, UPI mandate, autopay or standing instruction was set up, "payment_failed" when the customer's automatic payment or mandate debit failed, and "receipt" when a shop, app or company confirms something already paid for or ordered. messageType is "refund" when a shop, app or company, not the customer's bank or card issuer, says it is sending money back or has sent it: a refund, or a cancelled order, ticket or booking with a refund. A refund policy or offer is "none". An e-mandate confirmation that a bill was "successfully paid" is "none". isTransaction is false for all of these.
 type is "debit" when money moved out, "credit" when money moved in, and "none" when no completed movement is reported.`
 
 // predictionPrompt asks a chat model for a payee and category. {categories} is

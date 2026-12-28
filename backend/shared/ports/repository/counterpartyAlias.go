@@ -7,19 +7,14 @@ import (
 	"github.com/google/uuid"
 )
 
-// CounterpartyAliasRepository stores what the budget has learned: which payee
-// and category a "CHANNEL | MERCHANT" key belongs to.
+// CounterpartyAliasRepository reads what the budget learned before the agent's
+// memory took over: which payee and category a "CHANNEL | MERCHANT" key belongs
+// to. Nothing adds to it any more.
 type CounterpartyAliasRepository interface {
 	// FindMatch returns the alias's payee and category names. It returns nil
 	// when there's no alias, or its payee or category is missing or deleted:
 	// a transaction needs both.
 	FindMatch(ctx context.Context, budgetID uuid.UUID, channel, merchant string) (*model.CounterpartyAliasMatch, error)
-	// Learn records one more sighting of a key. A new key is added. An
-	// existing one keeps its payee, and gets a category only if it had none.
-	Learn(ctx context.Context, in model.CounterpartyAliasLearn) error
-	// Confirm records what the user said a key is. Unlike Learn it replaces the
-	// payee and category, and marks the alias MANUAL.
-	Confirm(ctx context.Context, in model.CounterpartyAliasConfirm) error
 }
 
 // TransactionSourceStore keeps which messages and statement lines made a transaction.
@@ -60,9 +55,10 @@ type TransactionSourceMatcher interface {
 	// from a statement. One that came with a bill may differ by up to a rupee.
 	// Nearest amount first, then the nearest date.
 	FindUnsourced(ctx context.Context, q model.SourceMatchQuery, days int) ([]model.UnsourcedMatch, error)
-	// PastStatementChoices returns, per key, the payee and category of the
-	// newest live transaction a statement line with that text was matched
-	// to. A key is the line's text lower-cased with everything but letters
+	// PastStatementChoices returns, per key, the payee of the newest confirmed
+	// transaction a statement line with that text was matched to. Its category
+	// comes too if it is the only one, or was also one of the two before it: one
+	// odd payment suggests nothing. A key is the line's text lower-cased with everything but letters
 	// removed (StatementTextKey), so dates and reference numbers don't count.
 	PastStatementChoices(ctx context.Context, budgetID uuid.UUID, keys []string) (map[string]model.StatementPastChoice, error)
 	// PastUPIPayments lists q's payments, newest first, one row per

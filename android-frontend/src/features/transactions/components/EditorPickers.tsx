@@ -7,7 +7,8 @@ import type { DraftSplit } from '../hooks/useDraftSplit';
 import type { TxnDraft } from '../transactionDraft';
 import { SplitOverlay } from './SplitOverlay';
 
-export type Overlay = 'account' | 'payee' | 'category' | 'split' | 'date' | null;
+type ReceiptItemPicker = { item: string; categoryId: string | null; picked: (id: string) => void };
+export type Overlay = 'account' | 'payee' | 'category' | 'split' | 'date' | ReceiptItemPicker | null;
 
 interface Props {
   form: TransactionForm;
@@ -27,6 +28,21 @@ export function EditorPickers({ form, options, split, splitBack, overlay, onClos
     onClose();
   };
   if (!overlay) return null;
+  if (typeof overlay === 'object') {
+    return (
+      <PickerOverlay
+        title={overlay.item}
+        options={split.categoryOptions}
+        selectedId={overlay.categoryId}
+        searchPlaceholder="Search categories"
+        onSelect={(id) => {
+          if (id && id !== overlay.categoryId) overlay.picked(id);
+          onClose();
+        }}
+        onClose={onClose}
+      />
+    );
+  }
   if (overlay === 'date') {
     return <DatePickerOverlay value={draft.date} onSelect={(date) => pick({ date })} onClose={onClose} />;
   }

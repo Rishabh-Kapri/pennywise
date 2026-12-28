@@ -1,6 +1,7 @@
 import {
   BadgeCheck,
   Bot,
+  Brain,
   FileCheck2,
   Files,
   HandCoins,
@@ -35,6 +36,7 @@ interface SettingsLink {
     | 'Pipelines'
     | 'AI'
     | 'PredictionReview'
+    | 'Learned'
     | 'ConnectedAgents'
     | 'Mail';
 }
@@ -56,6 +58,12 @@ export const AUTOMATION: SettingsLink[] = [
   { Icon: Workflow, label: 'Pipelines', description: 'Which adapter and model each step uses', screen: 'Pipelines' },
   { Icon: Bot, label: 'AI & Predictions', description: 'AI keys and models, classifier performance, API keys', screen: 'AI' },
   { Icon: BadgeCheck, label: 'Prediction Review', description: 'Confirm or correct what the AI classified', screen: 'PredictionReview' },
+  {
+    Icon: Brain,
+    label: 'What Pennywise learned',
+    description: 'Where payments and things you buy go. Correct it or forget it',
+    screen: 'Learned'
+  },
   { Icon: Mail, label: 'Email sync', description: 'Gmail accounts that bank alerts are read from', screen: 'Mail' },
   { Icon: Plug, label: 'Connected agents', description: 'Let Claude Code, Codex and others read this budget', screen: 'ConnectedAgents' }
 ];

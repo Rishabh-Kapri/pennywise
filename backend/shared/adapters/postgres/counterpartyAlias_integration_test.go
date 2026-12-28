@@ -16,9 +16,9 @@ func TestCounterpartyAliasesAndSources(t *testing.T) {
 	aliases := NewCounterpartyAliasRepository(pool)
 	sources := NewTransactionSourceRepository(pool)
 
-	payeeID, otherPayee, categoryID := uuid.New(), uuid.New(), uuid.New()
+	payeeID, categoryID := uuid.New(), uuid.New()
 	_, budgetID := newOwnedBudget(t, pool)
-	mustExec(t, pool, `INSERT INTO payees (id, budget_id, name) VALUES ($1, $3, 'Swiggy'), ($2, $3, 'Other')`, payeeID, otherPayee, budgetID)
+	mustExec(t, pool, `INSERT INTO payees (id, budget_id, name) VALUES ($1, $2, 'Swiggy')`, payeeID, budgetID)
 	mustExec(t, pool, `INSERT INTO categories (id, budget_id, name) VALUES ($1, $2, 'Food')`, categoryID, budgetID)
 
 	if m, err := aliases.FindMatch(ctx, budgetID, "UPI", "SWIGGY"); err != nil || m != nil {
@@ -26,30 +26,15 @@ func TestCounterpartyAliasesAndSources(t *testing.T) {
 	}
 
 	// No category yet: known, but not usable for a transaction.
-	if err := aliases.Learn(ctx, model.CounterpartyAliasLearn{
-		BudgetID: budgetID, Channel: "UPI", Merchant: "SWIGGY", PayeeID: payeeID,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, pool, `INSERT INTO counterparty_aliases(budget_id,channel,merchant,payee_id) VALUES($1,'UPI','SWIGGY',$2)`, budgetID, payeeID)
 	if m, err := aliases.FindMatch(ctx, budgetID, "UPI", "SWIGGY"); err != nil || m != nil {
 		t.Fatalf("alias without a category: %+v, %v", m, err)
 	}
-
-	// Learning again fills the category, keeps the payee and counts the hit.
-	if err := aliases.Learn(ctx, model.CounterpartyAliasLearn{
-		BudgetID: budgetID, Channel: "UPI", Merchant: "SWIGGY", PayeeID: otherPayee, CategoryID: &categoryID,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, pool, `UPDATE counterparty_aliases SET category_id=$2 WHERE budget_id=$1`, budgetID, categoryID)
 	m, err := aliases.FindMatch(ctx, budgetID, "UPI", "SWIGGY")
 	if err != nil || m == nil || m.PayeeName != "Swiggy" || m.CategoryName != "Food" {
 		t.Fatalf("match = %+v, %v", m, err)
 	}
-	var hits int
-	if err := pool.QueryRow(ctx, `SELECT hit_count FROM counterparty_aliases WHERE budget_id = $1`, budgetID).Scan(&hits); err != nil || hits != 2 {
-		t.Fatalf("hits = %d, %v", hits, err)
-	}
-
 	if m.CategoryID != categoryID {
 		t.Fatalf("match category id = %s, want %s", m.CategoryID, categoryID)
 	}
@@ -121,26 +106,6 @@ func TestCounterpartyAliasesAndSources(t *testing.T) {
 		got[0].OccurredOn == nil || *got[0].OccurredOn != "2026-11-08" ||
 		got[0].OccurredAt == nil || !got[0].OccurredAt.Equal(at) {
 		t.Fatalf("timed source = %+v, %v", got, err)
-	}
-
-	// The user's word replaces the payee and category.
-	mustExec(t, pool, `UPDATE categories SET deleted = FALSE WHERE id = $1`, categoryID)
-	if err := aliases.Confirm(ctx, model.CounterpartyAliasConfirm{
-		BudgetID: budgetID, Channel: "UPI", Merchant: "SWIGGY", PayeeID: otherPayee, CategoryID: &categoryID,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if m, err := aliases.FindMatch(ctx, budgetID, "UPI", "SWIGGY"); err != nil || m == nil || m.PayeeName != "Other" {
-		t.Fatalf("after confirm: %+v, %v", m, err)
-	}
-	// Learning afterwards can't undo it.
-	if err := aliases.Learn(ctx, model.CounterpartyAliasLearn{
-		BudgetID: budgetID, Channel: "UPI", Merchant: "SWIGGY", PayeeID: payeeID, CategoryID: &categoryID,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if m, _ := aliases.FindMatch(ctx, budgetID, "UPI", "SWIGGY"); m == nil || m.PayeeName != "Other" {
-		t.Fatalf("learn overwrote a confirmed alias: %+v", m)
 	}
 
 	var text, origin string

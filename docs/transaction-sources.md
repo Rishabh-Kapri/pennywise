@@ -71,10 +71,10 @@ Deliberately left out:
 
 ## Built so far
 
-The jobs pipeline's lookup step (`cipher/internal/adapters/alias`) matches the exact `CHANNEL | MERCHANT` key against `counterparty_aliases`. A miss, or an alias with no category, goes on to Predict. There is no fuzzy matching.
+The jobs pipeline's lookup step (`cipher/internal/adapters/alias`) looks the exact `CHANNEL | MERCHANT` key up in the agent's memory ([memory.md](memory.md)), then, for a merchant memory was never told about, in `counterparty_aliases`. A miss, a merchant whose category isn't settled, or an alias with no category goes on to Predict. There is no fuzzy matching.
 
-`transaction.create` writes the transaction. After the report, a `transaction.learn` job writes its `transaction_sources` row (`origin = 'PIPELINE'`) and the alias together. Learning keeps an alias's payee, and only fills in a category it didn't have. The backfill skips transactions with a pipeline source.
+`transaction.create` writes the transaction. After the report, a `transaction.learn` job writes its `transaction_sources` row (`origin = 'PIPELINE'`). A model's guess teaches nothing. The backfill skips transactions with a pipeline source.
 
-When the user corrects or approves a pipeline transaction, a `transaction.learn` job runs and its alias takes that payee and category and becomes `MANUAL`; later automatic learning can't change either.
+When the user corrects or approves a pipeline transaction, a `payment.remember` job brings memory up to date. Nothing in the pipeline writes `counterparty_aliases` any more.
 
 Not built: the matching tiers above. The older Temporal flow still reads `payee_rules` and `transaction_embeddings`.

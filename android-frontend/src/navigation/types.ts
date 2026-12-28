@@ -49,6 +49,7 @@ export type RootStackParamList = {
   PredictionReview: undefined;
   Mail: undefined;
   ConnectedAgents: undefined;
+  Learned: undefined;
   SmsImport: undefined;
   Penny: undefined;
   /** a budget category, for the budget's selected month */

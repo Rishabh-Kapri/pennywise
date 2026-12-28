@@ -163,6 +163,9 @@ func (r *payeeRepo) Merge(
 		{&ignored, `
 			UPDATE counterparty_aliases SET payee_id = $1, updated_at = NOW()
 			WHERE payee_id = ANY($2) AND budget_id = $3`},
+		{&ignored, `UPDATE memory_feedback SET payee_id = $1 WHERE payee_id = ANY($2) AND budget_id = $3`},
+		{&ignored, `UPDATE memory_feedback SET suggested_payee_id = $1 WHERE suggested_payee_id = ANY($2) AND budget_id = $3`},
+		{&ignored, `UPDATE memory_notes SET payee_id = $1 WHERE payee_id = ANY($2) AND budget_id = $3`},
 	}
 	err := r.InTx(ctx, func(ctx context.Context) error {
 		for _, repoint := range repoints {

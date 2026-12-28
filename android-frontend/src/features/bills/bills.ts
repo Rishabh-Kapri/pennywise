@@ -17,6 +17,8 @@ export type Bill = {
   connection?: string;
   /** Why it needs the user, such as a PDF that couldn't be read. The amount may then be 0 and the due date empty. */
   problem?: string;
+  /** The message it was read from can be shown. */
+  fromMessage?: boolean;
   /** unconfirmed: due with no payment seen, which doesn't mean unpaid. */
   status: 'upcoming' | 'unconfirmed' | 'paid' | 'dismissed';
   payment?: ExpectedTransaction | null;
@@ -36,6 +38,8 @@ export type CardDue = {
   status: 'due' | 'unconfirmed' | 'paid';
   confirmed?: boolean;
 };
+/** The message a bill was read from. files are the names of its PDFs. */
+export type BillMessage = { sender: string; subject?: string; text: string; receivedAt: string; files: string[] };
 export type BillInput = { party: string; amount: number; dueDate: string; closed?: '' | 'paid' | 'dismissed' };
 /** A payee paid every month that nothing tracks yet. */
 export type Repeating = {

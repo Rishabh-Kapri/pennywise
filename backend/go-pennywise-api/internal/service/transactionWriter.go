@@ -183,7 +183,7 @@ func (s *TransactionWriter) Update(
 
 	s.locations.enrich(txCtx, &toUpdate)
 
-	var learningTxn *model.Transaction
+	var teaches bool
 	var version int64
 	err := write(txCtx, s.tx, "UPDATE_TRANSACTION", func(txCtx context.Context) (err error) {
 		foundTxn, err := s.store.lock(txCtx, budgetId, id, ifMatch)
@@ -228,21 +228,23 @@ func (s *TransactionWriter) Update(
 		if err := s.transfers.reconcile(txCtx, budgetId, *foundTxn, &toUpdate, *parties.account, *parties.payee); err != nil {
 			return err
 		}
-		if learningTxn, err = s.feedback.learnFromEdit(txCtx, budgetId, foundTxn, &toUpdate); err != nil {
+		if err = s.feedback.learnFromEdit(txCtx, budgetId, foundTxn, &toUpdate); err != nil {
 			return err
 		}
 		if err = s.store.Update(txCtx, budgetId, id, toUpdate); err != nil {
 			return errs.Wrap(errs.CodeTransactionUpdateFailed, "error updating transaction", err)
 		}
 
+		teaches = refiled(foundTxn, &toUpdate)
 		return nil
 	})
 	if err != nil {
 		return 0, err
 	}
-	if learningTxn != nil {
-		s.feedback.LearnFromTransaction(ctx, *learningTxn)
+	if teaches {
+		s.feedback.rememberPayments(ctx, id)
 	}
+	s.feedback.receipts.Changed(ctx, id)
 
 	return version, nil
 }

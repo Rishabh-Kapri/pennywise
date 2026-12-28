@@ -9,19 +9,6 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
-// minLearnConfidence is how sure a prediction must be to become an alias
-// before a person has looked at it.
-const minLearnConfidence = 0.8
-
-// learnable reports whether a prediction is good enough to learn from on its
-// own. Anything else is learned once the user approves or edits it.
-func learnable(prediction model.MessagePrediction) bool {
-	if model.IsUncategorized(prediction.CategoryName) {
-		return false
-	}
-	return prediction.Source == model.MessagePredictionMemory || prediction.Confidence >= minLearnConfidence
-}
-
 func cipherPrediction(
 	budgetID uuid.UUID,
 	txn *model.Transaction,

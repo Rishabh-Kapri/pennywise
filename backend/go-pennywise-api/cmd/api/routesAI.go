@@ -50,6 +50,17 @@ func (a *app) aiRoutes(r routes) {
 	}
 	r.engine.Any("/api/mcp", proxy)
 
+	learned, err := handler.MemoryProxy(a.config.CipherServiceURL, a.config.InternalAuthToken)
+	if err != nil {
+		logger.Fatal("invalid CIPHER_SERVICE_URL", "error", err)
+	}
+	memoryGroup := r.budget("/api/memory")
+	memoryGroup.GET("", r.read, learned)
+	memoryGroup.PUT("/:id", r.write, learned)
+	memoryGroup.DELETE("/:id", r.write, learned)
+	memoryGroup.GET("/payments/:id", r.read, learned)
+	memoryGroup.PUT("/payments/:id", r.write, learned)
+
 	agentGroup := r.budget("/api/agent")
 	agentGroup.GET("/conversations", r.read, agentHandler.GetConversations)
 	agentGroup.GET("/conversations/:id/messages", r.read, agentHandler.GetConversationMessages)

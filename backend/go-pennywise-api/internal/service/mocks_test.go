@@ -667,7 +667,6 @@ type mockCipherPredictionRepo struct {
 	// Not testify expectations: most tests don't care about these.
 	reviewed   []uuid.UUID
 	deletedFor []uuid.UUID
-	claimed    []uuid.UUID
 }
 
 func (m *mockCipherPredictionRepo) Create(
@@ -729,11 +728,6 @@ func (m *mockCipherPredictionRepo) MarkUserCorrected(
 	actualCategoryID *uuid.UUID,
 ) error {
 	return m.Called(ctx, budgetID, txnID, actualPayeeID, actualCategoryID).Error(0)
-}
-
-func (m *mockCipherPredictionRepo) ClaimLearning(_ context.Context, _ uuid.UUID, txnID uuid.UUID) (bool, error) {
-	m.claimed = append(m.claimed, txnID)
-	return true, nil
 }
 
 func (m *mockCipherPredictionRepo) MarkReviewed(_ context.Context, _ uuid.UUID, txnID uuid.UUID) error {

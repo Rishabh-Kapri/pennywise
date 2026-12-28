@@ -15,7 +15,7 @@ import (
 // messageExtract handles model.JobTypeMessageExtract. It pulls the account,
 // merchant, amount and date out of the message text.
 //
-// Always queues message.verify: this step doesn't judge its own output.
+// Transactions continue to message.verify. Bills and refunds go to the API.
 func messageExtract(deps MessageDeps) jobrunner.HandlerFunc {
 	messageIn := func(p *model.MessageExtractPayload) *model.ReceivedMessage { return &p.Message }
 	return messageStep(deps, messageIn, messageJob.extract)
@@ -40,6 +40,13 @@ func (m messageJob) extract(ctx context.Context, p model.MessageExtractPayload) 
 			return m.finish(ctx, model.MessageOutcomeNotTransaction, "a bill without a clear amount and due date", bill)
 		}
 		return m.saveBill(ctx, bill)
+	}
+	if !p.Verdict.IsTransaction && p.Verdict.MessageType == model.RefundMessageType {
+		read, err := extractor.ExtractRefund(modelCtx, toPortMessage(p.Message))
+		if err != nil {
+			return m.failed(ctx, pipeline.StepExtract, errs.Wrap(errs.CodeMessageExtractFailed, "read refund", err), nil)
+		}
+		return m.saveRefund(ctx, read)
 	}
 	entities, err := extractor.Extract(modelCtx, toPortMessage(p.Message))
 	if err != nil {

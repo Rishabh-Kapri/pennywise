@@ -28,6 +28,27 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ## Log
 
+### 28 December 2026
+
+- **A bill that couldn't be read shows its email** (`fix/bill-details`): sender, subject, text and a button for the PDF, above the form to fill in, on web and Android. Only people who may read that mailbox see it. The Android view is type-checked only.
+
+### 27 December 2026
+
+On `feature/memory`.
+
+- **The agents' long-term memory** (migration `00078`, [memory.md](memory.md)): what people chose for a merchant or a thing they bought, used when suggesting categories. One odd payment no longer changes where a merchant goes. Filing a payment against its usual category asks: just this once, from now on, or it depends.
+- **What Pennywise learned**, in Settings on web and Android: see, correct and forget it.
+- **Penny can find past purchases** from receipts, by thing and by date.
+- `counterparty_aliases` is only read now, for merchants memory was never told about.
+- Tried with made-up card alerts and bills, and Gemma 4 26B. The Android screens are type-checked only.
+- Replayed on the owner's payments: level with the old rule, 85% against 84% of 213 at known merchants. 305 of 518 payments were at merchants not seen before, which this can't help.
+- **Memory no longer learns from statements** (`fix/statement-learning`). The first backfill on a local copy learned card taxes and fees as over 200 merchants, one for each reference number.
+- **Statement suggestions** use only confirmed payments, and suggest a category only if it was the only one, or also one of the two before it. On past statements that is right 84% of the time it answers, against 79% for always taking the last.
+- **Backfill done on `dev`**: 442 payments, 249 merchants, 9 of them unsettled.
+- **Refund messages** (`feature/refund-notices`, migration `00079`): when a shop, app or travel site writes that money is coming back, **Money owed to me** asks which payment it's for and whether to expect it, on web and Android, with a reminder. Nothing counts until the bank's own alert arrives. Refunds in other currencies or to a shop's wallet are skipped.
+  - Tried with made-up emails and Gemma 4 26B, which copied every field right. The check step's new `refund` choice hasn't been tried on the real decision model. The Android card is type-checked only.
+  - Refund emails from before this stay "not a transaction": a rerun only takes messages waiting for review or stopped early. Add those refunds by hand under Money owed to me.
+
 ### 26 December 2026
 
 All on `feature/roadmap`, in PR #84.

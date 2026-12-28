@@ -109,7 +109,7 @@ func TestTransactionRepo_LockForDedupeSerializes(t *testing.T) {
 	assert.GreaterOrEqual(t, second.Sub(start), 250*time.Millisecond, "the second lock waited for the first")
 }
 
-func TestCipherPredictionRepo_LearningReviewAndDelete(t *testing.T) {
+func TestCipherPredictionRepo_ReviewAndDelete(t *testing.T) {
 	pool, repo, s := setup(t)
 	ctx := context.Background()
 	predictions := NewCipherPredictionRepository(pool)
@@ -118,13 +118,6 @@ func TestCipherPredictionRepo_LearningReviewAndDelete(t *testing.T) {
 		BudgetID: s.budgetID, TransactionID: txn.ID, Source: model.PredictionSourceLLM,
 	})
 	require.NoError(t, err)
-
-	first, err := predictions.ClaimLearning(ctx, s.budgetID, txn.ID)
-	require.NoError(t, err)
-	again, err := predictions.ClaimLearning(ctx, s.budgetID, txn.ID)
-	require.NoError(t, err)
-	assert.True(t, first)
-	assert.False(t, again, "learned once")
 
 	reviewedAt := func() *time.Time {
 		t.Helper()
@@ -164,26 +157,6 @@ func TestCipherPredictionRepo_CorrectionIsAReview(t *testing.T) {
 	).Scan(&corrected, &reviewed))
 	assert.True(t, corrected)
 	assert.NotNil(t, reviewed)
-}
-
-func TestCounterpartyAliasRepo_FindMatchSaysWhoMadeIt(t *testing.T) {
-	pool, _, s := setup(t)
-	ctx := context.Background()
-	aliases := NewCounterpartyAliasRepository(pool)
-	require.NoError(t, aliases.Learn(ctx, model.CounterpartyAliasLearn{
-		BudgetID: s.budgetID, Channel: "CARD", Merchant: "POLICYBAZAAR COM", PayeeID: s.payeeID, CategoryID: &s.categoryID,
-	}))
-	m, err := aliases.FindMatch(ctx, s.budgetID, "CARD", "POLICYBAZAAR COM")
-	require.NoError(t, err)
-	require.NotNil(t, m)
-	assert.Equal(t, "AUTO_LEARNED", m.Source)
-
-	require.NoError(t, aliases.Confirm(ctx, model.CounterpartyAliasConfirm{
-		BudgetID: s.budgetID, Channel: "CARD", Merchant: "POLICYBAZAAR COM", PayeeID: s.payeeID, CategoryID: &s.categoryID,
-	}))
-	m, err = aliases.FindMatch(ctx, s.budgetID, "CARD", "POLICYBAZAAR COM")
-	require.NoError(t, err)
-	assert.Equal(t, "MANUAL", m.Source)
 }
 
 func TestTransactionSourceRepo_FindUnsourced(t *testing.T) {

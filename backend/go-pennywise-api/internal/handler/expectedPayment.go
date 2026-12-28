@@ -2,6 +2,7 @@ package handler
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -75,5 +76,33 @@ func (h ExpectedPayments) Refuse(c *gin.Context) {
 func (h ExpectedPayments) Unmatch(c *gin.Context) {
 	if id, transaction, ok := idAndTransaction(c); ok {
 		expectedErrors.answer(c, 200, gin.H{"id": id}, h.Service.Unmatch(c.Request.Context(), id, transaction))
+	}
+}
+
+// Notices lists the refunds shops announced that wait for an answer.
+func (h ExpectedPayments) Notices(c *gin.Context) {
+	list, err := h.Service.Notices(c.Request.Context())
+	expectedErrors.answer(c, 200, list, err)
+}
+
+// AcceptNotice expects an announced refund, of {"transactionId"} or of nothing known.
+func (h ExpectedPayments) AcceptNotice(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	var in struct {
+		TransactionID *uuid.UUID `json:"transactionId"`
+	}
+	if !bindJSONAs(c, &in, "Invalid purchase") {
+		return
+	}
+	expected, err := h.Service.AcceptNotice(c.Request.Context(), id, in.TransactionID)
+	expectedErrors.answer(c, 200, gin.H{"id": expected}, err)
+}
+
+func (h ExpectedPayments) DismissNotice(c *gin.Context) {
+	if id, ok := pathID(c, "id"); ok {
+		expectedErrors.answer(c, 200, gin.H{"id": id}, h.Service.DismissNotice(c.Request.Context(), id))
 	}
 }

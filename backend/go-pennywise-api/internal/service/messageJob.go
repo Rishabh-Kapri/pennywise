@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 )
 
@@ -21,13 +22,12 @@ type MessageJobDeps struct {
 	Push         *PushNotificationService
 	DBTxn        repository.DBTxn
 
-	TransactionRepo     repository.TransactionRepository
-	Accounts            repository.AccountRepository
-	Categories          repository.CategoryRepository
-	CounterpartyAliases repository.CounterpartyAliasRepository
-	TransactionSources  repository.TransactionSourceRepository
-	CipherPredictions   repository.CipherPredictionRepository
-	InboundMessages     repository.InboundMessageRepository
+	TransactionRepo    repository.TransactionRepository
+	Accounts           repository.AccountRepository
+	Categories         repository.CategoryRepository
+	Broker             job.Broker
+	TransactionSources repository.TransactionSourceRepository
+	InboundMessages    repository.InboundMessageRepository
 }
 
 func NewMessageJobs(d MessageJobDeps) MessageJobs {
@@ -42,10 +42,8 @@ func NewMessageJobs(d MessageJobDeps) MessageJobs {
 			tx:           d.DBTxn,
 		},
 		MessageLearning: &MessageLearning{
-			sources:     d.TransactionSources,
-			aliases:     d.CounterpartyAliases,
-			predictions: d.CipherPredictions,
-			tx:          d.DBTxn,
+			sources: d.TransactionSources,
+			broker:  d.Broker,
 		},
 		MessageReports: &MessageReports{messages: d.InboundMessages},
 	}

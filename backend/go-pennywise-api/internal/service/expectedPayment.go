@@ -21,6 +21,7 @@ type ExpectedPayments struct {
 	Repo  repository.ExpectedPaymentRepository
 	Sync  repository.AlertRepository
 	Audit repository.AuditedTxn
+	Tx    repository.DBTxn
 }
 
 func (s ExpectedPayments) List(ctx context.Context, transaction *uuid.UUID) ([]model.ExpectedPayment, error) {

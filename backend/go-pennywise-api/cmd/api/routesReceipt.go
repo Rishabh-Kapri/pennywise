@@ -12,6 +12,8 @@ func (a *app) receiptRoutes(r routes) {
 		Files:        a.files,
 		Access:       a.access,
 		Transactions: a.db.Transaction,
+		Categories:   a.db.Category,
+		Memory:       a.receiptMemory,
 		Reads:        a.db.ReceiptRead,
 		Broker:       a.jobs.Broker,
 		DBTxn:        a.db.DBTxn,
@@ -24,6 +26,7 @@ func (a *app) receiptRoutes(r routes) {
 
 	paymentGroup := r.budget("/api/transactions/:id/receipt")
 	paymentGroup.POST("", r.write, r.access.Load, receiptHandler.Read)
+	paymentGroup.PUT("/items/:line", r.write, r.access.Load, receiptHandler.Place)
 	paymentGroup.GET("", r.read, r.access.Load, receiptHandler.View)
 	// for cipher only; see service.Receipts.File
 	paymentGroup.GET("/files/:docId", r.read, receiptHandler.File)
