@@ -78,6 +78,7 @@ Docker and CI build with `-mod=vendor`; verify with `GOWORK=off go build -mod=ve
 - **Token counts.** `Usage.InputTokens` is every prompt token, cached or not; the Anthropic provider adds its cache reads and writes back in. Keep that true for a new provider, or the cache-hit ratio breaks.
 - **Prompt caching.** `SystemPromptStatic` must stay byte-identical across requests (cache prefix). Varying content (date, memory, budget id) goes in `SystemPromptDynamic`. Keep tool registration order stable (`cmd/api/agent.go`); the Anthropic provider caches the tool array and the static system block.
 - **Context budget.** `messageTokens` = 8000. `enforceTokenBudget` first shrinks old tool-result bodies, then drops assistant/tool-call groups oldest-first. Never split a `tool_use`/`tool_result` pair.
+- **Observations are off** until they are reworked: `cmd/api/main.go` gives `RunSaver` no `Observer`, so no model is asked for them. Ones saved earlier are still used in their chats.
 - **Observation timestamps** come from transcript times; `repairObservationTimes` clamps anything the observer invented. Do not ask the model to produce times it was not given.
 
 ## Key env vars

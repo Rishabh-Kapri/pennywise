@@ -144,7 +144,7 @@ func main() {
 		Saver: agent.RunSaver{
 			PennywiseAPI: pennywiseHttpTransport,
 			RunStore:     database.Agent,
-			Observer:     conversation.NewObserver(database.AgentMemory, llmResolver, agentLocation),
+			// No Observer: chat observations are off until they are reworked.
 		},
 		MaxTurns:     cfg.AgentMaxTurns,
 		MaxToolCalls: cfg.AgentMaxToolCalls,
