@@ -25,6 +25,7 @@ import {
   reloadMiddleware,
   widgetRefreshMiddleware
 } from './middlewares';
+import { smsSignOutMiddleware } from '../features/sms/smsSignOut';
 
 const slices = combineReducers({
   // Advanced by rootReducer even when returning to the same account or budget.
@@ -77,6 +78,7 @@ export const store = configureStore({
       dateChangeMiddleware,
       budgetUpdateMiddleware,
       budgetPersistenceMiddleware,
+      smsSignOutMiddleware,
       widgetRefreshMiddleware
     ]),
   devTools: true

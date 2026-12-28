@@ -16,7 +16,6 @@ import {
 } from '../features/transactions/store/transactionSlice';
 import { refreshWidgets, SPEND_SENSITIVE_WIDGETS } from '../features/widgets/refresh';
 import { resetDevicePushToken } from '../features/notifications/push';
-import { clearSmsForUser } from '../features/sms/smsForwarder';
 import { clearAuthFromStorage, clearSavedBudget, saveBudgets, saveSelectedBudgetId } from '../utils/storage';
 import type { AppDispatch, RootState } from './store';
 
@@ -158,7 +157,6 @@ export const budgetPersistenceMiddleware: Middleware = (store) => (next) => (act
   if (scope !== before.scope) clearTransactionVersions();
   if (before.auth.isAuthenticated && !auth.isAuthenticated) {
     resetDevicePushToken();
-    if (before.auth.user) void clearSmsForUser(before.auth.user.id).catch(() => undefined);
     void clearAuthFromStorage().then(() => refreshWidgets(SPEND_SENSITIVE_WIDGETS)).catch(() => undefined);
   } else if (auth.isAuthenticated && budgetId) {
     if (budgets.allBudgets !== before.budgets.allBudgets || budgets.selectedBudget !== before.budgets.selectedBudget) {

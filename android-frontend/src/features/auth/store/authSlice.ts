@@ -87,7 +87,7 @@ export const logout = createAsyncThunk('auth/logout', async (_, { getState }) =>
   } catch {
     // API route is currently optional; local logout still succeeds.
   }
-  // The session middleware clears local data on every exit, including expiry.
+  // The session middleware clears local data on every exit, including expiry; SMS sync only on this one.
 });
 
 const authSlice = createSlice({
