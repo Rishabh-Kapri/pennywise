@@ -3,7 +3,6 @@ module github.com/Rishabh-Kapri/pennywise/backend/cipher
 go 1.26.0
 
 require (
-	github.com/Masterminds/squirrel v1.5.4
 	github.com/Rishabh-Kapri/pennywise/backend/shared v0.1.0
 	github.com/gin-contrib/cors v1.7.6
 	github.com/gin-contrib/gzip v1.2.6
@@ -27,6 +26,7 @@ require (
 require go.opentelemetry.io/otel/metric v1.47.0 // indirect
 
 require (
+	github.com/Masterminds/squirrel v1.5.4 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bytedance/gopkg v0.1.4 // indirect
 	github.com/bytedance/sonic v1.15.0 // indirect

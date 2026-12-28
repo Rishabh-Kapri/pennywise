@@ -76,15 +76,15 @@ func conversation() model.ChatRequest {
 		return model.AgentMessage{Role: model.RoleTool, ToolResult: &model.ToolResult{ToolCallId: id, Name: name, Content: text(body)}}
 	}
 	return model.ChatRequest{
-		Tools: []model.ToolDefiniton{{Name: "get_spending_summary"}, {Name: "get_top_transactions"}, {Name: "execute_sql"}},
+		Tools: []model.ToolDefiniton{{Name: "summarize_money"}, {Name: "list_transactions"}, {Name: "execute_sql"}},
 		Messages: []model.AgentMessage{
 			{Role: model.RoleSystem, Content: []model.ContentBlock{{Text: "fixed ₹3,320", Cacheable: true}, {Text: "memory: salary 81111 into account 50100123456789"}}},
 			{Role: model.RoleUser, Content: text("did I spend 72222 from a/c 50100123456789?")},
 			{Role: model.RoleAssistant, Content: text("Yes, ₹63,333 at Asha Clinic")},
-			call("1", "get_top_transactions", `{"limit":5}`),
-			result("1", "get_top_transactions", `{"transactions":[{"amount":-54444,"payeeName":"Asha Clinic","note":"secret scan"}]}`),
-			call("2", "get_spending_summary", `{"groupBy":"payee"}`),
-			result("2", "get_spending_summary", `{"total":-45555,"rows":[{"name":"Asha Clinic","total":-45,"transactionCount":120}],"note":"Showing the top groups"}`),
+			call("1", "list_transactions", `{"limit":5}`),
+			result("1", "list_transactions", `{"transactions":[{"amount":-54444,"payeeName":"Asha Clinic","note":"secret scan"}]}`),
+			call("2", "summarize_money", `{"group_by":"payee"}`),
+			result("2", "summarize_money", `{"total":-45555,"rows":[{"name":"Asha Clinic","amount":-45,"transactions":120}],"note":"Showing the top groups"}`),
 			call("3", "execute_sql", `{"query":"SELECT t.note AS n FROM transactions t"}`),
 			result("3", "execute_sql", `[{"n":"secret loan"}]`),
 			call("4", "execute_sql", `{"query":"SELECT t.amount FROM transactions t WHERE t.budget_id = 'x'"}`),

@@ -3,6 +3,7 @@ package tools
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -55,6 +56,9 @@ func (n *names) label(item model.Named) (label string, hidden bool) {
 	if item.Kind == model.NamedPayee && item.ParentID != nil {
 		account, hidden := n.label(n.byID[*item.ParentID])
 		return "Transfer: " + account, hidden
+	}
+	if n.viewer.Owner {
+		return item.Name, false
 	}
 	if n.viewer.Privacy == model.AgentPrivacyExact {
 		label = privacy.StableMask(n.viewer.AliasKey, item.Name)
@@ -172,6 +176,9 @@ func (n *names) resolve(refs []string, kinds ...model.NamedKind) ([]model.Named,
 		}
 		switch len(found) {
 		case 0:
+			if close := n.close(ref, kinds); close != "" {
+				return nil, wrong("There is no %s called %q. Did you mean %s?", what, ref, close)
+			}
 			return nil, wrong("There is no %s called %q. Use find to look it up.", what, ref)
 		case 1:
 			out = append(out, found[0])
@@ -184,6 +191,18 @@ func (n *names) resolve(refs []string, kinds ...model.NamedKind) ([]model.Named,
 		}
 	}
 	return out, nil
+}
+
+// close is up to five names a search for ref finds, as the viewer sees them.
+func (n *names) close(ref string, kinds []model.NamedKind) string {
+	var found []string
+	for _, item := range n.all {
+		if ref != "" && !item.Deleted && slices.Contains(kinds, item.Kind) && n.matches(item, ref) && len(found) < 5 {
+			label, _ := n.label(item)
+			found = append(found, strconv.Quote(label))
+		}
+	}
+	return strings.Join(found, " or ")
 }
 
 func idsOf(items []model.Named) []uuid.UUID {

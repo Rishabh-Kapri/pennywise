@@ -2,8 +2,7 @@
 //
 // BudgetTools are one tool per job a person would ask for, not one per API
 // route. They know nothing of MCP or of any model; adapters list and call them.
-// Outside agents use them today. The chat still has its own tools, which are
-// the implementations of Tool in a ToolRegistry, until it moves onto these.
+// The chat uses them through ChatTools, beside a few tools of its own.
 //
 // Three rules hold for every budget tool. Pennywise does the maths, so an agent
 // never has to add up rows. Every answer says how fresh its data is. And names
@@ -68,6 +67,10 @@ type BudgetDeps struct {
 // Viewer is who the answer is for.
 type Viewer struct {
 	Privacy model.AgentPrivacy
+	// Owner is the user's own chat: names come as they are, and the chat's
+	// privacy.Session hides what its model may not see. Never set it for a
+	// connected agent, which has no such filter after it.
+	Owner bool
 	// AliasKey makes the aliases for account and phone numbers inside names.
 	// The agent must not know it.
 	AliasKey []byte

@@ -21,7 +21,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ## Open
 
-- The chat doesn't use the allow list. Its memory summaries try an OpenRouter model first, so a chat with a local model can still reach a cloud one, and `cipher/internal/agent/conversation` logs what they return. Until that is fixed, set **Assistant** to **Don't use** on OpenRouter models.
+- The chat doesn't use the allow list: a chat with a cloud model sends what that model's privacy setting allows.
 - The Android screens for connected agents, loans, assets, model privacy, money owed, bills, card EMIs, notifications, planning, splits, receipts, bill upload and past SMS import are type-checked only. Nobody has confirmed them on a device yet.
 - Reminder pushes use a new Android channel. Builds without this update won't show them.
 - The owner has not yet compared linked loan balances with the lender's figures.
@@ -30,6 +30,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ### 28 December 2026
 
+- **The chat uses your saved models and the shared tools** (`feature/chat-tools-and-models`). Its model list comes from Settings → AI, Ollama included. The picked model is the only one a chat reaches: it also writes the title and the memory summary. The chat now answers from the same tools as connected agents. Checked on the demo budget: same totals as the old tools. Not tried on a real model yet.
 - **All agent code is in `backend/cipher/internal/agent`** (`refactor/agent-folder`), with the tools for connected agents and the chat's older ones both in `tools/`. Nothing behaves differently. Next, the chat moves onto the connected agents' tools and its overlapping ones go.
 - **Any finished email or text can be run again** from Settings → Jobs, on web and Android, for one read wrongly or before Pennywise knew its kind, such as older refund emails. One that made a payment asks you to delete the payment first.
 - **Bill PDFs are kept** (migration `00080`), for bills that arrive from now on: up to three PDFs of 10 MB per email. **Open the bill** shows the saved copy, and once a payment settles the bill its PDF is on that payment and in Documents. Older bills still open from the mailbox.

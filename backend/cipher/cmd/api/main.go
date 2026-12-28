@@ -130,9 +130,15 @@ func main() {
 	}
 	merchants := longterm.Merchants{Service: longTermMemory}
 
+	// The chat and connected agents answer from the same tools.
+	budgetTools := tools.NewBudgetTools(tools.BudgetDeps{
+		Data: database.AgentData, Sync: database.SyncStatus, Accounts: database.Account,
+		Groups: database.CategoryGroup, Ready: database.Category, Transactions: database.Transaction,
+	})
+
 	chatAgent := agent.NewAgent(agent.Config{
 		LLMResolver: llmResolver,
-		Tools:       agentTools(agentReadDB, agentSQLAllowed, agentLocation, database.AgentMemory, longTermMemory),
+		Tools:       agentTools(budgetTools, agentReadDB, agentSQLAllowed, agentLocation, database.AgentMemory, longTermMemory),
 		Telemetry:   tel,
 		Events:      chatEvents,
 		Saver: agent.RunSaver{
@@ -174,11 +180,8 @@ func main() {
 
 		// Connected agents sign in with a key of their own.
 		api.Any("/mcp", handler.MCP{
-			Keys: service.AgentKeys{Repo: database.AgentConnection, Members: database.BudgetMember},
-			Tools: tools.NewBudgetTools(tools.BudgetDeps{
-				Data: database.AgentData, Sync: database.SyncStatus, Accounts: database.Account,
-				Groups: database.CategoryGroup, Ready: database.Category, Transactions: database.Transaction,
-			}),
+			Keys:  service.AgentKeys{Repo: database.AgentConnection, Members: database.BudgetMember},
+			Tools: budgetTools,
 		}.Handler())
 
 		budgetApi := api.Group("")

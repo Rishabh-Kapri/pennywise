@@ -62,7 +62,7 @@ func appendToolResultForObserver(
 	switch result.Name {
 	case tools.UpdateWorkingMemoryToolName:
 		title = "Working Memory Update Result"
-	case tools.GetBudgetInfoToolName, tools.ExecuteSQLToolName:
+	case "find", tools.ExecuteSQLToolName:
 		title = "Finance Lookup Result"
 	}
 	if result.IsError {

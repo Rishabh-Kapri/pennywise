@@ -42,7 +42,7 @@ func NewExecuteSQLTool(pool *pgxpool.Pool) Tool {
 func (t ExecuteSQLTool) Definition() sharedModel.ToolDefiniton {
 	return sharedModel.ToolDefiniton{
 		Name:        ExecuteSQLToolName,
-		Description: "Fallback for questions no specific tool covers. Prefer get_spending_summary for spending totals grouped by category, payee, or tag; get_top_transactions for individual transactions; and get_budget_info to discover which categories, payees, and tags exist. Reach for this only when none of those can answer the question — for example category balances, account balances, month-over-month comparisons, or loan data. Call get_schema first unless its output is already in this conversation, and follow the query_rules it returns. The query must be a single SELECT or WITH statement scoped by budget_id. Use unique column aliases. Repeated column names hold arrays in SELECT order. If truncated is true, narrow the query or aggregate in SQL before reporting totals.",
+		Description: "Fallback for questions no specific tool covers. Prefer summarize_money for totals and comparisons, list_transactions for single transactions, get_budget for what a category has left, get_overview for account balances, and find for names. Reach for this only when none of those can answer the question, for example loan data. Call get_schema first unless its output is already in this conversation, and follow the query_rules it returns. The query must be a single SELECT or WITH statement scoped by budget_id. Use unique column aliases. Repeated column names hold arrays in SELECT order. If truncated is true, narrow the query or aggregate in SQL before reporting totals.",
 		InputSchema: sharedModel.ToolSchema{
 			Type: "object",
 			Properties: map[string]sharedModel.ToolSchema{
