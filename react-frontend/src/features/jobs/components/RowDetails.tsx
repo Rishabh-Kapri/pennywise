@@ -7,10 +7,12 @@ import { explainError, LoadingState } from '@/utils';
 import { jobMessage, jobReview } from '../jobPayload';
 import { formatTime } from '../jobTime';
 import {
+  canRunAgain,
   focusJob,
   isMessageRow,
   isParked,
   isStatementRow,
+  isStopped,
   jobLabel,
   jobState,
   messageSteps,
@@ -114,6 +116,8 @@ export function RowDetails({ row }: { row: JobRow }) {
               {receivedAt && ` · Received ${formatTime(receivedAt)}`}
             </p>
           )}
+          {/* Stopped messages already have their actions beside the row. */}
+          {canRunAgain(row) && !isStopped(row) && <RowActions row={row} />}
         </>
       )}
       <UsageReceipt jobs={jobs} />

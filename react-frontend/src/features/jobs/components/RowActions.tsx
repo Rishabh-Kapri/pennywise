@@ -8,13 +8,13 @@ import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { Button } from '@/components/common';
 import { selectIsDemoUser } from '@/features/auth/store/authSlice';
 import { attempt, toast } from '@/utils';
-import { isMailboxJob, isParked, isReceiptRow, isStatementRow, isStopped, rowJobs, type JobRow } from '../jobTree';
+import { canRunAgain, isMailboxJob, isParked, isReceiptRow, isStatementRow, isStopped, rowJobs, type JobRow } from '../jobTree';
 import { messagePrefill } from '../messagePrefill';
 import { fetchJobDetail, runJobAction } from '../store/jobSlice';
 import parts from './JobParts.module.css';
 import styles from './RowActions.module.css';
 
-/** What a person can do about a row that needs attention, without opening it. */
+/** Actions for rows needing attention, and for finished messages opened in the details. */
 export function RowActions({ row, review }: { row: JobRow; review?: MessageReview }) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
@@ -27,10 +27,10 @@ export function RowActions({ row, review }: { row: JobRow; review?: MessageRevie
 
   const first = row.jobs[0];
   const dead = rowJobs(row).find((job) => job.status === 'dead');
-  const stopped = isStopped(row);
+  const needsAttention = !!dead || isStopped(row);
+  const rerunnable = canRunAgain(row);
   const parked = isParked(row);
-  // Still retrying on its own, so there's nothing to decide yet.
-  if (!canEdit || (!dead && !stopped)) return null;
+  if (!canEdit || (!needsAttention && !rerunnable)) return null;
 
   const isMessage = first.type === 'message.received';
   const busy = preparing || actingJobId !== null;
@@ -88,9 +88,9 @@ export function RowActions({ row, review }: { row: JobRow; review?: MessageRevie
           Continue
         </Button>
       )}
-      {stopped && !parked && (
+      {rerunnable && (
         <Button
-          variant="primary"
+          variant={needsAttention ? 'primary' : 'secondary'}
           disabled={busy}
           onClick={() => void act(first.id, 'run-again', 'Running it again', "Couldn't run it again")}
         >
@@ -98,12 +98,12 @@ export function RowActions({ row, review }: { row: JobRow; review?: MessageRevie
           Run again
         </Button>
       )}
-      {isMessage && (
+      {needsAttention && isMessage && (
         <Button variant="secondary" disabled={busy} onClick={() => void createByHand()}>
           {parked ? 'Edit and create' : 'Create by hand'}
         </Button>
       )}
-      {!isMailboxJob(first.type) && (
+      {needsAttention && !isMailboxJob(first.type) && (
         <Button variant="ghost" size="sm" disabled={busy} onClick={dismiss}>
           {parked ? 'Not a transaction' : 'Dismiss'}
         </Button>

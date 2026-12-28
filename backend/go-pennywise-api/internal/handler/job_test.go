@@ -95,6 +95,16 @@ func TestJobRoutes(t *testing.T) {
 	}
 }
 
+func TestRunAgainExplainsPaymentConflict(t *testing.T) {
+	const reason = "Delete that payment first, then run it again."
+	w := httptest.NewRecorder()
+	svc := &fakeJobService{err: errs.New(errs.CodeJobInvalidState, reason)}
+	jobRouter(svc).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/jobs/"+uuid.NewString()+"/run-again", nil))
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), reason) {
+		t.Fatalf("got %d: %s", w.Code, w.Body)
+	}
+}
+
 func TestJobListPassesFilters(t *testing.T) {
 	jobID := uuid.New()
 	svc := &fakeJobService{}

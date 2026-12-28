@@ -15,16 +15,17 @@ type Jobs struct {
 
 // JobDeps is what the job services are built from.
 type JobDeps struct {
-	Store       job.JobStore // nil when JOB_DRIVER is unset or memory
-	Broker      job.Broker
-	Connections repository.MailConnectionRepository
-	Messages    repository.InboundMessageRepository
-	Statements  repository.StatementImportRepository
-	Uploads     repository.ReceiptUploadRepository
-	Reads       repository.ReceiptReadRepository
-	Accounts    repository.AccountRepository
-	Categories  repository.CategoryRepository
-	LLMModels   repository.UserLLMModelRepository
+	Store        job.JobStore // nil when JOB_DRIVER is unset or memory
+	Broker       job.Broker
+	Connections  repository.MailConnectionRepository
+	Messages     repository.InboundMessageRepository
+	Statements   repository.StatementImportRepository
+	Uploads      repository.ReceiptUploadRepository
+	Reads        repository.ReceiptReadRepository
+	Accounts     repository.AccountRepository
+	Categories   repository.CategoryRepository
+	Transactions repository.TransactionRepository
+	LLMModels    repository.UserLLMModelRepository
 	// RefetchGmail is nil without ingest.
 	RefetchGmail GmailRefetch
 }
@@ -32,7 +33,7 @@ type JobDeps struct {
 func NewJobs(d JobDeps) Jobs {
 	jobs := budgetJobs{store: d.Store, connections: d.Connections}
 	messages := messageStates{repo: d.Messages, jobs: jobs, broker: d.Broker}
-	actions := &JobActions{jobs: jobs, messages: messages}
+	actions := &JobActions{jobs: jobs, messages: messages, transactions: d.Transactions}
 	return Jobs{
 		Queries: &JobQueries{jobs: jobs, statements: d.Statements, uploads: d.Uploads, reads: d.Reads},
 		Actions: actions,

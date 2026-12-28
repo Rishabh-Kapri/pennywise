@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -350,15 +351,84 @@ func TestJobServiceRunAgain(t *testing.T) {
 		}
 	})
 
-	t.Run("refuses a message that made its transaction", func(t *testing.T) {
+	t.Run("private mail and another budget reveal no payment information", func(t *testing.T) {
 		_, msg, family := messageFamily(budget, model.MessageOutcomeTransactionCreated)
+		family[2].Payload, _ = json.Marshal(model.PipelineReportPayload{Outcome: model.MessageOutcomeTransactionCreated, TransactionIDs: []uuid.UUID{uuid.New()}})
 		store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
 		broker := &runAgainBroker{}
-		err := newTestJobs(store, broker, fakeConnections{}, newFakeMessages()).RunAgain(ctx, msg.ID)
-		if !errs.HasCode(err, errs.CodeJobInvalidState) || broker.jobType != "" {
-			t.Fatalf("err = %v, queued %q", err, broker.jobType)
+		svc := newTestJobs(store, broker, fakeConnections{}, newFakeMessages())
+		member := context.WithValue(ctx, accessKey{}, documentAccess{user: uuid.New(), owner: access(ctx).owner})
+		for _, hidden := range []context.Context{member, ownerAccessContext(uuid.New())} {
+			require.True(t, errs.HasCode(svc.RunAgain(hidden, msg.ID), errs.CodeJobNotFound))
+		}
+		require.Empty(t, broker.jobType)
+		require.Empty(t, store.dismissed)
+	})
+
+	t.Run("takes a message whatever it came to", func(t *testing.T) {
+		for _, outcome := range []model.MessageOutcome{
+			model.MessageOutcomeNotTransaction, model.MessageOutcomeStatement, model.MessageOutcomeBill, model.MessageOutcomeRefund, model.MessageOutcomeNoPrediction,
+		} {
+			_, msg, family := messageFamily(budget, outcome)
+			broker := &runAgainBroker{}
+			store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
+			if err := newTestJobs(store, broker, fakeConnections{}, newFakeMessages()).RunAgain(ctx, msg.ID); err != nil || broker.jobType == "" {
+				t.Fatalf("%s: err = %v, queued %q", outcome, err, broker.jobType)
+			}
 		}
 	})
+
+	t.Run("refuses one in Review, one still running and one never reported", func(t *testing.T) {
+		for name, change := range map[string]func([]job.Job) []job.Job{
+			"review":    func(f []job.Job) []job.Job { return f },
+			"running":   func(f []job.Job) []job.Job { f[2].Status = job.RunningJobStatus; return f },
+			"no report": func(f []job.Job) []job.Job { return f[:2] },
+		} {
+			_, msg, family := messageFamily(budget, model.MessageOutcomeNeedsReview)
+			broker := &runAgainBroker{}
+			store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: change(family)}
+			err := newTestJobs(store, broker, fakeConnections{}, newFakeMessages()).RunAgain(ctx, msg.ID)
+			if !errs.HasCode(err, errs.CodeJobInvalidState) || broker.jobType != "" {
+				t.Fatalf("%s: err = %v, queued %q", name, err, broker.jobType)
+			}
+		}
+	})
+
+	t.Run("refuses a message while its payment exists", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			payments runAgainPayments
+			refused  bool
+		}{
+			"there":        {runAgainPayments{txn: &model.Transaction{}}, true},
+			"deleted":      {runAgainPayments{err: repository.ErrNotFound}, false},
+			"soft deleted": {runAgainPayments{txn: &model.Transaction{Deleted: true}}, false},
+			"no result":    {runAgainPayments{}, true},
+			"unsure":       {runAgainPayments{err: errors.New("database is down")}, true},
+		} {
+			_, msg, family := messageFamily(budget, model.MessageOutcomeTransactionCreated)
+			family[2].Payload, _ = json.Marshal(model.PipelineReportPayload{Outcome: model.MessageOutcomeTransactionCreated, TransactionIDs: []uuid.UUID{uuid.New()}})
+			broker := &runAgainBroker{}
+			store := &fakeJobStore{jobs: map[uuid.UUID]*job.Job{msg.ID: &msg}, family: family}
+			messages := newFakeMessages()
+			err := newTestJobsFrom(JobDeps{Store: store, Broker: broker, Connections: fakeConnections{}, Messages: messages, Transactions: tc.payments}).RunAgain(ctx, msg.ID)
+			if (err != nil) != tc.refused || (broker.jobType == "") != tc.refused {
+				t.Fatalf("%s: err = %v, queued %q", name, err, broker.jobType)
+			}
+			if tc.refused && messages.status(budget) != model.InboundMessageDone {
+				t.Fatalf("%s: message is %s", name, messages.status(budget))
+			}
+		}
+	})
+}
+
+type runAgainPayments struct {
+	repository.TransactionRepository
+	txn *model.Transaction
+	err error
+}
+
+func (p runAgainPayments) GetById(context.Context, uuid.UUID, uuid.UUID) (*model.Transaction, error) {
+	return p.txn, p.err
 }
 
 func TestJobServiceDismiss(t *testing.T) {

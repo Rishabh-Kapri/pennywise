@@ -78,9 +78,15 @@ func (h JobHandler) Get(c *gin.Context) {
 
 func (h JobHandler) Retry(c *gin.Context)    { onJob(c, h.Actions.Retry, "queued") }
 func (h JobHandler) Cancel(c *gin.Context)   { onJob(c, h.Actions.Cancel, "cancelled") }
-func (h JobHandler) RunAgain(c *gin.Context) { onJob(c, h.Actions.RunAgain, "queued") }
 func (h JobHandler) Continue(c *gin.Context) { onJob(c, h.Actions.Continue, "queued") }
 func (h JobHandler) Dismiss(c *gin.Context)  { onJob(c, h.Actions.Dismiss, "dismissed") }
+
+// RunAgain explains what must change before the message can run again.
+func (h JobHandler) RunAgain(c *gin.Context) {
+	if id, ok := pathUUID(c, "id", "invalid job id"); ok {
+		answerReview(c, gin.H{"status": "queued"}, h.Actions.RunAgain(c.Request.Context(), id))
+	}
+}
 
 func (h JobHandler) RetryFailed(c *gin.Context) {
 	var body struct {

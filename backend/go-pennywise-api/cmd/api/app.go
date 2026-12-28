@@ -182,6 +182,7 @@ func (a *app) newJobs() service.Jobs {
 		Reads:        a.db.ReceiptRead,
 		Accounts:     a.db.Account,
 		Categories:   a.db.Category,
+		Transactions: a.db.Transaction,
 		LLMModels:    a.db.UserLLMModel,
 		RefetchGmail: service.NewGmailRefetch(a.ingest),
 	})

@@ -3,19 +3,23 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"slices"
 
 	"github.com/google/uuid"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 )
 
 // JobActions change the budget's jobs. They return CodeJobNotFound for a job
 // the budget can't see, and CodeJobInvalidState for one in the wrong state.
 type JobActions struct {
-	jobs     budgetJobs
-	messages messageStates
+	jobs         budgetJobs
+	messages     messageStates
+	transactions repository.TransactionRepository
 }
 
 func (s *JobActions) Retry(ctx context.Context, id uuid.UUID) error {
@@ -54,8 +58,8 @@ func (s *JobActions) RetryFailed(ctx context.Context, errorCode string) (int, er
 	return s.jobs.store.RetryDeadByCode(ctx, scope, errorCode, jobActor(ctx), maxRetryFailed)
 }
 
-// RunAgain sends a message the pipeline stopped through it again, replacing
-// the stopped run.
+// RunAgain starts a finished message over from check with its stored text.
+// Messages in Review and messages with live payments cannot run again.
 func (s *JobActions) RunAgain(ctx context.Context, id uuid.UUID) error {
 	j, err := s.jobs.visible(ctx, id)
 	if err != nil {
@@ -68,8 +72,8 @@ func (s *JobActions) RunAgain(ctx context.Context, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	if !stoppedMessage(chain) {
-		return errs.New(errs.CodeJobInvalidState, "the message didn't stop in the pipeline")
+	if latestReport(chain) == nil || slices.ContainsFunc(chain, func(j job.Job) bool { return j.Status != job.SucceededJobStatus }) {
+		return errs.New(errs.CodeJobInvalidState, "This message hasn't finished yet.")
 	}
 
 	msg, err := receivedMessage(j)
@@ -80,14 +84,18 @@ func (s *JobActions) RunAgain(ctx context.Context, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	// A message with no row gets one when this run reports.
-	if row != nil {
-		if row.Status != model.InboundMessageDone || jobByID(chain, row.ReportJobID) == nil {
-			return errs.New(errs.CodeJobInvalidState, "the message has a newer run")
-		}
+	// Check sharing before indicating whether this message has a payment.
+	if row == nil || !access(ctx).message(row) {
+		return errs.New(errs.CodeJobNotFound, "message not found")
+	}
+	if row.Status != model.InboundMessageDone || jobByID(chain, row.ReportJobID) == nil {
+		return errs.New(errs.CodeJobInvalidState, "This message has a newer run, or is waiting in Review.")
+	}
+	if err := s.noPayment(ctx, row); err != nil {
+		return err
 	}
 
-	// The stopped job's ID: a double click queues one run, not two.
+	// With the previous job's ID a double click queues just one run.
 	msg.RunID = j.ID.String()
 	payload, err := json.Marshal(msg)
 	if err != nil {
@@ -103,6 +111,30 @@ func (s *JobActions) RunAgain(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 	return s.jobs.store.Dismiss(ctx, jobIDs(chain))
+}
+
+// noPayment refuses a message whose payment is still there. Reading it again
+// could give another amount or date, and that would be a second payment.
+func (s *JobActions) noPayment(ctx context.Context, row *model.InboundMessage) error {
+	for _, id := range row.TransactionIDs {
+		if s.transactions == nil {
+			return errs.New(errs.CodeInternalError, "transaction store is not configured")
+		}
+		txn, err := s.transactions.GetById(ctx, row.BudgetID, id)
+		if errors.Is(err, repository.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return errs.Wrap(errs.CodeTransactionLookupFailed, "get the message's payment", err)
+		}
+		if txn == nil {
+			return errs.New(errs.CodeTransactionLookupFailed, "could not verify the message's payment")
+		}
+		if !txn.Deleted {
+			return errs.New(errs.CodeJobInvalidState, "This message already has a payment. Delete that payment first, then run it again.")
+		}
+	}
+	return nil
 }
 
 // Continue carries on with a message parked for review, from the step after
@@ -195,24 +227,4 @@ func (s *JobActions) Dismiss(ctx context.Context, id uuid.UUID) error {
 		}
 	}
 	return s.jobs.store.Dismiss(ctx, jobIDs(chain))
-}
-
-// stoppedMessage reports whether a message's jobs all finished and the pipeline
-// ended it without the transaction it should have had.
-func stoppedMessage(chain []job.Job) bool {
-	stopped := false
-	for i := range chain {
-		if chain[i].Status != job.SucceededJobStatus {
-			return false
-		}
-		if chain[i].Type != model.JobTypePipelineReport {
-			continue
-		}
-		var report model.PipelineReportPayload
-		if err := json.Unmarshal(chain[i].Payload, &report); err != nil {
-			return false
-		}
-		stopped = report.Outcome == model.MessageOutcomeUnverified || report.Outcome == model.MessageOutcomeNoPrediction
-	}
-	return stopped
 }

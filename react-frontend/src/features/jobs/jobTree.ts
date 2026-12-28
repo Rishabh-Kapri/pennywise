@@ -255,6 +255,11 @@ export function isParked(row: JobRow): boolean {
   return rowState(row) === 'done' && rowOutcome(row) === 'needs_review';
 }
 
+/** A message whose run has ended, whatever it came to. One in Review is run again from there. */
+export function canRunAgain(row: JobRow): boolean {
+  return isMessageRow(row) && rowState(row) === 'done' && rowOutcome(row) !== null && !isParked(row);
+}
+
 export type StepState = 'done' | 'running' | 'queued' | 'retrying' | 'failed' | 'stopped' | 'skipped' | 'pending';
 
 export interface MessageStep {

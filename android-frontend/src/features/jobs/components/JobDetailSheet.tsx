@@ -6,8 +6,9 @@ import { Button } from '../../../components/Button';
 import { Sheet } from '../../../components/Sheet';
 import { colors, radii, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
+import { useCanEdit } from '../../sharing/useCanEdit';
 import { formatDuration, rowReason, rowTitle } from '../jobText';
-import { buildAttempts, focusJob, isReceiptRow, isStatementRow, jobLabel, jobState, messageSteps, rowJobs, rowReceipt, shortSteps, waitingForServer, type JobRow, type MessageStep } from '../jobTree';
+import { buildAttempts, canRunAgain, focusJob, isReceiptRow, isStatementRow, jobLabel, jobState, messageSteps, rowJobs, rowReceipt, shortSteps, waitingForServer, type JobRow, type MessageStep } from '../jobTree';
 import type { JobDetail, MessageStepResult } from '../types';
 import { errorText } from '../../../utils/errors';
 
@@ -49,6 +50,7 @@ function JsonSection({ title, value }: { title: string; value: unknown }) {
 }
 
 export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClose: () => void; onChanged: () => void }) {
+  const canEdit = useCanEdit();
   const jobs = rowJobs(row);
   const focus = focusJob(row);
   const [pickedId, setPickedId] = useState(focus.id);
@@ -82,14 +84,14 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
   const reason = (details[focus.id]?.payload as { reason?: string } | undefined)?.reason;
   const isMessage = row.jobs[0].type === 'message.received';
 
-  const act = async (id: string, action: 'retry' | 'cancel') => {
+  const act = async (id: string, action: 'retry' | 'cancel' | 'run-again') => {
     setBusy(true);
     try {
       await apiClient.post(`jobs/${id}/${action}`, {});
       onChanged();
       onClose();
     } catch (err) {
-      Alert.alert(`Couldn't ${action} the job`, errorText(err));
+      Alert.alert(action === 'run-again' ? "Couldn't run it again" : `Couldn't ${action} the job`, errorText(err));
     } finally {
       setBusy(false);
     }
@@ -101,7 +103,13 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
       size="tall"
       title={rowTitle(row)}
       onClose={onClose}
-      footer={dead ? <Button disabled={busy} onPress={() => void act(dead.id, 'retry')}>{busy ? 'Queueing…' : 'Retry'}</Button> : undefined}
+      footer={
+        !canEdit ? undefined : dead ? (
+          <Button disabled={busy} onPress={() => void act(dead.id, 'retry')}>{busy ? 'Queueing…' : 'Retry'}</Button>
+        ) : canRunAgain(row) ? (
+          <Button variant="secondary" disabled={busy} onPress={() => void act(row.jobs[0].id, 'run-again')}>{busy ? 'Queueing…' : 'Run again'}</Button>
+        ) : undefined
+      }
     >
       <ScrollView contentContainerStyle={layout.gapLg}>
         {isMessage ? <StepLine steps={messageSteps(row)} /> : null}
@@ -162,7 +170,7 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
                   <Caption>Next step: {jobLabel(stepResult.nextJobType)}</Caption>
                 ) : null}
                 <AppText variant="caption" tone="faint" selectable>{shown.type} on {shown.queue} · {shown.id}</AppText>
-                {shown.status === 'queued' ? (
+                {canEdit && shown.status === 'queued' ? (
                   <Button size="sm" variant="secondary" disabled={busy} onPress={() => void act(shown.id, 'cancel')}>Cancel job</Button>
                 ) : null}
               </>
