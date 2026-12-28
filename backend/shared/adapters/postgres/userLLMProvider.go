@@ -21,7 +21,7 @@ func NewUserLLMProviderRepository(pool *pgxpool.Pool) repository.UserLLMProvider
 
 const userLLMProviderColumns = `
 	p.id, p.user_id, p.provider, p.api_key_encrypted, COALESCE(p.api_key_hint, '') AS api_key_hint,
-	COALESCE(p.base_url, '') AS base_url, p.enabled, p.created_at, p.updated_at`
+	COALESCE(p.base_url, '') AS base_url, p.enabled, p.privacy, p.created_at, p.updated_at`
 
 func scanUserLLMProvider(row pgx.CollectableRow) (model.UserLLMProvider, error) {
 	p, err := byName[model.UserLLMProvider](row)
@@ -76,6 +76,23 @@ func (r *userLLMProviderRepo) Upsert(
 		userID, in.Provider, in.APIKeyEncrypted, in.APIKeyHint, in.BaseURL, in.Enabled, in.KeepAPIKey)
 	if err != nil {
 		return nil, err
+	}
+	p.APIKeyEncrypted = nil
+	return p, nil
+}
+
+func (r *userLLMProviderRepo) SetPrivacy(
+	ctx context.Context,
+	userID uuid.UUID,
+	provider model.LLMProviderName,
+	privacy model.LLMPrivacy,
+) (*model.UserLLMProvider, error) {
+	p, err := queryOne(ctx, r, scanUserLLMProvider, `
+		UPDATE user_llm_providers p SET privacy = $3, updated_at = now()
+		WHERE p.user_id = $1 AND p.provider = $2
+		RETURNING `+userLLMProviderColumns, userID, provider, privacy)
+	if err != nil {
+		return nil, orNotFound(err, repository.ErrLLMProviderNotFound)
 	}
 	p.APIKeyEncrypted = nil
 	return p, nil

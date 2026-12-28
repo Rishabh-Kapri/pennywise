@@ -19,6 +19,7 @@ import {
   type AIProvider,
   type AIProviderName
 } from '../llmSetup';
+import { DEFAULT_CONTEXT, limitFields, limitsProblem, sameLimits, toLimits, type LimitFields } from '../listedModels';
 import { EMPTY_PRICES, priceFields, pricesValid, samePricing, toPricing, type PriceFields } from '../modelPricing';
 import { keyLabel, type AISetup } from '../useAISetup';
 import { Field } from './setupParts';
@@ -29,6 +30,7 @@ interface ModelForm {
   endpoint: string;
   /** Dollars as typed; blank is no price. */
   prices: PriceFields;
+  limits: LimitFields;
   makeDefault: boolean;
 }
 
@@ -39,6 +41,7 @@ function startForm(kind: AIModelKind, saved?: AIModel, provider?: AIProviderName
       slug: saved.slug,
       endpoint: saved.endpoint ?? '',
       prices: priceFields(saved),
+      limits: limitFields(saved),
       makeDefault: false
     };
   }
@@ -47,6 +50,7 @@ function startForm(kind: AIModelKind, saved?: AIModel, provider?: AIProviderName
     slug: provider ? defaultSlug(kind, provider) : '',
     endpoint: provider ? defaultEndpoint(kind, provider) : '',
     prices: EMPTY_PRICES,
+    limits: limitFields(),
     makeDefault: false
   };
 }
@@ -82,6 +86,7 @@ export function AIModelSheet({
   const [error, setError] = useState<string | null>(null);
 
   const update = (patch: Partial<ModelForm>) => setForm({ ...form, ...patch });
+  const setLimit = (patch: Partial<LimitFields>) => update({ limits: { ...form.limits, ...patch } });
   const setPrice = (patch: Partial<PriceFields>) => update({ prices: { ...form.prices, ...patch } });
 
   const submit = async () => {
@@ -92,6 +97,11 @@ export function AIModelSheet({
       const endpoint = kind === 'decision' ? form.endpoint.trim() : undefined;
       if (!pricesValid(form.prices)) {
         setError('Prices must be numbers of dollars, 0 or more.');
+        return;
+      }
+      const problem = kind === 'chat' && limitsProblem(form.limits);
+      if (problem) {
+        setError(problem);
         return;
       }
       const slugChanged =
@@ -117,6 +127,14 @@ export function AIModelSheet({
           await llmApi.setPricing(id, pricing);
         } catch (err) {
           Alert.alert("Couldn't save the price", errorText(err, 'Try again.'));
+        }
+      }
+      const limits = toLimits(form.limits);
+      if (id && !sameLimits(limits, saved ?? {})) {
+        try {
+          await llmApi.setLimits(id, limits);
+        } catch (err) {
+          Alert.alert("Couldn't save the token limits", errorText(err, 'Try again.'));
         }
       }
       onSaved();
@@ -192,6 +210,26 @@ export function AIModelSheet({
             hint="Used only when the provider reports no cost. Saving a price reprices this model's earlier calls."
             onChangeText={(outputPerMillion) => setPrice({ outputPerMillion })}
           />
+          {kind === 'chat' ? (
+            <Field
+              label="Longest reply (tokens)"
+              value={form.limits.reply}
+              placeholder="No limit"
+              keyboardType="number-pad"
+              hint="For the assistant. A model's thinking counts too, so a low limit can cut an answer short."
+              onChangeText={(reply) => setLimit({ reply })}
+            />
+          ) : null}
+          {kind === 'chat' && form.provider === 'ollama' ? (
+            <Field
+              label="Context size (tokens)"
+              value={form.limits.context}
+              placeholder={String(DEFAULT_CONTEXT)}
+              keyboardType="number-pad"
+              hint="How much the model reads and writes at once. More needs more memory on your server."
+              onChangeText={(context) => setLimit({ context })}
+            />
+          ) : null}
           {kind !== 'chat' ? (
             <View style={styles.warning}>
               <AppText variant="caption">

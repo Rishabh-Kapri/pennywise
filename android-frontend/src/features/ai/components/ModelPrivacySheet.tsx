@@ -5,20 +5,36 @@ import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { Sheet } from '../../../components/Sheet';
 import { colors, radii, spacing } from '../../../theme';
-import { llmApi, type AIModel } from '../llmSetup';
+import type { AIModel } from '../llmSetup';
 import { PRIVACY_INTRO, privacyModeLabel, privacyModes, privacyRule, privacyTasks, type ModelPrivacy } from '../modelPrivacy';
 import { errorText } from '../../../utils/errors';
 
-/** What one model may be sent, task by task. */
-export function ModelPrivacySheet({ model, onSaved, onClose }: { model: AIModel; onSaved: () => void; onClose: () => void }) {
+/** What one model, or every model on a key, may be sent, task by task. */
+export function ModelPrivacySheet({
+  model,
+  name,
+  note,
+  save,
+  onSaved,
+  onClose
+}: {
+  /** The model, or a key's stand-in for all of its models. */
+  model: Pick<AIModel, 'provider' | 'slug' | 'kind' | 'privacy'>;
+  name: string;
+  /** How a key's and a model's settings go together. */
+  note: string;
+  save: (privacy: ModelPrivacy) => Promise<unknown>;
+  onSaved: () => void;
+  onClose: () => void;
+}) {
   const [privacy, setPrivacy] = useState<ModelPrivacy>(model.privacy ?? {});
   const [saving, setSaving] = useState(false);
   const assistant = privacyRule(model, privacy, 'assistant');
 
-  const save = async () => {
+  const submit = async () => {
     setSaving(true);
     try {
-      await llmApi.setPrivacy(model.id, privacy);
+      await save(privacy);
       onSaved();
     } catch (err) {
       Alert.alert('Could not save the privacy settings', errorText(err, 'Try again.'));
@@ -30,16 +46,16 @@ export function ModelPrivacySheet({ model, onSaved, onClose }: { model: AIModel;
     <Sheet
       visible
       title="What it can see"
-      subtitle={model.slug}
+      subtitle={name}
       onClose={onClose}
       footer={
-        <Button disabled={saving} onPress={() => void save()}>
+        <Button disabled={saving} onPress={() => void submit()}>
           {saving ? 'Saving…' : 'Save'}
         </Button>
       }
     >
       <ScrollView contentContainerStyle={layout.gapLg}>
-        <Caption>{PRIVACY_INTRO}</Caption>
+        <Caption>{note} {PRIVACY_INTRO}</Caption>
         {privacyTasks(model.kind).map(({ task, label, hint }) => (
           <View key={task} style={layout.gapXs}>
             <AppText weight="medium">{label}</AppText>

@@ -5,6 +5,7 @@ import { Card } from '../../../components/Card';
 import { layout } from '../../../components/layout';
 import { spacing } from '../../../theme';
 import { servesKind, type AIModel, type MODEL_KINDS } from '../llmSetup';
+import { describeLimits } from '../listedModels';
 import { describePricing } from '../modelPricing';
 import { describePrivacy } from '../modelPrivacy';
 import type { AISetup } from '../useAISetup';
@@ -58,6 +59,9 @@ function ModelRow({
         ) : null}
         {describePricing(model) ? (
           <AppText variant="caption" tone="faint" numberOfLines={1}>{describePricing(model)}</AppText>
+        ) : null}
+        {describeLimits(model) ? (
+          <AppText variant="caption" tone="faint" numberOfLines={1}>{describeLimits(model)}</AppText>
         ) : null}
         {describePrivacy(model) ? (
           <AppText variant="caption" tone="faint" numberOfLines={2}>{describePrivacy(model)}</AppText>

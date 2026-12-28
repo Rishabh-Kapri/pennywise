@@ -32,14 +32,14 @@ func TestChatLogsExcludeProviderBodies(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	chat, err := NewUserOllamaClient(server.URL, "", server.Client())
+	chat, err := NewUserOllamaClient(server.URL, "", server.Client(), 0)
 	require.NoError(t, err)
 	req := model.ChatRequest{Model: "test"}
 	answer, err := chat.Chat(t.Context(), req, nil)
 	require.NoError(t, err)
 	require.Equal(t, "private-answer", answer.Message.Content[0].Text)
 
-	other, err := NewUserOllamaClient(server.URL, "test", server.Client())
+	other, err := NewUserOllamaClient(server.URL, "test", server.Client(), 0)
 	require.NoError(t, err)
 	_, err = other.Chat(t.Context(), req, nil)
 	require.ErrorContains(t, err, "private-http-error")

@@ -19,7 +19,8 @@ import (
 const ollamaChatPath = "/api/chat"
 
 type ollamaClient struct {
-	httpClient *transport.Client
+	httpClient    *transport.Client
+	contextWindow int // what the owner set, or 0
 }
 
 type ollamaChatReq struct {
@@ -77,7 +78,8 @@ type ollamaChatRes struct {
 // NewUserOllamaClient talks to a user's own Ollama server. httpClient must be
 // one that refuses private addresses (internal/userllm), since the URL is
 // user input. apiKey is optional, for servers behind an auth proxy.
-func NewUserOllamaClient(baseURL, apiKey string, httpClient *http.Client) (llm.LLM, error) {
+// contextWindow is the size the owner set for the model, or 0.
+func NewUserOllamaClient(baseURL, apiKey string, httpClient *http.Client, contextWindow int) (llm.LLM, error) {
 	if baseURL == "" {
 		return nil, errs.New(errs.CodeInternalError, "no ollama url found")
 	}
@@ -86,13 +88,14 @@ func NewUserOllamaClient(baseURL, apiKey string, httpClient *http.Client) (llm.L
 		headers["Authorization"] = []string{"Bearer " + apiKey}
 	}
 	engine := httpclient.NewHttpTransportWithClient(baseURL, httpClient)
-	return &ollamaClient{httpClient: newProviderClient("ollama", engine, headers)}, nil
+	return &ollamaClient{newProviderClient("ollama", engine, headers), contextWindow}, nil
 }
 
 // defaultContextWindow is what a call gets that doesn't ask for more. Ollama's
 // own default cuts long prompts off without saying so, and it reloads the
 // model whenever the window changes, which can leave it stuck. So steps that
-// share a model should share this.
+// share a model should share this, and the owner's own size goes before any
+// step's.
 const defaultContextWindow = 16384
 
 func (c *ollamaClient) toOllamaReq(req sharedModel.ChatRequest) ollamaChatReq {
@@ -103,7 +106,7 @@ func (c *ollamaClient) toOllamaReq(req sharedModel.ChatRequest) ollamaChatReq {
 	if req.MaxTokens != 0 {
 		options["num_predict"] = req.MaxTokens
 	}
-	options["num_ctx"] = cmp.Or(req.ContextWindow, defaultContextWindow)
+	options["num_ctx"] = cmp.Or(c.contextWindow, req.ContextWindow, defaultContextWindow)
 
 	format := req.Format
 	if s, ok := format.(string); ok && s != "json" {

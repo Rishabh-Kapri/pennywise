@@ -27,6 +27,9 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 ### 28 December 2026
 
+- **Adding models is easier** (migration `00085`): **Add chat model** opens the provider's own list, with search, prices and what each model can do, and adds as many as you tick. OpenRouter, Ollama, OpenAI and Anthropic have lists; a name can still be typed. Privacy is set once per key, and a model can differ. On web and Android; the Android screens are type-checked only.
+- **Chat replies have no token limit** unless you set one on the model. It was 4,096 for everyone, thinking included. Ollama models also have a context size, 16,384 unless set.
+- **Amounts no longer disappear from what cloud models get.** An email's lines were joined without a space, so an amount after a name was hidden with it. Only the text for cloud models changed; duplicate checks and learned payees use the same text as before.
 - **Jobs show what a model was really sent** (migration `00084`): under Technical details, the original message beside the text that left after the privacy filter, on web and Android. Kept from now on, for bank messages only. Pruning old jobs must also delete their `llm_usage` rows, or this text stays behind.
 - **The chat uses your saved models and the shared tools** (`feature/chat-tools-and-models`). Its model list comes from Settings → AI, Ollama included. The picked model is the only one a chat reaches: it also writes the title and the memory summary. The chat now answers from the same tools as connected agents. Checked on the demo budget: same totals as the old tools. Not tried on a real model yet.
 - **All agent code is in `backend/cipher/internal/agent`** (`refactor/agent-folder`), with the tools for connected agents and the chat's older ones both in `tools/`. Nothing behaves differently. Next, the chat moves onto the connected agents' tools and its overlapping ones go.

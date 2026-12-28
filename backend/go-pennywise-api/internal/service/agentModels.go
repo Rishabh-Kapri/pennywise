@@ -17,6 +17,18 @@ type usableModels interface {
 // default first. Members see their names only, as they can't open the owner's
 // AI settings.
 func (s AgentRuns) ChatModels(ctx context.Context) ([]sharedModel.AgentModel, error) {
+	allowed, err := s.allowedModels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	models := make([]sharedModel.AgentModel, 0, len(allowed))
+	for _, m := range allowed {
+		models = append(models, sharedModel.AgentModel{Provider: m.Provider, Name: m.Slug, IsDefault: m.IsDefault})
+	}
+	return models, nil
+}
+
+func (s AgentRuns) allowedModels(ctx context.Context) ([]sharedModel.UserLLMModel, error) {
 	_, budgetID, err := agentContext(ctx)
 	if err != nil {
 		return nil, err
@@ -25,19 +37,16 @@ func (s AgentRuns) ChatModels(ctx context.Context) ([]sharedModel.AgentModel, er
 	if err != nil {
 		return nil, errs.Wrap(errs.CodeInternalError, "loading chat models", err)
 	}
-	models := make([]sharedModel.AgentModel, 0, len(saved))
-	for _, m := range saved {
-		if m.PrivacyRule(sharedModel.LLMPrivacyAssistant).Mode != sharedModel.LLMPrivacyOff {
-			models = append(models, sharedModel.AgentModel{Provider: m.Provider, Name: m.Slug, IsDefault: m.IsDefault})
-		}
-	}
-	return models, nil
+	return slices.DeleteFunc(saved, func(m sharedModel.UserLLMModel) bool {
+		return m.PrivacyRule(sharedModel.LLMPrivacyAssistant).Mode == sharedModel.LLMPrivacyOff
+	}), nil
 }
 
 // chooseModel checks that the model asked for is one of ChatModels, or fills in
-// the first of them, so a run always says which model answered it.
+// the first of them, so a run always says which model answered it. A reply gets
+// the model's own token limit, when its owner set one.
 func (s AgentRuns) chooseModel(ctx context.Context, req *sharedModel.AgentRunCreateRequest) error {
-	models, err := s.ChatModels(ctx)
+	models, err := s.allowedModels(ctx)
 	if err != nil {
 		return err
 	}
@@ -45,13 +54,16 @@ func (s AgentRuns) chooseModel(ctx context.Context, req *sharedModel.AgentRunCre
 		return errs.New(errs.CodeInvalidArgument, "No model is set up for the assistant. The budget's owner can add one in Settings → AI.")
 	}
 	if req.ModelProvider == nil {
-		req.ModelProvider, req.ModelName = new(string(models[0].Provider)), &models[0].Name
-		return nil
+		req.ModelProvider, req.ModelName = new(string(models[0].Provider)), &models[0].Slug
 	}
-	if !slices.ContainsFunc(models, func(m sharedModel.AgentModel) bool {
-		return string(m.Provider) == *req.ModelProvider && m.Name == *req.ModelName
-	}) {
+	i := slices.IndexFunc(models, func(m sharedModel.UserLLMModel) bool {
+		return string(m.Provider) == *req.ModelProvider && m.Slug == *req.ModelName
+	})
+	if i < 0 {
 		return errs.New(errs.CodeInvalidArgument, "%s isn't set up for the assistant. Pick another model.", *req.ModelName)
+	}
+	if limit := models[i].MaxOutputTokens; limit != nil && (req.MaxTokens == nil || *req.MaxTokens > *limit) {
+		req.MaxTokens = limit
 	}
 	return nil
 }

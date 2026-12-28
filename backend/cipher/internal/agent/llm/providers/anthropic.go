@@ -236,6 +236,10 @@ func toAnthropicToolChoice(choices []sharedModel.ToolChoice) *anthropicToolChoic
 	}
 }
 
+// unlimitedTokens stands for no limit. Anthropic wants a number, and refuses one
+// above the model's own; every current model can write this much.
+const unlimitedTokens = 32_000
+
 // toAnthropicReq converts the framework request to Anthropic's wire format.
 // The main provider-specific difference is that Anthropic takes system prompts
 // as a top-level string instead of regular messages.
@@ -244,7 +248,7 @@ func (c *anthropicClient) toAnthropicReq(req sharedModel.ChatRequest) anthropicR
 	var system []content
 	maxTokens := req.MaxTokens
 	if maxTokens == 0 {
-		maxTokens = 1024
+		maxTokens = unlimitedTokens
 	}
 
 	for _, msg := range req.Messages {

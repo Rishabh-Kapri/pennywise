@@ -192,13 +192,8 @@ func contentBlocksFromMessageParts(parts ...sharedModel.MessagePart) []sharedMod
 // it also replays the last conversation messages for full context
 // suitable for the agent runtime. The user message becomes the last user turn.
 // Provider, model, temperature, max tokens, and stream flag are carried over
-// directly; nil pointer fields fall back to agent-level defaults.
+// directly. Without max tokens the reply has no limit.
 func agentRunToChatRequest(req sharedModel.AgentRunCreateRequest) sharedModel.ChatRequest {
-	maxTokens := 10_024 // sensible default
-	if req.MaxTokens != nil && *req.MaxTokens > 0 {
-		maxTokens = *req.MaxTokens
-	}
-
 	latestSequence := 0
 	messages := make([]sharedModel.AgentMessage, 0, len(req.PrevMessages)+1)
 
@@ -254,7 +249,7 @@ func agentRunToChatRequest(req sharedModel.AgentRunCreateRequest) sharedModel.Ch
 		Model:       deref(req.ModelName),
 		Messages:    messages,
 		Temperature: float32(deref(req.Temperature)),
-		MaxTokens:   maxTokens,
+		MaxTokens:   deref(req.MaxTokens),
 		Metadata:    metadata,
 		Stream:      req.Stream,
 	}

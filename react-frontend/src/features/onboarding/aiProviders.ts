@@ -12,6 +12,8 @@ export interface ProviderInfo {
   keyUrl?: string;
   /** Ollama and Lumo: the user's own server, key optional. */
   selfHosted?: boolean;
+  /** Its models can be picked from the provider's own list. */
+  listsModels?: boolean;
   /** Example server URL shown in the key form. */
   serverPlaceholder?: string;
 }
@@ -22,12 +24,14 @@ export const AI_PROVIDERS: Record<AIProviderName, ProviderInfo> = {
     defaultChatModel: 'gpt-4o-mini',
     keyPlaceholder: 'sk-…',
     keyUrl: 'https://platform.openai.com/api-keys',
+    listsModels: true,
   },
   anthropic: {
     label: 'Anthropic',
     defaultChatModel: 'claude-haiku-4-5',
     keyPlaceholder: 'sk-ant-…',
     keyUrl: 'https://console.anthropic.com/settings/keys',
+    listsModels: true,
   },
   openrouter: {
     label: 'OpenRouter',
@@ -35,6 +39,7 @@ export const AI_PROVIDERS: Record<AIProviderName, ProviderInfo> = {
     defaultEmbeddingModel: 'baai/bge-m3',
     keyPlaceholder: 'sk-or-…',
     keyUrl: 'https://openrouter.ai/keys',
+    listsModels: true,
   },
   ollama: {
     label: 'Ollama (self-hosted)',
@@ -43,6 +48,7 @@ export const AI_PROVIDERS: Record<AIProviderName, ProviderInfo> = {
     keyPlaceholder: 'Optional',
     selfHosted: true,
     serverPlaceholder: 'https://ollama.example.com',
+    listsModels: true,
   },
   lumo: {
     label: 'Lumo (lumo-tamer)',

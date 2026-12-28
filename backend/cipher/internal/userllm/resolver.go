@@ -263,6 +263,19 @@ func (r *Resolver) Test(
 	return res, nil
 }
 
+// ListModels returns the chat models the owner's key for provider can run.
+func (r *Resolver) ListModels(ctx context.Context, provider model.LLMProviderName) ([]model.ListedLLMModel, error) {
+	budgetID, err := utils.BudgetIDFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	key, err := r.keys.GetForBudget(ctx, budgetID, provider)
+	if err != nil {
+		return nil, err
+	}
+	return r.clients.ListModels(ctx, *key)
+}
+
 // keyModel is the model req names, run on the saved key, for building a client
 // before the model is saved.
 func keyModel(key *model.UserLLMProvider, req model.TestUserLLMModelRequest) model.UserLLMModel {

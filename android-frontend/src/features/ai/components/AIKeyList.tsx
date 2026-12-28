@@ -1,10 +1,9 @@
-import { Alert, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { layout } from '../../../components/layout';
-import { confirmDestructive } from '../../../utils/confirm';
-import { AI_PROVIDERS, llmApi, type AIProvider } from '../llmSetup';
+import { AI_PROVIDERS, type AIProvider } from '../llmSetup';
 import type { AISetup } from '../useAISetup';
 import { Mark, Pill, rowStyles } from './setupParts';
 
@@ -13,41 +12,14 @@ export function AIKeyList({
   setup,
   canAdd,
   onAdd,
-  onReplace
+  onOpen
 }: {
   setup: AISetup;
   canAdd: boolean;
   onAdd: () => void;
-  onReplace: (provider: AIProvider) => void;
+  onOpen: (provider: AIProvider) => void;
 }) {
-  const { providers, models, act } = setup;
-
-  const openActions = (provider: AIProvider) => {
-    const label = AI_PROVIDERS[provider.provider].label;
-    const count = models.filter((m) => m.providerId === provider.id).length;
-    const also = count > 0 ? ` and the ${count === 1 ? 'model' : `${count} models`} that use it` : '';
-    Alert.alert(`${label} key`, undefined, [
-      {
-        text: 'Replace key',
-        onPress: () => onReplace(provider)
-      },
-      {
-        text: provider.enabled ? 'Disable' : 'Enable',
-        onPress: () =>
-          void act('Could not update the key', () =>
-            llmApi.saveProvider(provider.provider, { baseUrl: provider.baseUrl, enabled: !provider.enabled })
-          )
-      },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () =>
-          confirmDestructive('Remove key', `Remove your ${label} key${also}?`, 'Remove', () =>
-            void act('Could not remove the key', () => llmApi.deleteProvider(provider.provider))
-          )
-      }
-    ]);
-  };
+  const { providers } = setup;
 
   return (
     <View style={layout.gapMd}>
@@ -80,7 +52,7 @@ export function AIKeyList({
                 pressed && layout.pressed,
                 !provider.enabled && rowStyles.off
               ]}
-              onPress={() => openActions(provider)}
+              onPress={() => onOpen(provider)}
             >
               <Mark provider={provider.provider} />
               <View style={rowStyles.rowText}>

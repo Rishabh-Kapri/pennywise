@@ -10,8 +10,6 @@ import (
 const (
 	defaultAgentKey    = "chat"
 	defaultTemperature = 0.2
-	// A thinking model's reasoning counts towards this, before any answer.
-	defaultMaxTokens = 4096
 )
 
 // maxAgentMaxTokens caps what one chat turn may spend on the owner's key.

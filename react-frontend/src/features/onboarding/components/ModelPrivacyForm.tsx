@@ -1,27 +1,32 @@
 import { useState } from 'react';
 import { errorMessage, toast } from '@/utils';
-import { setAIModelPrivacy } from '../api';
 import { PRIVACY_INTRO, privacyModeLabel, privacyModes, privacyRule, privacyTasks, type ModelPrivacy, type PrivacyMode } from '../modelPrivacy';
 import type { AIModel } from '../types';
 import styles from './AIForm.module.css';
 import list from './AIList.module.css';
 
 interface ModelPrivacyFormProps {
-  model: AIModel;
+  /** The model, or a key's stand-in for all of its models. */
+  model: Pick<AIModel, 'provider' | 'slug' | 'kind' | 'privacy'>;
+  /** Whose settings these are: "What <name> can see". */
+  name: string;
+  /** How a key's and a model's settings go together. */
+  note: string;
+  save: (privacy: ModelPrivacy) => Promise<unknown>;
   onSaved: () => void;
   onClose: () => void;
 }
 
-/** What one model may be sent, task by task. */
-export function ModelPrivacyForm({ model, onSaved, onClose }: ModelPrivacyFormProps) {
+/** What one model, or every model on a key, may be sent, task by task. */
+export function ModelPrivacyForm({ model, name, note, save, onSaved, onClose }: ModelPrivacyFormProps) {
   const [privacy, setPrivacy] = useState<ModelPrivacy>(model.privacy ?? {});
   const [saving, setSaving] = useState(false);
   const assistant = privacyRule(model, privacy, 'assistant');
 
-  const save = async () => {
+  const submit = async () => {
     setSaving(true);
     try {
-      await setAIModelPrivacy(model.id, privacy);
+      await save(privacy);
       onSaved();
     } catch (err) {
       toast.error('Could not save the privacy settings', { description: errorMessage(err, 'Try again.') });
@@ -32,14 +37,14 @@ export function ModelPrivacyForm({ model, onSaved, onClose }: ModelPrivacyFormPr
   return (
     <form
       className={`${styles.editor} ${list.privacy}`}
-      aria-label={`What ${model.slug} can see`}
+      aria-label={`What ${name} can see`}
       onSubmit={(event) => {
         event.preventDefault();
-        void save();
+        void submit();
       }}
     >
-      <strong className={styles.editorTitle}>What {model.slug} can see</strong>
-      <p className={styles.privacyIntro}>{PRIVACY_INTRO}</p>
+      <strong className={styles.editorTitle}>What {name} can see</strong>
+      <p className={styles.privacyIntro}>{note} {PRIVACY_INTRO}</p>
       <div className={styles.fieldGrid}>
         {privacyTasks(model.kind).map(({ task, label, hint }) => (
           <label key={task} className={styles.field}>

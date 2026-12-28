@@ -30,7 +30,7 @@ func TestRunOnOllama(t *testing.T) {
 		fmt.Fprintln(w, `{"model":"local","message":{"role":"assistant","content":"₹500."},"done":true,"done_reason":"stop","prompt_eval_count":20,"eval_count":5}`)
 	}))
 	defer server.Close()
-	client, err := providers.NewUserOllamaClient(server.URL, "", server.Client())
+	client, err := providers.NewUserOllamaClient(server.URL, "", server.Client(), 0)
 	require.NoError(t, err)
 
 	req := ask("How much did I spend?")

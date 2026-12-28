@@ -72,7 +72,7 @@ func main() {
 		categories, names[c.ID] = append(categories, c), c.Name
 	}
 
-	client, err := providers.NewUserOllamaClient(*url, "", http.DefaultClient)
+	client, err := providers.NewUserOllamaClient(*url, "", http.DefaultClient, 0)
 	check(err)
 	reader := receiptAdapter.New(receiptAdapter.Config{
 		Client: client, Provider: string(model.LLMProviderOllama), Model: *name, MaxTokens: 8192, CallTimeout: 5 * time.Minute,

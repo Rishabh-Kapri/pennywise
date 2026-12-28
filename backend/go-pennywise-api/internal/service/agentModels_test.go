@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
@@ -14,7 +15,7 @@ import (
 type savedModels []sharedModel.UserLLMModel
 
 func (m savedModels) ListUsableForBudget(context.Context, uuid.UUID, ...sharedModel.LLMModelKind) ([]sharedModel.UserLLMModel, error) {
-	return m, nil
+	return slices.Clone(m), nil
 }
 
 func TestChooseModel(t *testing.T) {
@@ -22,7 +23,7 @@ func TestChooseModel(t *testing.T) {
 	off := sharedModel.LLMPrivacy{sharedModel.LLMPrivacyAssistant: {Mode: sharedModel.LLMPrivacyOff}}
 	runs := AgentRuns{Models: savedModels{
 		{Provider: sharedModel.LLMProviderOpenAI, Slug: "kept-off", IsDefault: true, Privacy: off},
-		{Provider: sharedModel.LLMProviderOllama, Slug: "gemma4:12b"},
+		{Provider: sharedModel.LLMProviderOllama, Slug: "gemma4:12b", LLMModelLimits: sharedModel.LLMModelLimits{MaxOutputTokens: new(900)}},
 		{Provider: sharedModel.LLMProviderOpenRouter, Slug: "anthropic/claude-haiku-4.5"},
 	}}
 
@@ -35,9 +36,11 @@ func TestChooseModel(t *testing.T) {
 	var req sharedModel.AgentRunCreateRequest
 	require.NoError(t, runs.chooseModel(ctx, &req))
 	require.Equal(t, "ollama/gemma4:12b", modelLabel(req), "none asked for: the first the assistant may use")
+	require.Equal(t, 900, *req.MaxTokens, "the limit its owner set")
 
 	req = sharedModel.AgentRunCreateRequest{ModelProvider: new("openrouter"), ModelName: new("anthropic/claude-haiku-4.5")}
 	require.NoError(t, runs.chooseModel(ctx, &req))
+	require.Nil(t, req.MaxTokens, "no limit unless one is set")
 
 	for _, name := range [][2]string{{"openai", "kept-off"}, {"anthropic", "claude-sonnet-4-6"}, {"openrouter", "gemma4:12b"}} {
 		req = sharedModel.AgentRunCreateRequest{ModelProvider: &name[0], ModelName: &name[1]}

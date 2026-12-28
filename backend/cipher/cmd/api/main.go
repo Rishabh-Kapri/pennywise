@@ -190,6 +190,7 @@ func main() {
 		budgetApi.POST("/categories/describe", handler.SuggestCategoryDescription(service.CategoryDescriber{Chain: chain}))
 		budgetApi.POST("/statements/extract", handler.ExtractStatement(service.StatementExtractor{Chain: chain}))
 		budgetApi.POST("/llm/models/test", llmProviderHandler.TestModel)
+		budgetApi.GET("/llm/providers/:provider/models", llmProviderHandler.ListModels)
 
 		learned := handler.Memory{Merchants: merchants}
 		budgetApi.GET("/memory", learned.List)

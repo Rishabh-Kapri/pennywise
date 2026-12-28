@@ -1,3 +1,4 @@
+import type { ModelLimits } from './listedModels';
 import type { ModelPrivacy } from './modelPrivacy';
 
 /** Wizard steps in order; mirrors model.OnboardingSteps on the API. */
@@ -32,6 +33,8 @@ export interface AIProvider {
   apiKeyHint?: string;
   baseUrl?: string;
   enabled: boolean;
+  /** What every model on the key may be sent, by task, unless the model has its own rule. */
+  privacy?: ModelPrivacy;
 }
 
 /** PUT body. Leave apiKey out to keep the saved key. */
@@ -48,7 +51,7 @@ export interface UpsertAIProviderPayload {
 export type AIModelKind = 'chat' | 'decision' | 'embedding';
 
 /** A model the user runs with one of their keys (user_llm_models row). */
-export interface AIModel {
+export interface AIModel extends ModelLimits {
   id: string;
   providerId: string;
   provider: AIProviderName;
@@ -65,7 +68,7 @@ export interface AIModel {
   priceOutputPerMTokMicros?: number;
   /** Decision models only. */
   endpoint?: string;
-  /** What it may be sent, by task. */
+  /** What it may be sent, by task: its own rules over its key's. */
   privacy?: ModelPrivacy;
   isDefault: boolean;
   /** A disabled model is kept but never run. */

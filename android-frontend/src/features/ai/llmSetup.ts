@@ -1,4 +1,5 @@
 import { apiClient } from '../../utils/api';
+import type { ListedModel, ModelLimits } from './listedModels';
 import type { ModelPrivacy } from './modelPrivacy';
 
 export type AIProviderName = 'openai' | 'anthropic' | 'openrouter' | 'ollama' | 'lumo' | 'typesafe';
@@ -12,16 +13,18 @@ export interface AIProvider {
   apiKeyHint?: string;
   baseUrl?: string;
   enabled: boolean;
+  /** What every model on the key may be sent, by task, unless the model has its own rule. */
+  privacy?: ModelPrivacy;
 }
 
-export interface AIModel {
+export interface AIModel extends ModelLimits {
   id: string;
   providerId: string;
   provider: AIProviderName;
   kind: AIModelKind;
   slug: string;
   endpoint?: string;
-  /** What it may be sent, by task. */
+  /** What it may be sent, by task: its own rules over its key's. */
   privacy?: ModelPrivacy;
   isDefault: boolean;
   enabled: boolean;
@@ -56,17 +59,20 @@ export const AI_PROVIDERS: Record<
     defaultEmbeddingModel?: string;
     selfHosted?: boolean;
     serverPlaceholder?: string;
+    /** Its models can be picked from the provider's own list. */
+    listsModels?: boolean;
     /** Set only for decision-only providers, which fill in the model form. */
     decisionModel?: { slug: string; endpoint: string };
   }
 > = {
-  openai: { label: 'OpenAI', mark: 'OA', defaultChatModel: 'gpt-4o-mini' },
-  anthropic: { label: 'Anthropic', mark: 'An', defaultChatModel: 'claude-haiku-4-5' },
+  openai: { label: 'OpenAI', mark: 'OA', defaultChatModel: 'gpt-4o-mini', listsModels: true },
+  anthropic: { label: 'Anthropic', mark: 'An', defaultChatModel: 'claude-haiku-4-5', listsModels: true },
   openrouter: {
     label: 'OpenRouter',
     mark: 'OR',
     defaultChatModel: 'google/gemini-2.5-flash',
-    defaultEmbeddingModel: 'baai/bge-m3'
+    defaultEmbeddingModel: 'baai/bge-m3',
+    listsModels: true
   },
   ollama: {
     label: 'Ollama (self-hosted)',
@@ -74,7 +80,8 @@ export const AI_PROVIDERS: Record<
     defaultChatModel: 'gemma4:12b',
     defaultEmbeddingModel: 'bge-m3',
     selfHosted: true,
-    serverPlaceholder: 'http://192.168.1.20:11434'
+    serverPlaceholder: 'http://192.168.1.20:11434',
+    listsModels: true
   },
   lumo: {
     label: 'Lumo (lumo-tamer)',
@@ -146,6 +153,13 @@ export const llmApi = {
   saveProvider: (provider: AIProviderName, body: { apiKey?: string; baseUrl?: string; enabled?: boolean }) =>
     apiClient.put<AIProvider>(`ai-providers/${provider}`, body),
   deleteProvider: (provider: AIProviderName) => apiClient.delete<void>(`ai-providers/${provider}`),
+  setProviderPrivacy: (provider: AIProviderName, privacy: ModelPrivacy) =>
+    apiClient.put<AIProvider>(`ai-providers/${provider}/privacy`, { privacy }),
+  /** The chat models the provider offers this key. */
+  listed: (provider: AIProviderName) => apiClient.get<ListedModel[]>(`ai-providers/${provider}/models`),
+  /** Adds models picked from that list, with the prices on it. They aren't tested. */
+  addListed: (provider: AIProviderName, slugs: string[]) => apiClient.post<AIModel[]>('ai-models/listed', { provider, slugs }),
+  setLimits: (id: string, limits: ModelLimits) => apiClient.put<AIModel>(`ai-models/${id}/limits`, limits),
   models: () => apiClient.get<AIModel[]>('ai-models'),
   createModel: (body: {
     provider: AIProviderName;
