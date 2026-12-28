@@ -290,7 +290,7 @@ Reference: https://mastra.ai/docs/memory/observational-memory#async-buffering
 
 **Pennywise shape:**
 
-`backend/cipher/agent/memory/memory.go` should own the conversation memory lifecycle:
+`backend/cipher/internal/agent/conversation` should own the conversation memory lifecycle:
 
 ```go
 type Memory interface {
@@ -312,7 +312,7 @@ type Memory interface {
 
 **Runtime hook point:**
 
-`backend/cipher/agent/runtime/agent.go` is the right boundary for both sides of the hook because `Agent.Run` already owns tool injection, system prompt injection, the bounded tool loop, final assistant output, normalized message parts, and run metadata.
+`backend/cipher/internal/agent/runtime/agent.go` is the right boundary for both sides of the hook because `Agent.Run` already owns tool injection, system prompt injection, the bounded tool loop, final assistant output, normalized message parts, and run metadata.
 
 Memory should be enabled per run:
 

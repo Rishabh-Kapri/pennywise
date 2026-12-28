@@ -3,7 +3,7 @@ package resolver
 import (
 	"context"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/decisions"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/decisions"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/client"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"

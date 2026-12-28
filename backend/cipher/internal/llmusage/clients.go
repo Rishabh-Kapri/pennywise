@@ -7,8 +7,8 @@ import (
 	"math"
 	"time"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/decisions"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/decisions"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/llm"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/client"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"

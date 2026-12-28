@@ -56,7 +56,7 @@ Paths are under `backend/` unless they start with a frontend folder.
 | Per-model client cache | `cipher/internal/resolver/resolver.go` |
 | Old per-budget chat resolver, model tests | `cipher/internal/userllm/resolver.go` |
 | Step adapters | `cipher/internal/adapters/{decisions,llm,alias,regex}` |
-| Decisions provider | `cipher/agent/decisions/providers/openrouter.go` |
+| Decisions provider | `cipher/internal/agent/decisions/providers/openrouter.go` |
 | Message job handlers | `cipher/internal/worker/` (one file per step) |
 | Statement line parsing | `shared/utils/narration/` |
 | Create and learn | `go-pennywise-api/internal/service/messageJob.go` |

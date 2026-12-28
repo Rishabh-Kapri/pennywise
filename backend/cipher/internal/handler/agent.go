@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agentrun"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/run"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -13,10 +13,10 @@ import (
 )
 
 type AgentHandler struct {
-	service *agentrun.AgentService
+	service *run.AgentService
 }
 
-func NewAgentHandler(service *agentrun.AgentService) *AgentHandler {
+func NewAgentHandler(service *run.AgentService) *AgentHandler {
 	return &AgentHandler{service: service}
 }
 
@@ -30,7 +30,7 @@ func (h *AgentHandler) CreateRun(c *gin.Context) {
 
 	res, err := h.service.CreateRun(ctx, req)
 	if err != nil {
-		var clarify *agentrun.ClarifyError
+		var clarify *run.ClarifyError
 		if errors.As(err, &clarify) {
 			c.JSON(http.StatusUnprocessableEntity, gin.H{"clarify": clarify.Prompt})
 			return

@@ -29,7 +29,7 @@ Requires a reachable Ollama endpoint (`OLLAMA_URL`); it is intentionally not par
 
 - `cmd/api`, `cmd/backfill` — entry points
 - `internal/service/` — message, statement and receipt pipelines
-- `agent/` — agent runtime: `runtime/` (loop + streaming), `llm/providers/` (ollama/openai/anthropic/openrouter/lumo), `tools/`, `memory/`, `context/`
+- `internal/agent/` — agent runtime: `runtime/` (loop + streaming), `run/`, `llm/providers/` (ollama/openai/anthropic/openrouter/lumo), `tools/`, `conversation/` (a chat's context), `context/` (prompts)
 
 ## Environment
 

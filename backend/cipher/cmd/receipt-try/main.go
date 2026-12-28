@@ -23,8 +23,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm/providers"
 	receiptAdapter "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/receipt"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/llm/providers"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/receipt"
 	"github.com/google/uuid"

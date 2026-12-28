@@ -14,11 +14,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/memory"
-	agent "github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/runtime"
 	receiptAdapter "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/receipt"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agentrun"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agenttools"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/conversation"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/run"
+	agent "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/runtime"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/tools"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/config"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/factory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/handler"
@@ -138,7 +138,7 @@ func main() {
 		Saver: agent.RunSaver{
 			PennywiseAPI: pennywiseHttpTransport,
 			RunStore:     database.Agent,
-			Observer:     memory.NewObserver(database.AgentMemory, llmResolver, agentLocation),
+			Observer:     conversation.NewObserver(database.AgentMemory, llmResolver, agentLocation),
 		},
 		MaxTurns:     cfg.AgentMaxTurns,
 		MaxToolCalls: cfg.AgentMaxToolCalls,
@@ -152,7 +152,7 @@ func main() {
 	emailExtractor := &service.EmailExtractor{Chain: chain, Tracer: tel.Tracer}
 	transactionEmbedder := &service.TransactionEmbedder{Emails: emailExtractor, Embedder: budgetEmbedder}
 
-	agentService := agentrun.NewAgentService(chatAgent, memory.NewContextBuilder(database.AgentMemory), agentrun.Titles{
+	agentService := run.NewAgentService(chatAgent, conversation.NewContextBuilder(database.AgentMemory), run.Titles{
 		LLMResolver:  llmResolver,
 		Model:        cfg.AgentTitleModel,
 		PennywiseAPI: pennywiseHttpTransport,
@@ -176,7 +176,7 @@ func main() {
 		// Connected agents sign in with a key of their own.
 		api.Any("/mcp", handler.MCP{
 			Keys: service.AgentKeys{Repo: database.AgentConnection, Members: database.BudgetMember},
-			Tools: agenttools.New(agenttools.Deps{
+			Tools: tools.NewBudgetTools(tools.BudgetDeps{
 				Data: database.AgentData, Sync: database.SyncStatus, Accounts: database.Account,
 				Groups: database.CategoryGroup, Ready: database.Category, Transactions: database.Transaction,
 			}),

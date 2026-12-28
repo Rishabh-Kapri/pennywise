@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/tools"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/tools"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/config"
 	longterm "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/memory"
 	sharedFactory "github.com/Rishabh-Kapri/pennywise/backend/shared/factory"
