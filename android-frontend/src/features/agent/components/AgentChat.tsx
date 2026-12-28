@@ -4,7 +4,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { layout } from '../../../components/layout';
 import { PickerModal } from '../../../components/Picker';
 import { spacing } from '../../../theme';
-import { AGENT_MODEL_OPTIONS } from '../models';
+import { AI_PROVIDERS, type AIProviderName } from '../../ai/llmSetup';
+import { modelKey } from '../chatModels';
 import type { AgentChatMessage } from '../types';
 import { useAgentChat } from '../useAgentChat';
 import { ChatMessage } from './ChatMessage';
@@ -75,7 +76,10 @@ export function AgentChat() {
             value={draft}
             onChange={setDraft}
             chat={chat}
-            onPickModel={() => setIsModelOpen(true)}
+            onPickModel={() => {
+              chat.refreshModels();
+              setIsModelOpen(true);
+            }}
             onSend={() => submitMessage(draft)}
           />
         </KeyboardAvoidingView>
@@ -84,12 +88,12 @@ export function AgentChat() {
       <PickerModal
         visible={isModelOpen}
         title="Model"
-        options={AGENT_MODEL_OPTIONS.map((option) => ({
-          id: option.key,
-          label: option.label,
-          sublabel: option.provider
+        options={(chat.models ?? []).map((model) => ({
+          id: modelKey(model),
+          label: model.name,
+          sublabel: AI_PROVIDERS[model.provider as AIProviderName]?.label ?? model.provider
         }))}
-        selectedId={chat.modelKey}
+        selectedId={chat.model && modelKey(chat.model)}
         searchPlaceholder="Search models"
         onSelect={(key) => {
           if (key) chat.selectModel(key);

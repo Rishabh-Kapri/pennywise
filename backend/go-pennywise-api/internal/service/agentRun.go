@@ -23,6 +23,7 @@ type AgentRuns struct {
 	Client *AgentClient
 	Repo   repository.AgentRepository
 	Tx     repository.DBTxn
+	Models usableModels
 }
 
 func (s AgentRuns) CreateRun(
@@ -51,6 +52,9 @@ func (s AgentRuns) CreateRun(
 		return nil, err
 	}
 	if err := normalizeAgentModel(&req); err != nil {
+		return nil, err
+	}
+	if err := s.chooseModel(ctx, &req); err != nil {
 		return nil, err
 	}
 

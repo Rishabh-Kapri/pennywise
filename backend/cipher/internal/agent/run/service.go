@@ -201,7 +201,7 @@ func (s *AgentService) executeRun(
 		req.ConversationMetadata["titleSource"] == "auto" {
 
 		ctxBackground := llmusage.WithAgentRun(utils.DetachedRequestContext(ctx), *req.RunID)
-		go s.titles.update(ctxBackground, budgetID, userID, *req.ConversationID, req.Message)
+		go s.titles.update(ctxBackground, budgetID, userID, *req.ConversationID, chatReq.Provider, chatReq.Model, req.Message)
 	}
 
 	run := &sharedModel.AgentRun{

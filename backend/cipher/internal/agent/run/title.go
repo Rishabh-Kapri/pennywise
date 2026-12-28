@@ -20,7 +20,7 @@ import (
 
 // titleMaxTokens must leave room for reasoning-capable models, which draw their
 // internal tokens from the same budget. Too small a value returns empty output.
-const titleMaxTokens = 128
+const titleMaxTokens = 512
 
 // fallbackTitleMaxChars bounds the truncated-message title used when the title
 // model is unavailable.
@@ -28,24 +28,22 @@ const fallbackTitleMaxChars = 60
 
 // Titles names conversations after their first message.
 type Titles struct {
-	LLMResolver llm.LLMResolver
-	// Model is the "provider/model" that titles conversations. When empty the
-	// resolver's default provider and model are used.
-	Model        string
+	LLMResolver  llm.LLMResolver
 	PennywiseAPI *transport.Client
 	Events       *agent.ChatEvents
 }
 
-// update titles the conversation from message and shows the title in the chat.
+// update titles the conversation from message, with the model that answered it,
+// and shows the title in the chat.
 // A failure is logged: a conversation can do without a title.
-func (t Titles) update(ctx context.Context, budgetID, userID, conversationID uuid.UUID, message string) {
+func (t Titles) update(ctx context.Context, budgetID, userID, conversationID uuid.UUID, provider, model, message string) {
 	log := logger.Logger(ctx)
 
 	// Falling back to a truncated first message keeps the conversation
 	// labelled when the title model is unavailable or misconfigured.
 	title := fallbackTitle(message)
 
-	if generated, err := t.generate(ctx, message); err != nil {
+	if generated, err := t.generate(ctx, provider, model, message); err != nil {
 		log.Error("error while generating title, using fallback", "status", errs.StatusOf(err))
 	} else if generated != "" {
 		title = generated
@@ -69,14 +67,14 @@ func (t Titles) update(ctx context.Context, budgetID, userID, conversationID uui
 // generate asks the title model for a short conversation title. It returns
 // an empty string with no error when the model produced nothing usable, so the
 // caller can fall back without treating it as a failure.
-func (t Titles) generate(ctx context.Context, message string) (string, error) {
-	titleReq := titleChatRequest(t.Model, message)
+func (t Titles) generate(ctx context.Context, provider, model, message string) (string, error) {
+	titleReq := titleChatRequest(provider, model, message)
 
-	client, model, err := t.LLMResolver.Resolve(ctx, titleReq.Provider, titleReq.Model)
+	client, resolved, err := t.LLMResolver.Resolve(ctx, titleReq.Provider, titleReq.Model)
 	if err != nil {
-		return "", fmt.Errorf("resolving title model %q: %w", t.Model, err)
+		return "", fmt.Errorf("resolving title model %q: %w", model, err)
 	}
-	titleReq.Model = model
+	titleReq.Model = resolved
 
 	titleRes, err := client.Chat(llmusage.WithPurpose(ctx, sharedModel.LLMPurposeTitle), titleReq, nil)
 	if err != nil {
@@ -95,21 +93,13 @@ func fallbackTitle(message string) string {
 	return title
 }
 
-// titleChatRequest builds the title request. The configured model is
-// "provider/model", but a bare "model" is accepted and resolves against the
-// registry's default provider — indexing a split blindly used to panic here.
-func titleChatRequest(model, message string) sharedModel.ChatRequest {
-	provider, modelName, found := strings.Cut(strings.TrimSpace(model), "/")
-	if !found {
-		// No provider prefix: treat the whole value as a model name and let the
-		// resolver pick the provider. An empty value resolves to both defaults.
-		provider, modelName = "", provider
-	}
-
-	return sharedModel.ChatRequest{
+func titleChatRequest(provider, model, message string) sharedModel.ChatRequest {
+	req := sharedModel.ChatRequest{
 		Provider:  provider,
-		Model:     modelName,
+		Model:     model,
 		MaxTokens: titleMaxTokens,
 		Messages:  llm.Prompt(agentPrompts.TitleGenerationPrompt, message),
 	}
+	llm.SkipThinking(&req)
+	return req
 }

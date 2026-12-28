@@ -38,6 +38,8 @@ type finishedRun struct {
 	conversationID string
 	messageID      string
 	traceID        string
+	provider       string
+	model          string
 	budgetID       uuid.UUID
 	userID         uuid.UUID
 
@@ -89,6 +91,8 @@ func (s RunSaver) save(ctx context.Context, run finishedRun) error {
 				BudgetID:       run.budgetID,
 				UserID:         run.userID,
 				ConversationID: conversationID,
+				Provider:       run.provider,
+				Model:          run.model,
 				Messages:       run.messages,
 			})
 		}

@@ -3,6 +3,7 @@ package conversation
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"testing"
 	"time"
@@ -32,7 +33,10 @@ func (r *observationRepo) CreateObservationalMemory(_ context.Context, data mode
 
 type observer struct{ llm.LLM }
 
-func (observer) Chat(context.Context, model.ChatRequest, *string) (*model.ChatResponse, error) {
+func (observer) Chat(_ context.Context, req model.ChatRequest, _ *string) (*model.ChatResponse, error) {
+	if req.Provider != "ollama" || req.Model != "local" {
+		return nil, errors.New("the memory must be written by the chat's own model")
+	}
 	return &model.ChatResponse{
 		Message: textMessage(model.RoleAssistant, 1, `{"observations":[{"text":"synthetic-private-observation"}]}`),
 		Usage:   model.Usage{OutputTokens: 15},
@@ -49,11 +53,11 @@ func TestObservationLogExcludesContent(t *testing.T) {
 	defer slog.SetDefault(original)
 	repo := &observationRepo{}
 	resolver := llm.NewLLMRegistry(map[string]llm.RegistryEntry{
-		"openrouter": {Client: llm.NewObservedLLM(observer{}, tel, "test")},
-	}, []string{"openrouter"})
+		"ollama": {Client: llm.NewObservedLLM(observer{}, tel, "test")},
+	}, []string{"ollama"})
 	m := NewObserver(repo, resolver, time.UTC)
 	m.countTokens = func([]model.AgentMessage) (int, error) { return 8000, nil }
-	require.NoError(t, m.OnRunPersisted(ctx, AgentRunData{Messages: []model.AgentMessage{
+	require.NoError(t, m.OnRunPersisted(ctx, AgentRunData{Provider: "ollama", Model: "local", Messages: []model.AgentMessage{
 		textMessage(model.RoleUser, 1, "synthetic-private-question"),
 	}}))
 	require.Len(t, repo.saved.Observations, 1)
@@ -68,11 +72,11 @@ func TestObserverSkipsPurchaseChatsWhenModelCannotReadReceipts(t *testing.T) {
 	require.NoError(t, err)
 	repo := &observationRepo{}
 	resolver := llm.NewLLMRegistry(map[string]llm.RegistryEntry{
-		"openrouter": {Client: llm.NewObservedLLM(observer{}, tel, "test")},
-	}, []string{"openrouter"})
+		"ollama": {Client: llm.NewObservedLLM(observer{}, tel, "test")},
+	}, []string{"ollama"})
 	m := NewObserver(repo, resolver, time.UTC)
 	m.countTokens = func([]model.AgentMessage) (int, error) { return 8000, nil }
-	require.NoError(t, m.OnRunPersisted(ctx, AgentRunData{Messages: []model.AgentMessage{
+	require.NoError(t, m.OnRunPersisted(ctx, AgentRunData{Provider: "ollama", Model: "local", Messages: []model.AgentMessage{
 		textMessage(model.RoleUser, 1, "What did I buy?"),
 		{Role: model.RoleAssistant, Sequence: 2, ToolCalls: []model.ToolCall{{Name: privacy.PurchasesTool}}},
 		textMessage(model.RoleAssistant, 3, "synthetic-private-receipt"),

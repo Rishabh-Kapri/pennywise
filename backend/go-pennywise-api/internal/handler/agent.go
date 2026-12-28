@@ -37,6 +37,12 @@ func (h AgentHandler) ConversationUsage(c *gin.Context) {
 	}
 }
 
+// ChatModels is GET /agent/models: what the assistant can answer with.
+func (h AgentHandler) ChatModels(c *gin.Context) {
+	models, err := h.Runs.ChatModels(c.Request.Context())
+	answer(c, http.StatusOK, models, err, http.StatusInternalServerError)
+}
+
 func (h AgentHandler) CreateRun(c *gin.Context) {
 	var body model.AgentRunCreateRequest
 	if bindJSON(c, &body) {

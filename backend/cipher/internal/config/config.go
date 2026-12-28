@@ -34,10 +34,6 @@ type Config struct {
 	// AllowPrivateLLMURLs lets a user's Ollama URL reach private addresses.
 	// Only for single-tenant self-hosting.
 	AllowPrivateLLMURLs bool
-	// AgentTitleModel is the "provider/model" used to generate conversation
-	// titles. Empty means "use the resolver's default provider and model", which
-	// is what keeps titles working on whatever provider is actually configured.
-	AgentTitleModel string
 	// AgentMaxTurns and AgentMaxToolCalls bound a single chat run. Zero means use
 	// the agent's built-in defaults.
 	AgentMaxTurns     int
@@ -115,7 +111,6 @@ func Load() Config {
 		InternalAuthToken:        os.Getenv("INTERNAL_AUTH_TOKEN"),
 		ServiceTokens:            os.Getenv("SERVICE_TOKENS"),
 		Port:                     port,
-		AgentTitleModel:          strings.TrimSpace(os.Getenv("AGENT_TITLE_MODEL")),
 		AgentMaxTurns:            envInt("AGENT_MAX_TURNS"),
 		AgentMaxToolCalls:        envInt("AGENT_MAX_TOOL_CALLS"),
 		AgentReadOnlyDatabaseURL: strings.TrimSpace(os.Getenv("AGENT_DB_URL")),

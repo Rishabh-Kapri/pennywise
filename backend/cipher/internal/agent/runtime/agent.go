@@ -168,6 +168,7 @@ func (a *Agent) Run(
 			r.stopReason = string(sharedModel.StopReasonError)
 		}
 		r.messages, r.messageParts = r.req.Messages, r.reply.parts
+		r.provider, r.model = r.req.Provider, r.req.Model
 		// Publish a terminal event only after the answer is visible to the API.
 		if saveErr := a.Saver.save(ctx, r.finishedRun); err == nil {
 			err = saveErr

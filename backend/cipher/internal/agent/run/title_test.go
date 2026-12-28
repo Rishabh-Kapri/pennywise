@@ -5,67 +5,16 @@ import (
 	"testing"
 )
 
-func TestTitleChatRequestModelParsing(t *testing.T) {
-	tests := []struct {
-		name         string
-		model        string
-		wantProvider string
-		wantModel    string
-	}{
-		{
-			name:         "provider and model",
-			model:        "openai/gpt-4o",
-			wantProvider: "openai",
-			wantModel:    "gpt-4o",
-		},
-		{
-			// OpenRouter model ids contain a slash of their own; only the first
-			// separator may be consumed.
-			name:         "provider and model with slash in model name",
-			model:        "openrouter/anthropic/claude-haiku-4.5",
-			wantProvider: "openrouter",
-			wantModel:    "anthropic/claude-haiku-4.5",
-		},
-		{
-			// A bare model name must resolve against the registry default provider
-			// rather than panicking on a missing split element.
-			name:         "bare model name",
-			model:        "claude-sonnet-4-6",
-			wantProvider: "",
-			wantModel:    "claude-sonnet-4-6",
-		},
-		{
-			// Unset config: both provider and model come from the registry.
-			name:         "empty model",
-			model:        "",
-			wantProvider: "",
-			wantModel:    "",
-		},
-		{
-			name:         "surrounding whitespace",
-			model:        "  openai/gpt-4o  ",
-			wantProvider: "openai",
-			wantModel:    "gpt-4o",
-		},
+func TestTitleUsesTheChatsModel(t *testing.T) {
+	req := titleChatRequest("ollama", "gemma4:12b", "How much did I spend on groceries?")
+	if req.Provider != "ollama" || req.Model != "gemma4:12b" || req.MaxTokens != titleMaxTokens || len(req.Messages) != 2 {
+		t.Fatalf("title request = %+v", req)
 	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			req := titleChatRequest(tc.model, "How much did I spend on groceries?")
-
-			if req.Provider != tc.wantProvider {
-				t.Errorf("provider = %q, want %q", req.Provider, tc.wantProvider)
-			}
-			if req.Model != tc.wantModel {
-				t.Errorf("model = %q, want %q", req.Model, tc.wantModel)
-			}
-			if req.MaxTokens != titleMaxTokens {
-				t.Errorf("maxTokens = %d, want %d", req.MaxTokens, titleMaxTokens)
-			}
-			if len(req.Messages) != 2 {
-				t.Fatalf("message count = %d, want 2", len(req.Messages))
-			}
-		})
+	if req.ReasoningEffort != "low" {
+		t.Error("a local thinking model would use the whole title up on its reasoning")
+	}
+	if req := titleChatRequest("openai", "gpt-4o", "hi"); req.ReasoningEffort != "" {
+		t.Error("gpt-4o refuses a reasoning setting")
 	}
 }
 

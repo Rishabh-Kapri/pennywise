@@ -4,6 +4,7 @@ import { ChevronDown, Send } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../../../components/AppText';
 import { colors, spacing } from '../../../theme';
+import { shortModelName } from '../chatModels';
 import type { Chat } from '../useAgentChat';
 import { AGENT_NAME } from '../agentEvents';
 import { pressStyles } from './pressStyles';
@@ -58,7 +59,7 @@ export function Composer({
           onPress={onPickModel}
         >
           <AppText muted numberOfLines={1} style={styles.modelButtonText}>
-            {chat.model.shortLabel ?? chat.model.label}
+            {chat.model ? shortModelName(chat.model) : chat.models ? 'No model' : 'Model'}
           </AppText>
           <ChevronDown size={14} color={colors.muted} />
         </Pressable>

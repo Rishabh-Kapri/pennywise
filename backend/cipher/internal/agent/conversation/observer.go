@@ -59,7 +59,11 @@ type AgentRunData struct {
 	BudgetID       uuid.UUID
 	UserID         uuid.UUID
 	ConversationID uuid.UUID
-	Messages       []sharedModel.AgentMessage
+	// Provider and Model answered the run. Its memory is written by them too, so
+	// a chat with a model on the owner's server never reaches another one.
+	Provider string
+	Model    string
+	Messages []sharedModel.AgentMessage
 }
 
 // OnRunPersisted is called after the agent run is finished. It creates
@@ -94,7 +98,7 @@ func (o *Observer) OnRunPersisted(ctx context.Context, data AgentRunData) error 
 		return nil
 	}
 
-	client, model, err := o.llmResolver.Resolve(ctx, "openrouter", "google/gemini-2.5-flash")
+	client, model, err := o.llmResolver.Resolve(ctx, data.Provider, data.Model)
 	if err != nil {
 		log.Error("error while resolving llm for memory persistence", "error", err)
 		return nil
@@ -106,7 +110,7 @@ func (o *Observer) OnRunPersisted(ctx context.Context, data AgentRunData) error 
 	}
 
 	chatReq := sharedModel.ChatRequest{
-		Provider:    "openrouter",
+		Provider:    data.Provider,
 		Model:       model,
 		Messages:    llm.Prompt(agentPrompts.ObservationalMemoryPrompt, transcript),
 		ToolChoice:  []sharedModel.ToolChoice{{Type: sharedModel.ToolChoiceNone}},
@@ -114,6 +118,7 @@ func (o *Observer) OnRunPersisted(ctx context.Context, data AgentRunData) error 
 		Temperature: 0.2,
 		ChatType:    sharedModel.MemoryChatType,
 	}
+	llm.SkipThinking(&chatReq)
 	conversationID := data.ConversationID.String()
 	res, err := client.Chat(llmusage.WithPurpose(ctx, sharedModel.LLMPurposeMemoryObserve), chatReq, &conversationID)
 	if err != nil {

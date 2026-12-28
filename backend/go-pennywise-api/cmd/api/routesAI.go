@@ -14,6 +14,7 @@ func (a *app) aiRoutes(r routes) {
 			Client: service.NewCipherAgentClient(a.cipher),
 			Repo:   a.db.Agent,
 			Tx:     a.db.DBTxn,
+			Models: a.db.UserLLMModel,
 		},
 	}
 	aiProviderHandler := handler.AIProviderHandler{Service: service.NewAIProviderService(
@@ -62,6 +63,7 @@ func (a *app) aiRoutes(r routes) {
 	memoryGroup.PUT("/payments/:id", r.write, learned)
 
 	agentGroup := r.budget("/api/agent")
+	agentGroup.GET("/models", r.read, agentHandler.ChatModels)
 	agentGroup.GET("/conversations", r.read, agentHandler.GetConversations)
 	agentGroup.GET("/conversations/:id/messages", r.read, agentHandler.GetConversationMessages)
 	agentGroup.GET("/conversations/:id/usage", r.read, agentHandler.ConversationUsage)

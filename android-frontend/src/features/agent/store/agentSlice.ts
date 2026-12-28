@@ -12,7 +12,7 @@ import type {
   ConversationMessage,
   MessagePart
 } from '../types';
-import { AGENT_MODEL_OPTIONS, DEFAULT_AGENT_MODEL_KEY } from '../models';
+import { chosenModel, type AgentModel } from '../chatModels';
 import {
   chatTitleFromMessages,
   cloneChatMessages,
@@ -31,7 +31,8 @@ const initialState: AgentState = {
   currentRunId: null,
   currentConversationId: null,
   currentStreamId: null,
-  selectedModelKey: DEFAULT_AGENT_MODEL_KEY,
+  models: null,
+  selectedModelKey: '',
   createRunLoading: 'idle',
   error: null,
   nextMessageId: 0
@@ -117,12 +118,13 @@ export const createAgentRun = createAsyncThunk<AgentRun, CreateAgentRunArgs, { s
   async (args, { getState }) => {
     const state = getState();
     const conversationId = args.conversationId ?? state.agent.currentConversationId ?? undefined;
-    const selectedModel = AGENT_MODEL_OPTIONS.find((option) => option.key === state.agent.selectedModelKey) ?? AGENT_MODEL_OPTIONS[0];
+    // With none loaded, the server uses the owner's default.
+    const model = chosenModel(state.agent.models ?? [], state.agent.selectedModelKey);
 
     const payload: AgentRunCreateRequest = {
       ...args,
-      modelProvider: args.modelProvider ?? selectedModel.provider,
-      modelName: args.modelName ?? selectedModel.modelName,
+      modelProvider: args.modelProvider ?? model?.provider,
+      modelName: args.modelName ?? model?.name,
       stream: true
     };
     if (conversationId) {
@@ -131,6 +133,10 @@ export const createAgentRun = createAsyncThunk<AgentRun, CreateAgentRunArgs, { s
 
     return apiClient.post<AgentRun>('agent/runs', payload);
   }
+);
+
+export const fetchAgentModels = createAsyncThunk<AgentModel[]>('agent/fetchModels', () =>
+  apiClient.get<AgentModel[]>('agent/models')
 );
 
 export const listAgentConversations = createAsyncThunk<AgentConversation[]>('agent/listConversations', async () => {
@@ -217,9 +223,7 @@ const agentSlice = createSlice({
       state.error = null;
     },
     setSelectedAgentModel: (state, action: PayloadAction<string>) => {
-      if (AGENT_MODEL_OPTIONS.some((option) => option.key === action.payload)) {
-        state.selectedModelKey = action.payload;
-      }
+      state.selectedModelKey = action.payload;
     },
     selectAgentConversation: (state, action: PayloadAction<string>) => {
       const conversation = state.chatHistoryById[action.payload];
@@ -284,6 +288,9 @@ const agentSlice = createSlice({
         });
         syncCurrentChatHistory(state);
       })
+      .addCase(fetchAgentModels.fulfilled, (state, action) => {
+        state.models = action.payload ?? [];
+      })
       .addCase(listAgentConversations.fulfilled, (state, action) => {
         mergeConversationHistory(state, action.payload);
       })
@@ -340,6 +347,7 @@ export const selectAgentChatHistory = createSelector(
 export const selectAgentCreateRunLoading = (state: RootState) => state.agent.createRunLoading;
 export const selectCurrentAgentConversationId = (state: RootState) => state.agent.currentConversationId;
 export const selectCurrentAgentStreamId = (state: RootState) => state.agent.currentStreamId;
+export const selectAgentModels = (state: RootState) => state.agent.models;
 export const selectSelectedAgentModelKey = (state: RootState) => state.agent.selectedModelKey;
 
 export default agentSlice.reducer;

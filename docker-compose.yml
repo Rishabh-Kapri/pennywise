@@ -132,9 +132,6 @@ services:
       # Self-hosting: lets a user's Ollama URL reach private addresses such as
       # host.docker.internal. Leave off for a multi-user deployment.
       ALLOW_PRIVATE_LLM_URLS: ${ALLOW_PRIVATE_LLM_URLS:-true}
-      # "provider/model" for conversation titles. A provider the user hasn't
-      # configured falls back to their primary provider and model.
-      AGENT_TITLE_MODEL: ${AGENT_TITLE_MODEL:-}
       AGENT_MAX_TURNS: ${AGENT_MAX_TURNS:-}
       AGENT_MAX_TOOL_CALLS: ${AGENT_MAX_TOOL_CALLS:-}
       # IANA zone the agent resolves "today" in. Containers default to UTC,

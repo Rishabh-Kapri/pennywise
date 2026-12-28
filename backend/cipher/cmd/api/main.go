@@ -154,7 +154,6 @@ func main() {
 
 	agentService := run.NewAgentService(chatAgent, conversation.NewContextBuilder(database.AgentMemory), run.Titles{
 		LLMResolver:  llmResolver,
-		Model:        cfg.AgentTitleModel,
 		PennywiseAPI: pennywiseHttpTransport,
 		Events:       chatEvents,
 	}, database.Agent)
