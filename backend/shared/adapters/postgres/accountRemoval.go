@@ -50,7 +50,8 @@ func (r *accountRemovalRepo) Usage(ctx context.Context, budget, account uuid.UUI
   JOIN accounts a ON a.id=g.account_id AND NOT a.deleted
   WHERE mine.budget_id=$1 AND mine.account_id=$2
   UNION ALL
-  SELECT 6,'goals',id,name,NULL,NULL FROM plan_goals WHERE budget_id=$1 AND loan_id=$2
+  SELECT 6,'goals',id,name,NULL,NULL FROM plan_goals g WHERE budget_id=$1
+   AND (loan_id=$2 OR EXISTS (SELECT FROM plan_goal_accounts h WHERE h.goal_id=g.id AND h.account_id=$2))
  ), ranked AS (
   SELECT *,row_number() OVER (PARTITION BY kind ORDER BY date DESC NULLS LAST,id) AS n FROM uses
  ), grouped AS (

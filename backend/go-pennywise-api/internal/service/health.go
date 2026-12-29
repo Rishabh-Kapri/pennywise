@@ -48,13 +48,18 @@ func (s Health) Get(ctx context.Context) (model.Health, error) {
 		return model.Health{}, err
 	}
 	list := assembleGoals(in, facts, goals)
-	fund := []uuid.UUID{}
+	fund, accounts := []uuid.UUID{}, []uuid.UUID{}
 	if g := emergencyGoal(list); g != nil {
 		for _, f := range g.Funds {
-			fund = append(fund, f.CategoryID)
+			if g.CategoriesCount {
+				fund = append(fund, f.CategoryID)
+			}
+		}
+		for _, a := range g.Accounts {
+			accounts = append(accounts, a.AccountID)
 		}
 	}
-	rest, err := s.Goals.Forecasts.Repo.HealthMonths(ctx, utils.MustBudgetID(ctx), fund, first, last)
+	rest, err := s.Goals.Forecasts.Repo.HealthMonths(ctx, utils.MustBudgetID(ctx), fund, accounts, first, last)
 	if err != nil {
 		return model.Health{}, err
 	}

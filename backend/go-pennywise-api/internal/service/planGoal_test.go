@@ -9,7 +9,7 @@ import (
 )
 
 func facts(cs ...model.PlanCategory) goalFacts {
-	f := goalFacts{month: "2026-06", categories: map[uuid.UUID]model.PlanCategory{}, loans: map[uuid.UUID]loanState{}}
+	f := goalFacts{month: "2026-06", categories: map[uuid.UUID]model.PlanCategory{}, accounts: map[uuid.UUID]model.Account{}, loans: map[uuid.UUID]loanState{}}
 	for _, c := range cs {
 		f.categories[c.ID] = c
 	}
@@ -92,11 +92,78 @@ func TestCheckGoal(t *testing.T) {
 		"no loan":       {Name: "x", Kind: "loan", Deadline: "2030-01"},
 		"twice":         {Name: "x", Kind: "spend", Funds: append(fund, fund...)},
 		"no amount":     {Name: "x", Kind: "spend", Funds: []model.GoalFund{{CategoryID: id}}},
+		"half a paisa":  {Name: "x", Kind: "spend", Amount: 1.005},
+		"no months":     {Name: "x", Kind: "emergency", Scope: "usual"},
+		"account twice": {Name: "x", Kind: "spend", Amount: 5, Accounts: []model.GoalAccount{{AccountID: id}, {AccountID: id}}},
 		"bad date":      {Name: "x", Kind: "spend", Funds: fund, Deadline: "2030-13"},
 	} {
 		require.ErrorIs(t, checkGoal(&g, "2026-06"), ErrInvalidPlanGoal, name)
 	}
 	g := model.PlanGoal{Name: " Trip ", Kind: "spend", Funds: fund, Months: 3, Scope: "usual", LoanID: &id}
 	require.NoError(t, checkGoal(&g, "2026-06"))
-	require.Equal(t, model.PlanGoal{Name: "Trip", Kind: "spend", Funds: fund, StartMonth: "2026-06"}, g)
+	require.Equal(t, model.PlanGoal{Name: "Trip", Kind: "spend", Amount: 10, Funds: fund, StartMonth: "2026-06"}, g, "an older app sends the parts only, and no accounts to change")
+}
+
+func TestTypedAmounts(t *testing.T) {
+	text := "  Rent and food  "
+	g := model.PlanGoal{Name: "Fund", Kind: "emergency", Amount: 400000, Months: 6, Scope: "essentials", Description: &text}
+	require.NoError(t, checkGoal(&g, "2026-06"), "no category is needed")
+	require.Equal(t, []any{0, "usual", "Rent and food"}, []any{g.Months, g.Scope, *g.Description})
+
+	p := facts(model.PlanCategory{ID: uuid.New(), Usual: 50000}).progress(g)
+	require.Equal(t, []float64{400000, 0, 400000, 50000}, []float64{p.Target, p.Saved, p.Remaining, p.Baseline})
+	require.False(t, p.OnTrack)
+	require.Empty(t, p.Changes)
+}
+
+// Money moved to a tracked account leaves its category, and is still saved.
+func TestGoalInTrackedAccounts(t *testing.T) {
+	value := 100000.
+	fund := model.PlanCategory{ID: uuid.New(), Name: "Safety net", Available: 2000, Budgeted: 10000, Pace: 10000, Usual: 10000}
+	food := model.PlanCategory{ID: uuid.New(), Name: "Food", Usual: 40000}
+	f := facts(fund, food)
+	deposit, second, savings := uuid.New(), uuid.New(), uuid.New()
+	f.accounts[deposit] = model.Account{ID: deposit, Name: "Emergency", Type: "asset", Balance: 90000, Value: &value}
+	f.accounts[second] = model.Account{ID: second, Name: "Deposit", Type: "asset", Balance: 50000}
+	f.accounts[savings] = model.Account{ID: savings, Name: "Savings", Type: "savings", Balance: 30000}
+	g := model.PlanGoal{Kind: "emergency", Amount: 400000, Scope: "usual", Deadline: "2027-05", Funds: []model.GoalFund{{CategoryID: fund.ID}},
+		Accounts: []model.GoalAccount{{AccountID: deposit, Moved: 8000, Pace: 9000}, {AccountID: second}}}
+	p := f.progress(g)
+	require.Equal(t, 152000., p.Saved, "both accounts at their value, and what waits in the category")
+	require.Equal(t, 40000., p.Baseline, "saving isn't an expense")
+	require.Equal(t, 3.8, p.Covered)
+	require.Equal(t, 21500., p.Monthly, "258,000 over 12 months: this month's 10,000 is in already, and counts once")
+	require.Equal(t, 10000., p.Planned, "assigning and moving are one contribution")
+	require.Equal(t, model.GoalTypeMonthlyFunding, p.Changes[0].To.Type, "a balance to keep would be moved away each month")
+	require.Equal(t, 21500., p.Changes[0].To.Target)
+	require.Equal(t, "Emergency", p.Accounts[0].Name)
+	require.Empty(t, g.Accounts[0].Name, "the stored goal is left alone")
+
+	fund.Goal = &p.Changes[0].To
+	f.categories[fund.ID] = fund
+	p = f.progress(g)
+	require.True(t, p.OnTrack)
+	require.Empty(t, p.Changes)
+
+	// Inside the budget, the account and the category hold the same money.
+	g.Accounts = append(g.Accounts, model.GoalAccount{AccountID: savings})
+	p = f.progress(g)
+	require.False(t, p.CategoriesCount)
+	require.Equal(t, 180000., p.Saved)
+
+	// Without a category, what goes in decides.
+	g.Accounts, g.Funds = []model.GoalAccount{{AccountID: deposit, Moved: 5000, Pace: 9000}}, nil
+	p = f.progress(g)
+	require.Equal(t, 9000., p.Planned)
+	require.Equal(t, "2029-03", p.Projected, "305,000 at 9,000 a month, this month's included")
+	require.Empty(t, p.Changes)
+}
+
+func TestSpendGoalWithOneAmount(t *testing.T) {
+	trip := model.PlanCategory{ID: uuid.New(), Name: "Trip", Available: 5000}
+	f := facts(trip)
+	g := model.PlanGoal{Kind: "spend", Amount: 50000, Deadline: "2026-08", Funds: []model.GoalFund{{CategoryID: trip.ID, Spent: 15000}}}
+	p := f.progress(g)
+	require.Equal(t, []float64{50000, 15000, 5000, 30000, 10000}, []float64{p.Target, p.Spent, p.Saved, p.Remaining, p.Monthly})
+	require.Equal(t, model.CategoryGoal{Type: "NEED", Target: 35000, Cadence: "none", CadenceFrequency: 1, TargetMonth: "2026-08", CreationMonth: "2026-06"}, p.Changes[0].To)
 }

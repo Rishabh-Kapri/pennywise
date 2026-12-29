@@ -1,29 +1,26 @@
 import { useState } from 'react';
-import { Button, Field, Input, Options, Segmented, Select } from '@/components/common';
+import { Button, Field, Input, Options, Segmented, Select, Textarea } from '@/components/common';
 import { getCurrentMonthKey, getSelectedMonthInHumanFormat } from '@/utils/date.utils';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
 import { KINDS, draftBaseline, draftInput, draftOf, newDraft, type Goal, type GoalInput, type GoalOptions } from './goals';
 import { useResource } from './useResource';
 import styles from './Plan.module.css';
 
-function CategoryChecks({
-  options,
-  chosen,
-  value,
-  onToggle,
-}: {
-  options: GoalOptions['categories'];
-  chosen: string[];
-  value: (c: GoalOptions['categories'][number]) => string;
-  onToggle: (id: string) => void;
-}) {
+type Check = { id: string; name: string; note: string; disabled?: boolean };
+
+function Checks({ options, chosen, onChange }: { options: Check[]; chosen: string[]; onChange: (ids: string[]) => void }) {
   return (
     <div className={styles.checks}>
-      {options.map((c) => (
-        <label key={c.id} className={styles.check}>
-          <input type="checkbox" checked={chosen.includes(c.id)} onChange={() => onToggle(c.id)} />
-          <span>
-            {c.name} <span className={styles.muted}>· {value(c)}</span>
+      {options.map((o) => (
+        <label key={o.id} className={styles.check}>
+          <input
+            type="checkbox"
+            checked={chosen.includes(o.id)}
+            disabled={o.disabled}
+            onChange={() => onChange(chosen.includes(o.id) ? chosen.filter((x) => x !== o.id) : [...chosen, o.id])}
+          />
+          <span className={o.disabled ? styles.muted : undefined}>
+            {o.name} <span className={styles.muted}>· {o.note}</span>
           </span>
         </label>
       ))}
@@ -51,12 +48,11 @@ export function GoalForm({
   const baseline = draftBaseline(d, options);
   const usual = draftBaseline({ ...d, scope: 'usual' }, options);
   const loan = options.loans.find((l) => l.id === d.loanId);
-  const toggle = (id: string) => {
-    const funds = { ...d.funds };
-    if (id in funds) delete funds[id];
-    else funds[id] = '';
-    set({ funds });
-  };
+  const taken = (o: { goalId?: string }) => !!o.goalId && o.goalId !== from?.id;
+  const addFund = (id: string) => id && set({ funds: d.kind === 'loan' ? { [id]: '' } : { ...d.funds, [id]: '' } });
+  const dropFund = (id: string) => set({ funds: Object.fromEntries(Object.entries(d.funds).filter(([key]) => key !== id)) });
+  const inBudget = options.accounts.some((a) => a.inBudget && d.accounts.includes(a.id));
+  const byAmount = d.kind === 'spend' || (d.kind === 'emergency' && d.measure === 'amount');
   return (
     <form
       className={styles.block}
@@ -67,12 +63,33 @@ export function GoalForm({
     >
       {!from && (
         <div className={styles.scrollX}>
-          <Segmented size="md" label="Kind of goal" options={KINDS} value={d.kind} onChange={(kind) => setD({ ...newDraft(kind), name: d.name })} />
+          <Segmented size="md" label="Kind of goal" options={KINDS} value={d.kind} onChange={(kind) => setD({ ...newDraft(kind), name: d.name, description: d.description })} />
+        </div>
+      )}
+      <Field label="Name">{(id) => <Input id={id} maxLength={100} value={d.name} onChange={(e) => set({ name: e.target.value })} />}</Field>
+      <Field label="Description (optional)">
+        {(id) => <Textarea id={id} rows={2} maxLength={500} value={d.description} onChange={(e) => set({ description: e.target.value })} />}
+      </Field>
+      {d.kind === 'emergency' && (
+        <div className={styles.scrollX}>
+          <Segmented
+            label="How much"
+            options={[
+              { value: 'amount', label: 'An amount' },
+              { value: 'months', label: 'Months of expenses' },
+            ]}
+            value={d.measure}
+            onChange={(measure) => set({ measure })}
+          />
         </div>
       )}
       <div className={styles.form}>
-        <Field label="Name">{(id) => <Input id={id} maxLength={100} value={d.name} onChange={(e) => set({ name: e.target.value })} />}</Field>
-        {d.kind === 'emergency' && (
+        {byAmount && (
+          <Field label="Amount ₹">
+            {(id) => <Input id={id} inputMode="decimal" value={d.amount} onChange={(e) => set({ amount: e.target.value })} />}
+          </Field>
+        )}
+        {d.kind === 'emergency' && !byAmount && (
           <Field label="Months to cover">
             {(id) => <Input id={id} inputMode="numeric" value={d.months} onChange={(e) => set({ months: e.target.value })} />}
           </Field>
@@ -91,7 +108,10 @@ export function GoalForm({
           {(id) => <Input id={id} type="month" min={getCurrentMonthKey()} value={d.deadline} onChange={(e) => set({ deadline: e.target.value })} />}
         </Field>
       </div>
-      {d.kind === 'emergency' && (
+      {d.kind === 'emergency' && byAmount && usual > 0 && (
+        <p className={styles.muted}>Your usual spending is {formatCurrency(usual)} a month, so six months is {formatCurrency(usual * 6)}.</p>
+      )}
+      {d.kind === 'emergency' && !byAmount && (
         <>
           <div className={styles.scrollX}>
             <Segmented
@@ -105,11 +125,10 @@ export function GoalForm({
             />
           </div>
           {d.scope === 'essentials' && (
-            <CategoryChecks
-              options={options.categories.filter((c) => c.usual > 0 || d.expenses.includes(c.id))}
+            <Checks
+              options={options.categories.filter((c) => c.usual > 0 || d.expenses.includes(c.id)).map((c) => ({ id: c.id, name: c.name, note: `${formatCurrency(c.usual)} a month` }))}
               chosen={d.expenses}
-              value={(c) => `${formatCurrency(c.usual)} a month`}
-              onToggle={(id) => set({ expenses: d.expenses.includes(id) ? d.expenses.filter((x) => x !== id) : [...d.expenses, id] })}
+              onChange={(expenses) => set({ expenses })}
             />
           )}
           <p className={styles.muted}>
@@ -125,37 +144,49 @@ export function GoalForm({
           {loan.payoff ? `With the EMI alone it ends in ${getSelectedMonthInHumanFormat(loan.payoff)}.` : 'The EMI doesn’t cover its interest.'}
         </p>
       )}
-      <div>
-        <p className={styles.name}>
-          {d.kind === 'loan' ? 'Where the extra payments are set aside' : d.kind === 'spend' ? 'What it’s made of' : 'Where the money is kept'}
-        </p>
-        <p className={styles.muted}>
-          {d.kind === 'spend'
-            ? 'Choose the categories and how much each needs.'
-            : d.kind === 'loan'
-              ? 'One category. The loan’s own category works too.'
-              : 'What these categories hold already counts.'}
-        </p>
-      </div>
-      <CategoryChecks
-        options={options.categories}
-        chosen={Object.keys(d.funds)}
-        value={(c) => `${formatSignedCurrency(c.available)} available`}
-        onToggle={(id) => (d.kind === 'loan' ? set({ funds: id in d.funds ? {} : { [id]: '' } }) : toggle(id))}
-      />
-      {d.kind === 'spend' && Object.keys(d.funds).length > 0 && (
-        <div className={styles.form}>
-          {options.categories
-            .filter((c) => c.id in d.funds)
-            .map((c) => (
-              <Field key={c.id} label={`${c.name} ₹`}>
-                {(id) => (
-                  <Input id={id} inputMode="decimal" value={d.funds[c.id]} onChange={(e) => set({ funds: { ...d.funds, [c.id]: e.target.value } })} />
-                )}
-              </Field>
-            ))}
+      {d.kind !== 'loan' && (
+        <div role="group" aria-label="Where the money is" className={styles.block}>
+          <div>
+            <p className={styles.name}>Where the money is</p>
+            <p className={styles.muted}>All of an account’s balance counts, and an account belongs to one goal.</p>
+          </div>
+          <Checks
+            options={options.accounts.map((a) => ({
+              id: a.id,
+              name: a.name,
+              note: taken(a) ? `used by ${a.goal}` : formatSignedCurrency(a.balance),
+              disabled: taken(a),
+            }))}
+            chosen={d.accounts}
+            onChange={(accounts) => set({ accounts })}
+          />
         </div>
       )}
+      <div className={styles.block}>
+        <Field label={d.kind === 'loan' ? 'Extra payments are set aside in (optional)' : 'Money for it is set aside in (optional)'}>
+          {(id) => (
+            <Select id={id} value="" onChange={(e) => addFund(e.target.value)}>
+              <option value="">Add a category</option>
+              <Options items={options.categories.filter((c) => !(c.id in d.funds) && !taken(c))} />
+            </Select>
+          )}
+        </Field>
+        {options.categories
+          .filter((c) => c.id in d.funds)
+          .map((c) => (
+            <div key={c.id} className={styles.row}>
+              <span>
+                {c.name} <span className={styles.muted}>· {formatSignedCurrency(c.available)} available</span>
+              </span>
+              <Button size="sm" variant="ghost" aria-label={`Remove ${c.name}`} onClick={() => dropFund(c.id)}>
+                Remove
+              </Button>
+            </div>
+          ))}
+        {inBudget && Object.keys(d.funds).length > 0 && (
+          <p className={styles.muted}>One of the accounts is part of your budget, so what these categories hold is already in its balance and isn’t added again.</p>
+        )}
+      </div>
       <div className={styles.actions}>
         <Button type="submit" variant="primary" disabled={busy || !input}>
           Save goal

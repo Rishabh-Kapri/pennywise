@@ -8,7 +8,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 - Milestones 1 to 4 are on `dev`. Milestone 5 (agent assistance) is in progress: expected refunds, split payments, receipts, bills from email, the agents' [long-term memory](memory.md), connected agents and a chat that uses the owner's own models are all on `dev` too.
 - No pull request is open. Start each piece of work on a new branch from `origin/dev`, in its own worktree, and open a PR into `dev`.
-- `dev` deploys to the Railway `dev` environment on push, and an Android change is released to the Expo `preview` channel. The latest migration is `00085`.
+- `dev` deploys to the Railway `dev` environment on push, and an Android change is released to the Expo `preview` channel. The latest migration is `00086`.
 - The database is copied to the owner's computer every day ([ops/backup](../ops/backup/README.md)).
 
 ## Next
@@ -53,6 +53,7 @@ A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 ### 29 December 2026
 
+- **Goals hold accounts** (migration `00086`), on web and Android. A goal has a typed amount, an optional description and any number of accounts, each in one goal only; categories are optional. Money moved to a tracked savings account used to vanish from the goal and from emergency coverage in Health. An older app can still edit a goal without losing its accounts or description. The Android screens are type-checked only.
 - **Chat on Android shows thinking folded away** (PR #91). Models that send their thinking, such as Qwen, filled the chat with one bubble per word, then the end-of-run event and the title. Events the app doesn't know are now left out. The owner checked it on a phone.
 
 ### 28 December 2026

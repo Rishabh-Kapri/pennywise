@@ -10,10 +10,10 @@ import { ErrorNote, PillButton } from '../../components/Form';
 import { chartColors, colors } from '../../theme';
 import { confirmDestructive } from '../../utils/confirm';
 import { apiClient } from '../../utils/api';
-import { formatCurrency, getCurrentMonthKey, getSelectedMonthInHumanFormat } from '../../utils/date';
+import { formatCurrency, formatSignedCurrency, getCurrentMonthKey, getSelectedMonthInHumanFormat } from '../../utils/date';
 import { fetchAllCategoryGroups } from '../category/store/categorySlice';
 import { GoalForm } from './GoalForm';
-import { goalDetail, goalHeadline, goalStatus, goalsShort, targetText, type Goal, type Goals } from './goals';
+import { goalDetail, goalHeadline, goalRows, goalStatus, goalsShort, targetText, type Goal, type Goals } from './goals';
 import { layout } from '../../components/layout';
 import { planStyles as styles } from './planStyles';
 import { useResource } from './useResource';
@@ -31,7 +31,7 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
   const remove = () =>
     confirmDestructive(
       'Remove this goal?',
-      'Its categories, money and targets stay.',
+      'Its accounts, categories, money and targets stay.',
       'Remove',
       () => void h.run(() => apiClient.delete(`planning/goals/${g.id}`)),
       'Keep'
@@ -48,10 +48,11 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
         <AppText variant="heading" style={layout.grow}>
           {g.name}
         </AppText>
-        <AppText variant="caption" tone={g.done || g.onTrack ? 'success' : 'danger'}>
+        <AppText variant="caption" tone={g.done || g.onTrack ? 'success' : g.deadline ? 'danger' : 'faint'}>
           {goalStatus(g)}
         </AppText>
       </View>
+      {g.description ? <Caption>{g.description}</Caption> : null}
       <AppText>{goalHeadline(g, say)}</AppText>
       {g.kind === 'loan' ? null : (
         <View style={styles.bar}>
@@ -63,10 +64,16 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
         <Legend
           items={[
             { label: 'Spent', color: chartColors.spending },
-            { label: 'Still available', color: colors.primary }
+            { label: 'Still saved', color: colors.primary }
           ]}
         />
       ) : null}
+      {goalRows(g).map((r, i) => (
+        <View key={i} style={layout.rowSm}>
+          <AppText style={layout.grow}>{r.label}</AppText>
+          <AppText tabular>{formatSignedCurrency(r.value)}</AppText>
+        </View>
+      ))}
       <Caption>{goalDetail(g, say)}</Caption>
       {g.changes.length && !g.done ? (
         <View style={styles.detail}>
@@ -88,7 +95,7 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
   );
 }
 
-/** Outcomes, how close they are, and the category targets that would get there. */
+/** Totals being built up, where the money is, and what would get them there. */
 export function GoalsTab() {
   const h = useResource<Goals>('planning/goals');
   const [adding, setAdding] = useState(false);
@@ -96,7 +103,7 @@ export function GoalsTab() {
   return (
     <>
       <Caption>
-        {data ? goalsShort(data, formatCurrency) || 'A goal suggests category targets. Nothing changes until you approve them.' : 'Loading…'}
+        {data ? goalsShort(data, formatCurrency) || 'A goal is a total you’re building up. Nothing in your budget changes until you approve it.' : 'Loading…'}
       </Caption>
       {h.error ? <ErrorNote>{h.error}</ErrorNote> : null}
       {adding ? (
@@ -112,7 +119,7 @@ export function GoalsTab() {
         <GoalCard key={g.id} g={g} h={h} />
       ))}
       {data && !data.goals.length && !adding ? (
-        <AppText muted>No goals yet. Start with how many months of expenses you’d like to have covered.</AppText>
+        <AppText muted>No goals yet. Add one with the amount you want to reach and the account it’s in.</AppText>
       ) : null}
     </>
   );

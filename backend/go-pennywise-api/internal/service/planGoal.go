@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
@@ -31,7 +32,7 @@ type PlanGoals struct {
 
 func (s PlanGoals) facts(ctx context.Context, in forecastInput) (goalFacts, error) {
 	budget := utils.MustBudgetID(ctx)
-	f := goalFacts{month: in.Today[:7], categories: map[uuid.UUID]model.PlanCategory{}, loans: map[uuid.UUID]loanState{}}
+	f := goalFacts{month: in.Today[:7], categories: map[uuid.UUID]model.PlanCategory{}, accounts: map[uuid.UUID]model.Account{}, loans: map[uuid.UUID]loanState{}}
 	for _, c := range in.Base.Categories {
 		f.categories[c.ID] = c
 	}
@@ -49,6 +50,7 @@ func (s PlanGoals) facts(ctx context.Context, in forecastInput) (goalFacts, erro
 		category[d.AccountID] = d.CategoryID
 	}
 	for _, a := range in.Accounts {
+		f.accounts[a.ID] = a
 		if !a.Closed {
 			name[a.ID] = a.Name
 		}
@@ -70,7 +72,7 @@ func (s PlanGoals) load(ctx context.Context) (forecastInput, goalFacts, []model.
 	if err != nil {
 		return in, facts, nil, err
 	}
-	goals, err := s.Repo.PlanGoals(ctx, utils.MustBudgetID(ctx))
+	goals, err := s.Repo.PlanGoals(ctx, utils.MustBudgetID(ctx), in.Today)
 	return in, facts, goals, err
 }
 
@@ -100,15 +102,41 @@ func assembleGoals(in forecastInput, facts goalFacts, goals []model.PlanGoal) mo
 }
 
 func (s PlanGoals) Options(ctx context.Context) (model.GoalOptions, error) {
-	in, facts, _, err := s.load(ctx)
-	out := model.GoalOptions{Categories: []model.GoalCategory{}, Loans: []model.LoanOutlook{}}
+	in, facts, goals, err := s.load(ctx)
+	out := model.GoalOptions{Accounts: []model.GoalAccountOption{}, Categories: []model.GoalCategory{}, Loans: []model.LoanOutlook{}}
 	if err != nil {
 		return out, err
 	}
 	out.LoanPayments = facts.loanPayments()
-	for _, c := range in.Base.Categories {
-		out.Categories = append(out.Categories, model.GoalCategory{ID: c.ID, Name: c.Name, Group: c.Group, Available: c.Available, Usual: c.Usual})
+	used := map[uuid.UUID]*model.PlanGoal{}
+	for i, g := range goals {
+		for _, f := range g.Funds {
+			used[f.CategoryID] = &goals[i]
+		}
+		for _, a := range g.Accounts {
+			used[a.AccountID] = &goals[i]
+		}
 	}
+	for _, c := range in.Base.Categories {
+		option := model.GoalCategory{ID: c.ID, Name: c.Name, Group: c.Group, Available: c.Available, Usual: c.Usual}
+		if g := used[c.ID]; g != nil {
+			option.GoalID, option.Goal = &g.ID, g.Name
+		}
+		out.Categories = append(out.Categories, option)
+	}
+	for _, a := range in.Accounts {
+		if a.Closed || !isCash(a.Type) && a.Type != "asset" {
+			continue
+		}
+		option := model.GoalAccountOption{ID: a.ID, Name: a.Name, Balance: paise(worth(a)), InBudget: isCash(a.Type)}
+		if g := used[a.ID]; g != nil {
+			option.GoalID, option.Goal = &g.ID, g.Name
+		}
+		out.Accounts = append(out.Accounts, option)
+	}
+	slices.SortStableFunc(out.Accounts, func(a, b model.GoalAccountOption) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
 	for _, a := range in.Accounts {
 		if l, ok := facts.loans[a.ID]; ok && l.Balance >= 1 {
 			out.Loans = append(out.Loans, l.LoanOutlook)
@@ -123,18 +151,43 @@ func checkGoal(g *model.PlanGoal, month string) error {
 	if g.StartMonth == "" {
 		g.StartMonth = month
 	}
-	if g.Name == "" || len(g.Name) > 100 || g.Deadline != "" && !monthPattern.MatchString(g.Deadline) || !monthPattern.MatchString(g.StartMonth) || len(g.Funds) > 50 {
+	if g.Description != nil {
+		text := strings.TrimSpace(*g.Description)
+		g.Description = &text
+		if utf8.RuneCountInString(text) > 500 {
+			return ErrInvalidPlanGoal
+		}
+	}
+	if g.Name == "" || len(g.Name) > 100 || g.Amount != 0 && !validMoney(g.Amount) || len(g.Accounts) > 50 || g.Deadline != "" && !monthPattern.MatchString(g.Deadline) || !monthPattern.MatchString(g.StartMonth) || len(g.Funds) > 50 {
 		return ErrInvalidPlanGoal
 	}
 	g.Funds = slices.Clone(g.Funds)
-	seen := map[uuid.UUID]bool{}
-	for i, f := range g.Funds {
-		if f.CategoryID == uuid.Nil || seen[f.CategoryID] || g.Kind == "spend" && !validMoney(f.Target) {
+	seen, parts := map[uuid.UUID]bool{}, 0.
+	for _, a := range g.Accounts {
+		if a.AccountID == uuid.Nil || seen[a.AccountID] {
 			return ErrInvalidPlanGoal
 		}
+		seen[a.AccountID] = true
+	}
+	for i, f := range g.Funds {
+		if f.CategoryID == uuid.Nil || seen[f.CategoryID] || f.Target != 0 && !validMoney(f.Target) {
+			return ErrInvalidPlanGoal
+		}
+		parts += f.Target
 		seen[f.CategoryID] = true
 		if g.Kind != "spend" {
 			g.Funds[i].Target = 0
+		}
+	}
+	switch {
+	case g.Kind == "spend" && g.Amount == 0:
+		g.Amount = paise(parts) // an app from before goals had an amount
+	case g.Kind == "emergency" && g.Amount > 0:
+		g.Months, g.Scope, g.Expenses = 0, "usual", nil // only to say how long it lasts
+	case g.Kind == "loan":
+		g.Amount = 0
+		if g.Accounts != nil {
+			g.Accounts = []model.GoalAccount{}
 		}
 	}
 	if g.Kind != "emergency" {
@@ -149,11 +202,11 @@ func checkGoal(g *model.PlanGoal, month string) error {
 	ok := false
 	switch g.Kind {
 	case "emergency":
-		ok = g.Months >= 1 && g.Months <= 60 && len(g.Funds) > 0 && (g.Scope == "usual" || g.Scope == "essentials" && len(g.Expenses) > 0)
+		ok = (g.Amount > 0 || g.Months >= 1 && g.Months <= 60) && (g.Scope == "usual" || g.Scope == "essentials" && len(g.Expenses) > 0)
 	case "loan":
 		ok = g.LoanID != nil && g.Deadline != "" && len(g.Funds) <= 1
 	case "spend":
-		ok = len(g.Funds) > 0
+		ok = g.Amount > 0
 	}
 	if !ok {
 		return ErrInvalidPlanGoal

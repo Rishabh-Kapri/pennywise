@@ -13,6 +13,7 @@ import (
 type goalFacts struct {
 	month      string
 	categories map[uuid.UUID]model.PlanCategory
+	accounts   map[uuid.UUID]model.Account
 	loans      map[uuid.UUID]loanState
 	shift      *goalShift // nil for the live plan
 }
@@ -34,7 +35,9 @@ func (f goalFacts) loanPayments() float64 {
 func (f goalFacts) baseline(g model.PlanGoal) float64 {
 	total := f.loanPayments()
 	for id, c := range f.categories {
-		if g.Scope == "usual" || slices.Contains(g.Expenses, id) {
+		// Money moved from the goal's category to its account isn't an expense.
+		saving := slices.ContainsFunc(g.Funds, func(x model.GoalFund) bool { return x.CategoryID == id })
+		if g.Scope == "usual" && !saving || slices.Contains(g.Expenses, id) {
 			total += c.Usual
 		}
 	}
@@ -51,16 +54,65 @@ func (f goalFacts) planned(c model.PlanCategory) float64 {
 	return c.Pace
 }
 
+// worth is an account's balance, or the value given to an asset.
+func worth(a model.Account) float64 {
+	if a.Value != nil {
+		return *a.Value
+	}
+	return a.Balance
+}
+
+// divided says whether a spend goal's amount is split over its categories.
+func divided(g model.PlanGoal) bool {
+	total := 0.
+	for _, x := range g.Funds {
+		if x.Target <= 0 {
+			return false
+		}
+		total += x.Target
+	}
+	return len(g.Funds) > 0 && len(g.Accounts) == 0 && (g.Amount == 0 || paise(total) == paise(g.Amount))
+}
+
 func (f goalFacts) progress(g model.PlanGoal) model.GoalProgress {
-	p := model.GoalProgress{PlanGoal: g, Changes: []model.TargetChange{}}
+	g.Funds, g.Accounts = slices.Clone(g.Funds), slices.Clone(g.Accounts)
+	if g.Accounts == nil {
+		g.Accounts = []model.GoalAccount{}
+	}
+	p := model.GoalProgress{PlanGoal: g, Changes: []model.TargetChange{}, CategoriesCount: true}
+	moved, pace := 0., 0.
+	for i := range g.Accounts {
+		a := &g.Accounts[i]
+		account := f.accounts[a.AccountID]
+		a.Name, a.Balance = account.Name, paise(worth(account))
+		p.Saved += math.Max(a.Balance, 0)
+		moved, pace = moved+a.Moved, pace+a.Pace
+		if isCash(account.Type) {
+			p.CategoriesCount = false
+		}
+	}
+	// budgeted is what this month already added to Saved.
 	budgeted, planned := 0., 0.
-	for _, fund := range g.Funds {
+	for i, fund := range g.Funds {
 		c := f.categories[fund.CategoryID]
-		p.Saved += math.Max(c.Available, 0)
+		g.Funds[i].Name, g.Funds[i].Available = c.Name, paise(c.Available)
+		if p.CategoriesCount {
+			p.Saved += math.Max(c.Available, 0)
+		}
 		p.Spent += math.Max(fund.Spent, 0)
 		p.Target += fund.Target
 		budgeted += c.Budgeted
 		planned += f.planned(c)
+	}
+	if !p.CategoriesCount {
+		budgeted = 0
+	}
+	if len(g.Accounts) > 0 {
+		// Assigning money and moving it to the account are two steps of one thing.
+		budgeted, planned = math.Max(budgeted, moved), math.Max(planned, pace)
+	}
+	if g.Amount > 0 {
+		p.Target = g.Amount
 	}
 	if f.shift != nil {
 		planned *= f.shift.scale
@@ -103,25 +155,22 @@ func (f goalFacts) progress(g model.PlanGoal) model.GoalProgress {
 		if f.shift != nil {
 			p.Baseline = paise(p.Baseline + f.shift.extra)
 		}
-		p.Target = paise(p.Baseline * float64(g.Months))
+		if g.Amount == 0 {
+			p.Target = paise(p.Baseline * float64(g.Months))
+		}
 		if p.Baseline > 0 {
 			p.Covered = math.Round(p.Saved/p.Baseline*10) / 10
 		}
 		p.Remaining = math.Max(p.Target-p.Saved, 0)
 		p.Monthly = perMonth(p.Target - p.Saved + budgeted)
-		if len(g.Funds) > 0 {
-			// The first category takes what the others don't hold yet.
-			first := f.categories[g.Funds[0].CategoryID]
-			to := model.CategoryGoal{Type: model.GoalTypeTargetBalance, Target: math.Ceil(p.Target - p.Saved + math.Max(first.Available, 0))}
-			if g.Deadline != "" {
-				to.Type, to.TargetMonth = model.GoalTypeTargetBalanceByDate, g.Deadline
-			}
-			if to.Target > 0 {
-				f.change(&p, first.ID, to, 0.05)
-			}
-		}
+		f.suggest(&p)
 	case "spend":
 		p.Remaining = math.Max(p.Target-p.Saved-p.Spent, 0)
+		if !divided(g) {
+			p.Monthly = perMonth(p.Target - p.Spent - p.Saved + budgeted)
+			f.suggest(&p)
+			break
+		}
 		for _, fund := range g.Funds {
 			c := f.categories[fund.CategoryID]
 			left := paise(fund.Target - math.Max(fund.Spent, 0))
@@ -150,6 +199,31 @@ func (f goalFacts) progress(g model.PlanGoal) model.GoalProgress {
 	}
 	p.Saved, p.Spent, p.Target, p.Remaining, p.Planned = paise(p.Saved), paise(p.Spent), paise(p.Target), paise(p.Remaining), paise(p.Planned)
 	return p
+}
+
+// suggest asks the first category for what the goal still lacks.
+func (f goalFacts) suggest(p *model.GoalProgress) {
+	if len(p.Funds) == 0 {
+		return
+	}
+	first := f.categories[p.Funds[0].CategoryID]
+	to := model.CategoryGoal{Type: model.GoalTypeTargetBalance, Target: math.Ceil(p.Target - p.Spent - p.Saved + math.Max(first.Available, 0))}
+	switch {
+	case len(p.Accounts) > 0:
+		// The money moves on to an account, so a balance to keep would never be
+		// reached. Ask for an amount each month instead, if there's a date.
+		to = model.CategoryGoal{Type: model.GoalTypeMonthlyFunding, Target: p.Monthly}
+		for _, x := range p.Funds[1:] {
+			to.Target -= f.planned(f.categories[x.CategoryID])
+		}
+	case p.Deadline != "" && p.Kind == "spend":
+		to.Type, to.Cadence, to.TargetMonth = model.GoalTypeNeed, model.GoalCadenceNone, p.Deadline
+	case p.Deadline != "":
+		to.Type, to.TargetMonth = model.GoalTypeTargetBalanceByDate, p.Deadline
+	}
+	if to.Target > 0 {
+		f.change(p, first.ID, to, 0.05)
+	}
 }
 
 // change suggests a target unless the category already has it, or one near

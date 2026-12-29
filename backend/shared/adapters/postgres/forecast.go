@@ -93,7 +93,7 @@ func (r *forecastRepo) SetMinimum(ctx context.Context, b, account uuid.UUID, amo
 	)
 }
 
-func (r *forecastRepo) HealthMonths(ctx context.Context, b uuid.UUID, fund []uuid.UUID, from, to string) ([]model.HealthMonth, error) {
+func (r *forecastRepo) HealthMonths(ctx context.Context, b uuid.UUID, fund, accounts []uuid.UUID, from, to string) ([]model.HealthMonth, error) {
 	return queryValue[[]model.HealthMonth](ctx, r, `WITH months AS (SELECT to_char(m,'YYYY-MM') AS month FROM generate_series(($3||'-01')::date,($4||'-01')::date,interval '1 month') m),
  fixed AS MATERIALIZED (
   SELECT left(t.date,7) AS month,-sum(t.amount) AS amount FROM transactions t JOIN accounts a ON a.id=t.account_id AND NOT a.deleted AND a.type IN `+budgetAccountTypes+`
@@ -103,8 +103,10 @@ func (r *forecastRepo) HealthMonths(ctx context.Context, b uuid.UUID, fund []uui
  ), balances AS MATERIALIZED (
   SELECT left(l.date,7) AS month,sum(l.amount) FILTER (WHERE a.type IN ('checking','savings')) AS cash,sum(l.amount) FILTER (WHERE a.type='creditCard') AS cards
   FROM account_ledger l JOIN accounts a ON a.id=l.account_id AND NOT a.deleted AND a.type IN `+budgetAccountTypes+` WHERE l.budget_id=$1 GROUP BY 1
- ), funds AS MATERIALIZED (SELECT month,sum(budgeted+activity) AS amount FROM category_flows WHERE budget_id=$1 AND category_id=ANY($2) GROUP BY month)
+ ), funds AS MATERIALIZED (SELECT month,sum(budgeted+activity) AS amount FROM category_flows WHERE budget_id=$1 AND category_id=ANY($2) GROUP BY month
+  UNION ALL SELECT left(w.date,7),sum(w.amount) FROM (SELECT budget_id,account_id,date,amount FROM account_ledger
+   UNION ALL SELECT budget_id,account_id,date,amount FROM asset_revaluations) w WHERE w.budget_id=$1 AND w.account_id=ANY($5) GROUP BY 1)
  SELECT coalesce(jsonb_agg(jsonb_build_object('month',m.month,'fixed',coalesce((SELECT amount FROM fixed f WHERE f.month=m.month),0),
   'cash',coalesce((SELECT sum(cash) FROM balances x WHERE x.month<=m.month),0),'cards',coalesce((SELECT sum(cards) FROM balances x WHERE x.month<=m.month),0),
-  'fund',coalesce((SELECT sum(amount) FROM funds x WHERE x.month<=m.month),0)) ORDER BY m.month),'[]') FROM months m`, b, fund, from, to)
+  'fund',coalesce((SELECT sum(amount) FROM funds x WHERE x.month<=m.month),0)) ORDER BY m.month),'[]') FROM months m`, b, fund, from, to, accounts)
 }
