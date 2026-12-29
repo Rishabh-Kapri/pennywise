@@ -83,6 +83,8 @@ type PlanCategory struct {
 	Received float64 `json:"received"`
 	// Usual is what a month normally spends here, over the last three.
 	Usual float64 `json:"usual"`
+	// Invested is the part of Usual that moved to the user's own tracked assets.
+	Invested float64 `json:"invested"`
 	// Assigned is what coming months already have, by month.
 	Assigned map[string]float64 `json:"assigned"`
 }

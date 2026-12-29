@@ -500,6 +500,8 @@ Replaces "the money for a goal stays in ordinary categories". A category target 
 - With an account, the suggested target is an amount each month, because a balance to keep would be moved away.
 - Every unfinished savings goal suggests an amount to set aside each month. With a date, it is what the months left need. Without one, it is an equal share of what expected income leaves, in round hundreds, or nothing when none is left. A goal with no category offers to link one, starting with the category its money last came from.
 - Money received straight into a category with a savings target ("every month" or "by a date") counts toward the month like an assignment, also after it has moved on to an account. Money back from a goal's own account isn't new, so it doesn't count.
+- When this month already has more than its share, the amount is worked out for the months after it, and the target it suggests starts next month.
+- Money moved to a tracked asset isn't an expense in "months of expenses" or emergency coverage.
 - A goal has an optional description. Agents never see it.
 
 ### Decided while building, 22 December 2026 — Financial health

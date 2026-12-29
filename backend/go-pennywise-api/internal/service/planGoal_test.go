@@ -210,3 +210,45 @@ func TestMoneyThatCameStraightIn(t *testing.T) {
 	require.Equal(t, before, need(model.PlanCategory{}, 40000, 20000), "exactly this month's share")
 	require.Equal(t, 10000., need(model.PlanCategory{}, 70000, 50000), "a large amount at once: 30,000 over the three months after this one")
 }
+
+// The owner's own goal, 29 December 2026: two deposits, one just opened, and a target.
+func TestLargeAmountThisMonth(t *testing.T) {
+	id, fd, empty := uuid.New(), uuid.New(), uuid.New()
+	c := model.PlanCategory{ID: id, Name: "Emergency savings", Available: 25715, Budgeted: 15715, Received: 10000,
+		Goal: &model.CategoryGoal{Type: "MF", Target: 25715, CreationMonth: "2026-12"}}
+	f := facts(c)
+	f.month = "2026-12"
+	f.accounts[fd] = model.Account{ID: fd, Type: "asset", Balance: 200000}
+	f.accounts[empty] = model.Account{ID: empty, Type: "asset"}
+	g := model.PlanGoal{Kind: "emergency", Amount: 410000, Scope: "usual", Deadline: "2027-07", Funds: []model.GoalFund{{CategoryID: id}},
+		Accounts: []model.GoalAccount{{AccountID: fd, Moved: 200000}, {AccountID: empty}}}
+	p := f.progress(g)
+	require.Equal(t, []float64{225715, 184285, 26327}, []float64{p.Saved, p.Remaining, p.Monthly}, "184,285 over January to July")
+	require.Equal(t, "2027-08", p.Projected, "eight months of 25,715")
+	require.False(t, p.OnTrack)
+	require.Equal(t, 26327., p.Changes[0].To.Target, "Behind comes with a way out")
+	require.Equal(t, "2027-01", p.Changes[0].To.CreationMonth, "December has more than its share")
+
+	c.Goal = &p.Changes[0].To
+	f.categories[id] = c
+	p = f.progress(g)
+	require.True(t, p.OnTrack)
+	require.Equal(t, 26327., p.Planned)
+	require.Equal(t, "2027-07", p.Projected)
+	require.Empty(t, p.Changes)
+
+	// January, with the month's money in: nothing moves.
+	f.month = "2027-01"
+	c.Available, c.Budgeted, c.Received = 25715+26327, 26327, 0
+	f.categories[id] = c
+	g.Accounts[0].Moved = 0
+	p = f.progress(g)
+	require.Equal(t, 26327., p.Monthly)
+	require.True(t, p.OnTrack)
+	require.Equal(t, "2027-07", p.Projected)
+}
+
+func TestInvestingIsNotAnExpense(t *testing.T) {
+	sip := model.PlanCategory{ID: uuid.New(), Usual: 50000, Invested: 48000}
+	require.Equal(t, 2000., facts(sip).baseline(model.PlanGoal{Scope: "usual"}))
+}

@@ -96,6 +96,7 @@ func TestPlanGoals(t *testing.T) {
 	require.NoError(t, err)
 	at = slices.IndexFunc(base.Categories, func(c model.PlanCategory) bool { return c.ID == m.categories[2] })
 	require.Equal(t, 70., base.Categories[at].Received)
+	require.Equal(t, []float64{900, 900}, []float64{base.Categories[at].Usual, base.Categories[at].Invested}, "all of it went to the deposit")
 	mustExec(t, m.pool, `DELETE FROM transactions WHERE date>='2026-06-05' AND budget_id=$1`, m.budgetID)
 
 	fund.Funds = nil

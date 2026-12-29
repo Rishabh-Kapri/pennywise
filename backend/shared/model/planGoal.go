@@ -74,6 +74,8 @@ type GoalProgress struct {
 	Projected string `json:"projected,omitempty"`
 	OnTrack   bool   `json:"onTrack"`
 	Done      bool   `json:"done"`
+	// Added is what this month has put in so far.
+	Added float64 `json:"added"`
 	// Suggested is an amount to set aside each month, when no category is linked
 	// to give a target to. CameFrom is the likeliest one.
 	Suggested float64 `json:"suggested,omitempty"`

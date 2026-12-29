@@ -132,7 +132,7 @@ func (f goalFacts) suggestMonthly(list *model.Goals) {
 			g.Suggested = share
 		} else if id := g.Funds[0].CategoryID; f.categories[id].Goal == nil {
 			g.Changes = []model.TargetChange{}
-			f.change(g, id, model.CategoryGoal{Type: model.GoalTypeMonthlyFunding, Target: share}, 0)
+			f.change(g, id, f.monthly(*g, share), 0)
 		}
 	}
 }
@@ -154,7 +154,7 @@ func (s PlanGoals) Options(ctx context.Context) (model.GoalOptions, error) {
 		}
 	}
 	for _, c := range in.Base.Categories {
-		option := model.GoalCategory{ID: c.ID, Name: c.Name, Group: c.Group, Available: c.Available, Usual: c.Usual}
+		option := model.GoalCategory{ID: c.ID, Name: c.Name, Group: c.Group, Available: c.Available, Usual: expenses(c)}
 		if g := used[c.ID]; g != nil {
 			option.GoalID, option.Goal = &g.ID, g.Name
 		}
@@ -320,10 +320,11 @@ func (s PlanGoals) Fund(ctx context.Context, id, category uuid.UUID, amount floa
 	if at < 0 || !ok {
 		return repository.ErrNotFound
 	}
-	if suggested := assembleGoals(in, facts, goals).Goals[at].Suggested; suggested <= 0 || amount != suggested {
+	progress := assembleGoals(in, facts, goals).Goals[at]
+	if progress.Suggested <= 0 || amount != progress.Suggested {
 		return ErrGoalMoved
 	}
-	target := model.CategoryGoal{Type: model.GoalTypeMonthlyFunding, Target: amount, CreationMonth: facts.month}
+	target := facts.monthly(progress, amount)
 	if err := target.Normalize(time.Now()); err != nil {
 		return ErrInvalidPlanGoal
 	}

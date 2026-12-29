@@ -1,5 +1,5 @@
 export type GoalKind = 'emergency' | 'loan' | 'spend';
-export type Target = { type: string; target: number; targetMonth?: string };
+export type Target = { type: string; target: number; targetMonth?: string; creationMonth?: string };
 export type GoalInput = {
   name: string;
   description?: string;
@@ -99,6 +99,9 @@ export function targetText(t: Target | undefined, { money, month }: Say): string
   if (t.type === 'DEBT' || t.type === 'MF') return `${money(t.target)} a month`;
   return t.targetMonth ? `${money(t.target)} by ${month(t.targetMonth)}` : `${money(t.target)}`;
 }
+/** The target a goal suggests, and when it starts if that isn't now. */
+export const suggestionText = (t: Target, thisMonth: string, say: Say) =>
+  `${targetText(t, say)}${t.creationMonth && t.creationMonth > thisMonth ? `, from ${say.month(t.creationMonth)}` : ''}`;
 /** Says so when the goals ask for more than the income expected next month leaves. */
 export function goalsShort(g: Goals, money: (v: number) => string): string {
   if (g.asks <= 0) return '';

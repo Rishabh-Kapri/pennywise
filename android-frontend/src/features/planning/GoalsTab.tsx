@@ -14,7 +14,7 @@ import { apiClient } from '../../utils/api';
 import { formatCurrency, formatSignedCurrency, getCurrentMonthKey, getSelectedMonthInHumanFormat } from '../../utils/date';
 import { fetchAllCategoryGroups } from '../category/store/categorySlice';
 import { GoalForm } from './GoalForm';
-import { goalDetail, goalHeadline, goalRows, goalStatus, goalsShort, targetText, type Goal, type GoalOptions, type Goals } from './goals';
+import { goalDetail, goalHeadline, goalRows, goalStatus, goalsShort, suggestionText, targetText, type Goal, type GoalOptions, type Goals } from './goals';
 import { layout } from '../../components/layout';
 import { planStyles as styles } from './planStyles';
 import { useResource } from './useResource';
@@ -114,7 +114,7 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
         <View style={styles.detail}>
           {g.changes.map((c) => (
             <AppText key={c.categoryId} variant="caption">
-              {c.name}: {targetText(c.from, say)} → {targetText(c.to, say)}
+              {c.name}: {targetText(c.from, say)} → {suggestionText(c.to, getCurrentMonthKey(), say)}
             </AppText>
           ))}
           <EditOnly><Button size="sm" disabled={h.busy} onPress={() => void approve()}>

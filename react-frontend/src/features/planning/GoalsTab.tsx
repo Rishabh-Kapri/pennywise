@@ -5,10 +5,10 @@ import { Button, Options, Pill, Select } from '@/components/common';
 import { Card } from '@/components/common/Card/Card';
 import { refreshSelectedCategoryGroups } from '@/features/category/store/categorySlice';
 import { apiClient } from '@/utils/api';
-import { getSelectedMonthInHumanFormat } from '@/utils/date.utils';
+import { getCurrentMonthKey, getSelectedMonthInHumanFormat } from '@/utils/date.utils';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
 import { GoalForm } from './GoalForm';
-import { goalDetail, goalHeadline, goalRows, goalStatus, goalsShort, targetText, type Goal, type GoalOptions, type Goals } from './goals';
+import { goalDetail, goalHeadline, goalRows, goalStatus, goalsShort, suggestionText, targetText, type Goal, type GoalOptions, type Goals } from './goals';
 import { useResource } from './useResource';
 import styles from './Plan.module.css';
 
@@ -108,7 +108,7 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
             <ul>
               {g.changes.map((c) => (
                 <li key={c.categoryId}>
-                  {c.name}: {targetText(c.from, say)} → {targetText(c.to, say)}
+                  {c.name}: {targetText(c.from, say)} → {suggestionText(c.to, getCurrentMonthKey(), say)}
                 </li>
               ))}
             </ul>
