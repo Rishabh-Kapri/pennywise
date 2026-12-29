@@ -69,7 +69,7 @@ set -e
 private_clone
 [[ "$(psql_staging "$DB_NAME" -c "SELECT name FROM budgets")" == Household ]]
 [[ "$(PG_LOCAL_PORT=$source_port psql_staging postgres -c "SELECT count(*) FROM budgets")" == 2 ]]
-# Dev on the newest schema: loan splits point at audit rows the copy leaves out.
+# Dev on the newest schema: loan splits and model requests point at rows the copy leaves out.
 PG_LOCAL_PORT=$source_port migrate_db postgres up
 PG_LOCAL_PORT=$source_port psql_staging postgres <<'SQL'
 INSERT INTO accounts (name,budget_id,type) SELECT 'Loan',id,'loan' FROM budgets;
@@ -80,10 +80,13 @@ SELECT a.budget_id,a.id,(SELECT id FROM audit_operations o WHERE o.budget_id=a.b
 INSERT INTO loan_metadata (account_id,interest_rate,original_balance,monthly_payment,loan_start_date)
 SELECT id,9,1000,100,'2026-01-01' FROM accounts;
 INSERT INTO loan_split_parts (revision,account_id,amount,rate) SELECT revision,source_id,100,9 FROM loan_splits;
+INSERT INTO llm_usage (budget_id,provider,model,purpose,latency_ms,status) SELECT id,'sample','sample','agent_turn',1,'ok' FROM budgets;
+INSERT INTO llm_requests (usage_id,filter,parts) SELECT id,'exact','[{"role":"user","text":"SECRET_PROMPT"}]' FROM llm_usage;
 SQL
 private_clone
 [[ "$(psql_staging "$DB_NAME" -c "SELECT name FROM budgets")" == Household ]]
 [[ "$(psql_staging "$DB_NAME" -c "SELECT count(*) FROM loan_split_parts JOIN loan_metadata USING (account_id)")" == 1 ]]
 [[ "$(psql_staging "$DB_NAME" -c "SELECT count(*) FROM audit_operations WHERE operation_type='SECRET_HISTORY'")" == 0 ]]
 [[ "$(psql_staging "$DB_NAME" -c "SELECT count(*) FROM audit_history")" == 0 ]]
+[[ "$(psql_staging "$DB_NAME" -c "SELECT count(*) FROM llm_requests")" == 0 ]]
 echo 'Private clone and reset checks passed.'
