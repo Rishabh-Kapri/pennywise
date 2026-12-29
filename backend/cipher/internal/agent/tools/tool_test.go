@@ -67,48 +67,11 @@ func TestRegisterToolIgnoresDuplicatesAndKeepsOrder(t *testing.T) {
 	}
 }
 
-func TestValidateReadOnlyQuery(t *testing.T) {
-	tests := []struct {
-		name    string
-		query   string
-		wantErr bool
-	}{
-		{name: "select", query: "SELECT 1", wantErr: false},
-		{name: "with", query: "WITH x AS (SELECT 1) SELECT * FROM x", wantErr: false},
-		{name: "trailing semicolon trimmed", query: "SELECT 1;", wantErr: false},
-		{name: "multiple statements", query: "SELECT 1; SELECT 2", wantErr: true},
-		{name: "empty", query: "   ", wantErr: true},
-		{name: "non select", query: "UPDATE transactions SET amount = 0", wantErr: true},
-		{
-			// The old keyword blocklist rejected this because the literal contains
-			// "UPDATE ". Writes are stopped by the read-only transaction now, so a
-			// legitimate query mentioning a keyword must pass.
-			name:    "blocked keyword inside a string literal is allowed",
-			query:   "SELECT * FROM transactions WHERE note LIKE '%update %'",
-			wantErr: false,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			_, err := validateReadOnlyQuery(tc.query)
-			if tc.wantErr && err == nil {
-				t.Errorf("expected an error for %q", tc.query)
-			}
-			if !tc.wantErr && err != nil {
-				t.Errorf("unexpected error for %q: %v", tc.query, err)
-			}
-		})
-	}
-}
-
 // Every tool refuses an argument it doesn't declare, before it touches the
 // database (the tools here have none).
 func TestEveryToolRejectsUnknownArguments(t *testing.T) {
 	for _, tool := range []Tool{
 		NewGetTodayTool(nil),
-		NewGetSchemaTool(),
-		NewExecuteSQLTool(nil),
 		NewUpdateWorkingMemoryTool(nil),
 	} {
 		name := tool.Definition().Name

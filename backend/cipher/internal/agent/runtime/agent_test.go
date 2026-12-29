@@ -305,6 +305,38 @@ func TestRunExhaustingTurnBudgetStillAnswers(t *testing.T) {
 	}
 }
 
+// A model that stops without a word is asked once more, and a second silence is
+// an error rather than a blank message.
+func TestRunAsksAgainAfterAnEmptyReply(t *testing.T) {
+	client := &scriptedLLM{responses: []sharedModel.ChatResponse{
+		toolUseResponse("call_1", "get_goals"), endTurnResponse(" "), endTurnResponse("You are on track."),
+	}}
+	agent := newTestAgent(t, client, Config{}, "get_goals")
+	res, err := agent.Run(testContext(t), ask("hi"), SystemPrompt{})
+	if err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+	if got := messageContentText(res.Message.Content); got != "You are on track." {
+		t.Errorf("text = %q", got)
+	}
+	retry := client.requests[2]
+	if got := messageContentText(retry.Messages[len(retry.Messages)-1].Content); got != emptyReplyNudge {
+		t.Errorf("last message = %q, want the nudge", got)
+	}
+	if len(retry.Tools) == 0 {
+		t.Error("the retry can't call tools")
+	}
+
+	client = &scriptedLLM{responses: []sharedModel.ChatResponse{endTurnResponse(""), endTurnResponse("")}}
+	if _, err = newTestAgent(t, client, Config{}).Run(testContext(t), ask("hi"), SystemPrompt{}); err == nil {
+		t.Error("two empty replies passed as an answer")
+	}
+	client = &scriptedLLM{responses: []sharedModel.ChatResponse{toolUseResponse("call_1", "get_goals"), endTurnResponse("")}}
+	if _, err = newTestAgent(t, client, Config{MaxTurns: 1}, "get_goals").Run(testContext(t), ask("hi"), SystemPrompt{}); err == nil {
+		t.Error("an empty final answer passed as an answer")
+	}
+}
+
 // A truncated reply is more useful than an error, so max_tokens with text
 // returns that text.
 func TestRunMaxTokensReturnsPartialAnswer(t *testing.T) {

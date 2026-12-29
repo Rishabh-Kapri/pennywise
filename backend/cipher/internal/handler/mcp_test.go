@@ -100,7 +100,7 @@ func TestMCP(t *testing.T) {
 	require.Contains(t, session.InitializeResult().Instructions, "get_overview")
 	tools, err := session.ListTools(ctx, nil)
 	require.NoError(t, err)
-	require.Len(t, tools.Tools, 5)
+	require.Len(t, tools.Tools, 12)
 	for _, tool := range tools.Tools {
 		require.True(t, tool.Annotations.ReadOnlyHint, tool.Name)
 	}

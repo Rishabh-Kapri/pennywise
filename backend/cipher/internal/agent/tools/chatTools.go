@@ -29,6 +29,13 @@ var chatLabels = map[string]toolLabels{
 	"list_transactions": {"Finding transactions...", "Found transactions"},
 	"summarize_money":   {"Adding up money...", "Added up money"},
 	"get_budget":        {"Reading your budget...", "Read your budget"},
+	"get_upcoming":      {"Checking what's due...", "Checked what's due"},
+	"get_forecast":      {"Looking ahead...", "Looked ahead"},
+	"get_transaction":   {"Opening the payment...", "Opened the payment"},
+	"get_loans":         {"Checking your loans...", "Checked your loans"},
+	"get_goals":         {"Checking your goals...", "Checked your goals"},
+	"get_net_worth":     {"Working out your net worth...", "Worked out your net worth"},
+	"list_reviews":      {"Checking what's waiting...", "Checked what's waiting"},
 }
 
 // ChatTools are the budget tools as the chat's own.

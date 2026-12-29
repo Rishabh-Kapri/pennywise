@@ -49,7 +49,7 @@ func appendToolResultForObserver(
 	sequence int,
 	at time.Time,
 ) {
-	if result.Name == tools.GetSchemaToolName {
+	if result.Name == "get_schema" { // a tool of older chats, as is execute_sql
 		return
 	}
 
@@ -62,7 +62,7 @@ func appendToolResultForObserver(
 	switch result.Name {
 	case tools.UpdateWorkingMemoryToolName:
 		title = "Working Memory Update Result"
-	case "find", tools.ExecuteSQLToolName:
+	case "find", "execute_sql":
 		title = "Finance Lookup Result"
 	}
 	if result.IsError {

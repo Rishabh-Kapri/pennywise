@@ -90,10 +90,6 @@ func main() {
 
 	// Services
 
-	agentReadDB, agentSQLAllowed := openAgentDB(ctx, cfg, database)
-	if agentReadDB != database.Pool {
-		defer agentReadDB.Close()
-	}
 	agentLocation := time.Local
 	if cfg.AgentTimezone != "" {
 		loaded, err := time.LoadLocation(cfg.AgentTimezone)
@@ -134,11 +130,12 @@ func main() {
 	budgetTools := tools.NewBudgetTools(tools.BudgetDeps{
 		Data: database.AgentData, Sync: database.SyncStatus, Accounts: database.Account,
 		Groups: database.CategoryGroup, Ready: database.Category, Transactions: database.Transaction,
+		Sources: database.TransactionSource, API: tools.API{Client: pennywiseHttpTransport},
 	})
 
 	chatAgent := agent.NewAgent(agent.Config{
 		LLMResolver: llmResolver,
-		Tools:       agentTools(budgetTools, agentReadDB, agentSQLAllowed, agentLocation, database.AgentMemory, longTermMemory),
+		Tools:       agentTools(budgetTools, agentLocation, database.AgentMemory, longTermMemory),
 		Telemetry:   tel,
 		Events:      chatEvents,
 		Saver: agent.RunSaver{

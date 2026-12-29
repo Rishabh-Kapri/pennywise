@@ -31,6 +31,8 @@ const (
 	maxTurnsNudge = "You have reached the maximum number of turns for this run. " +
 		"Answer the user's question now using only the information already gathered. " +
 		"If it is incomplete, say what you were able to determine and what is still missing."
+
+	emptyReplyNudge = "Your last reply was empty. Answer the user's question now, calling a tool first only if you need one."
 )
 
 // Config is what an agent runs with.
@@ -197,12 +199,17 @@ func (a *Agent) Run(
 
 func (r *run) loop(ctx context.Context) (*sharedModel.ChatResponse, error) {
 	log := logger.Logger(ctx)
+	nudged := false
 
 	for r.turns < r.MaxTurns {
 		r.turns++
 		recordAgentTurn(r.span, r.turns, len(r.req.Messages), r.toolCalls)
 
-		step, err := r.llmStep(ctx, r.req)
+		req := r.req
+		if nudged {
+			req = r.nudgedRequest(emptyReplyNudge)
+		}
+		step, err := r.llmStep(ctx, req)
 		if err != nil {
 			return nil, err
 		}
@@ -255,6 +262,16 @@ func (r *run) loop(ctx context.Context) (*sharedModel.ChatResponse, error) {
 			r.span.SetAttributes(attribute.Int("agent.total_tool_calls", r.toolCalls))
 
 		case sharedModel.StopReasonEndTurn:
+			// Small models sometimes think and then stop without a word. Ask once more.
+			if strings.TrimSpace(step.Text) == "" {
+				r.reply.addText(sharedModel.MessageTypeReasoning, step.Reasoning)
+				if nudged {
+					return r.response(step), errEmptyReply()
+				}
+				log.Warn("llm ended its turn without an answer, asking again", "turn", r.turns)
+				nudged = true
+				continue
+			}
 			res := r.answer(step)
 			log.Info("llm response done: run loop is closing", "turn", r.turns,
 				"toolCalls", r.toolCalls, "stopReason", res.StopReason, "answerBytes", len(step.Text),

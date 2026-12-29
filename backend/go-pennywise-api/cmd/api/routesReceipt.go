@@ -32,7 +32,7 @@ func (a *app) receiptRoutes(r routes) {
 	paymentGroup.GET("/files/:docId", r.read, receiptHandler.File)
 
 	receiptGroup := r.budget("/api/receipts", r.access.Load)
-	receiptGroup.GET("", r.read, uploadHandler.List)
+	receiptGroup.GET("", r.read, forMember, uploadHandler.List)
 	receiptGroup.POST("", r.write, uploadHandler.Add)
 	receiptGroup.GET("/:id/file", r.read, uploadHandler.File)
 	receiptGroup.POST("/:id/finish", r.write, uploadHandler.Finish)

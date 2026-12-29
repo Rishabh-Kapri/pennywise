@@ -15,23 +15,23 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
-1. **Finish the agents' read tools**, then remove raw SQL (`execute_sql` and `get_schema`) from the chat. The tools still to build are listed below.
-2. **Rework chat observations**, the summaries of long chats. They are off: `RunSaver` in `backend/cipher/cmd/api/main.go` gets no `Observer`. The code is in `internal/agent/conversation/observer.go`. Until then a very long chat drops its oldest messages. [memory.md](memory.md) also wants the chat's working memory to become notes; decide both together.
-3. **Prune old jobs.** Delete finished jobs older than 30 days on a schedule. Keep their dedupe keys, which stop an email or SMS being imported twice. Keep jobs still running or waiting in Review. Delete their `llm_usage` rows too, or the text sent to models (`llm_requests`) stays behind.
-4. **Tools that suggest changes.** Nothing changes until someone approves it.
-5. **The salary-day budget draft, then monthly and annual written reviews.**
-6. **Milestone 6**, limited automation.
+1. **Rework chat observations**, the summaries of long chats. They are off: `RunSaver` in `backend/cipher/cmd/api/main.go` gets no `Observer`. The code is in `internal/agent/conversation/observer.go`. Until then a very long chat drops its oldest messages. [memory.md](memory.md) also wants the chat's working memory to become notes; decide both together.
+2. **Prune old jobs.** Delete finished jobs older than 30 days on a schedule. Keep their dedupe keys, which stop an email or SMS being imported twice. Keep jobs still running or waiting in Review. Delete their `llm_usage` rows too, or the text sent to models (`llm_requests`) stays behind.
+3. **Tools that suggest changes.** Nothing changes until someone approves it.
+4. **The salary-day budget draft, then monthly and annual written reviews.**
+5. **Milestone 6**, limited automation.
 
 ### Agent tools: the agreed design
 
 - Cipher owns everything an agent or a model calls, all in `backend/cipher/internal/agent`. The API only passes `/api/mcp` on. Before adding a package, say which service will own it.
 - The chat (Penny) and connected agents share one set of about 20 tools. Each matches a job a person would ask for, not a route. Pennywise does the maths and says which period it covers and how fresh the data is.
-- Read tools built: `get_overview`, `find`, `list_transactions`, `summarize_money`, `get_budget`. To build: `get_transaction`, `get_upcoming`, `get_forecast`, `get_loans`, `get_goals`, `get_net_worth`, `try_scenario`, `list_reviews`.
+- Read tools, all built: `get_overview`, `find`, `list_transactions`, `get_transaction`, `summarize_money`, `get_budget`, `get_upcoming`, `get_forecast`, `get_loans`, `get_goals`, `get_net_worth`, `list_reviews`. The chat has no raw SQL. `try_scenario` was built and taken out on 29 December 2026: the owner wants to see its use first.
 - Change tools to build: `add_transaction`, `update_transactions`, `move_money`, `track_payment`, `set_goal`, `resolve_review`, `undo`.
 - Never available: deleting accounts or budgets, members, API and AI keys, mailboxes, original documents and raw bank messages.
 - Each connection has an access level (read only, suggest, act) and a privacy setting (exact, redacted, totals only). New ones start read only and redacted. The first version of the change tools leaves out act.
 - Signing in from the Claude website or phone (OAuth) comes later.
-- **Proposed, not decided:** forecast, loan and goal calculations stay in the API and cipher asks for the results, so agents and the app show the same numbers. Suggestions wait on the Review page.
+- Forecast, loan and goal calculations stay in the API and cipher asks for the results, so agents and the app show the same numbers.
+- **Proposed, not decided:** suggestions wait on the Review page.
 
 ## Open
 
@@ -53,6 +53,7 @@ A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 ### 29 December 2026
 
+- **The chat and connected agents have all their read tools**, and raw SQL is gone from the chat along with `AGENT_DB_URL`. Totals only also hides the amounts of a goal that holds accounts. A model that ends its turn without a word is asked once more, then the chat shows an error instead of a blank reply.
 - **Goals suggest a monthly amount** even without a date or a category, and money received straight into a savings category now counts toward its target. On web, months are picked from lists: Firefox and desktop Safari showed `<input type="month">` as an empty text box, in goals, targets, What if and Reports.
 - **Goals hold accounts** (migration `00086`), on web and Android. A goal has a typed amount, an optional description and any number of accounts, each in one goal only; categories are optional. Money moved to a tracked savings account used to vanish from the goal and from emergency coverage in Health. An older app can still edit a goal without losing its accounts or description. The Android screens are type-checked only.
 - **Chat on Android shows thinking folded away** (PR #91). Models that send their thinking, such as Qwen, filled the chat with one bubble per word, then the end-of-run event and the title. Events the app doesn't know are now left out. The owner checked it on a phone.

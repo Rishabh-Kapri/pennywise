@@ -130,30 +130,34 @@ func listTransactions(ctx context.Context, r *request, in listInput) (any, error
 	if page.Totals != nil {
 		out.MoneyIn, out.MoneyOut = money(page.Totals.Inflow), money(page.Totals.Outflow)
 	}
-	// Written out field by field: notes, bank text, places and account numbers
-	// must not slip in when the model grows.
 	for _, t := range page.Data {
-		row := transactionRow{
-			ID: t.ID.String(), Date: string(t.Date), Amount: money(t.Amount),
-			Payee: r.names.name(t.PayeeID), Account: r.names.name(t.AccountID), Category: r.names.name(t.CategoryID),
-			Transfer: t.TransferAccountID != nil,
-		}
-		for _, part := range t.CategoryParts {
-			row.Split = append(row.Split, splitRow{r.names.name(&part.CategoryID), money(part.Amount)})
-		}
-		if len(row.Split) > 0 {
-			row.Category = ""
-		}
-		for _, tag := range t.TagIDs {
-			row.Tags = append(row.Tags, r.names.name(&tag))
-		}
-		switch t.Status {
-		case model.TransactionStatusUnapproved:
-			row.Status = "to_review"
-		case model.TransactionStatusRejected:
-			row.Status = "rejected"
-		}
-		out.Transactions = append(out.Transactions, row)
+		out.Transactions = append(out.Transactions, r.transaction(t))
 	}
 	return out, nil
+}
+
+// transaction is written out field by field: notes, bank text, places and
+// account numbers must not slip in when the model grows.
+func (r *request) transaction(t model.Transaction) transactionRow {
+	row := transactionRow{
+		ID: t.ID.String(), Date: string(t.Date), Amount: money(t.Amount),
+		Payee: r.names.name(t.PayeeID), Account: r.names.name(t.AccountID), Category: r.names.name(t.CategoryID),
+		Transfer: t.TransferAccountID != nil,
+	}
+	for _, part := range t.CategoryParts {
+		row.Split = append(row.Split, splitRow{r.names.name(&part.CategoryID), money(part.Amount)})
+	}
+	if len(row.Split) > 0 {
+		row.Category = ""
+	}
+	for _, tag := range t.TagIDs {
+		row.Tags = append(row.Tags, r.names.name(&tag))
+	}
+	switch t.Status {
+	case model.TransactionStatusUnapproved:
+		row.Status = "to_review"
+	case model.TransactionStatusRejected:
+		row.Status = "rejected"
+	}
+	return row
 }
