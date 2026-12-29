@@ -18,7 +18,7 @@ func (a *app) pipelineRoutes(r routes) {
 	jobHandler := handler.JobHandler{Queries: jobs.Queries, Actions: jobs.Actions}
 	reviewHandler := handler.ReviewHandler{Review: jobs.Review, Reruns: jobs.Reruns}
 	inboundMessageHandler := handler.InboundMessageHandler{Service: service.NewInboundMessageService(a.db.InboundMessage), Access: a.access}
-	jobScheduleHandler := handler.JobScheduleHandler{Service: service.NewJobScheduleService(a.jobs.Schedules, a.db.MailConnection)}
+	jobScheduleHandler := handler.JobScheduleHandler{Service: service.NewJobScheduleService(a.jobs.Schedules, a.db.MailConnection, jobs.Cleanup), Cleanup: jobs.Cleanup}
 	mailConnectionHandler := handler.MailConnectionHandler{Service: service.NewMailConnectionService(a.ingest)}
 	websocketHandler := handler.WebsocketHandler{Service: a.websocket}
 
@@ -41,6 +41,7 @@ func (a *app) pipelineRoutes(r routes) {
 	jobGroup := r.budget("/api/jobs", r.access.Load)
 	jobGroup.GET("", r.read, jobHandler.List)
 	jobGroup.GET("/schedules", r.read, jobScheduleHandler.List)
+	jobGroup.PUT("/cleanup", r.write, r.ownerOnly, jobScheduleHandler.SetCleanup)
 	jobGroup.GET("/:id", r.read, jobHandler.Get)
 	jobGroup.POST("/retry-failed", r.write, jobHandler.RetryFailed)
 	jobGroup.POST("/:id/run-again", r.write, jobHandler.RunAgain)

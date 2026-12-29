@@ -1,5 +1,7 @@
 package model
 
+import "github.com/google/uuid"
+
 // Queue names and job types. There is no routing: every Enqueue names its
 // queue (job.WithQueue), and a worker claims from the queues it is given.
 
@@ -117,4 +119,19 @@ const (
 	// Queued on [QueuePennywise] by message.extract; payload RefundSavePayload.
 	// Safe to repeat. Nothing follows it.
 	JobTypeRefundSave = "refund.save"
+
+	// JobTypeJobsPrune: clear a budget's old finished jobs. Queued on
+	// [QueuePennywise] by the schedule its owner turned on; payload JobsPrune.
+	// Nothing follows it.
+	JobTypeJobsPrune = "jobs.prune"
 )
+
+// JobsPrune is the payload of JobTypeJobsPrune.
+type JobsPrune struct {
+	KeepDays int `json:"keepDays"`
+}
+
+// JobsPruneScheduleName is the job_schedules name of a budget's JobTypeJobsPrune.
+func JobsPruneScheduleName(budgetID uuid.UUID) string {
+	return "jobs.prune:" + budgetID.String()
+}

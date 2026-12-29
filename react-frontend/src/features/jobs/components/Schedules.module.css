@@ -85,3 +85,25 @@
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
+
+.root .cleanup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: var(--color-surface-secondary);
+}
+
+.cleanupHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.cleanupChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+}

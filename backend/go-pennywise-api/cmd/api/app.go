@@ -178,6 +178,7 @@ func (a *app) newJobs() service.Jobs {
 	return service.NewJobs(service.JobDeps{
 		Store:        a.jobs.Store,
 		Broker:       a.jobs.Broker,
+		Schedules:    a.jobs.Schedules,
 		Connections:  a.db.MailConnection,
 		Messages:     a.db.InboundMessage,
 		Statements:   a.db.StatementImport,

@@ -20,8 +20,23 @@ export interface JobSchedule {
   lastRun?: JobScheduleRun;
 }
 
+/** Clearing old jobs: off until the budget's owner turns it on. */
+export interface JobCleanupSettings {
+  enabled: boolean;
+  keepDays: number;
+  every: '12h' | 'day' | 'week';
+}
+
+export interface JobCleanup extends JobCleanupSettings {
+  canEdit: boolean;
+  nextRunAt?: string;
+  lastRun?: JobScheduleRun;
+}
+
 export interface JobScheduleList {
   /** False when the server has no job store. */
   enabled: boolean;
   schedules: JobSchedule[];
+  /** Missing on an older server. */
+  cleanup?: JobCleanup;
 }

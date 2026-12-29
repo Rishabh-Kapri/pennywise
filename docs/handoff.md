@@ -16,10 +16,9 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 1. **Rework chat observations**, the summaries of long chats. They are off: `RunSaver` in `backend/cipher/cmd/api/main.go` gets no `Observer`. The code is in `internal/agent/conversation/observer.go`. Until then a very long chat drops its oldest messages. [memory.md](memory.md) also wants the chat's working memory to become notes; decide both together.
-2. **Prune old jobs.** Delete finished jobs older than 30 days on a schedule. Keep their dedupe keys, which stop an email or SMS being imported twice. Keep jobs still running or waiting in Review. Delete their `llm_usage` rows too, or the text sent to models (`llm_requests`) stays behind.
-3. **Tools that suggest changes.** Nothing changes until someone approves it.
-4. **The salary-day budget draft, then monthly and annual written reviews.**
-5. **Milestone 6**, limited automation.
+2. **Tools that suggest changes.** Nothing changes until someone approves it.
+3. **The salary-day budget draft, then monthly and annual written reviews.**
+4. **Milestone 6**, limited automation.
 
 ### Agent tools: the agreed design
 
@@ -53,6 +52,7 @@ A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 ### 29 December 2026
 
+- **Old finished jobs can be cleared on a schedule** (migration `00087`). Off by default; a budget's owner turns it on in Jobs → Schedules and chooses how long to keep jobs (30 days to a year) and how often to check. It empties a job's payload, result and history, and the text it sent to models. The hidden row stays, because its key stops a message being imported twice. A message's jobs go together, and stay while one is running, has failed without being dismissed, waits in Review, or is the email behind a bill. Token counts and costs stay. After that, **Run again** no longer works for the message.
 - **A chat can be left while Penny answers**, on web and Android. Each answer goes to the chat it was asked in, and two can be written at once. A websocket client now stays in every chat room it subscribed to; before, joining one left the last. The Android side is covered by tests only.
 - **Tool cards in the chat** say what was looked at ("BigBasket · 26 Dec 2026") or nothing, instead of repeating the label over an empty `{}`.
 - **The chat and connected agents have all their read tools**, and raw SQL is gone from the chat along with `AGENT_DB_URL`. Totals only also hides the amounts of a goal that holds accounts. A model that ends its turn without a word is asked once more, then the chat shows an error instead of a blank reply.

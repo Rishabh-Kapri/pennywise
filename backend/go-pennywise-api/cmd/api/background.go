@@ -89,6 +89,7 @@ func (a *app) startWorker(ctx context.Context) (failed <-chan error, done <-chan
 		Expected:            a.expected,
 		Bills:               a.bills,
 		Receipts:            a.receipts.Matching,
+		Cleanup:             a.jobServices.Cleanup,
 	}
 	go func() {
 		defer close(workerDone)

@@ -11,12 +11,14 @@ type Jobs struct {
 	Actions *JobActions
 	Review  *MessageReview
 	Reruns  *MessageRerun
+	Cleanup *JobCleanup
 }
 
 // JobDeps is what the job services are built from.
 type JobDeps struct {
 	Store        job.JobStore // nil when JOB_DRIVER is unset or memory
 	Broker       job.Broker
+	Schedules    job.ScheduleStore // nil like Store
 	Connections  repository.MailConnectionRepository
 	Messages     repository.InboundMessageRepository
 	Statements   repository.StatementImportRepository
@@ -45,6 +47,7 @@ func NewJobs(d JobDeps) Jobs {
 			accounts:   d.Accounts,
 			categories: d.Categories,
 		},
-		Reruns: &MessageRerun{jobs: jobs, messages: messages, models: d.LLMModels, refetchGmail: d.RefetchGmail},
+		Cleanup: &JobCleanup{jobs: jobs, schedules: d.Schedules},
+		Reruns:  &MessageRerun{jobs: jobs, messages: messages, models: d.LLMModels, refetchGmail: d.RefetchGmail},
 	}
 }
