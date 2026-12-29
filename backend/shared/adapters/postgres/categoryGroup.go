@@ -43,11 +43,13 @@ cats AS MATERIALIZED (
 			'updatedAt', c.updated_at,
 			'budgeted', COALESCE(assignments.budgeted, '{}'),
 			'activity', COALESCE(amounts.activity, '{}'),
-			'balance', COALESCE(amounts.balance, '{}')
+			'balance', COALESCE(amounts.balance, '{}'),
+			'received', COALESCE(receipts.received, '{}')
 		)::jsonb AS category_json
 	FROM categories c
 	LEFT JOIN amounts ON amounts.category_id = c.id
 	LEFT JOIN assignments ON assignments.category_id = c.id
+	LEFT JOIN receipts ON receipts.category_id = c.id
 	WHERE c.budget_id = $1 AND c.deleted = FALSE
 ),
 grouped AS (

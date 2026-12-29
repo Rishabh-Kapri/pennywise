@@ -26,6 +26,8 @@ type PlanGoal struct {
 	Expenses   []uuid.UUID `json:"expenses"`
 	LoanID     *uuid.UUID  `json:"loanId,omitempty"`
 	StartMonth string      `json:"startMonth,omitempty"`
+	// CameFrom is read only: the category money last moved to its accounts from.
+	CameFrom *uuid.UUID `json:"cameFrom,omitempty"`
 	// Funds are the categories money for it is set aside in.
 	Funds []GoalFund `json:"funds"`
 }
@@ -72,6 +74,9 @@ type GoalProgress struct {
 	Projected string `json:"projected,omitempty"`
 	OnTrack   bool   `json:"onTrack"`
 	Done      bool   `json:"done"`
+	// Suggested is an amount to set aside each month, when no category is linked
+	// to give a target to. CameFrom is the likeliest one.
+	Suggested float64 `json:"suggested,omitempty"`
 	// Baseline is a month of the expenses an emergency fund covers, and
 	// Covered how many of them are saved.
 	Baseline float64 `json:"baseline,omitempty"`

@@ -71,12 +71,38 @@ func TestPlanGoals(t *testing.T) {
 	require.Equal(t, []model.GoalAccount{{AccountID: second}, {AccountID: tracked, Moved: 300, Pace: 300}}, list[0].Accounts)
 	require.Equal(t, 40., list[0].Funds[0].Spent)
 	require.Equal(t, 400000., list[0].Amount)
+	require.Nil(t, list[0].CameFrom, "its own category isn't news")
 
 	fund.Accounts, fund.Description = nil, nil // an app that knows neither
 	require.NoError(t, save(fund, false))
 	list, err = repo.PlanGoals(ctx, m.budgetID, "2026-06-15")
 	require.NoError(t, err)
 	require.Len(t, list[0].Accounts, 2)
+
+	// Money straight into the category counts; money back from the account doesn't.
+	require.NoError(t, NewCategoryGoalRepository(m.pool).Upsert(ctx, m.budgetID, m.categories[2], model.CategoryGoal{Type: model.GoalTypeMonthlyFunding, Target: 500, CreationMonth: "2026-06"}))
+	entry(m.checking, "2026-06-05", 70, &m.categories[2], nil)
+	entry(m.checking, "2026-06-06", 30, &m.categories[2], &tracked)
+	category, err := NewCategoryRepository(m.pool).GetAll(ctx, m.budgetID)
+	require.NoError(t, err)
+	at := slices.IndexFunc(category, func(c model.Category) bool { return c.ID == m.categories[2] })
+	require.Equal(t, map[string]float64{"2026-06": 70}, category[at].Received)
+	groups, err := NewCategoryGroupRepository(m.pool).GetAll(ctx, m.budgetID)
+	require.NoError(t, err)
+	require.True(t, slices.ContainsFunc(groups, func(g model.CategoryGroup) bool {
+		return slices.ContainsFunc(g.Categories, func(c model.Category) bool { return c.Received["2026-06"] == 70 })
+	}))
+	base, err := NewForecastRepository(m.pool).ForecastBase(ctx, m.budgetID, "2026-06-15")
+	require.NoError(t, err)
+	at = slices.IndexFunc(base.Categories, func(c model.PlanCategory) bool { return c.ID == m.categories[2] })
+	require.Equal(t, 70., base.Categories[at].Received)
+	mustExec(t, m.pool, `DELETE FROM transactions WHERE date>='2026-06-05' AND budget_id=$1`, m.budgetID)
+
+	fund.Funds = nil
+	require.NoError(t, save(fund, false))
+	list, err = repo.PlanGoals(ctx, m.budgetID, "2026-06-15")
+	require.NoError(t, err)
+	require.Equal(t, m.categories[2], *list[0].CameFrom)
 
 	other := model.PlanGoal{ID: uuid.New(), Name: "Car", Kind: "spend", Amount: 10, StartMonth: "2026-06", Accounts: []model.GoalAccount{{AccountID: tracked}}}
 	require.ErrorIs(t, save(other, true), repository.ErrAuditConflict, "an account belongs to one goal")

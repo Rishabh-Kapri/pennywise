@@ -65,7 +65,8 @@ test('an emergency fund counts what is saved and sets a target only when approve
   await page.getByText('Months of expenses', { exact: true }).click();
   await page.getByLabel('Months to cover').fill('6');
   const year = new Date().getFullYear() + 2;
-  await page.getByLabel('By (optional)').fill(`${year}-06`);
+  await page.getByLabel('By (optional)').selectOption('June');
+  await page.getByLabel('By year').selectOption(String(year));
   await page.getByLabel(/^Money for it is set aside in/).selectOption({ label: name });
   await page.setViewportSize({ width: 1100, height: 1400 });
   await page.screenshot({ path: 'test-results/goal-form.png', fullPage: true });
@@ -119,6 +120,18 @@ test('money moved to a tracked account still counts toward its goal', async ({ p
   await page.getByRole('button', { name: 'Add a goal' }).click();
   await expect(page.getByRole('checkbox', { name: new RegExp(`Fund ${name}`) })).toBeDisabled();
   await page.getByRole('button', { name: 'Cancel' }).click();
+  // Without its category, a date is enough for a suggested amount, and the
+  // category the money came from is already chosen.
+  await goal.getByRole('button', { name: `Edit Trip ${name}` }).click();
+  await page.getByRole('button', { name: `Remove ${name}`, exact: true }).click();
+  await page.getByLabel('By (optional)').selectOption('December');
+  await page.getByLabel('By year').selectOption(String(new Date().getFullYear() + 2));
+  await page.getByRole('button', { name: 'Save goal' }).click();
+  await expect(goal).toContainText(/Set aside ₹[\d,]+ a month in/);
+  await expect(goal.getByLabel(`Category for Trip ${name}`)).toHaveValue(category.id);
+  await page.screenshot({ path: 'test-results/goal-suggestion.png', fullPage: true });
+  await goal.getByRole('button', { name: 'Set this target' }).click();
+  await expect(goal).toContainText('On track');
   await goal.getByRole('button', { name: `Remove Trip ${name}` }).click();
   await goal.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(page.getByText(`Trip ${name}`)).toHaveCount(0);

@@ -1,7 +1,7 @@
 import { EditOnly } from '../sharing/EditOnly';
 import { useState } from 'react';
 import { useAppSelector } from '@/app/hooks';
-import { Button, Field, Input, Options, Select } from '@/components/common';
+import { Button, Field, Input, MonthSelect, Options, Select } from '@/components/common';
 import { Card } from '@/components/common/Card/Card';
 import { apiClient } from '@/utils/api';
 import { getSelectedMonthInHumanFormat, getTodaysDate, shortDay } from '@/utils/date.utils';
@@ -124,7 +124,7 @@ function Editor({ from, onDone, h }: { from?: Scenario; onDone: () => void; h: R
               {r.monthly && (
                 <Field label="Until (optional)">
                   {(id) => (
-                    <Input id={id} type="month" min={r.date.slice(0, 7)} value={r.until} onChange={(e) => set(n, { until: e.target.value })} />
+                    <MonthSelect id={id} label="Until" min={r.date.slice(0, 7)} value={r.until} onChange={(until) => set(n, { until })} />
                   )}
                 </Field>
               )}

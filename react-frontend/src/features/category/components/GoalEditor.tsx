@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type React from 'react';
-import { Button, Input, Segmented, Select } from '@/components/common';
+import { Button, Input, MonthSelect, Segmented, Select } from '@/components/common';
 import { toast } from '@/utils';
 import { draftFrom, type GoalDraft, goalFrom, type Schedule } from '../goals/goalDraft';
 import { GOAL_TYPE_LABELS, WEEKDAYS } from '../goals/goalText';
@@ -140,13 +140,7 @@ export function GoalEditor({ initial, month, onCancel, onSave }: GoalEditorProps
           {needsMonth && (
             <label className={styles.field}>
               <span className={styles.fieldLabel}>{monthLabel}</span>
-              <Input
-                size="sm"
-                type="month"
-                value={draft.targetMonth}
-                onChange={(e) => update({ targetMonth: e.target.value })}
-                required
-              />
+              <MonthSelect size="sm" label={monthLabel} value={draft.targetMonth} onChange={(targetMonth) => update({ targetMonth })} required />
             </label>
           )}
           {showDay && (

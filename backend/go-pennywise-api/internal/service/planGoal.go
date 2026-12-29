@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -98,7 +100,41 @@ func assembleGoals(in forecastInput, facts goalFacts, goals []model.PlanGoal) mo
 		}
 	}
 	out.Asks, out.Leaves = paise(out.Asks), paise(incomeLeft(previewMonths(in, 1).Months[0], funds))
+	facts.suggestMonthly(&out)
 	return out
+}
+
+// suggestMonthly gives every unfinished savings goal an amount to set aside.
+// One with a date needs what it needs; those without share what expected income
+// leaves once the others have theirs.
+func (f goalFacts) suggestMonthly(list *model.Goals) {
+	spare, waiting := list.Leaves-list.Asks, []*model.GoalProgress{}
+	for i := range list.Goals {
+		g := &list.Goals[i]
+		switch {
+		case g.Kind == "loan" || g.Done:
+		case g.Deadline != "":
+			if len(g.Funds) == 0 && !g.OnTrack {
+				g.Suggested = g.Monthly
+			}
+		case g.Planned > 0:
+			spare -= g.Planned
+		default:
+			waiting = append(waiting, g)
+		}
+	}
+	for _, g := range waiting {
+		share := math.Min(math.Floor(spare/float64(len(waiting))/100)*100, math.Ceil(g.Remaining))
+		if share <= 0 {
+			continue
+		}
+		if len(g.Funds) == 0 {
+			g.Suggested = share
+		} else if id := g.Funds[0].CategoryID; f.categories[id].Goal == nil {
+			g.Changes = []model.TargetChange{}
+			f.change(g, id, model.CategoryGoal{Type: model.GoalTypeMonthlyFunding, Target: share}, 0)
+		}
+	}
 }
 
 func (s PlanGoals) Options(ctx context.Context) (model.GoalOptions, error) {
@@ -238,7 +274,7 @@ func (s PlanGoals) Delete(ctx context.Context, id uuid.UUID) error {
 // Apply sets the targets someone approved, and only if they're still the ones
 // that would be suggested.
 func (s PlanGoals) Apply(ctx context.Context, id uuid.UUID, approved map[uuid.UUID]float64) error {
-	_, facts, goals, err := s.load(ctx)
+	in, facts, goals, err := s.load(ctx)
 	if err != nil {
 		return err
 	}
@@ -247,7 +283,7 @@ func (s PlanGoals) Apply(ctx context.Context, id uuid.UUID, approved map[uuid.UU
 		return repository.ErrNotFound
 	}
 	todo := []model.TargetChange{}
-	for _, c := range facts.progress(goals[at]).Changes {
+	for _, c := range assembleGoals(in, facts, goals).Goals[at].Changes {
 		if amount, ok := approved[c.CategoryID]; ok {
 			if amount != c.To.Target {
 				return ErrGoalMoved
@@ -269,5 +305,38 @@ func (s PlanGoals) Apply(ctx context.Context, id uuid.UUID, approved map[uuid.UU
 			}
 		}
 		return s.Repo.LogTargets(ctx, op, goals[at], strings.Join(what, ", "))
+	})
+}
+
+// Fund links a category to a goal that has none and gives it the suggested
+// monthly target, both or neither.
+func (s PlanGoals) Fund(ctx context.Context, id, category uuid.UUID, amount float64) error {
+	in, facts, goals, err := s.load(ctx)
+	if err != nil {
+		return err
+	}
+	at := slices.IndexFunc(goals, func(g model.PlanGoal) bool { return g.ID == id })
+	c, ok := facts.categories[category]
+	if at < 0 || !ok {
+		return repository.ErrNotFound
+	}
+	if suggested := assembleGoals(in, facts, goals).Goals[at].Suggested; suggested <= 0 || amount != suggested {
+		return ErrGoalMoved
+	}
+	target := model.CategoryGoal{Type: model.GoalTypeMonthlyFunding, Target: amount, CreationMonth: facts.month}
+	if err := target.Normalize(time.Now()); err != nil {
+		return ErrInvalidPlanGoal
+	}
+	goal := goals[at]
+	goal.Funds = []model.GoalFund{{CategoryID: category}}
+	op := operation(ctx, "APPLY_GOAL")
+	return s.Audit.Do(ctx, op, func(ctx context.Context) error {
+		if err := s.Repo.SavePlanGoal(ctx, op, goal, false); err != nil {
+			return err
+		}
+		if err := s.Targets.Upsert(ctx, op.BudgetID, category, target); err != nil {
+			return err
+		}
+		return s.Repo.LogTargets(ctx, op, goal, c.Name+" "+rupees(amount))
 	})
 }

@@ -167,3 +167,46 @@ func TestSpendGoalWithOneAmount(t *testing.T) {
 	require.Equal(t, []float64{50000, 15000, 5000, 30000, 10000}, []float64{p.Target, p.Spent, p.Saved, p.Remaining, p.Monthly})
 	require.Equal(t, model.CategoryGoal{Type: "NEED", Target: 35000, Cadence: "none", CadenceFrequency: 1, TargetMonth: "2026-08", CreationMonth: "2026-06"}, p.Changes[0].To)
 }
+
+func TestEveryGoalGetsAnAmount(t *testing.T) {
+	trip := model.PlanCategory{ID: uuid.New(), Name: "Trip"}
+	f := facts(trip)
+	goal := func(p model.GoalProgress) model.GoalProgress { p.Kind, p.Remaining = "spend", 90000; return p }
+	linked := model.PlanGoal{Funds: []model.GoalFund{{CategoryID: trip.ID}}}
+	list := model.Goals{Asks: 5000, Leaves: 20550, Goals: []model.GoalProgress{
+		goal(model.GoalProgress{PlanGoal: model.PlanGoal{Deadline: "2027-05"}, Monthly: 5000}),
+		goal(model.GoalProgress{Planned: 3000, OnTrack: true}),
+		goal(model.GoalProgress{}),
+		goal(model.GoalProgress{PlanGoal: linked}),
+	}}
+	f.suggestMonthly(&list)
+	require.Equal(t, 5000., list.Goals[0].Suggested, "a date decides")
+	require.Zero(t, list.Goals[1].Suggested, "money goes in already")
+	require.Equal(t, 6200., list.Goals[2].Suggested, "half of the 12,550 left, in round hundreds")
+	require.Zero(t, list.Goals[3].Suggested)
+	require.Equal(t, 6200., list.Goals[3].Changes[0].To.Target)
+	require.Equal(t, model.GoalTypeMonthlyFunding, list.Goals[3].Changes[0].To.Type)
+
+	list.Leaves, list.Goals[2].Suggested = 1000, 0
+	f.suggestMonthly(&list)
+	require.Zero(t, list.Goals[2].Suggested, "income leaves nothing to suggest")
+}
+
+// What a goal needs a month stays put when this month's money comes in, however it comes.
+func TestMoneyThatCameStraightIn(t *testing.T) {
+	id, account := uuid.New(), uuid.New()
+	need := func(c model.PlanCategory, balance, moved float64) float64 {
+		c.ID = id
+		f := facts(c)
+		f.accounts[account] = model.Account{ID: account, Type: "asset", Balance: balance}
+		return f.progress(model.PlanGoal{Kind: "spend", Amount: 100000, Deadline: "2026-09", Funds: []model.GoalFund{{CategoryID: id}},
+			Accounts: []model.GoalAccount{{AccountID: account, Moved: moved}}}).Monthly
+	}
+	before := need(model.PlanCategory{}, 20000, 0)
+	require.Equal(t, 20000., before)
+	require.Equal(t, before, need(model.PlanCategory{Available: 10000, Received: 10000}, 20000, 0), "received")
+	require.Equal(t, before, need(model.PlanCategory{Received: 10000}, 30000, 10000), "received, then moved to the account")
+	require.Equal(t, before, need(model.PlanCategory{Available: 10000}, 10000, -10000), "taken back out of the account")
+	require.Equal(t, before, need(model.PlanCategory{}, 40000, 20000), "exactly this month's share")
+	require.Equal(t, 10000., need(model.PlanCategory{}, 70000, 50000), "a large amount at once: 30,000 over the three months after this one")
+}

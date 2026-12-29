@@ -25,6 +25,19 @@ func NewCategoryRepository(pool *pgxpool.Pool) repository.CategoryRepository {
 	return &categoryRepo{categoryReader{base}, categoryWriter{base}}
 }
 
+// categoryReceipts is the money that came straight into a savings target's
+// category each month. It counts toward the month like an assignment. Money back
+// from the account that holds a goal isn't new, so it is left out.
+const categoryReceipts = `
+	SELECT t.category_id, left(t.date, 7) AS month, SUM(t.amount) AS amount
+	FROM transaction_lines t
+	JOIN category_goals cg ON cg.category_id = t.category_id AND cg.type IN ('MF', 'TBD')
+	JOIN accounts a ON a.id = t.account_id AND NOT a.deleted AND a.type IN ` + budgetAccountTypes + `
+		AND (a.budget_start_date IS NULL OR t.date >= a.budget_start_date::text)
+	WHERE t.budget_id = $1 AND t.amount > 0 AND NOT t.deleted AND t.status <> 'REJECTED'
+		AND NOT EXISTS (SELECT FROM plan_goal_accounts h WHERE h.account_id = t.transfer_account_id)
+	GROUP BY 1, 2`
+
 // Build both monthly maps together for all categories in the budget. Keep
 // explicit assignments separate so a missing assignment differs from zero.
 const categoryAmounts = `
@@ -41,6 +54,9 @@ amounts AS (
 assignments AS (
 	SELECT category_id, json_object_agg(month, budgeted) AS budgeted
 	FROM monthly_budgets WHERE budget_id = $1 GROUP BY category_id
+),
+receipts AS (
+	SELECT category_id, json_object_agg(month, amount) AS received FROM (` + categoryReceipts + `) r GROUP BY category_id
 )`
 
 // categorySelect reads a category with its per-month amounts. Append a WHERE clause.
@@ -60,10 +76,12 @@ var categorySelect = categoryAmounts + `
 		categories.updated_at,
 		COALESCE(assignments.budgeted, '{}') AS budgeted,
 		COALESCE(amounts.activity, '{}') AS activity,
-		COALESCE(amounts.balance, '{}') AS balance
+		COALESCE(amounts.balance, '{}') AS balance,
+		COALESCE(receipts.received, '{}') AS received
 	FROM categories
 	LEFT JOIN amounts ON amounts.category_id = categories.id
 	LEFT JOIN assignments ON assignments.category_id = categories.id
+	LEFT JOIN receipts ON receipts.category_id = categories.id
 `
 
 func (r *categoryReader) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.Category, error) {

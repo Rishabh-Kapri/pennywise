@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Field, Input, Options, Segmented, Select, Textarea } from '@/components/common';
+import { Button, Field, Input, MonthSelect, Options, Segmented, Select, Textarea } from '@/components/common';
 import { getCurrentMonthKey, getSelectedMonthInHumanFormat } from '@/utils/date.utils';
 import { formatCurrency, formatSignedCurrency } from '@/utils/format';
 import { KINDS, draftBaseline, draftInput, draftOf, newDraft, type Goal, type GoalInput, type GoalOptions } from './goals';
@@ -105,7 +105,7 @@ export function GoalForm({
           </Field>
         )}
         <Field label={d.kind === 'loan' ? 'Paid off by' : 'By (optional)'}>
-          {(id) => <Input id={id} type="month" min={getCurrentMonthKey()} value={d.deadline} onChange={(e) => set({ deadline: e.target.value })} />}
+          {(id) => <MonthSelect id={id} label="By" min={getCurrentMonthKey()} value={d.deadline} onChange={(deadline) => set({ deadline })} />}
         </Field>
       </div>
       {d.kind === 'emergency' && byAmount && usual > 0 && (

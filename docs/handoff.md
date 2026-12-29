@@ -53,6 +53,7 @@ A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 ### 29 December 2026
 
+- **Goals suggest a monthly amount** even without a date or a category, and money received straight into a savings category now counts toward its target. On web, months are picked from lists: Firefox and desktop Safari showed `<input type="month">` as an empty text box, in goals, targets, What if and Reports.
 - **Goals hold accounts** (migration `00086`), on web and Android. A goal has a typed amount, an optional description and any number of accounts, each in one goal only; categories are optional. Money moved to a tracked savings account used to vanish from the goal and from emergency coverage in Health. An older app can still edit a goal without losing its accounts or description. The Android screens are type-checked only.
 - **Chat on Android shows thinking folded away** (PR #91). Models that send their thinking, such as Qwen, filled the chat with one bubble per word, then the end-of-run event and the title. Events the app doesn't know are now left out. The owner checked it on a phone.
 

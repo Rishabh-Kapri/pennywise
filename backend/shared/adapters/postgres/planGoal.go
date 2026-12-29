@@ -28,6 +28,10 @@ func (r *planGoalRepo) PlanGoals(ctx context.Context, b uuid.UUID, today string)
 )
 SELECT coalesce(jsonb_agg(jsonb_build_object('id',g.id,'name',g.name,'description',g.description,'kind',g.kind,'deadline',g.deadline,'amount',g.amount,'months',g.months,
   'scope',g.scope,'loanId',g.loan_id,'startMonth',g.start_month,
+  'cameFrom',(SELECT t.category_id FROM transactions t JOIN held h ON h.goal_id=g.id AND h.account_id=t.transfer_account_id
+   JOIN categories c ON c.id=t.category_id AND NOT c.deleted AND NOT c.is_system JOIN budgets b ON b.id=$1
+   WHERE t.budget_id=$1 AND t.amount<0 AND NOT t.deleted AND t.status<>'REJECTED' AND c.id IS DISTINCT FROM (b.metadata->>'inflowCategoryId')::uuid
+    AND NOT EXISTS (SELECT FROM plan_goal_categories o WHERE o.category_id=c.id AND o.role='fund') ORDER BY t.date DESC,t.id LIMIT 1),
   'accounts',(SELECT coalesce(jsonb_agg(jsonb_build_object('accountId',h.account_id,'moved',coalesce(m.moved,0),'pace',round(coalesce(m.pace,0),2)) ORDER BY h.name),'[]')
    FROM held h LEFT JOIN moves m ON m.account_id=h.account_id WHERE h.goal_id=g.id),
   'expenses',(SELECT coalesce(jsonb_agg(c.category_id),'[]') FROM plan_goal_categories c JOIN categories x ON x.id=c.category_id AND NOT x.deleted WHERE c.goal_id=g.id AND c.role='expense'),

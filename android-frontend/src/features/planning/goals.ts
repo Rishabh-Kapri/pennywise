@@ -35,6 +35,9 @@ export type Goal = Omit<GoalInput, 'accounts' | 'funds'> & {
   done: boolean;
   baseline?: number;
   covered?: number;
+  /** An amount to set aside each month, when no category is linked to give a target to. */
+  suggested?: number;
+  cameFrom?: string;
   changes: { categoryId: string; name: string; from?: Target; to: Target }[];
 };
 export type Goals = { goals: Goal[]; asks: number; leaves: number };
@@ -87,7 +90,7 @@ export function goalDetail(g: Goal, { money, month }: Say): string {
   if (g.planned > 0 && g.projected) {
     const late = g.deadline && g.projected > g.deadline ? `, after your date of ${month(g.deadline)}` : '';
     parts.push(`At ${money(g.planned)} a month it gets there in ${month(g.projected)}${late}.`);
-  } else parts.push(g.deadline ? `Nothing goes in regularly yet, and your date is ${month(g.deadline)}.` : 'Nothing goes in regularly yet.');
+  } else if (!g.suggested && !g.changes.length) parts.push(g.deadline ? `Nothing goes in regularly yet, and your date is ${month(g.deadline)}.` : 'Nothing goes in regularly yet. Add a date to see what each month would need.');
   return parts.join(' ');
 }
 export const goalStatus = (g: Goal) => (g.done ? 'Reached' : g.onTrack ? 'On track' : g.deadline ? 'Behind' : `${Math.floor(((g.saved + g.spent) / Math.max(g.target, 1)) * 100)}% there`);

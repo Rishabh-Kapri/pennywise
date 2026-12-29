@@ -48,7 +48,7 @@ func (f goalFacts) baseline(g model.PlanGoal) float64 {
 // what it has been getting when it has none with a date.
 func (f goalFacts) planned(c model.PlanCategory) float64 {
 	if c.Goal != nil && c.Goal.Type != model.GoalTypeTargetBalance {
-		need, _ := goalNeed(*c.Goal, f.month, c.Available-c.Budgeted)
+		need, _ := goalNeed(*c.Goal, f.month, c.Available-c.Budgeted-c.Received)
 		return need
 	}
 	return c.Pace
@@ -101,15 +101,16 @@ func (f goalFacts) progress(g model.PlanGoal) model.GoalProgress {
 		}
 		p.Spent += math.Max(fund.Spent, 0)
 		p.Target += fund.Target
-		budgeted += c.Budgeted
+		budgeted += c.Budgeted + c.Received
 		planned += f.planned(c)
 	}
 	if !p.CategoriesCount {
 		budgeted = 0
 	}
 	if len(g.Accounts) > 0 {
-		// Assigning money and moving it to the account are two steps of one thing.
-		budgeted, planned = math.Max(budgeted, moved), math.Max(planned, pace)
+		// Assigning money and moving it to the account are two steps of one
+		// thing. Money taken out again is no longer added.
+		budgeted, planned = math.Max(math.Max(budgeted, moved)+math.Min(moved, 0), 0), math.Max(planned, pace)
 	}
 	if g.Amount > 0 {
 		p.Target = g.Amount
@@ -119,11 +120,18 @@ func (f goalFacts) progress(g model.PlanGoal) model.GoalProgress {
 		p.Saved -= f.shift.taken[g.ID]
 	}
 	monthsLeft := float64(max(monthsApart(f.month, g.Deadline)+1, 1))
-	perMonth := func(missing float64) float64 {
+	// already is what this month has added. It keeps the amount steady as the
+	// month's money comes in, and once there is more than that, only the months
+	// after this one still have to add.
+	perMonth := func(missing, already float64) float64 {
 		if g.Deadline == "" {
 			return 0
 		}
-		return math.Ceil(math.Max(missing, 0) / monthsLeft)
+		each := math.Ceil(math.Max(missing+already, 0) / monthsLeft)
+		if already > each && monthsLeft > 1 {
+			each = math.Ceil(math.Max(missing, 0) / (monthsLeft - 1))
+		}
+		return each
 	}
 	switch g.Kind {
 	case "loan":
@@ -162,19 +170,19 @@ func (f goalFacts) progress(g model.PlanGoal) model.GoalProgress {
 			p.Covered = math.Round(p.Saved/p.Baseline*10) / 10
 		}
 		p.Remaining = math.Max(p.Target-p.Saved, 0)
-		p.Monthly = perMonth(p.Target - p.Saved + budgeted)
+		p.Monthly = perMonth(p.Target-p.Saved, budgeted)
 		f.suggest(&p)
 	case "spend":
 		p.Remaining = math.Max(p.Target-p.Saved-p.Spent, 0)
 		if !divided(g) {
-			p.Monthly = perMonth(p.Target - p.Spent - p.Saved + budgeted)
+			p.Monthly = perMonth(p.Target-p.Spent-p.Saved, budgeted)
 			f.suggest(&p)
 			break
 		}
 		for _, fund := range g.Funds {
 			c := f.categories[fund.CategoryID]
 			left := paise(fund.Target - math.Max(fund.Spent, 0))
-			p.Monthly += perMonth(left - c.Available + c.Budgeted)
+			p.Monthly += perMonth(left-c.Available, c.Budgeted)
 			if left <= 0 {
 				continue
 			}

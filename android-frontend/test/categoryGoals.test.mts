@@ -29,6 +29,16 @@ await test('a target is silent before its creation month and snoozed in its snoo
   assert.equal(getGoalProgress(category(snoozed), '2026-12')?.status, 'snoozed');
 });
 
+await test('money that came straight in counts toward a savings target, also once it has moved on', async () => {
+  const goal: CategoryGoal = { type: 'MF', target: 48750, needsWholeAmount: false, creationMonth: '2026-12' };
+  const got = { ...category(goal, { activity: 10000, balance: 10000 }), received: { '2026-12': 10000 } };
+  assert.equal(getGoalProgress(got, '2026-12')?.underfunded, 38750);
+  const moved = { ...category(goal, { budgeted: 38750, activity: -38750, balance: 0 }), received: { '2026-12': 10000 } };
+  assert.equal(getGoalProgress(moved, '2026-12')?.status, 'funded');
+  const dated: CategoryGoal = { ...goal, type: 'TBD', target: 12000, targetMonth: '2027-02' };
+  assert.equal(getGoalProgress({ ...got, goal: dated }, '2026-12')?.underfunded, 0);
+});
+
 await test('repeating targets find their next due month', async () => {
   const yearly: CategoryGoal = { type: 'NEED', target: 12000, cadence: 'yearly', targetMonth: '2026-03', needsWholeAmount: false, creationMonth: '2026-01' };
   assert.equal(nextDueMonth(yearly, '2026-12'), '2027-03');

@@ -6,6 +6,7 @@ import { AppText, Caption } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Legend } from '../../components/charts';
+import { PickerField, PickerModal } from '../../components/Picker';
 import { ErrorNote, PillButton } from '../../components/Form';
 import { chartColors, colors } from '../../theme';
 import { confirmDestructive } from '../../utils/confirm';
@@ -13,12 +14,46 @@ import { apiClient } from '../../utils/api';
 import { formatCurrency, formatSignedCurrency, getCurrentMonthKey, getSelectedMonthInHumanFormat } from '../../utils/date';
 import { fetchAllCategoryGroups } from '../category/store/categorySlice';
 import { GoalForm } from './GoalForm';
-import { goalDetail, goalHeadline, goalRows, goalStatus, goalsShort, targetText, type Goal, type Goals } from './goals';
+import { goalDetail, goalHeadline, goalRows, goalStatus, goalsShort, targetText, type Goal, type GoalOptions, type Goals } from './goals';
 import { layout } from '../../components/layout';
 import { planStyles as styles } from './planStyles';
 import { useResource } from './useResource';
 
 const say = { money: formatCurrency, month: getSelectedMonthInHumanFormat };
+
+/** Turns the suggested amount into a target, once a category is chosen for it. */
+function SuggestedTarget({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> }) {
+  const dispatch = useAppDispatch();
+  const { data: options } = useResource<GoalOptions>('planning/goals/options');
+  const [picking, setPicking] = useState(false);
+  const [chosen, setChosen] = useState<string>();
+  const free = options?.categories.filter((c) => !c.goalId) ?? [];
+  const category = free.find((c) => c.id === (chosen ?? g.cameFrom));
+  const approve = async () => {
+    if (category && (await h.run(() => apiClient.post(`planning/goals/${g.id}/category`, { categoryId: category.id, amount: g.suggested }))))
+      dispatch(fetchAllCategoryGroups(getCurrentMonthKey()));
+  };
+  return (
+    <View style={styles.detail}>
+      <PickerField label={`Set aside ${formatCurrency(g.suggested!)} a month in`} value={category?.name} placeholder="Choose a category" onPress={() => setPicking(true)} />
+      <Caption>{g.deadline ? 'What it takes to be there by your date.' : 'What your expected income leaves for it.'} It becomes the category’s monthly target.</Caption>
+      <Button size="sm" disabled={h.busy || !category} onPress={() => void approve()}>
+        Set this target
+      </Button>
+      <PickerModal
+        visible={picking}
+        title="Set aside in"
+        options={free.map((c) => ({ id: c.id, label: c.name, group: c.group }))}
+        selectedId={category?.id}
+        onSelect={(id) => {
+          if (id) setChosen(id);
+          setPicking(false);
+        }}
+        onClose={() => setPicking(false)}
+      />
+    </View>
+  );
+}
 
 function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> }) {
   const dispatch = useAppDispatch();
@@ -87,6 +122,7 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
           </Button></EditOnly>
         </View>
       ) : null}
+      {g.suggested && !g.done ? <EditOnly><SuggestedTarget g={g} h={h} /></EditOnly> : null}
       <View style={layout.rowSm}>
         <EditOnly><PillButton label="Edit" onPress={() => setEditing(true)} /></EditOnly>
         <EditOnly><PillButton label="Remove" disabled={h.busy} onPress={remove} /></EditOnly>

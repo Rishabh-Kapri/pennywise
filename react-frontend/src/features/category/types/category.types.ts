@@ -51,6 +51,8 @@ export interface Category {
   budgeted: Record<string, number>;
   activity?: Record<string, number>;
   balance?: Record<string, number>;
+  /** Money that came straight in by month, for categories with a savings target. */
+  received?: Record<string, number>;
 }
 
 export interface CategoryGroup {

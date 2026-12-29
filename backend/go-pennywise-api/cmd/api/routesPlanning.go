@@ -107,6 +107,7 @@ func (a *app) planningRoutes(r routes) {
 	planning.PUT("/scenarios/:id", r.write, scenarios.Update)
 	planning.DELETE("/scenarios/:id", r.write, scenarios.Delete)
 	planning.POST("/goals/:id/targets", r.write, goals.Apply)
+	planning.POST("/goals/:id/category", r.write, goals.Fund)
 
 	alertHandler := handler.Alerts{Service: a.alerts}
 	alertGroup := r.budget("/api/alerts")

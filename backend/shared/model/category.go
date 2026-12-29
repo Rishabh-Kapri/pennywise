@@ -14,14 +14,16 @@ type Category struct {
 	Budgeted        map[string]float64 `json:"budgeted,omitempty"`
 	Activity        map[string]float64 `json:"activity,omitempty"`
 	Balance         map[string]float64 `json:"balance,omitempty"`
-	Note            string             `json:"note"`
-	Description     string             `json:"description"`
-	Goal            *CategoryGoal      `json:"goal"`
-	Hidden          bool               `json:"hidden"`
-	IsSystem        bool               `json:"isSystem"`
-	Deleted         bool               `json:"deleted"`
-	CreatedAt       time.Time          `json:"createdAt"`
-	UpdatedAt       time.Time          `json:"updatedAt"`
+	// Received is money that came straight into a savings target's category.
+	Received    map[string]float64 `json:"received,omitempty"`
+	Note        string             `json:"note"`
+	Description string             `json:"description"`
+	Goal        *CategoryGoal      `json:"goal"`
+	Hidden      bool               `json:"hidden"`
+	IsSystem    bool               `json:"isSystem"`
+	Deleted     bool               `json:"deleted"`
+	CreatedAt   time.Time          `json:"createdAt"`
+	UpdatedAt   time.Time          `json:"updatedAt"`
 }
 
 // CategoryDescriptionContext is what a description suggestion is drawn from:

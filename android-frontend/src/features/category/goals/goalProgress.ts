@@ -85,6 +85,8 @@ export function getGoalProgress(category: Category, month: string): GoalProgress
   const budgeted = category.budgeted?.[month] ?? 0;
   const activity = category.activity?.[month] ?? 0;
   const available = category.balance?.[month] ?? 0;
+  // money that came straight in this month, for savings targets
+  const received = category.received?.[month] ?? 0;
   // what was carried in from earlier months, before this month's assignment
   const leftover = roundCents(available - budgeted - activity);
 
@@ -107,6 +109,11 @@ export function getGoalProgress(category: Category, month: string): GoalProgress
 
   switch (goal.type) {
     case 'MF':
+      // money that came straight in was saved too, without being assigned
+      needed = goal.target;
+      funded = roundCents(budgeted + received);
+      break;
+
     case 'DEBT':
       needed = goal.target;
       funded = budgeted;
@@ -124,7 +131,7 @@ export function getGoalProgress(category: Category, month: string): GoalProgress
       dueMonth = goal.targetMonth;
       monthsLeft = dueMonth ? Math.max(monthsBetween(month, dueMonth) + 1, 1) : 1;
       needed = ceilCents(Math.max(goal.target - leftover, 0) / monthsLeft);
-      funded = budgeted;
+      funded = roundCents(budgeted + received);
       overall = { target: goal.target, funded: available };
       break;
     }

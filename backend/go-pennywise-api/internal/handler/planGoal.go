@@ -53,6 +53,17 @@ func (h PlanGoals) Apply(c *gin.Context) {
 	}
 }
 
+// Fund takes a category for a goal without one, and the amount as it was shown.
+func (h PlanGoals) Fund(c *gin.Context) {
+	var in struct {
+		CategoryID uuid.UUID `json:"categoryId"`
+		Amount     float64   `json:"amount"`
+	}
+	if id, ok := pathID(c, "id"); ok && bindJSONAs(c, &in, "invalid category or amount") {
+		planErrors.answer(c, http.StatusOK, gin.H{"applied": true}, h.Service.Fund(c.Request.Context(), id, in.CategoryID, in.Amount))
+	}
+}
+
 type Health struct{ Service service.Health }
 
 func (h Health) Get(c *gin.Context) {
