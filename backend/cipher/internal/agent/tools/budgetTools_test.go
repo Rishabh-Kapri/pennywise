@@ -127,7 +127,7 @@ func (f *fake) GetAllNormalized(_ context.Context, _ uuid.UUID, filter *model.Tr
 func call(t *testing.T, f *fake, p model.AgentPrivacy, name, input string) (string, error) {
 	t.Helper()
 	ctx := utils.WithUserID(utils.WithBudgetID(context.Background(), uuid.New()), uuid.New())
-	tools := NewBudgetTools(BudgetDeps{Data: f, Sync: f, Accounts: fakeAccounts{}, Groups: fakeBudget{}, Ready: fakeReady{}, Transactions: f, Now: func() time.Time { return today }})
+	tools := NewBudgetTools(BudgetDeps{Data: f, Sync: f, Accounts: fakeAccounts{}, Groups: fakeBudget{}, Ready: fakeReady{}, Transactions: f, Sources: fakeSources{}, API: fakeAPI{}, Now: func() time.Time { return today }})
 	answer, err := tools.Call(ctx, Viewer{Privacy: p, AliasKey: []byte("k")}, name, json.RawMessage(input))
 	if err != nil {
 		return "", err
@@ -144,7 +144,14 @@ func TestHiddenNamesNeverLeave(t *testing.T) {
 		"list_transactions": {`{}`, `{"payees":["Suresh Kumar"]}`, `{"payees":["Payee 00dd02"]}`, `{"categories":["Rose Villa"]}`, `{"accounts":["Suresh salary"]}`},
 		"summarize_money": {`{}`, `{"group_by":"category","compare":true}`, `{"group_by":"category_group"}`, `{"group_by":"payee"}`,
 			`{"group_by":"account"}`, `{"group_by":"tag"}`, `{"group_by":"month"}`},
-		"get_budget": {`{}`, `{"categories":["Gift Suresh"]}`},
+		"get_budget":      {`{}`, `{"categories":["Gift Suresh"]}`},
+		"get_upcoming":    {`{}`, `{"days":35}`},
+		"get_forecast":    {`{}`, `{"count_everyday_spending":true}`},
+		"get_transaction": {`{"id":"` + id("00ff01").String() + `"}`},
+		"get_loans":       {`{}`, `{"loans":["Loan 00aa03"]}`},
+		"get_goals":       {`{}`},
+		"get_net_worth":   {`{}`},
+		"list_reviews":    {`{}`},
 	}
 	for _, tool := range NewBudgetTools(BudgetDeps{}).List() {
 		require.NotEmpty(t, inputs[tool.Name], "%s needs a case here", tool.Name)
@@ -159,6 +166,7 @@ func TestHiddenNamesNeverLeave(t *testing.T) {
 					require.ErrorAs(t, err, &mistake, "%s %s", name, input)
 					out = err.Error()
 				}
+				out = strings.ReplaceAll(strings.ToLower(out), "goal", "") // not Goa
 				for _, secret := range secrets {
 					if !strings.Contains(input, secret) {
 						require.NotContains(t, strings.ToLower(out), strings.ToLower(secret), "%s %s %s", privacy, name, input)
@@ -186,6 +194,7 @@ func TestTotalsOnlyShowsNoSinglePayment(t *testing.T) {
 	refused := map[string]string{
 		"list_transactions": `{}`,
 		"summarize_money":   `{"group_by":"payee"}`,
+		"get_transaction":   `{"id":"` + id("00ff01").String() + `"}`,
 	}
 	for name, input := range refused {
 		_, err := call(t, newFake(), model.AgentPrivacyTotals, name, input)
@@ -232,7 +241,11 @@ func TestFilters(t *testing.T) {
 			`{"unknown":1}`, `{"start_date":"2026-02-01","end_date":"2026-01-01"}`, `[]`, `{} {}`},
 		"summarize_money": {`{"group_by":"shop"}`, `{"show":"income","group_by":"category"}`, `{"limit":-1}`},
 		"get_budget":      {`{"month":"April"}`},
-		"find":            {`{}`, `{"query":"x","kinds":["person"]}`},
+		"get_upcoming":    {`{"days":36}`, `{"days":-1}`},
+		"get_forecast":    {`{"days":45}`},
+		"get_transaction": {`{}`, `{"id":"x"}`, `{"id":"` + uuid.NewString() + `"}`},
+		"get_loans":       {`{"loans":["Suresh salary"]}`},
+		"get_net_worth":   {`{"start_month":"April"}`, `{"end_month":"2026-05"}`, `{"start_month":"2026-04","end_month":"2026-01"}`, `{"start_month":"2010-01"}`},
 	} {
 		for _, input := range inputs {
 			_, err := call(t, newFake(), model.AgentPrivacyExact, name, input)

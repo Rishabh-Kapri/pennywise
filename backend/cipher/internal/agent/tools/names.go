@@ -1,6 +1,10 @@
 package tools
 
 import (
+	"cmp"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"regexp"
 	"slices"
 	"strconv"
@@ -115,6 +119,62 @@ func (n *names) name(id *uuid.UUID) string {
 	}
 	label, _ := n.label(n.byID[*id])
 	return label
+}
+
+var joiningWords = []string{"a", "and", "at", "by", "for", "from", "in", "my", "of", "on", "our", "the", "to", "with"}
+
+// text is the name the viewer may see for a name that has no id, such as the
+// one on a bill. kind stands in for a name nothing may be shown of.
+func (n *names) text(kind, name string) string {
+	if n.viewer.Owner || name == "" {
+		return name
+	}
+	if n.viewer.Privacy == model.AgentPrivacyExact {
+		return privacy.StableMask(n.viewer.AliasKey, name)
+	}
+	// Something in the budget has this name: call it the same here.
+	for _, of := range []model.NamedKind{model.NamedPayee, model.NamedAccount} {
+		for _, item := range n.all {
+			if item.Kind == of && !item.Deleted && sameName(item.Name, name) {
+				label, _ := n.label(item)
+				return label
+			}
+		}
+	}
+	if privacy.SurelyShop(name) {
+		return name
+	}
+	safe := privacy.SafeCategory(name)
+	if safe != "" && letters(safe) == letters(name) {
+		return name
+	}
+	if !slices.ContainsFunc(words(safe), func(w string) bool { return !slices.Contains(joiningWords, w) }) {
+		safe = "" // "with" alone says nothing
+	}
+	// Keyed, so an agent can't check a guess against it.
+	mac := hmac.New(sha256.New, n.viewer.AliasKey)
+	mac.Write([]byte(letters(name)))
+	return cmp.Or(safe, kind) + " " + hex.EncodeToString(mac.Sum(nil)[:3])
+}
+
+// planItem names an expected payment. The API ends some names with what they are.
+func (n *names) planItem(i model.PlanItem) string {
+	kind, suffix := "Payment", ""
+	switch i.Kind {
+	case "loan":
+		kind, suffix = "Loan", " EMI"
+	case "emi":
+		suffix = " EMI"
+	case "card":
+		kind, suffix = "Card", " bill"
+	case "bill":
+		kind = "Bill"
+	}
+	name, ends := strings.CutSuffix(i.Name, suffix)
+	if !ends {
+		suffix = ""
+	}
+	return n.text(kind, name) + suffix
 }
 
 func words(s string) []string {

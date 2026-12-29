@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/handler"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/llm"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
+	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
@@ -64,22 +66,37 @@ func (r *run) llmStep(ctx context.Context, req sharedModel.ChatRequest) (sharedM
 
 // finalAnswer takes one last turn with tools disabled, so a run that has used
 // up its turns or tool calls still answers the user instead of surfacing an
-// error. The nudge is deliberately not kept in the conversation: it is
-// scaffolding and should not reach storage.
+// error.
 func (r *run) finalAnswer(ctx context.Context, nudge, reason string) (*sharedModel.ChatResponse, error) {
 	r.stopReason = reason
-	req := r.req
+	req := r.nudgedRequest(nudge)
 	req.Tools = nil
 	req.ToolChoice = nil
-	req.Messages = append(slices.Clone(req.Messages), llm.TextMessage(sharedModel.RoleUser, nudge))
 
 	step, err := r.llmStep(ctx, req)
 	if err != nil {
 		return nil, err
 	}
+	if strings.TrimSpace(step.Text) == "" {
+		r.reply.addText(sharedModel.MessageTypeReasoning, step.Reasoning)
+		return nil, errEmptyReply()
+	}
 	res := r.answer(step)
 	res.StopReason = sharedModel.StopReasonEndTurn
 	return res, nil
+}
+
+// nudgedRequest is the next request with nudge at its end. The nudge is
+// deliberately not kept in the conversation: it is scaffolding and should not
+// reach storage.
+func (r *run) nudgedRequest(nudge string) sharedModel.ChatRequest {
+	req := r.req
+	req.Messages = append(slices.Clone(req.Messages), llm.TextMessage(sharedModel.RoleUser, nudge))
+	return req
+}
+
+func errEmptyReply() error {
+	return errs.New(errs.CodeInternalError, "llm ended its turn without an answer")
 }
 
 // answer ends the run with step's text as the reply.

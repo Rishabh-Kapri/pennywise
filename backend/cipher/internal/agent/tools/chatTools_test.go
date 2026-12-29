@@ -14,7 +14,7 @@ import (
 
 func chatWith(f *fake) (context.Context, map[string]Tool) {
 	budget := NewBudgetTools(BudgetDeps{Data: f, Sync: f, Accounts: fakeAccounts{}, Groups: fakeBudget{}, Ready: fakeReady{},
-		Transactions: f, Now: func() time.Time { return today }})
+		Transactions: f, Sources: fakeSources{}, API: fakeAPI{}, Now: func() time.Time { return today }})
 	byName := map[string]Tool{}
 	for _, tool := range ChatTools(budget) {
 		byName[tool.Definition().Name] = tool

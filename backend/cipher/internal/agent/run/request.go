@@ -31,7 +31,7 @@ type runToolCall struct {
 // the text after them.
 //
 // Message parts keep the order the model produced them in, and replaying them
-// in another misrepresents the conversation. Hidden tools (get_schema,
+// in another misrepresents the conversation. Hidden tools (such as
 // update_working_memory) render no tool-call part, so their calls have no
 // position in the content: without one, all the text is the post-tool answer.
 func replayAssistant(

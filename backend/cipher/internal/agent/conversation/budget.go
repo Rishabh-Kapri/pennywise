@@ -10,7 +10,7 @@ import (
 )
 
 // toolResultPlaceholder replaces the body of an old tool result. Tool output is
-// the dominant source of growth — one execute_sql call can park hundreds of rows
+// the dominant source of growth — one list_transactions call can park hundreds of rows
 // of JSON in context for the rest of the conversation — so shrinking it reclaims
 // far more than dropping conversational turns, and costs the model much less.
 const toolResultPlaceholder = "[earlier tool result omitted to stay within the context budget]"

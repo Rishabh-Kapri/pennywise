@@ -31,6 +31,7 @@ import (
 // Instructions tell an agent how to use the tools together.
 const Instructions = `Pennywise is the user's budgeting app. These tools read one of their budgets.
 - Start with get_overview for a general question. Use summarize_money for totals, trends and comparisons, and list_transactions only when single payments matter. Never add up transactions yourself.
+- Use get_upcoming for what has to be paid soon, and get_forecast for whether the money will last.
 - Filters take names as other answers show them, or ids. Use find when you're not sure of a name.
 - Amounts are in rupees. In list_transactions, money out is negative.
 - If an answer has a warning, tell the user: the numbers may be incomplete.
@@ -52,7 +53,12 @@ type (
 	}
 )
 
-// BudgetDeps is where the tools get their data: the shared repositories.
+type sources interface {
+	ListByTransaction(ctx context.Context, budgetID, transactionID uuid.UUID) ([]model.TransactionSource, error)
+}
+
+// BudgetDeps is where the tools get their data: the shared repositories, and
+// go-pennywise-api for what it calculates.
 type BudgetDeps struct {
 	Data         repository.AgentDataRepository
 	Sync         repository.SyncStatusRepository
@@ -60,6 +66,9 @@ type BudgetDeps struct {
 	Groups       categoryGroups
 	Ready        readyToAssign
 	Transactions transactions
+	Sources      sources
+	// API works out what these tools must not: forecasts and what is due.
+	API planner
 	// Now is time.Now, but for tests.
 	Now func() time.Time
 }
@@ -96,7 +105,10 @@ func NewBudgetTools(deps BudgetDeps) *BudgetTools {
 	if deps.Now == nil {
 		deps.Now = time.Now
 	}
-	return &BudgetTools{deps: deps, list: []BudgetTool{overviewTool, findTool, listTransactionsTool, summarizeTool, budgetTool}}
+	return &BudgetTools{deps: deps, list: []BudgetTool{
+		overviewTool, findTool, listTransactionsTool, transactionTool, summarizeTool, budgetTool, upcomingTool, forecastTool,
+		loansTool, goalsTool, netWorthTool, reviewsTool,
+	}}
 }
 
 func (t *BudgetTools) List() []BudgetTool { return t.list }

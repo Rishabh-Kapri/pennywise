@@ -21,7 +21,7 @@ var ErrNotAllowed = errs.New(errs.CodeAIModelNotAllowed,
 // totalsTools are the tools whose results are totals or no money at all. A
 // model that may not see single transactions gets only these.
 var totalsTools = []string{
-	"get_today", "find", "summarize_money", "get_budget", "update_working_memory",
+	"get_today", "find", "summarize_money", "get_budget", "get_net_worth", "update_working_memory",
 	// Older chats have answers from these; no model is offered them now.
 	"get_budget_info", "get_spending_summary",
 }
@@ -209,6 +209,7 @@ func (s *Session) ToolResult(call model.ToolCall, result model.ToolResult) model
 		withheld = withheldRows
 	case name == PurchasesTool && !s.purchases:
 		withheld = withheldPurchases
+	// No model is offered this tool now; older chats still hold its results.
 	case name == "execute_sql" && !s.rule.Notes && !result.IsError && readsNotes(call.Arguments):
 		withheld = withheldNotes
 	}

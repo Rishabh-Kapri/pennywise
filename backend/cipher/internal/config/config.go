@@ -38,11 +38,6 @@ type Config struct {
 	// the agent's built-in defaults.
 	AgentMaxTurns     int
 	AgentMaxToolCalls int
-	// AgentReadOnlyDatabaseURL is a least-privilege connection used only for the
-	// agent's read-only SQL tools, so row-level security can isolate budgets at
-	// the database rather than trusting the prompt. Empty falls back to
-	// DatabaseURL, which disables that isolation — see main.go.
-	AgentReadOnlyDatabaseURL string
 	// AgentTimezone is the IANA zone the agent resolves "today" in. Defaults to
 	// the process's local zone, which the Dockerfile sets to Asia/Kolkata. Set
 	// this when running somewhere that does not, or "yesterday" queries drift by
@@ -102,22 +97,21 @@ func Load() Config {
 	}
 
 	return Config{
-		ServiceName:              os.Getenv("SERVICE_NAME"),
-		DatabaseDriver:           os.Getenv("DATABASE_DRIVER"),
-		DatabaseURL:              os.Getenv("DATABASE_URL"),
-		RedisURL:                 os.Getenv("REDIS_URL"),
-		OllamaURL:                os.Getenv("OLLAMA_URL"),
-		PennywiseServiceURL:      os.Getenv("PENNYWISE_SERVICE_URL"),
-		InternalAuthToken:        os.Getenv("INTERNAL_AUTH_TOKEN"),
-		ServiceTokens:            os.Getenv("SERVICE_TOKENS"),
-		Port:                     port,
-		AgentMaxTurns:            envInt("AGENT_MAX_TURNS"),
-		AgentMaxToolCalls:        envInt("AGENT_MAX_TOOL_CALLS"),
-		AgentReadOnlyDatabaseURL: strings.TrimSpace(os.Getenv("AGENT_DB_URL")),
-		AgentTimezone:            strings.TrimSpace(os.Getenv("AGENT_TIMEZONE")),
-		LLMCallTimeout:           llmCallTimeout,
-		LLMCredentialsKey:        os.Getenv("LLM_CREDENTIALS_KEY"),
-		AllowPrivateLLMURLs:      os.Getenv("ALLOW_PRIVATE_LLM_URLS") == "true",
+		ServiceName:         os.Getenv("SERVICE_NAME"),
+		DatabaseDriver:      os.Getenv("DATABASE_DRIVER"),
+		DatabaseURL:         os.Getenv("DATABASE_URL"),
+		RedisURL:            os.Getenv("REDIS_URL"),
+		OllamaURL:           os.Getenv("OLLAMA_URL"),
+		PennywiseServiceURL: os.Getenv("PENNYWISE_SERVICE_URL"),
+		InternalAuthToken:   os.Getenv("INTERNAL_AUTH_TOKEN"),
+		ServiceTokens:       os.Getenv("SERVICE_TOKENS"),
+		Port:                port,
+		AgentMaxTurns:       envInt("AGENT_MAX_TURNS"),
+		AgentMaxToolCalls:   envInt("AGENT_MAX_TOOL_CALLS"),
+		AgentTimezone:       strings.TrimSpace(os.Getenv("AGENT_TIMEZONE")),
+		LLMCallTimeout:      llmCallTimeout,
+		LLMCredentialsKey:   os.Getenv("LLM_CREDENTIALS_KEY"),
+		AllowPrivateLLMURLs: os.Getenv("ALLOW_PRIVATE_LLM_URLS") == "true",
 
 		JobDriver:         os.Getenv("JOB_DRIVER"),
 		JobBrokerURL:      os.Getenv("JOB_BROKER_URL"),
