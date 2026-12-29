@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { useAppDispatch } from '@/app/hooks';
-import { appendAgentTextDelta } from '../store/agentSlice';
+import { appendAgentTextDelta, type StreamTarget } from '../store/agentSlice';
 
 const CHARS_PER_SECOND = 90;
 const MAX_FRAME_CHARS = 8;
@@ -9,14 +9,14 @@ const MAX_FRAME_CHARS = 8;
 export function useTypedText() {
   const dispatch = useAppDispatch();
   const pending = useRef('');
-  const messageId = useRef<string | undefined>(undefined);
+  const target = useRef<StreamTarget | null>(null);
   const frame = useRef<number | null>(null);
   const frameTime = useRef<number | null>(null);
   const charBudget = useRef(0);
 
   const append = useCallback(
     (text: string) => {
-      if (text) dispatch(appendAgentTextDelta({ text, messageId: messageId.current }));
+      if (text && target.current) dispatch(appendAgentTextDelta({ ...target.current, text }));
     },
     [dispatch],
   );
@@ -53,7 +53,7 @@ export function useTypedText() {
       frame.current = null;
     }
     pending.current = '';
-    messageId.current = undefined;
+    target.current = null;
     frameTime.current = null;
     charBudget.current = 0;
   }, []);
@@ -65,9 +65,9 @@ export function useTypedText() {
   }, [append, clear]);
 
   const type = useCallback(
-    (text: string, id?: string) => {
-      if (pending.current && messageId.current && id && messageId.current !== id) flush();
-      messageId.current = id;
+    (text: string, next: StreamTarget) => {
+      if (target.current?.conversationId !== next.conversationId || target.current.messageId !== next.messageId) flush();
+      target.current = next;
       pending.current += text;
       if (frame.current === null) frame.current = window.requestAnimationFrame(animate);
     },

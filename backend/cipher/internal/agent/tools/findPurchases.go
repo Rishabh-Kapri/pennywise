@@ -200,13 +200,8 @@ func (t FindPurchasesTool) Normalize(call sharedModel.ToolCall, result json.RawM
 			break
 		}
 	}
-	normalized, err := json.Marshal(map[string]any{"purchaseCount": len(found.Purchases)})
-	if err != nil {
-		return nil, err
-	}
 	return &sharedModel.ToolResultNormalized{
 		DisplayName: t.GetNormalizedName(true),
 		Summary:     "Found " + pluralizeCount(len(found.Purchases), "purchase", "purchases"),
-		Result:      normalized,
 	}, nil
 }

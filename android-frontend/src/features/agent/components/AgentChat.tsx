@@ -35,7 +35,7 @@ export function AgentChat() {
     chat.send(trimmedMessage);
   };
 
-  /** Moves to another chat, unless a message is on its way. */
+  /** Moves to another chat, unless a message is on its way. An answer still coming goes on in its own. */
   const leaveChat = (goTo: () => void) => {
     if (chat.isSending) {
       return;

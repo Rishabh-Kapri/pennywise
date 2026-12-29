@@ -9,7 +9,7 @@ import styles from './AgentHeader.module.css';
 interface AgentHeaderProps {
   title: string;
   isMaximized: boolean;
-  isSending: boolean;
+  isStarting: boolean;
   historyMenu: ReactNode;
   onToggleMaximized: () => void;
   onNewChat: () => void;
@@ -19,7 +19,7 @@ interface AgentHeaderProps {
 export function AgentHeader({
   title,
   isMaximized,
-  isSending,
+  isStarting,
   historyMenu,
   onToggleMaximized,
   onNewChat,
@@ -57,7 +57,7 @@ export function AgentHeader({
           variant="secondary"
           size="sm"
           title="Start new chat"
-          disabled={isSending}
+          disabled={isStarting}
           icon={<PlusIcon size={17} />}
           onClick={onNewChat}
         />

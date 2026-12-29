@@ -35,24 +35,20 @@ function agentMessageLabel(eventName: string) {
 
 function AgentToolPart({ part }: { part: MessagePart }) {
   const displayName = part.displayName?.trim() || part.name?.trim() || 'Used tool';
-  const summary = part.summary?.trim();
+  const summary = part.isPending ? 'Working' : part.summary?.trim();
 
   return (
-    <View style={[styles.toolPart, !summary && layout.tintPrimary]}>
+    <View style={[styles.toolPart, part.isPending && layout.tintPrimary]}>
       <Sparkles size={14} color={colors.primary} />
       <View style={layout.grow}>
-        <AppText weight="semibold" style={styles.toolName}>
+        <AppText weight="medium" style={styles.toolName}>
           {displayName}
         </AppText>
-        {summary ? (
+        {summary && summary !== displayName ? (
           <AppText muted style={styles.toolSummary}>
             {summary}
           </AppText>
-        ) : (
-          <AppText muted style={styles.toolSummary}>
-            Working
-          </AppText>
-        )}
+        ) : null}
       </View>
     </View>
   );

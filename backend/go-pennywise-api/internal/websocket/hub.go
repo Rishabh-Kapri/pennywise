@@ -28,9 +28,11 @@ type ConnectionHub interface {
 type connectionHub struct {
 	mu sync.RWMutex
 	// connections are scoped by budgetId, multiple users can listen to same budgetId
-	connections      map[uuid.UUID]map[*Client]bool // [budgetId][Client]bool
-	rooms            map[string]map[*Client]bool
-	clientToRoom     map[*Client]string // for easier unregister
+	connections map[uuid.UUID]map[*Client]bool // [budgetId][Client]bool
+	rooms       map[string]map[*Client]bool
+	// clientRooms are the chats each client follows: every one it subscribed to,
+	// so an answer still being written arrives while another chat is open.
+	clientRooms      map[*Client]map[string]bool
 	broadcastChannel chan (sharedModel.Message)
 }
 
@@ -38,7 +40,7 @@ func NewConnectionHub() ConnectionHub {
 	return &connectionHub{
 		connections:      make(map[uuid.UUID]map[*Client]bool),
 		rooms:            make(map[string]map[*Client]bool),
-		clientToRoom:     make(map[*Client]string),
+		clientRooms:      make(map[*Client]map[string]bool),
 		broadcastChannel: make(chan sharedModel.Message),
 	}
 }
@@ -83,28 +85,19 @@ func (r *connectionHub) Register(budgetId uuid.UUID, userId uuid.UUID, conn *web
 		Done:     make(chan any),
 	}
 	r.connections[budgetId][&client] = true
-	r.clientToRoom[&client] = ""
 
 	logger.Logger(context.Background()).Info("new connection", "budgetId", budgetId, "userId", userId)
 	return &client
 }
 
-func (r *connectionHub) removeClientFromRoomLocked(client *Client) {
-	roomID, ok := r.clientToRoom[client]
-	if !ok || roomID == "" {
-		return
+func (r *connectionHub) leaveRoomsLocked(client *Client) {
+	for roomID := range r.clientRooms[client] {
+		delete(r.rooms[roomID], client)
+		if len(r.rooms[roomID]) == 0 {
+			delete(r.rooms, roomID)
+		}
 	}
-
-	delete(r.clientToRoom, client)
-	roomClients, ok := r.rooms[roomID]
-	if !ok {
-		return
-	}
-
-	delete(roomClients, client)
-	if len(roomClients) == 0 {
-		delete(r.rooms, roomID)
-	}
+	delete(r.clientRooms, client)
 }
 
 func (r *connectionHub) UnregisterClient(client *Client) {
@@ -122,7 +115,7 @@ func (r *connectionHub) UnregisterClient(client *Client) {
 		return
 	}
 
-	r.removeClientFromRoomLocked(client)
+	r.leaveRoomsLocked(client)
 	delete(clients, client)
 	// goroutine/component that sends data to the channel owns closing the channel
 	close(client.Send)
@@ -248,12 +241,10 @@ func (r *connectionHub) Broadcast(message sharedModel.Message, client *Client) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 
-		// a room exists for client, remove it first
-		currentRoomID := r.clientToRoom[client]
-		if currentRoomID != "" && currentRoomID != roomID {
-			r.removeClientFromRoomLocked(client)
+		// It may have disconnected meanwhile, and nothing would take it out again.
+		if !r.connections[client.BudgetID][client] {
+			return
 		}
-
 		roomClients, ok := r.rooms[roomID]
 		if !ok || roomClients == nil {
 			roomClients = make(map[*Client]bool)
@@ -261,8 +252,11 @@ func (r *connectionHub) Broadcast(message sharedModel.Message, client *Client) {
 		}
 
 		roomClients[client] = true
-		r.clientToRoom[client] = roomID
-		log.Info("subscribed", "roomID", roomID, "roomClients", roomClients, "clientToRooms", r.clientToRoom)
+		if r.clientRooms[client] == nil {
+			r.clientRooms[client] = make(map[string]bool)
+		}
+		r.clientRooms[client][roomID] = true
+		log.Info("subscribed", "roomID", roomID, "roomClients", len(roomClients), "clientRooms", len(r.clientRooms[client]))
 
 		return
 	case "pennywise::agent::chat::stream":

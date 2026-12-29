@@ -6,6 +6,7 @@ export type AgentRunStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CA
 export type ConversationRole = 'USER' | 'ASSISTANT' | 'TOOL' | 'SYSTEM';
 
 export type AgentEventMessageData = {
+  runId?: string;
   id?: string;
   type: string;
   message: unknown;
@@ -20,6 +21,8 @@ export type MessagePart = {
   summary?: string;
   args?: Record<string, unknown>;
   result?: unknown;
+  /** Only on a tool still running: saved and finished ones have none. */
+  isPending?: boolean;
 };
 
 export type MessageContent = {
@@ -117,12 +120,19 @@ export type AgentChatHistoryItem = {
   updatedAt?: string;
 };
 
+/** The last answer asked for in a chat. */
+export type ChatRun = {
+  /** Null until the server has accepted the question. */
+  id: string | null;
+  isActive: boolean;
+};
+
 export type AgentState = {
   messages: AgentChatMessage[];
   chatHistoryById: Record<string, AgentChatHistoryItem>;
   chatHistoryOrder: string[];
-  runsById: Record<string, AgentRun>;
-  currentRunId: string | null;
+  /** By conversation, so one chat can be answered while another is open. */
+  runs: Record<string, ChatRun>;
   currentConversationId: string | null;
   currentStreamId: string | null;
   /** What the assistant can answer with; null until they load. */

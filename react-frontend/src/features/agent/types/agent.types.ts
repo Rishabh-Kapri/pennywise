@@ -133,12 +133,21 @@ export type AgentChatHistoryItem = {
   updatedAt?: string;
 };
 
+/** The last answer asked for in a chat. */
+export type ChatRun = {
+  /** Null until the server has accepted the question. */
+  id: string | null;
+  isActive: boolean;
+  /** What it is doing, or how it ended. */
+  phase: string;
+};
+
 export type AgentState = {
   messages: AgentChatMessage[];
   chatHistoryById: Record<string, AgentChatHistoryItem>;
   chatHistoryOrder: string[];
-  runsById: Record<string, AgentRun>;
-  currentRunId: string | null;
+  /** By conversation, so one chat can be answered while another is open. */
+  runs: Record<string, ChatRun>;
   currentConversationId: string | null;
   currentStreamId: string | null;
   /** What the assistant can answer with; null until they load. */

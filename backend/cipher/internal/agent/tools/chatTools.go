@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"time"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -91,39 +92,63 @@ func (t chatTool) Execute(ctx context.Context, call sharedModel.ToolCall) (*shar
 	return jsonToolResult(call, t.tool.Name, answer)
 }
 
-// Normalize says how much was found. The figures stay in the answer.
+// Normalize says what was looked at, when that adds to the label. The figures
+// stay in the answer.
 func (t chatTool) Normalize(_ sharedModel.ToolCall, result json.RawMessage) (*sharedModel.ToolResultNormalized, error) {
 	var answer struct {
 		Result struct {
 			Matches []json.RawMessage `json:"matches"`
+			Goals   []json.RawMessage `json:"goals"`
 			Count   int               `json:"count"`
-			Rows    []json.RawMessage `json:"rows"`
-			Groups  []json.RawMessage `json:"groups"`
+			Loans   int               `json:"open_loans"`
+			Waiting int               `json:"waiting"`
 			Month   string            `json:"month"`
 			Period  *period           `json:"period"`
+			Date    string            `json:"date"`
+			Payee   string            `json:"payee"`
 		} `json:"result"`
 	}
 	if err := decodeToolResult(t.tool.Name, result, &answer); err != nil {
 		return nil, err
 	}
-	found, value := answer.Result, map[string]any{}
-	summary := t.done
+	found, summary := answer.Result, ""
 	switch t.tool.Name {
 	case "find":
 		summary = "Found " + pluralizeCount(len(found.Matches), "match", "matches")
 	case "list_transactions":
 		summary = "Found " + pluralizeCount(found.Count, "transaction", "transactions")
-	case "summarize_money":
-		if len(found.Rows) > 0 {
-			summary += " in " + pluralizeCount(len(found.Rows), "group", "groups")
+	case "get_transaction":
+		summary = displayDate(time.DateOnly, found.Date, "2 Jan 2006")
+		if found.Payee != "" {
+			summary = found.Payee + " · " + summary
 		}
-		if found.Period != nil {
-			value["dateRange"] = map[string]string{"start": found.Period.Start, "end": found.Period.End}
+	case "summarize_money":
+		if p := found.Period; p != nil {
+			summary = displayDate(time.DateOnly, p.Start, "2 Jan 2006")
+			if p.End != p.Start {
+				summary += " – " + displayDate(time.DateOnly, p.End, "2 Jan 2006")
+			}
 		}
 	case "get_budget":
-		summary += " for " + found.Month
+		summary = displayDate("2006-01", found.Month, "January 2006")
+	case "get_goals":
+		summary = pluralizeCount(len(found.Goals), "goal", "goals")
+	case "get_loans":
+		summary = pluralizeCount(found.Loans, "loan", "loans")
+	case "list_reviews":
+		summary = strconv.Itoa(found.Waiting) + " waiting"
 	}
-	return normalizedResult(t, summary, value)
+	return &sharedModel.ToolResultNormalized{DisplayName: t.done, Summary: summary}, nil
+}
+
+// displayDate writes a date the way the chat shows it, or as it came if it
+// isn't in layout from.
+func displayDate(from, date, to string) string {
+	at, err := time.Parse(from, date)
+	if err != nil {
+		return date
+	}
+	return at.Format(to)
 }
 
 func pluralizeCount(count int, singular string, plural string) string {

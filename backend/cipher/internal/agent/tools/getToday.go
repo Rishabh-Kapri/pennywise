@@ -51,11 +51,6 @@ func (t GetTodayTool) Execute(ctx context.Context, call sharedModel.ToolCall) (*
 	})
 }
 
-func (t GetTodayTool) Normalize(call sharedModel.ToolCall, result json.RawMessage) (*sharedModel.ToolResultNormalized, error) {
-	// its fine to result the result of this tool as it is
-	return &sharedModel.ToolResultNormalized{
-		DisplayName: t.GetNormalizedName(true),
-		Summary:     "",
-		Result:      result,
-	}, nil
+func (t GetTodayTool) Normalize(sharedModel.ToolCall, json.RawMessage) (*sharedModel.ToolResultNormalized, error) {
+	return &sharedModel.ToolResultNormalized{DisplayName: t.GetNormalizedName(true)}, nil
 }

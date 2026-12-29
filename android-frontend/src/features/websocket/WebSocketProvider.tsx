@@ -6,12 +6,12 @@ import { jobsMayHaveChanged } from '../jobs/store/jobSlice';
 import { fetchAllTransactions } from '../transactions/store/transactionSlice';
 import { parseJWT } from '../../utils/auth';
 import { useAppDispatch, useAppSelector } from '../../app/hooks';
-import { selectCurrentAgentStreamId } from '../agent/store/agentSlice';
+import { selectFollowedChats } from '../agent/store/agentSlice';
 import {
   agentAction,
   buildAgentRoomSubscription,
   getAgentRoomId,
-  messageMatchesAgentRoom,
+  isOwnAgentMessage,
   type WebSocketMessage
 } from './agentRoom';
 
@@ -35,46 +35,45 @@ function isTokenExpiringSoon(accessToken: string) {
 export function WebSocketProvider() {
   const dispatch = useAppDispatch();
   const accessToken = useAppSelector(selectAccessToken);
-  const currentAgentStreamId = useAppSelector(selectCurrentAgentStreamId);
+  const followedChats = useAppSelector(selectFollowedChats);
   const currentUser = useAppSelector((state) => state.auth.user);
   const selectedBudget = useAppSelector(selectSelectedBudget);
   const budgetId = selectedBudget?.id;
   const socketRef = useRef<WebSocket | null>(null);
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSubscribedAgentRoomRef = useRef<string | null>(null);
-  const currentAgentStreamIdRef = useRef<string | null>(null);
+  const subscribedAgentRoomsRef = useRef(new Set<string>());
+  const followedChatsRef = useRef<string[]>([]);
   const currentBudgetIdRef = useRef<string | undefined>(undefined);
   const currentUserIdRef = useRef<string | undefined>(undefined);
 
-  currentAgentStreamIdRef.current = currentAgentStreamId;
+  followedChatsRef.current = followedChats;
   currentBudgetIdRef.current = budgetId;
   currentUserIdRef.current = currentUser?.id;
 
-  const subscribeToAgentRoom = useCallback((streamId?: string | null, activeBudgetId?: string, userId?: string) => {
+  const subscribeToAgentRooms = useCallback((chats: string[], activeBudgetId?: string, userId?: string) => {
     const socket = socketRef.current;
-    if (!socket || socket.readyState !== WebSocket.OPEN || !activeBudgetId || !userId || !streamId) {
+    if (!socket || socket.readyState !== WebSocket.OPEN || !activeBudgetId || !userId) {
       return;
     }
 
-    const roomId = getAgentRoomId(activeBudgetId, userId, streamId);
-    if (lastSubscribedAgentRoomRef.current === roomId) {
-      return;
+    for (const chat of chats) {
+      const roomId = getAgentRoomId(activeBudgetId, userId, chat);
+      if (subscribedAgentRoomsRef.current.has(roomId)) continue;
+      socket.send(JSON.stringify(buildAgentRoomSubscription(activeBudgetId, userId, chat)));
+      subscribedAgentRoomsRef.current.add(roomId);
     }
-
-    socket.send(JSON.stringify(buildAgentRoomSubscription(activeBudgetId, userId, streamId)));
-    lastSubscribedAgentRoomRef.current = roomId;
   }, []);
 
   useEffect(() => {
-    subscribeToAgentRoom(currentAgentStreamId, budgetId, currentUser?.id);
-  }, [currentAgentStreamId, budgetId, currentUser?.id, subscribeToAgentRoom]);
+    subscribeToAgentRooms(followedChats, budgetId, currentUser?.id);
+  }, [followedChats, budgetId, currentUser?.id, subscribeToAgentRooms]);
 
   useEffect(() => {
     if (!accessToken || !budgetId) {
       socketRef.current?.close();
       socketRef.current = null;
       if (reconnectRef.current) clearTimeout(reconnectRef.current);
-      lastSubscribedAgentRoomRef.current = null;
+      subscribedAgentRoomsRef.current.clear();
       return;
     }
 
@@ -103,8 +102,8 @@ export function WebSocketProvider() {
       socket.onopen = () => {
         // Updates may have been missed while the socket was down.
         dispatch(jobsMayHaveChanged());
-        lastSubscribedAgentRoomRef.current = null;
-        subscribeToAgentRoom(currentAgentStreamIdRef.current, currentBudgetIdRef.current, currentUserIdRef.current);
+        subscribedAgentRoomsRef.current.clear();
+        subscribeToAgentRooms(followedChatsRef.current, currentBudgetIdRef.current, currentUserIdRef.current);
       };
       socket.onmessage = (event) => {
         try {
@@ -127,7 +126,7 @@ export function WebSocketProvider() {
 
           if (
             message.eventName.startsWith('pennywise::agent') &&
-            messageMatchesAgentRoom(message, budgetId, currentUserIdRef.current, currentAgentStreamIdRef.current)
+            isOwnAgentMessage(message, budgetId, currentUserIdRef.current)
           ) {
             const action = agentAction(message);
             if (action) dispatch(action);
@@ -149,9 +148,9 @@ export function WebSocketProvider() {
       if (reconnectRef.current) clearTimeout(reconnectRef.current);
       socketRef.current?.close();
       socketRef.current = null;
-      lastSubscribedAgentRoomRef.current = null;
+      subscribedAgentRoomsRef.current.clear();
     };
-  }, [accessToken, budgetId, dispatch, subscribeToAgentRoom]);
+  }, [accessToken, budgetId, dispatch, subscribeToAgentRooms]);
 
   return null;
 }

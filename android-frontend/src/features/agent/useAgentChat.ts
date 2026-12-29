@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useAppDispatch, useAppSelector } from '../../app/hooks';
 import {
   clearAgentChat,
@@ -10,13 +10,14 @@ import {
   selectAgentCreateRunLoading,
   selectAgentMessages,
   selectAgentModels,
+  selectAgentRuns,
   selectCurrentAgentConversationId,
   selectAgentConversation,
   selectSelectedAgentModelKey,
   setSelectedAgentModel
 } from './store/agentSlice';
 import { selectSelectedBudget } from '../budget/store/budgetSlice';
-import { AGENT_ERROR_EVENT, AGENT_LOADING_EVENT } from './agentEvents';
+import { AGENT_LOADING_EVENT } from './agentEvents';
 import { chosenModel } from './chatModels';
 
 export type Chat = ReturnType<typeof useAgentChat>;
@@ -31,13 +32,14 @@ export function useAgentChat() {
   const models = useAppSelector(selectAgentModels);
   const pickedModel = useAppSelector(selectSelectedAgentModelKey);
   const budgetId = useAppSelector(selectSelectedBudget)?.id;
-  const [isAwaitingReply, setIsAwaitingReply] = useState(false);
+  const runs = useAppSelector(selectAgentRuns);
   const metadataSyncedConversationRef = useRef<string | null>(null);
   const isSending = createRunLoading === 'pending';
+  const isAnswering = isSending || Boolean(conversationId && runs[conversationId]?.isActive);
   const canSend = !isSending && Boolean(budgetId);
   const lastMessage = agentMessages[agentMessages.length - 1];
   const messages =
-    isAwaitingReply && lastMessage?.role === 'user'
+    isAnswering && lastMessage?.role === 'user'
       ? [
           ...agentMessages,
           {
@@ -79,36 +81,15 @@ export function useAgentChat() {
     }
   }, [conversationId, dispatch, conversation?.metadata?.defaultModel, conversation?.metadata?.model]);
 
-  useEffect(() => {
-    if (!isAwaitingReply) {
-      return;
-    }
-
-    if (createRunLoading === 'error') {
-      setIsAwaitingReply(false);
-      return;
-    }
-
-    if (
-      lastMessage?.role === 'assistant' &&
-      (lastMessage.text.trim() || (lastMessage.parts?.length ?? 0) > 0 || lastMessage.eventName === AGENT_ERROR_EVENT)
-    ) {
-      setIsAwaitingReply(false);
-    }
-  }, [createRunLoading, isAwaitingReply, lastMessage]);
-
   const send = (message: string) => {
-    setIsAwaitingReply(true);
     dispatch(createAgentRun({ message, conversationId: conversationId ?? undefined }));
   };
 
   const startNew = () => {
-    setIsAwaitingReply(false);
     dispatch(clearAgentChat());
   };
 
   const open = (id: string) => {
-    setIsAwaitingReply(false);
     dispatch(selectAgentConversation(id));
     dispatch(fetchAgentConversationMessages(id));
   };

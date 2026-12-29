@@ -20,28 +20,33 @@ function partText(part: MessagePart) {
   return typeof part.result === 'string' ? part.result : '';
 }
 
+/** A tool's details, if it has any. Older chats saved an empty object. */
 function resultText(result: unknown) {
-  if (typeof result === 'string') return result;
-  return result == null ? '' : JSON.stringify(result, null, 2);
+  const text = typeof result === 'string' ? result.trim() : result == null ? '' : JSON.stringify(result, null, 2);
+  return text === '{}' || text === 'null' ? '' : text;
 }
 
 function ToolPart({ part }: { part: MessagePart }) {
+  const name = part.displayName?.trim() || part.name?.trim() || 'Used tool';
   const summary = part.summary?.trim();
   const isPending = part.status === 'pending';
-  const details = resultText(part.result);
+  const details = isPending ? '' : resultText(part.result);
+  const className = `${styles.toolPart} ${isPending ? styles.toolPartPending : ''}`;
+  const header = (
+    <>
+      <SparkleIcon size={14} weight="fill" className={styles.toolIcon} aria-hidden="true" />
+      <span className={styles.toolText}>
+        <span className={styles.toolName}>{name}</span>
+        {summary && summary !== name && <span className={styles.toolSummary}>{summary}</span>}
+      </span>
+    </>
+  );
 
+  if (!details) return <div className={`${className} ${styles.toolPartHeader}`}>{header}</div>;
   return (
-    <details className={`${styles.toolPart} ${isPending ? styles.toolPartPending : ''}`}>
-      <summary className={styles.toolPartHeader}>
-        <SparkleIcon size={14} weight="fill" className={styles.toolIcon} aria-hidden="true" />
-        <span className={styles.toolText}>
-          <span className={styles.toolName}>
-            {part.displayName?.trim() || part.name?.trim() || 'Used tool'}
-          </span>
-          {summary && <span className={styles.toolSummary}>{summary}</span>}
-        </span>
-      </summary>
-      {!isPending && details && <pre className={styles.toolDetails}>{details}</pre>}
+    <details className={className}>
+      <summary className={`${styles.toolPartHeader} ${styles.toolPartToggle}`}>{header}</summary>
+      <pre className={styles.toolDetails}>{details}</pre>
     </details>
   );
 }

@@ -98,18 +98,6 @@ func decodeDisplayArgs(name string, raw json.RawMessage, args any) error {
 	return nil
 }
 
-func normalizedResult(tool Tool, summary string, value map[string]any) (*sharedModel.ToolResultNormalized, error) {
-	data, err := json.Marshal(value)
-	if err != nil {
-		return nil, err
-	}
-	return &sharedModel.ToolResultNormalized{
-		DisplayName: tool.GetNormalizedName(true),
-		Summary:     summary,
-		Result:      data,
-	}, nil
-}
-
 // ToolRegistry holds the agent's tools. Registration order is preserved because
 // tools render first in the provider prompt: ranging a Go map shuffles the tool
 // array on every request, which changes the prompt prefix and defeats prompt

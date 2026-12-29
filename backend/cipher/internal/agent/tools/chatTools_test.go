@@ -38,7 +38,30 @@ func TestChatToolsGiveTheRealNames(t *testing.T) {
 	shown, err := tools["list_transactions"].Normalize(model.ToolCall{}, raw)
 	require.NoError(t, err)
 	require.Equal(t, "Found 2 transactions", shown.Summary)
-	require.JSONEq(t, `{}`, string(shown.Result))
+	require.Empty(t, shown.Result)
+}
+
+// A line under the label has to add something to it.
+func TestChatToolSummaries(t *testing.T) {
+	ctx, tools := chatWith(newFake())
+	for name, want := range map[string]struct{ args, summary string }{
+		"get_transaction": {`{"id":"` + id("00ff01").String() + `"}`, "Suresh Kumar · 2 Apr 2026"},
+		"summarize_money": {`{"start_date":"2026-04-01","end_date":"2026-04-10"}`, "1 Apr 2026 – 10 Apr 2026"},
+		"get_budget":      {`{"month":"2026-04"}`, "April 2026"},
+		"get_goals":       {`{}`, "3 goals"},
+		"list_reviews":    {`{}`, "29 waiting"},
+		"get_net_worth":   {`{}`, ""},
+		"get_overview":    {`{}`, ""},
+	} {
+		result, err := tools[name].Execute(ctx, model.ToolCall{ID: "1", Arguments: json.RawMessage(want.args)})
+		require.NoError(t, err, name)
+		raw, err := json.Marshal(result)
+		require.NoError(t, err)
+		shown, err := tools[name].Normalize(model.ToolCall{}, raw)
+		require.NoError(t, err, name)
+		require.Equal(t, want.summary, shown.Summary, name)
+		require.Empty(t, shown.Result, name)
+	}
 }
 
 func TestChatToolsSayHowToPutAMistakeRight(t *testing.T) {

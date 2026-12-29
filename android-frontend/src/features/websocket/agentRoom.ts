@@ -1,9 +1,9 @@
 import { AGENT_ERROR_EVENT } from '../agent/agentEvents';
 import {
-  appendAgentEvent,
   appendAgentMessagePart,
   appendAgentReasoningDelta,
   appendAgentTextDelta,
+  endAgentRun,
   updateAgentConversationTitle
 } from '../agent/store/agentSlice';
 import type { AgentEventMessageData, MessagePart } from '../agent/types';
@@ -78,44 +78,9 @@ function parseRecordData(data: unknown): Record<string, unknown> | null {
   return null;
 }
 
-function valueFromData(data: unknown, key: string) {
-  const record = parseRecordData(data);
-  if (!record || !(key in record)) {
-    return undefined;
-  }
-
-  const value = record[key];
-  return typeof value === 'string' ? value : undefined;
-}
-
-export function messageMatchesAgentRoom(
-  message: WebSocketMessage,
-  budgetId: string,
-  userId?: string,
-  streamId?: string | null
-) {
-  if (message.budgetId !== budgetId || !streamId) {
-    return false;
-  }
-
-  const messageUserId = message.userId ?? valueFromData(message.data, 'userId');
-  if (userId && messageUserId && messageUserId !== userId) {
-    return false;
-  }
-
-  const messageStreamId = message.streamId ?? valueFromData(message.data, 'streamId');
-  const messageRoomId = message.roomId ?? valueFromData(message.data, 'roomId');
-  const expectedRoomId = userId ? getAgentRoomId(budgetId, userId, streamId) : undefined;
-
-  if (messageStreamId && messageStreamId !== streamId) {
-    return false;
-  }
-
-  if (expectedRoomId && messageRoomId && messageRoomId !== expectedRoomId) {
-    return false;
-  }
-
-  return true;
+/** Whether a message is about one of the user's own chats in this budget. */
+export function isOwnAgentMessage(message: WebSocketMessage, budgetId: string, userId?: string) {
+  return Boolean(userId) && message.roomId?.startsWith(getAgentRoomId(budgetId, userId ?? '', '')) === true;
 }
 
 function parseAgentStreamData(data: unknown) {
@@ -147,64 +112,53 @@ function toolCallStartPart(message: unknown): MessagePart {
   return {
     type: 'TOOL_CALL',
     id: typeof toolMessage.id === 'string' ? toolMessage.id : undefined,
-    displayName: typeof toolMessage.displayName === 'string' ? toolMessage.displayName : 'Using tool'
+    displayName: typeof toolMessage.displayName === 'string' ? toolMessage.displayName : 'Using tool',
+    isPending: true
   };
 }
 
 /** The conversation a room id (`<budget>:<user>:chat/<conversation>`) belongs to. */
 const conversationIdFromRoom = (roomId?: string) => roomId?.split(':chat/')[1];
 
-/** What a message from the agent's room does to the chat, if anything. An event this app doesn't know is not something to read out. */
+/** What a message about a chat does to it, if anything. An event this app doesn't know is not something to read out. */
 export function agentAction(message: WebSocketMessage) {
   const parsedData = parseAgentStreamData(message.data);
-  const streaming = message.eventName === AGENT_CHAT_STREAM_EVENT;
-  const streamMessageId = agentStreamMessageId(parsedData);
+  const conversationId = conversationIdFromRoom(message.roomId);
+  if (message.eventName !== AGENT_CHAT_STREAM_EVENT || !parsedData || !conversationId) return null;
 
-  if (streaming && parsedData?.type === 'text_delta') {
-    const text = typeof parsedData.message === 'string' ? parsedData.message : '';
-    return appendAgentTextDelta({ text, messageId: streamMessageId });
-  }
-
-  if (streaming && parsedData?.type === 'tool_call_start') {
-    return appendAgentMessagePart({
-      messageId: streamMessageId,
-      part: toolCallStartPart(parsedData.message)
-    });
-  }
-
-  if (
-    streaming &&
-    parsedData?.type === 'tool_call' &&
-    parsedData.message &&
-    typeof parsedData.message === 'object'
-  ) {
-    const toolMessage = streamToolMessage(parsedData.message);
-    return appendAgentMessagePart({
-      messageId: streamMessageId,
-      part: {
-        type: 'TOOL_CALL',
-        id: typeof toolMessage.id === 'string' ? toolMessage.id : undefined,
-        displayName: typeof toolMessage.displayName === 'string' ? toolMessage.displayName : undefined,
-        summary: typeof toolMessage.summary === 'string' ? toolMessage.summary : undefined,
-        result: toolMessage.result
-      }
-    });
-  }
-
-  if (!streaming || !parsedData) return null;
+  const target = { conversationId, messageId: agentStreamMessageId(parsedData), runId: parsedData.runId };
   const text = typeof parsedData.message === 'string' ? parsedData.message : '';
 
   switch (parsedData.type) {
+    case 'text_delta':
+      return appendAgentTextDelta({ ...target, text });
     case 'reasoning_delta':
-      return appendAgentReasoningDelta({ text, messageId: streamMessageId });
-    case 'title_update': {
-      const conversationId = conversationIdFromRoom(message.roomId) ?? message.streamId;
-      return conversationId && text ? updateAgentConversationTitle({ conversationId, title: text }) : null;
+      return appendAgentReasoningDelta({ ...target, text });
+    case 'tool_call_start':
+      return appendAgentMessagePart({ ...target, part: toolCallStartPart(parsedData.message) });
+    case 'tool_call': {
+      if (!parsedData.message || typeof parsedData.message !== 'object') return null;
+      const toolMessage = streamToolMessage(parsedData.message);
+      return appendAgentMessagePart({
+        ...target,
+        part: {
+          type: 'TOOL_CALL',
+          id: typeof toolMessage.id === 'string' ? toolMessage.id : undefined,
+          displayName: typeof toolMessage.displayName === 'string' ? toolMessage.displayName : undefined,
+          summary: typeof toolMessage.summary === 'string' ? toolMessage.summary : undefined,
+          result: toolMessage.result,
+          isPending: false
+        }
+      });
     }
-    case 'error':
-      return appendAgentEvent({ eventName: AGENT_ERROR_EVENT, text: text.trim() || ERROR_FALLBACK_TEXT });
+    case 'title_update':
+      return text ? updateAgentConversationTitle({ conversationId, title: text }) : null;
+    case 'run_completed':
+      return endAgentRun(target);
     case 'run_cancelled':
-      return appendAgentEvent({ eventName: 'agent::chat::message', text: 'This answer was stopped.' });
+      return endAgentRun({ ...target, eventName: 'agent::chat::message', text: 'This answer was stopped.' });
+    case 'error':
+      return endAgentRun({ ...target, eventName: AGENT_ERROR_EVENT, text: text.trim() || ERROR_FALLBACK_TEXT });
     default:
       return null;
   }

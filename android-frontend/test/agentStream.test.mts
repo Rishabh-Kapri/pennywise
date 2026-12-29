@@ -1,28 +1,40 @@
 import assert from 'node:assert/strict';
 import { finish, test } from './harness.mts';
-import reducer, { createAgentRun } from '../src/features/agent/store/agentSlice.ts';
-import { agentAction } from '../src/features/websocket/agentRoom.ts';
+import reducer, { clearAgentChat, createAgentRun, fetchAgentConversationMessages, selectAgentConversation } from '../src/features/agent/store/agentSlice.ts';
+import { agentAction, isOwnAgentMessage, type WebSocketMessage } from '../src/features/websocket/agentRoom.ts';
 
 const BUDGET = 'b1';
 const CHAT = 'c1';
-const event = (type: string, message: unknown, id = 'm1') => ({
+const event = (type: string, message: unknown, id = 'm1', chat = CHAT, runId = 'r1'): WebSocketMessage => ({
   eventName: 'pennywise::agent::chat::stream',
   budgetId: BUDGET,
-  streamId: CHAT,
-  roomId: `${BUDGET}:u1:chat/${CHAT}`,
-  data: JSON.stringify({ id, message, type, runId: 'r1' })
+  roomId: `${BUDGET}:u1:chat/${chat}`,
+  data: JSON.stringify({ id, message, type, runId })
 });
 
-/** The chat after "Hi" was sent and these events came in. */
-function chatAfter(...events: ReturnType<typeof event>[]) {
-  let state = reducer(undefined, createAgentRun.pending('q', { message: 'Hi' }));
-  state = reducer(state, createAgentRun.fulfilled({ id: 'r1', agentKey: 'chat', conversationId: CHAT, status: 'QUEUED' }, 'q', { message: 'Hi' }));
-  for (const item of events) {
+type State = ReturnType<typeof reducer>;
+const receive = (state: State, ...events: WebSocketMessage[]) =>
+  events.reduce((next, item) => {
     const action = agentAction(item);
-    if (action) state = reducer(state, action);
-  }
-  return state;
-}
+    return action ? reducer(next, action) : next;
+  }, state);
+const askIn = (state: State, chat: string, runId: string, message: string) => {
+  const asked = reducer(state, createAgentRun.pending('q', { message }));
+  return reducer(asked, createAgentRun.fulfilled({ id: runId, agentKey: 'chat', conversationId: chat, status: 'QUEUED' }, 'q', { message }));
+};
+const saved = (state: State, chat: string, messages: { role: 'USER' | 'ASSISTANT'; text: string; runId: string }[]) =>
+  reducer(state, fetchAgentConversationMessages.fulfilled({
+    conversationId: chat,
+    messages: messages.map((message, sequence) => ({
+      id: `s${sequence}`, conversationId: chat, sequence, runId: message.runId, role: message.role,
+      content: message.text ? [{ type: 'TEXT', content: message.text }] : [], createdAt: '', updatedAt: ''
+    }))
+  }, 'f', chat));
+const texts = (state: State) => state.messages.map((message) => message.text);
+
+/** The chat after "Hi" was sent and these events came in. */
+const chatAfter = (...events: WebSocketMessage[]) =>
+  receive(askIn(reducer(undefined, { type: 'start' }), CHAT, 'r1', 'Hi'), ...events);
 
 await test('thinking, the end of the run and the title are not messages', async () => {
   const state = chatAfter(
@@ -55,11 +67,56 @@ await test('text and tools keep their order', async () => {
   assert.deepEqual(state.messages[1].parts?.map((part) => part.type), ['TEXT', 'TOOL_CALL', 'REASONING', 'TEXT']);
 });
 
+await test('a tool with nothing to add still finishes', async () => {
+  const start = event('tool_call_start', { id: 't1', displayName: 'Checking' });
+  assert.equal(chatAfter(start).messages[1].parts?.[0].isPending, true);
+  const parts = chatAfter(start, event('tool_call', { id: 't1', displayName: 'Checked', summary: '' })).messages[1].parts;
+  assert.equal(parts?.length, 1);
+  assert.equal(parts?.[0].isPending, false);
+});
+
 await test('an error reads as an error, and unknown events are left out', async () => {
   const state = chatAfter(event('something_new', { a: 1 }), event('error', 'Penny timed out.'));
   assert.equal(state.messages.length, 2);
   assert.equal(state.messages[1].eventName, 'agent::chat::error');
   assert.equal(state.messages[1].text, 'Penny timed out.');
+});
+
+await test('two chats are answered at once, each in its own', async () => {
+  let state = askIn(reducer(chatAfter(event('text_delta', 'One, ')), clearAgentChat()), 'c2', 'r2', 'Second?');
+  state = receive(state, event('text_delta', 'two', 'm2', 'c2', 'r2'), event('text_delta', 'and more.'), event('text_delta', '!', 'm2', 'c2', 'r2'));
+  assert.deepEqual(texts(state), ['Second?', 'two!']);
+
+  // Opened again before its answer is saved: nothing that came in is lost.
+  state = saved(reducer(state, selectAgentConversation(CHAT)), CHAT, [
+    { role: 'USER', text: 'Hi', runId: 'r1' }, { role: 'ASSISTANT', text: '', runId: 'r1' }
+  ]);
+  assert.deepEqual(texts(state), ['Hi', 'One, and more.']);
+  state = receive(state, event('text_delta', ' Done.'), event('run_completed', { runId: 'r1' }));
+  assert.deepEqual(texts(state), ['Hi', 'One, and more. Done.']);
+  assert.equal(state.runs[CHAT].isActive, false);
+  assert.equal(state.runs.c2.isActive, true);
+});
+
+await test('a saved answer replaces the streamed one, and late words do not repeat it', async () => {
+  let state = saved(chatAfter(event('text_delta', 'Half')), CHAT, [
+    { role: 'USER', text: 'Hi', runId: 'r1' }, { role: 'ASSISTANT', text: 'Half and half.', runId: 'r1' }
+  ]);
+  state = receive(state, event('text_delta', ' and half.'));
+  assert.deepEqual(texts(state), ['Hi', 'Half and half.']);
+});
+
+await test('an answer that failed in another chat still says so there', async () => {
+  let state = receive(reducer(chatAfter(), clearAgentChat()), event('error', 'Penny timed out.'));
+  assert.deepEqual(texts(state), []);
+  state = saved(reducer(state, selectAgentConversation(CHAT)), CHAT, [{ role: 'USER', text: 'Hi', runId: 'r1' }]);
+  assert.deepEqual(texts(state), ['Hi', 'Penny timed out.']);
+});
+
+await test("only the user's own chats are heard", async () => {
+  assert.equal(isOwnAgentMessage(event('text_delta', 'x'), BUDGET, 'u1'), true);
+  assert.equal(isOwnAgentMessage(event('text_delta', 'x'), BUDGET, 'u2'), false);
+  assert.equal(isOwnAgentMessage(event('text_delta', 'x'), 'b2', 'u1'), false);
 });
 
 finish();

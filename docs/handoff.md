@@ -53,6 +53,8 @@ A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 ### 29 December 2026
 
+- **A chat can be left while Penny answers**, on web and Android. Each answer goes to the chat it was asked in, and two can be written at once. A websocket client now stays in every chat room it subscribed to; before, joining one left the last. The Android side is covered by tests only.
+- **Tool cards in the chat** say what was looked at ("BigBasket · 26 Dec 2026") or nothing, instead of repeating the label over an empty `{}`.
 - **The chat and connected agents have all their read tools**, and raw SQL is gone from the chat along with `AGENT_DB_URL`. Totals only also hides the amounts of a goal that holds accounts. A model that ends its turn without a word is asked once more, then the chat shows an error instead of a blank reply.
 - **Goals suggest a monthly amount** even without a date or a category, and money received straight into a savings category now counts toward its target. On web, months are picked from lists: Firefox and desktop Safari showed `<input type="month">` as an empty text box, in goals, targets, What if and Reports.
 - **Goals hold accounts** (migration `00086`), on web and Android. A goal has a typed amount, an optional description and any number of accounts, each in one goal only; categories are optional. Money moved to a tracked savings account used to vanish from the goal and from emergency coverage in Health. An older app can still edit a goal without losing its accounts or description. The Android screens are type-checked only.
