@@ -88,6 +88,16 @@ func TestEpisodesAreFoundByDate(t *testing.T) {
 		require.Equal(t, []string{"e"}, find(model.MemoryEpisodeSearch{UserID: h.partner}), name)
 	}
 	h.embedder.err = nil
+
+	// The words asked for come before anything that only means something alike.
+	save(h.me, "f", "2026-02-01", "Mart: milk (AMUL TAAZA TONED 500ML), soap (CINTHOL ORIGINAL)")
+	for name, off := range map[string]error{"by meaning": nil, "by words": context.DeadlineExceeded} {
+		h.embedder.err = off
+		for _, asked := range []string{"amul taaza", "Taaza", "milk"} {
+			require.Equal(t, []string{"f"}, find(model.MemoryEpisodeSearch{Text: asked, Limit: 1}), "%s %s", asked, name)
+		}
+	}
+	h.embedder.err = nil
 	// The most alike come first, then they are put in order of time.
 	require.Equal(t, []string{"d", "a"}, find(model.MemoryEpisodeSearch{Text: "charger", Limit: 2, Order: model.MemoryOrderNewest}))
 	_, err := h.Episodes(ctx, model.MemoryEpisodeSearch{BudgetID: h.budget, UserID: h.me, Order: "random"})
@@ -171,7 +181,7 @@ func TestRememberFollowsThePayment(t *testing.T) {
 	// Read, not used: it happened, and nobody has said anything about it.
 	got := remember()
 	require.Len(t, got, 1)
-	require.Equal(t, "Acme: treadmill, lamp", got[0].Summary)
+	require.Equal(t, "Acme: treadmill (ACME treadmill), lamp (ACME lamp)", got[0].Summary)
 	require.Equal(t, date("2026-12-20"), got[0].HappenedOn)
 	require.Equal(t, model.MemoryDatedByReceipt, got[0].DatedBy)
 	require.Len(t, got[0].Facts, 2)
@@ -223,8 +233,11 @@ func TestRememberFollowsThePayment(t *testing.T) {
 	require.Empty(t, remember())
 	p.read = read
 
-	// One read before items had plain names can't be remembered.
+	// One read before items had plain names is remembered by the printed ones.
 	items[0].What, items[1].What = "", ""
+	got = remember()
+	require.Equal(t, "Acme: ACME treadmill, ACME lamp", got[0].Summary)
+	items[0].Name, items[1].Name = "", " "
 	require.Empty(t, remember())
 }
 

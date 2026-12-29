@@ -41,11 +41,11 @@ An episode has the day it happened, not the day it was saved.
 - **No channel, no memory.** The verify step reads the channel. With verify off, or no decision model, a payment has no key and teaches nothing.
 - **Statement lines teach nothing.** They include the bank's own charges, worded with a new number each time. Of 444 payments from emails and texts, statements would have named the merchant of 10 that nothing else had. A payment with both an email and a statement line is learned by its email. Statement screens have their own suggestions from past statements (`PastStatementChoices`).
 - **Older learning.** `counterparty_aliases` is read only for merchants memory was never told about, and written no more. `cipher_predictions` records what was suggested.
-- **Backfill.** `cmd/backfill-memory` teaches it the payments confirmed before it existed, on their own dates, with old one-offs marked "just this once". It copies no bank text, and changes nothing without `-apply`. `-replay` measures how often memory would have been right.
+- **Backfill.** `cmd/backfill-memory` teaches it the payments confirmed before it existed, on their own dates, with old one-offs marked "just this once". It copies no bank text, and changes nothing without `-apply`. It also queues `receipt.remember` for receipts read before memory existed. `-replay` measures how often memory would have been right.
 
 ## Receipts
 
-`memory.Receipts` in cipher. An attached receipt becomes an episode of its shop and things, in plain words, for whoever had it read.
+`memory.Receipts` in cipher. An attached receipt becomes an episode of its shop and things, for whoever had it read. Each thing is in plain words with the printed name in brackets, "milk (AMUL TAAZA 500ML)", so asking for a brand finds it. A purchase with the words asked for comes before one that only means something alike.
 
 - **Remembering** is the job `receipt.remember`, queued whenever the payment, its receipt or an item's place changes. It works everything out again from the current rows, so undo and delete need no code of their own. It is hidden from the Jobs page.
 - **What counts as an answer:** an item a person moved counts at once. The rest count as accepted once the payment is divided as suggested and isn't waiting for approval.

@@ -253,7 +253,9 @@ func (r *memoryRepo) Search(ctx context.Context, q model.MemorySearch) (model.Me
 
 func (r *memoryRepo) Episodes(ctx context.Context, q model.MemoryEpisodeSearch) ([]model.MemoryEpisode, error) {
 	values, name := memoryVector(q.Vector)
-	alike := memoryLikeness("e", "summary")
+	// A purchase that has the words asked for, such as a brand, comes before one
+	// that only means something alike.
+	alike := `(word_similarity($3,e.summary)>=0.6) DESC,` + memoryLikeness("e", "summary")
 	if q.Text == "" {
 		alike = map[bool]string{true: "e.happened_on ASC", false: "e.happened_on DESC"}[q.Order == model.MemoryOrderOldest]
 	}

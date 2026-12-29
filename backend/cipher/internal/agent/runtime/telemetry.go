@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"strings"
 	"unicode/utf8"
 
@@ -50,11 +51,49 @@ func recordToolResult(
 	toolCall sharedModel.ToolCall,
 	toolResult *sharedModel.ToolResult,
 ) {
-	masked := session.ToolResult(toolCall, *toolResult)
-	toolResult = &masked
-	setSpanJSON(span, "tool.result", toolResult)
-	setSpanJSON(span, "langfuse.observation.output", toolResult)
+	setSpanJSON(span, "langfuse.observation.output", tracedResult(session, toolCall, *toolResult))
 	span.SetStatus(codes.Ok, "")
+}
+
+// tracedResult is what a tool gave the model, without the envelope around it.
+func tracedResult(session *privacy.Session, call sharedModel.ToolCall, result sharedModel.ToolResult) any {
+	text := messageContentText(session.ToolResult(call, result).Content)
+	if json.Valid([]byte(text)) {
+		return json.RawMessage(text)
+	}
+	return text
+}
+
+// tracedTool is one tool call in the trace's own metadata. Langfuse's download
+// of a trace leaves out what each step received and gave, but keeps this.
+type tracedTool struct {
+	Tool   string `json:"tool"`
+	Input  any    `json:"input,omitempty"`
+	Output any    `json:"output"`
+}
+
+// tracedToolLimit keeps one large answer from pushing out the other calls.
+const tracedToolLimit = 2_000
+
+func traceTool(session *privacy.Session, call sharedModel.ToolCall, result sharedModel.ToolResult) tracedTool {
+	bounded := func(value any) any {
+		text, err := telemetry.JSON(value, tracedToolLimit)
+		if err != nil {
+			return "not recorded"
+		}
+		return json.RawMessage(text)
+	}
+	out := tracedTool{Tool: call.Name, Output: bounded(tracedResult(session, call, result))}
+	if args := session.ToolCall(call).Arguments; len(args) > 0 {
+		out.Input = bounded(args)
+	}
+	return out
+}
+
+func recordTracedTools(span trace.Span, tools []tracedTool) {
+	if len(tools) > 0 {
+		setSpanJSON(span, "langfuse.trace.metadata.tools", tools)
+	}
 }
 
 func recordAgentRunStart(

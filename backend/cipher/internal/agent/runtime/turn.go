@@ -152,6 +152,7 @@ func (r *run) runTools(ctx context.Context, calls []sharedModel.ToolCall) []shar
 	for i, done := range runner.runAll(ctx, r.session, calls) {
 		call := calls[i]
 		results = append(results, done.result)
+		r.traced = append(r.traced, traceTool(r.session, call, done.result))
 		resultJSON, err := json.Marshal(done.result)
 		if err != nil {
 			logger.Logger(ctx).Error("error marshaling tool result", "tool", call.Name, "error", err)

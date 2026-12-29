@@ -110,6 +110,7 @@ type run struct {
 	sequence  int
 	turns     int
 	toolCalls int
+	traced    []tracedTool
 	// finishedRun fills up as the run goes; Run completes and saves it.
 	finishedRun
 }
@@ -166,6 +167,7 @@ func (a *Agent) Run(
 	defer func() {
 		defer span.End()
 		recordAgentReasoning(span, r.session, r.reply.parts)
+		recordTracedTools(span, r.traced)
 		if err != nil || r.stopReason == "" {
 			r.stopReason = string(sharedModel.StopReasonError)
 		}

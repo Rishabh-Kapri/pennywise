@@ -202,6 +202,7 @@ func fromOllamaRes(res ollamaChatRes) *sharedModel.ChatResponse {
 			ToolCalls: toolCalls,
 		},
 		Usage: sharedModel.Usage{
+			Available:    res.Done, // only the last part has the counts
 			InputTokens:  res.PromptEvalCount,
 			OutputTokens: res.EvalCount,
 			TotalTokens:  res.PromptEvalCount + res.EvalCount,

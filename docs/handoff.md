@@ -52,6 +52,8 @@ A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 ### 29 December 2026
 
+- **`find_purchases` found nothing** because receipts read before 27 December were never remembered, and brands were left out. Purchases now keep the printed name too, and `backfill-memory -apply` queues the old ones. Attaching a receipt still doesn't read it: only a receipt someone asked to split, or a bill added on its own, is read.
+- **Langfuse traces** carry each tool's input and result in the trace's metadata, because Langfuse's download leaves out what each step received and gave. Ollama's token counts are recorded too.
 - **Old finished jobs can be cleared on a schedule** (migration `00087`). Off by default; a budget's owner turns it on in Jobs → Schedules and chooses how long to keep jobs (30 days to a year) and how often to check. It empties a job's payload, result and history, and the text it sent to models. The hidden row stays, because its key stops a message being imported twice. A message's jobs go together, and stay while one is running, has failed without being dismissed, waits in Review, or is the email behind a bill. Token counts and costs stay. After that, **Run again** no longer works for the message.
 - **A chat can be left while Penny answers**, on web and Android. Each answer goes to the chat it was asked in, and two can be written at once. A websocket client now stays in every chat room it subscribed to; before, joining one left the last. The Android side is covered by tests only.
 - **Tool cards in the chat** say what was looked at ("BigBasket · 26 Dec 2026") or nothing, instead of repeating the label over an empty `{}`.

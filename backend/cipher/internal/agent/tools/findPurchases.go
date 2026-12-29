@@ -73,11 +73,11 @@ func (t FindPurchasesTool) Definition() sharedModel.ToolDefiniton {
 	return sharedModel.ToolDefiniton{
 		Name: findPurchasesToolName,
 		Description: "Find things the user bought, from their receipts: what was bought and on which day. " +
-			"It searches by meaning, so results can be about other things: use only the ones that match. Ask once for each thing or time the user wants to know about. No amounts.",
+			"It searches by words and by meaning, so results can be about other things: use only the ones that match. The name printed on the receipt is in brackets. Ask once for each thing or time the user wants to know about. No amounts.",
 		InputSchema: sharedModel.ToolSchema{
 			Type: "object",
 			Properties: map[string]sharedModel.ToolSchema{
-				"item":   {Type: "string", Description: "What to look for, such as \"treadmill\". Leave out for everything in the period."},
+				"item":   {Type: "string", Description: "What to look for, as the user said it, such as \"treadmill\" or a brand. Leave out for everything in the period."},
 				"period": {Type: "string", Enum: &periods, Description: "A named period, worked out for you. Prefer it to from and to. Weeks start on Monday."},
 				"from":   {Type: "string", Description: "First day, YYYY-MM-DD, for any other period."},
 				"to":     {Type: "string", Description: "Last day, YYYY-MM-DD, for any other period."},

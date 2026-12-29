@@ -38,6 +38,8 @@ func TestRunOnOllama(t *testing.T) {
 	res, err := newTestAgent(t, client, Config{}, "summarize_money").Run(testContext(t), req, SystemPrompt{Static: "You are Penny."})
 	require.NoError(t, err)
 	require.Equal(t, "You spent ₹500.", res.Message.Content[0].Text)
+	require.True(t, res.Usage.Available, "or its token counts are left out of traces")
+	require.Equal(t, 25, res.Usage.TotalTokens)
 
 	require.Len(t, requests, 2)
 	require.Equal(t, "local", requests[0]["model"])
