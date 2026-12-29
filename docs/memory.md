@@ -2,7 +2,7 @@
 
 How Pennywise's agents remember. Agreed with the owner on 23, 26 and 27 December 2026. Cipher owns it: `backend/cipher/internal/memory`, stored by `shared/adapters/postgres/memory.go` in the tables of migration `00078`.
 
-**Status:** used by the message pipeline's lookup and predict steps, by receipts and by Penny's `find_purchases`. People see and change it under Settings → What Pennywise learned, on web and Android. Payments from before it existed aren't in it until the backfill is run.
+**Status:** used by the message pipeline's lookup and predict steps, by receipts and by Penny's `find_purchases`. People see and change it under Settings → What Pennywise learned, on web and Android. On the `dev` environment it was also taught the payments from before it existed, on 27 December 2026.
 
 ## The layers
 
@@ -91,7 +91,7 @@ Embeddings use the budget owner's default embedding model and must come from the
 
 1. Store, rules and recall. **Done.**
 2. Receipt splits, dated episodes and `find_purchases`. **Done**, tried with made-up bills and Gemma 4 26B. Still to do: compare suggestions with and without memory on the owner's own model.
-3. Merchants, the question, and "What Pennywise learned" on web and Android. **Done**, tried with made-up card alerts and Gemma 4 26B. A replay of the owner's payments put it level with the old rule (85% against 84% of 213 over 6 months), without the question's answers, which it can't replay. Still to do: run the backfill.
+3. Merchants, the question, and "What Pennywise learned" on web and Android. **Done**, tried with made-up card alerts and Gemma 4 26B. A replay of the owner's payments put it level with the old rule (85% against 84% of 213 over 6 months), without the question's answers, which it can't replay. The backfill is done on `dev`.
 4. Move Penny onto it. `working_memory` becomes notes, and chat summaries use only the chat's own model.
 5. Episodes from order emails.
 

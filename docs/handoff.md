@@ -1,39 +1,69 @@
 # Handoff log
 
-Updated 26 December 2026, on `feature/roadmap`. `dev` is at `e6c86abd`.
+Updated 29 December 2026. The last code change on `dev` is `4479948f`.
 
 Start here when picking up the work. The [roadmap](roadmap.md) sets the order and the [decision log](product-decisions.md) records why. Read the `AGENTS.md` of a directory before changing it. Update this file when something ships: add a dated entry, then correct **Next** and **Open**.
 
 ## Current state
 
-- Milestone 1 (balances and history) is done. Milestones 2 (shared finances), 3 (payments and imports) and 4 (goals and planning) reached `dev` on 23 December 2026 in PR #78. Split payments, receipts and bill upload followed on 24 December in PR #82. Milestone 5 (agent assistance) is in progress.
-- Build roadmap features on `feature/roadmap`, with `dev` merged up to `e6c86abd`. Keep `dev` for fixes and finished work, and merge `dev` into the branch before opening a PR.
-- `dev` deploys to the Railway `dev` environment on push. The latest migration there is `00075`; renumber yours if `dev` adds one first.
-- Every push to `dev` that changes the Android app releases it to the Expo `preview` channel.
-- No other feature work is in progress. `stash@{0}` in the owner's checkout is labelled as a paused draft of historical transfer review. That feature has since shipped, but nobody has compared the two. Ask before dropping any stash.
+- Milestones 1 to 4 are on `dev`. Milestone 5 (agent assistance) is in progress: expected refunds, split payments, receipts, bills from email, the agents' [long-term memory](memory.md), connected agents and a chat that uses the owner's own models are all on `dev` too.
+- No pull request is open. Start each piece of work on a new branch from `origin/dev`, in its own worktree, and open a PR into `dev`.
+- `dev` deploys to the Railway `dev` environment on push, and an Android change is released to the Expo `preview` channel. The latest migration is `00085`.
+- The database is copied to the owner's computer every day ([ops/backup](../ops/backup/README.md)).
 
 ## Next
 
-1. **Try Same payment with a real bank email.** Add a bill before the bank's message arrives, then join the two in Review.
-2. **Milestone 5, agent assistance.** Following an expected refund is built. Split payments can be entered and shown on web and Android. Money that comes back for one follows its split. A receipt attached to a payment can suggest its split, and a bill added on its own makes the transaction. PDF bills and automatic payment notices from email, redaction for cloud models and read-only access for outside agents are in PR #84, not on `dev` yet. For agents, the other read tools come next, then tools that suggest changes, then the chat moves onto the same tools. Learning from corrections and the salary-day draft follow.
-3. **Prune old jobs.** Backups run and a restore was checked ([ops/backup](../ops/backup/README.md)). Add a schedule that deletes finished jobs older than 30 days. Job rows are what stop an email or SMS being imported twice, so pruning must keep those keys, or importing past messages could add them again. Jobs still running or waiting in Review must stay.
+A proposed order. **Ask the owner what to start with; don't begin on your own.**
+
+1. **Finish the agents' read tools**, then remove raw SQL (`execute_sql` and `get_schema`) from the chat. The tools still to build are listed below.
+2. **Rework chat observations**, the summaries of long chats. They are off: `RunSaver` in `backend/cipher/cmd/api/main.go` gets no `Observer`. The code is in `internal/agent/conversation/observer.go`. Until then a very long chat drops its oldest messages. [memory.md](memory.md) also wants the chat's working memory to become notes; decide both together.
+3. **Prune old jobs.** Delete finished jobs older than 30 days on a schedule. Keep their dedupe keys, which stop an email or SMS being imported twice. Keep jobs still running or waiting in Review. Delete their `llm_usage` rows too, or the text sent to models (`llm_requests`) stays behind.
+4. **Tools that suggest changes.** Nothing changes until someone approves it.
+5. **The salary-day budget draft, then monthly and annual written reviews.**
+6. **Milestone 6**, limited automation.
+
+### Agent tools: the agreed design
+
+- Cipher owns everything an agent or a model calls, all in `backend/cipher/internal/agent`. The API only passes `/api/mcp` on. Before adding a package, say which service will own it.
+- The chat (Penny) and connected agents share one set of about 20 tools. Each matches a job a person would ask for, not a route. Pennywise does the maths and says which period it covers and how fresh the data is.
+- Read tools built: `get_overview`, `find`, `list_transactions`, `summarize_money`, `get_budget`. To build: `get_transaction`, `get_upcoming`, `get_forecast`, `get_loans`, `get_goals`, `get_net_worth`, `try_scenario`, `list_reviews`.
+- Change tools to build: `add_transaction`, `update_transactions`, `move_money`, `track_payment`, `set_goal`, `resolve_review`, `undo`.
+- Never available: deleting accounts or budgets, members, API and AI keys, mailboxes, original documents and raw bank messages.
+- Each connection has an access level (read only, suggest, act) and a privacy setting (exact, redacted, totals only). New ones start read only and redacted. The first version of the change tools leaves out act.
+- Signing in from the Claude website or phone (OAuth) comes later.
+- **Proposed, not decided:** forecast, loan and goal calculations stay in the API and cipher asks for the results, so agents and the app show the same numbers. Suggestions wait on the Review page.
 
 ## Open
 
 - The chat doesn't use the allow list: a chat with a cloud model sends what that model's privacy setting allows.
-- Reminder pushes use a new Android channel. Builds without this update won't show them.
+- Not tried yet: Codex as a connected agent, **Same payment** with a real bank email, the OpenAI and Anthropic model lists with real keys, and the Android screens for adding models and setting privacy per key.
+- One of the owner's emailed bills couldn't be read. Finding out why means reading that email, so ask first.
+- Railway shows a warning on its Postgres service that nobody has looked into. It runs normally.
+- Reminder pushes use a new Android channel. Builds without the 22 December update won't show them.
+- `stash@{0}` in the owner's checkout is a paused draft of historical transfer review, which has since shipped. Nobody has compared the two. Ask before dropping any stash.
+
+### Branches and worktrees
+
+- `~/personal/pennywise` is the owner's checkout and holds their uncommitted work. Don't change or commit it.
+- `fix/dev-review-bugs` and `fix/latest-commit-bugs` don't need merging. Nearly all their tests are on `dev`, which got the same fixes through PR #88 in a different form.
+- `feature/rollback-88` has the one-command rollback of PR #88. Keep it until the owner says otherwise.
+- `pennywise-learning` has uncommitted experiments from before the memory work, and `pennywise-backups` an early draft of the backups. Ask before deleting either.
 
 ## Log
 
+### 29 December 2026
+
+- **Chat on Android shows thinking folded away** (PR #91). Models that send their thinking, such as Qwen, filled the chat with one bubble per word, then the end-of-run event and the title. Events the app doesn't know are now left out. The owner checked it on a phone.
+
 ### 28 December 2026
 
-- **Chat on Android shows thinking folded away** (`fix/android-chat-thinking`). Models that send their thinking, such as Qwen, filled the chat with one bubble per word, then the end-of-run event and the title. Unknown events are now left out. Tested by replaying the events; not seen on a phone yet.
+- **Budget isolation, transaction fixes and the refactor** (PR #88, migrations `00081` to `00083`). Data stays apart across sign-ins, budget switches and tabs, loan and statement imports are safer to repeat, and an account can be deleted for good. The old Gmail service, Temporal workflows and Redis queue are gone.
 - **Adding models is easier** (migration `00085`): **Add chat model** opens the provider's own list, with search, prices and what each model can do, and adds as many as you tick. OpenRouter, Ollama, OpenAI and Anthropic have lists; a name can still be typed. Privacy is set once per key, and a model can differ. On web and Android; the Android screens are type-checked only.
 - **Chat replies have no token limit** unless you set one on the model. It was 4,096 for everyone, thinking included. Ollama models also have a context size, 16,384 unless set.
 - **Amounts no longer disappear from what cloud models get.** An email's lines were joined without a space, so an amount after a name was hidden with it. Only the text for cloud models changed; duplicate checks and learned payees use the same text as before.
 - **Jobs show what a model was really sent** (migration `00084`): under Technical details, the original message beside the text that left after the privacy filter, on web and Android. Kept from now on, for bank messages only. Pruning old jobs must also delete their `llm_usage` rows, or this text stays behind.
 - **The chat uses your saved models and the shared tools** (PR #90). Its model list comes from Settings → AI, Ollama included. The picked model is the only one a chat reaches: it also writes the title. Summaries of long chats (observations) are off until they are reworked, so a very long chat drops its oldest tool results, then its oldest messages. The chat now answers from the same tools as connected agents. Checked on the demo budget: same totals as the old tools. Qwen 3.5 9B on the owner's Ollama answered two questions about it, both right.
-- **All agent code is in `backend/cipher/internal/agent`** (`refactor/agent-folder`), with the tools for connected agents and the chat's older ones both in `tools/`. Nothing behaves differently. Next, the chat moves onto the connected agents' tools and its overlapping ones go.
+- **All agent code is in `backend/cipher/internal/agent`** (PR #90), with the tools for connected agents and the chat both in `tools/`.
 - **Daily database backups** ([ops/backup](../ops/backup/README.md)): cron on the owner's computer copies the `dev` database to `~/backups/pennywise`. A restored copy had the same row count as the live database in all 89 tables. The copies are unencrypted and on that computer only.
 - The owner checked the loan figures against the lender's, the Android screens on a phone and an old refund email run again. All work.
 - **Any finished email or text can be run again** from Settings → Jobs, on web and Android, for one read wrongly or before Pennywise knew its kind, such as older refund emails. One that made a payment asks you to delete the payment first.
@@ -59,7 +89,7 @@ On `feature/memory`.
 
 ### 26 December 2026
 
-All on `feature/roadmap`, in PR #84.
+All on `dev`, merged in PR #84.
 
 - **Outside agents can read a budget** (migration `00077`). Settings → **Connected agents**, on web and Android, gives Claude Code, Codex and others a key for one budget. The key works only at `/api/mcp`, with five read-only tools: overview, find, list transactions, summarize money and budget. Each connection sees exact names, redacted ones (the default) or totals only.
   - Cipher owns the tools, the MCP endpoint and the key check. The API keeps the public address, limits each key and passes requests on. A private preview has no cipher, so connected agents don't work there.
@@ -166,7 +196,13 @@ All on `feature/roadmap`, in PR #84.
 ## Working on this
 
 - Tests: `make check`, and `make smoke` for the browser suite on a fresh database. Database tests need `PENNYWISE_TEST_DATABASE_URL`; without it they skip silently. See [backend/shared/AGENTS.md](../backend/shared/AGENTS.md).
-- A push to `feature/roadmap` deploys nothing. Opening a PR from it into `dev` or `master` requests a private Fly preview built from a copy of dev data; see [ops/staging/README.md](../ops/staging/README.md).
+- A push to a feature branch deploys nothing. Opening a PR from it into `dev` or `master` requests a private Fly preview built from a copy of dev data; see [ops/staging/README.md](../ops/staging/README.md).
 - Pushing Android changes to `dev` also means publishing a preview update. Steps are in [android-frontend/AGENTS.md](../android-frontend/AGENTS.md).
+- Build each feature for both web and Android. Keep the UI light: no heavy font weights or uppercase labels.
+- A bug and its fix need evidence, before and after, in the PR. The repository is public, so use made-up data only.
+- Never read the owner's `.eml` files, or logs, job payloads and rows made from them, unless they say so. Test with made-up emails. Their home address must never reach a cloud model.
+- Don't open `.env` files. The API's local one points at the `dev` database, so don't run migrations or the API with it. Don't ask the owner for the database address: the `railway` CLI is logged in. Never print it.
+- The owner's Ollama server has crashed under load. Ask before using it, and send one or two questions at most.
+- Stop what you start for testing, and nothing else. Use subagents only when asked.
 - Commit, push or change dev data only when the owner asks. Test data repairs on a local clone first.
 - Keep account IDs, bank details and credentials out of this file.

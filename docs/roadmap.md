@@ -1,10 +1,10 @@
 # Pennywise product roadmap
 
-19 December 2026 · Proposed delivery order · Status updated 22 December 2026
+19 December 2026 · Proposed delivery order · Status updated 29 December 2026
 
 **Goal** — Two partners can run one household budget, trust the numbers and delegate routine work to an agent they control.
 
-**Current milestone** — Milestones 2 to 4 are on `dev`. Agent assistance is in progress; following refunds, split payments and bills are on `dev` too. See the [handoff log](handoff.md) for what shipped and what's next.
+**Current milestone** — Milestones 2 to 4 are on `dev`. Agent assistance is in progress: following refunds, split payments, bills, learning from corrections and read-only access for outside agents are on `dev` too. See the [handoff log](handoff.md) for what shipped and what's next.
 
 | Order | Milestone | What the household gains |
 | --- | --- | --- |
@@ -12,7 +12,7 @@
 | 2 · Built | [Shared finances](#2-shared-finances) | Track both partners' money, assets and debt in one budget. |
 | 3 · Built | [Payments and imports](#3-payments-and-imports) | See what's due, what's owed and whether the data is current. |
 | 4 · Built | [Goals and planning](#4-goals-and-planning) | Turn real goals into monthly targets and test decisions before committing. |
-| 5 · Next | [Agent assistance](#5-agent-assistance) | Get evidence-backed suggestions from receipts, corrections and spending patterns. |
+| 5 · In progress | [Agent assistance](#5-agent-assistance) | Get evidence-backed suggestions from receipts, corrections and spending patterns. |
 | 6 | [Limited automation](#6-limited-automation) | Delegate repeatable actions within explicit limits and inspect every outcome. |
 | Later | [Investment connectors](#later--investment-connectors) | Bring investment history and holdings together when connector work starts. |
 
@@ -93,6 +93,7 @@ Build calculations and editable previews first so the agent can reuse them.
 
 Start with one responsibility that survives a chat session. **Follow an expected refund until it arrives or needs attention.** Use the existing job queue to resume checks, retain evidence and stop once resolved. This can start after privacy controls and payment tracking are in place. **Built and merged to `dev`.** The hourly reminder run does the checking, without a model.
 
+- **Built and merged to `dev`:** learning from corrections ([memory.md](memory.md)) and receipt splits. The salary-day draft and the written reviews aren't built.
 - Learn preferences silently from corrections. Require approval for explicit rules. Turn a receipt into a suggested category split whose amounts sum to the original purchase. Apply only after approval. Keep one bank entry and one statement match.
 - On salary arrival, prepare an editable monthly draft using commitments, goals, spending and past reallocations. Explain recurring shortfalls separately from one-off expenses. Ask before applying changes.
 - Produce monthly and annual reviews linked to evidence. Flag stale sources. Store the source and date of remembered preferences and recompute financial totals from current records.
