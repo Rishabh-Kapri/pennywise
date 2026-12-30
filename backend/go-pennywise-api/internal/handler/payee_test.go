@@ -238,6 +238,14 @@ func TestPayeeHandler_UpdateRule(t *testing.T) {
 			has:    "deleted or moved",
 		},
 		{
+			name:   "string_of_another_rule_returns_409",
+			call:   calls("UpdateRule", id, ruleId, mock.Anything).returning(repository.ErrDuplicate),
+			params: gin.Params{{Key: "id", Value: id.String()}, {Key: "ruleId", Value: ruleId.String()}},
+			body:   model.PayeeRule{MatchString: "test"},
+			want:   http.StatusConflict,
+			has:    "Another rule already uses this bank string",
+		},
+		{
 			name:   "service_error_returns_500",
 			call:   calls("UpdateRule", id, ruleId, mock.Anything).returning(assert.AnError),
 			params: gin.Params{{Key: "id", Value: id.String()}, {Key: "ruleId", Value: ruleId.String()}},

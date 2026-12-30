@@ -77,8 +77,20 @@ func (r *payeeRuleRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model
 		  ORDER BY pr.match_string ASC`, budgetId)
 }
 
+// Update edits a live rule. A deleted rule keeps its match string, which is
+// unique per budget, so one holding the new string is removed first. It is
+// ErrDuplicate when a live rule holds it.
 func (r *payeeRuleRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UUID, payeeRule model.PayeeRule) error {
-	return r.execOne(ctx, notFoundError("Payee rule"), `
+	err := r.InTx(ctx, func(ctx context.Context) error {
+		if err := r.exec(ctx, `
+		  DELETE FROM payee_rules
+		  WHERE budget_id = $1
+		    AND match_string = $2
+		    AND id <> $3
+		    AND deleted = TRUE`, budgetId, payeeRule.MatchString, id); err != nil {
+			return err
+		}
+		return r.execOne(ctx, notFoundError("Payee rule"), `
 		  UPDATE payee_rules
 		  SET category_id = $1,
 		      match_string = $2,
@@ -88,13 +100,18 @@ func (r *payeeRuleRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.
 		    AND budget_id = $5
 		    AND payee_id = $6
 		    AND deleted = FALSE`,
-		payeeRule.CategoryID,
-		payeeRule.MatchString,
-		payeeRule.MatchType,
-		id,
-		budgetId,
-		payeeRule.PayeeID,
-	)
+			payeeRule.CategoryID,
+			payeeRule.MatchString,
+			payeeRule.MatchType,
+			id,
+			budgetId,
+			payeeRule.PayeeID,
+		)
+	})
+	if isUniqueViolation(err) {
+		return repository.ErrDuplicate
+	}
+	return err
 }
 
 func (r *payeeRuleRepo) DeleteByID(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {

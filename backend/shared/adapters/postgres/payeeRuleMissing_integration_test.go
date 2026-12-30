@@ -33,4 +33,12 @@ func TestPayeeRuleUpdateNeedsALiveRule(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, all, "the rule stays deleted")
 	require.NoError(t, rules.DeleteByID(ctx, s.budgetID, id), "deleting it again is already done")
+
+	// Nor does it clear away the deleted rule holding the new string.
+	require.NoError(t, rules.CreatePayeeRule(ctx, model.PayeeRule{BudgetID: s.budgetID, PayeeID: s.payeeID, MatchString: "STORE C"}))
+	mustExec(t, pool, `UPDATE payee_rules SET deleted = TRUE WHERE budget_id = $1`, s.budgetID)
+	require.ErrorIs(t, rules.Update(ctx, s.budgetID, id, model.PayeeRule{PayeeID: s.payeeID, MatchString: "STORE C"}), repository.ErrNotFound)
+	var kept int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM payee_rules WHERE budget_id = $1`, s.budgetID).Scan(&kept))
+	require.Equal(t, 2, kept)
 }
