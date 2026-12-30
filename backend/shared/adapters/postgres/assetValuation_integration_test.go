@@ -75,6 +75,19 @@ func TestAssetValuations(t *testing.T) {
 	require.Zero(t, *find().Value)
 
 	require.ErrorIs(t, save(m.checking, "2026-01-31", at(5)), repository.ErrNotFound)
+	before := worth()
+	require.ErrorIs(t, save(fund, "2026-05-31", nil), repository.ErrAssetClosed)
+	require.ErrorIs(t, save(fund, "2026-05-31", at(1800)), repository.ErrAssetClosed)
+	require.ErrorIs(t, save(fund, "2026-06-06", at(50)), repository.ErrAssetClosed)
+	unchanged, err := repo.Valuations(ctx, b, fund)
+	require.NoError(t, err)
+	require.Equal(t, list, unchanged)
+	require.Equal(t, before, worth())
+	require.True(t, find().Closed)
+	require.Zero(t, *find().Value)
+
+	_, err = accounts.Update(ctx, b, fund, model.Account{Name: "Fund"})
+	require.NoError(t, err)
 	require.NoError(t, save(fund, "2026-05-31", nil))
 	require.ErrorIs(t, save(fund, "2026-05-31", nil), repository.ErrNotFound)
 	var flows int
