@@ -269,6 +269,9 @@ func (c columns) row(line int, rec []string) (sharedModel.StatementRow, error) {
 		if (!hasDebit && !hasCredit) || (!hasDebit && dr != "" && dr != "-") || (!hasCredit && cr != "" && cr != "-") {
 			return row, errs.New(errs.CodeStatementExtractFailed, "unreadable debit or credit at CSV record %d", line)
 		}
+		if debit != 0 && credit != 0 {
+			return row, errs.New(errs.CodeStatementExtractFailed, "both debit and credit are nonzero at CSV record %d", line)
+		}
 		row.Amount = math.Abs(debit)
 		if credit != 0 {
 			row.Amount, row.Direction = math.Abs(credit), sharedModel.StatementCredit
