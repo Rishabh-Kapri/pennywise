@@ -3,8 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"maps"
-	"slices"
 	"strings"
 	"time"
 
@@ -41,9 +39,7 @@ func (s *TransactionReview) UpdateStatus(ctx context.Context, id uuid.UUID, stat
 // Learning is queued only after the whole batch commits.
 func (s *TransactionReview) BulkApprove(ctx context.Context, versions map[uuid.UUID]int64) error {
 	budget := utils.MustBudgetID(ctx)
-	ids := slices.SortedFunc(maps.Keys(versions), func(a, b uuid.UUID) int {
-		return strings.Compare(a.String(), b.String())
-	})
+	ids := lockOrder(versions)
 	var pending []uuid.UUID
 	err := write(ctx, s.tx, "BULK_APPROVE", func(ctx context.Context) error {
 		pending = pending[:0] // the transaction may run again

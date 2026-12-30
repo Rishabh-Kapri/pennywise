@@ -48,7 +48,11 @@ func (s *TransactionDeletion) DeleteById(ctx context.Context, id uuid.UUID, ifMa
 // BulkDelete soft-deletes ids together, or none of them, and returns how many
 // it deleted. An id that's already gone is skipped: picking both legs of a
 // transfer is normal, and deleting one removes the other.
-func (s *TransactionDeletion) BulkDelete(ctx context.Context, ids []uuid.UUID) (int, error) {
+//
+// versions holds the version of each id the caller saw. All of them are
+// checked before anything is deleted, because deleting one leg of a transfer
+// bumps the other's version. Older apps send none, which skips the check.
+func (s *TransactionDeletion) BulkDelete(ctx context.Context, ids []uuid.UUID, versions map[uuid.UUID]int64) (int, error) {
 	txCtx, txCancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer txCancel()
 
@@ -58,6 +62,12 @@ func (s *TransactionDeletion) BulkDelete(ctx context.Context, ids []uuid.UUID) (
 	deleted := 0
 	err := write(txCtx, s.tx, "BULK_DELETE", func(txCtx context.Context) error {
 		deleted = 0 // the transaction may run again
+		for _, id := range lockOrder(versions) {
+			version := versions[id]
+			if err := s.store.lockRow(txCtx, budgetId, id, &version); err != nil && !errors.Is(err, repository.ErrNotFound) {
+				return err
+			}
+		}
 		for _, id := range ids {
 			found, err := s.store.lock(txCtx, budgetId, id, nil)
 			if errors.Is(err, repository.ErrNotFound) {

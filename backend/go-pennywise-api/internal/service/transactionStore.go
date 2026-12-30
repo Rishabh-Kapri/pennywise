@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -61,6 +63,14 @@ func (s transactionStore) lockRow(ctx context.Context, budgetId, id uuid.UUID, i
 			version, *ifMatch)
 	}
 	return nil
+}
+
+// lockOrder returns the ids in the order a batch locks them, so two batches
+// can't each hold a row the other needs next.
+func lockOrder(versions map[uuid.UUID]int64) []uuid.UUID {
+	return slices.SortedFunc(maps.Keys(versions), func(a, b uuid.UUID) int {
+		return strings.Compare(a.String(), b.String())
+	})
 }
 
 // txnNotFound is the lookup error for a missing transaction; it wraps
