@@ -176,9 +176,9 @@ func (r *recurringTransactionRepo) MarkRun(
          AND (end_date IS NULL OR next_date <= end_date)
          AND (last_run_date IS NULL OR last_run_date < next_date)
          AND account_id=$5 AND payee_id IS NOT DISTINCT FROM $6 AND category_id IS NOT DISTINCT FROM $7
-         AND amount=$8 AND COALESCE(note,'')=$9 AND frequency=$10 AND interval_count=$11 AND anchor_day=$12`,
+         AND amount=$8 AND COALESCE(note,'')=$9 AND frequency=$10 AND interval_count=$11 AND anchor_day=$12 AND mode=$13`,
 		nextDate, rule.NextDate, rule.ID, rule.BudgetID, rule.AccountID, rule.PayeeID, rule.CategoryID,
-		rule.Amount, rule.Note, rule.Frequency, rule.IntervalCount, rule.AnchorDay,
+		rule.Amount, rule.Note, rule.Frequency, rule.IntervalCount, rule.AnchorDay, rule.Mode,
 	)
 }
 
