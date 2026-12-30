@@ -60,6 +60,8 @@ test('bulk delete refuses a batch when a selected payment changed', async ({ pag
   // The new amount is on screen, and only a fresh tick can delete it.
   await expect(page.getByText('Nothing was deleted', { exact: false }).first()).toBeVisible();
   await expect(page.getByTestId(`transaction-${changed}`)).toContainText('9,000');
+  // The account in the sidebar has the new total too: 9,000 + 250.
+  await expect(page.getByRole('button').filter({ hasText: account.name })).toContainText('9,250');
   await expect(tick(page, changed)).not.toBeChecked();
   await expect(tick(page, untouched)).toBeChecked();
   await tick(page, changed).check();

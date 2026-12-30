@@ -82,6 +82,7 @@ export function useBulkSelection(
   // Reloads the list and unticks what changed or is no longer in it, so
   // deleting a changed row takes a fresh tick.
   const untickChanged = async () => {
+    dispatch(fetchAllAccounts()); // the change can move a balance too
     const list = await dispatch(refreshTransactionList()).unwrap().catch(() => null);
     const versions = new Map((list?.data ?? []).map((txn) => [txn.id, txn.version]));
     setTicked((current) => new Map([...current].filter(([id, version]) => versions.get(id) === version)));
