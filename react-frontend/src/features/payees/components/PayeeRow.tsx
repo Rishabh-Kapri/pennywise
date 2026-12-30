@@ -24,6 +24,8 @@ interface Props {
   stats?: PayeeStats;
   query: string;
   selected: boolean;
+  /** Whether it can be ticked, to merge or delete it. */
+  checkable: boolean;
   checked: boolean;
   /** Tick boxes stay visible once any row is ticked. */
   anyChecked: boolean;
@@ -36,6 +38,7 @@ export function PayeeRow({
   stats,
   query,
   selected,
+  checkable,
   checked,
   anyChecked,
   onSelect,
@@ -52,9 +55,7 @@ export function PayeeRow({
       data-selected={selected}
       className={`${styles.row} ${selected ? styles.selected : ''} ${checked ? styles.checked : ''}`}
       onClick={onSelect}>
-      {isTransfer ? (
-        <span className={styles.checkSpacer} />
-      ) : (
+      {checkable ? (
         <input
           type="checkbox"
           className={`${styles.checkbox} ${anyChecked ? styles.checkboxVisible : ''}`}
@@ -63,6 +64,8 @@ export function PayeeRow({
           onClick={(event) => event.stopPropagation()}
           onChange={onToggle}
         />
+      ) : (
+        <span className={styles.checkSpacer} />
       )}
       <PayeeAvatar name={payee.name} transfer={isTransfer} />
       <div className={styles.text}>

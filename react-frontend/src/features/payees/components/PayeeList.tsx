@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef } from 'react';
 import { GitMerge, Sparkle } from '@phosphor-icons/react';
+import { useIsOrdinaryPayee } from '../hooks/useIsOrdinaryPayee';
 import type { Payee, PayeeRule, PayeeStats } from '../types/payee.types';
 import type { DuplicateGroup } from '../payeeUtils';
 import {
@@ -63,6 +64,7 @@ export function PayeeList({
   onMerge,
   onDelete,
 }: PayeeListProps) {
+  const isOrdinary = useIsOrdinaryPayee();
   const listRef = useRef<HTMLDivElement | null>(null);
   const query = search.trim().toLowerCase();
 
@@ -79,7 +81,7 @@ export function PayeeList({
     [filter, duplicateGroups, rulesByPayee, query],
   );
   const flatRows = filter === 'duplicates' ? visibleGroups.flatMap((group) => group.rows) : rows;
-  const checkable = flatRows.filter(({ payee }) => !payee.transferAccountId).map(({ payee }) => payee.id!);
+  const checkable = flatRows.filter(({ payee }) => isOrdinary(payee)).map(({ payee }) => payee.id!);
   const allChecked = checkable.length > 0 && checkable.every((id) => checkedIds.includes(id));
 
   useEffect(() => {
@@ -107,6 +109,7 @@ export function PayeeList({
         stats={statsById[id]}
         query={query}
         selected={id === selectedId}
+        checkable={isOrdinary(item.payee)}
         checked={checkedIds.includes(id)}
         anyChecked={checkedIds.length > 0}
         onSelect={() => onSelect(id)}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -25,21 +26,28 @@ type PayeeService interface {
 }
 
 var (
-	ErrPayeeNotFound     = errors.New("payee not found")
-	ErrTransferPayee     = errors.New("transfer payees belong to an account and can't be merged, renamed, deleted or given rules")
-	ErrInvalidPayeeMerge = errors.New("pick a target and at least one other payee to merge")
+	ErrPayeeNotFound = errors.New("payee not found")
+	ErrTransferPayee = errors.New("transfer payees belong to an account and can't be merged, renamed, deleted or given rules")
+	// ErrStartingBalancePayee: reports tell opening balances from income by this payee.
+	ErrStartingBalancePayee = errors.New("the starting balance payee marks opening balances and can't be merged, deleted or given rules")
+	ErrInvalidPayeeMerge    = errors.New("pick a target and at least one other payee to merge")
 	// ErrPayeeInUse: transactions or recurring rules still use the payee.
 	ErrPayeeInUse        = errors.New("this payee is still used by transactions or recurring rules; merge it into another payee instead")
 	ErrPayeeNameRequired = errors.New("payee name is required")
 )
 
 type payeeService struct {
-	repo  repository.PayeesRepository
-	dbTxn repository.DBTxn
+	repo    repository.PayeesRepository
+	budgets repository.BudgetRepository
+	dbTxn   repository.DBTxn
 }
 
-func NewPayeeService(repo repository.PayeesRepository, dbTxn repository.DBTxn) PayeeService {
-	return &payeeService{dbTxn: dbTxn, repo: repo}
+func NewPayeeService(
+	repo repository.PayeesRepository,
+	budgets repository.BudgetRepository,
+	dbTxn repository.DBTxn,
+) PayeeService {
+	return &payeeService{dbTxn: dbTxn, budgets: budgets, repo: repo}
 }
 
 func (s *payeeService) GetAll(ctx context.Context) ([]model.Payee, error) {
@@ -71,6 +79,26 @@ func checkOrdinaryPayee(ctx context.Context, payees repository.PayeesRepository,
 	return nil
 }
 
+// checkNotStartingBalance refuses the budget's starting balance payee. Reports
+// find opening balances by its ID, so other payments must not move onto it, nor
+// its own away from it. Renaming it is fine. Older budgets may not have one.
+func checkNotStartingBalance(
+	ctx context.Context,
+	budgets repository.BudgetRepository,
+	budgetId uuid.UUID,
+	payeeIds ...uuid.UUID,
+) error {
+	budget, err := budgets.GetById(ctx, budgetId)
+	if err != nil {
+		return err
+	}
+	startingId := budget.Metadata.StartingBalPayeeID
+	if startingId != uuid.Nil && slices.Contains(payeeIds, startingId) {
+		return ErrStartingBalancePayee
+	}
+	return nil
+}
+
 // Create joins the caller's transaction when ctx carries one (repository.DBTxn).
 // It makes ordinary payees only: transfer payees are made with their account.
 func (s *payeeService) Create(ctx context.Context, payee model.Payee) (*model.Payee, error) {
@@ -87,6 +115,9 @@ func (s *payeeService) Create(ctx context.Context, payee model.Payee) (*model.Pa
 func (s *payeeService) DeleteById(ctx context.Context, id uuid.UUID) error {
 	budgetId := utils.MustBudgetID(ctx)
 	if err := checkOrdinaryPayee(ctx, s.repo, budgetId, id); err != nil {
+		return err
+	}
+	if err := checkNotStartingBalance(ctx, s.budgets, budgetId, id); err != nil {
 		return err
 	}
 	err := s.repo.DeleteById(ctx, budgetId, id)
@@ -135,7 +166,11 @@ func (s *payeeService) Merge(ctx context.Context, req model.PayeeMergeRequest) (
 
 	var result *model.PayeeMergeResult
 	err := write(ctx, s.dbTxn, "MERGE_PAYEES", func(ctx context.Context) error {
-		for _, id := range append([]uuid.UUID{req.TargetID}, sourceIds...) {
+		payeeIds := append([]uuid.UUID{req.TargetID}, sourceIds...)
+		if err := checkNotStartingBalance(ctx, s.budgets, budgetId, payeeIds...); err != nil {
+			return err
+		}
+		for _, id := range payeeIds {
 			err := checkOrdinaryPayee(ctx, s.repo, budgetId, id)
 			if errors.Is(err, ErrPayeeNotFound) {
 				return fmt.Errorf("%w: %s", err, id)
