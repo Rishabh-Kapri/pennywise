@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/factory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
@@ -37,6 +38,9 @@ type ReceiptDeps struct {
 	Memory ReceiptMemory
 }
 
+// receiptTurn is how often a reading nobody waits for looks whether it's its turn.
+const receiptTurn = 20 * time.Second
+
 // ReceiptMemory is the part of memory.Receipts the worker uses.
 type ReceiptMemory interface {
 	File(ctx context.Context, budgetID uuid.UUID, r model.Receipt, categories []model.CategorySimplified,
@@ -57,6 +61,7 @@ func receiptRemember(deps ReceiptDeps) jobrunner.HandlerFunc {
 // the user hears of it without waiting for the retries; one that succeeds
 // replaces it. The job's own result is only a count: jobs are kept.
 func receiptRead(deps ReceiptDeps) jobrunner.HandlerFunc {
+	turn := make(chan struct{}, 1) // held by a reading nobody is waiting for
 	return jobrunner.ForBudget(func(ctx context.Context, j *job.Job, budgetID uuid.UUID, p model.ReceiptReadPayload) (any, error) {
 		saveNext := func() error {
 			_, err := jobrunner.EnqueueNext(ctx, deps.Broker, j, model.JobTypeReceiptSave, model.QueuePennywise,
@@ -75,11 +80,30 @@ func receiptRead(deps ReceiptDeps) jobrunner.HandlerFunc {
 			if u.Receipt != nil && u.JobID != nil && *u.JobID == j.ID {
 				return nil, saveNext()
 			}
+		} else {
+			read, err := deps.Reads.Get(ctx, budgetID, p.TransactionID)
+			if err != nil {
+				return nil, err
+			}
+			if read == nil || read.JobID == nil || *read.JobID != j.ID {
+				return nil, nil // the file was deleted, or a newer reading took over
+			}
+		}
+		if p.Trigger != "" {
+			select {
+			case turn <- struct{}{}:
+				defer func() { <-turn }()
+			default:
+				return nil, jobrunner.Later(errs.New(errs.CodeJobInvalidState, "waiting for another receipt to be read"), receiptTurn)
+			}
 		}
 		receipt, err := readReceipt(withJobProgress(ctx), deps, budgetID, p)
 		if err != nil {
 			if wait := waitForServer(ctx, j, err); wait != nil {
 				return nil, wait
+			}
+			if p.Trigger == model.ReceiptAttached && noModel(err) {
+				return nil, deps.Reads.Drop(ctx, budgetID, p.TransactionID, j.ID)
 			}
 			if ctx.Err() == nil {
 				if _, saveErr := deps.finish(ctx, budgetID, j.ID, p, nil, receiptProblem(err)); saveErr != nil {

@@ -78,19 +78,24 @@ func (r *transactionDocumentRepo) GetById(
 // The transactions join is INNER, not LEFT: a document whose transaction was
 // hard-deleted has no context to show and no target to click through to, so it
 // has no place in the library.
-func documentSearchConditions(budgetId uuid.UUID, filter model.DocumentFilter) (string, []any) {
+func documentSearchConditions(ctx context.Context, budgetId uuid.UUID, filter model.DocumentFilter) (string, []any) {
+	const readers = 2 // where documentReaders start
 	where := `transaction_documents.budget_id = $1
 		AND transaction_documents.deleted = FALSE
-		AND transactions.deleted = FALSE`
-	args := []any{budgetId}
+		AND transactions.deleted = FALSE` + visibleDocument(readers)
+	args := append([]any{budgetId}, documentReaders(ctx)...)
 
 	if search := strings.TrimSpace(filter.Search); search != "" {
 		args = append(args, "%"+search+"%")
 		// COALESCE so an unset payee matches on file name alone rather than
 		// dropping the row: NULL ILIKE anything is NULL, not false.
 		where += fmt.Sprintf(
-			` AND (transaction_documents.file_name ILIKE $%d OR COALESCE(payees.name, '') ILIKE $%d)`,
-			len(args), len(args),
+			` AND (transaction_documents.file_name ILIKE $%[1]d OR COALESCE(payees.name, '') ILIKE $%[1]d OR EXISTS (
+	SELECT 1 FROM receipt_reads r WHERE r.transaction_id = transaction_documents.transaction_id
+	AND r.document_ids @> ARRAY[transaction_documents.id]%[2]s
+	AND (r.receipt->>'shop' ILIKE $%[1]d OR EXISTS (SELECT 1 FROM jsonb_path_query(r.receipt, '$.items[*]') item
+		WHERE item->>'name' ILIKE $%[1]d OR item->>'what' ILIKE $%[1]d))))`,
+			len(args), visibleReading(readers),
 		)
 	}
 
@@ -101,6 +106,10 @@ func documentSearchConditions(budgetId uuid.UUID, filter model.DocumentFilter) (
 		where += ` AND transaction_documents.mime_type = 'application/pdf'`
 	}
 
+	if len(filter.TransactionIDs) > 0 {
+		args = append(args, filter.TransactionIDs)
+		where += fmt.Sprintf(` AND transactions.id = ANY($%d)`, len(args))
+	}
 	if filter.StartDate != "" {
 		args = append(args, filter.StartDate)
 		where += fmt.Sprintf(` AND transactions.date >= $%d`, len(args))
@@ -124,9 +133,7 @@ func (r *transactionDocumentRepo) Search(
 	budgetId uuid.UUID,
 	filter model.DocumentFilter,
 ) (model.DocumentLibraryResponse, error) {
-	where, args := documentSearchConditions(budgetId, filter)
-	where += visibleDocument(len(args) + 1)
-	args = append(args, documentReaders(ctx)...)
+	where, args := documentSearchConditions(ctx, budgetId, filter)
 
 	total, err := queryValue[int](ctx, r, `SELECT COUNT(*) `+documentSearchJoins+` WHERE `+where, args...)
 	if err != nil {
@@ -148,7 +155,8 @@ func (r *transactionDocumentRepo) Search(
 			transactions.amount AS transaction_amount,
 			payees.name AS payee_name,
 			accounts.name AS account_name,
-			categories.name AS category_name
+			categories.name AS category_name,
+			`+readableDocument+` AS readable
 		 `+documentSearchJoins+`
 		 WHERE `+where+`
 		 ORDER BY transactions.date DESC, transaction_documents.created_at DESC, transaction_documents.id DESC

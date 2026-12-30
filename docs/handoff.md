@@ -1,6 +1,6 @@
 # Handoff log
 
-Updated 29 December 2026. The last code change on `dev` is `4479948f`.
+Updated 30 December 2026. The last code change on `dev` is `de04d82c`, plus the 30 December entries below.
 
 Start here when picking up the work. The [roadmap](roadmap.md) sets the order and the [decision log](product-decisions.md) records why. Read the `AGENTS.md` of a directory before changing it. Update this file when something ships: add a dated entry, then correct **Next** and **Open**.
 
@@ -8,7 +8,7 @@ Start here when picking up the work. The [roadmap](roadmap.md) sets the order an
 
 - Milestones 1 to 4 are on `dev`. Milestone 5 (agent assistance) is in progress: expected refunds, split payments, receipts, bills from email, the agents' [long-term memory](memory.md), connected agents and a chat that uses the owner's own models are all on `dev` too.
 - No pull request is open. Start each piece of work on a new branch from `origin/dev`, in its own worktree, and open a PR into `dev`.
-- `dev` deploys to the Railway `dev` environment on push, and an Android change is released to the Expo `preview` channel. The latest migration is `00086`.
+- `dev` deploys to the Railway `dev` environment on push, and an Android change is released to the Expo `preview` channel. The latest migration is `00088`.
 - The database is copied to the owner's computer every day ([ops/backup](../ops/backup/README.md)).
 
 ## Next
@@ -50,9 +50,14 @@ A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 ## Log
 
+### 30 December 2026
+
+- **Receipts are read when attached** (migration `00088`), 10 seconds later so photos sent one after another are read together. On by default; the budget's owner can switch it off in Settings → Documents. Nothing starts without a chat model, for HEIC files, or when someone already moved an item on the receipt. Readings nobody waits for run one at a time. Tried on the whole stack with a stand-in for Ollama, not with the owner's model.
+- **Settings → Documents shows what was read** on web and Android: shop, items, categories, total and what doesn't add up. Search finds items too. Each receipt can be read again, and one button reads all that never were. The Android screens are type-checked only.
+
 ### 29 December 2026
 
-- **`find_purchases` found nothing** because receipts read before 27 December were never remembered, and brands were left out. Purchases now keep the printed name too, and `backfill-memory -apply` queues the old ones. Attaching a receipt still doesn't read it: only a receipt someone asked to split, or a bill added on its own, is read.
+- **`find_purchases` found nothing** because receipts read before 27 December were never remembered, and brands were left out. Purchases now keep the printed name too, and `backfill-memory -apply` queues the old ones.
 - **Langfuse traces** carry each tool's input and result in the trace's metadata, because Langfuse's download leaves out what each step received and gave. Ollama's token counts are recorded too.
 - **Old finished jobs can be cleared on a schedule** (migration `00087`). Off by default; a budget's owner turns it on in Jobs → Schedules and chooses how long to keep jobs (30 days to a year) and how often to check. It empties a job's payload, result and history, and the text it sent to models. The hidden row stays, because its key stops a message being imported twice. A message's jobs go together, and stay while one is running, has failed without being dismissed, waits in Review, or is the email behind a bill. Token counts and costs stay. After that, **Run again** no longer works for the message.
 - **A chat can be left while Penny answers**, on web and Android. Each answer goes to the chat it was asked in, and two can be written at once. A websocket client now stays in every chat room it subscribed to; before, joining one left the last. The Android side is covered by tests only.

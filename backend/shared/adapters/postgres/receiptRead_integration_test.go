@@ -46,6 +46,8 @@ func TestReceiptRead(t *testing.T) {
 	require.Equal(t, receipt, got.Receipt)
 	require.Equal(t, asked.DocumentIDs, got.DocumentIDs)
 	require.Equal(t, asked.RequestedBy, got.RequestedBy)
+	require.Equal(t, second, *got.JobID)
+	require.False(t, got.Pending(), "no such job")
 
 	// A person files an item elsewhere, by its line and name.
 	require.NoError(t, reads.Place(ctx, s.budgetID, txn.ID, 1, "milk", s.categoryID, asked.RequestedBy))

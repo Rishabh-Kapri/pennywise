@@ -132,8 +132,8 @@ const SECTIONS = [
     group: 'budget',
     label: 'Documents',
     icon: Files,
-    description: 'Every receipt and scan attached to transactions in this budget.',
-    keywords: 'receipt scan attachment',
+    description: 'Every receipt and scan in this budget, and what was read off it.',
+    keywords: 'receipt scan attachment read items bought',
   },
   {
     id: 'reconcile',

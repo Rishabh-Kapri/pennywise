@@ -1,0 +1,144 @@
+package service
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
+)
+
+// libraryStore adds the library's side to receiptStore.
+type libraryStore struct {
+	receiptStore
+	on, hasModel bool
+	unread       []uuid.UUID
+	page         []model.DocumentListItem
+	runAt        time.Time
+}
+
+func (s *libraryStore) Automatic(context.Context, uuid.UUID) (bool, bool, error) {
+	return s.on, s.hasModel, nil
+}
+func (s *libraryStore) SetAutomatic(_ context.Context, _ uuid.UUID, on bool) error {
+	s.on = on
+	return nil
+}
+func (s *libraryStore) Unread(context.Context, uuid.UUID) ([]uuid.UUID, error) { return s.unread, nil }
+func (s *libraryStore) Library(context.Context, uuid.UUID, []uuid.UUID) ([]model.ReceiptRead, error) {
+	return []model.ReceiptRead{*s.read}, nil
+}
+func (s *libraryStore) Search(context.Context, uuid.UUID, model.DocumentFilter) (model.DocumentLibraryResponse, error) {
+	return model.DocumentLibraryResponse{Data: s.page}, nil
+}
+func (s *libraryStore) Enqueue(ctx context.Context, kind string, payload []byte, opts ...job.EnqueueOption) (job.EnqueueResult, error) {
+	o, err := job.ResolveEnqueueOptions(kind, payload, opts...)
+	if err != nil {
+		return job.EnqueueResult{}, err
+	}
+	s.runAt = o.RunAt
+	return s.receiptStore.Enqueue(ctx, kind, payload)
+}
+
+func newLibrary(amount float64) (*libraryStore, ReceiptLibrary, uuid.UUID, context.Context) {
+	id := uuid.New()
+	store := &libraryStore{on: true, hasModel: true}
+	store.documents = []model.TransactionDocument{{ID: uuid.New(), MimeType: "image/jpeg"}}
+	return store, ReceiptLibrary{
+		Receipts: Receipts{
+			Documents: store, Transactions: &receiptTxn{txn: model.Transaction{ID: id, Amount: amount}},
+			Reads: store, Broker: store, DBTxn: fakeDBTxn{},
+		},
+		Files: &DocumentService{repo: store},
+	}, id, utils.WithUserID(utils.WithBudgetID(context.Background(), uuid.New()), uuid.New())
+}
+
+func TestAttachedReceiptIsRead(t *testing.T) {
+	store, library, id, ctx := newLibrary(-100)
+	library.Attached(ctx, id)
+	require.Len(t, store.payloads, 1)
+	require.Contains(t, store.payloads[0], `"trigger":"attached"`)
+	require.Greater(t, time.Until(store.runAt), attachedWait/2, "the next photo gets a moment to arrive")
+
+	// The next page joins, though the first is still waiting to be read.
+	page := uuid.New()
+	store.documents = append(store.documents, model.TransactionDocument{ID: page, MimeType: "image/jpeg"})
+	library.Attached(ctx, id)
+	require.Len(t, store.payloads, 2)
+	require.Contains(t, store.read.DocumentIDs, page)
+
+	for name, change := range map[string]func(*libraryStore){
+		"switched off": func(s *libraryStore) { s.on = false },
+		"no model":     func(s *libraryStore) { s.hasModel = false },
+		"HEIC":         func(s *libraryStore) { s.documents[0].MimeType = "image/heic" },
+		"a bill's PDF": func(s *libraryStore) { s.documents[0].FromBill = true },
+		"an item was moved by hand": func(s *libraryStore) {
+			by := uuid.New()
+			s.read = &model.ReceiptRead{Receipt: &model.Receipt{Items: []model.ReceiptItem{{ChosenBy: &by}}}}
+		},
+	} {
+		store, library, id, ctx := newLibrary(-100)
+		change(store)
+		library.Attached(ctx, id)
+		require.Empty(t, store.payloads, name)
+	}
+	store, library, id, ctx = newLibrary(100)
+	library.Attached(ctx, id)
+	require.Empty(t, store.payloads, "money received has no receipt to split")
+}
+
+func TestReceiptLibrary(t *testing.T) {
+	store, library, id, ctx := newLibrary(-250)
+	food, doc := uuid.New(), store.documents[0].ID
+	library.Receipts.Categories = receiptCategories{ids: []uuid.UUID{food}}
+	tile := func(doc uuid.UUID, readable bool) model.DocumentListItem {
+		return model.DocumentListItem{TransactionDocument: model.TransactionDocument{ID: doc, TransactionID: id}, TransactionAmount: -250, Readable: readable}
+	}
+	store.page = []model.DocumentListItem{tile(doc, true), tile(uuid.New(), true), tile(uuid.New(), false)}
+	list := func() []model.DocumentListItem {
+		t.Helper()
+		page, err := library.List(ctx, model.DocumentFilter{})
+		require.NoError(t, err)
+		return page.Data
+	}
+
+	store.read = &model.ReceiptRead{TransactionID: id, DocumentIDs: []uuid.UUID{doc}, Receipt: &model.Receipt{
+		Shop: "Freshbasket", Total: 100, Items: []model.ReceiptItem{{Name: "AMUL TAAZA", What: "milk", Amount: 100, CategoryID: &food}},
+	}}
+	got := list()
+	require.Equal(t, model.ReceiptReady, got[0].Reading.Status)
+	require.Equal(t, []model.ReadItem{{Name: "AMUL TAAZA", What: "milk", Amount: 100, Category: "c"}}, got[0].Reading.Items)
+	require.Contains(t, got[0].Reading.Problem, "this payment is ₹250")
+	require.Equal(t, model.ReceiptNotRead, got[1].Reading.Status, "attached after the reading")
+	require.Nil(t, got[2].Reading)
+
+	hourAgo := time.Now().Add(-time.Hour)
+	for status, read := range map[model.ReceiptStatus]model.ReceiptRead{
+		model.ReceiptQueued:  {JobStatus: "queued", RequestedAt: hourAgo},
+		model.ReceiptReading: {JobStatus: "running", RequestedAt: hourAgo},
+		model.ReceiptFailed:  {JobStatus: "dead", RequestedAt: hourAgo},
+	} {
+		read.TransactionID, read.DocumentIDs = id, []uuid.UUID{doc}
+		store.read = &read
+		require.Equal(t, status, list()[0].Reading.Status)
+	}
+
+	store.unread = []uuid.UUID{id, uuid.New()}
+	view, err := library.CatchUp(ctx)
+	require.NoError(t, err)
+	require.Equal(t, 2, view.Unread)
+	require.Len(t, store.payloads, 2)
+	require.Contains(t, store.payloads[0], `"trigger":"catch_up"`)
+
+	_, err = library.SetAutomatic(utils.WithBudgetRole(ctx, model.BudgetRoleEditor), false)
+	require.ErrorIs(t, err, errOwnerOnly)
+	view, err = library.SetAutomatic(utils.WithBudgetRole(ctx, model.BudgetRoleOwner), false)
+	require.NoError(t, err)
+	require.False(t, view.Enabled)
+	require.True(t, view.CanEdit)
+}

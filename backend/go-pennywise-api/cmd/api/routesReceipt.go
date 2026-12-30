@@ -2,22 +2,11 @@ package main
 
 import (
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/handler"
-	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 )
 
 // receiptRoutes serve the receipts on a payment and the bills added on their own.
 func (a *app) receiptRoutes(r routes) {
-	receiptHandler := handler.ReceiptHandler{Receipts: service.Receipts{
-		Documents:    a.db.TransactionDocument,
-		Files:        a.files,
-		Access:       a.access,
-		Transactions: a.db.Transaction,
-		Categories:   a.db.Category,
-		Memory:       a.receiptMemory,
-		Reads:        a.db.ReceiptRead,
-		Broker:       a.jobs.Broker,
-		DBTxn:        a.db.DBTxn,
-	}}
+	receiptHandler := handler.ReceiptHandler{Receipts: a.receiptReader}
 	uploadHandler := handler.ReceiptUploadHandler{
 		Intake:  a.receipts.Intake,
 		Answers: a.receipts.Answers,

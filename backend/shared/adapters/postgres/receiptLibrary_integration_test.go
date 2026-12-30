@@ -1,0 +1,114 @@
+package postgres
+
+import (
+	"context"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
+)
+
+func TestReceiptLibrary(t *testing.T) {
+	pool, txns, s := setup(t)
+	reads, docs := NewReceiptReadRepository(pool), NewTransactionDocumentRepository(pool)
+	owner := newLoginUser(t, pool, "Owner", uuid.NewString()+"@example.org")
+	mine := utils.WithOriginalReaders(utils.WithUserID(context.Background(), owner), []uuid.UUID{owner})
+	other := context.Background() // can open pictures, not the owner's PDFs
+	attach := func(txn uuid.UUID, mime string) uuid.UUID {
+		t.Helper()
+		doc, err := docs.Create(mine, model.TransactionDocument{
+			BudgetID: s.budgetID, TransactionID: txn, FileName: "r", MimeType: mime, SizeBytes: 1, StoragePath: uuid.NewString(),
+		})
+		require.NoError(t, err)
+		return doc.ID
+	}
+	search := func(ctx context.Context, text string) []model.DocumentListItem {
+		t.Helper()
+		page, err := docs.Search(ctx, s.budgetID, model.DocumentFilter{Search: text})
+		require.NoError(t, err)
+		require.Len(t, page.Data, page.Total)
+		return page.Data
+	}
+
+	photo := mustCreate(t, txns, newTxn(s, "2026-12-14", -950))
+	mixed := mustCreate(t, txns, newTxn(s, "2026-12-15", -400))
+	heic := mustCreate(t, txns, newTxn(s, "2026-12-16", -10))
+	income := mustCreate(t, txns, newTxn(s, "2026-12-17", 900))
+	photoDoc := attach(photo.ID, "image/jpeg")
+	mixedDocs := []uuid.UUID{attach(mixed.ID, "image/png"), attach(mixed.ID, "application/pdf")}
+	attach(heic.ID, "image/heic")
+	attach(income.ID, "image/jpeg")
+
+	unread, err := reads.Unread(mine, s.budgetID)
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{mixed.ID, photo.ID}, unread, "newest first, only what can be read")
+	unread, err = reads.Unread(mine, uuid.New())
+	require.NoError(t, err)
+	require.Empty(t, unread)
+	readable := map[uuid.UUID]bool{}
+	for _, d := range search(mine, "") {
+		readable[d.TransactionID] = d.Readable
+	}
+	require.Equal(t, map[uuid.UUID]bool{photo.ID: true, mixed.ID: true, heic.ID: false, income.ID: false}, readable)
+
+	save := func(txn uuid.UUID, ids []uuid.UUID, r *model.Receipt) {
+		t.Helper()
+		id := uuid.New()
+		require.NoError(t, reads.Start(mine, s.budgetID, model.ReceiptRead{TransactionID: txn, DocumentIDs: ids, RequestedBy: owner}, id))
+		require.NoError(t, reads.Finish(mine, s.budgetID, txn, id, r, ""))
+	}
+	save(photo.ID, []uuid.UUID{photoDoc}, &model.Receipt{Shop: "Freshbasket", Items: []model.ReceiptItem{{Name: "AMUL TAAZA 500ML", What: "milk"}}})
+	save(mixed.ID, mixedDocs, &model.Receipt{Shop: "Lampworks", Items: []model.ReceiptItem{{Name: "LED WARM", What: "lamp"}}})
+
+	for text, want := range map[string]uuid.UUID{"taaza": photo.ID, "MILK": photo.ID, "freshbask": photo.ID, "lamp": mixed.ID} {
+		found := search(mine, text)
+		require.NotEmpty(t, found, text)
+		for _, d := range found {
+			require.Equal(t, want, d.TransactionID, text)
+		}
+	}
+	require.Empty(t, search(mine, "treadmill"))
+	page, err := docs.Search(mine, s.budgetID, model.DocumentFilter{TransactionIDs: []uuid.UUID{mixed.ID}})
+	require.NoError(t, err)
+	require.Equal(t, 2, page.Total)
+
+	// Someone who can't open every page is told nothing of what was read.
+	require.Empty(t, search(other, "lamp"))
+	require.Len(t, search(other, "milk"), 1)
+	both := []uuid.UUID{photo.ID, mixed.ID}
+	got, err := reads.Library(mine, s.budgetID, both)
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	got, err = reads.Library(other, s.budgetID, both)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, photo.ID, got[0].TransactionID)
+	got, err = reads.Library(mine, uuid.New(), both)
+	require.NoError(t, err)
+	require.Empty(t, got)
+
+	// A reading with no items yet doesn't break the search.
+	running := uuid.New()
+	require.NoError(t, reads.Start(mine, s.budgetID, model.ReceiptRead{TransactionID: photo.ID, DocumentIDs: []uuid.UUID{photoDoc}, RequestedBy: owner}, running))
+	require.Empty(t, search(mine, "milk"))
+	require.NoError(t, reads.Drop(mine, s.budgetID, photo.ID, uuid.New()))
+	left, err := reads.Get(mine, s.budgetID, photo.ID)
+	require.NoError(t, err)
+	require.NotNil(t, left, "another job's")
+	require.NoError(t, reads.Drop(mine, s.budgetID, photo.ID, running))
+	left, err = reads.Get(mine, s.budgetID, photo.ID)
+	require.NoError(t, err)
+	require.Nil(t, left)
+
+	on, hasModel, err := reads.Automatic(mine, s.budgetID)
+	require.NoError(t, err)
+	require.True(t, on, "on until switched off")
+	require.False(t, hasModel)
+	require.NoError(t, reads.SetAutomatic(mine, s.budgetID, false))
+	on, _, err = reads.Automatic(mine, s.budgetID)
+	require.NoError(t, err)
+	require.False(t, on)
+}

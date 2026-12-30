@@ -88,6 +88,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 - View: `ensureDocumentCached` (`src/features/documents/documentFile.ts`) downloads into the app cache. `DocumentViewer` renders from there, so nothing reaches the gallery.
 - Save: `saveDocumentToDevice` reauthorizes PDFs and statements on each save, then copies the bytes into a folder chosen via Storage Access Framework.
 - Scan: `useTransactionDocuments` posts pages to `transactions/:id/documents/scan`.
+- What was read off a receipt: `features/documents/reading.ts` is the same file as the web's (a test compares them).
 
 ## Statements (reconcile)
 - `features/reconcile` ports the web's Settings → Reconcile: upload statement PDFs or bank CSV exports (`expo-document-picker`; the name decides, and a CSV gets no PDF view, account and password optional), list them with card, period and amount due (`statementIdentity.ts`, from the list's `summary`), and open one: card summary, balance check, Missing / Matched / Not on statement / Covered by EMI, add missing rows, link a row to a transaction by hand, unlink, and book a linked row's difference. `types.ts` mirrors the web's `reconcile.types.ts`; keep the two in step.

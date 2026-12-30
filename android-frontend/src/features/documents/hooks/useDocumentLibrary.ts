@@ -8,6 +8,7 @@ import {
   type DocumentListItem
 } from '../types';
 import { errorText } from '../../../utils/errors';
+import { pendingPayments, READING_POLL_MS, withPaymentReading, withReadings } from '../reading';
 
 const PAGE_SIZE = 30;
 
@@ -24,6 +25,10 @@ interface UseDocumentLibraryResult {
   loadMore: () => void;
   refresh: () => void;
   remove: (documentId: string) => Promise<void>;
+  /** reads the receipt, again if it was before */
+  read: (doc: DocumentListItem) => Promise<void>;
+  /** how many payments are being read */
+  pending: number;
 }
 
 /**
@@ -127,6 +132,30 @@ export function useDocumentLibrary(filters: DocumentFilters): UseDocumentLibrary
     }
   }, []);
 
+  // Follow readings without reloading the list, so nothing jumps.
+  const pending = pendingPayments(documents);
+  const pendingKey = pending.join();
+  useEffect(() => {
+    if (!pendingKey) return;
+    const timer = setInterval(() => {
+      apiClient
+        .get<DocumentLibraryResponse>(`documents?transactions=${pendingKey}&limit=100`)
+        .then((res) => setDocuments((docs) => withReadings(docs, res?.data ?? [])))
+        .catch(() => undefined); // the next look may work
+    }, READING_POLL_MS);
+    return () => clearInterval(timer);
+  }, [pendingKey]);
+
+  const read = useCallback(async ({ transactionId }: DocumentListItem) => {
+    setDocuments((docs) => withPaymentReading(docs, transactionId, { status: 'queued' }));
+    try {
+      await apiClient.post(`transactions/${transactionId}/receipt`, {});
+    } catch (err) {
+      const error = errorText(err, "The receipt couldn't be read. Try again.");
+      setDocuments((docs) => withPaymentReading(docs, transactionId, { status: 'failed', error }));
+    }
+  }, []);
+
   return {
     documents,
     thumbnails,
@@ -138,6 +167,8 @@ export function useDocumentLibrary(filters: DocumentFilters): UseDocumentLibrary
     error,
     loadMore,
     refresh,
-    remove
+    remove,
+    read,
+    pending: pending.length
   };
 }

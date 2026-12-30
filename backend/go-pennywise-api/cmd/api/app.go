@@ -57,6 +57,7 @@ type app struct {
 	access        *service.DocumentAccessPolicy
 	receipts      service.ReceiptUploads
 	receiptMemory service.ReceiptMemory
+	receiptReader service.Receipts
 	expected      service.ExpectedPayments
 	jobServices   service.Jobs
 }
@@ -103,6 +104,17 @@ func newApp(
 	a.files = service.NewDocumentService(db.TransactionDocument, db.Transaction, db.Payee, a.documents, a.receiptMemory)
 	a.access = service.NewDocumentAccessPolicy(db.DocumentSharing, db.MailConnection, db.AuditedTxn)
 	a.receipts = a.newReceiptUploads()
+	a.receiptReader = service.Receipts{
+		Documents:    db.TransactionDocument,
+		Files:        a.files,
+		Access:       a.access,
+		Transactions: db.Transaction,
+		Categories:   db.Category,
+		Memory:       a.receiptMemory,
+		Reads:        db.ReceiptRead,
+		Broker:       jobs.Broker,
+		DBTxn:        db.DBTxn,
+	}
 	a.recurring = service.NewRecurringTransactionService(db.RecurringTransaction, a.transactions.Writer, db.DBTxn)
 	a.bills = service.Bills{
 		Repo: db.Bills, Rules: db.RecurringTransaction, Audit: db.AuditedTxn, Tx: db.DBTxn,

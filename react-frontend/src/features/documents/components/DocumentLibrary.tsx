@@ -18,7 +18,10 @@ import {
   type DocumentKind,
   type DocumentListItem,
 } from '../types/document.types';
-import { Button } from '@/components/common';
+import { Button, Segmented } from '@/components/common';
+import { useCanEdit } from '@/features/sharing/useCanEdit';
+import { ReadingDetails } from './ReadingDetails';
+import { ReceiptAutomationCard } from './ReceiptAutomationCard';
 import styles from './DocumentLibrary.module.css';
 import { formatFileSize } from '@/utils/format';
 import { formatAmount } from '@/utils/format';
@@ -29,6 +32,13 @@ const KIND_TABS: { id: DocumentKind; label: string }[] = [
   { id: 'pdf', label: 'PDFs' },
 ];
 
+const VIEWS = [
+  { value: 'list', label: 'Details' },
+  { value: 'grid', label: 'Grid' },
+] as const;
+type View = (typeof VIEWS)[number]['value'];
+const VIEW_KEY = 'pennywise.documents.view';
+
 function formatDate(date: string): string {
   const parsed = new Date(date);
   if (Number.isNaN(parsed.getTime())) return date;
@@ -38,19 +48,25 @@ function formatDate(date: string): string {
 function DocumentTile({
   doc,
   thumbnail,
+  view,
+  canEdit,
   onOpen,
   onDelete,
+  onRead,
 }: {
   doc: DocumentListItem;
   thumbnail?: string;
+  view: View;
+  canEdit: boolean;
   onOpen: () => void;
   onDelete: () => void;
+  onRead: () => void;
 }) {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const isPdf = doc.mimeType === 'application/pdf';
 
   return (
-    <li className={styles.tile}>
+    <li className={view === 'list' ? `${styles.tile} ${styles.rowTile}` : styles.tile}>
       <button
         type="button"
         className={styles.preview}
@@ -79,6 +95,8 @@ function DocumentTile({
           {doc.fileName} · {formatFileSize(doc.sizeBytes)}
         </span>
       </div>
+
+      {view === 'list' && doc.reading && <ReadingDetails reading={doc.reading} canEdit={canEdit} onRead={onRead} />}
 
       <div className={styles.tileActions}>
         <Link
@@ -122,12 +140,18 @@ function DocumentTile({
 }
 
 /**
- * Every receipt in the budget in one grid, filterable by text, kind and
- * transaction date. Each tile links back to the transaction it belongs to.
+ * Every receipt in the budget with what was read off it, filterable by text,
+ * kind and transaction date. Each tile links back to the transaction it belongs to.
  */
 export default function DocumentLibrary() {
   const [filters, setFilters] = useState<DocumentFilters>(EMPTY_DOCUMENT_FILTERS);
   const [searchInput, setSearchInput] = useState('');
+  const canEdit = useCanEdit();
+  const [view, setView] = useState<View>(() => (localStorage.getItem(VIEW_KEY) === 'grid' ? 'grid' : 'list'));
+  const showAs = (next: View) => {
+    localStorage.setItem(VIEW_KEY, next);
+    setView(next);
+  };
 
   // debounce so typing doesn't fire a request per keystroke
   useEffect(() => {
@@ -149,6 +173,8 @@ export default function DocumentLibrary() {
     refresh,
     remove,
     open,
+    read,
+    pending,
   } = useDocumentLibrary(filters);
 
   const hasActiveFilters = useMemo(
@@ -172,10 +198,15 @@ export default function DocumentLibrary() {
               : `${total} ${total === 1 ? 'receipt' : 'receipts'} across this budget`}
           </p>
         </div>
-        <Button variant="secondary" size="sm" iconOnly onClick={refresh} title="Refresh">
-          <ArrowClockwiseIcon size={16} />
-        </Button>
+        <div className={styles.headerActions}>
+          <Segmented label="Show documents as" options={VIEWS} value={view} onChange={showAs} />
+          <Button variant="secondary" size="sm" iconOnly onClick={refresh} title="Refresh">
+            <ArrowClockwiseIcon size={16} />
+          </Button>
+        </div>
       </header>
+
+      <ReceiptAutomationCard pending={pending} onQueued={refresh} />
 
       <div className={styles.filters}>
         <div className={styles.searchBox}>
@@ -183,7 +214,7 @@ export default function DocumentLibrary() {
           <input
             type="search"
             value={searchInput}
-            placeholder="Search by payee or file name"
+            placeholder="Search by payee, item or file name"
             onChange={(event) => setSearchInput(event.target.value)}
             className={styles.searchInput}
           />
@@ -254,12 +285,15 @@ export default function DocumentLibrary() {
         </div>
       ) : (
         <>
-          <ul className={styles.grid}>
+          <ul className={view === 'list' ? styles.list : styles.grid}>
             {documents.map((doc) => (
               <DocumentTile
                 key={doc.id}
                 doc={doc}
                 thumbnail={thumbnails[doc.id]}
+                view={view}
+                canEdit={canEdit}
+                onRead={() => void read(doc)}
                 onOpen={() => void open(doc)}
                 onDelete={() => void remove(doc.id)}
               />

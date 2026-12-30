@@ -90,6 +90,7 @@ top to bottom with no ALTER history to replay.
 | `00081_agent_activity_privileges` | Restrict the session activity view and query text functions to privileged roles. Requires the catalog owner. Without it, cipher disables free-form SQL. Monitoring logins can use `pg_read_all_stats`. |
 | `00082_user_removal` | Purge history of permanently removed budgets and retry local file cleanup |
 | `00083_loan_split_edits` | Keep corrected loan allocations across approval and note edits |
+| `00088_read_attached_receipts` | Whether a budget's receipts are read as soon as they're attached |
 
 ## Commands (from `backend/go-pennywise-api`)
 

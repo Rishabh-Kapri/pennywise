@@ -45,7 +45,7 @@ An episode has the day it happened, not the day it was saved.
 
 ## Receipts
 
-`memory.Receipts` in cipher. An attached receipt becomes an episode of its shop and things, for whoever had it read. Each thing is in plain words with the printed name in brackets, "milk (AMUL TAAZA 500ML)", so asking for a brand finds it. A purchase with the words asked for comes before one that only means something alike.
+`memory.Receipts` in cipher. An attached receipt is read by itself (unless the owner switched that off) and becomes an episode of its shop and things, for whoever had it read. Each thing is in plain words with the printed name in brackets, "milk (AMUL TAAZA 500ML)", so asking for a brand finds it. A purchase with the words asked for comes before one that only means something alike.
 
 - **Remembering** is the job `receipt.remember`, queued whenever the payment, its receipt or an item's place changes. It works everything out again from the current rows, so undo and delete need no code of their own. It is hidden from the Jobs page.
 - **What counts as an answer:** an item a person moved counts at once. The rest count as accepted once the payment is divided as suggested and isn't waiting for approval.

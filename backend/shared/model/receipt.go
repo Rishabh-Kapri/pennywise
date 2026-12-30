@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -50,7 +51,21 @@ type ReceiptReadPayload struct {
 	// UploadID is set instead for a bill added on its own (ReceiptUpload). Its
 	// file is at /api/receipts/:id/file, and receipt.save follows.
 	UploadID *uuid.UUID `json:"uploadId,omitempty"`
+	// Trigger is why it is read, blank when someone asked for this one and waits.
+	Trigger ReceiptTrigger `json:"trigger,omitempty"`
 }
+
+// ReceiptTrigger marks a reading nobody is waiting for. Those are done one at a
+// time, so they don't crowd the owner's AI server.
+type ReceiptTrigger string
+
+const (
+	// ReceiptAttached: it was just attached. Without a model for receipts it is
+	// left unread, since nobody asked.
+	ReceiptAttached ReceiptTrigger = "attached"
+	// ReceiptCatchUp: someone asked for all the unread ones.
+	ReceiptCatchUp ReceiptTrigger = "catch_up"
+)
 
 // ReceiptSavePayload is the receipt.save payload.
 type ReceiptSavePayload struct {
@@ -71,12 +86,58 @@ type ReceiptRead struct {
 	Receipt       *Receipt
 	Error         string
 	RequestedAt   time.Time
+	JobID         *uuid.UUID
+	// JobStatus is empty when the job is gone.
+	JobStatus string
+}
+
+// Pending: the job reading it is waiting for its turn or running.
+func (r ReceiptRead) Pending() bool { return r.JobStatus == "queued" || r.JobStatus == "running" }
+
+// Placed: a person chose where one of its items goes, which another reading
+// would lose.
+func (r ReceiptRead) Placed() bool {
+	return r.Receipt != nil && slices.ContainsFunc(r.Receipt.Items, func(it ReceiptItem) bool { return it.ChosenBy != nil })
+}
+
+// DocumentReading is what the document library shows of a reading.
+type DocumentReading struct {
+	Status ReceiptStatus `json:"status"`
+	Error  string        `json:"error,omitempty"`
+	Shop   string        `json:"shop,omitempty"`
+	Date   string        `json:"date,omitempty"`
+	Items  []ReadItem    `json:"items,omitempty"`
+	// Extras are charges and discounts (negative).
+	Extras []ReceiptExtra `json:"extras,omitempty"`
+	Total  float64        `json:"total,omitempty"`
+	// Problem is what doesn't add up, in words.
+	Problem string `json:"problem,omitempty"`
+}
+
+// ReadItem is one line of a receipt.
+type ReadItem struct {
+	Name     string  `json:"name"`
+	What     string  `json:"what,omitempty"`
+	Amount   float64 `json:"amount"`
+	Category string  `json:"category,omitempty"`
+}
+
+// ReceiptAutomation is a budget's choice about reading receipts, and what is left to read.
+type ReceiptAutomation struct {
+	// Enabled: receipts are read as soon as they're attached.
+	Enabled bool `json:"enabled"`
+	// CanEdit: only the owner decides, since their AI models do the reading.
+	CanEdit bool `json:"canEdit"`
+	// Unread is how many payments have a receipt that was never read.
+	Unread int `json:"unread"`
 }
 
 type ReceiptStatus string
 
 const (
 	ReceiptNotRead ReceiptStatus = "none"
+	// ReceiptQueued is only told apart from reading in the document library.
+	ReceiptQueued  ReceiptStatus = "queued"
 	ReceiptReading ReceiptStatus = "reading"
 	ReceiptReady   ReceiptStatus = "ready"
 	ReceiptFailed  ReceiptStatus = "failed"

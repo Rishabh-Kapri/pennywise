@@ -24,6 +24,18 @@ type fakeReceipts struct {
 	saved    *model.Receipt
 	problem  string
 	job      uuid.UUID
+	current  uuid.UUID // the job the reading waits for
+	dropped  bool
+	during   func() // runs while the model reads
+}
+
+func (f *fakeReceipts) Get(context.Context, uuid.UUID, uuid.UUID) (*model.ReceiptRead, error) {
+	return &model.ReceiptRead{JobID: &f.current}, nil
+}
+
+func (f *fakeReceipts) Drop(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error {
+	f.dropped = true
+	return nil
 }
 
 func (f *fakeReceipts) Read(context.Context, uuid.UUID) (ports.ReceiptReader, error) {
@@ -34,6 +46,9 @@ func (f *fakeReceipts) Sort(context.Context, uuid.UUID) (ports.ReceiptSorter, er
 func (f *fakeReceipts) Bill(context.Context, uuid.UUID) (ports.BillReader, error) { return nil, nil }
 
 func (f *fakeReceipts) ReadReceipt(context.Context, [][]byte) (model.Receipt, error) {
+	if f.during != nil {
+		f.during()
+	}
 	return model.Receipt{Total: 50, Items: []model.ReceiptItem{{Name: "secret milk", Amount: 50}}}, f.readErr
 }
 
@@ -100,12 +115,13 @@ func TestReceiptRead(t *testing.T) {
 	payload, _ := json.Marshal(model.ReceiptReadPayload{TransactionID: txn, DocumentIDs: []uuid.UUID{uuid.New()}})
 	memory := &fakeReceiptMemory{}
 	run := func(f *fakeReceipts, file []byte) (json.RawMessage, error) {
+		f.current = uuid.New()
 		return receiptRead(ReceiptDeps{Memory: memory, Pipeline: f, Pages: fakePages{}, Categories: f, Reads: f, File: func(_ context.Context, id, _ uuid.UUID) ([]byte, error) {
 			if id != txn {
 				t.Errorf("fetched for %s, want %s", id, txn)
 			}
 			return file, nil
-		}})(context.Background(), &job.Job{ID: uuid.New(), BudgetID: &budget, Payload: payload})
+		}})(context.Background(), &job.Job{ID: f.current, BudgetID: &budget, Payload: payload})
 	}
 
 	f := &fakeReceipts{category: uuid.New()}
@@ -143,6 +159,52 @@ func TestReceiptRead(t *testing.T) {
 		if _, err := run(test.f, test.file); err == nil || test.f.saved != nil || !strings.HasPrefix(test.f.problem, test.want) {
 			t.Errorf("%s: saved %+v %q, %v", name, test.f.saved, test.f.problem, err)
 		}
+	}
+}
+
+// Readings nobody waits for go one at a time, and give way to a newer one.
+func TestReceiptReadInTurn(t *testing.T) {
+	budget := uuid.New()
+	jobFor := func(f *fakeReceipts, trigger model.ReceiptTrigger) *job.Job {
+		payload, _ := json.Marshal(model.ReceiptReadPayload{TransactionID: uuid.New(), Trigger: trigger})
+		return &job.Job{ID: f.current, BudgetID: &budget, Payload: payload}
+	}
+	f := &fakeReceipts{category: uuid.New(), current: uuid.New()}
+	read := receiptRead(ReceiptDeps{Memory: &fakeReceiptMemory{}, Pipeline: f, Pages: fakePages{}, Categories: f, Reads: f})
+
+	during := 0
+	f.during = func() {
+		during++
+		f.during = nil
+		if _, err := read(context.Background(), jobFor(f, model.ReceiptCatchUp)); err == nil || !strings.Contains(err.Error(), "another receipt") {
+			t.Errorf("a second one ran beside it: %v", err)
+		}
+		if _, err := read(context.Background(), jobFor(f, "")); err != nil {
+			t.Errorf("one a person waits for was held up: %v", err)
+		}
+	}
+	if _, err := read(context.Background(), jobFor(f, model.ReceiptAttached)); err != nil || during != 1 {
+		t.Fatalf("ran %d, %v", during, err)
+	}
+	f.saved = nil
+	if _, err := read(context.Background(), jobFor(f, model.ReceiptAttached)); err != nil || f.saved == nil {
+		t.Errorf("the next one didn't get its turn: %v", err)
+	}
+
+	f.saved = nil
+	old := jobFor(f, model.ReceiptAttached)
+	f.current = uuid.New()
+	if _, err := read(context.Background(), old); err != nil || f.saved != nil {
+		t.Errorf("a replaced reading ran: %+v, %v", f.saved, err)
+	}
+
+	// Without a model, one nobody asked for is left unread. Others say why.
+	f.noModel = errs.New(errs.CodeAIProviderNotConfigured, "x")
+	if _, err := read(context.Background(), jobFor(f, model.ReceiptAttached)); err != nil || !f.dropped || f.problem != "" {
+		t.Errorf("dropped %v, problem %q, %v", f.dropped, f.problem, err)
+	}
+	if _, err := read(context.Background(), jobFor(f, model.ReceiptCatchUp)); err == nil || f.problem == "" {
+		t.Errorf("problem %q, %v", f.problem, err)
 	}
 }
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiClient } from '@/utils';
+import { apiClient, errorMessage } from '@/utils';
+import { pendingPayments, READING_POLL_MS, withPaymentReading, withReadings } from '../reading';
 import { openDocument, useImagePreviews } from './useImagePreviews';
 import type {
   DocumentFilters,
@@ -22,6 +23,10 @@ interface UseDocumentLibraryResult {
   refresh: () => void;
   remove: (documentId: string) => Promise<void>;
   open: (doc: DocumentListItem) => Promise<void>;
+  /** reads the receipt, again if it was before */
+  read: (doc: DocumentListItem) => Promise<void>;
+  /** how many payments are being read */
+  pending: number;
 }
 
 function buildQuery(filters: DocumentFilters, offset: number): string {
@@ -111,6 +116,30 @@ export function useDocumentLibrary(filters: DocumentFilters): UseDocumentLibrary
     }
   }, [forget]);
 
+  // Follow readings without reloading the list, so nothing jumps.
+  const pending = pendingPayments(documents);
+  const pendingKey = pending.join();
+  useEffect(() => {
+    if (!pendingKey) return;
+    const timer = window.setInterval(() => {
+      apiClient
+        .get<DocumentLibraryResponse>(`documents?transactions=${pendingKey}&limit=100`)
+        .then((res) => setDocuments((docs) => withReadings(docs, res?.data ?? [])))
+        .catch(() => undefined); // the next look may work
+    }, READING_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [pendingKey]);
+
+  const read = useCallback(async ({ transactionId }: DocumentListItem) => {
+    setDocuments((docs) => withPaymentReading(docs, transactionId, { status: 'queued' }));
+    try {
+      await apiClient.post(`transactions/${transactionId}/receipt`, {});
+    } catch (err) {
+      const error = errorMessage(err, "The receipt couldn't be read. Try again.");
+      setDocuments((docs) => withPaymentReading(docs, transactionId, { status: 'failed', error }));
+    }
+  }, []);
+
   const open = useCallback(async (doc: DocumentListItem) => {
     try {
       await openDocument(doc);
@@ -131,5 +160,7 @@ export function useDocumentLibrary(filters: DocumentFilters): UseDocumentLibrary
     refresh,
     remove,
     open,
+    read,
+    pending: pending.length,
   };
 }

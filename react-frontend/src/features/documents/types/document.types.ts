@@ -1,3 +1,5 @@
+import type { DocumentReading } from '../reading';
+
 /** Filter for the budget-wide document library. */
 export type DocumentKind = '' | 'image' | 'pdf';
 
@@ -26,6 +28,8 @@ export interface DocumentListItem extends DocumentFile {
   payeeName?: string;
   accountName?: string;
   categoryName?: string;
+  /** What was read off it. Missing when it can't be read as a receipt. */
+  reading?: DocumentReading;
 }
 
 export interface DocumentLibraryResponse {

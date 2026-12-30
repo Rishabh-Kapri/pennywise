@@ -1,0 +1,91 @@
+/**
+ * What was read off a receipt, as the document library shows it. The web and
+ * Android apps carry the same file; keep them in step.
+ */
+export interface ReadItem {
+  name: string;
+  /** In plain words: "milk". */
+  what?: string;
+  amount: number;
+  category?: string;
+}
+
+export interface DocumentReading {
+  status: 'none' | 'queued' | 'reading' | 'ready' | 'failed';
+  error?: string;
+  shop?: string;
+  date?: string;
+  items?: ReadItem[];
+  /** Charges, and discounts below zero. */
+  extras?: { name: string; amount: number }[];
+  total?: number;
+  /** What doesn't add up, in words. */
+  problem?: string;
+}
+
+/** GET documents/reading */
+export interface ReceiptAutomation {
+  enabled: boolean;
+  /** Only the budget's owner can change it. */
+  canEdit: boolean;
+  /** Payments with a receipt that was never read. */
+  unread: number;
+}
+
+interface Readable {
+  transactionId: string;
+  reading?: DocumentReading;
+}
+
+/** How often to look while receipts are being read. */
+export const READING_POLL_MS = 4000;
+
+/** Items shown before the rest are folded away. */
+export const ITEMS_SHOWN = 6;
+
+export const AUTOMATION_TITLE = 'Read receipts when attached';
+export const AUTOMATION_INTRO =
+  'Lists what you bought, so you can search for it here or ask Penny. Uses your receipts model from Settings → AI. Payments don\'t change.';
+export const OWNER_ONLY = "Only the budget's owner can change this.";
+
+export const isPending = (reading?: DocumentReading) => reading?.status === 'queued' || reading?.status === 'reading';
+
+/** The payments whose receipts are being read or wait for it. */
+export const pendingPayments = (docs: readonly Readable[]) =>
+  [...new Set(docs.filter((doc) => isPending(doc.reading)).map((doc) => doc.transactionId))];
+
+/** The list with newer readings in place. Pages of one receipt share theirs. */
+export function withReadings<T extends Readable & { id: string }>(docs: readonly T[], fresh: readonly T[]): T[] {
+  const byId = new Map(fresh.map((doc) => [doc.id, doc.reading]));
+  return docs.map((doc) => (byId.has(doc.id) ? { ...doc, reading: byId.get(doc.id) } : doc));
+}
+
+export const withPaymentReading = <T extends Readable>(docs: readonly T[], transactionId: string, reading: DocumentReading): T[] =>
+  docs.map((doc) => (doc.transactionId === transactionId && doc.reading ? { ...doc, reading } : doc));
+
+/** One line for how far a reading got. */
+export function readingText(reading: DocumentReading): string {
+  switch (reading.status) {
+    case 'none':
+      return 'Not read yet';
+    case 'queued':
+      return 'Waiting to be read';
+    case 'reading':
+      return 'Being read…';
+    case 'failed':
+      return reading.error ?? "The receipt couldn't be read.";
+    default: {
+      const count = reading.items?.length ?? 0;
+      return count === 0 ? 'No items found' : `${count} ${count === 1 ? 'item' : 'items'}`;
+    }
+  }
+}
+
+export const readLabel = ({ status }: DocumentReading) =>
+  status === 'none' ? 'Read' : status === 'failed' ? 'Try again' : 'Read again';
+
+/** "milk · Groceries": what the printed name means and where it goes. */
+export const itemNote = ({ what, category }: ReadItem) => [what, category].filter(Boolean).join(' · ');
+
+export const unreadText = (count: number) =>
+  `${count} ${count === 1 ? "payment has a receipt that hasn't" : "payments have receipts that haven't"} been read.`;

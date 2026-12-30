@@ -36,6 +36,10 @@ type DocumentListItem struct {
 	PayeeName         *string `json:"payeeName,omitempty"`
 	AccountName       *string `json:"accountName,omitempty"`
 	CategoryName      *string `json:"categoryName,omitempty"`
+	// Readable: it can be read as a receipt. Only files on payments can.
+	Readable bool `json:"readable"`
+	// Reading is what was read off it, nil when it isn't Readable.
+	Reading *DocumentReading `json:"reading,omitempty"`
 }
 
 // DocumentKind groups mime types into the two categories worth filtering on.
@@ -58,13 +62,16 @@ func (k DocumentKind) Valid() bool {
 // Dates filter on the transaction's date, not the upload's: a receipt belongs
 // to when the money moved, which is the same rule the stored file name follows.
 type DocumentFilter struct {
-	// Search matches the file name and the payee name, case-insensitively.
+	// Search matches the file name, the payee and what was read off the receipt,
+	// case-insensitively.
 	Search    string
 	Kind      DocumentKind
 	StartDate string
 	EndDate   string
-	Limit     int
-	Offset    int
+	// TransactionIDs keeps to these, when set.
+	TransactionIDs []uuid.UUID
+	Limit          int
+	Offset         int
 }
 
 // DocumentLibraryResponse is an offset page of the document library.

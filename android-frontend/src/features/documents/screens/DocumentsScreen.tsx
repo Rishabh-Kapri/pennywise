@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { ChevronLeft, Files } from 'lucide-react-native';
+import { ChevronLeft, Files, LayoutGrid, List } from 'lucide-react-native';
 import { layout } from '../../../components/layout';
 import { AppText, Caption } from '../../../components/AppText';
 import { EmptyState } from '../../../components/EmptyState';
@@ -13,14 +13,19 @@ import { useDocumentFilters } from '../hooks/useDocumentFilters';
 import { DocumentViewer } from '../components/DocumentViewer';
 import type { DocumentListItem } from '../types';
 import { DocumentFilterChips } from '../components/DocumentFilterChips';
+import { DocumentRow } from '../components/DocumentRow';
 import { DocumentTile } from '../components/DocumentTile';
+import { ReceiptAutomationCard } from '../components/ReceiptAutomationCard';
+import { useCanEdit } from '../../sharing/useCanEdit';
 import { DocumentDetail } from '../components/DocumentDetail';
 
-/** Every receipt in the budget in one grid, searchable and filterable. */
+/** Every receipt in the budget with what was read off it, searchable and filterable. */
 export function DocumentsScreen() {
   const navigation = useNavigation();
   const { filters, searchInput, setSearchInput, period, hasActiveFilters, applyKind, applyPeriod, clear } =
     useDocumentFilters();
+  const canEdit = useCanEdit();
+  const [grid, setGrid] = useState(false);
   const [selected, setSelected] = useState<DocumentListItem | null>(null);
   const [viewing, setViewing] = useState<DocumentListItem | null>(null);
 
@@ -35,7 +40,9 @@ export function DocumentsScreen() {
     error,
     loadMore,
     refresh,
-    remove
+    remove,
+    read,
+    pending
   } = useDocumentLibrary(filters);
 
   return (
@@ -53,12 +60,20 @@ export function DocumentsScreen() {
           <AppText variant="title">Documents</AppText>
           <Caption>{isLoading ? 'Loading receipts…' : `${total} ${total === 1 ? 'receipt' : 'receipts'}`}</Caption>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={grid ? 'Show details' : 'Show as a grid'}
+          style={({ pressed }) => [layout.iconButton, pressed && layout.pressed]}
+          onPress={() => setGrid((now) => !now)}
+        >
+          {grid ? <List size={18} color={colors.text} /> : <LayoutGrid size={18} color={colors.text} />}
+        </Pressable>
       </View>
 
       <SearchField
         value={searchInput}
         onChangeText={setSearchInput}
-        placeholder="Search by payee or file name"
+        placeholder="Search by payee, item or file name"
         inputStyle={styles.searchInput}
       />
 
@@ -76,10 +91,12 @@ export function DocumentsScreen() {
         </View>
       ) : (
         <FlatList
+          key={grid ? 'grid' : 'list'}
           data={documents}
-          numColumns={2}
+          numColumns={grid ? 2 : 1}
           keyExtractor={(item) => item.id}
-          columnWrapperStyle={layout.gapMd}
+          columnWrapperStyle={grid ? layout.gapMd : undefined}
+          ListHeaderComponent={<ReceiptAutomationCard pending={pending} onQueued={refresh} />}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           refreshControl={
@@ -107,13 +124,19 @@ export function DocumentsScreen() {
           onEndReached={() => {
             if (hasMore) loadMore();
           }}
-          renderItem={({ item }) => (
-            <DocumentTile
-              doc={item}
-              thumbnail={thumbnails[item.id]}
-              onPress={() => setSelected(item)}
-            />
-          )}
+          renderItem={({ item }) =>
+            grid ? (
+              <DocumentTile doc={item} thumbnail={thumbnails[item.id]} onPress={() => setSelected(item)} />
+            ) : (
+              <DocumentRow
+                doc={item}
+                thumbnail={thumbnails[item.id]}
+                canEdit={canEdit}
+                onPress={() => setSelected(item)}
+                onRead={() => void read(item)}
+              />
+            )
+          }
         />
       )}
 
