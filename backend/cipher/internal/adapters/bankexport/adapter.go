@@ -1,7 +1,9 @@
 // Package bankexport reads a statement file exported from the bank, not a
 // PDF: CSV, or HDFC's "~|~"-separated card export. Nothing is guessed:
 // columns are found by their header names, and the direction comes from
-// which column an amount is in, its sign, or a Dr/Cr column.
+// which column an amount is in, its sign, or a Dr/Cr column. A direction that
+// can't be read fails the import: the balance check can't catch a wrong one,
+// since a bank's opening balance is worked out from the first row.
 package bankexport
 
 import (
@@ -16,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
@@ -43,7 +46,7 @@ func (adapter) ExtractStatement(
 		return res, errs.Wrap(errs.CodeStatementExtractFailed, "the file isn't a readable CSV", err)
 	}
 
-	var p parser
+	p := parser{cardExport: bytes.Contains(data, []byte(cardSeparator))}
 	for i, rec := range recs {
 		if err := p.add(i+1, rec); err != nil {
 			return res, err
@@ -82,13 +85,16 @@ func delimiter(data []byte) rune {
 	return ','
 }
 
+// cardSeparator splits the fields of HDFC's card export.
+const cardSeparator = "~|~"
+
 // records splits the file into trimmed fields: on "~|~" for HDFC's card
 // export, else as CSV.
 func records(data []byte) ([][]string, error) {
 	var recs [][]string
-	if bytes.Contains(data, []byte("~|~")) {
+	if bytes.Contains(data, []byte(cardSeparator)) {
 		for line := range strings.SplitSeq(string(data), "\n") {
-			recs = append(recs, strings.Split(line, "~|~"))
+			recs = append(recs, strings.Split(line, cardSeparator))
 		}
 	} else {
 		r := csv.NewReader(bytes.NewReader(data))
@@ -121,6 +127,9 @@ type parser struct {
 	cols  *columns
 	ended bool   // the transactions table is over
 	next  string // the card summary table whose values come next: account, points or loans
+	// cardExport is HDFC's card export, which marks credits "Cr" and leaves
+	// the direction of a debit empty.
+	cardExport bool
 }
 
 func (p *parser) add(line int, rec []string) error {
@@ -128,6 +137,8 @@ func (p *parser) add(line int, rec []string) error {
 	case p.cols == nil:
 		if p.cols = header(rec); p.cols == nil {
 			p.summary(rec)
+		} else {
+			p.cols.blankDebit = p.cardExport
 		}
 	case !p.ended:
 		row, err := p.cols.row(line, rec)
@@ -150,7 +161,8 @@ func (p *parser) add(line int, rec []string) error {
 		// A broken line in the middle of the table must not turn a partial
 		// import into a verified statement. The card's loan table is separate.
 		if p.next != "loans" {
-			if row, err := p.cols.row(line, rec); err == nil && row.Amount != 0 {
+			// row still has the amount when only the direction is unreadable.
+			if row, _ := p.cols.row(line, rec); row.Amount != 0 {
 				return errs.New(errs.CodeStatementExtractFailed, "another payment appears after the end of the CSV table at record %d", line)
 			}
 		}
@@ -181,12 +193,14 @@ func (p *parser) section() sharedModel.StatementSection {
 // columns are a header row's column indexes; -1 when it has none.
 type columns struct {
 	date, narration, ref, debit, credit, amount, drcr, balance, rewards int
+
+	blankDebit bool // an empty direction means debit
 }
 
 // header finds the columns in rec, or nil when it isn't the header row: that
 // needs a date, a narration, and either debit and credit or an amount.
 func header(rec []string) *columns {
-	c := columns{-1, -1, -1, -1, -1, -1, -1, -1, -1}
+	c := columns{date: -1, narration: -1, ref: -1, debit: -1, credit: -1, amount: -1, drcr: -1, balance: -1, rewards: -1}
 	valueDate := -1
 	for i, h := range rec {
 		h = strings.Join(strings.FieldsFunc(strings.ToLower(h), func(r rune) bool {
@@ -266,9 +280,9 @@ func (c columns) row(line int, rec []string) (sharedModel.StatementRow, error) {
 		}
 		row.Amount = math.Abs(v)
 		if c.drcr >= 0 {
-			switch strings.ToLower(field(rec, c.drcr)) {
-			case "c", "cr", "cr.", "credit", "deposit", "in", "inflow", "+":
-				row.Direction = sharedModel.StatementCredit
+			// a zero amount has no direction to get wrong, and add drops it
+			if row.Direction, ok = c.direction(rec, v); !ok && v != 0 {
+				return row, errs.New(errs.CodeStatementExtractFailed, "missing or unreadable direction at CSV record %d", line)
 			}
 		} else if v > 0 { // a signed amount
 			row.Direction = sharedModel.StatementCredit
@@ -281,6 +295,35 @@ func (c columns) row(line int, rec []string) (sharedModel.StatementRow, error) {
 		row.RewardPoints = &n
 	}
 	return row, nil
+}
+
+// direction reads the Dr/Cr column. An empty one is a debit only when the
+// amount is negative or the export leaves debits empty.
+func (c columns) direction(rec []string, amount float64) (sharedModel.StatementDirection, bool) {
+	s := field(rec, c.drcr)
+	if s == "" {
+		return sharedModel.StatementDebit, amount < 0 || (c.blankDebit && c.drcr < len(rec))
+	}
+	switch s {
+	case "+":
+		return sharedModel.StatementCredit, true
+	case "-":
+		return sharedModel.StatementDebit, true
+	}
+	// "Money In", "MONEY_IN" and "money-in" are one label, "Cr." and "(CR)" another.
+	label := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, s)
+	switch label {
+	case "c", "cr", "credit", "credited", "deposit", "deposited", "in", "inflow", "incoming", "moneyin", "paidin", "received":
+		return sharedModel.StatementCredit, true
+	case "d", "dr", "debit", "debited", "withdrawal", "withdrawn", "withdraw", "out", "outflow", "outgoing", "moneyout", "paidout", "sent":
+		return sharedModel.StatementDebit, true
+	}
+	return "", false
 }
 
 func field(rec []string, i int) string {

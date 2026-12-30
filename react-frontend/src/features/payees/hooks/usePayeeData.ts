@@ -5,11 +5,13 @@ import { selectInflowCategory } from '@/features/category/store/categorySlice';
 import { compareNames } from '@/utils/compareNames';
 import { findDuplicateGroups } from '../payeeUtils';
 import { refreshPayeeData } from '../store/payeeSlice';
+import { useIsOrdinaryPayee } from './useIsOrdinaryPayee';
 import type { PayeeRule } from '../types/payee.types';
 
 /** Loads the budget's payees with their rules and usage, and the lookups the page builds from them. */
 export function usePayeeData() {
   const dispatch = useAppDispatch();
+  const isOrdinary = useIsOrdinaryPayee();
   const { allPayees, loading, error, statsById, rules, rulesLoading } = useAppSelector((state) => state.payees);
   const categoryGroups = useAppSelector((state) => state.categories.allCategoryGroups);
   const inflowCategory = useAppSelector(selectInflowCategory);
@@ -34,7 +36,10 @@ export function usePayeeData() {
     return grouped;
   }, [rules]);
 
-  const duplicateGroups = useMemo(() => findDuplicateGroups(allPayees, statsById), [allPayees, statsById]);
+  const duplicateGroups = useMemo(
+    () => findDuplicateGroups(allPayees.filter(isOrdinary), statsById),
+    [allPayees, statsById, isOrdinary],
+  );
 
   return {
     allPayees,

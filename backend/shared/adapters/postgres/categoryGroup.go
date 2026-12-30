@@ -88,7 +88,7 @@ func (r *categoryGroupRepo) Create(ctx context.Context, group model.CategoryGrou
 	return queryOne(ctx, r, byName[model.CategoryGroup], `
 		INSERT INTO category_groups (name, budget_id, hidden, is_system, deleted, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, FALSE, NOW(), NOW())
-		RETURNING id, name, is_system`,
+		RETURNING id, name, budget_id, hidden, is_system, deleted, created_at, updated_at`,
 		group.Name, group.BudgetID, group.Hidden, group.IsSystem)
 }
 

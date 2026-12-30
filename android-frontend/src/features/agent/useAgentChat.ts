@@ -1,8 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../../app/hooks';
+import { apiClient } from '../../utils/api';
 import {
+  cancelAgentRun,
   clearAgentChat,
   createAgentRun,
+  endAgentRun,
   fetchAgentConversationMessages,
   fetchAgentModels,
   listAgentConversations,
@@ -20,6 +23,9 @@ import { selectSelectedBudget } from '../budget/store/budgetSlice';
 import { AGENT_LOADING_EVENT } from './agentEvents';
 import { chosenModel } from './chatModels';
 
+/** How often to ask whether an answer ended, in case the message saying so was missed. */
+const CHECK_INTERVAL_MS = 5000;
+
 export type Chat = ReturnType<typeof useAgentChat>;
 
 /** The conversation on screen: its messages, its model, and sending to it. */
@@ -36,7 +42,9 @@ export function useAgentChat() {
   const metadataSyncedConversationRef = useRef<string | null>(null);
   const isSending = createRunLoading === 'pending';
   const isAnswering = isSending || Boolean(conversationId && runs[conversationId]?.isActive);
-  const canSend = !isSending && Boolean(budgetId);
+  const canSend = !isAnswering && Boolean(budgetId);
+  const runId = (conversationId && runs[conversationId]?.isActive && runs[conversationId].id) || null;
+  const [stoppingRunId, setStoppingRunId] = useState<string | null>(null);
   const lastMessage = agentMessages[agentMessages.length - 1];
   const messages =
     isAnswering && lastMessage?.role === 'user'
@@ -81,6 +89,34 @@ export function useAgentChat() {
     }
   }, [conversationId, dispatch, conversation?.metadata?.defaultModel, conversation?.metadata?.model]);
 
+  // The websocket sleeps with the phone, and the end of an answer can be lost with it.
+  useEffect(() => {
+    if (!conversationId || !runId) return;
+    let ended = false;
+    const timer = setInterval(async () => {
+      try {
+        const { status } = await apiClient.get<{ status: string }>(`agent/runs/${runId}`);
+        if (ended || !['COMPLETED', 'FAILED', 'CANCELLED'].includes(status)) return;
+        dispatch(endAgentRun({ conversationId, runId }));
+        dispatch(fetchAgentConversationMessages(conversationId));
+      } catch {
+        // Asked again in a moment.
+      }
+    }, CHECK_INTERVAL_MS);
+    return () => {
+      ended = true;
+      clearInterval(timer);
+    };
+  }, [conversationId, dispatch, runId]);
+
+  const stop = async () => {
+    if (!conversationId || !runId || stoppingRunId === runId) return;
+    setStoppingRunId(runId);
+    // If it can't be reached the button comes back, to try again.
+    await dispatch(cancelAgentRun({ conversationId, runId }));
+    setStoppingRunId(null);
+  };
+
   const send = (message: string) => {
     dispatch(createAgentRun({ message, conversationId: conversationId ?? undefined }));
   };
@@ -113,6 +149,9 @@ export function useAgentChat() {
     refreshModels,
     hasBudget: Boolean(budgetId),
     isSending,
+    isAnswering,
+    canStop: Boolean(runId) && stoppingRunId !== runId,
+    stop,
     canSend,
     send,
     startNew,

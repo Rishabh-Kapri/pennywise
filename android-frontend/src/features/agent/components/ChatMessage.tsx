@@ -138,12 +138,15 @@ function AgentMessageBody({ message }: { message: AgentChatMessage }) {
 export function ChatMessage({ message }: { message: AgentChatMessage }) {
   const isUser = message.role === 'user';
   const isError = message.eventName === AGENT_ERROR_EVENT;
+  // Steps fill the bubble instead of widening it, so on their own they'd be squeezed.
+  const hasSteps = message.parts?.some((part) => part.type.toUpperCase() !== 'TEXT');
 
   return (
     <View
       style={[
         styles.messageBubble,
         isUser ? styles.userMessage : styles.agentMessage,
+        !isUser && hasSteps && styles.withSteps,
         isError && layout.tintDanger
       ]}
     >
@@ -237,6 +240,9 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     borderTopLeftRadius: 6,
     backgroundColor: colors.surface
+  },
+  withSteps: {
+    width: '86%'
   },
   userMessage: {
     alignSelf: 'flex-end',

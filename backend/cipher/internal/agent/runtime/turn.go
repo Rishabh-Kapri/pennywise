@@ -30,6 +30,10 @@ func (r *run) llmStep(ctx context.Context, req sharedModel.ChatRequest) (sharedM
 	}
 	req.Model = model
 	req.Messages = r.fit(ctx, req)
+	if req.MaxTokens == 0 && r.window > 0 {
+		// Past this Ollama drops the start of the chat and lets the model go on for ever.
+		req.MaxTokens = r.answerRoom()
+	}
 	conversationID := r.conversationID
 
 	if !req.Stream {
@@ -48,6 +52,8 @@ func (r *run) llmStep(ctx context.Context, req sharedModel.ChatRequest) (sharedM
 		}, nil
 	}
 
+	ctx, stop := context.WithCancel(ctx)
+	defer stop() // a model given up on would go on writing
 	step := handler.ProcessStream(ctx, &req, client.Stream(ctx, req, &conversationID), handler.StreamHandler{
 		OnTextDelta:      func(delta string) { r.reply.publish(ctx, "text_delta", delta) },
 		OnReasoningDelta: func(delta string) { r.reply.publish(ctx, "reasoning_delta", delta) },
@@ -66,8 +72,10 @@ func (r *run) llmStep(ctx context.Context, req sharedModel.ChatRequest) (sharedM
 	return step, step.Err
 }
 
-// answerRoom is kept free in the window for thinking and the reply.
-const answerRoom = 4096
+// maxAnswerRoom is kept free in the window for thinking and the reply.
+const maxAnswerRoom = 4096
+
+func (r *run) answerRoom() int { return min(maxAnswerRoom, r.window/4) }
 
 // fit cuts what is sent to the model's window. The run itself keeps everything.
 func (r *run) fit(ctx context.Context, req sharedModel.ChatRequest) []sharedModel.AgentMessage {
@@ -83,7 +91,7 @@ func (r *run) fit(ctx context.Context, req sharedModel.ChatRequest) []sharedMode
 	if tools, err := json.Marshal(req.Tools); err == nil && len(req.Tools) > 0 {
 		fixed += conversation.EstimateTokens(string(tools))
 	}
-	fitted := conversation.Fit(req.Messages, r.question, r.window-min(answerRoom, r.window/4)-fixed)
+	fitted := conversation.Fit(req.Messages, r.question, r.window-r.answerRoom()-fixed)
 	if len(fitted) != len(req.Messages) {
 		logger.Logger(ctx).Warn("left out earlier turns to fit the model's window", "messages", len(req.Messages)-len(fitted), "window", r.window)
 	}

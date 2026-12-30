@@ -3,6 +3,7 @@ import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { Check, ChevronDown, Plus } from 'lucide-react-native';
 import { layout } from './layout';
 import { AppText, Caption } from './AppText';
+import { pickerStart } from './pickerStart';
 import { SearchField } from './SearchField';
 import { Sheet, SheetOverlay } from './Sheet';
 import { colors, radii, spacing } from '../theme';
@@ -124,13 +125,14 @@ function PickerBody({
     return result;
   }, [rows]);
 
-  // Open on the current choice with a couple of rows of context above it.
-  // Computed once: later filtering shouldn't yank the list around.
-  const [initialIndex] = useState(() => {
+  // Open on the current choice, once the list's height is known. Computed once:
+  // later filtering shouldn't yank the list around.
+  const [start, setStart] = useState<{ index?: number } | null>(null);
+  const measure = (height: number) => {
     const first = selectedIds?.[0] ?? selectedId;
-    const index = rows.findIndex((row) => row.kind === 'option' && row.option.id === first);
-    return index > 2 ? index - 2 : undefined;
-  });
+    const selected = rows.findIndex((row) => row.kind === 'option' && row.option.id === first);
+    setStart((now) => now ?? { index: pickerStart(rows.map(rowHeight), selected, height) });
+  };
 
   return (
     <View style={styles.body}>
@@ -146,14 +148,15 @@ function PickerBody({
         returnKeyType="done"
       />
 
-      <FlatList
+      <View style={layout.fill} onLayout={(event) => measure(event.nativeEvent.layout.height)}>
+      {start ? <FlatList
         data={rows}
         style={layout.fill}
         keyExtractor={(row) => row.key}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
-        initialScrollIndex={initialIndex}
+        initialScrollIndex={start.index}
         getItemLayout={(_, index) => ({
           length: rows[index] ? rowHeight(rows[index]) : ROW_HEIGHT,
           offset: offsets[index] ?? 0,
@@ -220,7 +223,8 @@ function PickerBody({
             </Pressable>
           );
         }}
-      />
+      /> : null}
+      </View>
     </View>
   );
 }

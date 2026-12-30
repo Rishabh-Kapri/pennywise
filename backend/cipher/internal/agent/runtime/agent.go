@@ -32,6 +32,10 @@ const (
 		"Answer the user's question now using only the information already gathered. " +
 		"If it is incomplete, say what you were able to determine and what is still missing."
 
+	// stuckNudge follows a reply that went round in circles or never got past thinking.
+	stuckNudge = "Your last reply never got to an answer. Don't think it over again: call one tool now, or answer " +
+		"with what you have. If you can't tell what the user means, ask them one short question."
+
 	emptyReplyNudge = "Your last reply was empty. Answer the user's question now, calling a tool first only if you need one."
 )
 
@@ -221,15 +225,18 @@ func (a *Agent) Run(
 
 func (r *run) loop(ctx context.Context) (*sharedModel.ChatResponse, error) {
 	log := logger.Logger(ctx)
-	nudged := false
+	nudge := ""
 
 	for r.turns < r.MaxTurns {
 		r.turns++
 		recordAgentTurn(r.span, r.turns, len(r.req.Messages), r.toolCalls)
 
 		req := r.req
-		if nudged {
-			req = r.nudgedRequest(emptyReplyNudge)
+		if nudge != "" {
+			req = r.nudgedRequest(nudge)
+		}
+		if nudge == stuckNudge && r.window > 0 {
+			req.ReasoningEffort = "low" // no thinking, on Ollama
 		}
 		step, err := r.llmStep(ctx, req)
 		if err != nil {
@@ -287,11 +294,11 @@ func (r *run) loop(ctx context.Context) (*sharedModel.ChatResponse, error) {
 			// Small models sometimes think and then stop without a word. Ask once more.
 			if strings.TrimSpace(step.Text) == "" {
 				r.reply.addText(sharedModel.MessageTypeReasoning, step.Reasoning)
-				if nudged {
+				if nudge != "" {
 					return r.response(step), errEmptyReply()
 				}
 				log.Warn("llm ended its turn without an answer, asking again", "turn", r.turns)
-				nudged = true
+				nudge = emptyReplyNudge
 				continue
 			}
 			res := r.answer(step)
@@ -305,10 +312,23 @@ func (r *run) loop(ctx context.Context) (*sharedModel.ChatResponse, error) {
 			// error, so return it; only fail when there is nothing at all to show.
 			if strings.TrimSpace(step.Text) == "" {
 				r.reply.addText(sharedModel.MessageTypeReasoning, step.Reasoning)
+				if nudge == "" {
+					log.Warn("llm used up its tokens without an answer, asking again", "turn", r.turns)
+					nudge = stuckNudge
+					continue
+				}
 				return r.response(step), errs.New(errs.CodeInternalError, "llm max tokens reached before producing any output")
 			}
 			log.Warn("llm hit max tokens, returning truncated answer", "turn", r.turns)
 			return r.answer(step), nil
+
+		case sharedModel.StopReasonRepeating:
+			r.reply.addText(sharedModel.MessageTypeReasoning, step.Reasoning)
+			r.reply.addText(sharedModel.MessageTypeText, step.Text)
+			if nudge != "" {
+				return r.response(step), errs.New(errs.CodeInternalError, "llm kept repeating itself")
+			}
+			nudge = stuckNudge
 
 		case sharedModel.StopReasonError:
 			err := errs.New(errs.CodeInternalError, "llm responded with error")

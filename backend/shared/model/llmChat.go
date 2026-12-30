@@ -12,6 +12,9 @@ const (
 	StopReasonToolUse   StopReason = "tool_use"
 	StopReasonMaxTokens StopReason = "max_tokens"
 	StopReasonError     StopReason = "error"
+	// StopReasonRepeating is ours: the model wrote the same thing over and over,
+	// so its answer was cut off.
+	StopReasonRepeating StopReason = "repeating"
 )
 
 type ChatType string

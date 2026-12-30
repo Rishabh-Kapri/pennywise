@@ -19,7 +19,7 @@ func (a *app) ledgerRoutes(r routes) {
 	)}
 	categoryGoalHandler := handler.CategoryGoalHandler{Service: service.NewCategoryGoalService(a.db.CategoryGoal)}
 	payeeHandler := handler.PayeeHandler{Service: a.payees}
-	payeeRuleHandler := handler.PayeeRuleHandler{Service: service.PayeeRules{Repo: a.db.PayeeRule, Payees: a.db.Payee}}
+	payeeRuleHandler := handler.PayeeRuleHandler{Service: service.PayeeRules{Repo: a.db.PayeeRule, Payees: a.db.Payee, Budgets: a.db.Budget}}
 	tagHandler := handler.TagHandler{Service: service.NewTagService(a.db.Tag)}
 	recurringTransactionHandler := handler.RecurringTransactionHandler{Service: a.recurring}
 	transactionHandler := handler.TransactionHandler{

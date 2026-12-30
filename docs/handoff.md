@@ -52,6 +52,12 @@ A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 ### 30 December 2026
 
+- **A chat answer that never ended can't happen the same way again.** `gemma4:26b-a4b-it-qat` repeated one line of its thinking for seven minutes, and Android had no Stop button.
+  - A model that writes the same passage five times in a row is stopped (`handler/repeat.go`) and asked once more, without thinking on Ollama. A second time ends the answer with an error.
+  - On Ollama, one reply of a chat takes at most 4,096 tokens, the room `fit` keeps free. Before, it had no limit.
+  - Android's pickers no longer hide the rows above the current choice in a list too short to scroll. The chat's model picker hid two of five.
+  - On Android an answer with steps in it takes the bubble's full width; it was squeezed until the first words came.
+  - Android has a Stop button, and asks the server whether an answer has ended in case the message was missed. Deleting a chat stops its answer.
 - **What the chat sends its model was reviewed**, for a small model on the owner's server.
   - Fixed: a long chat could outgrow Ollama's window, which then dropped messages unseen; `conversation.Fit` now cuts each call to it, oldest results first, and never the question. A model gets its own reasoning back between tool calls. It is told to correct a call that failed instead of giving up, to pass on warnings, and to treat names and notes as data.
   - Smaller: a shorter prompt, lists as columns and rows (`tools/compact.go`), 8-character transaction ids. `get_today` and `update_working_memory` aren't offered any more; their code stays, and what was remembered is still in the prompt.
@@ -219,7 +225,7 @@ All on `dev`, merged in PR #84.
 - A push to a feature branch deploys nothing. Opening a PR from it into `dev` or `master` requests a private Fly preview built from a copy of dev data; see [ops/staging/README.md](../ops/staging/README.md).
 - Pushing Android changes to `dev` also means publishing a preview update. Steps are in [android-frontend/AGENTS.md](../android-frontend/AGENTS.md).
 - Build each feature for both web and Android. Keep the UI light: no heavy font weights or uppercase labels.
-- A bug and its fix need evidence, before and after, in the PR. The repository is public, so use made-up data only.
+- A bug and its fix need evidence, before and after. The rules are in the root [AGENTS.md](../AGENTS.md).
 - Never read the owner's `.eml` files, or logs, job payloads and rows made from them, unless they say so. Test with made-up emails. Their home address must never reach a cloud model.
 - Don't open `.env` files. The API's local one points at the `dev` database, so don't run migrations or the API with it. Don't ask the owner for the database address: the `railway` CLI is logged in. Never print it.
 - The owner's Ollama server has crashed under load. Ask before using it, and send one or two questions at most.

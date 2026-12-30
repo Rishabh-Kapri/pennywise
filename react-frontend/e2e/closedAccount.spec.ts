@@ -10,13 +10,18 @@ const accountNow = async (api: Api, id: string): Promise<Account> => {
   return { ...found, balance: found.balance ?? 0 }; // the API leaves out a zero
 };
 
+async function answerTo(api: Api, method: string, path: string, data: unknown) {
+  const answer = await api.send(method, path, data);
+  return { status: answer.status(), text: await answer.text() };
+}
+
 async function wallet(api: Api, name: string) {
   const { id } = await api.post('accounts', { name: unique(name), type: 'checking' });
   return accountNow(api, id);
 }
 
 async function close(api: Api, account: Account) {
-  const { status, text } = await api.send('PATCH', `accounts/${account.id}`, { name: account.name, closed: true });
+  const { status, text } = await answerTo(api, 'PATCH', `accounts/${account.id}`, { name: account.name, closed: true });
   expect(status, text).toBe(200);
 }
 
@@ -74,7 +79,7 @@ test('the API puts no new money into a closed account', async ({ page }) => {
     }],
   ];
   for (const [what, method, path, data] of attempts) {
-    const { status, text } = await api.send(method, path, data);
+    const { status, text } = await answerTo(api, method, path, data);
     console.log(`${status} ${what}: ${text.slice(0, 120)}`);
     expect.soft(status, what).toBe(400);
     expect.soft(text, what).toContain(`${closed.name} is closed`);
@@ -102,7 +107,7 @@ test('the history of a closed account can still be read, annotated and moved out
     [spent.id, { ...spend, note: 'Kept the bill' }],
     [moved.id, { ...transfer, note: 'Topped up' }],
   ] as const) {
-    const { status, text } = await api.send('PATCH', `transactions/${id}`, data);
+    const { status, text } = await answerTo(api, 'PATCH', `transactions/${id}`, data);
     expect(status, text).toBe(200);
   }
   const notes = (await historyOf(api, closed)).map((t: { note: string }) => t.note).sort();
@@ -110,7 +115,7 @@ test('the history of a closed account can still be read, annotated and moved out
   expect((await accountNow(api, closed.id)).balance).toBe(0);
 
   // The way to repair a payment that is in the wrong account.
-  const { status, text } = await api.send('PATCH', `transactions/${spent.id}`, { ...spend, accountId: open.id });
+  const { status, text } = await answerTo(api, 'PATCH', `transactions/${spent.id}`, { ...spend, accountId: open.id });
   expect(status, text).toBe(200);
 });
 

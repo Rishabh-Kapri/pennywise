@@ -10,6 +10,7 @@ import { SheetOverlay } from '../../../components/Sheet';
 import { colors, spacing } from '../../../theme';
 import type { Payee, PayeeRule, PayeeStats } from '../types';
 import { useCategoryNames } from '../useCategoryNames';
+import { useIsOrdinaryPayee } from '../useIsOrdinaryPayee';
 import { usePayeeActions } from '../usePayeeActions';
 import { PayeeName } from './PayeeName';
 import { PayeeRules } from './PayeeRules';
@@ -37,10 +38,12 @@ export function PayeeDetail({
   const actions = usePayeeActions(payee, count, rules.length, onClose);
   const [ruleCategory, setRuleCategory] = useState('');
   const [overlay, setOverlay] = useState<'category' | 'merge' | null>(null);
+  const isOrdinaryPayee = useIsOrdinaryPayee();
+  const isOrdinary = isOrdinaryPayee(payee);
   const isTransfer = Boolean(payee.transferAccountId);
 
   const mergeOptions = payees
-    .filter((other) => other.id && other.id !== payee.id && !other.transferAccountId)
+    .filter((other) => other.id && other.id !== payee.id && isOrdinaryPayee(other))
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((other) => ({ id: other.id as string, label: other.name }));
 
@@ -59,7 +62,13 @@ export function PayeeDetail({
             <InitialAvatar name={payee.name} size={52} />
             <View style={layout.grow}>
               <PayeeName name={payee.name} editable={!isTransfer} onRename={actions.rename} />
-              <Caption>{isTransfer ? 'Transfer payee; it belongs to an account.' : 'Payee'}</Caption>
+              <Caption>
+                {isTransfer
+                  ? 'Transfer payee; it belongs to an account.'
+                  : isOrdinary
+                    ? 'Payee'
+                    : "Marks your accounts' opening balances, so reports keep them out of income. It can't be merged, deleted or given rules."}
+              </Caption>
             </View>
             <Pressable style={layout.iconButtonMd} onPress={onClose} accessibilityLabel="Close">
               <X size={18} color={colors.muted} />
@@ -77,7 +86,7 @@ export function PayeeDetail({
                 </AppText>
               </View>
             </Button>
-            {!isTransfer ? (
+            {isOrdinary ? (
               <>
                 <Button size="sm" variant="secondary" style={layout.grow} onPress={() => setOverlay('merge')}>
                   <View style={layout.rowSm}>
@@ -98,7 +107,7 @@ export function PayeeDetail({
             ) : null}
           </View>
 
-          {!isTransfer ? (
+          {isOrdinary ? (
             <PayeeRules
               payeeId={payee.id as string}
               rules={rules}

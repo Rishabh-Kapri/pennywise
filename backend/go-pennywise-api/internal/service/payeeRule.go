@@ -12,12 +12,21 @@ import (
 
 // PayeeRules say which payee a bank's text means.
 type PayeeRules struct {
-	Repo   repository.PayeeRuleRepository
-	Payees repository.PayeesRepository
+	Repo    repository.PayeeRuleRepository
+	Payees  repository.PayeesRepository
+	Budgets repository.BudgetRepository
 }
 
 func (s PayeeRules) GetRules(ctx context.Context, id uuid.UUID) ([]model.PayeeRuleDetails, error) {
 	return s.Repo.FindByPayeeID(ctx, utils.MustBudgetID(ctx), id)
+}
+
+// checkPayee refuses a payee that can't have rules.
+func (s PayeeRules) checkPayee(ctx context.Context, budgetId, payeeId uuid.UUID) error {
+	if err := checkOrdinaryPayee(ctx, s.Payees, budgetId, payeeId); err != nil {
+		return err
+	}
+	return checkNotStartingBalance(ctx, s.Budgets, budgetId, payeeId)
 }
 
 func (s PayeeRules) CreateRule(ctx context.Context, id uuid.UUID, payeeRule model.PayeeRule) error {
@@ -27,7 +36,7 @@ func (s PayeeRules) CreateRule(ctx context.Context, id uuid.UUID, payeeRule mode
 	if payeeRule.MatchType == "" {
 		payeeRule.MatchType = "EXACT"
 	}
-	if err := checkOrdinaryPayee(ctx, s.Payees, budgetId, id); err != nil {
+	if err := s.checkPayee(ctx, budgetId, id); err != nil {
 		return err
 	}
 	return s.Repo.CreatePayeeRule(ctx, payeeRule)
@@ -40,7 +49,7 @@ func (s PayeeRules) UpdateRule(ctx context.Context, id uuid.UUID, ruleId uuid.UU
 	if payeeRule.MatchType == "" {
 		payeeRule.MatchType = "EXACT"
 	}
-	if err := checkOrdinaryPayee(ctx, s.Payees, budgetId, id); err != nil {
+	if err := s.checkPayee(ctx, budgetId, id); err != nil {
 		return err
 	}
 	return s.Repo.Update(ctx, budgetId, ruleId, payeeRule)

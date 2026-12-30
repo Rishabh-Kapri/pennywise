@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -118,4 +119,59 @@ func TestOllamaReasoningWithoutStreaming(t *testing.T) {
 	require.NoError(t, err)
 	messages := requests[1]["messages"].([]any)
 	require.Equal(t, "I need the total.", messages[len(messages)-2].(map[string]any)["thinking"])
+}
+
+// A model that goes round in circles is stopped, then asked once more without
+// thinking.
+func TestRunStopsAModelThatRepeatsItself(t *testing.T) {
+	var requests []map[string]any
+	stopped := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		requests = append(requests, body)
+		if len(requests) > 1 {
+			fmt.Fprintln(w, `{"message":{"role":"assistant","content":"Which account is your salary paid into?"},"done":true,"done_reason":"stop"}`)
+			return
+		}
+		for r.Context().Err() == nil {
+			fmt.Fprintln(w, `{"message":{"role":"assistant","thinking":"Actually, I'll try to get the summary for the whole year. "},"done":false}`)
+			w.(http.Flusher).Flush()
+		}
+		close(stopped)
+	}))
+	defer server.Close()
+	client, err := providers.NewUserOllamaClient(server.URL, "", server.Client(), 0)
+	require.NoError(t, err)
+	a := newTestAgent(t, client, Config{})
+	a.LLMResolver = scriptedResolver{client: llm.NewObservedLLM(client, a.Telemetry, llm.LocalProvider).WithContextWindow(16384)}
+	req := ask("How much salary have I had?")
+	req.Stream = true
+	res, err := a.Run(testContext(t), req, SystemPrompt{Static: "You are Penny."})
+	require.NoError(t, err)
+	require.Equal(t, "Which account is your salary paid into?", res.Message.Content[0].Text)
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the model was left writing")
+	}
+	require.Len(t, requests, 2)
+	require.Nil(t, requests[0]["think"])
+	require.Equal(t, false, requests[1]["think"])
+	require.EqualValues(t, 4096, requests[0]["options"].(map[string]any)["num_predict"], "so it ends in any case")
+	messages := requests[1]["messages"].([]any)
+	require.Equal(t, stuckNudge, messages[len(messages)-1].(map[string]any)["content"])
+}
+
+func TestRunThatOnlyThinksIsAskedOnceMore(t *testing.T) {
+	spent := sharedModel.ChatResponse{Reasoning: "Hmm.", StopReason: sharedModel.StopReasonMaxTokens}
+	client := &scriptedLLM{responses: []sharedModel.ChatResponse{spent, endTurnResponse("Done.")}}
+	res, err := newTestAgent(t, client, Config{}).Run(testContext(t), ask("hi"), SystemPrompt{})
+	require.NoError(t, err)
+	require.Equal(t, "Done.", res.Message.Content[0].Text)
+
+	client = &scriptedLLM{responses: []sharedModel.ChatResponse{spent, spent}}
+	_, err = newTestAgent(t, client, Config{}).Run(testContext(t), ask("hi"), SystemPrompt{})
+	require.Error(t, err)
+	require.Equal(t, 2, client.calls)
 }
