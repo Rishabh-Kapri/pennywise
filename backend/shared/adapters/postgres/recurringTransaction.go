@@ -182,6 +182,15 @@ func (r *recurringTransactionRepo) MarkRun(
 	)
 }
 
+// Pause implements [repository.RecurringTransactionRepository].
+func (r *recurringTransactionRepo) Pause(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error {
+	if err := r.execOne(ctx, errNoRows, `UPDATE recurring_transactions SET paused = TRUE, updated_at = NOW()
+		 WHERE budget_id = $1 AND id = $2 AND deleted = FALSE`, budgetId, id); err != nil {
+		return err
+	}
+	return r.dropExpected(ctx, id, false)
+}
+
 // recurringRefsInBudget holds when the rule's account and payee are live rows
 // of the budget, and its category is NULL or a live category of the budget on
 // a budget account (a tracking account takes no category).

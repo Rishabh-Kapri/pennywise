@@ -63,6 +63,9 @@ func needsReview(created model.TransactionCreateResult) (*model.MessageReview, s
 			reason = fmt.Sprintf("No account matches %q, so choose the account.", named)
 		}
 		return &model.MessageReview{Reason: model.ReviewReasonUnknownAccount}, reason
+	// Chosen before it closed, or the payee is a transfer to it.
+	case created.ClosedAccount != "":
+		return &model.MessageReview{Reason: model.ReviewReasonClosedAccount}, created.ClosedAccount
 	// May repeat another channel's message, or a transaction added by hand or
 	// from a statement.
 	case created.PossibleDuplicateOf != nil:

@@ -103,6 +103,7 @@ export type MessageReviewReason =
   | 'step_failed'
   | 'possible_duplicate'
   | 'unknown_account'
+  | 'closed_account'
   | 'foreign_currency'
   | 'unverified_sender';
 

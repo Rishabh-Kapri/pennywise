@@ -33,7 +33,7 @@ test('an account in use shows what uses it; an unused one can be deleted', async
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button', { name })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Accounts' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Edit / })).toBeVisible();
   await expect(page.getByRole('button', { name })).toHaveCount(0);
 });
