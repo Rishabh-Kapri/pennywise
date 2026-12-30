@@ -22,6 +22,12 @@ func startsInitials(name, full string) string {
 	return `(length(` + initials + `)>=3 AND lower(` + name + `) ~ ('\m'||` + initials + `))`
 }
 
+// sameOrder is a refund's reference without what shops write differently from
+// one message to the next: case, spaces and punctuation. Empty when it has none.
+func sameOrder(reference string) string {
+	return `regexp_replace(lower(` + reference + `),'[[:punct:][:space:]]','','g')`
+}
+
 // refundPurchases are the payments t notice n could be for: at least as large,
 // from the last half year, to someone of that name, and not given back already.
 var refundPurchases = `transactions t WHERE t.budget_id=n.budget_id AND NOT t.deleted AND t.status<>'REJECTED' AND t.transfer_account_id IS NULL
@@ -48,20 +54,25 @@ func (r *expectedPaymentRepo) SaveRefundNotice(ctx context.Context, b uuid.UUID,
 	if _, err := db.Exec(ctx, `SELECT 1 FROM budgets WHERE id=$1 FOR UPDATE`, b); err != nil {
 		return err
 	}
-	// Shops write when a refund starts and again when it is sent. Two different
-	// order numbers are two refunds.
+	// Shops write when a refund starts and again when it is sent, not always with
+	// the order number. Two different order numbers are two refunds, whether the
+	// earlier one is waiting, accepted or dismissed.
 	tag, err := db.Exec(ctx, `UPDATE refund_notices n SET due_date=coalesce(n.due_date,nullif($4,'')::date),
-  reference=CASE WHEN n.reference='' THEN $5 ELSE n.reference END
+  reference=CASE WHEN `+sameOrder("n.reference")+`='' THEN $5 ELSE n.reference END
  WHERE n.budget_id=$1 AND n.source_key<>$6 AND n.amount=$3::numeric AND abs(n.received_on-$7::text::date)<=60
- AND (n.reference='' OR $5='' OR lower(n.reference)=lower($5)) AND `+soundsLike("n.party", "$2::text"),
+ AND (`+sameOrder("n.reference")+`='' OR `+sameOrder("$5::text")+`='' OR `+sameOrder("n.reference")+`=`+sameOrder("$5::text")+`) AND `+soundsLike("n.party", "$2::text"),
 		b, n.Party, n.Amount, n.DueDate, n.Reference, n.SourceKey, n.ReceivedOn)
 	if err != nil || tag.RowsAffected() > 0 {
 		return err
 	}
+	// The user may expect it already. A payment accepted from other notices is for
+	// their orders; one added by hand names none, so it could be this refund.
 	_, err = db.Exec(ctx, `INSERT INTO refund_notices(budget_id,party,amount,due_date,reference,source_key,received_on)
  SELECT $1,$2,$3::numeric,nullif($4,'')::date,$5,$6,$7::text::date
  WHERE NOT EXISTS (SELECT FROM expected_payments e WHERE e.budget_id=$1 AND e.kind='refund' AND e.amount=$3::numeric
-  AND abs((e.created_at AT TIME ZONE 'Asia/Kolkata')::date-$7::text::date)<=60 AND `+soundsLike("e.party", "$2::text")+`)
+  AND abs((e.created_at AT TIME ZONE 'Asia/Kolkata')::date-$7::text::date)<=60 AND `+soundsLike("e.party", "$2::text")+`
+  AND (`+sameOrder("$5::text")+`='' OR (SELECT coalesce(bool_or(`+sameOrder("o.reference")+`=`+sameOrder("$5::text")+`),true)
+   FROM refund_notices o WHERE o.expected_id=e.id AND `+sameOrder("o.reference")+`<>'')))
  -- Reading the message again corrects it while nobody has answered.
  ON CONFLICT (budget_id,source_key) DO UPDATE SET party=excluded.party,amount=excluded.amount,due_date=excluded.due_date,reference=excluded.reference
  WHERE refund_notices.settled_at IS NULL`,
