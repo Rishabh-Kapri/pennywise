@@ -322,3 +322,45 @@ func TestHouseholdBalanceRelease(t *testing.T) {
 	require.NoError(t, a.Checkpoint(ctx, m.budgetID, &c))
 	require.True(t, c.Verified)
 }
+
+func TestUndoClosedAccount(t *testing.T) {
+	ctx := context.Background()
+	pool := testPool(t)
+	s := newSeed(t, pool)
+	a := NewAudit(pool)
+	id := uuid.New()
+	mustExec(t, pool, "INSERT INTO transactions(id,budget_id,account_id,date,amount,status) VALUES ($1,$2,$3,'2026-12-01',-700,'MANUAL')", id, s.budgetID, s.accountID)
+	change := func(kind, stmt string, args ...any) uuid.UUID {
+		op := model.AuditOperation{ID: uuid.New(), BudgetID: s.budgetID, Kind: kind}
+		require.NoError(t, a.Do(ctx, op, func(ctx context.Context) error {
+			_, err := a.Executor(ctx).Exec(ctx, stmt, append([]any{id}, args...)...)
+			return err
+		}))
+		return op.ID
+	}
+	remove := change("DELETE_TRANSACTION", "UPDATE transactions SET deleted=true,version=version+1 WHERE id=$1")
+	_, err := a.TransactionInverse(ctx, s.budgetID, remove)
+	require.NoError(t, err)
+	accounts := NewAccountRepository(pool)
+	setClosed := func(closed bool) {
+		_, err := accounts.Update(ctx, s.budgetID, s.accountID, model.Account{Name: "Wallet", Closed: closed})
+		require.NoError(t, err)
+	}
+	setClosed(true)
+	_, err = a.TransactionInverse(ctx, s.budgetID, remove)
+	require.ErrorContains(t, err, "Reopen")
+	require.ErrorContains(t, undo(a, s.budgetID, remove), "Reopen")
+	setClosed(false)
+	require.NoError(t, undo(a, s.budgetID, remove))
+	mustExec(t, pool, "INSERT INTO transactions(budget_id,account_id,date,amount,status) VALUES ($1,$2,'2026-12-01',700,'MANUAL')", s.budgetID, s.accountID)
+	note := change("UPDATE_TRANSACTION", "UPDATE transactions SET note='edited',version=version+1 WHERE id=$1")
+	setClosed(true)
+	require.NoError(t, undo(a, s.budgetID, note))
+
+	// Moving a payment out of a closed account also changes its balance.
+	setClosed(false)
+	mustExec(t, pool, "UPDATE transactions SET account_id=$1,version=version+1 WHERE id=$2", s.account2ID, id)
+	move := change("UPDATE_TRANSACTION", "UPDATE transactions SET account_id=$2,version=version+1 WHERE id=$1", s.accountID)
+	setClosed(true)
+	require.ErrorContains(t, undo(a, s.budgetID, move), "Reopen")
+}

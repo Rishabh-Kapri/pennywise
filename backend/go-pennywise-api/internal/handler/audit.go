@@ -21,6 +21,7 @@ var auditErrors = errorMap{cases: []errorCase{
 	{service.ErrUndoDenied, 403, "Write access required"},
 	{repository.ErrNotFound, 404, "Record not found"},
 	{repository.ErrPersonUnavailable, 409, "Only unused automatic profiles can be linked to an available person. Refresh sharing and check the member’s history."},
+	{repository.ErrUndoClosedAccount, 409, ""},
 	{repository.ErrAuditConflict, 409, "This operation has changed or was already undone. Refresh history."},
 }, fallback: "Could not complete budget operation"}
 
