@@ -1,4 +1,4 @@
-import { apiClient } from '../../../utils/api';
+import { ApiError, apiClient } from '../../../utils/api';
 import type { Payee, PayeeMatchType, PayeeMergeResult, PayeeRule, PayeeState, PayeeStats } from '../types';
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
@@ -90,7 +90,13 @@ export const savePayeeRule = createAsyncThunk<void, PayeeRuleInput>(
     const isMove = Boolean(input.ruleId && input.originalPayeeId && input.originalPayeeId !== input.payeeId);
 
     if (input.ruleId && !isMove) {
-      await apiClient.patch(`payees/${input.payeeId}/rules/${input.ruleId}`, payload);
+      try {
+        await apiClient.patch(`payees/${input.payeeId}/rules/${input.ruleId}`, payload);
+      } catch (err) {
+        // The rule, or its payee, went away elsewhere: show what is left.
+        if (err instanceof ApiError && err.status === 404) await dispatch(refreshPayeeData());
+        throw err;
+      }
     } else {
       await apiClient.post(`payees/${input.payeeId}/rules`, payload);
       if (isMove && input.originalMatchString !== input.matchString) {

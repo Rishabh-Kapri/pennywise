@@ -78,7 +78,7 @@ func (r *payeeRuleRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model
 }
 
 func (r *payeeRuleRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UUID, payeeRule model.PayeeRule) error {
-	return r.exec(ctx, `
+	return r.execOne(ctx, notFoundError("Payee rule"), `
 		  UPDATE payee_rules
 		  SET category_id = $1,
 		      match_string = $2,
