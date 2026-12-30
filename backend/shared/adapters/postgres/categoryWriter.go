@@ -22,7 +22,7 @@ func (r *categoryWriter) Create(ctx context.Context, category model.Category) (*
 		)
 		SELECT $1, $2, $3, $4, $5, FALSE, FALSE, NOW(), NOW()
 		WHERE `+groupInBudget("$1", "$3")+`
-		RETURNING id, name, category_group_id, is_system`,
+		RETURNING id, name, budget_id, category_group_id, note, is_system, hidden, deleted, created_at, updated_at`,
 		category.BudgetID, category.Name, category.CategoryGroupID, category.Note, category.IsSystem)
 }
 
