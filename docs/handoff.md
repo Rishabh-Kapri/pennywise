@@ -219,7 +219,7 @@ All on `dev`, merged in PR #84.
 - A push to a feature branch deploys nothing. Opening a PR from it into `dev` or `master` requests a private Fly preview built from a copy of dev data; see [ops/staging/README.md](../ops/staging/README.md).
 - Pushing Android changes to `dev` also means publishing a preview update. Steps are in [android-frontend/AGENTS.md](../android-frontend/AGENTS.md).
 - Build each feature for both web and Android. Keep the UI light: no heavy font weights or uppercase labels.
-- A bug and its fix need evidence, before and after, in the PR. The repository is public, so use made-up data only.
+- A bug and its fix need evidence, before and after. The rules are in the root [AGENTS.md](../AGENTS.md).
 - Never read the owner's `.eml` files, or logs, job payloads and rows made from them, unless they say so. Test with made-up emails. Their home address must never reach a cloud model.
 - Don't open `.env` files. The API's local one points at the `dev` database, so don't run migrations or the API with it. Don't ask the owner for the database address: the `railway` CLI is logged in. Never print it.
 - The owner's Ollama server has crashed under load. Ask before using it, and send one or two questions at most.

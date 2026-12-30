@@ -36,6 +36,22 @@ Fly runs private previews for owner-authored same-repository feature PRs into de
 
 **Agents: clean up what you start.** Before you report back, stop every dev server, `go run`, watcher and container you started to test something, and remove the containers. Don't leave them running for the user to look at; they start their own. Never stop a process or container you didn't start: other sessions and the user's own servers run alongside yours.
 
+## Bugs and fixes need evidence
+
+- **Reproduce a reported bug on current `dev` before fixing it.** If it isn't valid, say so on the issue, with proof, instead of changing code.
+- **Every fix shows proof, before and after:** screenshots for anything visible, otherwise API responses, terminal or test output. Put it in both the PR and the issue, not only in chat. Use real output, and say plainly what you couldn't check.
+- **Made-up data only.** This repository is public. Screenshots go in the private `pennywise-issues` repo under `shots/`.
+- One branch and one PR into `dev` per bug, with a regression test that fails without the fix.
+
+## Working with pennywise-issues
+
+Bugs are tracked in the private `Rishabh-Kapri/pennywise-issues` repo. Its README covers labels, milestones and test setup.
+
+- **Label a bug `in progress` as soon as you pick it,** before you start: `gh issue edit <n> -R Rishabh-Kapri/pennywise-issues --add-label "in progress"`. Skip bugs that already have it, since another session may be on them.
+- Keep the label while the fix waits in an open PR. Remove it if you drop the bug or it isn't valid.
+- Put `Fixes Rishabh-Kapri/pennywise-issues#<n>` in the PR. Don't close the issue by hand before the fix is merged.
+- File a new bug you find along the way as its own issue, with proof. Don't fix it in the same PR.
+
 ## Maintenance
 
 When a change makes an `AGENTS.md` wrong, fix it in the same change. Keep these files lean: rules and gotchas only, no feature narratives.
