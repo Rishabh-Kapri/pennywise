@@ -94,7 +94,7 @@ func newApp(
 	a.geocode = service.NewGeocodeService(config.NominatimURL, config.GeocodeCountryCodes)
 	a.push = service.NewPushNotificationService(db.DevicePushToken, apiClient.NewExpoPushClient(config.ExpoPushURL))
 	a.websocket = service.NewWebsocketService(a.hub, allowedOrigins(config))
-	a.payees = service.NewPayeeService(db.Payee, a.audit)
+	a.payees = service.NewPayeeService(db.Payee, db.Budget, a.audit)
 	a.predictions = service.NewPredictionService(db.Prediction, db.CipherPrediction)
 	a.receiptMemory = service.ReceiptMemory{Reads: db.ReceiptRead, Broker: jobs.Broker}
 	a.jobServices = a.newJobs()

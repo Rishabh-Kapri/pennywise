@@ -95,6 +95,13 @@ func TestPayeeHandler_Merge(t *testing.T) {
 			want: http.StatusBadRequest,
 		},
 		{
+			name: "starting_balance_payee_returns_400",
+			call: calls("Merge", body).returning(nil, service.ErrStartingBalancePayee),
+			body: body,
+			want: http.StatusBadRequest,
+			has:  "starting balance payee",
+		},
+		{
 			name: "unknown_payee_returns_404",
 			call: calls("Merge", body).returning(nil, service.ErrPayeeNotFound),
 			body: body,

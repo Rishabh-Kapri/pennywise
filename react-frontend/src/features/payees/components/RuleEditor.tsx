@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { CheckCircle, Info, Warning, XCircle } from '@phosphor-icons/react';
 import { CategoryDropdown } from '@/features/category/components/CategoryDropdown';
 import { SearchSelect } from '@/components/common/pickers/SearchSelect';
+import { useIsOrdinaryPayee } from '../hooks/useIsOrdinaryPayee';
 import type { Payee, PayeeMatchType, PayeeRule } from '../types/payee.types';
 import type { PayeeRuleInput } from '../store/payeeSlice';
 import { hasWildcard, ruleMatches } from '../payeeUtils';
@@ -35,6 +36,7 @@ export function RuleEditor({
   onSave,
   onCancel,
 }: RuleEditorProps) {
+  const isOrdinary = useIsOrdinaryPayee();
   const [matchString, setMatchString] = useState(rule?.matchString ?? '');
   const [matchType, setMatchType] = useState<PayeeMatchType>(rule?.matchType ?? 'EXACT');
   const [categoryId, setCategoryId] = useState(rule?.categoryId ?? '');
@@ -46,10 +48,10 @@ export function RuleEditor({
   const payeeItems = useMemo(
     () =>
       payees
-        .filter((payee) => payee.id && !payee.transferAccountId)
+        .filter((payee) => payee.id && isOrdinary(payee))
         .map((payee) => ({ id: payee.id!, name: payee.name }))
         .sort((a, b) => a.name.localeCompare(b.name)),
-    [payees],
+    [payees, isOrdinary],
   );
   const payeeName = payees.find((payee) => payee.id === payeeId)?.name ?? '';
 

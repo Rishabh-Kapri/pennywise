@@ -10,14 +10,18 @@ export async function demo(page: Page) {
   const auth = { Authorization: `Bearer ${login.accessToken}` };
   const budgets = await (await page.request.get('/api/budgets', { headers: auth })).json();
   const headers = { ...auth, 'X-Budget-ID': budgets.find((b: { name: string }) => b.name === 'Demo Budget').id };
+  /** The raw answer, for calls that should be refused. */
+  const send = (method: string, path: string, data?: unknown) =>
+    page.request.fetch(`/api/${path}`, { method, headers, data });
   const call = async (method: string, path: string, data?: unknown) => {
-    const answer = await page.request.fetch(`/api/${path}`, { method, headers, data });
+    const answer = await send(method, path, data);
     const text = await answer.text();
     expect(answer.ok(), `${method} ${path}: ${text}`).toBeTruthy();
     return text ? JSON.parse(text) : undefined;
   };
   const accounts = await call('GET', 'accounts');
   return {
+    send,
     get: (path: string) => call('GET', path),
     post: (path: string, data: unknown) => call('POST', path, data),
     put: (path: string, data: unknown) => call('PUT', path, data),
