@@ -197,7 +197,8 @@ test('a goal counts what is there today, not what is entered for later', async (
   expect(goals.find((g) => g.name === trip)).toMatchObject({ saved: 1000, done: false });
   expect(goals.find((g) => g.name === tour)).toMatchObject({ saved: 0, spent: 0, done: false });
   await page.goto('/plan?tab=goals');
-  await expect(page.getByText('₹1,000 of ₹10,000')).toBeVisible();
+  const card = page.getByRole('list', { name: 'Goals' }).getByRole('listitem').filter({ hasText: trip }).first();
+  await expect(card.getByText('₹1,000 of ₹10,000')).toBeVisible();
   // The account list still has both deposits.
   expect((await api.get('accounts')).find((a: { id: string }) => a.id === pot.id).balance).toBe(10000);
 });
