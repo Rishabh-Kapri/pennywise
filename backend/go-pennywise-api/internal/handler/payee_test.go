@@ -7,6 +7,7 @@ import (
 
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -227,6 +228,14 @@ func TestPayeeHandler_UpdateRule(t *testing.T) {
 			params: gin.Params{{Key: "id", Value: id.String()}, {Key: "ruleId", Value: ruleId.String()}},
 			body:   "not-json",
 			want:   http.StatusBadRequest,
+		},
+		{
+			name:   "string_of_another_rule_returns_409",
+			call:   calls("UpdateRule", id, ruleId, mock.Anything).returning(repository.ErrDuplicate),
+			params: gin.Params{{Key: "id", Value: id.String()}, {Key: "ruleId", Value: ruleId.String()}},
+			body:   model.PayeeRule{MatchString: "test"},
+			want:   http.StatusConflict,
+			has:    "Another rule already uses this bank string",
 		},
 		{
 			name:   "service_error_returns_500",
