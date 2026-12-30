@@ -36,7 +36,7 @@ func (s ReceiptMatching) Save(ctx context.Context, id uuid.UUID) error {
 	if ctx, err = s.access.As(utils.WithUserID(ctx, u.UploadedBy), u.UploadedBy); err != nil {
 		return err
 	}
-	return s.settler.settle(WithAuditSource(ctx, "RECEIPT"), id, func(ctx context.Context, u *model.ReceiptUpload) (*uuid.UUID, error) {
+	err = s.settler.settle(WithAuditSource(ctx, "RECEIPT"), id, func(ctx context.Context, u *model.ReceiptUpload) (*uuid.UUID, error) {
 		if u.TransactionID != nil || u.Receipt == nil {
 			return nil, nil
 		}
@@ -64,5 +64,16 @@ func (s ReceiptMatching) Save(ctx context.Context, id uuid.UUID) error {
 			return nil, nil
 		}
 		return s.booker.create(ctx, *u, draft, model.TransactionStatusUnapproved)
+	})
+	if !errors.Is(err, ErrAccountClosed) {
+		return err
+	}
+	// The account closed while the bill was read. Retrying can't help, so its
+	// owner chooses the account.
+	return s.settler.settle(ctx, id, func(_ context.Context, u *model.ReceiptUpload) (*uuid.UUID, error) {
+		if u.TransactionID == nil {
+			u.Problem = "The account you paid from is closed. Choose another, or reopen it."
+		}
+		return nil, nil
 	})
 }

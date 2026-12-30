@@ -21,6 +21,7 @@ export async function demo(page: Page) {
   };
   const accounts = await call('GET', 'accounts');
   return {
+    budgetId: headers['X-Budget-ID'] as string,
     send,
     get: (path: string) => call('GET', path),
     post: (path: string, data: unknown) => call('POST', path, data),

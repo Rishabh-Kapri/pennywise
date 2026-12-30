@@ -21,5 +21,8 @@ type RecurringTransactionRepository interface {
 	// changing nothing, when the rule isn't at occurrence any more (another
 	// run got there first) or its booking details changed meanwhile.
 	MarkRun(ctx context.Context, rule model.RecurringTransaction, nextDate model.Date) (bool, error)
+	// Pause stops a rule until a person resumes it. Its next date stays, so
+	// nothing due is lost.
+	Pause(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error
 	DeleteById(ctx context.Context, budgetId uuid.UUID, id uuid.UUID) error
 }

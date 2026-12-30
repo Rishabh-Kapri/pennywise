@@ -108,6 +108,11 @@ func (s *TransactionReview) updateStatus(
 		if err := s.store.lockTransferAccounts(txCtx, budgetId, current.AccountID, current.TransferAccountID); err != nil {
 			return err
 		}
+		restored := *current
+		restored.Status = status
+		if err := s.rules.checkOpen(txCtx, budgetId, current, restored); err != nil {
+			return err
+		}
 		moved, err := s.store.TransitionStatus(txCtx, budgetId, id, current.Status, status)
 		if err != nil {
 			return errs.Wrap(errs.CodeTransactionUpdateFailed, "error updating transaction status", err)
