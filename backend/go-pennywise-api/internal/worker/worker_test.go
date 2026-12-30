@@ -358,3 +358,22 @@ func TestStaleReportDoesNotQueueLearning(t *testing.T) {
 		t.Fatalf("stale report queued %q: %v", b.jobType, err)
 	}
 }
+
+// A payment into a closed account waits for a person instead of failing the job;
+// Continue tries it again, for when the account was reopened.
+func TestTransactionCreateClosedAccountWaitsForAPerson(t *testing.T) {
+	broker := &fakeBroker{}
+	deps := Deps{Broker: broker, Messages: &fakeMessages{result: model.TransactionCreateResult{ClosedAccount: "Retired wallet is closed"}}}
+	msg := model.ReceivedMessage{Source: "sms", Provider: "android", ExternalID: "m1"}
+	j, _ := newJob(t, model.TransactionCreatePayload{Message: msg})
+
+	_, err := transactionCreate(deps)(context.Background(), j)
+	require.NoError(t, err)
+	var report model.PipelineReportPayload
+	require.NoError(t, json.Unmarshal(broker.payload, &report))
+	require.Equal(t, model.MessageOutcomeNeedsReview, report.Outcome)
+	require.Equal(t, "Retired wallet is closed", report.Reason)
+	require.Equal(t, model.ReviewReasonClosedAccount, report.Review.Reason)
+	require.NotNil(t, report.Review.Draft)
+	require.NotNil(t, report.Review.Resume)
+}

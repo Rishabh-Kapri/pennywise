@@ -51,8 +51,8 @@ func (m *mockTransactionService) Create(ctx context.Context, txn model.Transacti
 	return result[[]model.Transaction](m.Called(ctx, txn))
 }
 
-func (m *mockTransactionService) BulkDelete(ctx context.Context, ids []uuid.UUID) (int, error) {
-	args := m.Called(ctx, ids)
+func (m *mockTransactionService) BulkDelete(ctx context.Context, ids []uuid.UUID, versions map[uuid.UUID]int64) (int, error) {
+	args := m.Called(ctx, ids, versions)
 	return args.Int(0), args.Error(1)
 }
 

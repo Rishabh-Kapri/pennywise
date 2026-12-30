@@ -46,7 +46,7 @@ type transactionLocations interface {
 
 type transactionDeletion interface {
 	DeleteById(ctx context.Context, id uuid.UUID, ifMatch *int64) error
-	BulkDelete(ctx context.Context, ids []uuid.UUID) (int, error)
+	BulkDelete(ctx context.Context, ids []uuid.UUID, versions map[uuid.UUID]int64) (int, error)
 }
 
 type TransactionHandler struct {
@@ -317,6 +317,24 @@ const maxBulkDelete = 500
 
 type bulkDeleteRequest struct {
 	IDs []uuid.UUID `json:"ids" binding:"required,min=1,dive,required"`
+	// Versions is each id's version as the user saw it. Older apps leave it out.
+	Versions map[uuid.UUID]int64 `json:"versions"`
+}
+
+// versionsMatchIDs reports whether versions is left out or covers exactly the
+// ids, so a partly versioned batch can't delete a row unchecked.
+func (r bulkDeleteRequest) versionsMatchIDs() bool {
+	if r.Versions == nil {
+		return true
+	}
+	ids := make(map[uuid.UUID]struct{}, len(r.IDs))
+	for _, id := range r.IDs {
+		if _, ok := r.Versions[id]; !ok {
+			return false
+		}
+		ids[id] = struct{}{}
+	}
+	return len(ids) == len(r.Versions)
 }
 
 func (h TransactionHandler) BulkDelete(c *gin.Context) {
@@ -329,8 +347,14 @@ func (h TransactionHandler) BulkDelete(c *gin.Context) {
 		refuse(c, http.StatusBadRequest, fmt.Sprintf("at most %d transactions at a time", maxBulkDelete))
 		return
 	}
-	deleted, err := h.Deletion.BulkDelete(c.Request.Context(), body.IDs)
-	answer(c, http.StatusOK, gin.H{"deleted": deleted}, err, http.StatusInternalServerError)
+	if !body.versionsMatchIDs() {
+		refuse(c, http.StatusBadRequest, "versions must have one entry for each id")
+		return
+	}
+	deleted, err := h.Deletion.BulkDelete(c.Request.Context(), body.IDs, body.Versions)
+	if !versionConflict(c, err) {
+		answer(c, http.StatusOK, gin.H{"deleted": deleted}, err, http.StatusInternalServerError)
+	}
 }
 
 func (h TransactionHandler) DeleteById(c *gin.Context) {

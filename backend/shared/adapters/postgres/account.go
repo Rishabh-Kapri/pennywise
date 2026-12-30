@@ -102,7 +102,28 @@ func (r *accountRepo) Create(ctx context.Context, account model.Account) (*model
 	return created, nil
 }
 
+// LockClosed implements [repository.AccountRepository]. FOR SHARE, because
+// payments to one account mustn't wait for each other, only for its closing.
+func (r *accountRepo) LockClosed(ctx context.Context, budgetId uuid.UUID, accountIds []uuid.UUID) ([]model.Account, error) {
+	return queryList(ctx, r, byName[model.Account], `
+		WITH locked AS (
+		  SELECT id, name, closed FROM accounts
+		  WHERE budget_id = $1 AND id = ANY($2::uuid[]) AND deleted = FALSE
+		  ORDER BY id
+		  FOR SHARE
+		)
+		SELECT id, name, closed FROM locked WHERE closed ORDER BY name`, budgetId, accountIds)
+}
+
 func (r *accountRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UUID, account model.Account) (*model.Account, error) {
+	// A statement sees only what was committed when it began, so wait for
+	// payments being saved to the account (LockClosed) before the one below adds
+	// up its balance.
+	if account.Closed {
+		if err := r.exec(ctx, `SELECT id FROM accounts WHERE id = $1 AND budget_id = $2 FOR NO KEY UPDATE`, id, budgetId); err != nil {
+			return nil, err
+		}
+	}
 	updated, err := queryOne(ctx, r, byName[model.Account], `
 		UPDATE accounts a SET
 		   name = $1,

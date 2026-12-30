@@ -1,5 +1,12 @@
 import { formatDate } from '@/utils/date.utils';
+import type { Account } from '@/features/accounts/types/account.types';
 import type { Payee, PayeeRule, PayeeStats } from './types/payee.types';
+
+/** The payees a payment can be given: a transfer to a closed account is refused. */
+export function payablePayees(payees: Payee[], accounts: Account[]): Payee[] {
+  const closed = new Set(accounts.filter((account) => account.closed).map((account) => account.id));
+  return payees.filter((payee) => !payee.transferAccountId || !closed.has(payee.transferAccountId));
+}
 
 // ── Rule matching ─────────────────────────────────────────────────────────────
 // Mirrors payeeRuleRepo.FindByMatchString: an EXACT rule wins when it equals

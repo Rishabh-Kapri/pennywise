@@ -76,10 +76,14 @@ func (f *createPayees) Create(_ context.Context, p model.Payee) (*model.Payee, e
 type createTransactions struct {
 	created bool
 	got     model.Transaction
+	err     error
 }
 
 func (f *createTransactions) CreateDeduped(_ context.Context, txn model.Transaction) (*model.Transaction, bool, error) {
 	f.got = txn
+	if f.err != nil {
+		return nil, false, f.err
+	}
 	txn.ID = uuid.New()
 	return &txn, f.created, nil
 }

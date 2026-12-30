@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -124,7 +125,11 @@ func (m *mockLoanMetadataRepo) Delete(ctx context.Context, _ uuid.UUID, accountI
 	return m.Called(ctx, accountId).Error(0)
 }
 
-type mockAccountRepo struct{ mock.Mock }
+type mockAccountRepo struct {
+	mock.Mock
+	closed     []model.Account // what LockClosed finds closed
+	lockedOpen [][]uuid.UUID   // the accounts of each LockClosed call
+}
 
 func (m *mockAccountRepo) Create(ctx context.Context, account model.Account) (*model.Account, error) {
 	return result[*model.Account](m.Called(ctx, account))
@@ -152,6 +157,13 @@ func (m *mockAccountRepo) Search(ctx context.Context, budgetId uuid.UUID, query 
 
 func (m *mockAccountRepo) Update(ctx context.Context, budgetId, id uuid.UUID, account model.Account) (*model.Account, error) {
 	return result[*model.Account](m.Called(ctx, budgetId, id, account))
+}
+
+// LockClosed finds every account open unless closed says otherwise, so only
+// tests about closed accounts set it up.
+func (m *mockAccountRepo) LockClosed(_ context.Context, _ uuid.UUID, ids []uuid.UUID) ([]model.Account, error) {
+	m.lockedOpen = append(m.lockedOpen, ids)
+	return slices.DeleteFunc(slices.Clone(m.closed), func(a model.Account) bool { return !slices.Contains(ids, a.ID) }), nil
 }
 
 func (m *mockAccountRepo) UpdateTransferPayee(ctx context.Context, accountId, payeeId uuid.UUID) error {
