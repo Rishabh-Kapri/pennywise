@@ -3,7 +3,7 @@ import { ReceiptIcon } from '@phosphor-icons/react';
 import { Button } from '@/components/common';
 import { rupees } from '@/features/transactions/split';
 import { getLocaleDate } from '@/utils/date.utils';
-import { isPending, itemNote, ITEMS_SHOWN, readingText, readLabel, type DocumentReading } from '../reading';
+import { extraNote, isPending, itemNote, ITEMS_SHOWN, readingText, readLabel, type DocumentReading } from '../reading';
 import styles from './ReadingDetails.module.css';
 
 /** What was read off a receipt: the shop, each item with its category, and the total. */
@@ -44,7 +44,10 @@ export function ReadingDetails({ reading, canEdit, onRead }: { reading: Document
           {(all || items.length <= ITEMS_SHOWN) &&
             extras.map((extra, index) => (
               <li key={`extra-${index}`} className={`${styles.item} ${styles.note}`}>
-                <span className={styles.name}>{extra.name}</span>
+                <span className={styles.name}>
+                  {extra.name}
+                  {extraNote(extra) && <span>{extraNote(extra)}</span>}
+                </span>
                 <span className={styles.number}>{rupees(extra.amount)}</span>
               </li>
             ))}

@@ -7,6 +7,7 @@ package receipt
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -27,8 +28,9 @@ const rounding = 100
 // CurrencyProblem stops a receipt that names another currency. Many Indian
 // receipts print none, and older readings didn't capture it, so blank is fine.
 func CurrencyProblem(currency string) string {
-	currency = strings.TrimSpace(currency)
-	if currency == "" || strings.EqualFold(currency, model.BudgetCurrency) {
+	switch strings.ToUpper(strings.TrimSpace(currency)) {
+	// Models don't always turn a printed "Rs" into the code they are asked for.
+	case "", model.BudgetCurrency, "RS", "RS.", "₹":
 		return ""
 	}
 	return "The receipt's currency couldn't be confirmed as INR. Check the payment and enter its amount in rupees."
@@ -36,15 +38,78 @@ func CurrencyProblem(currency string) string {
 
 func paise(v float64) int64 { return int64(math.Round(v * 100)) }
 
-// Suggest divides paid, an amount without its sign, over the categories of the
-// receipt's items. Delivery, tax and discounts are shared by price.
+// Suggest divides paid, the payment's amount without its sign, over the
+// categories of the receipt's items. Delivery, tax and discounts are shared by
+// price, except discounts already in the prices (Included).
 func Suggest(r model.Receipt, paid float64) model.ReceiptSuggestion {
+	return suggest(r, paid, Included(r, paid))
+}
+
+// SuggestUnpaid is Suggest for a bill without a payment. Nothing confirms its
+// total, so every charge and discount has to fit.
+func SuggestUnpaid(r model.Receipt) model.ReceiptSuggestion {
+	return suggest(r, r.Total, nil)
+}
+
+// Included returns which extras are discounts the item prices already have.
+// Shops print what was saved again under the items, and models copy it. That
+// is only believed when the payment confirms the total and the items come to
+// it without them; otherwise a misread total could pass.
+func Included(r model.Receipt, paid float64) []int {
+	total := paise(r.Total)
+	if off := total - paise(paid); total <= 0 || max(off, -off) > rounding {
+		return nil
+	}
+	fits := func(out []int) bool {
+		items, extras := tidy(without(r, out))
+		return len(items) > 0 && settle(cost(items), extras, total) == 0
+	}
+	var discounts []int
+	for i, e := range r.Extras {
+		if paise(e.Amount) < 0 {
+			discounts = append(discounts, i)
+		}
+	}
+	if len(discounts) == 0 || fits(nil) {
+		return nil
+	}
+	for _, i := range discounts {
+		if one := []int{i}; fits(one) {
+			return one
+		}
+	}
+	if fits(discounts) {
+		return discounts
+	}
+	return nil
+}
+
+// without is r with the extras at those places left out.
+func without(r model.Receipt, out []int) model.Receipt {
+	var kept []model.ReceiptExtra
+	for i, e := range r.Extras {
+		if !slices.Contains(out, i) {
+			kept = append(kept, e)
+		}
+	}
+	r.Extras = kept
+	return r
+}
+
+func cost(items []model.ReceiptItem) (sum int64) {
+	for _, it := range items {
+		sum += paise(it.Amount)
+	}
+	return sum
+}
+
+func suggest(r model.Receipt, paid float64, included []int) model.ReceiptSuggestion {
 	s := model.ReceiptSuggestion{Shop: r.Shop, Date: r.Date, Parts: []model.ReceiptPart{}}
 	if problem := CurrencyProblem(r.Currency); problem != "" {
 		s.Problem = problem
 		return s
 	}
-	items, extras := tidy(r)
+	items, extras := tidy(without(r, included))
 	stop := func(format string, args ...any) model.ReceiptSuggestion {
 		s.Problem, s.Items = fmt.Sprintf(format, args...), items
 		return s
@@ -56,10 +121,7 @@ func Suggest(r model.Receipt, paid float64) model.ReceiptSuggestion {
 	if total <= 0 {
 		return stop("The receipt's total couldn't be read.")
 	}
-	var bought int64
-	for _, it := range items {
-		bought += paise(it.Amount)
-	}
+	bought := cost(items)
 	if off := settle(bought, extras, total); off != 0 {
 		return stop("The items read come to %s %s than the receipt's total of %s, so one may be wrong or missing.",
 			rupees(max(off, -off)), map[bool]string{true: "more", false: "less"}[off > 0], rupees(total))
@@ -115,7 +177,7 @@ func tidy(r model.Receipt) (items []model.ReceiptItem, extras []int64) {
 	return items, extras
 }
 
-// settle includes every charge and discount. The reader excludes taxes
+// settle includes every charge and discount it is given. The reader excludes taxes
 // already in the prices. If that is unclear, a person must check the total.
 func settle(bought int64, extras []int64, total int64) int64 {
 	off := bought - total

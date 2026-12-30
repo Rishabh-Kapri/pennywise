@@ -84,7 +84,10 @@ func documentReading(read model.ReceiptRead, paid float64, categories map[uuid.U
 		return out
 	}
 	r := *read.Receipt
-	out.Shop, out.Date, out.Total, out.Extras = r.Shop, r.Date, r.Total, r.Extras
+	out.Shop, out.Date, out.Total, out.Extras = r.Shop, r.Date, r.Total, slices.Clone(r.Extras)
+	for _, i := range receipt.Included(r, paid) {
+		out.Extras[i].Included = true
+	}
 	for _, it := range r.Items {
 		item := model.ReadItem{Name: it.Name, What: it.What, Amount: it.Amount}
 		if it.CategoryID != nil {

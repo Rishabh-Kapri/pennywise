@@ -120,10 +120,10 @@ func try(m reader, paths []string, categories []model.CategorySimplified, names 
 	if r, err = m.SortReceipt(ctx, r, categories, nil); err != nil {
 		return err
 	}
-	if paid == 0 {
-		paid = r.Total
+	s := receipt.SuggestUnpaid(r)
+	if paid != 0 {
+		s = receipt.Suggest(r, paid)
 	}
-	s := receipt.Suggest(r, paid)
 	fmt.Printf("  %s %s, total %.2f\n", s.Shop, s.Date, r.Total)
 	for _, p := range s.Parts {
 		fmt.Printf("  %-14s %10.2f\n", category(p.CategoryID, names), p.Amount)

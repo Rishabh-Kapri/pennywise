@@ -10,6 +10,15 @@ export interface ReadItem {
   category?: string;
 }
 
+export interface ReadExtra {
+  name: string;
+  amount: number;
+  /** A discount the item prices already have, so it isn't taken off again. */
+  included?: boolean;
+}
+
+export const extraNote = (extra: ReadExtra) => (extra.included ? 'already in the prices' : '');
+
 export interface DocumentReading {
   status: 'none' | 'queued' | 'reading' | 'ready' | 'failed';
   error?: string;
@@ -17,7 +26,7 @@ export interface DocumentReading {
   date?: string;
   items?: ReadItem[];
   /** Charges, and discounts below zero. */
-  extras?: { name: string; amount: number }[];
+  extras?: ReadExtra[];
   total?: number;
   /** What doesn't add up, in words. */
   problem?: string;

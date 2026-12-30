@@ -66,6 +66,7 @@ test('documents show what was read, and read what was not', async ({ page }) => 
   const items = ['AMUL TAAZA 500ML', 'BINGO TEDHE MEDHE', 'PRINGLES ORIGINAL', 'SURF EXCEL 1KG', 'LED BULB 9W', 'BRITANNIA BREAD', 'TATA SALT 1KG'];
   reading = {
     status: 'ready', shop: 'Freshbasket', date: '2026-12-20', total: 350, problem: 'The receipt is for ₹350, but this payment is ₹345.',
+    extras: [{ name: 'Total discount', amount: -40.5, included: true }],
     items: items.map((item, i) => ({ name: item, what: i === 0 ? 'milk' : undefined, amount: 50, category: food.name })),
   };
   await expect(row.getByText('Freshbasket · 20 Dec 2026')).toBeVisible({ timeout: 10_000 });
@@ -74,6 +75,8 @@ test('documents show what was read, and read what was not', async ({ page }) => 
   await page.screenshot({ path: 'test-results/documents.png', fullPage: true });
   await row.getByRole('button', { name: 'Show all 7 items' }).click();
   await expect(row.getByText('TATA SALT 1KG')).toBeVisible();
+  await expect(row.getByRole('listitem').filter({ hasText: 'Total discount' })).toContainText(/already in the prices.*-₹40\.50/);
+  await row.screenshot({ path: 'test-results/documents-extras.png' });
   await expect(row.getByText('this payment is ₹345')).toBeVisible();
   await row.getByRole('button', { name: 'Read again' }).click();
   expect(asked).toBe(2);

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { finish, test } from './harness.mts';
-import { itemNote, pendingPayments, readingText, unreadText, withPaymentReading, withReadings, type DocumentReading } from '../src/features/documents/reading.ts';
+import { rupees } from '../src/features/transactions/split.ts';
+import { extraNote, itemNote, pendingPayments, readingText, unreadText, withPaymentReading, withReadings, type DocumentReading } from '../src/features/documents/reading.ts';
 
 const doc = (id: string, transactionId: string, status?: DocumentReading['status']) => ({
   id,
@@ -24,6 +25,9 @@ await test('says how far a reading got', async () => {
   assert.equal(readingText({ status: 'failed', error: 'No model.' }), 'No model.');
   assert.equal(itemNote({ name: 'AMUL', what: 'milk', category: 'Groceries', amount: 1 }), 'milk · Groceries');
   assert.equal(itemNote({ name: 'AMUL', amount: 1 }), '');
+  assert.equal(extraNote({ name: 'Discount', amount: -40.5, included: true }), 'already in the prices');
+  assert.equal(extraNote({ name: 'Delivery', amount: 40 }), '');
+  assert.equal(rupees(-6024.25), '-₹6,024.25');
   assert.equal(unreadText(1), "1 payment has a receipt that hasn't been read.");
   assert.equal(unreadText(15), "15 payments have receipts that haven't been read.");
 });

@@ -142,3 +142,14 @@ func TestReceiptLibrary(t *testing.T) {
 	require.False(t, view.Enabled)
 	require.True(t, view.CanEdit)
 }
+
+func TestReadingMarksADiscountAlreadyInThePrices(t *testing.T) {
+	r := model.Receipt{Currency: "INR", Total: 750, Items: []model.ReceiptItem{{Name: "SHIRT", Amount: 750}},
+		Extras: []model.ReceiptExtra{{Name: "You saved", Amount: -250}, {Name: "Bag", Amount: 0.25}}}
+	got := documentReading(model.ReceiptRead{Receipt: &r}, 750, nil)
+	require.Empty(t, got.Problem)
+	require.True(t, got.Extras[0].Included)
+	require.False(t, got.Extras[1].Included)
+	require.False(t, r.Extras[0].Included, "the stored reading stays as it was read")
+	require.False(t, documentReading(model.ReceiptRead{Receipt: &r}, 500, nil).Extras[0].Included)
+}

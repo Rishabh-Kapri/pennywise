@@ -6,7 +6,7 @@ import { layout } from '../../../components/layout';
 import { spacing } from '../../../theme';
 import { formatDayMonthYear } from '../../../utils/date';
 import { rupees } from '../../transactions/split';
-import { isPending, itemNote, ITEMS_SHOWN, readingText, readLabel, type DocumentReading } from '../reading';
+import { extraNote, isPending, itemNote, ITEMS_SHOWN, readingText, readLabel, type DocumentReading } from '../reading';
 
 function Line({ name, note, amount }: { name: string; note?: string; amount: number }) {
   return (
@@ -49,7 +49,7 @@ export function ReadingDetails({ reading, canEdit, onRead }: { reading: Document
             <Line key={index} name={item.name} note={itemNote(item)} amount={item.amount} />
           ))}
           {all || items.length <= ITEMS_SHOWN
-            ? extras.map((extra, index) => <Line key={`extra-${index}`} name={extra.name} amount={extra.amount} />)
+            ? extras.map((extra, index) => <Line key={`extra-${index}`} name={extra.name} note={extraNote(extra)} amount={extra.amount} />)
             : null}
           {reading.total ? (
             <View style={[layout.dividerTop, styles.total]}>

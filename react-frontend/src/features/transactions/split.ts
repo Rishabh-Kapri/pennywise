@@ -55,7 +55,7 @@ export function mainCategory(parts: readonly CategoryPart[]): string {
 }
 
 export const rupees = (amount: number) =>
-  `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: amount % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+  `${amount < 0 ? '-' : ''}₹${Math.abs(amount).toLocaleString('en-IN', { minimumFractionDigits: amount % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /** What keeps a split from being saved, in words, or null when it's ready. */
 export function splitProblem(total: number, parts: Parts): string | null {

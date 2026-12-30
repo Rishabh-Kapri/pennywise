@@ -40,6 +40,8 @@ type ReceiptItem struct {
 type ReceiptExtra struct {
 	Name   string  `json:"name"`
 	Amount float64 `json:"amount"`
+	// Included: a discount the item prices already have. It is set when shown.
+	Included bool `json:"included,omitempty"`
 }
 
 // ReceiptReadPayload is the receipt.read payload. It has no file: jobs are
