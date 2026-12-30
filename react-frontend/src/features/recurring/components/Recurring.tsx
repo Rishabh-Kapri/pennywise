@@ -5,7 +5,7 @@ import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { Button, Chip, ChipGroup } from '@/components/common';
 import { LoadingState, errorText } from '@/utils';
 import { getTodaysDate } from '@/utils/date.utils';
-import { EMPTY_FORM, toDraft, toForm, type RuleForm } from '../ruleForm';
+import { EMPTY_FORM, isDue, toDraft, toForm, type RuleForm } from '../ruleForm';
 import {
   createRecurringTransaction,
   deleteRecurringTransaction,
@@ -43,8 +43,7 @@ export default function Recurring() {
   }, [dispatch, loading]);
 
   const today = getTodaysDate();
-  const isDue = (rule: RecurringTransaction) => rule.mode !== 'track' && !rule.paused && rule.nextDate <= today;
-  const dueCount = rules.filter(isDue).length;
+  const dueCount = rules.filter((rule) => isDue(rule, today)).length;
 
   const closeForm = () => {
     setForm(null);
@@ -154,7 +153,7 @@ export default function Recurring() {
               <RecurringRule
                 key={rule.id}
                 rule={rule}
-                isDue={isDue(rule)}
+                isDue={isDue(rule, today)}
                 isConfirmingDelete={confirmDeleteId === rule.id}
                 onConfirmDelete={(asking) => setConfirmDeleteId(asking ? rule.id : null)}
                 onDelete={() => {

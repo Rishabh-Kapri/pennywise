@@ -133,6 +133,7 @@ func (r *accountRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.UU
 		       + COALESCE((SELECT SUM(g.amount) FROM asset_revaluations g WHERE g.account_id = a.id), 0) = 0
 		     AND NOT EXISTS (SELECT 1 FROM recurring_transactions r
 		                     WHERE r.budget_id = a.budget_id AND r.deleted = FALSE AND r.paused = FALSE
+		                       AND (r.end_date IS NULL OR r.next_date <= r.end_date)
 		                       AND (r.account_id = a.id OR r.payee_id = a.transfer_payee_id))))
 		 RETURNING `+accountColumns,
 		account.Name, account.Bank, account.Suffix, account.Closed, id, budgetId,

@@ -111,3 +111,25 @@ func TestPauseRecurringKeepsItsDate(t *testing.T) {
 	require.Equal(t, rule.NextDate, got.NextDate)
 	require.ErrorIs(t, rules.Pause(ctx, uuid.New(), rule.ID), repository.ErrNotFound)
 }
+
+// A rule past its end date posts nothing more, so it can't keep an account open.
+func TestFinishedRuleLetsAnAccountClose(t *testing.T) {
+	pool, _, s := setup(t)
+	rules, accounts := NewRecurringTransactionRepository(pool), NewAccountRepository(pool)
+	ctx := context.Background()
+	end := model.Date("2026-01-15")
+	rule, err := rules.Create(ctx, s.budgetID, model.RecurringTransaction{
+		Name: "Locker rent", AccountID: s.account2ID, Amount: -100, Frequency: model.RecurringFrequencyMonthly, IntervalCount: 1,
+		NextDate: end, EndDate: &end,
+	})
+	require.NoError(t, err)
+	closing := model.Account{Name: "Retired wallet", Closed: true}
+	_, err = accounts.Update(ctx, s.budgetID, s.account2ID, closing)
+	require.ErrorIs(t, err, repository.ErrInUse, "its last payment is still to come")
+
+	moved, err := rules.MarkRun(ctx, *rule, "2026-02-15")
+	require.NoError(t, err)
+	require.True(t, moved)
+	_, err = accounts.Update(ctx, s.budgetID, s.account2ID, closing)
+	require.NoError(t, err)
+}

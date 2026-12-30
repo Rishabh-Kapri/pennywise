@@ -89,3 +89,58 @@ func TestRecurringMaterialize_StopsWhenAnotherRunGotThereFirst(t *testing.T) {
 	assert.Equal(t, repo.marks, txns.dates, "lost reservation must not invoke Create")
 	assert.Equal(t, txCounts{begun: 2, committed: 1, rolledBack: 1}, db.counts(), "the second occurrence's transaction was rolled back")
 }
+
+// editedRules is one stored rule that can be updated.
+type editedRules struct {
+	repository.RecurringTransactionRepository
+	rule model.RecurringTransaction
+}
+
+func (f *editedRules) GetById(context.Context, uuid.UUID, uuid.UUID) (*model.RecurringTransaction, error) {
+	rule := f.rule
+	return &rule, nil
+}
+
+func (f *editedRules) Update(_ context.Context, _, _ uuid.UUID, rule model.RecurringTransaction) error {
+	f.rule = rule
+	return nil
+}
+
+// A rule that has run past its end date can change as long as its dates don't.
+func TestRecurringUpdate_FinishedRuleKeepsItsDates(t *testing.T) {
+	ctx := newTxnFixture().ctx
+	rule := func(next, end model.Date) model.RecurringTransaction {
+		r := monthlyRule(next, 5)
+		r.EndDate = &end
+		return r
+	}
+	finished := rule("2026-11-05", "2026-10-05")
+	for _, tc := range []struct {
+		name        string
+		stored, new model.RecurringTransaction
+		ok          bool
+	}{
+		{"same dates", finished, rule("2026-11-05", "2026-10-05"), true},
+		{"extended", finished, rule("2026-11-05", "2026-12-05"), true},
+		{"another end, still past", finished, rule("2026-11-05", "2026-10-20"), false},
+		{"another next date, still past", finished, rule("2026-11-06", "2026-10-05"), false},
+		{"ended before its next date", rule("2026-11-05", "2026-12-05"), rule("2026-11-05", "2026-10-05"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &editedRules{rule: tc.stored}
+			svc := &RecurringTransactionService{repo: repo, transactions: &fakeCreatingTxnService{}}
+			tc.new.Paused = true
+
+			_, err := svc.Update(ctx, uuid.New(), tc.new)
+
+			if tc.ok {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, model.ErrEndBeforeNext)
+			}
+			assert.Equal(t, tc.ok, repo.rule.Paused)
+		})
+	}
+	_, err := (&RecurringTransactionService{repo: &editedRules{rule: finished}, transactions: &fakeCreatingTxnService{}}).Create(ctx, finished)
+	require.ErrorIs(t, err, model.ErrEndBeforeNext, "a new rule can't start finished")
+}
