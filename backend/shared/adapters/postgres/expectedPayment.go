@@ -72,10 +72,19 @@ const expectedRows = `SELECT p.*,replace(replace(replace(p.party,'\','\\'),'%','
   WHERE m.expected_id=p.id),0) AS received
  FROM expected_payments p WHERE p.budget_id=$1`
 
+// refundLimit is the most a single refund can claim on purchase t. Stopping
+// an expectation releases its amount, as in the refund notice picker.
+func refundLimit(except string) string {
+	return `-t.amount::numeric(14,2)-coalesce((SELECT sum(f.amount) FROM expected_payments f
+ WHERE f.transaction_id=t.id AND f.kind='refund' AND f.closed_at IS NULL AND f.id IS DISTINCT FROM ` + except + `),0)`
+}
+
 func (r *expectedPaymentRepo) ExpectedPayments(ctx context.Context, b uuid.UUID, transaction *uuid.UUID, today string) ([]model.ExpectedPayment, error) {
 	return queryValue[[]model.ExpectedPayment](ctx, r, `WITH e AS (`+expectedRows+`
   AND ($2::uuid IS NULL OR p.transaction_id=$2 OR p.id IN (SELECT expected_id FROM expected_payment_matches WHERE transaction_id=$2)))
  SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'kind',e.kind,'party',e.party,'amount',e.amount,'received',e.received,
+  'refundLimit',CASE WHEN e.kind='refund' AND e.closed_at IS NULL THEN
+   (SELECT greatest(0,`+refundLimit("e.id")+`) FROM transactions t WHERE t.id=e.transaction_id) END,
   'dueDate',e.due_date,'note',e.note,'status',s.status,
   'transaction',(SELECT `+splitTransactionJSON+` FROM transactions t WHERE t.id=e.transaction_id),
   'matches',(SELECT coalesce(jsonb_agg(`+splitTransactionJSON+` ORDER BY t.date),'[]') FROM expected_payment_matches m JOIN transactions t ON t.id=m.transaction_id
@@ -98,6 +107,33 @@ func (r *expectedPaymentRepo) ExpectedCandidates(ctx context.Context, b, id uuid
 }
 
 func (r *expectedPaymentRepo) SaveExpected(ctx context.Context, op model.AuditOperation, id uuid.UUID, in model.ExpectedPaymentInput, create bool) error {
+	return r.InTx(ctx, func(ctx context.Context) error {
+		return r.saveExpected(ctx, op, id, in, create)
+	})
+}
+
+func (r *expectedPaymentRepo) saveExpected(ctx context.Context, op model.AuditOperation, id uuid.UUID, in model.ExpectedPaymentInput, create bool) error {
+	var before float64
+	if !create {
+		// Edits cannot change the kind or purchase. Use the stored values.
+		err := r.Executor(ctx).QueryRow(ctx, `SELECT amount,kind,transaction_id FROM expected_payments
+ WHERE id=$1 AND budget_id=$2 FOR UPDATE`, id, op.BudgetID).Scan(&before, &in.Kind, &in.TransactionID)
+		if err != nil {
+			return err
+		}
+	}
+	if in.Kind == "refund" && in.TransactionID != nil && (create || !in.Closed) {
+		// Lock first, then sum in a fresh READ COMMITTED snapshot so a concurrent
+		// save that held the purchase lock is included.
+		if err := r.execOne(ctx, notFoundError("purchase"), `SELECT 1 FROM transactions
+ WHERE id=$1 AND budget_id=$2 FOR NO KEY UPDATE`, in.TransactionID, op.BudgetID); err != nil {
+			return err
+		}
+		if err := r.execOne(ctx, notFoundError("purchase"), `SELECT 1 FROM transactions t
+ WHERE t.id=$1 AND t.budget_id=$2 AND $3::numeric<=`+refundLimit("$4::uuid"), in.TransactionID, op.BudgetID, in.Amount, id); err != nil {
+			return err
+		}
+	}
 	if create {
 		// The purchase must be money that left, and can't be refunded for more
 		// than it cost.
@@ -111,12 +147,7 @@ func (r *expectedPaymentRepo) SaveExpected(ctx context.Context, op model.AuditOp
 
 		return r.audit(ctx, op, id, "CREATE", "amount", nil, in.Amount)
 	}
-	before, err := queryValue[float64](ctx, r,
-		`SELECT amount FROM expected_payments WHERE id=$1 AND budget_id=$2 FOR UPDATE`, id, op.BudgetID)
-	if err != nil {
-		return err
-	}
-	err = r.execOne(ctx, notFoundError("purchase"), `UPDATE expected_payments p SET party=$3,amount=$4::numeric,due_date=$5::text::date,note=$6,updated_at=now(),
+	err := r.execOne(ctx, notFoundError("purchase"), `UPDATE expected_payments p SET party=$3,amount=$4::numeric,due_date=$5::text::date,note=$6,updated_at=now(),
  closed_at=CASE WHEN $7 THEN coalesce(closed_at,now()) END
  WHERE id=$1 AND budget_id=$2 AND (kind='lent' OR transaction_id IS NULL OR $4::numeric<=(SELECT -amount::numeric(14,2) FROM transactions WHERE id=p.transaction_id))`,
 		id, op.BudgetID, in.Party, in.Amount, in.DueDate, in.Note, in.Closed)

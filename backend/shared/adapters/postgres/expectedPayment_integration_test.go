@@ -124,3 +124,43 @@ func TestExpectedPayments(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Amazon", history[0].Changes[0].Label)
 }
+
+func TestRefundLimit(t *testing.T) {
+	m := newMoneyBudget(t)
+	repo := NewExpectedPaymentRepository(m.pool)
+	purchase := m.create(t, m.txn(m.checking, nil, "2026-03-01", -1000)).ID
+	save := func(id uuid.UUID, amount float64, create, closed bool) error {
+		in := model.ExpectedPaymentInput{Party: "Books", Amount: amount, Closed: closed}
+		if create {
+			in.Kind, in.TransactionID = "refund", &purchase
+		}
+		return m.audited(func(ctx context.Context, op model.AuditOperation) error {
+			return repo.SaveExpected(ctx, op, id, in, create)
+		})
+	}
+
+	// Exactly one of these simultaneous creates may reserve ₹700.
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for range 2 {
+		go func() {
+			<-start
+			results <- save(uuid.New(), 700, true, false)
+		}()
+	}
+	close(start)
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
+	}
+	require.NoError(t, first)
+	require.ErrorIs(t, second, repository.ErrNotFound)
+	id := uuid.New()
+	require.ErrorIs(t, save(id, 500, true, false), repository.ErrNotFound)
+	require.NoError(t, save(id, 300, true, false))
+	require.NoError(t, save(id, 299.99, false, false))
+	require.ErrorIs(t, save(id, 300.01, false, false), repository.ErrNotFound)
+	require.NoError(t, save(id, 299.99, false, true))
+	require.NoError(t, save(uuid.New(), 300, true, false))
+	require.ErrorIs(t, save(id, 299.99, false, false), repository.ErrNotFound)
+}
