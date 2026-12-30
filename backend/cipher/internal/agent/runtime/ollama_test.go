@@ -97,3 +97,25 @@ func TestToolErrorsSayWhatTheModelCanDo(t *testing.T) {
 	require.NotContains(t, hidden, "10.0.0.1")
 	require.Contains(t, hidden, "Don't guess")
 }
+
+// The same when the answer isn't streamed.
+func TestOllamaReasoningWithoutStreaming(t *testing.T) {
+	var requests []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		requests = append(requests, body)
+		if len(requests) == 1 {
+			fmt.Fprintln(w, `{"message":{"role":"assistant","thinking":"I need the total.","tool_calls":[{"function":{"name":"x","arguments":{}}}]},"done":true,"done_reason":"stop"}`)
+			return
+		}
+		fmt.Fprintln(w, `{"message":{"role":"assistant","content":"Done."},"done":true,"done_reason":"stop"}`)
+	}))
+	defer server.Close()
+	client, err := providers.NewUserOllamaClient(server.URL, "", server.Client(), 0)
+	require.NoError(t, err)
+	_, err = newTestAgent(t, client, Config{}, "x").Run(testContext(t), ask("How much?"), SystemPrompt{})
+	require.NoError(t, err)
+	messages := requests[1]["messages"].([]any)
+	require.Equal(t, "I need the total.", messages[len(messages)-2].(map[string]any)["thinking"])
+}

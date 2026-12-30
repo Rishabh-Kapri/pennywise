@@ -68,9 +68,12 @@ type purchaseRow struct {
 	Payee    string `json:"payee,omitempty"`
 	// Category is where the user filed the payment, several when it is split.
 	Category string `json:"category,omitempty"`
-	Bought   string `json:"bought"`
-	// Items says which category each went to, when the payment is split.
-	Items         map[string][]string `json:"itemsByCategory,omitempty"`
+	// Items are the things on the receipt, each on its own so that a model can
+	// pick from them. Bought is the remembered line, when the receipt is gone.
+	Items  []string `json:"items,omitempty"`
+	Bought string   `json:"bought,omitempty"`
+	// ByCategory takes the place of Items when the payment is split.
+	ByCategory    map[string][]string `json:"itemsByCategory,omitempty"`
 	TransactionID string              `json:"transactionId,omitempty"`
 }
 
@@ -90,7 +93,7 @@ func (t FindPurchasesTool) Definition() sharedModel.ToolDefiniton {
 		Name: findPurchasesToolName,
 		Description: "Find things the user bought, from their receipts: what was bought and on which day. " +
 			"It searches by words and by meaning, so results can be about other things: use only the ones that match. " +
-			"category is where the user filed the payment, and tells what kind of purchase it was. Go by it, not by the things alone: noodles or a drink from a café or restaurant are a meal out, not snacks or groceries from a shop. When the user asks for one kind, leave the other out, or name it apart. The name printed on the receipt is in brackets. Ask once for each thing or time the user wants to know about. No amounts: get_transaction has them, by transactionId.",
+			"category is where the user filed the payment, and tells what kind of purchase it was. Things from a café or restaurant are a meal out, not shopping. The name printed on the receipt is in brackets. Ask once for each thing or time the user wants to know about. No amounts: get_transaction has them, by transactionId.",
 		InputSchema: sharedModel.ToolSchema{
 			Type: "object",
 			Properties: map[string]sharedModel.ToolSchema{
@@ -193,6 +196,12 @@ func (t FindPurchasesTool) Execute(ctx context.Context, call sharedModel.ToolCal
 		// search of one month.
 		result.Note = "Only these days were searched. If the user also asks about any other time, such as when they last bought something, search again for that. "
 	}
+	if q.Text != "" && len(found) > 0 {
+		// Said with the results as well as in the description. Told only there,
+		// Qwen 9B answered "snacks" with a café's ramen and the milk.
+		result.Note += fmt.Sprintf("These are the closest purchases, not all of them %[1]q. Go through the items one by one and name only those that are %[1]q, leaving out the rest of the same receipt. "+
+			"A purchase whose category is for eating out is a meal at that place, not something bought from a shop: leave it out unless the user asked about meals or that food.", q.Text)
+	}
 	if len(found) == 0 {
 		result.Note += "No receipt read by Pennywise matches. The user may have bought it without adding a receipt."
 	}
@@ -222,16 +231,24 @@ func (t FindPurchasesTool) addRecords(ctx context.Context, q sharedModel.MemoryE
 		row.TransactionID, row.Payee = shortID(r.TransactionID), r.Payee
 		categories := slices.DeleteFunc(slices.Clone(r.Categories), sharedModel.IsUncategorized)
 		row.Category = strings.Join(categories, ", ")
+		if len(r.Items) > 0 {
+			row.Bought = ""
+		}
 		if len(r.Categories) < 2 {
+			for _, it := range r.Items {
+				row.Items = append(row.Items, memory.ThingBought(it.What, it.Name))
+			}
 			// The receipt's own suggestion for an item goes by what it is, so it
 			// would call a restaurant's noodles groceries.
 			continue
 		}
-		row.Items = map[string][]string{}
+		row.ByCategory = map[string][]string{}
 		for _, it := range r.Items {
-			if it.Category != "" {
-				row.Items[it.Category] = append(row.Items[it.Category], memory.ThingBought(it.What, it.Name))
+			category := it.Category
+			if category == "" {
+				category = "no category"
 			}
+			row.ByCategory[category] = append(row.ByCategory[category], memory.ThingBought(it.What, it.Name))
 		}
 	}
 	return nil

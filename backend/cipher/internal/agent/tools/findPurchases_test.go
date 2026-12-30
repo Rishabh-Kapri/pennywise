@@ -69,9 +69,12 @@ func TestFindPurchasesSaysHowTheyWereFiled(t *testing.T) {
 		require.NoError(t, json.Unmarshal(again, &rows[i]))
 	}
 	require.Equal(t, []string{"Noodle Bar", "Eating out", cafe.String()[:8]}, []string{rows[0].Payee, rows[0].Category, rows[0].TransactionID})
-	require.Empty(t, rows[0].Items, "the receipt's guess would contradict the user")
+	require.Equal(t, []string{"RAMEN"}, rows[0].Items)
+	require.NotContains(t, res.Content[0].Text, `"RAMEN","Groceries"`, "the receipt's guess would contradict the user")
+	require.Empty(t, rows[0].Bought)
 	require.Equal(t, "Groceries, Home", rows[1].Category)
-	require.Equal(t, map[string][]string{"Groceries": {"chips (PRINGLES)"}, "Home": {"LED 9W"}}, rows[1].Items)
+	require.Equal(t, map[string][]string{"Groceries": {"chips (PRINGLES)"}, "Home": {"LED 9W"}, "no category": {"UNPLACED"}}, rows[1].ByCategory)
+	require.Equal(t, "x", rows[3].Bought)
 	require.Empty(t, rows[2].Category)
 	require.Empty(t, rows[3].TransactionID, "nothing known of it any more")
 }
@@ -105,7 +108,7 @@ func TestFindPurchases(t *testing.T) {
 	got, err = run(`{"item":"tiffin box","order":"newest","limit":1}`)
 	require.NoError(t, err)
 	require.Equal(t, 8, p.asked.Limit, "the best match alone needn't be the newest")
-	require.Empty(t, got.Note)
+	require.Contains(t, got.Note, `name only those that are "tiffin box"`)
 	got, err = run(`{"from":"2026-10-05"}`)
 	require.NoError(t, err)
 	require.Equal(t, "2026-10-05", got.From)

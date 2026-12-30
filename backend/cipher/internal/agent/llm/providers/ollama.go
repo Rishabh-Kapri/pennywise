@@ -197,7 +197,8 @@ func fromOllamaRes(res ollamaChatRes) *sharedModel.ChatResponse {
 	}
 
 	return &sharedModel.ChatResponse{
-		Model: res.Model,
+		Model:     res.Model,
+		Reasoning: res.Message.Thinking,
 		Message: sharedModel.AgentMessage{
 			Role:      sharedModel.RoleAssistant,
 			Content:   content,
