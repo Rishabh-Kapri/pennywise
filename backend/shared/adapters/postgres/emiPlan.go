@@ -42,9 +42,15 @@ func (r *emiPlanRepo) EMIPlans(ctx context.Context, b uuid.UUID, transaction *uu
 
 func (r *emiPlanRepo) MatchInstalments(ctx context.Context, b uuid.UUID) error {
 	// A month that has its instalment takes no other, and the closest debit wins.
-	return r.exec(ctx, `WITH due AS (
+	// Keep links for undo until a visible plan needs the debit. A user's
+	// refusal always blocks automatic matching, even on a hidden plan.
+	return r.exec(ctx, `WITH hidden AS (
+  SELECT e.id FROM emi_plans e JOIN transactions s ON s.id=e.purchase_id
+  WHERE e.budget_id=$1 AND (s.deleted OR s.amount>=0)
+ ), due AS (
   SELECT e.id,e.purchase_id,e.instalment,s.account_id,(e.first_date+make_interval(months=>k))::date AS on_date
-  FROM emi_plans e JOIN transactions s ON s.id=e.purchase_id CROSS JOIN LATERAL generate_series(0,e.months-1) k WHERE e.budget_id=$1
+  FROM emi_plans e JOIN transactions s ON s.id=e.purchase_id AND NOT s.deleted AND s.amount<0
+  CROSS JOIN LATERAL generate_series(0,e.months-1) k WHERE e.budget_id=$1
  ), free AS (
   SELECT d.* FROM due d WHERE NOT EXISTS (SELECT FROM emi_instalments i JOIN transactions t ON t.id=i.transaction_id
    WHERE i.plan_id=d.id AND NOT i.refused AND `+livePayment+` AND t.date::date BETWEEN d.on_date-14 AND d.on_date+14)
@@ -53,9 +59,12 @@ func (r *emiPlanRepo) MatchInstalments(ctx context.Context, b uuid.UUID) error {
    row_number() OVER (PARTITION BY t.id ORDER BY abs(t.date::date-f.on_date),f.id) AS b
   FROM free f JOIN transactions t ON t.budget_id=$1 AND t.account_id=f.account_id AND `+livePayment+` AND t.transfer_account_id IS NULL
    AND t.id<>f.purchase_id AND abs(-t.amount::numeric(14,2)-f.instalment)<1 AND t.date::date BETWEEN f.on_date-14 AND f.on_date+14
-   AND NOT EXISTS (SELECT FROM emi_instalments i WHERE i.transaction_id=t.id)
+   AND NOT EXISTS (SELECT FROM emi_instalments i WHERE i.transaction_id=t.id
+    AND (i.refused OR i.plan_id NOT IN (SELECT id FROM hidden)))
  )
- INSERT INTO emi_instalments(transaction_id,plan_id) SELECT txn,id FROM pairs WHERE a=1 AND b=1 ON CONFLICT DO NOTHING`,
+ INSERT INTO emi_instalments(transaction_id,plan_id) SELECT txn,id FROM pairs WHERE a=1 AND b=1
+ ON CONFLICT (transaction_id) DO UPDATE SET plan_id=excluded.plan_id
+ WHERE NOT emi_instalments.refused AND emi_instalments.plan_id IN (SELECT id FROM hidden)`,
 		b,
 	)
 }
