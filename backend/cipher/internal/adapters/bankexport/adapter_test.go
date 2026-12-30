@@ -200,3 +200,55 @@ func TestBankExportVariants(t *testing.T) {
 		})
 	}
 }
+
+// The balance check can't catch a wrong direction on the first row: the
+// opening balance is worked out from it.
+func TestDirectionLabels(t *testing.T) {
+	read := func(t *testing.T, direction string) *sharedModel.StatementSection {
+		t.Helper()
+		csv := "Date,Description,Amount,Direction,Balance\n01/01/26,Acme,500," + direction + ",1500"
+		res, err := New().ExtractStatement(context.Background(), []byte(csv), nil)
+		require.NoError(t, err)
+		require.Len(t, res.Sections, 1)
+		return &res.Sections[0]
+	}
+	for _, label := range []string{"C", "Cr", "Cr.", "(CR)", "Credit", "Deposit", "In", "Inflow", "Incoming", "+", "Money In", "money  in", "MONEY_IN", "Money-In", "Paid in", "Received"} {
+		t.Run(label, func(t *testing.T) {
+			s := read(t, label)
+			assert.Equal(t, 500.0, s.Rows[0].SignedAmount())
+			assert.Equal(t, 1000.0, *s.OpeningBalance)
+		})
+	}
+	for _, label := range []string{"D", "Dr", "Dr.", "(DR)", "Debit", "Withdrawal", "Out", "Outflow", "Outgoing", "-", "Money Out", "money  out", "MONEY_OUT", "Money-Out", "Paid out", "Sent"} {
+		t.Run(label, func(t *testing.T) {
+			s := read(t, label)
+			assert.Equal(t, -500.0, s.Rows[0].SignedAmount())
+			assert.Equal(t, 2000.0, *s.OpeningBalance)
+		})
+	}
+}
+
+func TestUnreadableDirection(t *testing.T) {
+	const header = "Date,Description,Amount,Direction,Balance\n"
+	const shop = "01/01/26,Shop,10,Debit,90\n"
+	for name, tc := range map[string]struct{ rows, err string }{
+		"unknown":         {shop + "02/01/26,Acme,20,Sideways,110", "direction at CSV record 3"},
+		"both":            {shop + "02/01/26,Acme,20,Dr/Cr,110", "direction at CSV record 3"},
+		"punctuation":     {shop + "02/01/26,Acme,20,?,110", "direction at CSV record 3"},
+		"blank":           {shop + "02/01/26,Acme,20,,110", "direction at CSV record 3"},
+		"column missing":  {shop + "02/01/26,Acme,20", "direction at CSV record 3"},
+		"after the table": {shop + "Total,,10,,\n02/01/26,Acme,20,Sideways,110", "another payment appears after the end of the CSV table at record 4"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := New().ExtractStatement(context.Background(), []byte(header+tc.rows), nil)
+			assert.ErrorContains(t, err, tc.err)
+		})
+	}
+
+	// Nothing to get wrong: no money moved, or the amount says it went out.
+	res, err := New().ExtractStatement(context.Background(),
+		[]byte(header+"01/01/26,Mandate check,0,,100\n01/01/26,Card check,0.00,N/A,100\n02/01/26,Shop,-10,,90"), nil)
+	require.NoError(t, err)
+	require.Len(t, res.Sections[0].Rows, 1)
+	assert.Equal(t, -10.0, res.Sections[0].Rows[0].SignedAmount())
+}
