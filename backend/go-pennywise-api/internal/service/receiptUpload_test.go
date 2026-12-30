@@ -29,6 +29,8 @@ type billWorld struct {
 	read     *model.Receipt
 	queued   []string
 	files    map[string][]byte
+
+	createErr error // what adding its transaction fails with
 }
 
 type billUploads struct {
@@ -90,6 +92,9 @@ func (b billBroker) Enqueue(_ context.Context, _ string, payload []byte, _ ...jo
 type billTxns struct{ w *billWorld }
 
 func (s billTxns) CreateInTx(_ context.Context, txn model.Transaction) ([]model.Transaction, error) {
+	if s.w.createErr != nil {
+		return nil, s.w.createErr
+	}
 	txn.ID = uuid.New()
 	s.w.created = append(s.w.created, txn)
 	return []model.Transaction{txn}, nil

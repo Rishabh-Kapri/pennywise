@@ -100,7 +100,7 @@ export function RuleEditor({
 }) {
   const dispatch = useAppDispatch();
   const saving = useAppSelector(selectRecurringSaving);
-  const { accountOptions, payeeOptions, categoryOptions } = usePickerOptions();
+  const { accountOptions, allPayeeOptions, categoryOptions } = usePickerOptions();
   const [form, setForm] = useState(initial);
   const [overlay, setOverlay] = useState<RulePicker | null>(null);
   const [keypadOpen, setKeypadOpen] = useState(!editingId);
@@ -150,7 +150,7 @@ export function RuleEditor({
           <RuleAmountField form={form} open={keypadOpen} onOpen={setKeypadOpen} onChange={update} />
 
           <PickerField label="Account" value={nameOf(accountOptions, form.accountId)} placeholder="Choose account" onPress={() => setOverlay('account')} />
-          <PickerField label="Payee" value={nameOf(payeeOptions, form.payeeId)} placeholder="Choose payee" onPress={() => setOverlay('payee')} />
+          <PickerField label="Payee" value={nameOf(allPayeeOptions, form.payeeId)} placeholder="Choose payee" onPress={() => setOverlay('payee')} />
           <PickerField label="Category" value={nameOf(categoryOptions, form.categoryId)} placeholder="Uncategorized" onPress={() => setOverlay('category')} />
 
           <RuleIntervalField form={form} onChange={update} onFocus={() => setKeypadOpen(false)} />

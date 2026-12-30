@@ -80,6 +80,29 @@ func (r *undoRepo) TransactionInverse(ctx context.Context, budget, id uuid.UUID)
 	if len(kept) == 0 {
 		return nil, repository.ErrAuditConflict
 	}
+	// Preview and confirmation both come through here. Lock both sides of
+	// account moves in a consistent order, including accounts still open.
+	// A note or category edit leaves the ledger posting unchanged.
+	closed, err := queryValue[bool](ctx, r, `WITH affected AS (
+ SELECT t.account_id AS current_account, prior.account_id AS restored_account
+ FROM jsonb_to_recordset($2::jsonb) AS step("transactionId" uuid, patch jsonb)
+ JOIN transactions t ON t.budget_id=$1 AND t.id=step."transactionId"
+ CROSS JOIN LATERAL jsonb_populate_record(t,step.patch) AS prior
+ WHERE (t.account_id,t.amount,t.date,t.deleted,t.status='REJECTED')
+ IS DISTINCT FROM (prior.account_id,prior.amount,prior.date,prior.deleted,prior.status='REJECTED')
+ AND ((NOT t.deleted AND t.status<>'REJECTED') OR (NOT prior.deleted AND prior.status<>'REJECTED'))
+ ), locked AS (
+ SELECT a.closed FROM accounts a WHERE a.budget_id=$1 AND a.id IN (
+ SELECT current_account FROM affected UNION SELECT restored_account FROM affected)
+ ORDER BY a.id FOR SHARE
+ )
+ SELECT coalesce(bool_or(closed),false) FROM locked`, budget, kept)
+	if err != nil {
+		return nil, err
+	}
+	if closed {
+		return nil, repository.ErrUndoClosedAccount
+	}
 	return kept, nil
 }
 
