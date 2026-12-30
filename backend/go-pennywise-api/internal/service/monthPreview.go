@@ -95,6 +95,8 @@ func previewMonths(in forecastInput, n int) model.MonthPreviews {
 		for _, item := range items {
 			switch {
 			case item.Date[:7] != month || item.ToAccountID != nil:
+			case item.Kind == "posted" && (item.Amount > 0 || item.CategoryID == nil || !known[*item.CategoryID]):
+				// Ready to Assign has it already, whatever its date.
 			case item.Amount > 0:
 				p.Income += item.Amount
 			case item.CategoryID != nil && known[*item.CategoryID]:
