@@ -42,7 +42,7 @@ export function TransactionTable({
 
   const { txn: selectedTxn, inlineEditingId, isAddingNew, select, editInline } = open;
   const { saveInput, autoSave } = saves;
-  const { tickedIds, toggle } = selection;
+  const { ticked, toggle } = selection;
   const rowProps = useMemo(
     () => ({
       listItems,
@@ -50,7 +50,7 @@ export function TransactionTable({
       isAddingNew,
       selectedTxn,
       inlineEditingId,
-      tickedIds,
+      ticked,
       onSelect: select,
       onEditInline: editInline,
       onInputBlur: saveInput,
@@ -63,7 +63,7 @@ export function TransactionTable({
       isAddingNew,
       selectedTxn,
       inlineEditingId,
-      tickedIds,
+      ticked,
       select,
       editInline,
       saveInput,
