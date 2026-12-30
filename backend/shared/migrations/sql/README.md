@@ -91,6 +91,7 @@ top to bottom with no ALTER history to replay.
 | `00082_user_removal` | Purge history of permanently removed budgets and retry local file cleanup |
 | `00083_loan_split_edits` | Keep corrected loan allocations across approval and note edits |
 | `00088_read_attached_receipts` | Whether a budget's receipts are read as soon as they're attached |
+| `00089_budget_transaction_ids` | `budget_transactions.id`: the transaction behind each row that counts in the budget |
 
 ## Commands (from `backend/go-pennywise-api`)
 

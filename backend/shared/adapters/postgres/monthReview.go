@@ -64,6 +64,8 @@ func (r *monthReviewRepo) MonthReview(ctx context.Context, b uuid.UUID, month st
 	return out, nil
 }
 
+// MonthDetail lists transactions from budget_transactions, which category_flows
+// adds up, so they always sum to the summary's spent.
 func (r *monthReviewRepo) MonthDetail(ctx context.Context, b, category uuid.UUID, month string) (model.MonthDetail, error) {
 	return queryValue[model.MonthDetail](ctx, r, `SELECT jsonb_build_object(
  'changes',(SELECT coalesce(jsonb_agg(jsonb_build_object('at',o.created_at,'kind',o.operation_type,
@@ -71,8 +73,9 @@ func (r *monthReviewRepo) MonthDetail(ctx context.Context, b, category uuid.UUID
    'other',coalesce((SELECT c.name FROM audit_history s JOIN categories c ON c.id=s.category_id WHERE s.budget_id=$1 AND s.operation_id=o.id AND s.category_id<>$2 LIMIT 1),'')) ORDER BY o.created_at),'[]')
   FROM audit_history h JOIN audit_operations o ON o.budget_id=h.budget_id AND o.id=h.operation_id
   WHERE h.budget_id=$1 AND h.entity_type='monthly_budgets' AND h.category_id=$2 AND h.month=$3 AND h.changes ? 'budgeted'),
- 'transactions',(SELECT coalesce(jsonb_agg(`+expectedTransactionJSON+` ORDER BY t.date DESC,t.id),'[]') FROM transaction_lines t JOIN accounts a ON a.id=t.account_id AND NOT a.deleted AND a.type IN ('checking','savings','creditCard')
-  WHERE t.budget_id=$1 AND t.category_id=$2 AND left(t.date,7)=$3 AND NOT t.deleted AND t.status<>'REJECTED'))`,
+ 'transactions',(SELECT coalesce(jsonb_agg(`+expectedTransactionJSON+` ORDER BY t.date DESC,t.id),'[]') FROM (
+   SELECT x.id,x.date,x.amount,x.account_id,x.category_id,p.payee_id FROM budget_transactions x JOIN transactions p ON p.id=x.id AND p.budget_id=x.budget_id
+   WHERE x.budget_id=$1 AND x.category_id=$2 AND left(x.date,7)=$3) t))`,
 		b, category, month,
 	)
 }
