@@ -20,7 +20,7 @@ type ExpectedPaymentRepository interface {
 	// MatchExpected links a posted credit. useCategory also gives the credit
 	// the category of the purchase; part picks one of a split purchase's
 	// categories when the amount doesn't say which. ErrAuditConflict when the credit already
-	// settles another expected payment.
+	// settles another expected payment, ErrNotFound when it cancels a card EMI.
 	MatchExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID, useCategory bool, part *uuid.UUID) error
 	// RefuseExpected keeps a credit from being suggested for it again.
 	RefuseExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID) error
