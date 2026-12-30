@@ -34,7 +34,7 @@ interface FilterList {
 
 /** The filters that take any number of values, each with what it can pick from. */
 export function useFilterLists(): FilterList[] {
-  const { payeeOptions, categoryOptions } = usePickerOptions();
+  const { allPayeeOptions, categoryOptions } = usePickerOptions();
   const accounts = useAppSelector((state) => state.accounts.allAccounts);
   const tags = useAppSelector((state) => state.tags.tags);
 
@@ -59,7 +59,7 @@ export function useFilterLists(): FilterList[] {
 
   return [
     { key: 'accountIds', label: 'Accounts', placeholder: 'Any account', options: accountOptions },
-    { key: 'payeeIds', label: 'Payees', placeholder: 'Any payee', options: payeeOptions },
+    { key: 'payeeIds', label: 'Payees', placeholder: 'Any payee', options: allPayeeOptions },
     { key: 'categoryIds', label: 'Categories', placeholder: 'Any category', options: categoryOptions },
     { key: 'tagIds', label: 'Tags', placeholder: 'Any tag', options: tagOptions }
   ];

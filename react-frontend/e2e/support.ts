@@ -21,9 +21,11 @@ export async function demo(page: Page) {
   };
   const accounts = await call('GET', 'accounts');
   return {
+    budgetId: headers['X-Budget-ID'] as string,
     send,
     get: (path: string) => call('GET', path),
     post: (path: string, data: unknown) => call('POST', path, data),
+    patch: (path: string, data: unknown) => call('PATCH', path, data),
     put: (path: string, data: unknown) => call('PUT', path, data),
     checking: accounts.find((a: { name: string }) => a.name === 'HDFC Checking') as { id: string; name: string },
   };

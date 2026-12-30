@@ -75,6 +75,9 @@ func (s *RecurringTransactionService) validateRule(ctx context.Context, rule *mo
 	if errors.Is(err, repository.ErrNotFound) {
 		return ErrRecurringRefs
 	}
+	if rule.Paused && errors.Is(err, ErrAccountClosed) {
+		return nil // it books nothing, and pausing is how to stop it
+	}
 	return err
 }
 
@@ -145,6 +148,13 @@ func (s *RecurringTransactionService) runDue(
 	for _, rule := range rules {
 		created, err := s.materializeRule(ctx, rule, today)
 		result.Created += created
+		if errors.Is(err, ErrAccountClosed) {
+			// It would fail again every hour. Its next date stays, so resuming it
+			// books what it missed.
+			if pauseErr := s.repo.Pause(ctx, rule.BudgetID, rule.ID); pauseErr != nil {
+				logger.Logger(ctx).Error("failed to pause a rule for a closed account", "ruleId", rule.ID, "error", pauseErr)
+			}
+		}
 		if err != nil {
 			// one bad rule must not stop the rest of the run
 			result.Skipped++
@@ -167,6 +177,9 @@ func (s *RecurringTransactionService) runDue(
 // Do not send database errors or wrapped causes back in a run report.
 func recurringFailureReason(err error) string {
 	var problem *errs.Error
+	if errors.Is(err, ErrAccountClosed) && errors.As(err, &problem) {
+		return problem.Message + ", so this was paused. Reopen the account or choose another, then resume it."
+	}
 	if errors.As(err, &problem) && problem.Code == errs.CodeInvalidArgument {
 		return problem.Message
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 
+	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
@@ -102,13 +103,35 @@ func TestTransactionHandler_ListNormalizedQuery(t *testing.T) {
 func TestTransactionHandler_BulkDelete(t *testing.T) {
 	id := uuid.New()
 
-	t.Run("deletes the ids", func(t *testing.T) {
+	t.Run("an older app sends only ids", func(t *testing.T) {
 		svc := &mockTransactionService{}
-		svc.On("BulkDelete", mock.Anything, []uuid.UUID{id}).Return(1, nil)
+		svc.On("BulkDelete", mock.Anything, []uuid.UUID{id}, map[uuid.UUID]int64(nil)).Return(1, nil)
 		w, c := makeReq("POST", "/transactions/bulk-delete", map[string]any{"ids": []uuid.UUID{id}})
 		newTransactionHandler(svc).BulkDelete(c)
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.JSONEq(t, `{"deleted":1}`, w.Body.String())
+	})
+
+	versions := map[uuid.UUID]int64{id: 3}
+	versioned := map[string]any{"ids": []uuid.UUID{id}, "versions": versions}
+
+	t.Run("passes the versions on", func(t *testing.T) {
+		svc := &mockTransactionService{}
+		svc.On("BulkDelete", mock.Anything, []uuid.UUID{id}, versions).Return(1, nil)
+		w, c := makeReq("POST", "/transactions/bulk-delete", versioned)
+		newTransactionHandler(svc).BulkDelete(c)
+		assert.Equal(t, http.StatusOK, w.Code)
+		svc.AssertExpectations(t)
+	})
+
+	t.Run("a changed transaction is a version conflict", func(t *testing.T) {
+		svc := &mockTransactionService{}
+		svc.On("BulkDelete", mock.Anything, []uuid.UUID{id}, versions).
+			Return(0, errs.New(errs.CodeTransactionVersionConflict, "changed"))
+		w, c := makeReq("POST", "/transactions/bulk-delete", versioned)
+		newTransactionHandler(svc).BulkDelete(c)
+		assert.Equal(t, http.StatusPreconditionFailed, w.Code)
+		assert.Contains(t, w.Body.String(), `"code":"TRANSACTION_VERSION_CONFLICT"`)
 	})
 
 	tooMany := make([]uuid.UUID, maxBulkDelete+1)
@@ -116,9 +139,14 @@ func TestTransactionHandler_BulkDelete(t *testing.T) {
 		tooMany[i] = uuid.New()
 	}
 	bad := map[string]any{
-		"no ids":   map[string]any{"ids": []uuid.UUID{}},
-		"not ids":  map[string]any{"ids": []string{"nope"}},
-		"too many": map[string]any{"ids": tooMany},
+		"no ids":                  map[string]any{"ids": []uuid.UUID{}},
+		"not ids":                 map[string]any{"ids": []string{"nope"}},
+		"too many":                map[string]any{"ids": tooMany},
+		"an id without a version": map[string]any{"ids": []uuid.UUID{id, uuid.New()}, "versions": versions},
+		"a version without an id": map[string]any{
+			"ids": []uuid.UUID{id}, "versions": map[uuid.UUID]int64{id: 3, uuid.New(): 1},
+		},
+		"empty versions": map[string]any{"ids": []uuid.UUID{id}, "versions": map[uuid.UUID]int64{}},
 	}
 	for name, body := range bad {
 		t.Run(name, func(t *testing.T) {
@@ -126,7 +154,7 @@ func TestTransactionHandler_BulkDelete(t *testing.T) {
 			w, c := makeReq("POST", "/transactions/bulk-delete", body)
 			newTransactionHandler(svc).BulkDelete(c)
 			assert.Equal(t, http.StatusBadRequest, w.Code)
-			svc.AssertNotCalled(t, "BulkDelete", mock.Anything, mock.Anything)
+			svc.AssertNotCalled(t, "BulkDelete", mock.Anything, mock.Anything, mock.Anything)
 		})
 	}
 }

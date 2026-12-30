@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"math"
 	"strings"
 	"time"
@@ -82,6 +83,11 @@ func (s *MessageTransactions) CreateTransaction(
 	}
 
 	txn, created, match, err := s.book(ctx, budgetID, account.ID, categoryID, p, byPerson)
+	if errors.Is(err, ErrAccountClosed) {
+		// Retrying can't help, and the message mustn't be lost: a person decides.
+		result.ClosedAccount = closedReason(err)
+		return result, nil
+	}
 	if err != nil {
 		return result, err
 	}
@@ -113,6 +119,15 @@ func (s *MessageTransactions) CreateTransaction(
 		s.notifier.created(ctx, budgetID, *txn)
 	}
 	return result, nil
+}
+
+// closedReason is ErrAccountClosed for the person who reviews the message.
+func closedReason(err error) string {
+	reason := "The account is closed"
+	if problem, ok := errors.AsType[*errs.Error](err); ok {
+		reason = problem.Message
+	}
+	return reason + ", so reopen it or choose another account or payee."
 }
 
 // book saves the transaction and what it came from in one database transaction,
