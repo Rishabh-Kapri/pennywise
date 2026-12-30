@@ -118,6 +118,111 @@ func TestRefundNotices(t *testing.T) {
 	require.Empty(t, list())
 }
 
+// A later notice is hidden only when it can be the same refund as an earlier one.
+func TestRefundNoticeOrders(t *testing.T) {
+	ctx := context.Background()
+	const day = "2026-12-20"
+	for _, tc := range []struct {
+		name          string
+		first, second string
+		offered       bool // whether the second is asked about too
+	}{
+		{"another order", "ORDER-A", "ORDER-B", true},
+		{"the same order", "ORDER-A", "ORDER-A", false},
+		{"the same order written differently", "ORDER-A 12", "#order a/12", false},
+		{"only the first has a number", "ORDER-A", "", false},
+		{"only the second has a number", "", "ORDER-A", false},
+		{"neither has a number", "", "", false},
+		{"only punctuation is no number", "ORDER-A", " - ", false},
+		{"numbers in another script", "क१२", "ख३४", true},
+	} {
+		for _, answer := range []string{"waiting", "accepted", "dismissed"} {
+			t.Run(tc.name+", first "+answer, func(t *testing.T) {
+				m := newMoneyBudget(t)
+				repo := NewExpectedPaymentRepository(m.pool)
+				save := func(key, reference string) {
+					t.Helper()
+					require.NoError(t, repo.SaveRefundNotice(ctx, m.budgetID, model.RefundRead{
+						Party: "Railbook", Amount: 700, SourceKey: "email:gmail:" + key, ReceivedOn: day, Reference: reference}))
+				}
+				list := func() []model.RefundNotice {
+					t.Helper()
+					got, err := repo.RefundNotices(ctx, m.budgetID)
+					require.NoError(t, err)
+					return got
+				}
+				save("1", tc.first)
+				require.Len(t, list(), 1)
+				want := 0
+				switch id := list()[0].ID; answer {
+				case "waiting":
+					want = 1
+				case "accepted":
+					op := model.AuditOperation{ID: uuid.New(), BudgetID: m.budgetID, Kind: "TEST"}
+					require.NoError(t, NewAudit(m.pool).Do(ctx, op, func(ctx context.Context) error {
+						_, err := repo.AcceptRefundNotice(ctx, op, id, nil)
+						return err
+					}))
+					// Accepted when the messages came, not when the test runs.
+					_, err := m.pool.Exec(ctx, `UPDATE expected_payments SET created_at=$2::text::date WHERE budget_id=$1`, m.budgetID, day)
+					require.NoError(t, err)
+				case "dismissed":
+					require.NoError(t, repo.DismissRefundNotice(ctx, m.budgetID, id))
+				}
+				if tc.offered {
+					want++
+				}
+				save("2", tc.second)
+				save("2", tc.second) // the job ran twice
+				require.Len(t, list(), want)
+				if tc.first == "" && tc.second != "" {
+					// The first now has the second's number, so another order is offered.
+					save("3", "ORDER-B")
+					require.Len(t, list(), want+1)
+				}
+			})
+		}
+	}
+}
+
+func TestRefundNoticeForPaymentsAlreadyExpected(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name    string
+		linked  []string // references of the notices the payment came from
+		read    string
+		offered bool
+	}{
+		{"added by hand", nil, "ORDER-A", false},
+		{"added by hand, no number read", nil, "", false},
+		{"from a notice without a number", []string{""}, "ORDER-A", false},
+		{"from another order", []string{"ORDER-B"}, "ORDER-A", true},
+		{"one of several is this order", []string{"ORDER-B", "order a"}, "ORDER-A", false},
+		{"none of several is this order", []string{"ORDER-B", "ORDER-C"}, "ORDER-A", true},
+		{"one of several has no number", []string{"", "ORDER-B"}, "ORDER-A", true},
+		{"several, no number read", []string{"ORDER-B", "ORDER-C"}, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newMoneyBudget(t)
+			repo := NewExpectedPaymentRepository(m.pool)
+			expected := uuid.New()
+			_, err := m.pool.Exec(ctx, `INSERT INTO expected_payments(id,budget_id,kind,party,amount,created_at) VALUES($1,$2,'refund','Railbook',700,'2026-12-20')`, expected, m.budgetID)
+			require.NoError(t, err)
+			for _, reference := range tc.linked {
+				// Too old to be matched as notices, so only the payment can hide it.
+				_, err := m.pool.Exec(ctx, `INSERT INTO refund_notices(budget_id,party,amount,reference,source_key,received_on,settled_at,expected_id)
+ VALUES($1,'Railbook',700,$2,$3,'2026-09-01',now(),$4)`, m.budgetID, reference, uuid.NewString(), expected)
+				require.NoError(t, err)
+			}
+			require.NoError(t, repo.SaveRefundNotice(ctx, m.budgetID, model.RefundRead{
+				Party: "Railbook", Amount: 700, SourceKey: "email:gmail:1", ReceivedOn: "2026-12-20", Reference: tc.read}))
+			got, err := repo.RefundNotices(ctx, m.budgetID)
+			require.NoError(t, err)
+			require.Equal(t, tc.offered, len(got) == 1)
+		})
+	}
+}
+
 func TestSoundsLike(t *testing.T) {
 	m := newMoneyBudget(t)
 	for _, tc := range []struct {
