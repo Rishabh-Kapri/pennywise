@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { finish, test } from './harness.mts';
-import reducer, { clearAgentChat, createAgentRun, fetchAgentConversationMessages, selectAgentConversation } from '../src/features/agent/store/agentSlice.ts';
+import reducer, { cancelAgentRun, clearAgentChat, createAgentRun, fetchAgentConversationMessages, selectAgentConversation } from '../src/features/agent/store/agentSlice.ts';
 import { agentAction, isOwnAgentMessage, type WebSocketMessage } from '../src/features/websocket/agentRoom.ts';
 
 const BUDGET = 'b1';
@@ -65,6 +65,20 @@ await test('text and tools keep their order', async () => {
   );
   assert.equal(state.messages.length, 2);
   assert.deepEqual(state.messages[1].parts?.map((part) => part.type), ['TEXT', 'TOOL_CALL', 'REASONING', 'TEXT']);
+});
+
+await test('Stop ends the answer once, whichever says so first', async () => {
+  const arg = { conversationId: CHAT, runId: 'r1' };
+  const stopped = (status: 'CANCELLED' | 'COMPLETED') => cancelAgentRun.fulfilled({ status }, 'q', arg);
+  const writing = chatAfter(event('text_delta', 'You spent'));
+  const told = event('run_cancelled', { runId: 'r1' });
+  for (const state of [receive(reducer(writing, stopped('CANCELLED')), told), reducer(receive(writing, told), stopped('CANCELLED'))]) {
+    assert.deepEqual(texts(state), ['Hi', 'You spent', 'This answer was stopped.']);
+    assert.equal(state.runs[CHAT]?.isActive, false);
+  }
+  const late = receive(reducer(writing, stopped('CANCELLED')), event('text_delta', ' more'));
+  assert.equal(late.messages[1].text, 'You spent', 'words still on their way are left out');
+  assert.deepEqual(texts(reducer(writing, stopped('COMPLETED'))), ['Hi', 'You spent'], 'it had just finished');
 });
 
 await test('a tool with nothing to add still finishes', async () => {

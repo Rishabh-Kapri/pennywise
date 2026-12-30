@@ -1,7 +1,7 @@
 import { createAsyncThunk, createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { RootState } from '../../../app/store';
 import { apiClient } from '../../../utils/api';
-import { AGENT_ERROR_EVENT, TEXT_DELTA_EVENT } from '../agentEvents';
+import { AGENT_ERROR_EVENT, AGENT_MESSAGE_EVENT, STOPPED_TEXT, TEXT_DELTA_EVENT } from '../agentEvents';
 import type {
   AgentChatHistoryItem,
   AgentChatMessage,
@@ -144,6 +144,12 @@ export const createAgentRun = createAsyncThunk<AgentRun, CreateAgentRunArgs, { s
 
     return apiClient.post<AgentRun>('agent/runs', payload);
   }
+);
+
+/** Stops the answer a chat is waiting for. */
+export const cancelAgentRun = createAsyncThunk<Pick<AgentRun, 'status'>, { conversationId: string; runId: string }>(
+  'agent/cancelRun',
+  ({ runId }) => apiClient.post<AgentRun>(`agent/runs/${runId}/cancel`, {})
 );
 
 export const fetchAgentModels = createAsyncThunk<AgentModel[]>('agent/fetchModels', () =>
@@ -305,6 +311,14 @@ const agentSlice = createSlice({
         const { conversationId } = action.meta.arg;
         if (conversationId) state.runs[conversationId] = { id: null, isActive: false };
         syncCurrentChatHistory(state);
+      })
+      .addCase(cancelAgentRun.fulfilled, (state, action) => {
+        // It may have finished just before.
+        const text = action.payload.status === 'CANCELLED' ? STOPPED_TEXT : undefined;
+        agentSlice.caseReducers.endAgentRun(state, {
+          type: 'agent/endAgentRun',
+          payload: { ...action.meta.arg, eventName: AGENT_MESSAGE_EVENT, text }
+        });
       })
       .addCase(fetchAgentModels.fulfilled, (state, action) => {
         state.models = action.payload ?? [];

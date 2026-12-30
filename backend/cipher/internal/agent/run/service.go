@@ -69,7 +69,8 @@ func (s *AgentService) CancelRun(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-// Watch for a Stop delivered to another replica or a lost cancel request.
+// Watch for a Stop delivered to another replica or a lost cancel request, and
+// for a chat deleted while it is being answered.
 func (s *AgentService) watchRun(ctx context.Context, key runKey, cancel context.CancelFunc) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
@@ -79,7 +80,7 @@ func (s *AgentService) watchRun(ctx context.Context, key runKey, cancel context.
 			return
 		case <-ticker.C:
 			run, err := s.runs.GetRun(ctx, key.user, key.budget, key.id)
-			if err == nil && run.Status == sharedModel.AgentRunStatusCancelled {
+			if errs.HasCode(err, errs.CodeAgentRunNotFound) || err == nil && run.Status == sharedModel.AgentRunStatusCancelled {
 				cancel()
 				return
 			}

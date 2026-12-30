@@ -1,4 +1,4 @@
-import { AGENT_ERROR_EVENT } from '../agent/agentEvents';
+import { AGENT_ERROR_EVENT, AGENT_MESSAGE_EVENT, STOPPED_TEXT } from '../agent/agentEvents';
 import {
   appendAgentMessagePart,
   appendAgentReasoningDelta,
@@ -156,7 +156,7 @@ export function agentAction(message: WebSocketMessage) {
     case 'run_completed':
       return endAgentRun(target);
     case 'run_cancelled':
-      return endAgentRun({ ...target, eventName: 'agent::chat::message', text: 'This answer was stopped.' });
+      return endAgentRun({ ...target, eventName: AGENT_MESSAGE_EVENT, text: STOPPED_TEXT });
     case 'error':
       return endAgentRun({ ...target, eventName: AGENT_ERROR_EVENT, text: text.trim() || ERROR_FALLBACK_TEXT });
     default:

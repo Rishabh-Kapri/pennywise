@@ -55,6 +55,7 @@ func (c eventToolCalls) complete(index int, stepResult *sharedModel.StepResult) 
 
 /* ProcessStream accumulates the stream events into a single StepResult for that LLM call
 * Additionally it can call supplied callbacks for side effects, like logging, telemtry etc.
+* A model that repeats itself is given up on with StopReasonRepeating; cancel ctx after, to stop it.
  */
 func ProcessStream(
 	ctx context.Context,
@@ -66,8 +67,15 @@ func ProcessStream(
 	stepResult = sharedModel.StepResult{MaxTokens: req.MaxTokens}
 	var text strings.Builder
 	var reasoning strings.Builder
-	defer func() { stepResult.Reasoning = reasoning.String() }()
+	defer func() { stepResult.Reasoning, _ = cutRepeats(reasoning.String()) }()
 	var hasFunctionCall bool
+	var textWatch, reasoningWatch repeatWatch
+	repeating := func() sharedModel.StepResult {
+		log.Warn("llm is repeating itself, stopping it", "textBytes", text.Len(), "reasoningBytes", reasoning.Len())
+		stepResult.StopReason, stepResult.ToolCalls = sharedModel.StopReasonRepeating, nil
+		stepResult.Text, _ = cutRepeats(text.String())
+		return stepResult
+	}
 
 	activeTools := make(eventToolCalls)
 
@@ -92,10 +100,16 @@ func ProcessStream(
 				if handlerCallback.OnTextDelta != nil {
 					handlerCallback.OnTextDelta(event.Text)
 				}
+				if textWatch.stuck(&text) {
+					return repeating()
+				}
 			case sharedModel.ChunkEventReasoning:
 				reasoning.WriteString(event.Text)
 				if handlerCallback.OnReasoningDelta != nil {
 					handlerCallback.OnReasoningDelta(event.Text)
+				}
+				if reasoningWatch.stuck(&reasoning) {
+					return repeating()
 				}
 
 			case sharedModel.ChunkEventToolCallStart:
