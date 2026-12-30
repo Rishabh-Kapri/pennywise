@@ -133,6 +133,11 @@ type parser struct {
 }
 
 func (p *parser) add(line int, rec []string) error {
+	// Skipping a payment would leave a statement that still checks out. The
+	// card's loan table has dates and amounts of its own.
+	if p.cols != nil && p.next != "loans" && p.brokenDate(rec) {
+		return errs.New(errs.CodeStatementExtractFailed, "unreadable date at CSV record %d", line)
+	}
 	switch {
 	case p.cols == nil:
 		if p.cols = header(rec); p.cols == nil {
@@ -169,6 +174,51 @@ func (p *parser) add(line int, rec []string) error {
 		p.summary(rec)
 	}
 	return nil
+}
+
+// dateShaped finds a cell that starts like a date, real or not: "31/11/26",
+// "2026-13-01", "9.11.2026", "9 Nov". Totals ("10,000.00", "Total") don't.
+var dateShaped = regexp.MustCompile(`(?i)^(?:` +
+	`\d{1,2} ?[-/.] ?\d{1,2} ?[-/.] ?(?:\d{4}|\d{2})|` +
+	`\d{1,2},\d{1,2},\d{4}|` +
+	`\d{4} ?[-/.] ?\d{1,2} ?[-/.] ?\d{1,2}|` +
+	`(?:19|20)\d{6}|` +
+	`\d{1,2}[-/., ]*` + monthName + `|` +
+	monthName + `[-/., ]*\d{1,2}[-/., ]+\d{2,4}` +
+	`)(?:\D|$)`)
+
+const monthName = `(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*`
+
+// brokenDate tells a payment whose date can't be read from the bank's footer,
+// which can carry amounts too ("Total,,10"). A payment has something shaped
+// like a date, a narration and money, or its amount is exactly what takes the
+// row before it to its balance.
+func (p *parser) brokenDate(rec []string) bool {
+	c, when := p.cols, p.cols.when(rec)
+	if _, ok := parseDate(when); ok {
+		return false
+	}
+	var money []string // the filled debit, credit or amount cells
+	for _, i := range []int{c.debit, c.credit, c.amount} {
+		s := field(rec, i)
+		if v, ok := amount(s); (ok && v != 0) || (!ok && s != "" && s != "-") {
+			money = append(money, s)
+		}
+	}
+	if len(money) > 0 && field(rec, c.narration) != "" && dateShaped.MatchString(when) {
+		return true
+	}
+	if p.ended || len(p.s.Rows) == 0 || len(money) != 1 {
+		return false
+	}
+	prev := p.s.Rows[len(p.s.Rows)-1]
+	moved, ok := amount(money[0])
+	balance, hasBalance := amount(field(rec, c.balance))
+	if !ok || !hasBalance || prev.Balance == nil {
+		return false
+	}
+	return round(math.Abs(balance-*prev.Balance)) == math.Abs(moved) || // oldest first
+		balance == round(*prev.Balance-prev.SignedAmount()) // newest first
 }
 
 func (p *parser) section() sharedModel.StatementSection {
@@ -248,16 +298,25 @@ func header(rec []string) *columns {
 	return &c
 }
 
+// isoTime is the "T" between a date and its time: "2026-11-09T13:45:12".
+var isoTime = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})T(\d)`)
+
+// when is the date cell, with a space between the date and any time.
+func (c columns) when(rec []string) string {
+	return isoTime.ReplaceAllString(field(rec, c.date), "$1 $2")
+}
+
 // row leaves Date empty for non-transaction lines. A dated zero is valid,
 // but an unreadable amount must never be interpreted as zero.
 func (c columns) row(line int, rec []string) (sharedModel.StatementRow, error) {
-	date, ok := parseDate(field(rec, c.date))
+	when := c.when(rec)
+	date, ok := parseDate(when)
 	if !ok {
 		return sharedModel.StatementRow{}, nil
 	}
 	row := sharedModel.StatementRow{
 		Date:        date,
-		Time:        exportTime(field(rec, c.date)),
+		Time:        exportTime(when),
 		Description: strings.Join(strings.Fields(field(rec, c.narration)), " "),
 		Reference:   field(rec, c.ref),
 		Direction:   sharedModel.StatementDebit,
