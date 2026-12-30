@@ -28,6 +28,13 @@ const splitTransactionJSON = `(` + expectedTransactionJSON + `||jsonb_build_obje
 // outside the user's own accounts.
 const postedCredit = `t.amount>0 AND NOT t.deleted AND t.status<>'REJECTED' AND t.transfer_account_id IS NULL`
 
+// lockCredit makes writes that use a credit take turns, so an EMI and a refund
+// can't both take it. Check what uses it in a later statement: this one doesn't
+// see what the previous holder wrote. It does nothing outside a transaction.
+func (r *BaseRepository) lockCredit(ctx context.Context, budget, credit uuid.UUID) error {
+	return r.exec(ctx, `SELECT FROM transactions WHERE id=$1 AND budget_id=$2 FOR NO KEY UPDATE`, credit, budget)
+}
+
 // fullAmount holds when credit gives back all of source. Banks round, so up to
 // a rupee either way counts.
 const fullAmount = `abs(credit.amount::numeric+source.amount::numeric)<1`
@@ -57,7 +64,8 @@ const expectedRanking = `SELECT t.*,round(t.amount::numeric,2)=e.amount-e.receiv
  FROM transactions t LEFT JOIN transactions source ON source.id=e.transaction_id
  WHERE t.budget_id=e.budget_id AND ` + postedCredit + `
  AND t.date>=coalesce(source.date,(e.created_at-interval '30 days')::date::text)
- AND NOT EXISTS (SELECT FROM expected_payment_matches m WHERE m.transaction_id=t.id)`
+ AND NOT EXISTS (SELECT FROM expected_payment_matches m WHERE m.transaction_id=t.id)
+ AND NOT EXISTS (SELECT FROM emi_plans o JOIN transactions s ON s.id=o.purchase_id AND NOT s.deleted WHERE o.credit_id=t.id)`
 
 const expectedRows = `SELECT p.*,replace(replace(replace(p.party,'\','\\'),'%','\%'),'_','\_') AS pattern,
  coalesce((SELECT sum(t.amount)::numeric(14,2) FROM expected_payment_matches m JOIN transactions t ON t.id=m.transaction_id AND ` + postedCredit + `
@@ -130,9 +138,18 @@ func (r *expectedPaymentRepo) DeleteExpected(ctx context.Context, op model.Audit
 }
 
 func (r *expectedPaymentRepo) MatchExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID, useCategory bool, part *uuid.UUID) error {
+	if err := r.lockCredit(ctx, op.BudgetID, transaction); err != nil {
+		return err
+	}
+	// An EMI whose purchase was deleted is shown nowhere, so it lets go here.
+	if err := r.exec(ctx, `UPDATE emi_plans e SET credit_id=NULL,updated_at=now() FROM transactions s
+ WHERE e.credit_id=$1 AND e.budget_id=$2 AND s.id=e.purchase_id AND s.deleted`, transaction, op.BudgetID); err != nil {
+		return err
+	}
 	amount, err := queryValue[float64](ctx, r, `INSERT INTO expected_payment_matches(transaction_id,expected_id)
  SELECT t.id,p.id FROM expected_payments p JOIN transactions t ON t.budget_id=p.budget_id AND t.id=$3 AND t.id IS DISTINCT FROM p.transaction_id AND `+postedCredit+`
- WHERE p.id=$1 AND p.budget_id=$2 FOR SHARE OF t RETURNING (SELECT amount FROM transactions WHERE id=transaction_id)`, id, op.BudgetID, transaction)
+ WHERE p.id=$1 AND p.budget_id=$2 AND NOT EXISTS (SELECT FROM emi_plans o WHERE o.credit_id=t.id)
+ RETURNING (SELECT amount FROM transactions WHERE id=transaction_id)`, id, op.BudgetID, transaction)
 	if isUniqueViolation(err) {
 		return repository.ErrAuditConflict
 	}

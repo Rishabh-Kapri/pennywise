@@ -73,6 +73,11 @@ func (r *emiPlanRepo) DeleteEMIPlan(ctx context.Context, op model.AuditOperation
 }
 
 func (r *emiPlanRepo) SetCredit(ctx context.Context, op model.AuditOperation, id uuid.UUID, credit *uuid.UUID, useCategory bool) error {
+	if credit != nil {
+		if err := r.lockCredit(ctx, op.BudgetID, *credit); err != nil {
+			return err
+		}
+	}
 	err := r.audited(ctx, op, `UPDATE emi_plans e SET credit_id=$3,updated_at=now() WHERE e.budget_id=$1 AND e.id=$2 AND ($3::uuid IS NULL OR EXISTS (
  SELECT FROM transactions t JOIN transactions s ON s.id=e.purchase_id AND s.account_id=t.account_id AND s.budget_id=t.budget_id
  WHERE t.id=$3 AND `+postedCredit+` AND NOT EXISTS (SELECT FROM expected_payment_matches m WHERE m.transaction_id=t.id)))`,
