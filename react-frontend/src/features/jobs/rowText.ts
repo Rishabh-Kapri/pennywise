@@ -4,6 +4,7 @@ import {
   isParked,
   isStatementRow,
   isReceiptRow,
+  receiptPayment,
   receiptReason,
   receiptTitle,
   waitingForServer,
@@ -40,7 +41,7 @@ export function rowTitle(row: JobRow): string {
   if (first.type === 'mailbox.backfill') return 'Reading the chosen emails';
   if (first.type === 'mailbox.changed') return 'Reading the mailbox';
   if (isStatementRow(row)) return first.label || `Statement from ${formatHourMinute(first.createdAt)}`;
-  if (isReceiptRow(row)) return receiptTitle(row);
+  if (isReceiptRow(row)) return receiptPayment(row) ?? receiptTitle(row);
   return first.label || jobLabel(first.type);
 }
 

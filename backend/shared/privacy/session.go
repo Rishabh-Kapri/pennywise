@@ -150,6 +150,7 @@ func (s *Session) Request(req model.ChatRequest) (model.ChatRequest, error) {
 				message.Content[j].Text = s.Text(block.Text)
 			}
 		}
+		message.Reasoning = s.Text(message.Reasoning)
 		message.ToolCalls = slices.Clone(message.ToolCalls)
 		for j, call := range message.ToolCalls {
 			calls[call.ID] = call
@@ -250,7 +251,7 @@ func (s *Session) value(key string, value any, hideNumbers bool) any {
 		out := make(map[string]any, len(v))
 		for k, item := range v {
 			// A summary's own note explains it; a row's note is the user's.
-			if k == "note" && !s.rule.Notes && key != "" {
+			if (k == "note" && key != "" || k == "notes") && !s.rule.Notes {
 				continue
 			}
 			out[k] = s.value(k, item, hideNumbers)

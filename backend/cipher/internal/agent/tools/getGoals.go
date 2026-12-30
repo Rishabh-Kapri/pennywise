@@ -19,6 +19,9 @@ type goalRow struct {
 	Amounts   *goalMoney `json:"amounts,omitempty"`
 	Covered   float64    `json:"months_covered,omitempty"`
 	Wanted    int        `json:"months_wanted,omitempty"`
+	// Where its money is, in the user's own chat only.
+	Accounts   []string `json:"accounts,omitempty"`
+	Categories []string `json:"categories,omitempty"`
 }
 
 type goalMoney struct {
@@ -52,6 +55,14 @@ func getGoals(ctx context.Context, r *request, _ struct{}) (any, error) {
 		if !r.totalsOnly || g.Kind != "loan" && len(g.Accounts) == 0 {
 			row.Amounts = &goalMoney{Target: money(g.Target), Saved: money(g.Saved), Spent: money(g.Spent), Remaining: money(g.Remaining),
 				Needed: money(g.Monthly), Planned: money(g.Planned), Added: money(g.Added), Suggested: money(g.Suggested)}
+		}
+		if r.names.viewer.Owner {
+			for _, a := range g.Accounts {
+				row.Accounts = append(row.Accounts, r.names.name(&a.AccountID))
+			}
+			for _, f := range g.Funds {
+				row.Categories = append(row.Categories, r.names.name(&f.CategoryID))
+			}
 		}
 		out.Goals = append(out.Goals, row)
 	}

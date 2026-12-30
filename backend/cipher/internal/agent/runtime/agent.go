@@ -43,6 +43,9 @@ type Config struct {
 	// Events shows a streamed run in the chat as it happens.
 	Events *ChatEvents
 	Saver  RunSaver
+	// Names lists the user's own names for the prompt, so a small model needn't
+	// look them up. Only a model on their own server gets them.
+	Names func(ctx context.Context) (string, error)
 	// MaxTurns caps the agent loop and MaxToolCalls the tools a run executes.
 	// Zero or less takes the default, so an unset config can't skip the loop.
 	MaxTurns     int
@@ -68,13 +71,16 @@ func NewAgent(cfg Config) *Agent {
 	return &Agent{cfg}
 }
 
-// tracePrivacy filters the run's own spans the way the model's calls are.
-func (a *Agent) tracePrivacy(ctx context.Context, req sharedModel.ChatRequest) *privacy.Session {
-	client, _, err := a.LLMResolver.Resolve(ctx, req.Provider, req.Model)
-	if err != nil {
-		return privacy.Strict()
+// namesFor is the end of the system prompt for a model on the user's own server.
+func (a *Agent) namesFor(ctx context.Context, client *llm.ObservedLLM) string {
+	if a.Names == nil || client == nil || !client.Local() {
+		return ""
 	}
-	return client.Privacy(llmusage.WithPurpose(ctx, sharedModel.LLMPurposeAgentTurn))
+	names, err := a.Names(ctx)
+	if err != nil {
+		logger.Logger(ctx).Warn("couldn't list the budget's names for the chat", "status", errs.StatusOf(err))
+	}
+	return names
 }
 
 func messageContentText(blocks []sharedModel.ContentBlock) string {
@@ -111,6 +117,8 @@ type run struct {
 	turns     int
 	toolCalls int
 	traced    []tracedTool
+	// question is the sequence of the user's question. window is how many tokens a call may take in all, 0 for no limit of ours.
+	question, window int
 	// finishedRun fills up as the run goes; Run completes and saves it.
 	finishedRun
 }
@@ -134,9 +142,10 @@ func (a *Agent) Run(
 	r := &run{
 		Agent:    a,
 		req:      req,
-		session:  a.tracePrivacy(ctx, req),
+		session:  privacy.Strict(),
 		span:     span,
 		sequence: nextAgentMessageSequence(req.Messages),
+		question: nextAgentMessageSequence(req.Messages) - 1,
 		finishedRun: finishedRun{
 			id:              req.Metadata["runId"],
 			conversationID:  req.Metadata["conversationId"],
@@ -148,6 +157,14 @@ func (a *Agent) Run(
 			maxTokens:       req.MaxTokens,
 			toolInvocations: []sharedModel.ToolInvocation{},
 		},
+	}
+	// The run's own spans are filtered the way the model's calls are.
+	client, _, resolveErr := a.LLMResolver.Resolve(ctx, req.Provider, req.Model)
+	if resolveErr == nil {
+		r.session = client.Privacy(llmusage.WithPurpose(ctx, sharedModel.LLMPurposeAgentTurn))
+		r.window = client.ContextWindow()
+	} else {
+		client = nil
 	}
 	r.reply = reply{
 		budgetID: budgetID, userID: userID, conversationID: r.conversationID, messageID: r.messageID,
@@ -191,6 +208,9 @@ func (a *Agent) Run(
 		log.Info("enriching with tools", "tools", r.enabledTools)
 	}
 	if system, ok := prompt.message(); ok {
+		if names := a.namesFor(ctx, client); names != "" {
+			system.Content = append(system.Content, sharedModel.ContentBlock{Type: "text", Text: names})
+		}
 		r.req.Messages = slices.Insert(r.req.Messages, 0, system)
 	}
 	recordAgentRunStart(span, r.session, r.req, a.MaxTurns, a.MaxToolCalls)

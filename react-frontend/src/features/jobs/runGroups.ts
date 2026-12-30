@@ -1,4 +1,4 @@
-import type { JobRun } from './jobTree';
+import { isAttachedReceipt, type JobRun } from './jobTree';
 
 /** A row on the Jobs list. `startedAt` is set when it stands for several runs. */
 export interface ListedRun extends JobRun {
@@ -22,6 +22,8 @@ function sourceOf(run: JobRun): string | null {
   // A message with no sync above it is its own job (SMS, API).
   if (run.kind === 'message') return run.root.source ? `message:${run.root.source}` : null;
   if (run.kind === 'statement') return 'statement';
+  // An uploaded bill keeps its own row: it may wait for the user.
+  if (run.kind === 'receipt') return isAttachedReceipt(run.rows[0]) ? 'receipt' : null;
   if (run.root.type !== 'mailbox.changed') return null;
   // A sync that's running or broke shows its own progress or error, and
   // joins the day's row once it has finished.

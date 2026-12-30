@@ -77,7 +77,9 @@ export function RunView({
   const hasOpenRow = shownRows.some((row) => row.jobs[0].id === props.openRowId);
   // A day's row can hold many emails; opened, it would push the other days off screen.
   const flagged = groups.attention.length > 0 && !run.startedAt;
-  const open = userOpen ?? (run.active || flagged || forceOpen || filtering || hasOpenRow);
+  // Receipts are read one at a time in the background, so a batch stays folded.
+  const batch = run.kind === 'receipt' && run.rows.length > 1;
+  const open = userOpen ?? ((run.active && !batch) || flagged || forceOpen || filtering || hasOpenRow);
   // Several rows run at once, and each reports on its own. Stay on one row
   // until it finishes, or the steps on show would jump between them.
   const current =
@@ -98,7 +100,9 @@ export function RunView({
       key={group}
       group={group}
       title={
-        run.kind !== 'statement'
+        batch && group === 'skipped'
+          ? 'Receipts read'
+          : run.kind !== 'statement'
           ? title
           : group === 'created'
             ? 'Statements read'
@@ -108,7 +112,7 @@ export function RunView({
       }
       icon={icon}
       rows={visible(group)}
-      defaultOpen={openByDefault || filtering}
+      defaultOpen={openByDefault || filtering || (batch && shownSections.length === 1)}
       {...props}
     />
   );

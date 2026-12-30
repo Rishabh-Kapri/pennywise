@@ -19,6 +19,9 @@ type budgetMonth struct {
 	ReadyToAssign float64 `json:"ready_to_assign_now"`
 	budgetAmounts
 	Groups []budgetGroup `json:"groups"`
+	// Rows is every category in one list, instead of inside its group: a model
+	// reads that better as a table.
+	Rows []budgetCategory `json:"categories,omitempty"`
 }
 
 type budgetAmounts struct {
@@ -34,11 +37,12 @@ func (a *budgetAmounts) add(b budgetAmounts) {
 type budgetGroup struct {
 	Name string `json:"name"`
 	budgetAmounts
-	Categories []budgetCategory `json:"categories"`
+	Categories []budgetCategory `json:"categories,omitempty"`
 }
 
 type budgetCategory struct {
-	Name string `json:"name"`
+	Name  string `json:"name"`
+	Group string `json:"group,omitempty"`
 	budgetAmounts
 }
 
@@ -82,12 +86,22 @@ func getBudget(ctx context.Context, r *request, in budgetInput) (any, error) {
 			if len(wanted) > 0 && !wanted[c.ID] {
 				continue
 			}
-			row := budgetCategory{r.names.name(&c.ID), budgetAmounts{money(c.Budgeted[month]), money(c.Activity[month]), money(c.Balance[month])}}
+			row := budgetCategory{Name: r.names.name(&c.ID), budgetAmounts: budgetAmounts{money(c.Budgeted[month]), money(c.Activity[month]), money(c.Balance[month])}}
 			group.Categories = append(group.Categories, row)
 			group.add(row.budgetAmounts)
 		}
 		if len(group.Categories) == 0 {
 			continue
+		}
+		if r.names.viewer.Owner {
+			for _, c := range group.Categories {
+				// Nothing in it and nothing happened: not worth a line, unless asked.
+				if c.budgetAmounts != (budgetAmounts{}) || len(wanted) > 0 {
+					c.Group = group.Name
+					out.Rows = append(out.Rows, c)
+				}
+			}
+			group.Categories = nil
 		}
 		out.Groups = append(out.Groups, group)
 		out.add(group.budgetAmounts)

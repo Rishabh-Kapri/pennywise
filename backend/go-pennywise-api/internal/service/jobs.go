@@ -38,7 +38,7 @@ func NewJobs(d JobDeps) Jobs {
 	messages := messageStates{repo: d.Messages, jobs: jobs, broker: d.Broker}
 	actions := &JobActions{jobs: jobs, messages: messages, transactions: d.Transactions}
 	return Jobs{
-		Queries: &JobQueries{jobs: jobs, statements: d.Statements, uploads: d.Uploads, reads: d.Reads, usage: d.Usage},
+		Queries: &JobQueries{jobs: jobs, statements: d.Statements, uploads: d.Uploads, reads: d.Reads, usage: d.Usage, payments: d.Transactions},
 		Actions: actions,
 		Review: &MessageReview{
 			jobs:       jobs,

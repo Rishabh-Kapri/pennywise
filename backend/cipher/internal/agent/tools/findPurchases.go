@@ -196,7 +196,7 @@ func (t FindPurchasesTool) Execute(ctx context.Context, call sharedModel.ToolCal
 	if len(found) == 0 {
 		result.Note += "No receipt read by Pennywise matches. The user may have bought it without adding a receipt."
 	}
-	return jsonToolResult(call, findPurchasesToolName, result)
+	return compactToolResult(call, findPurchasesToolName, result)
 }
 
 // addRecords fills in how each purchase's payment is filed. It is looked up
@@ -219,7 +219,7 @@ func (t FindPurchasesTool) addRecords(ctx context.Context, q sharedModel.MemoryE
 	}
 	for _, r := range records {
 		row := &rows[payments[r.TransactionID]]
-		row.TransactionID, row.Payee = r.TransactionID.String(), r.Payee
+		row.TransactionID, row.Payee = shortID(r.TransactionID), r.Payee
 		categories := slices.DeleteFunc(slices.Clone(r.Categories), sharedModel.IsUncategorized)
 		row.Category = strings.Join(categories, ", ")
 		if len(r.Categories) < 2 {
@@ -249,7 +249,9 @@ func (t FindPurchasesTool) Normalize(call sharedModel.ToolCall, result json.RawM
 	if err := json.Unmarshal(result, &toolResult); err != nil {
 		return nil, errs.Wrap(errs.CodeInternalError, "parse find_purchases normalized result", err)
 	}
-	var found findPurchasesResult
+	var found struct {
+		Purchases listLength `json:"purchases"`
+	}
 	for _, block := range toolResult.Content {
 		if block.Type == "text" && strings.TrimSpace(block.Text) != "" {
 			if err := json.Unmarshal([]byte(block.Text), &found); err != nil {
@@ -260,6 +262,6 @@ func (t FindPurchasesTool) Normalize(call sharedModel.ToolCall, result json.RawM
 	}
 	return &sharedModel.ToolResultNormalized{
 		DisplayName: t.GetNormalizedName(true),
-		Summary:     "Found " + pluralizeCount(len(found.Purchases), "purchase", "purchases"),
+		Summary:     "Found " + pluralizeCount(int(found.Purchases), "purchase", "purchases"),
 	}, nil
 }

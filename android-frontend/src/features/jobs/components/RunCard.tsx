@@ -152,7 +152,9 @@ export function RunCard({
 
   // A day's card can hold many emails; opened, it would push the other days off screen.
   const flagged = attention > 0 && !run.startedAt;
-  const open = userOpen ?? (run.active || flagged || forceOpen || filtering);
+  // Receipts are read one at a time in the background, so a batch stays folded.
+  const batch = run.kind === 'receipt' && run.rows.length > 1;
+  const open = userOpen ?? ((run.active && !batch) || flagged || forceOpen || filtering);
   const Caret = open ? ChevronDown : ChevronRight;
   const Icon = run.active ? LoaderCircle : attention > 0 ? TriangleAlert : null;
   return (
@@ -176,10 +178,16 @@ export function RunCard({
             <Section
               key={group}
               group={group}
-              title={run.kind === 'statement' ? (STATEMENT_SECTIONS[group] ?? sectionTitle) : sectionTitle}
+              title={
+                batch && group === 'skipped'
+                  ? 'Receipts read'
+                  : run.kind === 'statement'
+                    ? (STATEMENT_SECTIONS[group] ?? sectionTitle)
+                    : sectionTitle
+              }
               icon={<SectionIcon size={14} color={TONE_COLORS[GROUP_TONES[group]]} />}
               rows={visible(group)}
-              defaultOpen={openByDefault || filtering}
+              defaultOpen={openByDefault || filtering || (batch && shownSections.length === 1)}
               onOpenRow={onOpenRow}
             />
           ))}

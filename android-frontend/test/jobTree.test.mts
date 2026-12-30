@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { finish, test } from './harness.mts';
-import { buildRows, buildRun, canRunAgain, emailGroup, messageSteps, receiptReason, receiptTitle, shortSteps, type JobRow, type JobRun } from '../src/features/jobs/jobTree.ts';
+import { buildRows, buildRun, canRunAgain, emailGroup, messageSteps, receiptPayment, receiptReason, receiptsTitle, receiptTitle, shortSteps, type JobRow, type JobRun } from '../src/features/jobs/jobTree.ts';
 import { mergeBySource, splitByDay } from '../src/features/jobs/runGroups.ts';
 import type { JobSummary, JobTree } from '../src/features/jobs/types.ts';
 
@@ -110,6 +110,20 @@ await test('messages from one source fold into one row per day', () => {
 
   const days = splitByDay(merged);
   assert.deepEqual(days.map((day) => day.runs.length), [2, 1]);
+});
+
+await test('a day of receipts folds into one row, and each says which payment it is for', async () => {
+  const at = (n: number) => new Date(2026, 11, 30, 11, n).toISOString();
+  const run = (id: string, n: number, over: Partial<JobSummary> = {}) =>
+    buildRun({ rootId: id, jobs: [{ ...job(id, 'receipt.read', undefined, { receipt: { status: 'attached', payment: { payee: `Shop ${id}`, amount: 255 } }, ...over }), createdAt: at(n) }] })!;
+  const bill = run('bill', 5, { receipt: { status: 'added' } });
+  const fold = (...runs: JobRun[]) => mergeBySource(runs);
+  const merged = fold(run('c', 9), bill, run('b', 4), run('a', 1));
+  assert.deepEqual(merged.map((r) => r.rows.length), [3, 1], 'a bill keeps its own row');
+  assert.equal(receiptsTitle(merged[0].rows), '3 receipts read');
+  assert.equal(receiptPayment(merged[0].rows[0]), 'Shop c · ₹255');
+  assert.equal(receiptsTitle(fold(run('b', 2, { status: 'queued', attempt: 0 }), run('a', 1))[0].rows), 'Reading 2 receipts, 1 done');
+  assert.equal(receiptsTitle(fold(run('b', 2, { status: 'dead' }), run('a', 1))[0].rows), '1 of 2 receipts needs attention');
 });
 
 finish();

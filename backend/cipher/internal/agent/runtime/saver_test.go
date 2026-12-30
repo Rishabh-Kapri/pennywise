@@ -84,7 +84,7 @@ func TestRunRecordsResultAndToolInvocations(t *testing.T) {
 	require.Equal(t, "execute_sql", inv.ToolName)
 	require.True(t, inv.IsError)
 	require.JSONEq(t, `{}`, string(inv.Input))
-	require.Contains(t, string(inv.Output), "does not exist")
+	require.Contains(t, string(inv.Output), "a problem in Pennywise")
 	require.NotNil(t, inv.DurationMs)
 
 	// Every model turn is labelled for llm_usage with the run's prompt version.

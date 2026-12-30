@@ -89,7 +89,7 @@ func (t chatTool) Execute(ctx context.Context, call sharedModel.ToolCall) (*shar
 	if err != nil {
 		return nil, errs.Wrap(errs.CodeToolExecuteFail, "failed to execute "+t.tool.Name, err)
 	}
-	return jsonToolResult(call, t.tool.Name, answer)
+	return compactToolResult(call, t.tool.Name, answer)
 }
 
 // Normalize says what was looked at, when that adds to the label. The figures
@@ -97,15 +97,15 @@ func (t chatTool) Execute(ctx context.Context, call sharedModel.ToolCall) (*shar
 func (t chatTool) Normalize(_ sharedModel.ToolCall, result json.RawMessage) (*sharedModel.ToolResultNormalized, error) {
 	var answer struct {
 		Result struct {
-			Matches []json.RawMessage `json:"matches"`
-			Goals   []json.RawMessage `json:"goals"`
-			Count   int               `json:"count"`
-			Loans   int               `json:"open_loans"`
-			Waiting int               `json:"waiting"`
-			Month   string            `json:"month"`
-			Period  *period           `json:"period"`
-			Date    string            `json:"date"`
-			Payee   string            `json:"payee"`
+			Matches listLength `json:"matches"`
+			Goals   listLength `json:"goals"`
+			Count   int        `json:"count"`
+			Loans   int        `json:"open_loans"`
+			Waiting int        `json:"waiting"`
+			Month   string     `json:"month"`
+			Period  *period    `json:"period"`
+			Date    string     `json:"date"`
+			Payee   string     `json:"payee"`
 		} `json:"result"`
 	}
 	if err := decodeToolResult(t.tool.Name, result, &answer); err != nil {
@@ -114,7 +114,7 @@ func (t chatTool) Normalize(_ sharedModel.ToolCall, result json.RawMessage) (*sh
 	found, summary := answer.Result, ""
 	switch t.tool.Name {
 	case "find":
-		summary = "Found " + pluralizeCount(len(found.Matches), "match", "matches")
+		summary = "Found " + pluralizeCount(int(found.Matches), "match", "matches")
 	case "list_transactions":
 		summary = "Found " + pluralizeCount(found.Count, "transaction", "transactions")
 	case "get_transaction":
@@ -132,7 +132,7 @@ func (t chatTool) Normalize(_ sharedModel.ToolCall, result json.RawMessage) (*sh
 	case "get_budget":
 		summary = displayDate("2006-01", found.Month, "January 2006")
 	case "get_goals":
-		summary = pluralizeCount(len(found.Goals), "goal", "goals")
+		summary = pluralizeCount(int(found.Goals), "goal", "goals")
 	case "get_loans":
 		summary = pluralizeCount(found.Loans, "loan", "loans")
 	case "list_reviews":

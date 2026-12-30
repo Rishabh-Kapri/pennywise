@@ -146,6 +146,8 @@ type TransactionFilter struct {
 	StartDate    *string
 	EndDate      *string
 	Note         *string
+	// Search finds words in the note or the payee's name.
+	Search       *string
 	Status       *TransactionStatus
 	SortOrder    string
 	Limit        uint64

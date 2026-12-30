@@ -179,11 +179,11 @@ func (s *AgentService) executeRun(
 	systemPrompt := agent.SystemPrompt{
 		Static:  agentPrompts.SystemPromptStatic,
 		Dynamic: agentPrompts.SystemPromptDynamic,
-		Args: []any{
-			time.Now().Format(time.DateOnly),
-			s.memory.GetWorkingMemory(ctx, budgetID, userID),
-			budgetID.String(),
-		}, // current date, working memory, budgetID
+		Args:    []any{time.Now().Format("Monday, 2 January 2006 (2006-01-02)")},
+	}
+	if learned := s.memory.GetWorkingMemory(ctx, budgetID, userID); learned != "" {
+		systemPrompt.Dynamic += agentPrompts.LearnedPreferences
+		systemPrompt.Args = append(systemPrompt.Args, learned)
 	}
 
 	res, err := s.agent.Run(ctx, chatReq, systemPrompt)

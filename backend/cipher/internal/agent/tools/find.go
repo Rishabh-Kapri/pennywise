@@ -15,7 +15,7 @@ type findInput struct {
 type findRow struct {
 	Kind  model.NamedKind `json:"kind"`
 	Name  string          `json:"name"`
-	ID    string          `json:"id"`
+	ID    string          `json:"id,omitempty"`
 	Group string          `json:"group,omitempty"`
 	// Closed is a closed account or a hidden category.
 	Closed bool `json:"closed_or_hidden,omitempty"`
@@ -52,6 +52,9 @@ func find(_ context.Context, r *request, in findInput) (any, error) {
 			continue
 		}
 		row := findRow{Kind: item.Kind, Name: r.names.name(&item.ID), ID: item.ID.String(), Closed: item.Hidden}
+		if r.names.viewer.Owner && r.names.unique(item) {
+			row.ID = "" // the filters take the name
+		}
 		if item.Kind == model.NamedCategory {
 			row.Group = r.names.name(item.ParentID)
 		}

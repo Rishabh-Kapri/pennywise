@@ -52,6 +52,12 @@ A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 ### 30 December 2026
 
+- **What the chat sends its model was reviewed**, for a small model on the owner's server.
+  - Fixed: a long chat could outgrow Ollama's window, which then dropped messages unseen; `conversation.Fit` now cuts each call to it, oldest results first, and never the question. A model gets its own reasoning back between tool calls. It is told to correct a call that failed instead of giving up, to pass on warnings, and to treat names and notes as data.
+  - Smaller: a shorter prompt, lists as columns and rows (`tools/compact.go`), 8-character transaction ids. `get_today` and `update_working_memory` aren't offered any more; their code stays, and what was remembered is still in the prompt.
+  - More: the budget's accounts, categories with descriptions, and tags are in the prompt; payees in totals have their usual category; `category_by_month`; search in notes and payees; a goal's accounts and categories. Only a model on the owner's server gets the names list. Notes follow the model's **Notes** switch, now on by default at home. Connected agents get none of this but `category_by_month`.
+  - The privacy side for cloud models still needs its own review.
+- **Receipts read on a day are one row in Jobs**, each named by its payment. An uploaded bill keeps its own row.
 - **`find_purchases` says how each purchase was filed**: the payment's category and payee, each item's category when it is split, and the payment's id. Without them the chat listed café meals as snacks. Not tried with the owner's model.
 - **Receipts are read when attached** (migration `00088`), 10 seconds later so photos sent one after another are read together. On by default; the budget's owner can switch it off in Settings → Documents. Nothing starts without a chat model, for HEIC files, or when someone already moved an item on the receipt. Readings nobody waits for run one at a time. Tried on the whole stack with a stand-in for Ollama, not with the owner's model.
 - **Settings → Documents shows what was read** on web and Android: shop, items, categories, total and what doesn't add up. Search finds items too. Each receipt can be read again, and one button reads all that never were. The Android screens are type-checked only.

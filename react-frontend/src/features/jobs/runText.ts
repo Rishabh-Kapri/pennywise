@@ -1,4 +1,4 @@
-import { receiptTitle, jobLabel, rowJobs, rowState, statementRowCount } from './jobTree';
+import { receiptPayment, receiptsTitle, receiptTitle, jobLabel, rowJobs, rowState, statementRowCount } from './jobTree';
 import { formatHourMinute } from './jobTime';
 import { plural, progressText, rowStatus, STATE_LABELS } from './rowText';
 import type { ListedRun } from './runGroups';
@@ -36,7 +36,7 @@ function statementTitle(run: ListedRun, attention: number): string {
 
 export function runTitle(run: ListedRun, attention: number, created: number): string {
   if (run.kind === 'statement') return statementTitle(run, attention);
-  if (run.kind === 'receipt') return receiptTitle(run.rows[0]);
+  if (run.kind === 'receipt') return run.rows.length > 1 ? receiptsTitle(run.rows) : receiptTitle(run.rows[0]);
   if (run.kind === 'other') return jobLabel(run.root.type);
   if (run.kind === 'message') {
     if (!run.startedAt) return run.doing ?? rowStatus(run.rows[0]);
@@ -74,6 +74,9 @@ export function runMeta(run: ListedRun): string {
     const source = { sms: 'SMS', api: 'API' }[run.root.source ?? ''] ?? 'Message';
     return run.startedAt || !run.root.label ? `${source} · ${time}` : `${source} · ${run.root.label} · ${time}`;
   }
-  if (run.kind === 'receipt') return live(run) ?? time;
+  if (run.kind === 'receipt') {
+    if (run.rows.length > 1) return time;
+    return [receiptPayment(run.rows[0]), live(run) ?? time].filter(Boolean).join(' · ');
+  }
   return `${STATE_LABELS[rowState({ jobs: [run.root], children: [] })]} · ${time}`;
 }

@@ -253,6 +253,17 @@ func (n *names) resolve(refs []string, kinds ...model.NamedKind) ([]model.Named,
 	return out, nil
 }
 
+// unique reports whether a filter for item's kind knows it by its name.
+func (n *names) unique(item model.Named) bool {
+	kinds := []model.NamedKind{item.Kind}
+	if item.Kind == model.NamedCategory || item.Kind == model.NamedGroup {
+		kinds = []model.NamedKind{model.NamedCategory, model.NamedGroup} // see categories
+	}
+	label, _ := n.label(item)
+	found, err := n.resolve([]string{label}, kinds...)
+	return err == nil && len(found) == 1 && found[0].ID == item.ID
+}
+
 // close is up to five names a search for ref finds, as the viewer sees them.
 func (n *names) close(ref string, kinds []model.NamedKind) string {
 	var found []string

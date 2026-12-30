@@ -67,6 +67,18 @@ func jsonToolResult(call sharedModel.ToolCall, name string, value any) (*sharedM
 	}, nil
 }
 
+// compactToolResult is jsonToolResult with its lists as columns and rows.
+func compactToolResult(call sharedModel.ToolCall, name string, value any) (*sharedModel.ToolResult, error) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	if data, err = compact(data); err != nil {
+		return nil, err
+	}
+	return &sharedModel.ToolResult{ToolCallId: call.ID, Name: name, Content: llm.TextBlocks(string(data))}, nil
+}
+
 // decodeToolResult is the reverse of jsonToolResult, for Normalize: it reads
 // the tool's own value back from a stored result.
 func decodeToolResult(name string, raw json.RawMessage, value any) error {

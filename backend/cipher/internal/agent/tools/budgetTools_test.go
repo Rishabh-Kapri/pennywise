@@ -44,7 +44,7 @@ func newFake() *fake {
 		{Kind: model.NamedGroup, ID: food, Name: "🍔 Food"},
 		{Kind: model.NamedGroup, ID: home, Name: "Rose Villa"},
 		{Kind: model.NamedGroup, ID: system, Name: "Internal", System: true},
-		{Kind: model.NamedCategory, ID: groceries, Name: "Groceries", ParentID: &food},
+		{Kind: model.NamedCategory, ID: groceries, Name: "Groceries", ParentID: &food, Description: "food\nand snacks"},
 		{Kind: model.NamedCategory, ID: gift, Name: "Gift Suresh", ParentID: &food},
 		{Kind: model.NamedCategory, ID: flat, Name: "Rose Villa", ParentID: &home},
 		{Kind: model.NamedCategory, ID: inflow, Name: "Inflow: Ready to Assign", ParentID: &system, System: true},
@@ -66,7 +66,9 @@ func (f *fake) Summarize(_ context.Context, _ uuid.UUID, q model.MoneySummaryQue
 	case model.GroupByMonth:
 		return []model.MoneySummaryRow{{Month: q.StartDate[:7], Amount: 400, Count: 4}}, nil
 	case model.GroupByPayee:
-		return []model.MoneySummaryRow{{ID: ptr(person), Amount: 300, Count: 1}, {ID: ptr(shop), Amount: 90, Count: 1}, {ID: ptr(phone), Amount: 6, Count: 1}, {Amount: 4, Count: 1}}, nil
+		return []model.MoneySummaryRow{{ID: ptr(person), Amount: 300, Count: 1}, {ID: ptr(shop), Amount: 90, Count: 1, CategoryID: ptr(groceries)}, {ID: ptr(phone), Amount: 6, Count: 1}, {Amount: 4, Count: 1}}, nil
+	case model.GroupByCategoryMonth:
+		return []model.MoneySummaryRow{{ID: ptr(gift), Month: "2026-01", Amount: 300, Count: 1}, {ID: ptr(flat), Month: "2026-01", Amount: 40, Count: 1}, {ID: ptr(flat), Month: "2026-03", Amount: 360, Count: 3}}, nil
 	case model.GroupByTag:
 		return []model.MoneySummaryRow{{ID: ptr(tag), Amount: 400, Count: 4}}, nil
 	case model.GroupByAccount:
@@ -75,6 +77,16 @@ func (f *fake) Summarize(_ context.Context, _ uuid.UUID, q model.MoneySummaryQue
 		return []model.MoneySummaryRow{{ID: ptr(home), Amount: 400, Count: 4}}, nil
 	}
 	return []model.MoneySummaryRow{{ID: ptr(gift), Amount: 300, Count: 1}, {ID: ptr(flat), Amount: 100, Count: 3}}, nil
+}
+
+func (f *fake) TransactionsByID(_ context.Context, _ uuid.UUID, start string) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for _, known := range []uuid.UUID{id("00ff01"), id("00ff02")} {
+		if strings.HasPrefix(known.String(), start) {
+			out = append(out, known)
+		}
+	}
+	return out, nil
 }
 
 func (f *fake) SyncStatus(context.Context, uuid.UUID, uuid.UUID) (model.SyncStatus, error) {
@@ -143,7 +155,7 @@ func TestHiddenNamesNeverLeave(t *testing.T) {
 		"find":              {`{"query":"e"}`, `{"query":"suresh"}`, `{"query":"villa"}`, `{"query":"transfer"}`, `{"query":"payee"}`},
 		"list_transactions": {`{}`, `{"payees":["Suresh Kumar"]}`, `{"payees":["Payee 00dd02"]}`, `{"categories":["Rose Villa"]}`, `{"accounts":["Suresh salary"]}`},
 		"summarize_money": {`{}`, `{"group_by":"category","compare":true}`, `{"group_by":"category_group"}`, `{"group_by":"payee"}`,
-			`{"group_by":"account"}`, `{"group_by":"tag"}`, `{"group_by":"month"}`},
+			`{"group_by":"account"}`, `{"group_by":"tag"}`, `{"group_by":"month"}`, `{"group_by":"category_by_month"}`},
 		"get_budget":      {`{}`, `{"categories":["Gift Suresh"]}`},
 		"get_upcoming":    {`{}`, `{"days":35}`},
 		"get_forecast":    {`{}`, `{"count_everyday_spending":true}`},
@@ -238,8 +250,8 @@ func TestFilters(t *testing.T) {
 
 	for name, inputs := range map[string][]string{
 		"list_transactions": {`{"payees":["Nobody"]}`, `{"limit":500}`, `{"direction":"sideways"}`, `{"sort":"best"}`, `{"start_date":"April"}`, `{"cursor":"x"}`,
-			`{"unknown":1}`, `{"start_date":"2026-02-01","end_date":"2026-01-01"}`, `[]`, `{} {}`},
-		"summarize_money": {`{"group_by":"shop"}`, `{"show":"income","group_by":"category"}`, `{"limit":-1}`},
+			`{"unknown":1}`, `{"search":"doctor"}`, `{"start_date":"2026-02-01","end_date":"2026-01-01"}`, `[]`, `{} {}`},
+		"summarize_money": {`{"group_by":"shop"}`, `{"show":"income","group_by":"category"}`, `{"show":"income","group_by":"category_by_month"}`, `{"group_by":"category_by_month","start_date":"2024-01-01"}`, `{"limit":-1}`},
 		"get_budget":      {`{"month":"April"}`},
 		"get_upcoming":    {`{"days":36}`, `{"days":-1}`},
 		"get_forecast":    {`{"days":45}`},
@@ -313,4 +325,27 @@ func TestOtherErrorsAreNotShown(t *testing.T) {
 	require.False(t, errors.As(err, &mistake))
 	_, err = call(t, newFake(), "", "get_overview", `{}`)
 	require.Error(t, err, "no privacy setting means no answer")
+}
+
+func TestCategoryByMonth(t *testing.T) {
+	out, err := call(t, newFake(), model.AgentPrivacyExact, "summarize_money", `{"group_by":"category_by_month","start_date":"2026-01-01","end_date":"2026-03-31"}`)
+	require.NoError(t, err)
+	require.Contains(t, out, `"months":["2026-01","2026-02","2026-03"],"rows":[{"name":"Rose Villa","amount":400,"transactions":4,"by_month":[40,0,360],"average_per_month":133.33}`)
+	out, err = call(t, newFake(), model.AgentPrivacyExact, "summarize_money", `{"group_by":"category_by_month","limit":1,"start_date":"2026-01-01","end_date":"2026-03-31"}`)
+	require.NoError(t, err)
+	require.Contains(t, out, `"other":{"name":"Other","amount":300,"transactions":1,"by_month":[300,0,0]}`)
+}
+
+// Connected agents aren't offered what only the user's own chat may use.
+func TestOwnerFieldsStayInTheChat(t *testing.T) {
+	budget := NewBudgetTools(BudgetDeps{})
+	for _, tool := range budget.List() {
+		require.NotContains(t, tool.Input.Properties, "search", tool.Name)
+		require.NotContains(t, tool.Input.PropertyOrder, "search", tool.Name)
+	}
+	for _, tool := range ChatTools(budget) {
+		if tool.Definition().Name == "list_transactions" {
+			require.Contains(t, tool.Definition().InputSchema.Properties, "search")
+		}
+	}
 }

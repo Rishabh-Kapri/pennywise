@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -54,7 +55,7 @@ func (t toolRunner) runAll(
 				// Hand the failure back to the model instead of dropping it, so it
 				// can correct a bad query rather than losing the whole run.
 				log.Error("tool execution failed", "tool", call.Name, "status", errs.StatusOf(err))
-				failed := toolError(call, truncateText(err.Error(), toolErrorContentLimit))
+				failed := toolError(call, truncateText(toolErrorText(err), toolErrorContentLimit))
 				result = &failed
 			}
 			executions[i] = toolExecution{tool: tool, result: *result, duration: time.Since(started)}
@@ -92,6 +93,24 @@ func (t toolRunner) execute(
 
 	recordToolResult(span, session, toolCall, toolResult)
 	return tool, toolResult, nil
+}
+
+// toolErrorText is what the model hears of a failure: what it can put right, or
+// that it can't. Our own errors would only confuse it.
+func toolErrorText(err error) string {
+	if mistake, ok := errors.AsType[*tools.InputError](err); ok {
+		return mistake.Message + " Correct this and call the tool again."
+	}
+	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+		if e, ok := cause.(*errs.Error); ok && (e.Code == errs.CodeInvalidArgument || e.Code == errs.CodeToolNotFound && e.Err == nil) {
+			text := e.Message
+			if e.Err != nil {
+				text += ": " + e.Err.Error()
+			}
+			return text + ". Correct this and try again."
+		}
+	}
+	return "This couldn't be looked up because of a problem in Pennywise, not in the call. Don't guess the answer."
 }
 
 // truncateText clips text to limit bytes without splitting a multi-byte rune.

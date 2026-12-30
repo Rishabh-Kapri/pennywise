@@ -17,7 +17,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -92,6 +95,9 @@ type BudgetTool struct {
 	Description string
 	Input       *jsonschema.Schema
 
+	// ownerFields are inputs only the user's own chat has.
+	ownerFields []string
+
 	call func(context.Context, *request, json.RawMessage) (any, error)
 }
 
@@ -111,12 +117,28 @@ func NewBudgetTools(deps BudgetDeps) *BudgetTools {
 	}}
 }
 
-func (t *BudgetTools) List() []BudgetTool { return t.list }
+// List is what a connected agent gets.
+func (t *BudgetTools) List() []BudgetTool {
+	out := slices.Clone(t.list)
+	for i, tool := range out {
+		if len(tool.ownerFields) == 0 {
+			continue
+		}
+		input := *tool.Input
+		input.Properties = maps.Clone(input.Properties)
+		for _, name := range tool.ownerFields {
+			delete(input.Properties, name)
+		}
+		input.PropertyOrder = slices.DeleteFunc(slices.Clone(input.PropertyOrder), func(name string) bool { return slices.Contains(tool.ownerFields, name) })
+		out[i].Input = &input
+	}
+	return out
+}
 
 // Answer wraps every result.
 type Answer struct {
 	AsOf     string `json:"as_of"`
-	Currency string `json:"currency"`
+	Currency string `json:"currency,omitempty"`
 	Warning  string `json:"warning,omitempty"`
 	Result   any    `json:"result"`
 }
@@ -169,6 +191,15 @@ func (t *BudgetTools) Call(ctx context.Context, viewer Viewer, name string, inpu
 			today:      time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC),
 			totalsOnly: viewer.Privacy == model.AgentPrivacyTotals,
 		}
+		if !viewer.Owner {
+			var fields map[string]json.RawMessage
+			_ = json.Unmarshal(input, &fields) // the tool says what is wrong with it
+			for _, name := range tool.ownerFields {
+				if _, ok := fields[name]; ok {
+					return nil, wrong("The input isn't valid: unknown field %q", name)
+				}
+			}
+		}
 		result, err := tool.call(ctx, r, input)
 		if err != nil {
 			return nil, err
@@ -177,7 +208,11 @@ func (t *BudgetTools) Call(ctx context.Context, viewer Viewer, name string, inpu
 		if err != nil {
 			return nil, err
 		}
-		return &Answer{AsOf: r.today.Format(time.DateOnly), Currency: "INR", Warning: warning(sync), Result: result}, nil
+		answer := &Answer{AsOf: r.today.Format(time.DateOnly), Currency: "INR", Warning: warning(sync), Result: result}
+		if viewer.Owner {
+			answer.Currency = "" // the chat's prompt says rupees
+		}
+		return answer, nil
 	}
 	return nil, ErrUnknownTool
 }
@@ -217,7 +252,8 @@ func define[In any](name, title, description string, enums map[string][]any, cal
 				d := json.NewDecoder(bytes.NewReader(raw))
 				d.DisallowUnknownFields()
 				if err := d.Decode(&in); err != nil {
-					return nil, wrong("The input isn't valid: %v", err)
+					names := slices.Sorted(maps.Keys(schema.Properties))
+					return nil, wrong("The input isn't valid: %v. The fields are: %s.", err, strings.Join(names, ", "))
 				}
 				if _, err := d.Token(); err != io.EOF {
 					return nil, wrong("The input must be one JSON object")
@@ -226,6 +262,25 @@ func define[In any](name, title, description string, enums map[string][]any, cal
 			return call(ctx, r, in)
 		}}
 }
+
+// forOwner marks inputs that only the user's own chat has.
+func (t BudgetTool) forOwner(fields ...string) BudgetTool {
+	t.ownerFields = fields
+	return t
+}
+
+// ref is how an answer names a transaction. The chat gets the start of the id:
+// a whole one takes 25 tokens, and get_transaction finds it from this.
+func (r *request) ref(id uuid.UUID) string {
+	if r.names.viewer.Owner {
+		return shortID(id)
+	}
+	return id.String()
+}
+
+const shortIDLength = 8
+
+func shortID(id uuid.UUID) string { return id.String()[:shortIDLength] }
 
 func money(amount float64) float64 {
 	rounded := math.Round(amount*100) / 100

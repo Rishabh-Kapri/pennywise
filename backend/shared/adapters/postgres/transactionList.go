@@ -272,6 +272,12 @@ func applyTransactionFilters(query sq.SelectBuilder, filter *model.TransactionFi
 		query = query.Where(sq.Expr("transactions.note ILIKE ?", "%"+*filter.Note+"%"))
 	}
 
+	if filter.Search != nil {
+		words := "%" + *filter.Search + "%"
+		query = query.Where(sq.Expr(`(transactions.note ILIKE ? OR EXISTS (
+			SELECT FROM payees searched WHERE searched.id = transactions.payee_id AND searched.name ILIKE ?))`, words, words))
+	}
+
 	if filter.Status != nil {
 		query = query.Where(sq.Eq{"transactions.status": string(*filter.Status)})
 	}

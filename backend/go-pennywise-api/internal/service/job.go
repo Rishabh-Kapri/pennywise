@@ -40,6 +40,7 @@ type JobQueries struct {
 	uploads    repository.ReceiptUploadRepository
 	reads      repository.ReceiptReadRepository
 	usage      sentRequests
+	payments   repository.TransactionRepository
 }
 
 type sentRequests interface {

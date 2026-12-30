@@ -13,6 +13,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/tools"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/otelSDK"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 
 	"github.com/google/uuid"
@@ -265,7 +266,7 @@ func TestRunForgetsRefusedToolsWithoutAnswer(t *testing.T) {
 	agent := newTestAgent(t, client, Config{MaxToolCalls: 1}, "execute_sql")
 	ctx := testContext(t)
 	req := ask("hi")
-	r := &run{Agent: agent, req: req, session: agent.tracePrivacy(ctx, req), span: trace.SpanFromContext(ctx)}
+	r := &run{Agent: agent, req: req, session: privacy.Strict(), span: trace.SpanFromContext(ctx)}
 
 	if _, err := r.loop(ctx); err == nil {
 		t.Fatal("loop returned no error")

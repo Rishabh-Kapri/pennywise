@@ -20,6 +20,8 @@ export interface JobReceipt {
   /** Why it waits for a person. */
   problem?: string;
   transactionId?: string;
+  /** The payment an attached receipt is on. */
+  payment?: { payee: string; amount: number };
 }
 
 export interface JobSummary {

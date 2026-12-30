@@ -115,14 +115,18 @@ type LLM interface {
 	Stream(ctx context.Context, req sharedModel.ChatRequest, conversationID *string) <-chan sharedModel.StreamChunk
 }
 
+// LocalProvider is the Type of a model on the owner's own server.
+const LocalProvider = "local"
+
 // ObservedLLM wraps any LLM with OpenTelemetry tracing.
 // It holds the TelemetryProvider interface so a no-op provider can be
 // substituted safely (avoids nil-dereference on zero-value Telemetry struct).
 type ObservedLLM struct {
-	Type      string // local | cloud
+	Type      string // LocalProvider or cloud
 	client    LLM
 	telemetry otelSDK.TelemetryProvider
 	rules     func(ctx context.Context) *privacy.Session
+	window    int
 }
 
 func NewObservedLLM(client LLM, tel otelSDK.TelemetryProvider, providerType string) *ObservedLLM {
@@ -139,6 +143,19 @@ func (o *ObservedLLM) WithPrivacy(start func(ctx context.Context) *privacy.Sessi
 	o.rules = start
 	return o
 }
+
+// WithContextWindow sets how many tokens the model's prompt and answer may take
+// together, for a server that drops what doesn't fit.
+func (o *ObservedLLM) WithContextWindow(tokens int) *ObservedLLM {
+	o.window = tokens
+	return o
+}
+
+// ContextWindow is 0 when the provider looks after it.
+func (o *ObservedLLM) ContextWindow() int { return o.window }
+
+// Local reports whether the model runs on the owner's own server.
+func (o *ObservedLLM) Local() bool { return o.Type == LocalProvider }
 
 // Privacy starts filtering for a call made under ctx.
 func (o *ObservedLLM) Privacy(ctx context.Context) *privacy.Session {

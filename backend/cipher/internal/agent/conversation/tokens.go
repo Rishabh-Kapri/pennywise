@@ -1,54 +1,86 @@
 package conversation
 
 import (
-	"encoding/json"
+	"math"
+	"unicode"
 
-	"github.com/pkoukk/tiktoken-go"
-
-	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
-const (
-	defaultTokenEncoding = "cl100k_base"
-	tiktokenMultiplier   = 1.4
-)
+// messageOverhead is what a message's role and markers take.
+const messageOverhead = 5
 
-// tokenCounter counts the tokens messages take. Injectable so budget
-// enforcement can be tested without tiktoken, which fetches its encoding file
-// over the network on first use.
+// tokenCounter counts the tokens messages take. Injectable for tests.
 type tokenCounter func([]sharedModel.AgentMessage) (int, error)
 
-type tokenCountMessage struct {
-	Role       sharedModel.Role           `json:"role"`
-	Content    []sharedModel.ContentBlock `json:"content,omitempty"`
-	ToolCalls  []sharedModel.ToolCall     `json:"toolCalls,omitempty"`
-	ToolResult *sharedModel.ToolResult    `json:"toolResult,omitempty"`
+// countTokens leaves out system messages.
+func countTokens(messages []sharedModel.AgentMessage) (int, error) {
+	total := 0
+	for _, msg := range after(messages, 0) {
+		total += messageTokens(msg)
+	}
+	return total, nil
 }
 
-func countTokens(messages []sharedModel.AgentMessage) (int, error) {
-	tkm, err := tiktoken.GetEncoding(defaultTokenEncoding)
-	if err != nil {
-		return 0, errs.Wrap(errs.CodeInternalError, "failed to get token encoding", err)
+func messageTokens(msg sharedModel.AgentMessage) int {
+	total := messageOverhead + EstimateTokens(msg.Reasoning)
+	for _, block := range msg.Content {
+		total += EstimateTokens(block.Text)
 	}
+	for _, call := range msg.ToolCalls {
+		total += messageOverhead + EstimateTokens(call.Name) + EstimateTokens(string(call.Arguments))
+	}
+	if msg.ToolResult != nil {
+		for _, block := range msg.ToolResult.Content {
+			total += EstimateTokens(block.Text)
+		}
+	}
+	return total
+}
 
-	counted := after(messages, 0)
-	tokenMessages := make([]tokenCountMessage, 0, len(counted))
-	for _, msg := range counted {
-		tokenMessages = append(tokenMessages, tokenCountMessage{
-			Role:       msg.Role,
-			Content:    msg.Content,
-			ToolCalls:  msg.ToolCalls,
-			ToolResult: msg.ToolResult,
-		})
+// EstimateTokens is about how many tokens text takes, on the high side: 2 to
+// 30% over Qwen's own count for our prompt, tool definitions and results.
+// Models that run at home spend a token on each digit, which counters made for
+// others miss.
+func EstimateTokens(text string) int {
+	total, run, kind := 0.0, 0, ' '
+	end := func() {
+		switch kind {
+		case 'a':
+			total += math.Ceil(float64(run) / 6)
+		case '.':
+			total += math.Ceil(float64(run) / 3)
+		case '_': // a single space belongs to the next word
+			total += float64(min(run-1, 1))
+		case 'n':
+			total++
+		}
+		run = 0
 	}
-	payload, err := json.Marshal(tokenMessages)
-	if err != nil {
-		return 0, errs.Wrap(errs.CodeInternalError, "failed to marshal messages to count tokens", err)
+	for _, c := range text {
+		next := '.'
+		switch {
+		case c >= unicode.MaxASCII:
+			next = 'u'
+			total += 1.5
+		case unicode.IsLetter(c):
+			next = 'a'
+		case unicode.IsDigit(c):
+			next = '0'
+			total++
+		case c == '\n':
+			next = 'n'
+		case c == ' ' || c == '\t':
+			next = '_'
+		}
+		if next != kind {
+			end()
+			kind = next
+		}
+		run++
 	}
-
-	tokens := tkm.Encode(string(payload), nil, nil)
-	return int(tiktokenMultiplier * float32(len(tokens))), nil // tiktoken undercounts
+	end()
+	return int(math.Ceil(total * 1.05))
 }
 
 // after leaves out system messages and those up to lastSequence.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -202,12 +203,19 @@ func agentRunToChatRequest(req sharedModel.AgentRunCreateRequest) sharedModel.Ch
 		runsByID[run.ID] = run
 	}
 
+	day := time.Now().Format(time.DateOnly)
+	shown := day
 	for _, msg := range req.PrevMessages {
 		latestSequence = max(latestSequence, msg.Sequence)
 		parts := conversationMessageParts(msg.Content)
 		switch msg.Role {
 		case sharedModel.RoleUser:
 			if content := contentBlocksFromMessageParts(parts...); len(content) > 0 {
+				// So "today" in a chat picked up later isn't taken for this one.
+				if sent := msg.CreatedAt.Local(); !msg.CreatedAt.IsZero() && sent.Format(time.DateOnly) != shown {
+					shown = sent.Format(time.DateOnly)
+					content[0].Text = "[Sent on " + sent.Format("Monday, 2 January 2006") + "]\n" + content[0].Text
+				}
 				messages = append(messages, sharedModel.AgentMessage{
 					Sequence:  msg.Sequence,
 					Role:      msg.Role,
@@ -224,10 +232,14 @@ func agentRunToChatRequest(req sharedModel.AgentRunCreateRequest) sharedModel.Ch
 		}
 	}
 
+	question := req.Message
+	if shown != day {
+		question = "[Sent today]\n" + question
+	}
 	messages = append(messages, sharedModel.AgentMessage{
 		Sequence: latestSequence + 1,
 		Role:     sharedModel.RoleUser,
-		Content:  llm.TextBlocks(req.Message),
+		Content:  llm.TextBlocks(question),
 	})
 
 	metadata := make(map[string]string)

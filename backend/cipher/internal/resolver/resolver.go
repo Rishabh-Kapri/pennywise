@@ -4,6 +4,7 @@
 package resolver
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -114,11 +115,12 @@ func (r *resolver) ResolveLLM(m sharedModel.UserLLMModel) (*llm.ObservedLLM, err
 func (r *resolver) newLLM(m sharedModel.UserLLMModel, apikey string) (*llm.ObservedLLM, error) {
 	providerType := "cloud"
 	if m.Local() {
-		providerType = "local"
+		providerType = llm.LocalProvider
 	}
 
 	var client llm.LLM
 	var err error
+	window := 0
 	switch m.Provider {
 	case sharedModel.LLMProviderOpenAI:
 		client, err = llmProviders.NewOpenAIClientWithKey(apikey)
@@ -127,6 +129,7 @@ func (r *resolver) newLLM(m sharedModel.UserLLMModel, apikey string) (*llm.Obser
 	case sharedModel.LLMProviderOpenRouter:
 		client, err = llmProviders.NewOpenRouterClientWithKey(apikey)
 	case sharedModel.LLMProviderOllama:
+		window = cmp.Or(contextWindow(m), llmProviders.OllamaContextWindow)
 		client, err = llmProviders.NewUserOllamaClient(m.BaseURL, apikey, r.httpClient, contextWindow(m))
 	case sharedModel.LLMProviderLumo:
 		client, err = llmProviders.NewLumoClient(m.BaseURL, apikey, r.httpClient)
@@ -141,6 +144,7 @@ func (r *resolver) newLLM(m sharedModel.UserLLMModel, apikey string) (*llm.Obser
 		client = ownServer{client}
 	}
 	return llm.NewObservedLLM(llmusage.WrapLLM(client, usageKey(m), r.usage), r.tel, providerType).
+		WithContextWindow(window).
 		WithPrivacy(func(ctx context.Context) *privacy.Session {
 			return privacy.ForModel(ctx, m, llmusage.PurposeFrom(ctx, sharedModel.LLMPurposeOther))
 		}), nil

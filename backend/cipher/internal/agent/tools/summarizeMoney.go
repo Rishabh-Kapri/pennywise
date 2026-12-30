@@ -1,8 +1,10 @@
 package tools
 
 import (
+	"cmp"
 	"context"
 	"math"
+	"slices"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/google/uuid"
@@ -28,9 +30,11 @@ type summary struct {
 	Count    *int            `json:"transactions,omitempty"`
 	Average  *float64        `json:"average_per_month,omitempty"`
 	Previous *previousTotal  `json:"previous,omitempty"`
-	Rows     []summaryRow    `json:"rows,omitempty"`
-	Other    *summaryRow     `json:"other,omitempty"`
-	Note     string          `json:"note,omitempty"`
+	// Months head the amounts in by_month, when split by month as well.
+	Months   []string     `json:"months,omitempty"`
+	Rows     []summaryRow `json:"rows,omitempty"`
+	Other    *summaryRow  `json:"other,omitempty"`
+	Explains string       `json:"about_rows,omitempty"`
 }
 
 type previousTotal struct {
@@ -46,14 +50,21 @@ type summaryRow struct {
 	Percent  *float64 `json:"percent_of_total,omitempty"`
 	Count    *int     `json:"transactions,omitempty"`
 	Previous *float64 `json:"previous,omitempty"`
+	// Category is where a payee's payments are filed most often, which tells a
+	// café from a shop.
+	Category string `json:"usual_category,omitempty"`
+	// ByMonth has an amount for each of the answer's months, and Average is per
+	// month, over whole months only.
+	ByMonth []float64 `json:"by_month,omitempty"`
+	Average *float64  `json:"average_per_month,omitempty"`
 }
 
 var summarizeTool = define("summarize_money", "Add up money",
-	"Total spending or income for a period, split by category, category group, payee, account, tag or month, and compared with the period before if asked. Spending is what was paid minus refunds. Transfers between the user's own accounts and opening balances aren't counted.",
+	"Total spending or income for a period, split by category, category group, payee, account, tag or month, and compared with the period before if asked. category_by_month gives each category's amount in each month, for trends and for deciding what to budget. Spending is what was paid minus refunds. Transfers between the user's own accounts and opening balances aren't counted.",
 	map[string][]any{
 		"show": {model.MoneySpending, model.MoneyIncome},
 		"group_by": {model.GroupByCategory, model.GroupByCategoryGroup, model.GroupByPayee, model.GroupByAccount,
-			model.GroupByTag, model.GroupByMonth},
+			model.GroupByTag, model.GroupByMonth, model.GroupByCategoryMonth},
 	}, summarize)
 
 func summarize(ctx context.Context, r *request, in summarizeInput) (any, error) {
@@ -66,11 +77,11 @@ func summarize(ctx context.Context, r *request, in summarizeInput) (any, error) 
 		return nil, wrong(`show must be "spending" or "income".`)
 	}
 	switch q.GroupBy {
-	case "", model.GroupByCategory, model.GroupByCategoryGroup, model.GroupByPayee, model.GroupByAccount, model.GroupByTag, model.GroupByMonth:
+	case "", model.GroupByCategory, model.GroupByCategoryGroup, model.GroupByPayee, model.GroupByAccount, model.GroupByTag, model.GroupByMonth, model.GroupByCategoryMonth:
 	default:
-		return nil, wrong("group_by must be category, category_group, payee, account, tag or month.")
+		return nil, wrong("group_by must be category, category_group, payee, account, tag, month or category_by_month.")
 	}
-	if q.Flow == model.MoneyIncome && (len(in.Categories) > 0 || q.GroupBy == model.GroupByCategory || q.GroupBy == model.GroupByCategoryGroup) {
+	if q.Flow == model.MoneyIncome && (len(in.Categories) > 0 || q.GroupBy == model.GroupByCategory || q.GroupBy == model.GroupByCategoryGroup || q.GroupBy == model.GroupByCategoryMonth) {
 		return nil, wrong("Income has no categories. Group it by payee, account, tag or month.")
 	}
 	limit := in.Limit
@@ -102,6 +113,12 @@ func summarize(ctx context.Context, r *request, in summarizeInput) (any, error) 
 		return nil, err
 	}
 
+	if q.GroupBy == model.GroupByCategoryMonth {
+		if n := len(p.months()); n > maxMonthColumns {
+			return nil, wrong("category_by_month takes at most %d months.", maxMonthColumns)
+		}
+		in.Compare = false // the months are the comparison
+	}
 	total, count, rows, err := r.sum(ctx, q, p)
 	if err != nil {
 		return nil, err
@@ -139,6 +156,11 @@ func summarize(ctx context.Context, r *request, in summarizeInput) (any, error) 
 		out.Rows = r.monthRows(p, rows, total)
 		return out, nil
 	}
+	if q.GroupBy == model.GroupByCategoryMonth {
+		out.Months = p.months()
+		out.Rows, out.Other = r.categoryMonths(p, rows, limit)
+		return out, nil
+	}
 	for i, row := range rows {
 		previous := before[idOf(row)]
 		if i >= limit {
@@ -161,13 +183,16 @@ func summarize(ctx context.Context, r *request, in summarizeInput) (any, error) 
 		if before != nil {
 			item.Previous = &previous
 		}
+		if r.names.viewer.Owner && q.Flow == model.MoneySpending {
+			item.Category = r.names.name(row.CategoryID)
+		}
 		out.Rows = append(out.Rows, item)
 	}
 	if out.Other != nil {
 		out.Other.Percent = percent(out.Other.Amount, total)
 	}
 	if q.GroupBy == model.GroupByTag {
-		out.Note = "A transaction with several tags is in each one's row, so the rows can add up to more than the total."
+		out.Explains = "A transaction with several tags is in each one's row, so the rows can add up to more than the total."
 	}
 	return out, nil
 }
@@ -221,6 +246,54 @@ func (r *request) monthRows(p period, rows []model.MoneySummaryRow, total float6
 		out = append(out, summaryRow{Name: month, Amount: money(row.Amount), Percent: percent(row.Amount, total), Count: r.count(row.Count)})
 	}
 	return out
+}
+
+// maxMonthColumns is as wide as category_by_month gets.
+const maxMonthColumns = 12
+
+// categoryMonths turns one row per category and month into one per category,
+// largest first. Those past limit are added up in other.
+func (r *request) categoryMonths(p period, rows []model.MoneySummaryRow, limit int) (out []summaryRow, other *summaryRow) {
+	months := p.months()
+	at := map[uuid.UUID]int{}
+	for _, row := range rows {
+		month := slices.Index(months, row.Month)
+		if month < 0 {
+			continue
+		}
+		id := idOf(row)
+		if _, ok := at[id]; !ok {
+			at[id] = len(out)
+			out = append(out, summaryRow{Name: r.rowName(model.MoneySummaryQuery{}, row), Count: r.count(0), ByMonth: make([]float64, len(months))})
+		}
+		to := &out[at[id]]
+		to.ByMonth[month] = money(row.Amount)
+		to.Amount = money(to.Amount + row.Amount)
+		if to.Count != nil {
+			*to.Count += row.Count
+		}
+	}
+	slices.SortStableFunc(out, func(a, b summaryRow) int { return cmp.Compare(b.Amount, a.Amount) })
+	if len(out) > limit {
+		other = &summaryRow{Name: "Other", ByMonth: make([]float64, len(months)), Count: r.count(0)}
+		for _, row := range out[limit:] {
+			other.Amount = money(other.Amount + row.Amount)
+			for i, amount := range row.ByMonth {
+				other.ByMonth[i] = money(other.ByMonth[i] + amount)
+			}
+			if other.Count != nil {
+				*other.Count += *row.Count
+			}
+		}
+		out = out[:limit]
+	}
+	if whole := p.wholeMonths(); whole > 1 {
+		for i := range out {
+			average := money(out[i].Amount / float64(whole))
+			out[i].Average = &average
+		}
+	}
+	return out, other
 }
 
 func (r *request) rowName(q model.MoneySummaryQuery, row model.MoneySummaryRow) string {

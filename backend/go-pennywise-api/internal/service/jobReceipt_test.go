@@ -92,6 +92,15 @@ func TestReceiptJobs(t *testing.T) {
 	}
 }
 
+type fakePayments struct {
+	repository.TransactionRepository
+	txn model.Transaction
+}
+
+func (f fakePayments) GetAllNormalized(context.Context, uuid.UUID, *model.TransactionFilter) (model.PaginatedResponse[model.Transaction], error) {
+	return model.PaginatedResponse[model.Transaction]{Data: []model.Transaction{f.txn}}, nil
+}
+
 func TestReceiptJobOnAPayment(t *testing.T) {
 	budget, txn := uuid.New(), uuid.New()
 	ctx := ownerAccessContext(budget)
@@ -100,10 +109,11 @@ func TestReceiptJobOnAPayment(t *testing.T) {
 	j := &job.Job{ID: uuid.New(), Type: model.JobTypeReceiptRead, BudgetID: &budget, Status: job.SucceededJobStatus, Payload: payload, Result: []byte(`{"items":3}`)}
 	for asker, items := range map[uuid.UUID]*int{access(ctx).user: new(3), uuid.New(): nil} {
 		svc := NewJobs(JobDeps{Store: &fakeJobStore{jobs: map[uuid.UUID]*job.Job{j.ID: j}}, Connections: fakeConnections{},
-			Uploads: fakeOutcomes{}, Reads: fakeAskers{by: map[uuid.UUID]uuid.UUID{j.ID: asker}}}).Queries
+			Uploads: fakeOutcomes{}, Reads: fakeAskers{by: map[uuid.UUID]uuid.UUID{j.ID: asker}},
+			Transactions: fakePayments{txn: model.Transaction{ID: txn, PayeeName: new("Mart"), Amount: -255}}}).Queries
 		detail, err := svc.Get(ctx, j.ID)
 		require.NoError(t, err)
-		require.Equal(t, JobReceipt{Status: JobReceiptAttached, TransactionID: &txn, Items: items}, *detail.Receipt)
+		require.Equal(t, JobReceipt{Status: JobReceiptAttached, TransactionID: &txn, Items: items, Payment: &JobPayment{"Mart", 255}}, *detail.Receipt)
 		require.Equal(t, items == nil, detail.Private)
 	}
 }

@@ -373,3 +373,19 @@ func TestPurchasesOnlyForModelsThatMaySeeReceipts(t *testing.T) {
 		}
 	}
 }
+
+// A chat's answers can hold notes from when it was on the owner's own model.
+func TestNotesApartFromTheirRows(t *testing.T) {
+	result := model.ToolResult{Name: "list_transactions", Content: text(`{"as_of":"x","result":{"transactions":{"columns":["id"],"rows":[["ab12cd34"]]},"notes":{"ab12cd34":"secret scan"}}}`)}
+	for _, notes := range []bool{true, false} {
+		got := NewSession(rules(model.LLMPrivacyExact, notes), model.LLMPurposeAgentTurn).ToolResult(model.ToolCall{}, result).Content[0].Text
+		if strings.Contains(got, "secret") != notes || !strings.Contains(got, "ab12cd34") {
+			t.Errorf("notes %v: %s", notes, got)
+		}
+	}
+	req, err := NewSession(rules(model.LLMPrivacyNoAmounts, false), model.LLMPurposeAgentTurn).Request(model.ChatRequest{
+		Messages: []model.AgentMessage{{Role: model.RoleAssistant, Reasoning: "They spent ₹81,111 from 50100123456789."}}})
+	if err != nil || strings.Contains(req.Messages[0].Reasoning, "81,111") || strings.Contains(req.Messages[0].Reasoning, "50100123456789") {
+		t.Errorf("reasoning %q, %v", req.Messages[0].Reasoning, err)
+	}
+}

@@ -27,4 +27,6 @@ type AgentDataRepository interface {
 	Names(ctx context.Context, budgetID uuid.UUID) ([]model.Named, error)
 	// Summarize adds up money, largest group first, or in order by month.
 	Summarize(ctx context.Context, budgetID uuid.UUID, q model.MoneySummaryQuery) ([]model.MoneySummaryRow, error)
+	// TransactionsByID finds up to two transactions whose id starts with start.
+	TransactionsByID(ctx context.Context, budgetID uuid.UUID, start string) ([]uuid.UUID, error)
 }

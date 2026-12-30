@@ -64,6 +64,8 @@ type AgentMessage struct {
 	ToolCalls  []ToolCall
 	ToolResult *ToolResult
 	Name       string
+	// Reasoning is what the model thought before the tool calls of this run.
+	Reasoning string
 }
 
 type ChatRequest struct {

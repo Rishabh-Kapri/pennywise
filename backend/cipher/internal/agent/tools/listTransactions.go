@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"strings"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
@@ -14,6 +15,7 @@ type listInput struct {
 	Categories []string `json:"categories,omitempty" jsonschema:"names or ids of categories or category groups"`
 	Payees     []string `json:"payees,omitempty" jsonschema:"names or ids"`
 	Tags       []string `json:"tags,omitempty" jsonschema:"names or ids; any of them matches"`
+	Search     string   `json:"search,omitempty" jsonschema:"words in the user's note or the payee's name"`
 	Direction  string   `json:"direction,omitempty" jsonschema:"only money in or only money out; both if left out"`
 	MinAmount  *float64 `json:"min_amount,omitempty" jsonschema:"smallest amount, without a sign"`
 	MaxAmount  *float64 `json:"max_amount,omitempty" jsonschema:"largest amount, without a sign"`
@@ -35,6 +37,9 @@ type transactionRow struct {
 	Tags     []string   `json:"tags,omitempty"`
 	Transfer bool       `json:"transfer,omitempty"`
 	Status   string     `json:"status,omitempty"`
+	// Note is the user's own, in their own chat only. The model's privacy setting
+	// can still take it out: see privacy.Session.
+	Note string `json:"note,omitempty"`
 }
 
 type splitRow struct {
@@ -43,8 +48,8 @@ type splitRow struct {
 }
 
 var listTransactionsTool = define("list_transactions", "List transactions",
-	"Single transactions, with the count and sums of every match. Money out is negative. The sums include transfers between accounts, so use summarize_money for spending or income.",
-	map[string][]any{"direction": {"in", "out"}, "sort": {"newest", "oldest", "largest"}}, listTransactions)
+	"Single transactions, with the count and sums of every match. Money out is negative. The sums include transfers between accounts, so use summarize_money for spending or income. For the biggest purchases sort by largest, with direction out and include_transfers false.",
+	map[string][]any{"direction": {"in", "out"}, "sort": {"newest", "oldest", "largest"}}, listTransactions).forOwner("search")
 
 func listTransactions(ctx context.Context, r *request, in listInput) (any, error) {
 	if r.totalsOnly {
@@ -89,6 +94,9 @@ func listTransactions(ctx context.Context, r *request, in listInput) (any, error
 		waiting := model.TransactionStatusUnapproved
 		filter.Status = &waiting
 	}
+	if search := strings.TrimSpace(in.Search); search != "" {
+		filter.Search = &search
+	}
 	filter.NoTransfers = in.Transfers != nil && !*in.Transfers
 	switch in.Sort {
 	case "", "newest":
@@ -125,22 +133,32 @@ func listTransactions(ctx context.Context, r *request, in listInput) (any, error
 		MoneyIn      float64          `json:"money_in"`
 		MoneyOut     float64          `json:"money_out"`
 		Transactions []transactionRow `json:"transactions"`
-		NextCursor   string           `json:"next_cursor,omitempty"`
+		// Notes are by id, so a model that may not see them loses nothing else.
+		Notes      map[string]string `json:"notes,omitempty"`
+		NextCursor string            `json:"next_cursor,omitempty"`
 	}{Count: page.Total, Transactions: []transactionRow{}, NextCursor: page.Pagination.NextCursor}
 	if page.Totals != nil {
 		out.MoneyIn, out.MoneyOut = money(page.Totals.Inflow), money(page.Totals.Outflow)
 	}
 	for _, t := range page.Data {
-		out.Transactions = append(out.Transactions, r.transaction(t))
+		row := r.transaction(t)
+		if row.Note != "" {
+			if out.Notes == nil {
+				out.Notes = map[string]string{}
+			}
+			out.Notes[row.ID], row.Note = row.Note, ""
+		}
+		out.Transactions = append(out.Transactions, row)
 	}
 	return out, nil
 }
 
-// transaction is written out field by field: notes, bank text, places and
-// account numbers must not slip in when the model grows.
+// transaction is written out field by field: bank text, places and account
+// numbers must not slip in when the model grows, nor notes for anyone but the
+// owner.
 func (r *request) transaction(t model.Transaction) transactionRow {
 	row := transactionRow{
-		ID: t.ID.String(), Date: string(t.Date), Amount: money(t.Amount),
+		ID: r.ref(t.ID), Date: string(t.Date), Amount: money(t.Amount),
 		Payee: r.names.name(t.PayeeID), Account: r.names.name(t.AccountID), Category: r.names.name(t.CategoryID),
 		Transfer: t.TransferAccountID != nil,
 	}
@@ -149,6 +167,9 @@ func (r *request) transaction(t model.Transaction) transactionRow {
 	}
 	if len(row.Split) > 0 {
 		row.Category = ""
+	}
+	if r.names.viewer.Owner {
+		row.Note = clip(oneLine(t.Note), maxNote)
 	}
 	for _, tag := range t.TagIDs {
 		row.Tags = append(row.Tags, r.names.name(&tag))
@@ -160,4 +181,13 @@ func (r *request) transaction(t model.Transaction) transactionRow {
 		row.Status = "rejected"
 	}
 	return row
+}
+
+const maxNote = 200
+
+func clip(text string, limit int) string {
+	if short := []rune(text); len(short) > limit {
+		return string(short[:limit]) + "…"
+	}
+	return text
 }

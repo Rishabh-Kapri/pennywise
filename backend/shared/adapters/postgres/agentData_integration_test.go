@@ -119,6 +119,21 @@ func TestAgentSummaryMatchesCashFlow(t *testing.T) {
 	require.Equal(t, []model.MoneySummaryRow{{Month: "2026-01", Amount: 70, Count: 2}, {Month: "2026-02", Amount: 117, Count: 3}}, months)
 	tagged := sum(model.MoneySummaryQuery{Flow: model.MoneySpending, TagIDs: []uuid.UUID{tag}, CategoryIDs: []uuid.UUID{fun}})
 	require.Equal(t, []model.MoneySummaryRow{{Amount: 20, Count: 1}}, tagged, "only that part of a split")
+	byMonth := map[string]float64{}
+	for _, row := range sum(model.MoneySummaryQuery{Flow: model.MoneySpending, GroupBy: model.GroupByCategoryMonth}) {
+		if row.ID != nil && *row.ID == food {
+			byMonth[row.Month] = row.Amount
+		}
+	}
+	require.Equal(t, map[string]float64{"2026-01": 70, "2026-02": 40}, byMonth)
+	usual := sum(model.MoneySummaryQuery{Flow: model.MoneySpending, GroupBy: model.GroupByPayee})
+	require.NotNil(t, usual[0].CategoryID, "where it is filed most often")
+	found, err := repo.TransactionsByID(ctx, m.budgetID, split.ID.String()[:8])
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{split.ID}, found)
+	found, err = repo.TransactionsByID(ctx, uuid.New(), split.ID.String()[:8])
+	require.NoError(t, err)
+	require.Empty(t, found, "another budget's")
 	require.Len(t, sum(model.MoneySummaryQuery{Flow: model.MoneySpending, GroupBy: model.GroupByTag}), 2)
 	require.Empty(t, sum(model.MoneySummaryQuery{Flow: model.MoneySpending, GroupBy: model.GroupByPayee, PayeeIDs: []uuid.UUID{uuid.New()}}))
 	for _, by := range []model.MoneyGrouping{model.GroupByAccount, model.GroupByCategoryGroup, model.GroupByPayee} {
@@ -154,4 +169,17 @@ func TestAgentSummaryMatchesCashFlow(t *testing.T) {
 	}
 	require.Equal(t, []float64{-999, -100, -60}, sizes, "without the 500 moved to savings")
 	require.Empty(t, page.Pagination.NextCursor)
+
+	_, err = m.pool.Exec(ctx, `UPDATE transactions SET note='Birthday dinner' WHERE id=$1`, split.ID)
+	require.NoError(t, err)
+	words := "birthday"
+	page, err = m.txns.GetAllNormalized(ctx, m.budgetID, &model.TransactionFilter{Search: &words})
+	require.NoError(t, err)
+	require.Equal(t, 1, page.Total)
+	require.Equal(t, split.ID, page.Data[0].ID)
+	var payee string
+	require.NoError(t, m.pool.QueryRow(ctx, `SELECT p.name FROM payees p JOIN transactions t ON t.payee_id=p.id WHERE t.id=$1`, split.ID).Scan(&payee))
+	page, err = m.txns.GetAllNormalized(ctx, m.budgetID, &model.TransactionFilter{Search: &payee})
+	require.NoError(t, err)
+	require.NotZero(t, page.Total, "or the payee's name")
 }

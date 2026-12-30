@@ -3,8 +3,10 @@ package conversation
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/google/uuid"
 
@@ -13,6 +15,8 @@ import (
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 )
+
+var emptyLists = regexp.MustCompile(`"[^"]*"\s*:\s*(\{\s*\}|\[\s*\]|""|null)`)
 
 // ContextBuilder gives a run what is remembered: the working memory, and the
 // conversation cut to what fits the model.
@@ -24,7 +28,7 @@ type ContextBuilder struct {
 }
 
 func NewContextBuilder(repo repository.AgentMemoryRepository) *ContextBuilder {
-	return &ContextBuilder{repo: repo, messageTokens: 8000, bufferActivation: 0.8, countTokens: countTokens}
+	return &ContextBuilder{repo: repo, messageTokens: 6000, bufferActivation: 0.8, countTokens: countTokens}
 }
 
 func (b *ContextBuilder) GetWorkingMemory(ctx context.Context, budgetID, userID uuid.UUID) string {
@@ -33,7 +37,12 @@ func (b *ContextBuilder) GetWorkingMemory(ctx context.Context, budgetID, userID 
 		return ""
 	}
 
-	return string(workingMemory.Document)
+	// An empty document has nothing in it but empty lists.
+	document := string(workingMemory.Document)
+	if !strings.ContainsFunc(emptyLists.ReplaceAllString(document, ""), unicode.IsLetter) {
+		return ""
+	}
+	return document
 }
 
 type ContextRequest struct {
@@ -48,9 +57,8 @@ type ContextRequest struct {
 func (b *ContextBuilder) PrepareContext(ctx context.Context, req ContextRequest) ([]sharedModel.AgentMessage, error) {
 	log := logger.Logger(ctx)
 
-	// tiktoken downloads its encoding on first use, so counting can fail for
-	// reasons unrelated to this conversation. Fail open: passing the messages
-	// through unchanged is far better than failing the user's chat outright.
+	// Fail open: passing the messages through unchanged is far better than
+	// failing the user's chat outright.
 	tokenCount, err := b.countTokens(req.Messages)
 	if err != nil {
 		log.Error("failed to count tokens, skipping compaction", "error", err)

@@ -58,7 +58,7 @@ func listReviews(ctx context.Context, r *request, _ struct{}) (any, error) {
 	}
 	var items []reviewItem
 	for _, t := range page.Data {
-		items = append(items, reviewItem{ID: t.ID.String(), Date: string(t.Date), Amount: money(t.Amount), Name: r.names.name(t.PayeeID),
+		items = append(items, reviewItem{ID: r.ref(t.ID), Date: string(t.Date), Amount: money(t.Amount), Name: r.names.name(t.PayeeID),
 			Category: r.names.name(t.CategoryID), Account: r.names.name(t.AccountID)})
 	}
 	add("payments_to_approve", page.Total, items)
@@ -94,7 +94,7 @@ func listReviews(ctx context.Context, r *request, _ struct{}) (any, error) {
 		case b.Problem != "": // its words may quote the bill
 			complete = append(complete, item)
 		case b.Suggestion != nil:
-			item.ID = b.Suggestion.ID.String()
+			item.ID = r.ref(b.Suggestion.ID)
 			match = append(match, item)
 		}
 	}
@@ -134,7 +134,7 @@ func listReviews(ctx context.Context, r *request, _ struct{}) (any, error) {
 		if o.Follow == nil || o.Follow.State != "found" || o.Suggestion == nil {
 			continue
 		}
-		items = append(items, reviewItem{ID: o.Suggestion.ID.String(), Date: o.Suggestion.Date, Name: r.names.text("Someone", o.Party), Amount: money(o.Suggestion.Amount)})
+		items = append(items, reviewItem{ID: r.ref(o.Suggestion.ID), Date: o.Suggestion.Date, Name: r.names.text("Someone", o.Party), Amount: money(o.Suggestion.Amount)})
 	}
 	add("money_back_to_confirm", len(items), items)
 
@@ -145,7 +145,7 @@ func listReviews(ctx context.Context, r *request, _ struct{}) (any, error) {
 	items = nil
 	for _, review := range links.Reviews {
 		for _, p := range review.Payments {
-			items = append(items, reviewItem{ID: p.ID.String(), Date: p.Date, Name: r.names.name(&review.SourceID), Amount: money(review.Total)})
+			items = append(items, reviewItem{ID: r.ref(p.ID), Date: p.Date, Name: r.names.name(&review.SourceID), Amount: money(review.Total)})
 		}
 	}
 	add("loan_payments_to_split", len(items), items)

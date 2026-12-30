@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/conversation"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/handler"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/llm"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
@@ -28,6 +29,7 @@ func (r *run) llmStep(ctx context.Context, req sharedModel.ChatRequest) (sharedM
 		return sharedModel.StepResult{}, err
 	}
 	req.Model = model
+	req.Messages = r.fit(ctx, req)
 	conversationID := r.conversationID
 
 	if !req.Stream {
@@ -62,6 +64,30 @@ func (r *run) llmStep(ctx context.Context, req sharedModel.ChatRequest) (sharedM
 		},
 	})
 	return step, step.Err
+}
+
+// answerRoom is kept free in the window for thinking and the reply.
+const answerRoom = 4096
+
+// fit cuts what is sent to the model's window. The run itself keeps everything.
+func (r *run) fit(ctx context.Context, req sharedModel.ChatRequest) []sharedModel.AgentMessage {
+	if r.window == 0 {
+		return req.Messages
+	}
+	fixed := 0
+	for _, m := range req.Messages {
+		if m.Role == sharedModel.RoleSystem {
+			fixed += conversation.EstimateTokens(messageContentText(m.Content))
+		}
+	}
+	if tools, err := json.Marshal(req.Tools); err == nil && len(req.Tools) > 0 {
+		fixed += conversation.EstimateTokens(string(tools))
+	}
+	fitted := conversation.Fit(req.Messages, r.question, r.window-min(answerRoom, r.window/4)-fixed)
+	if len(fitted) != len(req.Messages) {
+		logger.Logger(ctx).Warn("left out earlier turns to fit the model's window", "messages", len(req.Messages)-len(fitted), "window", r.window)
+	}
+	return fitted
 }
 
 // finalAnswer takes one last turn with tools disabled, so a run that has used
@@ -134,6 +160,7 @@ func (r *run) addToolTurn(step sharedModel.StepResult, results []sharedModel.Too
 		Role:      sharedModel.RoleAssistant,
 		Content:   contentBlocksFromText(step.Text),
 		ToolCalls: step.ToolCalls,
+		Reasoning: step.Reasoning,
 	})
 	for i := range results {
 		r.req.Messages = append(r.req.Messages, sharedModel.AgentMessage{

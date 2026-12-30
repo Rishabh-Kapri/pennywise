@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -38,16 +39,16 @@ type settlesRow struct {
 var sourceNames = map[string]string{"EMAIL": "bank email", "SMS": "bank text", "STATEMENT_LINE": "statement"}
 
 var transactionTool = define("get_transaction", "One transaction",
-	"One payment in full: its split, tags, the time the bank gave, what it was recorded from, and any refund or repayment expected for it. Without recorded_from it was added by hand, from a bill or by a repeating rule. Notes and bank messages are never included.",
+	"One payment in full: its split, tags, the time the bank gave, what it was recorded from, and any refund or repayment expected for it. Without recorded_from it was added by hand, from a bill or by a repeating rule. Bank messages are never included.",
 	nil, getTransaction)
 
 func getTransaction(ctx context.Context, r *request, in transactionInput) (any, error) {
 	if r.totalsOnly {
 		return nil, wrong("The user lets this connection see totals only, so it can't open a transaction. They can change this in Settings → Connected agents.")
 	}
-	id, err := uuid.Parse(strings.TrimSpace(in.ID))
+	id, err := r.transactionID(ctx, in.ID)
 	if err != nil {
-		return nil, wrong("id must be a transaction's id, as list_transactions gives it.")
+		return nil, err
 	}
 	page, err := r.Transactions.GetAllNormalized(ctx, r.budgetID, &model.TransactionFilter{IDs: []uuid.UUID{id}, Limit: 1})
 	if err != nil {
@@ -88,4 +89,28 @@ func getTransaction(ctx context.Context, r *request, in transactionInput) (any, 
 		}
 	}
 	return out, nil
+}
+
+var idStartRe = regexp.MustCompile(`^[0-9a-f]{8}[0-9a-f-]{0,28}$`)
+
+// transactionID reads a whole id, or the start of one as ref gives it.
+func (r *request) transactionID(ctx context.Context, text string) (uuid.UUID, error) {
+	text = strings.ToLower(strings.TrimSpace(text))
+	if id, err := uuid.Parse(text); err == nil {
+		return id, nil
+	}
+	if !idStartRe.MatchString(text) {
+		return uuid.Nil, wrong("id must be a transaction's id, as list_transactions gives it.")
+	}
+	found, err := r.Data.TransactionsByID(ctx, r.budgetID, text)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	switch len(found) {
+	case 0:
+		return uuid.Nil, wrong("There is no transaction with that id. It may have been deleted.")
+	case 1:
+		return found[0], nil
+	}
+	return uuid.Nil, wrong("Several transactions start with %s. Use one of: %s, %s.", text, found[0], found[1])
 }

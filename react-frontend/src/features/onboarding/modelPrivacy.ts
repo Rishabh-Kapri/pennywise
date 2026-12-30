@@ -87,7 +87,9 @@ const defaultMode = (model: RunsOn, task: PrivacyTask): PrivacyMode =>
 
 export const privacyRule = (model: RunsOn, privacy: ModelPrivacy | undefined, task: PrivacyTask): PrivacyRule => {
   const saved = privacy?.[task];
-  return saved && privacyModes(model, task).includes(saved.mode) ? saved : { mode: defaultMode(model, task) };
+  if (saved && privacyModes(model, task).includes(saved.mode)) return saved;
+  // Notes go to a model on the user's own server unless they say otherwise.
+  return { mode: defaultMode(model, task), ...(task === 'assistant' && !inCloud(model) ? { notes: true } : {}) };
 };
 
 /** Only what differs from the default, e.g. "Assistant: totals only". */
@@ -97,7 +99,7 @@ export const describePrivacy = (model: RunsOn & Pick<AIModel, 'kind' | 'privacy'
       const rule = privacyRule(model, model.privacy, task);
       const parts = [
         ...(rule.mode === defaultMode(model, task) ? [] : [privacyModeLabel(model, task, rule.mode).toLowerCase()]),
-        ...(rule.notes ? ['with notes'] : []),
+        ...(rule.notes && inCloud(model) ? ['with notes'] : []),
       ];
       return parts.length ? [`${label}: ${parts.join(', ')}`] : [];
     })

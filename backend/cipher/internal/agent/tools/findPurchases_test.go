@@ -48,11 +48,27 @@ func TestFindPurchasesSaysHowTheyWereFiled(t *testing.T) {
 	}
 	res, err := NewFindPurchasesTool(p, records, time.UTC).Execute(ctx, sharedModel.ToolCall{})
 	require.NoError(t, err)
-	var got findPurchasesResult
+	var got struct {
+		Purchases struct {
+			Columns []string
+			Rows    [][]any
+		}
+	}
 	require.NoError(t, json.Unmarshal([]byte(res.Content[0].Text), &got))
-	rows := got.Purchases
-	require.Len(t, rows, 4)
-	require.Equal(t, []string{"Noodle Bar", "Eating out", cafe.String()}, []string{rows[0].Payee, rows[0].Category, rows[0].TransactionID})
+	require.Len(t, got.Purchases.Rows, 4)
+	rows := make([]purchaseRow, 4)
+	for i, cells := range got.Purchases.Rows {
+		row := map[string]any{}
+		for c, name := range got.Purchases.Columns {
+			if cells[c] != "" {
+				row[name] = cells[c]
+			}
+		}
+		again, err := json.Marshal(row)
+		require.NoError(t, err)
+		require.NoError(t, json.Unmarshal(again, &rows[i]))
+	}
+	require.Equal(t, []string{"Noodle Bar", "Eating out", cafe.String()[:8]}, []string{rows[0].Payee, rows[0].Category, rows[0].TransactionID})
 	require.Empty(t, rows[0].Items, "the receipt's guess would contradict the user")
 	require.Equal(t, "Groceries, Home", rows[1].Category)
 	require.Equal(t, map[string][]string{"Groceries": {"chips (PRINGLES)"}, "Home": {"LED 9W"}}, rows[1].Items)

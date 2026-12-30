@@ -91,12 +91,12 @@ func NewUserOllamaClient(baseURL, apiKey string, httpClient *http.Client, contex
 	return &ollamaClient{newProviderClient("ollama", engine, headers), contextWindow}, nil
 }
 
-// defaultContextWindow is what a call gets that doesn't ask for more. Ollama's
+// OllamaContextWindow is what a call gets that doesn't ask for more. Ollama's
 // own default cuts long prompts off without saying so, and it reloads the
 // model whenever the window changes, which can leave it stuck. So steps that
 // share a model should share this, and the owner's own size goes before any
 // step's.
-const defaultContextWindow = 16384
+const OllamaContextWindow = 16384
 
 func (c *ollamaClient) toOllamaReq(req sharedModel.ChatRequest) ollamaChatReq {
 	options := make(map[string]any)
@@ -106,7 +106,7 @@ func (c *ollamaClient) toOllamaReq(req sharedModel.ChatRequest) ollamaChatReq {
 	if req.MaxTokens != 0 {
 		options["num_predict"] = req.MaxTokens
 	}
-	options["num_ctx"] = cmp.Or(c.contextWindow, req.ContextWindow, defaultContextWindow)
+	options["num_ctx"] = cmp.Or(c.contextWindow, req.ContextWindow, OllamaContextWindow)
 
 	format := req.Format
 	if s, ok := format.(string); ok && s != "json" {
@@ -151,6 +151,8 @@ func toOllamaMessages(messages []sharedModel.AgentMessage) []ollamaMessage {
 			Role:    string(msg.Role),
 			Content: llm.JoinText(msg.Content, "\n\n"),
 			Images:  msg.Images,
+			// Without it a model that thinks starts over after every tool call.
+			Thinking: msg.Reasoning,
 		}
 		for _, call := range msg.ToolCalls {
 			ollamaMsg.ToolCalls = append(ollamaMsg.ToolCalls, ollamaToolCall{
