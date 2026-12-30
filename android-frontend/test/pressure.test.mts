@@ -75,8 +75,8 @@ await test('overspent categories are surfaced first', async () => {
 });
 
 await test('a category tracking exactly to pace is not surfaced', async () => {
-  // Spending exactly the elapsed share of the budget is the healthy case.
-  const state = await pressureOf([{ name: 'Groceries', budgeted: 10000, spent: Math.round(10000 * ELAPSED * 0.9) }]);
+  // Stay below the 85% near-empty warning even on the last day.
+  const state = await pressureOf([{ name: 'Groceries', budgeted: 10000, spent: Math.round(10000 * ELAPSED * 0.8) }]);
   assert.deepEqual(
     state.pressured.map((p) => p.name),
     [],
