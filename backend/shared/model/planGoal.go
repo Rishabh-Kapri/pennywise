@@ -38,7 +38,10 @@ type GoalFund struct {
 	Target float64 `json:"target,omitempty"`
 	// The rest is read only. Spent is what left the category since StartMonth,
 	// apart from moves to and from the goal's own accounts.
-	Spent     float64 `json:"spent"`
+	Spent float64 `json:"spent"`
+	// Moving is on its way to the goal's own accounts later this month. It's off
+	// Available already and not in the account yet.
+	Moving    float64 `json:"moving,omitempty"`
 	Name      string  `json:"name,omitempty"`
 	Available float64 `json:"available"`
 }
@@ -49,7 +52,7 @@ type GoalAccount struct {
 	AccountID uuid.UUID `json:"accountId"`
 	Name      string    `json:"name,omitempty"`
 	Balance   float64   `json:"balance"`
-	// Moved is the net money that came in this month and Pace a month's over
+	// Moved is the net money that came in this month so far and Pace a month's over
 	// the last three, apart from moves between the goal's own accounts.
 	Moved float64 `json:"moved"`
 	Pace  float64 `json:"pace"`

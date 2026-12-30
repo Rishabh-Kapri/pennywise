@@ -8,7 +8,11 @@ import (
 )
 
 type AccountRepository interface {
+	// GetAll's Balance and Value count entries of any date; see HeldOn.
 	GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.Account, error)
+	// HeldOn is what each account holds at the end of a day (YYYY-MM-DD): its
+	// balance, or an asset's value.
+	HeldOn(ctx context.Context, budgetId uuid.UUID, day string) (map[uuid.UUID]float64, error)
 	GetById(ctx context.Context, budgetId uuid.UUID, accountId uuid.UUID) (*model.Account, error)
 	GetBySuffix(ctx context.Context, budgetId uuid.UUID, suffix string) (*model.Account, error)
 	Search(ctx context.Context, budgetId uuid.UUID, query string) ([]model.Account, error)

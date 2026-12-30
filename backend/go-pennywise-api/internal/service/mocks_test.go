@@ -134,6 +134,10 @@ func (m *mockAccountRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]mod
 	return result[[]model.Account](m.Called(ctx, budgetId))
 }
 
+func (m *mockAccountRepo) HeldOn(ctx context.Context, budgetId uuid.UUID, day string) (map[uuid.UUID]float64, error) {
+	return result[map[uuid.UUID]float64](m.Called(ctx, budgetId, day))
+}
+
 func (m *mockAccountRepo) GetById(ctx context.Context, budgetId, accountId uuid.UUID) (*model.Account, error) {
 	return result[*model.Account](m.Called(ctx, budgetId, accountId))
 }

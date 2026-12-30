@@ -14,7 +14,8 @@ func TestHealth(t *testing.T) {
 		m.Month, m.Fixed, m.Cash, m.Cards, m.Fund = addMonthsToKey("2024-06", i), 10000, 50000, -5000, float64(i)*1000
 		months = append(months, m)
 	}
-	months[24].Income = 0 // salary hasn't come yet this month
+	months[24].Income = 0   // salary hasn't come yet this month
+	months[24].Fund = 90000 // with a deposit dated later this month
 	by := func(h model.Health) map[string]model.HealthIndicator {
 		out := map[string]model.HealthIndicator{}
 		for _, i := range h.Indicators {
@@ -38,6 +39,9 @@ func TestHealth(t *testing.T) {
 	require.Equal(t, 300000., got["savings"].Inputs[0].Amount)
 	require.Nil(t, got["networth"].Trend[0].Value, "nothing was recorded a year before")
 	require.NotNil(t, got["networth"].Trend[2].Value)
+
+	fund := got["emergency"].Trend
+	require.Equal(t, []float64{2.3, 2.4}, []float64{*fund[len(fund)-2].Value, *fund[len(fund)-1].Value}, "this month's point is today's")
 
 	empty := by(assembleHealth([]monthMoney{{HealthMonth: model.HealthMonth{Month: "2026-06"}}}, model.Goals{}))
 	for key, i := range empty {
