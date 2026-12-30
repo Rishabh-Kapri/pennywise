@@ -3,6 +3,7 @@ import { useAppSelector } from '@/app/hooks';
 import type { DropdownProps } from '@/components/common/pickers/types';
 import { MultiSelectMenu } from '@/components/common/pickers/MultiSelectMenu';
 import { SearchSelect } from '@/components/common/pickers/SearchSelect';
+import { payablePayees } from '@/features/payees/payeeUtils';
 
 export function PayeeDropdown({
   value,
@@ -17,10 +18,15 @@ export function PayeeDropdown({
   onCreate,
 }: DropdownProps) {
   const { allPayees } = useAppSelector((state) => state.payees);
+  const { allAccounts } = useAppSelector((state) => state.accounts);
 
+  // choosing several is a filter over history, which includes closed accounts
   const payeeItems = useMemo(
-    () => allPayees.filter((payee) => payee.id).map((payee) => ({ id: payee.id!, name: payee.name })),
-    [allPayees],
+    () =>
+      (multiple ? allPayees : payablePayees(allPayees, allAccounts))
+        .filter((payee) => payee.id)
+        .map((payee) => ({ id: payee.id!, name: payee.name })),
+    [allPayees, allAccounts, multiple],
   );
 
   if (multiple) {

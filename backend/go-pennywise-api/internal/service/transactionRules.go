@@ -64,6 +64,58 @@ func (s transactionRules) loadDependencies(
 	return p, nil
 }
 
+// ErrAccountClosed: the write would put money in a closed account.
+var ErrAccountClosed = errors.New("reopen it or choose another account")
+
+// checkOpen refuses a write that puts money in a closed account, on either side
+// of a transfer. before is the transaction as saved, nil for a new one: a leg
+// that keeps its account and amount moves nothing, so the history of a closed
+// account can still be edited, and moved out of it.
+//
+// Call it inside the write's database transaction: the accounts it passes can't
+// close before that ends.
+func (s transactionRules) checkOpen(ctx context.Context, budgetID uuid.UUID, before *model.Transaction, after model.Transaction) error {
+	var gaining []uuid.UUID
+	for account, amount := range moneyByAccount(after) {
+		if before != nil {
+			held, had := moneyByAccount(*before)[account]
+			counted := before.Status != model.TransactionStatusRejected || after.Status == model.TransactionStatusRejected
+			if had && counted && samePaise(held, amount) {
+				continue
+			}
+		}
+		gaining = append(gaining, account)
+	}
+	if len(gaining) == 0 {
+		return nil
+	}
+	closed, err := s.accounts.LockClosed(ctx, budgetID, gaining)
+	if err != nil {
+		return errs.Wrap(errs.CodeAccountLookupFailed, "error checking for closed accounts", err)
+	}
+	if len(closed) > 0 {
+		return accountClosed(closed[0])
+	}
+	return nil
+}
+
+func accountClosed(account model.Account) error {
+	return errs.Wrap(errs.CodeInvalidArgument, account.Name+" is closed", ErrAccountClosed)
+}
+
+// moneyByAccount is what a transaction adds to its account and, for a transfer,
+// to the other one.
+func moneyByAccount(txn model.Transaction) map[uuid.UUID]float64 {
+	money := map[uuid.UUID]float64{}
+	if txn.TransferAccountID != nil {
+		money[*txn.TransferAccountID] = -txn.Amount
+	}
+	if txn.AccountID != nil {
+		money[*txn.AccountID] = txn.Amount
+	}
+	return money
+}
+
 // isBudgetAccount reports whether money in an account of this type is
 // budgeted. Everything else (assets, liabilities, loans) is a tracking account.
 func isBudgetAccount(accountType string) bool {

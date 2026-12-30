@@ -197,6 +197,9 @@ func (s *MessageReview) checkAccountAndCategory(ctx context.Context, budgetID uu
 	if err != nil || account == nil {
 		return errs.New(errs.CodeInvalidArgument, "that account isn't in this budget")
 	}
+	if account.Closed {
+		return errs.New(errs.CodeInvalidArgument, "%s is closed; reopen it or choose another account", account.Name)
+	}
 	categories, err := s.categories.GetAllSimplified(ctx, budgetID)
 	if err != nil {
 		return errs.Wrap(errs.CodeCategoryLookupFailed, "list categories", err)
