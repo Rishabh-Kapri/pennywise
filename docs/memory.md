@@ -53,7 +53,7 @@ An episode has the day it happened, not the day it was saved.
 - **Sorting** first asks the model as before. Then a thing filed before goes where it went, with no model. The rest are asked again with the past answers most like them.
 - **Disagreement is settled by code.** If the thing, or the past thing the model says it is like, is disputed, the item is left for the person (`ask`). Told to ask, the model picked a side.
 - **If memory fails**, the first sorting stands.
-- **Penny** has `find_purchases`: things and days, no amounts. Only a model that may see receipts gets the results, and a chat that used it isn't summarised by one that may not.
+- **Penny** has `find_purchases`: things and days, no amounts. How the payment is filed now (category, payee, and each item's category when it is split) is looked up from the records, not remembered, so a model can tell a café's noodles from a shop's. Only a model that may see receipts gets the results, and a chat that used it isn't summarised by one that may not.
 
 Known limit: memory is only as good as the plain name the model gives a printed one. A made-up "TRDML MOTOR 2HP" was read as "water motor", so asking for the treadmill wouldn't find it.
 

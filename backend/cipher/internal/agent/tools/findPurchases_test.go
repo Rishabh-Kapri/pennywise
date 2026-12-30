@@ -23,11 +23,48 @@ func (p *purchases) Episodes(_ context.Context, q sharedModel.MemoryEpisodeSearc
 	return p.found, nil
 }
 
+type purchaseRecords []sharedModel.PurchaseRecord
+
+func (r purchaseRecords) Purchases(context.Context, uuid.UUID, uuid.UUID, []uuid.UUID) ([]sharedModel.PurchaseRecord, error) {
+	return r, nil
+}
+
+// A café's noodles and a shop's look alike; where they were filed tells them apart.
+func TestFindPurchasesSaysHowTheyWereFiled(t *testing.T) {
+	ctx := utils.WithUserID(utils.WithBudgetID(context.Background(), uuid.New()), uuid.New())
+	cafe, shop, open := uuid.New(), uuid.New(), uuid.New()
+	p := &purchases{}
+	for _, id := range []uuid.UUID{cafe, shop, open, uuid.New()} {
+		p.found = append(p.found, sharedModel.MemoryEpisode{Summary: "x", Facts: []sharedModel.MemoryFact{
+			{Kind: sharedModel.MemoryFactTransaction, ID: id}, {Kind: sharedModel.MemoryFactDocument, ID: uuid.New()},
+		}})
+	}
+	records := purchaseRecords{
+		{TransactionID: shop, Payee: "Mart", Categories: []string{"Groceries", "Home"}, Items: []sharedModel.ReadItem{
+			{Name: "PRINGLES", What: "chips", Category: "Groceries"}, {Name: "LED 9W", Category: "Home"}, {Name: "UNPLACED"},
+		}},
+		{TransactionID: cafe, Payee: "Noodle Bar", Categories: []string{"Eating out"}, Items: []sharedModel.ReadItem{{Name: "RAMEN", Category: "Groceries"}}},
+		{TransactionID: open, Categories: []string{"Uncategorized"}},
+	}
+	res, err := NewFindPurchasesTool(p, records, time.UTC).Execute(ctx, sharedModel.ToolCall{})
+	require.NoError(t, err)
+	var got findPurchasesResult
+	require.NoError(t, json.Unmarshal([]byte(res.Content[0].Text), &got))
+	rows := got.Purchases
+	require.Len(t, rows, 4)
+	require.Equal(t, []string{"Noodle Bar", "Eating out", cafe.String()}, []string{rows[0].Payee, rows[0].Category, rows[0].TransactionID})
+	require.Empty(t, rows[0].Items, "the receipt's guess would contradict the user")
+	require.Equal(t, "Groceries, Home", rows[1].Category)
+	require.Equal(t, map[string][]string{"Groceries": {"chips (PRINGLES)"}, "Home": {"LED 9W"}}, rows[1].Items)
+	require.Empty(t, rows[2].Category)
+	require.Empty(t, rows[3].TransactionID, "nothing known of it any more")
+}
+
 func TestFindPurchases(t *testing.T) {
 	budget, user := uuid.New(), uuid.New()
 	ctx := utils.WithUserID(utils.WithBudgetID(context.Background(), budget), user)
 	p := &purchases{found: []sharedModel.MemoryEpisode{{Summary: "Acme: treadmill", HappenedOn: time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC), DatedBy: sharedModel.MemoryDatedByReceipt}}}
-	tool := NewFindPurchasesTool(p, time.FixedZone("IST", 5*3600+1800)).(FindPurchasesTool)
+	tool := NewFindPurchasesTool(p, purchaseRecords{}, time.FixedZone("IST", 5*3600+1800)).(FindPurchasesTool)
 	tool.now = func() time.Time { return time.Date(2026, 12, 26, 20, 0, 0, 0, time.UTC) } // the 27th in India
 	run := func(args string) (findPurchasesResult, error) {
 		var out findPurchasesResult

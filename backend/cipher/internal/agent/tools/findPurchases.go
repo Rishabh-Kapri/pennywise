@@ -4,8 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/memory"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
@@ -25,20 +29,26 @@ type Purchases interface {
 	Episodes(ctx context.Context, q sharedModel.MemoryEpisodeSearch) ([]sharedModel.MemoryEpisode, error)
 }
 
+// PurchaseRecords says how the payments behind purchases are filed now.
+type PurchaseRecords interface {
+	Purchases(ctx context.Context, budgetID, userID uuid.UUID, transactionIDs []uuid.UUID) ([]sharedModel.PurchaseRecord, error)
+}
+
 // FindPurchasesTool searches what the user bought, by meaning and by date.
 // Code does everything with dates: small models name a period well, but get its
 // days and "how long ago" wrong.
 type FindPurchasesTool struct {
 	purchases Purchases
+	records   PurchaseRecords
 	location  *time.Location
 	now       func() time.Time
 }
 
-func NewFindPurchasesTool(purchases Purchases, location *time.Location) Tool {
+func NewFindPurchasesTool(purchases Purchases, records PurchaseRecords, location *time.Location) Tool {
 	if location == nil {
 		location = time.Local
 	}
-	return FindPurchasesTool{purchases: purchases, location: location, now: time.Now}
+	return FindPurchasesTool{purchases: purchases, records: records, location: location, now: time.Now}
 }
 
 type findPurchasesArgs struct {
@@ -55,7 +65,13 @@ type purchaseRow struct {
 	DaysAgo int    `json:"daysAgo"`
 	// DateFrom is payment when the receipt had no date to go by.
 	DateFrom string `json:"dateFrom"`
+	Payee    string `json:"payee,omitempty"`
+	// Category is where the user filed the payment, several when it is split.
+	Category string `json:"category,omitempty"`
 	Bought   string `json:"bought"`
+	// Items says which category each went to, when the payment is split.
+	Items         map[string][]string `json:"itemsByCategory,omitempty"`
+	TransactionID string              `json:"transactionId,omitempty"`
 }
 
 type findPurchasesResult struct {
@@ -73,7 +89,8 @@ func (t FindPurchasesTool) Definition() sharedModel.ToolDefiniton {
 	return sharedModel.ToolDefiniton{
 		Name: findPurchasesToolName,
 		Description: "Find things the user bought, from their receipts: what was bought and on which day. " +
-			"It searches by words and by meaning, so results can be about other things: use only the ones that match. The name printed on the receipt is in brackets. Ask once for each thing or time the user wants to know about. No amounts.",
+			"It searches by words and by meaning, so results can be about other things: use only the ones that match. " +
+			"category is where the user filed the payment, and tells what kind of purchase it was. Go by it, not by the things alone: noodles or a drink from a café or restaurant are a meal out, not snacks or groceries from a shop. When the user asks for one kind, leave the other out, or name it apart. The name printed on the receipt is in brackets. Ask once for each thing or time the user wants to know about. No amounts: get_transaction has them, by transactionId.",
 		InputSchema: sharedModel.ToolSchema{
 			Type: "object",
 			Properties: map[string]sharedModel.ToolSchema{
@@ -168,6 +185,9 @@ func (t FindPurchasesTool) Execute(ctx context.Context, call sharedModel.ToolCal
 			DateFrom: string(e.DatedBy), Bought: e.Summary,
 		}
 	}
+	if err := t.addRecords(ctx, q, found, result.Purchases); err != nil {
+		return nil, errs.Wrap(errs.CodeToolExecuteFail, "failed to execute find_purchases", err)
+	}
 	if q.From != nil || q.To != nil {
 		// Without this a small model answers "when did I last buy it" from a
 		// search of one month.
@@ -177,6 +197,44 @@ func (t FindPurchasesTool) Execute(ctx context.Context, call sharedModel.ToolCal
 		result.Note += "No receipt read by Pennywise matches. The user may have bought it without adding a receipt."
 	}
 	return jsonToolResult(call, findPurchasesToolName, result)
+}
+
+// addRecords fills in how each purchase's payment is filed. It is looked up
+// here, not remembered, so it is right after the user files it elsewhere.
+func (t FindPurchasesTool) addRecords(ctx context.Context, q sharedModel.MemoryEpisodeSearch, found []sharedModel.MemoryEpisode, rows []purchaseRow) error {
+	payments := map[uuid.UUID]int{}
+	for i, e := range found {
+		for _, fact := range e.Facts {
+			if fact.Kind == sharedModel.MemoryFactTransaction {
+				payments[fact.ID] = i
+			}
+		}
+	}
+	if len(payments) == 0 {
+		return nil
+	}
+	records, err := t.records.Purchases(ctx, q.BudgetID, q.UserID, slices.Collect(maps.Keys(payments)))
+	if err != nil {
+		return err
+	}
+	for _, r := range records {
+		row := &rows[payments[r.TransactionID]]
+		row.TransactionID, row.Payee = r.TransactionID.String(), r.Payee
+		categories := slices.DeleteFunc(slices.Clone(r.Categories), sharedModel.IsUncategorized)
+		row.Category = strings.Join(categories, ", ")
+		if len(r.Categories) < 2 {
+			// The receipt's own suggestion for an item goes by what it is, so it
+			// would call a restaurant's noodles groceries.
+			continue
+		}
+		row.Items = map[string][]string{}
+		for _, it := range r.Items {
+			if it.Category != "" {
+				row.Items[it.Category] = append(row.Items[it.Category], memory.ThingBought(it.What, it.Name))
+			}
+		}
+	}
+	return nil
 }
 
 func (t FindPurchasesTool) GetNormalizedName(isDone bool) string {

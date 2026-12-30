@@ -90,6 +90,32 @@ func TestReceiptLibrary(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, got)
 
+	// How a payment is filed now, for the person who had its receipt read.
+	records, err := reads.Purchases(other, s.budgetID, owner, both)
+	require.NoError(t, err)
+	require.Len(t, records, 2)
+	for _, r := range records {
+		require.Len(t, r.Categories, 1)
+		require.NotEmpty(t, r.Payee)
+	}
+	home := uuid.New()
+	_, err = pool.Exec(mine, `INSERT INTO categories (id,budget_id,category_group_id,name) SELECT $1,budget_id,category_group_id,'Home' FROM categories WHERE id=$2`, home, s.categoryID)
+	require.NoError(t, err)
+	_, err = pool.Exec(mine, `UPDATE transactions SET category_parts=jsonb_build_array(
+ jsonb_build_object('categoryId',category_id,'amount',-900),jsonb_build_object('categoryId',$2::uuid,'amount',-50)) WHERE id=$1`, photo.ID, home)
+	require.NoError(t, err)
+	save(photo.ID, []uuid.UUID{photoDoc}, &model.Receipt{Items: []model.ReceiptItem{
+		{Name: "FREE BAG"}, {Name: "LED 9W", What: "bulb", Amount: 50, CategoryID: &home}, {Name: "MILK", Amount: 900},
+	}})
+	records, err = reads.Purchases(other, s.budgetID, owner, []uuid.UUID{photo.ID})
+	require.NoError(t, err)
+	require.Len(t, records[0].Categories, 2)
+	require.Contains(t, records[0].Categories, "Home")
+	require.Equal(t, []model.ReadItem{{Name: "LED 9W", What: "bulb", Category: "Home"}, {Name: "MILK"}}, records[0].Items)
+	records, err = reads.Purchases(mine, s.budgetID, uuid.New(), both)
+	require.NoError(t, err)
+	require.Empty(t, records, "someone else's")
+
 	// A reading with no items yet doesn't break the search.
 	running := uuid.New()
 	require.NoError(t, reads.Start(mine, s.budgetID, model.ReceiptRead{TransactionID: photo.ID, DocumentIDs: []uuid.UUID{photoDoc}, RequestedBy: owner}, running))

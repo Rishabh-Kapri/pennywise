@@ -135,7 +135,7 @@ func main() {
 
 	chatAgent := agent.NewAgent(agent.Config{
 		LLMResolver: llmResolver,
-		Tools:       agentTools(budgetTools, agentLocation, database.AgentMemory, longTermMemory),
+		Tools:       agentTools(budgetTools, agentLocation, database.AgentMemory, longTermMemory, database.ReceiptRead),
 		Telemetry:   tel,
 		Events:      chatEvents,
 		Saver: agent.RunSaver{

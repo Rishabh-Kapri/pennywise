@@ -12,14 +12,14 @@ import (
 // are sent to the provider, and it must stay stable for prompt caching.
 func agentTools(
 	budget *tools.BudgetTools, location *time.Location, memory repository.AgentMemoryRepository,
-	purchases longterm.Service,
+	purchases longterm.Service, records repository.ReceiptReadRepository,
 ) *tools.ToolRegistry {
 	registry := tools.NewToolRegistry()
 	registry.RegisterTool(tools.NewGetTodayTool(location))
 	for _, tool := range tools.ChatTools(budget) {
 		registry.RegisterTool(tool)
 	}
-	registry.RegisterTool(tools.NewFindPurchasesTool(purchases, location))
+	registry.RegisterTool(tools.NewFindPurchasesTool(purchases, records, location))
 	registry.RegisterTool(tools.NewUpdateWorkingMemoryTool(memory))
 
 	return registry

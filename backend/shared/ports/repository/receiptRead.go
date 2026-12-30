@@ -16,6 +16,9 @@ type ReceiptReadRepository interface {
 	// Library returns the readings of these transactions that the caller may see:
 	// they can open every document each was read from.
 	Library(ctx context.Context, budgetID uuid.UUID, transactionIDs []uuid.UUID) ([]model.ReceiptRead, error)
+	// Purchases returns how these payments are filed and what userID had read off
+	// their receipts.
+	Purchases(ctx context.Context, budgetID, userID uuid.UUID, transactionIDs []uuid.UUID) ([]model.PurchaseRecord, error)
 	// Unread lists the payments, newest first, with receipts the caller can open
 	// that were never read.
 	Unread(ctx context.Context, budgetID uuid.UUID) ([]uuid.UUID, error)

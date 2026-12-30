@@ -37,6 +37,17 @@ func (r *receiptReadRepo) Library(ctx context.Context, budgetID uuid.UUID, trans
 		append([]any{budgetID, transactionIDs}, documentReaders(ctx)...)...)
 }
 
+func (r *receiptReadRepo) Purchases(ctx context.Context, budgetID, userID uuid.UUID, transactionIDs []uuid.UUID) ([]model.PurchaseRecord, error) {
+	return queryAll(ctx, r, byName[model.PurchaseRecord], `SELECT t.id AS transaction_id,coalesce(p.name,'') AS payee,
+ ARRAY(SELECT c.name FROM categories c WHERE c.id=t.category_id AND t.category_parts IS NULL
+  OR c.id IN (SELECT (part->>'categoryId')::uuid FROM jsonb_array_elements(t.category_parts) part) ORDER BY c.name) AS categories,
+ coalesce((SELECT jsonb_agg(jsonb_build_object('name',item->>'name','what',item->>'what','category',c.name) ORDER BY line)
+  FROM jsonb_path_query(r.receipt,'$.items[*] ? (@.amount > 0)') WITH ORDINALITY read(item,line)
+  LEFT JOIN categories c ON c.id=(item->>'categoryId')::uuid),'[]') AS items
+ FROM receipt_reads r JOIN transactions t ON t.id=r.transaction_id LEFT JOIN payees p ON p.id=t.payee_id
+ WHERE r.budget_id=$1 AND r.requested_by=$2 AND r.transaction_id=ANY($3) AND NOT t.deleted`, budgetID, userID, transactionIDs)
+}
+
 func (r *receiptReadRepo) Unread(ctx context.Context, budgetID uuid.UUID) ([]uuid.UUID, error) {
 	return queryAll(ctx, r, pgx.RowTo[uuid.UUID], `SELECT transactions.id FROM transactions
  JOIN transaction_documents ON transaction_documents.transaction_id=transactions.id AND transaction_documents.deleted=FALSE

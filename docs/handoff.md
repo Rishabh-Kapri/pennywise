@@ -52,6 +52,7 @@ A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 ### 30 December 2026
 
+- **`find_purchases` says how each purchase was filed**: the payment's category and payee, each item's category when it is split, and the payment's id. Without them the chat listed café meals as snacks. Not tried with the owner's model.
 - **Receipts are read when attached** (migration `00088`), 10 seconds later so photos sent one after another are read together. On by default; the budget's owner can switch it off in Settings → Documents. Nothing starts without a chat model, for HEIC files, or when someone already moved an item on the receipt. Readings nobody waits for run one at a time. Tried on the whole stack with a stand-in for Ollama, not with the owner's model.
 - **Settings → Documents shows what was read** on web and Android: shop, items, categories, total and what doesn't add up. Search finds items too. Each receipt can be read again, and one button reads all that never were. The Android screens are type-checked only.
 

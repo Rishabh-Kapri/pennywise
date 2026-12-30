@@ -122,6 +122,15 @@ type ReadItem struct {
 	Category string  `json:"category,omitempty"`
 }
 
+// PurchaseRecord is a payment with a receipt, as it is filed now.
+type PurchaseRecord struct {
+	TransactionID uuid.UUID
+	Payee         string
+	// Categories has several when the payment is split.
+	Categories []string
+	Items      []ReadItem // without amounts
+}
+
 // ReceiptAutomation is a budget's choice about reading receipts, and what is left to read.
 type ReceiptAutomation struct {
 	// Enabled: receipts are read as soon as they're attached.
