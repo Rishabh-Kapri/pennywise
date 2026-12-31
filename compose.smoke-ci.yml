@@ -1,0 +1,38 @@
+# Use the runner's cached Go builds and npm install in the same demo stack.
+x-startup: &startup
+  start_period: 10s
+  start_interval: 250ms
+
+services:
+  postgres:
+    healthcheck:
+      <<: *startup
+      # Wait for the final TCP listener, not the temporary initialization server.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, pennywise]
+  redis:
+    healthcheck: *startup
+  migrate:
+    build: &runtime
+      target: runtime
+    volumes: &binaries
+      - ${SMOKE_BIN:?set SMOKE_BIN}:/root:ro
+  api:
+    healthcheck: *startup
+    build: *runtime
+    volumes: *binaries
+  cipher:
+    healthcheck: *startup
+    build: *runtime
+    volumes: *binaries
+  web:
+    # Compose still waits for all health checks before running Playwright.
+    depends_on: !reset {}
+    build: !reset null
+    image: node:22-bookworm-slim
+    volumes: !override
+      - ./react-frontend:/app
+    command: [npm, run, preview, --, --host, 0.0.0.0, --port, "5173", --strictPort]
+    healthcheck:
+      <<: *startup
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:5173/login').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 2s
