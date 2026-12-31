@@ -1,0 +1,84 @@
+name: Check pending Android preview
+on:
+  # A trusted EAS webhook relay can signal completion without passing any APK URL.
+  repository_dispatch:
+    types: [android-preview-completed]
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: android-preview-completion
+  cancel-in-progress: false
+jobs:
+  pending:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # Only the newest successful dev release can request a continuation.
+      # Don't download or execute anything from artifacts or webhook payloads.
+      - name: Find pending build
+        id: find
+        run: |
+          set -eo pipefail
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=dev&per_page=1"
+          run=$(gh api "$runs" --jq '.workflow_runs[0]')
+          # While a release is writing its marker, leave the checker enabled.
+          [[ $(jq -r .status <<< "$run") == completed ]] || exit 0
+          echo "completed=$(jq -r '[.id,.run_attempt] | join("-")' <<< "$run")" >> "$GITHUB_OUTPUT"
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .conclusion == "success" and .head_repository.full_name == $repo and
+            (.event == "push" or .event == "workflow_dispatch")
+          ' <<< "$run" >/dev/null || exit 0
+          id=$(jq -r .id <<< "$run")
+          prefix="pending-apk-$(jq -r .run_attempt <<< "$run")-"
+          build=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" |
+            jq -r --arg p "$prefix" '.artifacts[] | select(.expired == false) | .name | select(startswith($p)) | ltrimstr($p)')
+          [[ "$build" =~ ^[a-fA-F0-9-]{36}$ ]] || exit 0
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "run=$id" >> "$GITHUB_OUTPUT"
+      - name: Stop scheduling checks while no build is pending
+        if: steps.find.outputs.completed && !steps.find.outputs.build
+        env:
+          COMPLETED: ${{ steps.find.outputs.completed }}
+        run: |
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/android-completion.yml/disable"
+          # A new build may have enabled us between the lookup and disable.
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=dev&per_page=1" --jq '.workflow_runs[0] | [.id,.run_attempt] | join("-")') || {
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/android-completion.yml/enable"
+            exit 1
+          }
+          if [[ "$latest" != "$COMPLETED" ]]; then
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/android-completion.yml/enable"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.find.outputs.build
+        with:
+          ref: dev
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: steps.find.outputs.build
+        with:
+          node-version: '22'
+      - name: Resume only after EAS finishes
+        if: steps.find.outputs.build
+        working-directory: android-frontend
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          BUILD_ID: ${{ steps.find.outputs.build }}
+          RUN_ID: ${{ steps.find.outputs.run }}
+        run: |
+          set -eo pipefail
+          # Keep the private download link out of the logs.
+          status=$(npx --yes eas-cli@28.5.0 build:view "$BUILD_ID" --json | jq -er .status)
+          case "$status" in
+            FINISHED|CANCELED|ERRORED) ;;
+            *) exit 0 ;;
+          esac
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=dev&per_page=1" --jq '.workflow_runs[0].id')
+          [[ "$latest" == "$RUN_ID" ]] || exit 0
+          gh workflow run android.yml --ref dev -f build_id="$BUILD_ID"
