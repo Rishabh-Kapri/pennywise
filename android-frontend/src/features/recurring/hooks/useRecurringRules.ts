@@ -27,6 +27,10 @@ export function useRecurringRules() {
     if (budgetId) void dispatch(fetchRecurringTransactions());
   }, [dispatch, budgetId]);
 
+  // The filter chips go with the last subscription, so go back to All with them.
+  const hasSubscriptions = rules.some((rule) => rule.subscription);
+  if (filter === 'subscriptions' && !hasSubscriptions) setFilter('all');
+
   const today = todayKey();
   const dueCount = useMemo(() => rules.filter((rule) => isDue(rule, today)).length, [rules, today]);
   const sorted = useMemo(
@@ -51,6 +55,7 @@ export function useRecurringRules() {
 
   return {
     rules,
+    hasSubscriptions,
     sorted,
     dueCount,
     today,
