@@ -1,0 +1,89 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" source(none);
+@import "tw-animate-css";
+@source "../ui";
+@source "./controls.jsx";
+@custom-variant dark (&:is(.dark *));
+@theme inline {
+  --color-background: var(--card-bg);
+  --color-foreground: var(--text);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--on-accent);
+  --color-secondary: var(--raised-bg);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--raised-bg);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--track-bg);
+  --color-accent-foreground: var(--text);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--accent);
+  --color-popover: var(--color-surface);
+  --color-popover-foreground: var(--text);
+  --color-destructive: var(--color-error);
+}
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+}
+[data-slot="command-item"] {
+  cursor: pointer;
+}
+[data-slot="checkbox"] {
+  border-color: var(--color-border);
+  background: var(--card-bg);
+}
+[data-slot="checkbox"]:not([data-state="unchecked"]) {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+[data-slot="input"][type="search"] {
+  padding: 0;
+  box-shadow: none;
+}
+[data-slot="popover-content"] {
+  border-color: var(--line);
+}
+[data-slot="button"]:not([class*="_button_"]) {
+  border-color: var(--line);
+}
+[data-slot="popover-content"] button:not([data-selected-single="true"]) {
+  background: transparent;
+  border-color: transparent;
+}
+[data-slot="popover-content"] button:hover {
+  background: var(--track-bg);
+  color: var(--text);
+}
+[data-slot="popover-content"] {
+  z-index: 1200;
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+}
+[data-slot="checkbox"][data-state="indeterminate"] svg {
+  display: none;
+}
+[data-slot="checkbox"][data-state="indeterminate"]::after {
+  content: "";
+  display: block;
+  width: 9px;
+  height: 2px;
+  background: currentColor;
+  margin: auto;
+}
+[data-slot="command-input-wrapper"] {
+  border-color: var(--line);
+}
+[data-slot="button"][role="combobox"] {
+  border-color: var(--line);
+}
+[data-slot="button"][aria-haspopup="dialog"] {
+  border-color: var(--line);
+}
+:root[data-theme] [data-slot="input"][type="search"] {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+}

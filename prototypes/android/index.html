@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pennywise · Android studies</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:var(--foreground,#273242);font:14px Arial,sans-serif}
+button,input,select{font:inherit;color:inherit;background:none;border:0;min-width:0}
+button{cursor:pointer;padding:0;text-align:inherit}
+button:active{opacity:.72}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:806px;margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;min-height:48px;font-weight:600}
+header small{font-weight:400;opacity:.72}
+article{--bg:#f5f8fb;--paper:white;--ink:#11283f;--dim:#576c80;--line:#e2eaf1;--accent:#1265ae;--wash:#deedfc;--good:#097660;--bad:#b93531;--r:20px;background:var(--bg);color:var(--ink);border-radius:30px;overflow:hidden;height:774px;position:relative;display:flex;flex-direction:column;border:1px solid var(--line);font-variant-numeric:tabular-nums;container-type:inline-size}
+.dark{--bg:#111412;--paper:#1e221f;--ink:#f5f6ef;--dim:#a5aea6;--line:#343935;--accent:#cdf87a;--wash:#303c24;--good:#a6e7bc;--bad:#ff9882;--r:15px;color-scheme:dark}
+section{overflow:auto;flex:1;scrollbar-width:none;padding:0 5cqw 22px}
+.flex,.row,nav,.chips,.status,.heading,.pair{display:flex;align-items:center;gap:10px}
+.row,.status,.heading,.pair{justify-content:space-between}
+.status{padding:14px 7cqw 6px;font-size:13px;font-weight:bold}
+.status span{display:flex;gap:4px}
+svg{display:block;flex:none}
+h1,h2,p{margin:0}
+h1{font-size:clamp(21px,7cqw,28px);letter-spacing:-1px}
+h2{font-size:17px;letter-spacing:-.45px}
+.heading{min-height:62px}
+small,.sub{font-size:12px;color:var(--dim);line-height:1.5}
+b{font-weight:600}
+.circle,.tile,.mark{display:grid;place-items:center;flex:none;background:var(--paper);width:40px;height:40px;border-radius:50%}
+.mark{width:31px;height:31px;border-radius:10px;background:#183450;color:#fff}
+.tile{width:38px;height:38px;border-radius:13px;background:var(--wash);color:var(--accent)}
+.dark .tile{border-radius:50%;background:#303531;color:var(--ink)}
+.card,.hero,.alert{border-radius:var(--r);background:var(--paper);padding:16px}
+.hero{position:relative;isolation:isolate;overflow:hidden;background:#c7e6ff;color:#102d48;padding:20px;height:205px}
+.scene{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.amount{font-size:clamp(29px,10cqw,42px);letter-spacing:-1.7px;font-weight:600;line-height:1.2;margin:4px 0}
+.hero .row{position:absolute;bottom:15px;left:19px;right:16px;color:white;font-size:13px}
+.alert{width:100%;margin-top:12px;padding:12px;background:var(--wash);color:var(--accent);font-size:13px}
+.grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.pair{margin:22px 0 10px}
+.link{color:var(--accent);font-size:13px;font-weight:600;min-height:28px}
+.list{padding:0 13px;border-radius:var(--r);background:var(--paper)}
+.item{width:100%;display:flex;gap:11px;align-items:center;min-height:64px;padding:10px 0;line-height:1.4}
+.item+.item{border-top:1px solid var(--line)}
+.item small{display:block}
+.right{text-align:right;white-space:nowrap}
+.track{height:6px;border-radius:9px;background:var(--line);margin-top:8px;overflow:hidden}
+.track i{display:block;height:100%;border-radius:9px}
+.dark .list{background:transparent;padding:0}
+.dark .heading h1{font-weight:500}
+.dark .item{min-height:60px}
+.dark .alert{color:var(--ink);background:var(--paper)}
+.dark .alert svg:first-child{color:var(--accent)}
+.ring{width:37cqw}
+.focus{padding:11px 0 14px}
+.focus .amount{font-size:8.2cqw}
+.bars{display:flex;gap:6%;padding:10px 0 0;align-items:end}
+.bars span{text-align:center;flex:1;font-size:11px;color:var(--dim)}
+.bars i{display:block;border-radius:5px;background:#69736a;margin-bottom:7px}
+.bars span:last-child i,.primary{background:var(--accent)}
+nav{gap:0;background:var(--paper);border-top:1px solid var(--line);padding:9px 0 15px;position:relative}
+nav:after{content:"";position:absolute;bottom:5px;width:31%;left:34.5%;height:4px;background:var(--ink);border-radius:6px}
+nav button{flex:1;display:grid;justify-items:center;gap:3px;font-size:11px;color:var(--dim);padding-bottom:4px}
+nav span{border-radius:18px;padding:5px 16px}
+nav [aria-current]{color:var(--accent);font-weight:bold}
+nav [aria-current] span,.active{background:var(--wash);color:var(--accent)}
+.dark nav{background:var(--bg)}
+.dark nav [aria-current] span,.dark .active,.dark .primary{background:var(--accent);color:#172012}
+input,select,.search{background:var(--paper);border:1px solid var(--line);border-radius:14px;width:100%;padding:13px;font-size:16px}
+.search input{border:0;padding:0;background:none}
+.chips{gap:6px;margin:14px 0;flex-wrap:wrap}
+.chips button{border:1px solid var(--line);border-radius:22px;padding:9px 12px;font-size:13px}
+.primary{color:white;font-weight:600;border-radius:24px;padding:12px 17px;text-align:center}
+.stats{display:flex;justify-content:space-between;padding-top:18px}
+.stats small{display:block;margin-bottom:4px}
+.overlay{position:absolute;inset:0;background:#08121e70;display:flex;align-items:end;z-index:3}
+.sheet{background:var(--bg);border-radius:26px 26px 0 0;padding:20px;width:100%;max-height:94%;overflow:auto}
+.sheet label,.sheet .primary{display:block;width:100%;margin-top:18px}
+.sheet input,.sheet select{margin-top:6px}
+.sheet p{margin-top:12px;line-height:1.6}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding:16px 0}
+details p{padding:0 0 15px;color:var(--dim);line-height:1.5}
+#switch{display:none}
+@media(max-width:620px){main{display:block;max-width:405px}header{display:none}#switch{display:flex;justify-content:center;gap:6px;margin:8px auto 14px}#switch button{padding:10px 16px;border:1px solid #8994a3;border-radius:22px}#switch [aria-pressed=true]{background:#245e99;color:white;border-color:transparent}main>div:not(.chosen){display:none}}
+@container(max-width:320px){.item{gap:7px;font-size:13px}.tile{width:32px;height:32px}.card{padding:12px}.chips button{padding:9px}.hero{padding:15px}.alert{gap:6px}.stats{font-size:13px}}
+</style>
+<div id="switch"></div><main></main>
+<script>
+const icons={"shopping-basket":"<path d=\"m15 11-1 9\"/><path d=\"m19 11-4-7\"/><path d=\"M2 11h20\"/><path d=\"m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4\"/><path d=\"M4.5 15.5h15\"/><path d=\"m5 11 4-7\"/><path d=\"m9 11 1 9\"/>","utensils":"<path d=\"M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2\"/><path d=\"M7 2v20\"/><path d=\"M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7\"/>","car":"<path d=\"M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2\"/><circle cx=\"7\" cy=\"17\" r=\"2\"/><path d=\"M9 17h6\"/><circle cx=\"17\" cy=\"17\" r=\"2\"/>","house":"<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>","shopping-bag":"<path d=\"M16 10a4 4 0 0 1-8 0\"/><path d=\"M3.103 6.034h17.794\"/><path d=\"M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z\"/>","tv":"<path d=\"m17 2-5 5-5-5\"/><rect width=\"20\" height=\"15\" x=\"2\" y=\"7\" rx=\"2\"/>","signal":"<path d=\"M2 20h.01\"/><path d=\"M7 20v-4\"/><path d=\"M12 20v-8\"/><path d=\"M17 20V8\"/><path d=\"M22 4v16\"/>","wifi":"<path d=\"M12 20h.01\"/><path d=\"M2 8.82a15 15 0 0 1 20 0\"/><path d=\"M5 12.859a10 10 0 0 1 14 0\"/><path d=\"M8.5 16.429a5 5 0 0 1 7 0\"/>","battery-full":"<path d=\"M10 10v4\"/><path d=\"M14 10v4\"/><path d=\"M22 14v-4\"/><path d=\"M6 10v4\"/><rect x=\"2\" y=\"6\" width=\"16\" height=\"12\" rx=\"2\"/>","inbox":"<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/>","arrow-right":"<path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/>","sunset":"<path d=\"M12 10V2\"/><path d=\"m4.93 10.93 1.41 1.41\"/><path d=\"M2 18h2\"/><path d=\"M20 18h2\"/><path d=\"m19.07 10.93-1.41 1.41\"/><path d=\"M22 22H2\"/><path d=\"m16 6-4 4-4-4\"/><path d=\"M16 18a4 4 0 0 0-8 0\"/>","search":"<path d=\"m21 21-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/>","mail":"<path d=\"m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7\"/><rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"/>","message-square":"<path d=\"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z\"/>","bell":"<path d=\"M10.268 21a2 2 0 0 0 3.464 0\"/><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/>","arrow-left-right":"<path d=\"M8 3 4 7l4 4\"/><path d=\"M4 7h16\"/><path d=\"m16 21 4-4-4-4\"/><path d=\"M20 17H4\"/>","wallet":"<path d=\"M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1\"/><path d=\"M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4\"/>","settings":"<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>","x":"<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>"}
+const icon=(n,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[n]}</svg>`
+const landscape=`<svg class="scene" viewBox="0 0 340 205" preserveAspectRatio="none" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#b4dcff"/><stop offset=".62" stop-color="#f9f1d9"/><stop offset="1" stop-color="#a9d6ed"/></linearGradient>
+<linearGradient id="lake" x2="0" y2="1"><stop stop-color="#79bcdf"/><stop offset="1" stop-color="#133e65"/></linearGradient>
+</defs>
+<path fill="url(#sky)" d="M0 0H340V205H0Z"/><circle cx="259" cy="90" r="34" fill="#fffadd"/>
+<path fill="#9ec8df" d="M0 100L55 118 109 97 140 106 189 80 235 108 280 99 330 62 340 65V154H0"/>
+<path fill="#669dc4" d="M0 93L40 116 74 111 116 128 155 119 183 106 250 128 279 111 300 109 340 82V151H0"/>
+<path fill="#376c99" d="M0 109L45 122 84 123 172 142H0M340 101L300 120 278 123 221 141H340"/>
+<path fill="url(#lake)" d="M0 137H340V205H0Z"/>
+<path stroke="#fff2c5" stroke-width="2" d="M234 140h48m-38 4h24m-36 4h26m-7 4h22m-33 5h15"/>
+<path fill="#204f78" d="M0 126Q54 130 114 149L0 154M340 125L294 137 265 145H340"/>
+<path fill="#103655" d="M0 137L145 172 230 168 340 149V205H0Z"/>
+${[0,8,15,22,32,42,53,61,77,89,300,310,322,330,339].map((x,i)=>`<path fill="#103655" transform="translate(${x} ${x<100?140+x*.24:157-(x-300)*.16}) scale(${.55+(i*7%9)/10})" d="M0 -32L-6 -16H-4L-9 -7H-6L-11 2H11L6 -7H9L4 -16H6Z"/>`).join('')}
+<path stroke="#274f69" stroke-width="1.6" fill="none" d="M203 49q5 -1 8 3q2 -5 8 -6m-27 14q4 -1 6 2q1 -3 5 -4m79 -26q4 0 6 3q1 -4 6 -5"/>
+</svg>`
+const categories=[
+ ['Groceries','shopping-basket',12000,'#489ad5'],
+ ['Dining out','utensils',4000,'#ef9664'],
+ ['Transport','car',6000,'#9a82d9'],
+ ['Home','house',24000,'#43ad99'],
+ ['Shopping','shopping-bag',8000,'#d9a43f'],
+ ['Subscriptions','tv',2000,'#db7da9']
+]
+const payments=[
+ ['Blinkit',842,0,18,true],['Blue Tokai',360,1,18,false],['Uber',284,2,18,true],
+ ['Myntra',2190,4,17],['Swiggy',540,1,17],['Netflix',649,5,16],['Indian Oil',1800,2,15],
+ ['BigBasket',2300,0,14],['Zomato',740,1,13],['DMart',3180,0,12],
+ ['Olive Bistro',2600,1,10],['BMRCL',1200,2,8],['IKEA',2355,4,6],['Rent',18000,3,1]
+]
+const tabs=['Home','Activity','Budget','Settings'],names=['A · Horizon','B · Pulse']
+const money=n=>(n<0?'−':'')+'₹'+Math.abs(n).toLocaleString('en-IN')
+const sum=rows=>rows.reduce((s,r)=>s+r[1],0)
+const pool=62000
+const pending=()=>payments.filter(r=>r[4]).length
+const spent=i=>sum(payments.filter(r=>r[2]===i))
+const left=i=>categories[i][2]-spent(i)
+const ready=()=>pool-categories.reduce((s,c)=>s+c[2],0)
+const tile=i=>`<span class="tile" style="background:${categories[i][3]}26;color:var(--ink)">${icon(categories[i][1],18)}</span>`
+let page=0,filter=0,query='',chosen=0
+const main=document.querySelector('main')
+main.innerHTML=names.map((name,i)=>`<div><header>${name}<small>${i?'Spending pace':'Available funds'}</small></header><article class="${i?'dark':''}"><div class="status">9:41<span>${['signal','wifi','battery-full'].map(n=>icon(n,16)).join('')}</span></div><section></section><nav></nav></article></div>`).join('')
+function choose(i){
+ closeSheet()
+ chosen=i
+ document.querySelector('#switch').innerHTML=names.map((name,j)=>`<button onclick="choose(${j})" aria-pressed="${j===i}">${name}</button>`).join('')
+ Array.from(main.children).forEach((el,j)=>el.classList.toggle('chosen',i===j))
+}
+function go(i,f=0){
+ page=i;filter=f;query='';draw()
+ document.querySelectorAll('section').forEach(el=>el.scrollTop=0)
+}
+const pair=(label,action,text)=>`<div class="pair"><h2>${label}</h2><button class="link" onclick="${action}">${text}</button></div>`
+function transaction(r){
+ const [name,value,c,day,review]=r
+ return `<button class="item" onclick="edit(this,${payments.indexOf(r)})">${tile(c)}<span class="grow"><b>${name}</b><small>${categories[c][0]}${review?' · Review':''}</small></span><b>−${money(value)}</b></button>`
+}
+function category(i,dark){
+ const [name,,assigned,color]=categories[i],balance=left(i)
+ return `<button class="item" onclick="assign(this,${i})">${tile(i)}<div class="grow"><div class="row"><b>${name}</b><b style="color:${balance<0?'var(--bad)':'inherit'}">${money(Math.abs(balance))} ${balance<0?'over':'left'}</b></div>
+ <div class="track"><i style="width:${Math.min(100,100*spent(i)/assigned)}%;background:${balance<0?'var(--bad)':dark?'var(--accent)':color}"></i></div>
+ ${page===2?`<small>${money(spent(i))} spent of ${money(assigned)}</small>`:''}</div></button>`
+}
+function home(dark){
+ const total=sum(payments),budget=pool-ready(),pct=Math.round(total/budget*100)
+ const days=Array.from({length:7},(_,i)=>sum(payments.filter(r=>r[3]===12+i)))
+ const review=`<button class="alert flex" onclick="go(1,1)">${icon('inbox')}<b class="grow">${pending()} transaction${pending()===1?'':'s'} to review</b>${icon('arrow-right',17)}</button>`
+ const ring=`<svg class="ring" viewBox="0 0 140 140" role="img" aria-label="${pct}% spent">
+ ${Array.from({length:60},(_,i)=>`<path transform="rotate(${6*i} 70 70)" d="M70 5v12" stroke="${i<Math.round(pct*.6)?'var(--accent)':'#373e37'}" stroke-width="3.6" stroke-linecap="round"/>`).join('')}
+ <g fill="currentColor" text-anchor="middle"><text x="70" y="76" font-size="30" font-weight="600" letter-spacing="-1">${pct}%</text><text x="70" y="94" font-size="12" fill="var(--dim)">spent</text></g></svg>`
+ const weekly=`<div class="card"><div class="row"><b>Last 7 days</b><b>${money(days.reduce((a,b)=>a+b))}</b></div><div class="bars">${days.map((v,i)=>`<span title="${money(v)}"><i style="height:${Math.max(2,v/Math.max(...days)*59)}px"></i>${'SSMTWTF'[i]}</span>`).join('')}</div></div>`
+ return `<div class="heading"><div class="flex"><div class="mark">${icon('sunset',22)}</div><h2>Pennywise</h2></div><button aria-label="Settings" class="circle" onclick="go(3)"><b>RK</b></button></div>`+
+ (dark?`<div class="row focus"><div><small>December spending</small><div class="amount">${money(total)}</div><small>of ${money(budget)} assigned</small><br><button class="link" style="margin-top:10px" onclick="go(2)">${money(budget-total)} left →</button></div>${ring}</div>${weekly}`:
+ `<div class="hero">${landscape}<b>Available in December</b><div class="amount">${money(budget-total)}</div><span>${money(total)} spent</span><button class="row" onclick="go(2)"><b>${money(ready())} ready to assign</b>${icon('arrow-right')}</button></div>`)+
+ (pending()?review:'')+
+ (dark?'':pair('Budget check','go(2)','All categories')+`<div class="list">${[1,0].map(i=>category(i,dark)).join('')}</div>`)+
+ pair('Recent activity','go(1)','View all')+`<div class="list">${payments.slice(0,4).map(transaction).join('')}</div>`
+}
+function results(){
+ const rows=payments.filter(r=>(!filter||r[4])&&(r[0]+' '+categories[r[2]][0]).toLowerCase().includes(query.toLowerCase().trim()))
+ return [...new Set(rows.map(r=>r[3]))].map(day=>{
+ const items=rows.filter(r=>r[3]===day)
+ return `<div class="pair sub"><b>${day===18?'Today · ':day===17?'Yesterday · ':''}${day} Dec</b>−${money(sum(items))}</div><div class="list">${items.map(transaction).join('')}</div>`
+ }).join('')||'<p>No matching transactions</p>'
+}
+function search(input){
+ query=input.value
+ document.querySelectorAll('.search input').forEach(el=>{if(el!==input)el.value=query})
+ document.querySelectorAll('.results').forEach(el=>el.innerHTML=results())
+}
+function chips(labels){return '<div class="chips">'+labels.map((l,i)=>`<button class="${filter===i?'active':''}" onclick="filter=${i};draw()">${l}</button>`).join('')+'</div>'}
+function activity(){
+ return `<div class="heading"><h1>Transactions</h1><small>Dec 2026</small></div><label class="search flex">${icon('search')}<input type="search" placeholder="Search payee or category" oninput="search(this)"></label>${chips(['All · '+payments.length,'To review · '+pending()])}<div class="results">${results()}</div>`
+}
+function budget(dark){
+ const over=categories.filter((_,i)=>left(i)<0).length
+ return `<div class="heading"><h1>Budget</h1><b>December 2026</b></div>
+ <div class="card" style="background:var(--wash)"><small>Ready to assign</small><div class="amount" style="color:var(--accent)">${money(ready())}</div>
+ <div class="stats">${['Assigned','Spent','Available'].map((name,i)=>`<b><small>${name}</small>${money([pool-ready(),sum(payments),pool-ready()-sum(payments)][i])}</b>`).join('')}</div></div>
+ ${chips(['All categories','Overspent · '+over])}
+ <div class="list">${categories.map((_,i)=>!filter||left(i)<0?category(i,dark):'').join('')||'<p style="padding:16px 0">No overspent categories</p>'}</div>`
+}
+const prefs=[['mail','Email sync','Bank alerts from Gmail',true],['message-square','SMS forwarding','This Android device',false],['bell','Notifications','New transactions',true]]
+function settings(){
+ return `<div class="heading"><h1>Settings</h1></div><div class="card flex"><span class="tile">RK</span><div><h2>Riya Kumar</h2><small>Personal budget · Owner</small></div></div>
+ <div class="pair"><h2>Automation</h2></div><div class="list">${prefs.map(([n,label,hint,on],i)=>`<button class="item" role="switch" aria-checked="${on}" onclick="prefs[${i}][3]=!prefs[${i}][3];draw()"><span class="tile">${icon(n)}</span><span class="grow"><b>${label}</b><small>${hint}</small></span><span style="background:${on?'var(--accent)':'var(--dim)'};border-radius:20px;padding:4px;width:44px"><span style="display:block;width:17px;height:17px;background:var(--bg);border-radius:50%;margin-left:${on?19:0}px"></span></span></button>`).join('')}</div>
+ <div class="pair"><h2>Manage</h2></div><div class="list">${[['Accounts','HDFC Bank •• 4321 · ICICI Bank •• 1204'],['Budgets & sharing','Personal · Only you have access'],['Library','12 payees · 6 categories · 3 documents'],['App & updates','Android design preview · Sample data only']].map(([k,v])=>`<details><summary>${k}</summary><p>${v}</p></details>`).join('')}</div><p class="sub" style="margin-top:15px">Demo only. Switches reset on reload.</p>`
+}
+function draw(){
+ closeSheet()
+ document.querySelectorAll('article').forEach((el,i)=>{
+ el.querySelector('section').innerHTML=[home,activity,budget,settings][page](i)
+ const input=el.querySelector('input')
+ if(input)input.value=query
+ el.querySelector('nav').innerHTML=tabs.map((name,j)=>`<button onclick="go(${j})" ${j===page?'aria-current="page"':''}><span>${icon(['house','arrow-left-right','wallet','settings'][j])}</span>${name}</button>`).join('')
+ })
+}
+function closeSheet(){
+ const overlay=document.querySelector('.overlay')
+ if(!overlay)return
+ overlay.parentNode.querySelectorAll('section,nav').forEach(el=>el.inert=false)
+ overlay.remove()
+}
+function sheet(button,title,body,action,save){
+ closeSheet()
+ const el=button.closest('article')
+ el.querySelectorAll('section,nav').forEach(node=>node.inert=true)
+ el.insertAdjacentHTML('beforeend',`<div class="overlay" onclick="if(event.target===this)closeSheet()"><form class="sheet" role="dialog" aria-label="${title}"><div class="row"><h2>${title}</h2><button type="button" class="circle" aria-label="Close" onclick="closeSheet()">${icon('x')}</button></div>${body}<button class="primary">${action}</button></form></div>`)
+ const form=el.querySelector('form')
+ form.onsubmit=e=>{e.preventDefault();save(form.elements.value.value);closeSheet();draw()}
+ form.querySelector('button').focus({preventScroll:true})
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()})
+function edit(button,i){
+ const r=payments[i]
+ sheet(button,r[0],`<div class="amount">−${money(r[1])}</div><p>HDFC Bank · ${r[3]} Dec 2026</p><label>Category<select name="value">${categories.map(([name],j)=>`<option value="${j}" ${j===r[2]?'selected':''}>${name}</option>`).join('')}</select></label>`,r[4]?'Save & approve':'Save category',v=>{r[2]=Number(v);r[4]=false})
+}
+function assign(button,i){
+ const c=categories[i]
+ if(!ready())return sheet(button,c[0],'<p>All funds have been assigned. Reload to reset the demo.</p><input type="hidden" name="value">','Done',()=>{})
+ sheet(button,c[0],`<p>${money(spent(i))} spent · ${money(c[2])} assigned</p><p>${money(ready())} ready to assign</p><label>Add to this category (₹)<input name="value" type="number" inputmode="numeric" min="1" max="${ready()}" required value="${Math.min(ready(),left(i)<0?-left(i):500)}"></label>`, 'Assign money',v=>c[2]+=Number(v))
+}
+choose(0);draw()
+</script></html>
+
+<!-- Lucide icons
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2023 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2025.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The MIT License (MIT) (for portions derived from Feather)
+
+Copyright (c) 2013-2023 Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->

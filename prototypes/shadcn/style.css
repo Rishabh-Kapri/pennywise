@@ -1,0 +1,130 @@
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@source "./ui";
+@source "./main.jsx";
+@custom-variant dark (&:is(.dark *));
+@theme inline {
+  --font-sans: Geist, sans-serif;
+  --color-background: var(--bg);
+  --color-foreground: var(--fg);
+  --color-primary: var(--fg);
+  --color-primary-foreground: var(--bg);
+  --color-secondary: var(--soft);
+  --color-secondary-foreground: var(--fg);
+  --color-muted: var(--soft);
+  --color-muted-foreground: var(--dim);
+  --color-accent: var(--soft);
+  --color-accent-foreground: var(--fg);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: #729ee3;
+  --color-brand: var(--blue);
+  --color-good: var(--green);
+  --color-destructive: var(--red);
+}
+:root {
+  --bg: white;
+  --fg: #181c24;
+  --soft: #f2f5f9;
+  --line: #e3e7ec;
+  --dim: #606a7b;
+  --blue: #3369b4;
+  --green: #08795b;
+  --red: #bc3749;
+}
+.dark {
+  color-scheme: dark;
+  --bg: #16181d;
+  --fg: #f0f3f9;
+  --soft: #242831;
+  --line: #343942;
+  --dim: #adb6c5;
+  --blue: #91befc;
+  --green: #63dfbc;
+  --red: #fc8894;
+}
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground text-sm antialiased tabular-nums;
+  }
+  button,
+  select {
+    cursor: pointer;
+  }
+  h1 {
+    @apply text-[26px] sm:text-3xl font-semibold tracking-tight;
+  }
+  h2 {
+    @apply text-lg font-semibold tracking-tight;
+  }
+  small {
+    @apply text-muted-foreground text-[13px];
+  }
+  label {
+    @apply grid gap-2 text-sm font-medium;
+  }
+  select {
+    @apply bg-background h-9 w-full rounded-md border px-2 text-sm shadow-xs;
+  }
+}
+@layer components {
+  .wrap {
+    @apply mx-auto w-full max-w-[1160px] px-4 sm:px-7;
+  }
+  .line {
+    @apply flex items-center justify-between gap-3;
+  }
+  .panel {
+    @apply rounded-2xl border shadow-xs overflow-hidden;
+  }
+  .icon {
+    @apply grid size-9 shrink-0 place-items-center rounded-xl;
+  }
+  .total {
+    @apply text-lg sm:text-[26px] tracking-tight font-semibold;
+  }
+}
+th,
+td {
+  padding: 12px 16px;
+}
+th {
+  background: var(--soft);
+  font-size: 12px;
+  color: var(--dim);
+}
+@media (max-width: 639px) {
+  th,
+  td {
+    padding: 10px 8px;
+  }
+  .total {
+    font-size: clamp(13px, 4vw, 18px);
+  }
+}
+@keyframes enterpage {
+  from {
+    transform: translateY(5px);
+  }
+}
+@keyframes fillbar {
+  from {
+    transform: scaleX(0);
+  }
+}
+main {
+  animation: enterpage 0.28s ease-out;
+}
+.bar {
+  animation: fillbar 0.52s ease-out;
+  transform-origin: left;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
