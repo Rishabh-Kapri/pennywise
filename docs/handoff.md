@@ -52,6 +52,11 @@ A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 ### 31 December 2026
 
+- **Home and Budget use the same figures as Reports, and count money carried over.**
+  - The web Home page is redesigned: accounts, cash flow with a six-month trend, spending by group, the budget, recent transactions and the next 30 days. A category there opens its transactions for that month.
+  - Home on web and Android reads `reports/cashflow` with Reports' group treatments, so transfers and opening balances aren't income or spending.
+  - A spending bar compares spending with what the category had, carryover included (`spendingProgress.ts`, the same file on both). The month review's "Planned" counts the opening balance too.
+  - Rejected transactions are left out of Home on Android.
 - **Penny's amounts are checked in code** (`internal/agent/figures`). A rupee amount in an answer that came from neither the tools nor the chat, and isn't a simple sum, difference or monthly share of amounts that did, gets a note under the answer on web and Android. The answer isn't changed and no model is asked. On 171 past answers with amounts, 39 would have had a note (79 of 1,291 amounts). That was measured by counting only; which of them were wrong isn't known. The Android note hasn't been seen on a device.
 
 ### 30 December 2026

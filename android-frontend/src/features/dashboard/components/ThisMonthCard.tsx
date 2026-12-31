@@ -47,7 +47,7 @@ export function ThisMonthCard({ onReports }: { onReports: () => void }) {
   if (!flow) return null;
   const prevName = formatMonthName(shiftMonth(flow.month, -1), 'short');
   const spentShare = flow.income > 0 ? flow.spending / flow.income : null;
-  const overspent = flow.net < 0;
+  const aboveIncome = flow.net < 0;
 
   return (
     <Card style={styles.card}>
@@ -73,8 +73,8 @@ export function ThisMonthCard({ onReports }: { onReports: () => void }) {
           <Change current={flow.income} previous={flow.prevIncome} upIsGood against={prevName} />
         </View>
         <View style={styles.statTile}>
-          <Caption>{overspent ? 'Overspent' : 'Left over'}</Caption>
-          <AppText weight="bold" tabular tone={overspent ? 'danger' : 'default'} numberOfLines={1} adjustsFontSizeToFit style={styles.statValue}>
+          <Caption>{aboveIncome ? 'Above income' : 'Income after spending'}</Caption>
+          <AppText weight="bold" tabular tone={aboveIncome ? 'danger' : 'default'} numberOfLines={1} adjustsFontSizeToFit style={styles.statValue}>
             {formatCurrency(Math.abs(flow.net))}
           </AppText>
           <AppText variant="caption" tone="faint">

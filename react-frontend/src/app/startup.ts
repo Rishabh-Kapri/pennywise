@@ -25,7 +25,7 @@ function startPage() {
   const path = window.location.pathname;
   if (path === '/' || path === '/dashboard') {
     started.set('dashboard', budgets.visit);
-    void store.dispatch(fetchDashboardActivity());
+    void store.dispatch(fetchDashboardActivity(budgets.selectedMonth));
     void store.dispatch(fetchDashboardCashFlow(budgets.selectedMonth));
   } else if (path === '/payees') {
     // `loadBudgetData` has the payees themselves.

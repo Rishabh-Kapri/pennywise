@@ -153,14 +153,18 @@ const categorySlice = createSlice({
         if (index >= 0) state.allCategories[index] = action.payload;
         else state.allCategories.push(action.payload);
       })
-      .addCase(fetchAllCategoryGroups.pending, (state) => {
+      .addCase(fetchAllCategoryGroups.pending, (state, action) => {
+        state.groupsRequestId = action.meta.requestId;
         state.loading = 'pending';
       })
       .addCase(fetchAllCategoryGroups.fulfilled, (state, action) => {
+        if (state.groupsRequestId !== action.meta.requestId) return;
+        state.groupsMonth = action.meta.arg;
         state.loading = 'success';
         state.allCategoryGroups = action.payload ?? [];
       })
       .addCase(fetchAllCategoryGroups.rejected, (state, action) => {
+        if (state.groupsRequestId !== action.meta.requestId) return;
         state.loading = 'error';
         state.error = action.error.message ?? 'Failed to load categories';
       })
@@ -193,6 +197,9 @@ const categorySlice = createSlice({
           for (const category of group.categories) {
             if (category.id !== categoryId) continue;
             const previous = category.budgeted?.[month] ?? 0;
+            const delta = budgeted - previous;
+            group.budgeted = { ...group.budgeted, [month]: (group.budgeted?.[month] ?? 0) + delta };
+            group.balance = { ...group.balance, [month]: (group.balance?.[month] ?? 0) + delta };
             category.budgeted = {
               ...(category.budgeted ?? {}),
               [month]: budgeted

@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom';
 import { CaretRight } from '@phosphor-icons/react';
 import styles from './CategoryGroup.module.css';
 import CategoryItemList from './CategoryItemList';
@@ -18,7 +19,8 @@ interface CategoryGroupProps {
 export default function CategoryGroup({ groups, month }: CategoryGroupProps) {
   // Keep the id, not the object: the category is re-read from the store so the
   // inspector reflects edits (assigned amounts, moves) as soon as they land.
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const opened = useLocation().state as { categoryId?: string } | null;
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(opened?.categoryId ?? null);
   const [openPopoverId, setOpenPopoverId] = useState<string | null>(null);
   const dispatch = useAppDispatch();
 

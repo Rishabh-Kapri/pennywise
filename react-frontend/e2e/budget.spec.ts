@@ -159,6 +159,8 @@ test('moving money without a target says what is missing', async ({ page }) => {
   const pill = page.getByRole('button', { name: /^Move money from / }).first();
   const from = (await pill.getAttribute('aria-label'))!.replace('Move money from ', '');
   await pill.click();
+  // The first category can be fully spent. Keep only the target missing.
+  await page.locator('form').filter({ hasText: `"${from}"` }).getByRole('textbox').fill('1');
   await page.getByRole('button', { name: 'Move', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: /Choose where to (move it|take it from)/ })).toBeVisible();
   // The list opens to choose from, and the keyboard can pick in it.

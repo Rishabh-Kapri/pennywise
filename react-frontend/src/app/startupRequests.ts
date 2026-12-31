@@ -1,23 +1,21 @@
-import { addDays, addMonths, getTodaysDate } from '@/utils/date.utils';
+import { addDays, addMonths } from '@/utils/date.utils';
 
 // The endpoints a visit starts with, written out once: `early.ts` sends them
 // from the HTML and the thunks ask for the same strings later. Keep this file
 // free of other imports, since it's inlined into every page load.
 
-/** Days of history behind the dashboard balance chart's longest range. */
-export const ACTIVITY_DAYS = 183;
-const ACTIVITY_LIMIT = 1000;
-/** Months before the selected one that feed the cash-flow averages. */
-const AVERAGE_MONTHS = 6;
 export const TRANSACTIONS_PAGE_SIZE = 30;
 
-export const activityStartDate = () => addDays(getTodaysDate(), -ACTIVITY_DAYS);
+export const activityDates = (month: string) => ({
+  startDate: `${month}-01`,
+  endDate: addDays(`${addMonths(month, 1)}-01`, -1),
+});
 
-export const activityEndpoint = (startDate: string) =>
-  `transactions/normalized?${new URLSearchParams({ startDate, limit: String(ACTIVITY_LIMIT) })}`;
+export const activityEndpoint = (month: string) =>
+  `transactions/normalized?${new URLSearchParams({ ...activityDates(month), limit: '6' })}`;
 
-export const cashFlowEndpoint = (month: string) =>
-  `reports/income-expense?${new URLSearchParams({ startMonth: addMonths(month, -AVERAGE_MONTHS), endMonth: month })}`;
+export const cashFlowEndpoint = (month: string) => cashFlowReportEndpoint(addMonths(month, -5), month);
+export const forecastEndpoint = 'planning/forecast?days=30&everyday=false';
 
 export const categoryGroupsEndpoint = (month: string) => `category-groups?month=${month}`;
 
@@ -63,7 +61,7 @@ export function pageRequests(page: string, month: string, budgetId: string): str
   if (page === 'payees') return ['payees', 'payees/stats', 'payees/rules', groups];
   if (page === 'reports') return [cashFlowReportEndpoint(reportStartMonth(month), month), groups, 'categories'];
   if (page === '' || page === 'dashboard') {
-    return [cashFlowEndpoint(month), activityEndpoint(activityStartDate()), 'accounts', 'categories/inflow', groups];
+    return [cashFlowEndpoint(month), groups, 'categories/inflow', 'accounts', activityEndpoint(month), forecastEndpoint];
   }
   return [];
 }

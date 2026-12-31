@@ -1,3 +1,4 @@
+import { spendingProgress } from '../spendingProgress';
 import { ArrowsClockwise, CircleNotch, Sparkle, X } from '@phosphor-icons/react';
 import type { Category } from '../types/category.types';
 import { Button, IconButton } from '@/components/common';
@@ -23,10 +24,11 @@ interface CategoryInfoProps {
   onClose: () => void;
 }
 
-function statusOf(available: number, assigned: number, spent: number) {
+function statusOf(available: number, fraction: number) {
   if (available < 0) return { label: 'Overspent', className: styles.statusOver };
-  if (assigned > 0 && spent >= assigned * ALMOST_SPENT_SHARE) return { label: 'Almost spent', className: styles.statusWarn };
-  if (assigned > 0 || available > 0) return { label: 'On track', className: styles.statusOk };
+  if (available === 0 && fraction > 0) return { label: 'Fully spent', className: styles.statusIdle };
+  if (fraction >= ALMOST_SPENT_SHARE) return { label: 'Almost spent', className: styles.statusWarn };
+  if (available > 0) return { label: 'On track', className: styles.statusOk };
   return { label: 'Not funded', className: styles.statusIdle };
 }
 
@@ -125,9 +127,9 @@ export function CategoryInfo({ category, groupName, onClose }: CategoryInfoProps
   const assigned = editor.assigned;
   const activity = category.activity?.[month] ?? 0;
   const spent = Math.max(-activity, 0);
-  const percentUsed = assigned > 0 ? Math.min((spent / assigned) * 100, 100) : spent > 0 ? 100 : 0;
+  const { funds, fraction, percent } = spendingProgress(spent, available);
 
-  const status = statusOf(available, assigned, spent);
+  const status = statusOf(available, fraction);
   const monthName = getLocaleDate(month, { month: 'long' });
 
   return (
@@ -151,16 +153,16 @@ export function CategoryInfo({ category, groupName, onClose }: CategoryInfoProps
         <strong className={`${styles.heroAmount} ${toneClass(available)}`}>
           {formatBudgetAmount(available)}
         </strong>
-        {(assigned > 0 || spent > 0) && (
+        {(funds > 0 || spent > 0) && (
           <div className={styles.progress}>
             <div className={styles.meter} aria-hidden="true">
               <div
                 className={`${styles.meterFill} ${available < 0 ? styles.meterOver : ''}`}
-                style={{ width: `${percentUsed}%` }}
+                style={{ width: `${percent}%` }}
               />
             </div>
             <span className={styles.progressText}>
-              {formatBudgetAmount(spent)} spent of {formatBudgetAmount(assigned)}
+              {formatBudgetAmount(spent)} spent{funds > 0 && ` of ${formatBudgetAmount(funds)}`}
             </span>
           </div>
         )}

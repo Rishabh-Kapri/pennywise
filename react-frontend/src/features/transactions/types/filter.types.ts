@@ -19,6 +19,8 @@ export interface TransactionFilters {
 
 /** Router state that opens the transactions list pre-filtered. */
 export interface TransactionsLocationState {
+  /** A dashboard drill-down keeps the selected dates and optional category. */
+  period?: { startDate: string; endDate: string; category?: { id: string; name: string } };
   payeeFilter?: { id: string; name: string };
   /** Opens the add form with these values filled in. */
   prefill?: TransactionPrefill;

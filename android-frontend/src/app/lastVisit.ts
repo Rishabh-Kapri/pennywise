@@ -11,7 +11,7 @@ import type { RootState } from './store';
 // moments. Cleared with the session.
 
 /** Increase this when the shape of a saved slice changes: an older save is then ignored. */
-const SHAPE = 1;
+const SHAPE = 2;
 /** Long enough for a burst of loads or edits to end. */
 const SAVE_DELAY_MS = 2000;
 /** The list's first page; the rest loads as it's scrolled. */
@@ -47,13 +47,13 @@ function snapshot(state: RootState): LastVisit | null {
     const { allAccounts, budgetAccounts, trackingAccounts, loanAccounts } = accounts;
     slices.accounts = { allAccounts, budgetAccounts, trackingAccounts, loanAccounts };
   }
-  if (selectedMonth === month && categories.loading === 'success' && categories.inflowLoaded) {
+  if (selectedMonth === month && categories.groupsMonth === month && categories.loading === 'success' && categories.inflowLoaded) {
     const { allCategoryGroups, inflowAmount, inflowLoaded } = categories;
-    slices.categories = { allCategoryGroups, inflowAmount, inflowLoaded };
+    slices.categories = { groupsMonth: month, allCategoryGroups, inflowAmount, inflowLoaded };
   }
   if (dashboard.cashFlow?.endMonth === month && dashboard.activityStart) {
-    const { activity, activityTruncated, activityStart, cashFlow, cashFlowMonth } = dashboard;
-    slices.dashboard = { activity, activityTruncated, activityStart, cashFlow, cashFlowMonth };
+    const { activity, activityTruncated, activityStart, cashFlow } = dashboard;
+    slices.dashboard = { activity, activityTruncated, activityStart, cashFlow };
   }
   if (transactions.transactions.length > 0) {
     slices.transactions = { transactions: transactions.transactions.slice(0, SAVED_TRANSACTIONS) };
