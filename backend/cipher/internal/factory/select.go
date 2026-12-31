@@ -76,6 +76,29 @@ func (s stepSource) Enabled(ctx context.Context, budgetID uuid.UUID, stepID pipe
 type Pick struct {
 	ModelID uuid.UUID `json:"model"`
 	Adapter string    `json:"adapter,omitempty"`
+	// ShowAll lets it see what a model on the owner's own server would. Only the
+	// owner may say so, which the caller checks.
+	ShowAll bool `json:"-"`
+}
+
+// shownAllKey carries the model that may see everything at one step.
+type shownAllKey struct {
+	pipeline string
+	step     pipeline.StepID
+}
+
+// shownAll marks the model picked for stepID with ShowAll. Every other one, a
+// fallback too, keeps its privacy settings.
+func (s stepSource) shownAll(ctx context.Context, stepID pipeline.StepID, models []sharedModel.UserLLMModel) []sharedModel.UserLLMModel {
+	id, ok := ctx.Value(shownAllKey{string(s.pipeline.ID), stepID}).(uuid.UUID)
+	if !ok {
+		return models
+	}
+	models = slices.Clone(models)
+	for i := range models {
+		models[i].ShownAll = models[i].ID == id && !models[i].Local()
+	}
+	return models
 }
 
 // WithModel makes the steps built under the returned ctx run stepID with one of
@@ -90,6 +113,10 @@ func (s stepSource) WithModel(
 	models, err := s.deps.LLMModels.ListUsableForBudget(ctx, budgetID)
 	if err != nil {
 		return nil, err
+	}
+	if pick.ShowAll {
+		ctx = context.WithValue(ctx, shownAllKey{string(s.pipeline.ID), stepID}, pick.ModelID)
+		models = s.shownAll(ctx, stepID, models)
 	}
 	choice, err := pipeline.ChoiceOf(step, pick.Adapter, pick.ModelID, models)
 	if err != nil {
@@ -131,6 +158,7 @@ func (s stepSource) attempts(
 		log.Error("loading the owner's models failed", "error", err)
 		return nil, err
 	}
+	models = s.shownAll(ctx, stepID, models)
 	if only, _ := ctx.Value(ownServerKey{}).(bool); only {
 		models = slices.DeleteFunc(slices.Clone(models), func(m sharedModel.UserLLMModel) bool { return !m.Local() })
 	}

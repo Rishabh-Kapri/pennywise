@@ -62,7 +62,7 @@ export const privacyTasks = (kind: AIModelKind) =>
 
 type RunsOn = Pick<AIModel, 'provider' | 'slug'>;
 
-const inCloud = (model: RunsOn) => model.provider !== 'ollama' || model.slug.endsWith('cloud');
+export const inCloud = (model: RunsOn) => model.provider !== 'ollama' || model.slug.endsWith('cloud');
 
 const isRedactable = (task: PrivacyTask) => task === 'messages' || task === 'categories';
 

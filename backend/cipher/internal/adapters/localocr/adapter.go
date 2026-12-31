@@ -29,6 +29,8 @@ import (
 const ocrContextWindow = 16384
 
 type OCRConfig struct {
+	// Cloud: the owner lets a cloud model see these pages.
+	Cloud     bool
 	Provider  string
 	Model     string
 	MaxTokens int
@@ -40,7 +42,7 @@ type adapter struct {
 }
 
 func NewOCRAdapter(client *llm.ObservedLLM, cfg OCRConfig) (ports.StatementImport, error) {
-	if client.Type != "local" {
+	if client.Type != "local" && !cfg.Cloud {
 		return nil, errs.New(
 			errs.CodeAdapterNotConfigured,
 			"can't use localocr with non-local provider: %s", client.Type,

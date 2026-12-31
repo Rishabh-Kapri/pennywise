@@ -107,8 +107,11 @@ func sameHost(a, b string) bool {
 }
 
 // PrivacyRule returns the rule a model really gets for a task: its owner's, but
-// never more than where it runs allows.
+// never more than where it runs allows, unless they said otherwise for one run.
 func (m UserLLMModel) PrivacyRule(task LLMPrivacyTask) LLMPrivacyRule {
+	if m.shownAll(task) {
+		return LLMPrivacyRule{Mode: LLMPrivacyExact}
+	}
 	_, set := m.Privacy[task]
 	if !m.Local() && (task == LLMPrivacyStatements || task == LLMPrivacyReceipts && !set) {
 		return LLMPrivacyRule{Mode: LLMPrivacyOff}
@@ -127,7 +130,12 @@ func (m UserLLMModel) PrivacyRule(task LLMPrivacyTask) LLMPrivacyRule {
 // for a task. A cloud model does even when it gets no amounts.
 func (m UserLLMModel) Redacts(task LLMPrivacyTask) bool {
 	return m.PrivacyRule(task).Mode == LLMPrivacyRedacted ||
-		!m.Local() && (task == LLMPrivacyMessages || task == LLMPrivacyCategories)
+		!m.Local() && !m.shownAll(task) && (task == LLMPrivacyMessages || task == LLMPrivacyCategories)
+}
+
+// shownAll never covers the assistant, which Try it out doesn't run.
+func (m UserLLMModel) shownAll(task LLMPrivacyTask) bool {
+	return m.ShownAll && task != LLMPrivacyAssistant
 }
 
 // PrivacyTask is the task a call's purpose belongs to. An unlabelled call is

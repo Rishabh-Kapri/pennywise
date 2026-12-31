@@ -1,6 +1,7 @@
 // Trying things out: what the server says of each step, and the words for it.
 import { outcomeLabel } from '@/features/jobs/jobTree';
-import type { AIModelKind } from '@/features/onboarding/types';
+import { inCloud, privacyRule } from '@/features/onboarding/modelPrivacy';
+import type { AIModel, AIModelKind } from '@/features/onboarding/types';
 import { rupees } from '@/features/transactions/split';
 import { formatDate } from '@/utils/date.utils';
 
@@ -63,6 +64,14 @@ export const PICKS = {
   decide: [{ step: 'decide', label: 'Weigh it and decide', kinds: ['chat'] }],
   words: [{ step: 'embed', label: 'Compare meanings', kinds: ['embedding'] }],
 } satisfies Record<string, PickDef[]>;
+
+/** The options of one step: a model, or a model and a way to use it. Values are "model" or "model/adapter". */
+export function modelOptions({ kinds, task, ways }: PickDef, models: AIModel[], showAll: boolean) {
+  const kept = (m: AIModel) => task && privacyRule(m, m.privacy, task).mode === 'off' && !(showAll && inCloud(m));
+  const fits = models.filter((m) => kinds.includes(m.kind) && !kept(m));
+  if (!ways) return fits.map((m) => ({ value: m.id, label: m.slug }));
+  return fits.flatMap((m) => ways.map((way) => ({ value: `${m.id}/${way.adapter}`, label: `${way.label}: ${m.slug}` })));
+}
 
 export interface TryCall {
   provider: string;

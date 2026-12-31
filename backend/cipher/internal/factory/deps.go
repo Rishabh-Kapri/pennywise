@@ -62,7 +62,8 @@ func (d Deps) decisions(attempt pipeline.Attempt) (decisionsAdapter.DecisionAdap
 }
 
 // localOCR reads pages with a vision model on the owner's local provider
-// (glm-ocr on Ollama). localocr refuses a cloud client, so the chain skips one.
+// (glm-ocr on Ollama). localocr refuses a cloud client, so the chain skips one,
+// unless the owner lets it see this.
 func (d Deps) localOCR(attempt pipeline.Attempt) (ports.StatementImport, error) {
 	client, err := d.Clients.ResolveLLM(*attempt.Model)
 	if err != nil {
@@ -72,5 +73,6 @@ func (d Deps) localOCR(attempt pipeline.Attempt) (ports.StatementImport, error) 
 		Provider:  string(attempt.Model.Provider),
 		Model:     attempt.Model.Slug,
 		MaxTokens: attempt.MaxTokens,
+		Cloud:     attempt.Model.ShownAll,
 	})
 }

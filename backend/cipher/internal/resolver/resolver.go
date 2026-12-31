@@ -65,9 +65,10 @@ func NewResolver(
 }
 
 func (r *resolver) cacheKey(m sharedModel.UserLLMModel) string {
+	// A client that may see everything must never serve another run.
 	// A new key, URL, endpoint, context size or privacy setting is a new client. One client per model, so its
 	// usage rows name the model (and get its price).
-	key := fmt.Sprintf("%s|%s|%s|%s|%d|%s|%v|%d", m.Provider, m.ProviderID, m.Endpoint, m.BaseURL, m.KeyUpdatedAt.UnixNano(), m.ID, m.Privacy, contextWindow(m))
+	key := fmt.Sprintf("%s|%s|%s|%s|%d|%s|%v|%d|%t", m.Provider, m.ProviderID, m.Endpoint, m.BaseURL, m.KeyUpdatedAt.UnixNano(), m.ID, m.Privacy, contextWindow(m), m.ShownAll)
 	return base64.StdEncoding.EncodeToString([]byte(key))
 }
 

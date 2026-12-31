@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/llm"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/resolver"
@@ -278,6 +279,73 @@ func TestOwnServer(t *testing.T) {
 	away.Close()
 	_, err = extract.Extract(ctx, msg)
 	require.True(t, errs.HasCode(err, errs.CodeAIModelUnreachable), err)
+}
+
+// The owner may show one picked cloud model everything for one try. The same
+// model on the next message, and any other model, is held to the blanks.
+func TestShowAllIsForOnePickOnly(t *testing.T) {
+	ctx := utils.WithBudgetID(context.Background(), uuid.New())
+	p, budget := newProvider(t, readReply), uuid.New()
+	chat, decision := models(p)
+	msg := ports.Message{Body: "Sent Rs.640.00\nTo ASHA VERMA\nA/C 50100012347788\nFlat 702, Marigold Road\nOn 21/12/26"}
+	steps, clients := cloudPipeline(t, chat, decision)
+	extract := func(ctx context.Context) {
+		t.Helper()
+		step, err := steps.Extract(ctx, budget)
+		require.NoError(t, err)
+		got, err := step.Extract(ctx2(ctx, sharedModel.LLMPurposePipelineExtract), msg)
+		require.NoError(t, err)
+		require.Equal(t, "ASHA VERMA", got.Merchant)
+	}
+
+	shown, err := steps.WithModel(ctx, budget, pipeline.StepExtract, Pick{ModelID: chat.ID, ShowAll: true})
+	require.NoError(t, err)
+	extract(shown)
+	require.Contains(t, p.bodies[0], "ASHA VERMA")
+	require.Contains(t, p.bodies[0], "Marigold Road")
+	require.NotContains(t, p.bodies[0], "50100012347788", "no model gets account numbers")
+
+	// Predict wasn't picked, so the same ctx keeps the person's name from it.
+	predict, err := steps.Predict(shown, budget)
+	require.NoError(t, err)
+	_, err = predict.Predict(ctx2(shown, sharedModel.LLMPurposePipelinePredict), msg, ports.ExtractedEntities{Merchant: "ASHA VERMA", Amount: -640})
+	require.NoError(t, err)
+	require.Len(t, p.bodies, 1, "nothing was sent")
+	picked, err := steps.WithModel(ctx, budget, pipeline.StepPredict, Pick{ModelID: chat.ID, ShowAll: true})
+	require.NoError(t, err)
+	predict, err = steps.Predict(picked, budget)
+	require.NoError(t, err)
+	_, err = predict.Predict(ctx2(picked, sharedModel.LLMPurposePipelinePredict), msg, ports.ExtractedEntities{Merchant: "ASHA VERMA", Amount: -640})
+	require.NoError(t, err)
+	require.Contains(t, p.bodies[1], "ASHA VERMA")
+	require.Contains(t, p.bodies[1], "Marigold", "and the categories' own names")
+
+	// Next, the same model as always, though a client for it is already made.
+	p.bodies = nil
+	extract(ctx)
+	plain, err := steps.WithModel(ctx, budget, pipeline.StepExtract, Pick{ModelID: chat.ID})
+	require.NoError(t, err)
+	extract(plain)
+	require.Len(t, p.bodies, 2)
+	leaks(t, p)
+
+	// Statements too, and never the chat.
+	for _, purpose := range []sharedModel.LLMUsagePurpose{sharedModel.LLMPurposeStatementExtract, sharedModel.LLMPurposeReceiptRead} {
+		_, err := pipelineClient(t, clients, chat, true).Chat(ctx2(ctx, purpose), sharedModel.ChatRequest{Model: "big-cloud", Messages: []sharedModel.AgentMessage{{Role: sharedModel.RoleUser}}}, nil)
+		require.NoError(t, err, purpose)
+		_, err = pipelineClient(t, clients, chat, false).Chat(ctx2(ctx, purpose), sharedModel.ChatRequest{Model: "big-cloud"}, nil)
+		require.True(t, errs.HasCode(err, errs.CodeAIModelNotAllowed), purpose)
+	}
+	chat.ShownAll, chat.Privacy = true, sharedModel.LLMPrivacy{sharedModel.LLMPrivacyAssistant: {Mode: sharedModel.LLMPrivacyOff}}
+	require.Equal(t, sharedModel.LLMPrivacyOff, chat.PrivacyRule(sharedModel.LLMPrivacyAssistant).Mode)
+}
+
+func pipelineClient(t *testing.T, clients resolver.Resolver, m sharedModel.UserLLMModel, all bool) *llm.ObservedLLM {
+	t.Helper()
+	m.ShownAll = all
+	client, err := clients.ResolveLLM(m)
+	require.NoError(t, err)
+	return client
 }
 
 func ctx2(ctx context.Context, purpose sharedModel.LLMUsagePurpose) context.Context {

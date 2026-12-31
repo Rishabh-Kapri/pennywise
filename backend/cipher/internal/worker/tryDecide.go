@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/decide"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/factory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/memory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
@@ -106,8 +105,9 @@ func (d TryDeps) decided(ctx context.Context, t Try, life TryLife, j *job.Job) e
 
 func (d TryDeps) decider(ctx context.Context, t Try) (ports.Decider, context.Context, error) {
 	if pick, ok := t.Models[tryStepDecide]; ok {
+		pick.Adapter = "llm"
 		var err error
-		if ctx, err = d.Messages.Pipeline.WithModel(ctx, t.BudgetID, pipeline.StepPredict, factory.Pick{ModelID: pick.ModelID, Adapter: "llm"}); err != nil {
+		if ctx, err = d.Messages.Pipeline.WithModel(ctx, t.BudgetID, pipeline.StepPredict, pick); err != nil {
 			return nil, ctx, err
 		}
 	}

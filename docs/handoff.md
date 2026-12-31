@@ -52,6 +52,7 @@ A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 ### 31 December 2026
 
+- **Cloud models can see everything in Try it out**, when the owner ticks it for a run and picks the model by name. The owner asked for this, address included, to compare models fairly. Real messages, statements and bills still send a cloud model only blanks or nothing.
 - **A statement's PDF can be compared with the bank's CSV** in Try it out: which rows were read wrong, missing or not the bank's, and a score to compare models by. Reward points are compared too, and shown on the rows. Tried with made-up files and a stand-in for the models, not with a real statement.
 - **An agent that weighs what is going on, in Try it out only.** The owner wants a trip such as "japan 10/12 to 22/12" to put a McDonald's there in Travel with a Japan tag, by reasoning and not by rules. Try it with **Weigh what's going on** on a bank message, and compare models with **Test cases**. Next, if a model does well: store events, have Penny save them from chat, let suggestions carry tags, and put the step in the real pipeline. Foreign amounts still go to Review. No real model has been tried yet.
 - **Statements in Try it out:** upload a PDF or CSV, or attach a PDF to an email. A model says what the file is and can be corrected, and each statement step can use any of the owner's models, from the PDF's text or from pictures of its pages. Real uploads and emails work as before; statements from email are still off for the owner, who wants to try Gemma here first. Choosing a category also shows the payee history the model was given. Tried with small made-up PDFs and a stand-in for the models.
@@ -239,7 +240,7 @@ All on `dev`, merged in PR #84.
 - Pushing Android changes to `dev` also means publishing a preview update. Steps are in [android-frontend/AGENTS.md](../android-frontend/AGENTS.md).
 - Build each feature for both web and Android. Keep the UI light: no heavy font weights or uppercase labels.
 - A bug and its fix need evidence, before and after. The rules are in the root [AGENTS.md](../AGENTS.md).
-- Never read the owner's `.eml` files, or logs, job payloads and rows made from them, unless they say so. Test with made-up emails. Their home address must never reach a cloud model.
+- Never read the owner's `.eml` files, or logs, job payloads and rows made from them, unless they say so. Test with made-up emails. Their home address must never reach a cloud model, except where they tick it themselves: one receipt in Documents, or one run of Try it out.
 - Don't open `.env` files. The API's local one points at the `dev` database, so don't run migrations or the API with it. Don't ask the owner for the database address: the `railway` CLI is logged in. Never print it.
 - The owner's Ollama server has crashed under load. Ask before using it, and send one or two questions at most.
 - Stop what you start for testing, and nothing else. Use subagents only when asked.

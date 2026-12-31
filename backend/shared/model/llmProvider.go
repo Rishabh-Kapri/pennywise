@@ -114,9 +114,13 @@ type UserLLMModel struct {
 	LLMModelLimits
 	// Privacy is what the model may be sent, by task: its own rules over its
 	// key's.
-	Privacy   LLMPrivacy `json:"privacy"`
-	CreatedAt time.Time  `json:"createdAt"`
-	UpdatedAt time.Time  `json:"updatedAt"`
+	Privacy LLMPrivacy `json:"privacy"`
+	// ShownAll lets a cloud model see what one on the owner's own server would,
+	// past its privacy settings. It is never stored: the owner picks the model
+	// and says so for one run of Try it out.
+	ShownAll  bool      `json:"-" db:"-"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 
 	// The key's settings, only filled for cipher, which calls the model.
 	APIKeyEncrypted []byte    `json:"-"`
