@@ -18,6 +18,10 @@ type Config struct {
 	LangfuseSecretKey   string
 	LangfusePublicKey   string
 	LangfuseURL         string
+	// RecordText puts what models were sent and answered in traces: receipts,
+	// bank messages and statements included. Only when every
+	// destination traces go to is one's own server.
+	RecordText bool
 }
 
 // Load reads environment variables and constructs a Config object.
@@ -57,7 +61,10 @@ func Load() *Config {
 		langfuseEnabledBool = false
 	}
 
+	recordText, _ := strconv.ParseBool(os.Getenv("LANGFUSE_RECORD_TEXT"))
+
 	return &Config{
+		RecordText:          recordText,
 		ServiceName:         serviceName,
 		ServiceVersion:      serviceVersion,
 		Environment:         env,

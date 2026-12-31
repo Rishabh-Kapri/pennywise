@@ -38,6 +38,10 @@ type Step struct {
 	Seconds float64  `json:"seconds"`
 	CostUSD *float64 `json:"cost_usd,omitempty"`
 	Failed  string   `json:"failed,omitempty"`
+	// Input and Output are what was said, when that is recorded. Langfuse's
+	// download of a trace drops them from its calls but keeps them here.
+	Input  json.RawMessage `json:"input,omitempty"`
+	Output json.RawMessage `json:"output,omitempty"`
 }
 
 // WithJob starts a job's trace: model calls under ctx are named after it and
@@ -82,6 +86,18 @@ func NewCall(ctx context.Context, span trace.Span, name, step, model string) *Ca
 	return c
 }
 
+// Said keeps what the call was sent (or answered) for the job's summary.
+func (c *Call) Said(input bool, text string) {
+	if !json.Valid([]byte(text)) {
+		return
+	}
+	if input {
+		c.step.Input = json.RawMessage(text)
+	} else {
+		c.step.Output = json.RawMessage(text)
+	}
+}
+
 // Cost records what the call cost in US dollars, when somebody said.
 func (c *Call) Cost(usd *float64) {
 	if usd == nil {
@@ -96,7 +112,7 @@ func (c *Call) Cost(usd *float64) {
 // Answered notes the model that answered.
 func (c *Call) Answered(model string) { c.step.Model = cmp.Or(model, c.step.Model) }
 
-// Failed notes why the call failed, in no one's words but ours.
+// Failed notes why the call failed.
 func (c *Call) Failed(reason string) {
 	c.step.Failed = reason
 	c.SetStatus(codes.Error, reason)
@@ -112,6 +128,14 @@ func (c *Call) Done() {
 	c.job.mu.Lock()
 	defer c.job.mu.Unlock()
 	c.job.steps = append(c.job.steps, c.step)
+}
+
+// Reason is the error itself when text is recorded, else FailureReason.
+func Reason(err error, recordText bool) string {
+	if recordText {
+		return err.Error()
+	}
+	return FailureReason(err)
 }
 
 // FailureReason says why something failed without the error's own words, which

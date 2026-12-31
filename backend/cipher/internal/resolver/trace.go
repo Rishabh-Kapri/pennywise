@@ -15,7 +15,11 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
 )
 
-// callTracer traces the calls that aren't chats: sizes only, never the text.
+// textLimit bounds what one call puts on its span.
+const textLimit = 50_000
+
+// callTracer traces the calls that aren't chats: their sizes, or their text
+// when that is recorded.
 type callTracer struct {
 	tel      otelSDK.TelemetryProvider
 	provider string
@@ -27,7 +31,7 @@ func (r *resolver) tracer(m sharedModel.UserLLMModel) callTracer {
 }
 
 func (t callTracer) start(
-	ctx context.Context, kind string, purpose sharedModel.LLMUsagePurpose, model string, sizes map[string]any,
+	ctx context.Context, kind string, purpose sharedModel.LLMUsagePurpose, model string, sizes, text any,
 ) (context.Context, *telemetry.Call) {
 	ctx, span := t.tel.TraceStartWithScope(ctx, otelSDK.LLMScope, string(purpose)+" "+model)
 	call := telemetry.NewCall(ctx, span, string(purpose), string(purpose), model)
@@ -43,25 +47,41 @@ func (t callTracer) start(
 		attribute.String("langfuse.observation.metadata.runs_on", place),
 		attribute.String("langfuse.observation.metadata.privacy", string(privacy.FilterFrom(ctx))),
 	)
-	if text, err := telemetry.JSON(sizes, 1000); err == nil {
-		call.SetAttributes(attribute.String("langfuse.observation.input", text))
-	}
+	t.record(call, true, sizes, text)
 	return ctx, call
 }
 
-func (t callTracer) finish(call *telemetry.Call, cost *float64, sizes map[string]any, err error) {
+// record puts text on the call when that is allowed, else only its sizes.
+func (t callTracer) record(call *telemetry.Call, input bool, sizes, text any) {
+	all := otelSDK.RecordsText(t.tel)
+	if all {
+		sizes = text
+	}
+	body, err := telemetry.JSON(sizes, textLimit)
+	if err != nil {
+		return
+	}
+	key := "langfuse.observation.output"
+	if input {
+		key = "langfuse.observation.input"
+	}
+	call.SetAttributes(attribute.String(key, body))
+	if all {
+		call.Said(input, body)
+	}
+}
+
+func (t callTracer) finish(call *telemetry.Call, cost *float64, sizes, text any, err error) {
 	defer call.Done()
 	if cost == nil && t.local {
 		cost = new(0.0)
 	}
 	call.Cost(cost)
 	if err != nil {
-		call.Failed(telemetry.FailureReason(err))
+		call.Failed(telemetry.Reason(err, otelSDK.RecordsText(t.tel)))
 		return
 	}
-	if text, err := telemetry.JSON(sizes, 1000); err == nil {
-		call.SetAttributes(attribute.String("langfuse.observation.output", text))
-	}
+	t.record(call, false, sizes, text)
 }
 
 type tracedEmbedder struct {
@@ -70,9 +90,10 @@ type tracedEmbedder struct {
 }
 
 func (e tracedEmbedder) Embed(ctx context.Context, model, text string) ([]float64, error) {
-	ctx, call := e.trace.start(ctx, "embedding", sharedModel.LLMPurposeEmbedding, model, map[string]any{"characters": len(text)})
+	ctx, call := e.trace.start(ctx, "embedding", sharedModel.LLMPurposeEmbedding, model, map[string]any{"characters": len(text)}, text)
 	vector, err := e.inner.Embed(ctx, model, text)
-	e.trace.finish(call, nil, map[string]any{"dimensions": len(vector)}, err)
+	size := map[string]any{"dimensions": len(vector)} // the numbers say nothing to a reader
+	e.trace.finish(call, nil, size, size, err)
 	return vector, err
 }
 
@@ -85,10 +106,10 @@ func (d tracedDecisions) Ask(ctx context.Context, req sharedModel.DecisionReques
 	purpose := llmusage.PurposeFrom(ctx, sharedModel.LLMPurposeDecision)
 	ctx, call := d.trace.start(ctx, "generation", purpose, req.Model, map[string]any{
 		"characters": len(req.State.Query), "questions": len(req.Questions),
-	})
+	}, req)
 	res, err := d.inner.Ask(ctx, req)
 	if res == nil {
-		d.trace.finish(call, nil, nil, err)
+		d.trace.finish(call, nil, nil, nil, err)
 		return res, err
 	}
 	call.Answered(res.Model)
@@ -99,6 +120,6 @@ func (d tracedDecisions) Ask(ctx context.Context, req sharedModel.DecisionReques
 			attribute.Int("gen_ai.usage.output_tokens", res.Usage.OutputTokens),
 		)
 	}
-	d.trace.finish(call, res.Usage.Cost, map[string]any{"answers": len(res.Answers)}, err)
+	d.trace.finish(call, res.Usage.Cost, map[string]any{"answers": len(res.Answers)}, res.Answers, err)
 	return res, err
 }

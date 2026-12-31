@@ -16,10 +16,13 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/trace"
 )
 
-const spanContentLimit = 20_000
+const (
+	spanContentLimit = 20_000
+	// recordedTextLimit is for a Langfuse that gets everything.
+	recordedTextLimit = 150_000
+)
 
 // notTraced explains the sizes a trace has in place of bank messages,
 // statements and receipts.
@@ -76,10 +79,10 @@ func (o *ObservedLLM) startGeneration(
 	ctx, started := o.telemetry.TraceStartWithScope(ctx, otelSDK.LLMScope, spanName(purpose, req.Model))
 	span := telemetry.NewCall(ctx, started, traceName(req, purpose), string(purpose), req.Model)
 	var sent any = requestShape(req)
-	if session.Traced() {
+	if o.traced(session) {
 		sent = observationInput(req.Messages)
 	}
-	input, err := telemetry.JSON(sent, spanContentLimit)
+	input, err := telemetry.JSON(sent, o.textLimit())
 	if err != nil {
 		span.RecordError(err)
 	}
@@ -95,6 +98,12 @@ func (o *ObservedLLM) startGeneration(
 		attribute.String("langfuse.observation.metadata.runs_on", cmp.Or(o.Type, "unknown")),
 		attribute.String("langfuse.observation.metadata.privacy", string(privacy.FilterFrom(ctx))),
 	)
+	if o.recordText() {
+		span.Said(true, input)
+		if format, err := json.Marshal(req.Format); err == nil && req.Format != nil {
+			span.SetAttributes(attribute.String("langfuse.observation.metadata.answer_schema", string(format)))
+		}
+	}
 	if req.ReasoningEffort != "" {
 		span.SetAttributes(attribute.String("langfuse.observation.metadata.reasoning_effort", string(req.ReasoningEffort)))
 	}
@@ -119,11 +128,14 @@ func spanName(purpose sharedModel.LLMUsagePurpose, model string) string {
 	return string(purpose) + " " + model
 }
 
-func recordOutput(span trace.Span, answer any) {
-	output, err := telemetry.JSON(answer, spanContentLimit)
+func (o *ObservedLLM) recordOutput(span *telemetry.Call, answer any) {
+	output, err := telemetry.JSON(answer, o.textLimit())
 	if err != nil {
 		span.RecordError(err)
 		return
+	}
+	if o.recordText() {
+		span.Said(false, output)
 	}
 	span.SetAttributes(
 		attribute.String("gen_ai.completion", output),
@@ -205,6 +217,20 @@ func (o *ObservedLLM) WithContextWindow(tokens int) *ObservedLLM {
 // ContextWindow is 0 when the provider looks after it.
 func (o *ObservedLLM) ContextWindow() int { return o.window }
 
+// recordText: the trace may hold any text, not just the assistant's.
+func (o *ObservedLLM) recordText() bool { return otelSDK.RecordsText(o.telemetry) }
+
+func (o *ObservedLLM) traced(session *privacy.Session) bool {
+	return session.Traced() || o.recordText()
+}
+
+func (o *ObservedLLM) textLimit() int {
+	if o.recordText() {
+		return recordedTextLimit
+	}
+	return spanContentLimit
+}
+
 // Local reports whether the model runs on the owner's own server.
 func (o *ObservedLLM) Local() bool { return o.Type == LocalProvider }
 
@@ -255,21 +281,21 @@ func (o *ObservedLLM) chat(
 	conversationID *string,
 	session *privacy.Session,
 ) (*sharedModel.ChatResponse, error) {
-	traced := session.Traced()
+	traced := o.traced(session)
 	ctx, span := o.startGeneration(ctx, req, conversationID, session)
 	defer span.Done()
 
 	res, err := o.client.Chat(ctx, req, conversationID)
 	if err != nil {
 		// Provider errors may quote requests, even when tracing was enabled.
-		span.Failed(telemetry.FailureReason(err))
+		span.Failed(telemetry.Reason(err, o.recordText()))
 		return nil, err
 	}
 
 	if traced {
-		recordOutput(span, observationOutput(contentText(res.Message.Content), res.Message.ToolCalls))
+		o.recordOutput(span, observationOutput(contentText(res.Message.Content), res.Message.ToolCalls))
 	} else {
-		recordOutput(span, answerShape(res))
+		o.recordOutput(span, answerShape(res))
 	}
 	recordModel(span, session.Purpose(), req.Model, res.Model)
 	o.recordUsage(span, res.Usage)
@@ -291,7 +317,7 @@ func (o *ObservedLLM) stream(
 	conversationID *string,
 	session *privacy.Session,
 ) <-chan sharedModel.StreamChunk {
-	traced := session.Traced()
+	traced := o.traced(session)
 	ctx, span := o.startGeneration(ctx, req, conversationID, session)
 	logger.Logger(ctx).
 		Info("Chatting with agent", "chat_type", req.ChatType, "spanId", span.SpanContext().SpanID(), "model", req.Model)
@@ -312,7 +338,7 @@ func (o *ObservedLLM) stream(
 				return
 			}
 			if completed || output.Len() > 0 || len(toolCalls) > 0 {
-				recordOutput(span, observationOutput(output.String(), toolCalls.ordered()))
+				o.recordOutput(span, observationOutput(output.String(), toolCalls.ordered()))
 			}
 			if reasoning.Len() > 0 {
 				span.SetAttributes(attribute.String("langfuse.observation.metadata.reasoning", reasoning.String()))
@@ -344,7 +370,11 @@ func (o *ObservedLLM) stream(
 				recordModel(span, session.Purpose(), req.Model, chunk.Model)
 				span.SetStatus(codes.Ok, "")
 			case sharedModel.ChunkEventError:
-				span.Failed("model call failed")
+				reason := "model call failed"
+				if o.recordText() && chunk.Text != "" {
+					reason = chunk.Text
+				}
+				span.Failed(reason)
 			}
 			select {
 			case out <- chunk:

@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -104,5 +105,44 @@ func TestJobTrace(t *testing.T) {
 			require.NoError(t, err)
 			require.NotContains(t, string(raw), "secret")
 		})
+	}
+}
+
+type recordingTelemetry struct{ traceTelemetry }
+
+func (recordingTelemetry) RecordsText() bool { return true }
+
+// With LANGFUSE_RECORD_TEXT everything is in the job's own output too, because
+// Langfuse's download leaves out what each call was sent and answered.
+func TestJobTraceWithText(t *testing.T) {
+	for _, failure := range []error{nil, errs.New(errs.CodeAIModelUnreachable, "secret reason")} {
+		sink := tracetest.NewInMemoryExporter()
+		tel := recordingTelemetry{traceTelemetry{sdktrace.NewTracerProvider(sdktrace.WithSyncer(sink))}}
+		client := llm.NewObservedLLM(receiptModel{err: failure}, tel, llm.LocalProvider).
+			WithPrivacy(func(context.Context) *privacy.Session { return privacy.NewSession(nil, model.LLMPurposeReceiptRead) })
+		for _, kind := range []string{model.JobTypeReceiptRead, model.JobTypeStatementExtract} {
+			sink.Reset()
+			j := &job.Job{ID: uuid.New(), Type: kind, Payload: []byte(`{"password":"sealed"}`)}
+			_, _ = withTrace(tel, func(ctx context.Context, _ *job.Job) (json.RawMessage, error) {
+				_, err := client.Chat(ctx, model.ChatRequest{Model: "gemma", Messages: []model.AgentMessage{
+					{Role: model.RoleUser, Content: []model.ContentBlock{{Type: "text", Text: "read this"}}, Images: []string{"pixels"}},
+				}}, nil)
+				return json.RawMessage(`{"items":7}`), err
+			})(context.Background(), j)
+			attrs := map[string]string{}
+			for _, a := range sink.GetSpans()[1].Attributes {
+				attrs[string(a.Key)] = a.Value.Emit()
+			}
+			output := attrs["langfuse.trace.output"]
+			require.Contains(t, output, "read this")
+			require.Contains(t, output, `"items":7`)
+			if failure == nil {
+				require.Contains(t, output, `\"shop\":\"secret\"`)
+			} else {
+				require.Contains(t, output, "secret reason")
+			}
+			require.NotContains(t, output, "pixels")
+			require.Equal(t, kind == model.JobTypeReceiptRead, strings.Contains(attrs["langfuse.trace.input"], "sealed"), kind)
+		}
 	}
 }
