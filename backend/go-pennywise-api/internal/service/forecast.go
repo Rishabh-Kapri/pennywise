@@ -40,6 +40,18 @@ type forecastInput struct {
 	Extra []model.PlanItem
 }
 
+// balance is what an account holds at the end of a day, from today on, going by
+// what is entered. Account.Balance also counts everything dated later.
+func (in forecastInput) balance(a model.Account, day string) float64 {
+	held := a.Balance
+	for _, e := range in.Base.Later {
+		if e.AccountID == a.ID && e.Date > day {
+			held -= e.Amount
+		}
+	}
+	return paise(held)
+}
+
 func isCash(t string) bool { return t == "checking" || t == "savings" }
 
 // load reads everything a projection up to a day needs.
@@ -157,8 +169,8 @@ func project(in forecastInput, until string, everyday bool) model.Forecast {
 		if m == nil {
 			continue
 		}
-		f := model.AccountForecast{ID: a.ID, Name: a.Name, Balance: a.Balance, Minimum: in.Base.Minimums[a.ID], Balances: make([]float64, days+1), Lowest: math.Inf(1)}
-		balance := a.Balance
+		f := model.AccountForecast{ID: a.ID, Name: a.Name, Balance: in.balance(a, in.Today), Minimum: in.Base.Minimums[a.ID], Balances: make([]float64, days+1), Lowest: math.Inf(1)}
+		balance := f.Balance
 		for d := range m {
 			balance += m[d]
 			if everyday && d > 0 {
@@ -185,7 +197,7 @@ func project(in forecastInput, until string, everyday bool) model.Forecast {
 	for _, a := range in.Accounts {
 		// A card with no statement has to be paid too, on a day nobody knows.
 		if a.Type == "creditCard" && !a.Closed && !a.Deleted && in.Base.Closings[a.ID] == "" {
-			out.Idle.Due += math.Max(-a.Balance, 0)
+			out.Idle.Due += math.Max(-in.balance(a, until), 0)
 		}
 	}
 	out.Idle.Due = paise(out.Idle.Due)
@@ -245,6 +257,10 @@ func reserved(in forecastInput, until string, everyday bool) float64 {
 	leaving := map[uuid.UUID]float64{}
 	planned, _ := expectedItems(in, until)
 	for _, i := range planned {
+		// What is entered for this month is off its category already.
+		if i.Kind == "posted" && i.Date[:7] == in.Today[:7] {
+			continue
+		}
 		if i.CategoryID != nil && i.Amount < 0 {
 			leaving[*i.CategoryID] -= i.Amount
 		}

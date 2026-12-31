@@ -54,6 +54,28 @@ test('an account that runs short before payday is flagged with the reason', asyn
   await expect(page.getByText(name)).toHaveCount(0);
 });
 
+test('an entry dated after the forecast leaves today’s balance and the warning alone', async ({ page }) => {
+  const api = await demo(page);
+  const name = word();
+  const account = await api.post('accounts', { name: `Later ${name}`, type: 'checking', budgetStartDate: day(1), budgetOpeningBalance: 1000 });
+  const payee = await api.post('payees', { name });
+  const inflow = (await api.get('categories')).find((c: { name: string }) => c.name.startsWith('Inflow:'));
+  await api.put(`planning/minimums/${account.id}`, { amount: 2000 });
+  const read = async () => (await api.get('planning/forecast?days=30')).accounts.find((a: { id: string }) => a.id === account.id);
+  const before = await read();
+  expect(before.short.amount).toBe(1000);
+  await api.post('transactions', { date: day(-2, 5), accountId: account.id, payeeId: payee.id, categoryId: inflow.id, amount: 9000, note: '' });
+  expect(await read()).toEqual(before);
+  // The account list still shows everything entered.
+  expect((await api.get('accounts')).find((a: { id: string }) => a.id === account.id).balance).toBe(10000);
+  await page.goto('/plan');
+  await expect(page.getByRole('region', { name: 'Accounts that run short' })).toContainText(account.name);
+  // 90 days always reach it.
+  await page.getByRole('combobox', { name: 'Account', exact: true }).selectOption(account.id);
+  await page.getByText('90 days', { exact: true }).click();
+  await expect(page.getByText('already entered')).toBeVisible();
+});
+
 test('an emergency fund counts what is saved and sets a target only when approved', async ({ page }) => {
   const api = await demo(page);
   const name = word();

@@ -6,7 +6,7 @@ export type PlanItem = {
   name: string;
   /** Negative when it leaves the account. */
   amount: number;
-  kind: 'bill' | 'rule' | 'card' | 'loan' | 'emi' | 'income' | 'owed' | 'whatif';
+  kind: 'bill' | 'rule' | 'card' | 'loan' | 'emi' | 'income' | 'owed' | 'posted' | 'whatif';
   estimated?: boolean;
   late?: boolean;
   assumed?: boolean;
@@ -91,6 +91,7 @@ export function itemsOf(f: Forecast, account: string): PlanItem[] {
 export function itemNote(i: PlanItem): string {
   return [
     i.late && 'not seen yet',
+    i.kind === 'posted' && 'already entered',
     i.estimated && 'estimate',
     i.assumed && 'account assumed',
     i.toAccountId && 'transfer',

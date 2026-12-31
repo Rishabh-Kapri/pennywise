@@ -59,15 +59,25 @@ earned AS (
  JOIN accounts o ON o.id=t.transfer_account_id AND o.type='asset'
  WHERE t.budget_id=$1 AND NOT t.deleted AND t.status<>'REJECTED' AND left(t.date,7)<left($2,7) AND left(t.date,7)>=to_char($2::text::date-interval '3 months','YYYY-MM') GROUP BY 1
 ), loans AS (
- SELECT lm.account_id,a.name,lm.category_id,p.last,
+ SELECT lm.account_id,a.name,lm.category_id,p.last,g.source_id,
   (SELECT t.transfer_account_id FROM transactions t WHERE t.account_id=coalesce(g.source_id,lm.account_id) AND t.amount>0 AND NOT t.deleted AND t.transfer_account_id IS NOT NULL ORDER BY t.date DESC LIMIT 1) AS payer,
   (SELECT jsonb_agg(jsonb_build_object('from',x.effective_on,'amount',x.amount) ORDER BY x.effective_on) FROM loan_terms x WHERE x.budget_id=$1 AND x.account_id=lm.account_id) AS terms
  FROM loan_metadata lm JOIN open a ON a.id=lm.account_id
  LEFT JOIN LATERAL (SELECT source_id FROM loan_groups g WHERE g.budget_id=$1 AND g.account_id=lm.account_id AND g.effective_on<=$2::text::date AND (g.ended_on IS NULL OR $2::text::date<g.ended_on) LIMIT 1) g ON true
- CROSS JOIN LATERAL (SELECT max(date) AS last FROM loan_postings p WHERE p.budget_id=$1 AND p.account_id=lm.account_id AND p.amount>0) p
+ -- The last payment so far. A payment entered ahead stands in only when there's none.
+ CROSS JOIN LATERAL (SELECT coalesce(max(date) FILTER (WHERE date::date BETWEEN $2::text::date-45 AND $2::text::date),min(date) FILTER (WHERE date::date>$2::text::date)) AS last
+  FROM loan_postings p WHERE p.budget_id=$1 AND p.account_id=lm.account_id AND p.amount>0) p
  -- A loan nobody has paid lately may be over, so it isn't guessed at.
  WHERE NOT lm.deleted AND p.last::date>=$2::text::date-45 AND NOT EXISTS (SELECT FROM loan_settlements s WHERE s.account_id=lm.account_id)
  AND NOT EXISTS (SELECT FROM recurring_transactions r JOIN payees q ON q.id=r.payee_id WHERE r.budget_id=$1 AND NOT r.deleted AND q.transfer_account_id IN (lm.account_id,g.source_id))
+), later AS (
+ -- What account_ledger has after today, with a split payment as its parts.
+ SELECT t.id,t.account_id,t.payee_id,t.category_id,t.transfer_account_id,t.transfer_transaction_id,left(t.date,10) AS date,t.amount::numeric(14,2) AS amount,
+  (SELECT x.amount::numeric(14,2) FROM transactions x WHERE x.id=t.id) AS total,EXISTS (SELECT FROM bills b WHERE b.transaction_id=t.id) AS settles
+ FROM transaction_lines t JOIN open a ON a.id=t.account_id AND a.type IN ` + budgetAccountTypes + `
+ WHERE t.budget_id=$1 AND NOT t.deleted AND t.status<>'REJECTED' AND t.date>$2
+ UNION ALL SELECT NULL,d.account_id,NULL,NULL,NULL,NULL,d.date,d.amount,d.amount,false FROM account_adjustments d JOIN open a ON a.id=d.account_id
+ WHERE d.budget_id=$1 AND d.date>$2 AND d.amount<>0
 )
 SELECT jsonb_build_object(
  'minimums',(SELECT coalesce(jsonb_object_agg(account_id,amount),'{}') FROM account_minimums WHERE budget_id=$1),
@@ -78,7 +88,10 @@ SELECT jsonb_build_object(
  'closings',(SELECT coalesce(jsonb_object_agg(account_id,closed_on),'{}') FROM card_dues WHERE budget_id=$1),
  'everyday',(SELECT coalesce(jsonb_object_agg(account_id,amount),'{}') FROM (SELECT account_id,round(-sum(amount)/(SELECT days FROM span),2) AS amount FROM spending,span WHERE on_date>$2::text::date-span.days GROUP BY account_id) x),
  'income',(SELECT coalesce(jsonb_agg(jsonb_build_object('payeeId',p.id,'name',p.name,'accountId',u.account_id,'amount',u.amount,'lastDate',u.last) ORDER BY u.amount DESC),'[]') FROM usual_income u JOIN payees p ON p.id=u.payee_id),
- 'loans',(SELECT coalesce(jsonb_agg(jsonb_build_object('accountId',account_id,'name',name,'payerId',payer,'categoryId',category_id,'lastDate',left(last,10),'terms',terms) ORDER BY name),'[]') FROM loans WHERE terms IS NOT NULL),
+ 'loans',(SELECT coalesce(jsonb_agg(jsonb_build_object('accountId',account_id,'name',name,'payerId',payer,'sourceId',source_id,'categoryId',category_id,'lastDate',left(last,10),'terms',terms) ORDER BY name),'[]') FROM loans WHERE terms IS NOT NULL),
+ 'later',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',coalesce(l.id,'00000000-0000-0000-0000-000000000000'),'accountId',l.account_id,'payeeId',l.payee_id,'categoryId',l.category_id,
+   'transferAccountId',l.transfer_account_id,'transferId',l.transfer_transaction_id,'date',l.date,'name',CASE WHEN l.id IS NULL THEN 'Opening balance' ELSE coalesce(p.name,'Transaction') END,
+   'amount',l.amount,'total',l.total,'settles',l.settles) ORDER BY l.date,l.id,l.amount),'[]') FROM later l LEFT JOIN payees p ON p.id=l.payee_id),
  'readyToAssign',(SELECT coalesce(sum(f.total),0) FROM flows f JOIN budgets b ON b.id=$1 WHERE f.category_id=(b.metadata->>'inflowCategoryId')::uuid),
  'owedAccounts',(SELECT coalesce(jsonb_object_agg(e.id,t.account_id),'{}') FROM expected_payments e JOIN transactions t ON t.id=e.transaction_id JOIN open a ON a.id=t.account_id AND a.type IN ` + budgetAccountTypes + ` WHERE e.budget_id=$1),
  'categories',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',c.id,'name',c.name,'group',coalesce(g.name,''),'budgeted',coalesce(f.budgeted,0),'pace',round(coalesce(f.pace,0),2),'goal',` + categoryGoalJSON("c.id") + `,'available',coalesce(f.available,0),'received',coalesce(rc.amount,0),'usual',round(coalesce(u.amount,0),2),'invested',round(coalesce(iv.amount,0),2),'assigned',coalesce(f.assigned,'{}')) ORDER BY c.name),'[]')

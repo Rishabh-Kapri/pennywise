@@ -3,6 +3,7 @@ package service
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/google/uuid"
@@ -55,6 +56,37 @@ func expectedItems(in forecastInput, until string) ([]model.PlanItem, []string) 
 		item.Amount = paise(item.Amount)
 		items = append(items, item)
 	}
+	for _, e := range in.Base.Later {
+		if types[e.AccountID] == "creditCard" && e.Amount > 0 {
+			continue // cardPayments takes it off what the card asks for
+		}
+		item := model.PlanItem{Date: e.Date, AccountID: e.AccountID, CategoryID: e.CategoryID, Name: e.Name, Amount: e.Amount, Kind: "posted"}
+		if other := in.otherHalf(e); other != nil && isCash(types[e.AccountID]) && isCash(types[other.AccountID]) {
+			if e.Amount > 0 {
+				continue // it's on the half that leaves
+			}
+			item.ToAccountID = &other.AccountID
+		}
+		add(item, nil)
+	}
+	// covered says whether something already entered is the payment expected on
+	// a day, and uses it up, so that neither is counted twice. An entry after
+	// the range counts too: it says when the payment really comes.
+	covered := func(used map[uuid.UUID]bool, on string, before, after int, same func(model.LaterEntry) bool) bool {
+		best, off := uuid.Nil, 0
+		for _, e := range in.Base.Later {
+			d := daysBetween(on, e.Date)
+			if used[e.ID] || d < -before || d > after || !same(e) {
+				continue
+			}
+			if best == uuid.Nil || max(d, -d) < off {
+				best, off = e.ID, max(d, -d)
+			}
+		}
+		used[best] = best != uuid.Nil
+		return best != uuid.Nil
+	}
+	paidOnce := map[uuid.UUID]bool{}
 	rules, lastBill := map[uuid.UUID]model.RecurringTransaction{}, map[uuid.UUID]float64{}
 	for _, r := range in.Rules {
 		rules[r.ID] = r
@@ -100,8 +132,13 @@ func expectedItems(in forecastInput, until string) ([]model.PlanItem, []string) 
 				break
 			}
 			// Nearer dates of a tracked rule are bills already.
-			if r.Mode != model.RecurringModeTrack || string(on) > billed {
-				item := model.PlanItem{Date: string(on), AccountID: r.AccountID, CategoryID: r.CategoryID, Name: r.Name, Amount: amount, Kind: "rule", Estimated: r.Mode == model.RecurringModeTrack}
+			// A tracked one that is entered already will be paid by that entry, as
+			// MatchPayments pairs them. A rule that creates its own books it anyway.
+			tracked := r.Mode == model.RecurringModeTrack
+			if !tracked || string(on) > billed && !covered(paidOnce, string(on), 25, 20, func(e model.LaterEntry) bool {
+				return !e.Settles && r.PayeeID != nil && e.PayeeID != nil && *e.PayeeID == *r.PayeeID && e.Total < 0 && math.Abs(e.Total-amount) <= -amount*0.25
+			}) {
+				item := model.PlanItem{Date: string(on), AccountID: r.AccountID, CategoryID: r.CategoryID, Name: r.Name, Amount: amount, Kind: "rule", Estimated: tracked}
 				if amount > 0 {
 					item.Kind, item.CategoryID = "income", nil
 				}
@@ -122,6 +159,11 @@ func expectedItems(in forecastInput, until string) ([]model.PlanItem, []string) 
 			if late && monthsAfter(i.LastDate, n+1) <= in.Today {
 				continue
 			}
+			if covered(paidOnce, on, 15, 15, func(e model.LaterEntry) bool {
+				return e.PayeeID != nil && *e.PayeeID == i.PayeeID && e.TransferAccountID == nil && e.Total >= i.Amount/2
+			}) {
+				continue
+			}
 			if late {
 				on = addDays(in.Today, 1)
 			}
@@ -130,6 +172,7 @@ func expectedItems(in forecastInput, until string) ([]model.PlanItem, []string) 
 	}
 
 	for _, l := range in.Base.Loans {
+		used := map[uuid.UUID]bool{} // one payment can cover several linked loans
 		for n := 1; n < 40 && monthsAfter(l.LastDate, n) <= until; n++ {
 			on, amount := monthsAfter(l.LastDate, n), 0.
 			for _, t := range l.Terms {
@@ -140,6 +183,12 @@ func expectedItems(in forecastInput, until string) ([]model.PlanItem, []string) 
 			if amount <= 0 || daysBetween(on, in.Today) > lateDays {
 				continue
 			}
+			if covered(used, on, 15, 15, func(e model.LaterEntry) bool {
+				to := e.TransferAccountID
+				return to != nil && (*to == l.AccountID || l.SourceID != nil && *to == *l.SourceID) && -e.Total >= amount*0.75
+			}) {
+				continue
+			}
 			add(model.PlanItem{Date: on, AccountID: *cmp.Or(l.PayerID, &uuid.Nil), CategoryID: l.CategoryID, Name: l.Name + " EMI", Amount: -amount, Kind: "loan", Estimated: true}, nil)
 		}
 	}
@@ -148,8 +197,17 @@ func expectedItems(in forecastInput, until string) ([]model.PlanItem, []string) 
 		if e.Status == "upfront" {
 			continue // the purchase itself is on the card
 		}
-		for n := len(e.Instalments); n < e.Months; n++ {
-			if on := monthsAfter(e.FirstDate, n); on > in.Today {
+		posted := 0
+		for _, i := range e.Instalments {
+			if i.Date <= in.Today {
+				posted++
+			}
+		}
+		for n := posted; n < e.Months; n++ {
+			// Paired as MatchInstalments does.
+			if on := monthsAfter(e.FirstDate, n); on > in.Today && !covered(paidOnce, on, 14, 14, func(p model.LaterEntry) bool {
+				return p.AccountID == e.Purchase.AccountID && p.ID != e.Purchase.ID && p.TransferAccountID == nil && math.Abs(-p.Total-e.Instalment) < 1
+			}) {
 				add(model.PlanItem{Date: on, AccountID: e.Purchase.AccountID, CategoryID: e.Purchase.CategoryID, Name: e.Purchase.Payee + " EMI", Amount: -e.Instalment, Kind: "emi"}, nil)
 			}
 		}
@@ -168,6 +226,20 @@ func expectedItems(in forecastInput, until string) ([]model.PlanItem, []string) 
 		notes = append(notes, fmt.Sprintf("Left out: %s monthly. Track them under Upcoming bills to count them.", count(in.Untracked, "payment that looks", "payments that look")))
 	}
 	return items, notes
+}
+
+// otherHalf is the entry a transfer moves the same money with on the same day.
+func (in forecastInput) otherHalf(e model.LaterEntry) *model.LaterEntry {
+	if e.TransferID == nil {
+		return nil
+	}
+	n := slices.IndexFunc(in.Base.Later, func(o model.LaterEntry) bool {
+		return o.ID == *e.TransferID && o.Date == e.Date && o.Amount == -e.Amount
+	})
+	if n < 0 {
+		return nil
+	}
+	return &in.Base.Later[n]
 }
 
 func count(n int, one, many string) string {
@@ -189,7 +261,7 @@ func cardPayments(in forecastInput, charges []model.PlanItem, until string, ever
 		if a.Type != "creditCard" || a.Closed || a.Deleted {
 			continue
 		}
-		owed := paise(-a.Balance)
+		owed := -in.balance(a, in.Today)
 		due, ok := dues[a.ID]
 		closed := in.Base.Closings[a.ID]
 		if !ok || closed == "" {
@@ -216,8 +288,26 @@ func cardPayments(in forecastInput, charges []model.PlanItem, until string, ever
 			}
 			out = append(out, item)
 		}
+		// The statement counts payments of any date. Those still to come are
+		// taken off below, if they are in the range.
+		payments := []model.LaterEntry{}
+		for _, e := range in.Base.Later {
+			if e.AccountID == a.ID && e.Amount > 0 && (e.TransferAccountID != nil || e.Total == due.Total) {
+				payments = append(payments, e)
+				due.Paid -= e.Amount
+			}
+		}
+		if len(payments) > 0 && !due.Confirmed {
+			due.Remaining, due.Status = paise(math.Max(due.Total-due.Paid, 0)), "due"
+		}
+		type bill struct {
+			on        string
+			amount    float64
+			estimated bool
+		}
+		bills := []bill{}
 		if due.Status != "paid" && daysBetween(due.DueDate, in.Today) <= lateDays {
-			pay(due.DueDate, due.Remaining, false)
+			bills = append(bills, bill{due.DueDate, due.Remaining, false})
 			owed -= due.Remaining
 		}
 		// Statement n closes and falls due n months after the newest one.
@@ -235,6 +325,11 @@ func cardPayments(in forecastInput, charges []model.PlanItem, until string, ever
 				later[cycle(max(c.Date, addDays(in.Today, 1)))] -= c.Amount
 			}
 		}
+		for _, e := range in.Base.Later {
+			if refund := e.AccountID == a.ID && e.Amount > 0 && !slices.Contains(payments, e); refund && e.Date <= until {
+				later[cycle(e.Date)] -= e.Amount
+			}
+		}
 		if perDay := in.Base.Everyday[a.ID]; everyday && perDay > 0 {
 			for day := addDays(in.Today, 1); day <= until; day = addDays(day, 1) {
 				later[cycle(day)] += perDay
@@ -242,8 +337,29 @@ func cardPayments(in forecastInput, charges []model.PlanItem, until string, ever
 		}
 		for n, amount := range later {
 			if n > 0 {
-				pay(monthsAfter(due.DueDate, n), amount, true)
+				bills = append(bills, bill{monthsAfter(due.DueDate, n), amount, true})
 			}
+		}
+		slices.SortFunc(bills, func(x, y bill) int { return cmp.Compare(x.on, y.on) })
+		// A payment entered ahead pays the first bill due around its day or
+		// after, and an older one only with what is left.
+		for _, e := range payments {
+			if e.Date > until {
+				continue
+			}
+			left := e.Amount
+			for _, older := range []bool{false, true} {
+				for n := range bills {
+					b := &bills[n]
+					if older || daysBetween(max(b.on, in.Today), e.Date) <= lateDays {
+						paid := math.Max(math.Min(left, b.amount), 0)
+						b.amount, left = b.amount-paid, left-paid
+					}
+				}
+			}
+		}
+		for _, b := range bills {
+			pay(b.on, b.amount, b.estimated)
 		}
 	}
 	return out, notes
