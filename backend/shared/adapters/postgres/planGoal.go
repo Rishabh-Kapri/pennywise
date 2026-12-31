@@ -17,10 +17,10 @@ func NewPlanGoalRepository(pool *pgxpool.Pool) repository.PlanGoalRepository {
 
 func (r *planGoalRepo) PlanGoals(ctx context.Context, b uuid.UUID, today string) ([]model.PlanGoal, error) {
 	return queryValue[[]model.PlanGoal](ctx, r, `WITH held AS (
- SELECT h.goal_id,h.account_id,a.name FROM plan_goal_accounts h JOIN plan_goals g ON g.id=h.goal_id JOIN accounts a ON a.id=h.account_id AND NOT a.deleted WHERE g.budget_id=$1
+ SELECT h.goal_id,h.account_id,a.name,a.type FROM plan_goal_accounts h JOIN plan_goals g ON g.id=h.goal_id JOIN accounts a ON a.id=h.account_id AND NOT a.deleted WHERE g.budget_id=$1
 ), moves AS (
  -- Money that came in or left, not an opening balance or a move within the goal.
- SELECT h.account_id,sum(t.amount) FILTER (WHERE left(t.date,7)=left($2,7)) AS moved,
+ SELECT h.account_id,sum(t.amount) FILTER (WHERE left(t.date,7)=left($2,7) AND t.date<=$2) AS moved,
   sum(t.amount) FILTER (WHERE left(t.date,7)<left($2,7) AND left(t.date,7)>=to_char(date_trunc('month',$2::text::date)-interval '3 months','YYYY-MM'))/3 AS pace
  FROM held h JOIN budgets b ON b.id=$1 JOIN transactions t ON t.budget_id=$1 AND t.account_id=h.account_id
  WHERE NOT t.deleted AND t.status<>'REJECTED' AND (t.payee_id=(b.metadata->>'startingBalPayeeId')::uuid) IS NOT TRUE
@@ -36,13 +36,20 @@ SELECT coalesce(jsonb_agg(jsonb_build_object('id',g.id,'name',g.name,'descriptio
    FROM held h LEFT JOIN moves m ON m.account_id=h.account_id WHERE h.goal_id=g.id),
   'expenses',(SELECT coalesce(jsonb_agg(c.category_id),'[]') FROM plan_goal_categories c JOIN categories x ON x.id=c.category_id AND NOT x.deleted WHERE c.goal_id=g.id AND c.role='expense'),
   'funds',(SELECT coalesce(jsonb_agg(jsonb_build_object('categoryId',c.category_id,'target',c.target,
-    'spent',(SELECT coalesce(-sum(f.activity),0) FROM category_flows f WHERE f.budget_id=$1 AND f.category_id=c.category_id AND f.month>=g.start_month)
+    'spent',(SELECT coalesce(-sum(t.amount),0) FROM budget_transactions t WHERE t.budget_id=$1 AND t.category_id=c.category_id AND left(t.date,7)>=g.start_month AND t.date<=u.until)
      -- Moving money into the goal's own account isn't spending it.
      +(SELECT coalesce(sum(t.amount),0) FROM transactions t JOIN held h ON h.goal_id=g.id AND h.account_id=t.transfer_account_id
        JOIN accounts a ON a.id=t.account_id AND NOT a.deleted AND a.type IN `+budgetAccountTypes+` AND (a.budget_start_date IS NULL OR t.date>=a.budget_start_date::text)
-       WHERE t.budget_id=$1 AND t.category_id=c.category_id AND NOT t.deleted AND t.status<>'REJECTED' AND left(t.date,7)>=g.start_month)) ORDER BY x.name),'[]')
+       WHERE t.budget_id=$1 AND t.category_id=c.category_id AND NOT t.deleted AND t.status<>'REJECTED' AND left(t.date,7)>=g.start_month AND t.date<=u.until),
+    'moving',(SELECT coalesce(-sum(t.amount),0) FROM transactions t JOIN held h ON h.goal_id=g.id AND h.account_id=t.transfer_account_id
+       JOIN accounts a ON a.id=t.account_id AND NOT a.deleted AND a.type IN `+budgetAccountTypes+` AND (a.budget_start_date IS NULL OR t.date>=a.budget_start_date::text)
+       WHERE t.budget_id=$1 AND t.category_id=c.category_id AND NOT t.deleted AND t.status<>'REJECTED' AND t.date>$2 AND t.date<=u.until)) ORDER BY x.name),'[]')
    FROM plan_goal_categories c JOIN categories x ON x.id=c.category_id AND NOT x.deleted WHERE c.goal_id=g.id AND c.role='fund')) ORDER BY g.deadline NULLS LAST,g.created_at),'[]')
- FROM plan_goals g WHERE g.budget_id=$1`, b, today)
+ FROM plan_goals g
+ -- What a category has available covers this whole month, so its spending does too.
+ -- An account inside the budget holds today's money: spending still to come is in it.
+ CROSS JOIN LATERAL (SELECT CASE WHEN EXISTS (SELECT FROM held h WHERE h.goal_id=g.id AND h.type IN ('checking','savings')) THEN $2 ELSE left($2,7)||'-31' END AS until) u
+ WHERE g.budget_id=$1`, b, today)
 }
 
 func (r *planGoalRepo) SavePlanGoal(ctx context.Context, op model.AuditOperation, g model.PlanGoal, create bool) error {

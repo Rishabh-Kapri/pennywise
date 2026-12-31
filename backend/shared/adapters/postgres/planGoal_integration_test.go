@@ -117,3 +117,57 @@ func TestPlanGoals(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, slices.ContainsFunc(usage.InUse, func(u model.AccountUse) bool { return u.Kind == "goals" }))
 }
+
+// Entries dated after today aren't saved, added or spent yet.
+func TestPlanGoalsEntriesAhead(t *testing.T) {
+	ctx := context.Background()
+	m := newMoneyBudget(t)
+	repo, audit, accounts := NewPlanGoalRepository(m.pool), NewAudit(m.pool), NewAccountRepository(m.pool)
+	deposit, second := uuid.New(), uuid.New()
+	mustExec(t, m.pool, `INSERT INTO accounts(id,budget_id,name,type,closed) VALUES($1,$3,'Deposit','asset',false),($2,$3,'Second','asset',false)`, deposit, second, m.budgetID)
+	entry := func(account uuid.UUID, on string, amount float64, category, other *uuid.UUID) {
+		mustExec(t, m.pool, `INSERT INTO transactions(id,budget_id,account_id,date,amount,status,category_id,transfer_account_id) VALUES($1,$2,$3,$4,$5,'APPROVED',$6,$7)`,
+			uuid.New(), m.budgetID, account, on, amount, category, other)
+	}
+	transfer := func(from, to uuid.UUID, on string, amount float64, category *uuid.UUID) {
+		entry(from, on, -amount, category, &to)
+		entry(to, on, amount, nil, &from)
+	}
+	fund := m.categories[0]
+	goal := model.PlanGoal{ID: uuid.New(), Name: "Trip", Amount: 10000, Kind: "spend", StartMonth: "2026-01", Funds: []model.GoalFund{{CategoryID: fund}}}
+	read := func(held ...uuid.UUID) model.PlanGoal {
+		t.Helper()
+		goal.Accounts = []model.GoalAccount{}
+		for _, id := range held {
+			goal.Accounts = append(goal.Accounts, model.GoalAccount{AccountID: id})
+		}
+		op := model.AuditOperation{ID: uuid.New(), BudgetID: m.budgetID, Kind: "ADD_GOAL"}
+		create := held == nil
+		require.NoError(t, audit.Do(ctx, op, func(ctx context.Context) error { return repo.SavePlanGoal(ctx, op, goal, create) }))
+		list, err := repo.PlanGoals(ctx, m.budgetID, "2026-06-15")
+		require.NoError(t, err)
+		require.Len(t, list, 1)
+		return list[0]
+	}
+	entry(m.checking, "2026-06-10", -100, &fund, nil)
+	entry(m.checking, "2026-06-20", -20, &fund, nil)
+	entry(m.checking, "2026-09-05", -5000, &fund, nil)
+	transfer(m.checking, deposit, "2026-06-15", 300, &fund)
+	transfer(m.checking, deposit, "2026-06-25", 70, &fund)
+	transfer(m.checking, deposit, "2026-09-05", 9000, &fund)
+	transfer(deposit, second, "2026-06-12", 50, nil)
+	transfer(deposit, second, "2026-06-28", 40, nil)
+
+	require.Equal(t, 490., read().Funds[0].Spent, "this month's, as in what the category has left")
+	got := read(deposit, second)
+	require.Equal(t, []float64{120, 70}, []float64{got.Funds[0].Spent, got.Funds[0].Moving}, "70 is off the category and not in the deposit")
+	require.Equal(t, []model.GoalAccount{{AccountID: deposit, Moved: 300}, {AccountID: second}}, got.Accounts)
+	held, err := accounts.HeldOn(ctx, m.budgetID, "2026-06-15")
+	require.NoError(t, err)
+	require.Equal(t, []float64{250, 50, -400}, []float64{held[deposit], held[second], held[m.checking]})
+
+	// The account inside the budget still has the 20 and the 70 today.
+	got = read(m.checking)
+	require.Equal(t, []float64{400, 0}, []float64{got.Funds[0].Spent, got.Funds[0].Moving})
+	require.Equal(t, -400., got.Accounts[0].Moved)
+}

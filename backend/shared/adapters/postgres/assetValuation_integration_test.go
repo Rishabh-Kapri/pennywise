@@ -68,6 +68,16 @@ func TestAssetValuations(t *testing.T) {
 	require.Equal(t, 1500., find().Balance)
 	require.Equal(t, 1700., *find().Value)
 
+	// On a day, what was moved and revalued by then. A later entry isn't in it.
+	move("2027-01-10", 9000)
+	for day, want := range map[string]float64{"2026-01-09": 0, "2026-01-30": 1000, "2026-01-31": 1100, "2026-04-10": 1800, "2026-06-01": 1700, "2027-01-10": 10700} {
+		held, err := accounts.HeldOn(ctx, b, day)
+		require.NoError(t, err)
+		require.Equal(t, want, held[fund], day)
+	}
+	require.Equal(t, 10700., *find().Value)
+	mustExec(t, m.pool, `DELETE FROM transactions WHERE date='2027-01-10' AND budget_id=$1`, b)
+
 	// Selling at a gain leaves the ledger below zero, but the asset is empty.
 	move("2026-06-05", -1700)
 	_, err = accounts.Update(ctx, b, fund, model.Account{Name: "Fund", Closed: true})

@@ -1,10 +1,14 @@
 package service
 
 import (
+	"context"
 	"testing"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -118,12 +122,11 @@ func TestTypedAmounts(t *testing.T) {
 
 // Money moved to a tracked account leaves its category, and is still saved.
 func TestGoalInTrackedAccounts(t *testing.T) {
-	value := 100000.
 	fund := model.PlanCategory{ID: uuid.New(), Name: "Safety net", Available: 2000, Budgeted: 10000, Pace: 10000, Usual: 10000}
 	food := model.PlanCategory{ID: uuid.New(), Name: "Food", Usual: 40000}
 	f := facts(fund, food)
 	deposit, second, savings := uuid.New(), uuid.New(), uuid.New()
-	f.accounts[deposit] = model.Account{ID: deposit, Name: "Emergency", Type: "asset", Balance: 90000, Value: &value}
+	f.accounts[deposit] = model.Account{ID: deposit, Name: "Emergency", Type: "asset", Balance: 100000}
 	f.accounts[second] = model.Account{ID: second, Name: "Deposit", Type: "asset", Balance: 50000}
 	f.accounts[savings] = model.Account{ID: savings, Name: "Savings", Type: "savings", Balance: 30000}
 	g := model.PlanGoal{Kind: "emergency", Amount: 400000, Scope: "usual", Deadline: "2027-05", Funds: []model.GoalFund{{CategoryID: fund.ID}},
@@ -138,6 +141,11 @@ func TestGoalInTrackedAccounts(t *testing.T) {
 	require.Equal(t, 21500., p.Changes[0].To.Target)
 	require.Equal(t, "Emergency", p.Accounts[0].Name)
 	require.Empty(t, g.Accounts[0].Name, "the stored goal is left alone")
+
+	// On its way to the deposit later this month: off the category, not there yet.
+	g.Funds[0].Moving = 3000
+	require.Equal(t, 155000., f.progress(g).Saved)
+	g.Funds[0].Moving = 0
 
 	fund.Goal = &p.Changes[0].To
 	f.categories[fund.ID] = fund
@@ -157,6 +165,30 @@ func TestGoalInTrackedAccounts(t *testing.T) {
 	require.Equal(t, 9000., p.Planned)
 	require.Equal(t, "2029-03", p.Projected, "305,000 at 9,000 a month, this month's included")
 	require.Empty(t, p.Changes)
+}
+
+type noLoans struct{ repository.ReportRepository }
+
+func (noLoans) GetLoanBalanceInputs(context.Context, model.ReportParams) ([]model.LoanBalanceInput, error) {
+	return nil, nil
+}
+
+// GetAll counts entries of any date. A goal has only what is there today.
+func TestGoalCountsTodaysMoney(t *testing.T) {
+	budget, pot, deposit, value := uuid.New(), uuid.New(), uuid.New(), 19000.
+	ctx := utils.WithBudgetID(context.Background(), budget)
+	accounts, loans := &mockAccountRepo{}, &mockLoanMetadataRepo{}
+	accounts.On("HeldOn", mock.Anything, budget, "2026-06-15").Return(map[uuid.UUID]float64{pot: 1000, deposit: 1200}, nil)
+	loans.On("GetAllByBudgetId", mock.Anything, budget).Return([]model.LoanMetadata{}, nil)
+	in := forecastInput{Today: "2026-06-15", Accounts: []model.Account{
+		{ID: pot, Name: "Pot", Type: "savings", Balance: 10000}, {ID: deposit, Name: "Deposit", Type: "asset", Balance: 18000, Value: &value}}}
+	f, err := PlanGoals{Forecasts: Forecasts{Accounts: accounts}, Reports: noLoans{}, Loans: loans}.facts(ctx, in)
+	require.NoError(t, err)
+	for id, held := range map[uuid.UUID]float64{pot: 1000, deposit: 1200} {
+		p := f.progress(model.PlanGoal{Kind: "spend", Amount: 10000, Deadline: "2026-07", Accounts: []model.GoalAccount{{AccountID: id}}})
+		require.Equal(t, []any{held, (10000 - held) / 2, false}, []any{p.Saved, p.Monthly, p.Done})
+	}
+	require.Equal(t, 10000., in.Accounts[0].Balance, "the forecast's accounts are left alone")
 }
 
 func TestSpendGoalWithOneAmount(t *testing.T) {

@@ -13,7 +13,7 @@ import (
 type goalFacts struct {
 	month      string
 	categories map[uuid.UUID]model.PlanCategory
-	accounts   map[uuid.UUID]model.Account
+	accounts   map[uuid.UUID]model.Account // Balance is what each holds today
 	loans      map[uuid.UUID]loanState
 	shift      *goalShift // nil for the live plan
 }
@@ -69,14 +69,6 @@ func (f goalFacts) planned(c model.PlanCategory) float64 {
 	return c.Pace
 }
 
-// worth is an account's balance, or the value given to an asset.
-func worth(a model.Account) float64 {
-	if a.Value != nil {
-		return *a.Value
-	}
-	return a.Balance
-}
-
 // divided says whether a spend goal's amount is split over its categories.
 func divided(g model.PlanGoal) bool {
 	total := 0.
@@ -99,7 +91,7 @@ func (f goalFacts) progress(g model.PlanGoal) model.GoalProgress {
 	for i := range g.Accounts {
 		a := &g.Accounts[i]
 		account := f.accounts[a.AccountID]
-		a.Name, a.Balance = account.Name, paise(worth(account))
+		a.Name, a.Balance = account.Name, paise(account.Balance)
 		p.Saved += math.Max(a.Balance, 0)
 		moved, pace = moved+a.Moved, pace+a.Pace
 		if isCash(account.Type) {
@@ -112,7 +104,7 @@ func (f goalFacts) progress(g model.PlanGoal) model.GoalProgress {
 		c := f.categories[fund.CategoryID]
 		g.Funds[i].Name, g.Funds[i].Available = c.Name, paise(c.Available)
 		if p.CategoriesCount {
-			p.Saved += math.Max(c.Available, 0)
+			p.Saved += math.Max(c.Available+fund.Moving, 0)
 		}
 		p.Spent += math.Max(fund.Spent, 0)
 		p.Target += fund.Target

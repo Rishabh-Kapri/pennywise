@@ -35,6 +35,14 @@ func (r *accountRepo) GetAll(ctx context.Context, budgetId uuid.UUID) ([]model.A
 		WHERE budget_id = $1 AND deleted = FALSE`, budgetId)
 }
 
+func (r *accountRepo) HeldOn(ctx context.Context, budgetId uuid.UUID, day string) (map[uuid.UUID]float64, error) {
+	return queryValue[map[uuid.UUID]float64](ctx, r, `
+		SELECT COALESCE(jsonb_object_agg(a.id, account_balance_at(a.budget_id, a.id, $2::text::date)
+		  + COALESCE((SELECT SUM(g.amount) FROM asset_revaluations g WHERE g.account_id = a.id AND g.date <= $2), 0)), '{}')
+		FROM accounts a
+		WHERE a.budget_id = $1 AND a.deleted = FALSE`, budgetId, day)
+}
+
 func (r *accountRepo) GetById(ctx context.Context, budgetId uuid.UUID, accountId uuid.UUID) (*model.Account, error) {
 	return queryOne(ctx, r, byName[model.Account], `
 		  SELECT `+accountColumns+`
