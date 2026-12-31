@@ -77,3 +77,128 @@ func TestMonthReview(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, n)
 }
+
+// The detail must list exactly what the summary added up, whatever keeps an
+// entry in or out of the budget.
+func TestMonthDetailAddsUpToSpent(t *testing.T) {
+	type entry struct {
+		account  uuid.UUID
+		date     string
+		amount   float64
+		status   string
+		deleted  bool
+		category *uuid.UUID
+		parts    string
+		peer     int // the entry it's linked to, from 1
+	}
+	for name, tt := range map[string]struct {
+		setup   string // run with the budget ID
+		entries func(m *moneyBudget, food, fuel *uuid.UUID) []entry
+		want    []float64 // the amounts listed, newest first
+	}{
+		"before the budget start": {
+			setup: `UPDATE accounts SET budget_start_date='2026-01-15',budget_opening_balance=1000 WHERE budget_id=$1 AND type='checking'`,
+			entries: func(m *moneyBudget, food, _ *uuid.UUID) []entry {
+				return []entry{{account: m.checking, date: "2026-01-05", amount: -800, category: food}, {account: m.checking, date: "2026-01-15", amount: -200, category: food}}
+			},
+			want: []float64{-200},
+		},
+		"split payment": {
+			entries: func(m *moneyBudget, food, fuel *uuid.UUID) []entry {
+				return []entry{{account: m.checking, date: "2026-01-10", amount: -1000, category: fuel,
+					parts: `[{"categoryId":"` + food.String() + `","amount":-300.25},{"categoryId":"` + fuel.String() + `","amount":-699.75}]`}}
+			},
+			want: []float64{-300.25},
+		},
+		"rejected and deleted": {
+			entries: func(m *moneyBudget, food, _ *uuid.UUID) []entry {
+				return []entry{{account: m.checking, date: "2026-01-10", amount: -400, category: food, status: "REJECTED"},
+					{account: m.checking, date: "2026-01-11", amount: -500, category: food, deleted: true},
+					{account: m.checking, date: "2026-01-12", amount: -60, category: food, status: "UNAPPROVED"}}
+			},
+			want: []float64{-60},
+		},
+		"tracking account": {
+			entries: func(m *moneyBudget, food, _ *uuid.UUID) []entry {
+				return []entry{{account: m.loan, date: "2026-01-10", amount: -400, category: food}, {account: m.checking, date: "2026-01-11", amount: -70, category: food}}
+			},
+			want: []float64{-70},
+		},
+		"deleted account": {
+			setup: `UPDATE accounts SET deleted=true WHERE budget_id=$1 AND type='savings'`,
+			entries: func(m *moneyBudget, food, _ *uuid.UUID) []entry {
+				return []entry{{account: m.savings, date: "2026-01-10", amount: -400, category: food}, {account: m.checking, date: "2026-01-11", amount: -70, category: food}}
+			},
+			want: []float64{-70},
+		},
+		// The other side is before its account's start, so only this side moved
+		// budget money and it still counts in the category it had.
+		"linked transfer that still counts": {
+			setup: `UPDATE accounts SET budget_start_date='2026-01-15',budget_opening_balance=1000 WHERE budget_id=$1 AND type='savings'`,
+			entries: func(m *moneyBudget, food, _ *uuid.UUID) []entry {
+				return []entry{{account: m.checking, date: "2026-01-07", amount: -758.35, category: food, peer: 2}, {account: m.savings, date: "2026-01-08", amount: 758.35, peer: 1}}
+			},
+			want: []float64{-758.35},
+		},
+		"linked transfer between budget accounts": {
+			entries: func(m *moneyBudget, food, _ *uuid.UUID) []entry {
+				return []entry{{account: m.checking, date: "2026-01-07", amount: -758.35, category: food, peer: 2}, {account: m.savings, date: "2026-01-08", amount: 758.35, peer: 1},
+					{account: m.checking, date: "2026-01-09", amount: -90, category: food}}
+			},
+			want: []float64{-90},
+		},
+		"refund and identical purchases": {
+			entries: func(m *moneyBudget, food, fuel *uuid.UUID) []entry {
+				return []entry{{account: m.checking, date: "2026-01-12", amount: 550, category: food}, {account: m.checking, date: "2026-01-11", amount: -100, category: food},
+					{account: m.checking, date: "2026-01-11", amount: -100, category: food}, {account: m.checking, date: "2026-01-11", amount: -100, category: fuel}}
+			},
+			want: []float64{550, -100, -100},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			m := newMoneyBudget(t)
+			food, fuel := m.categories[0], m.categories[1]
+			if tt.setup != "" {
+				mustExec(t, m.pool, tt.setup, m.budgetID)
+			}
+			entries := tt.entries(m, &food, &fuel)
+			ids := make([]uuid.UUID, len(entries))
+			for i, e := range entries {
+				ids[i] = uuid.New()
+				if e.status == "" {
+					e.status = "APPROVED"
+				}
+				mustExec(t, m.pool, `INSERT INTO transactions(id,budget_id,account_id,date,amount,status,deleted,category_id,category_parts) VALUES($1,$2,$3,$4,$5,$6,$7,$8,nullif($9,'')::jsonb)`,
+					ids[i], m.budgetID, e.account, e.date, e.amount, e.status, e.deleted, e.category, e.parts)
+			}
+			for i, e := range entries {
+				if e.peer > 0 { // as ResolveTransfer links them
+					mustExec(t, m.pool, `UPDATE transactions SET transfer_transaction_id=$2,transfer_account_id=$3,prior_budget_category_id=category_id,category_id=NULL WHERE id=$1`,
+						ids[i], ids[e.peer-1], entries[e.peer-1].account)
+				}
+			}
+			repo := NewMonthReviewRepository(m.pool)
+			review, err := repo.MonthReview(ctx, m.budgetID, "2026-01")
+			require.NoError(t, err)
+			checked := 0
+			for _, line := range review.Lines {
+				detail, err := repo.MonthDetail(ctx, m.budgetID, line.ID, "2026-01")
+				require.NoError(t, err)
+				var listed []float64
+				sum := 0.
+				for _, x := range detail.Transactions {
+					listed = append(listed, x.Amount)
+					sum += x.Amount
+					require.Equal(t, line.Name, x.CategoryName)
+				}
+				if line.ID == food {
+					checked++
+					require.Equal(t, tt.want, listed)
+				}
+				require.InDelta(t, line.Spent, -sum, 0.001, "the detail of %s adds up to its spent", line.Name)
+			}
+			require.Equal(t, 1, checked, "the category is in the review")
+		})
+	}
+}
