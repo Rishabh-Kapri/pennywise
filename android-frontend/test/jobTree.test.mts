@@ -138,6 +138,8 @@ await test('a day of finished bills folds into one row; one that needs you or is
   assert.equal(runTitle(merged[0], 0, 2), '4 bills: 2 removed, 2 attached to payments');
   assert.equal(billsTitle(four.slice(1, 3).flatMap((r) => r.rows)), '2 bills attached to payments');
 
+  assert.equal(billsTitle(four.slice(0, 2).flatMap((r) => r.rows)), '2 bills: 1 removed, 1 attached to a payment');
+
   const own = [run('g', 12, 'waiting'), run('f', 11, 'reading', { status: 'running' }), run('e', 10, 'reading', { status: 'dead' })];
   assert.deepEqual(mergeBySource([...own, ...four]).map((r) => r.rows.length), [1, 1, 1, 4]);
 });

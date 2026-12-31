@@ -1,7 +1,8 @@
-import { billsTitle, isAttachedReceipt, receiptPayment, receiptsTitle, receiptTitle, jobLabel, rowJobs, rowState, statementRowCount } from './jobTree';
+import { billsTitle, isAttachedReceipt, receiptPayment, receiptsTitle, receiptTitle, jobLabel, rowJobs, rowReceipt, rowState, statementRowCount } from './jobTree';
 import { formatHourMinute } from './jobTime';
 import { plural, progressText, rowStatus, STATE_LABELS } from './rowText';
 import type { ListedRun } from './runGroups';
+import type { JobReceipt } from './types/job.types';
 
 /** The words for a run's own line: what it did, where it came from and when. */
 
@@ -62,24 +63,35 @@ function live(run: ListedRun): string | null {
   return text && text[0].toUpperCase() + text.slice(1);
 }
 
+/** When it ran. The day is in the heading above the row. */
+export function runTime(run: ListedRun): string {
+  const last = formatHourMinute(run.root.createdAt);
+  const first = run.startedAt ? formatHourMinute(run.startedAt) : last;
+  return first === last ? last : `${first} – ${last}`;
+}
+
+/** What a bill's row says while there's no payment to name. */
+const BILL_NOTES: Partial<Record<JobReceipt['status'], string>> = {
+  removed: 'Discarded, or its file was deleted',
+  deleted: 'It was a transaction until you deleted that',
+  private: 'Added by someone else in this budget',
+};
+
+/** Where a run came from, or what it's about. */
 export function runMeta(run: ListedRun): string {
-  const spansTime = run.startedAt && formatHourMinute(run.startedAt) !== formatHourMinute(run.root.createdAt);
-  // The day is in the heading above the row.
-  const time = spansTime
-    ? `${formatHourMinute(run.startedAt!)} – ${formatHourMinute(run.root.createdAt)}`
-    : formatHourMinute(run.root.createdAt);
-  if (run.kind === 'mailbox') return `${run.root.label || 'Mailbox'} · ${time}`;
-  if (run.kind === 'statement' && run.rows.length > 1) return `Statements · ${time}`;
+  const doing = live(run);
+  if (run.kind === 'mailbox') return run.root.label || 'Mailbox';
   if (run.kind === 'statement') {
-    return [run.root.label || 'Statement', live(run) ?? time].join(' · ');
+    return run.rows.length > 1 ? 'Statements' : [run.root.label || 'Statement', doing].filter(Boolean).join(' · ');
   }
   if (run.kind === 'message') {
     const source = { sms: 'SMS', api: 'API' }[run.root.source ?? ''] ?? 'Message';
-    return run.startedAt || !run.root.label ? `${source} · ${time}` : `${source} · ${run.root.label} · ${time}`;
+    return run.startedAt || !run.root.label ? source : `${source} · ${run.root.label}`;
   }
   if (run.kind === 'receipt') {
-    if (run.rows.length > 1) return time;
-    return [receiptPayment(run.rows[0]), live(run) ?? time].filter(Boolean).join(' · ');
+    if (run.rows.length > 1) return isAttachedReceipt(run.rows[0]) ? 'On payments you already had' : 'Uploaded bills';
+    const status = rowReceipt(run.rows[0])?.status;
+    return [receiptPayment(run.rows[0]) ?? (status && BILL_NOTES[status]), doing].filter(Boolean).join(' · ');
   }
-  return `${STATE_LABELS[rowState({ jobs: [run.root], children: [] })]} · ${time}`;
+  return STATE_LABELS[rowState({ jobs: [run.root], children: [] })];
 }

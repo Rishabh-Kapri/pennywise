@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Android on Fly, for looking at the app without an emulator here. See README.md.
+set -euo pipefail
+app=pennywise-android-lab
+here=$(cd "$(dirname "$0")" && pwd); repo=$(git rev-parse --show-toplevel)
+fly=$(command -v fly || echo "$HOME/.fly/bin/fly")
+
+remote() { # runs a script on the machine; its output is ours
+  "$fly" ssh console -q -a $app -C "bash -c 'touch /data/used; echo $(printf '%s' "$1" | base64 -w0) | base64 -d > /tmp/run.sh; bash /tmp/run.sh </dev/null'" 2> >(grep -v '^Connecting to' >&2)
+}
+send() { remote "rm -f $2"; "$fly" ssh sftp put "$1" "$2" -a $app >/dev/null; }
+fetch() { rm -f "$2"; "$fly" ssh sftp get "$1" "$2" -a $app >/dev/null; echo "$2"; }
+machine() { "$fly" machine list -a $app --json | python3 -c "import json,sys; m=json.load(sys.stdin)[0]; print(m['id'], m['state'])"; }
+
+case "${1:-help}" in
+  up)
+    read -r id state < <(machine)
+    [ "$state" = started ] || { "$fly" machine start "$id" -a $app >/dev/null; sleep 2; }
+    remote 'for i in $(seq 1 600); do [ -f /data/ready ] && echo ready && exit; sleep 0.5; done; echo "Android did not start"; exit 1' ;;
+  down) read -r id _ < <(machine); "$fly" machine stop "$id" -a $app ;;
+  status) machine ;;
+  deploy) cd "$here" && "$fly" deploy --remote-only --ha=false --yes ;;
+  api) remote "/lab/api.sh ${2:-dev}" ;;
+  apk) send "$2" /data/base.apk; remote 'rm -rf /data/apk' ;;
+  app)
+    tgz=$(mktemp); trap 'rm -f "$tgz"' EXIT
+    (cd "$repo/android-frontend" && git ls-files -co --exclude-standard -z | while IFS= read -r -d '' f; do [ -e "$f" ] && printf '%s\0' "$f"; done | tar czf "$tgz" --null -T -)
+    send "$tgz" /data/app.tgz; remote "/lab/app.sh ${2:-demo}" ;;
+  tap) remote "python3 /lab/tap.py $(printf %q "$2")" ;;
+  shot) remote 'adb exec-out screencap -p > /tmp/shot.png'; fetch /tmp/shot.png "${2:-shot.png}" ;;
+  record) remote "/lab/record.sh ${3:-10}"; fetch /tmp/r.mp4 "$2" ;;
+  frames) remote 'adb shell dumpsys gfxinfo dev.pennywise.cloud | grep -E "Total frames|Janky frames:|50th percentile|90th percentile" | head -4; adb shell dumpsys gfxinfo dev.pennywise.cloud reset >/dev/null' ;;
+  log) remote 'adb logcat -d -s ReactNativeJS:V AndroidRuntime:E | tail -40' ;;
+  adb) shift; remote "adb $(printf '%q ' "$@")" ;;
+  *) sed -n '/^## Use/,/^## /p' "$here/README.md" ;;
+esac

@@ -29,8 +29,6 @@ test('technical details show the original message and what the model got', async
 
   await page.goto('/settings?section=jobs');
   await page.getByRole('button', { name: /Not a transaction Message/ }).first().click();
-  await page.getByRole('button', { name: /^No new transaction/ }).click();
-  await page.getByRole('button', { name: /^UPI txn/ }).click();
   await page.getByRole('button', { name: 'Technical details' }).click();
   await page.getByRole('group', { name: 'Pipeline jobs' }).getByRole('button', { name: 'Check' }).click();
 

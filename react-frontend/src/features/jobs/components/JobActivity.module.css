@@ -26,21 +26,30 @@
   align-items: center;
   gap: 0.75rem;
   color: var(--color-text-secondary);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
-.dayRule {
-  flex: 1;
-  border-top: 2px dotted var(--color-border-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
 }
 
 /* runs */
 
 .runs {
+  overflow: hidden;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 1rem;
+  background: var(--color-surface);
+}
+
+.bone {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 4.5rem;
+  padding: 0.875rem 1.375rem;
+}
+
+.bone + .bone {
+  border-top: 1px solid var(--color-border-muted);
 }
 
 .pager {

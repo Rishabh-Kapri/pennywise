@@ -87,6 +87,7 @@ test('a day of bills is one row that says what became of them', async ({ page })
   await expect(day).toBeVisible();
   await page.screenshot({ path: 'test-results/bills-day.png' });
   await expect(page.getByText('Bill removed')).toHaveCount(0);
+  await expect(day).toContainText('Uploaded bills');
 
   await day.click();
   await expect(page.getByRole('button', { name: 'Green Grocer · ₹1,310' })).toBeVisible();

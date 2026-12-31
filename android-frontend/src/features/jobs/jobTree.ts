@@ -90,7 +90,7 @@ export function billsTitle(rows: JobRow[]): string {
     ends.set(end, (ends.get(end) ?? 0) + 1);
   }
   if (ends.size === 1) return `${rows.length} bills ${[...ends.keys()][0]}`;
-  return `${rows.length} bills: ${[...ends].map(([end, count]) => `${count} ${end}`).join(', ')}`;
+  return `${rows.length} bills: ${[...ends].map(([end, count]) => `${count} ${count === 1 ? end.replace('to payments', 'to a payment') : end}`).join(', ')}`;
 }
 
 /** What a run's rows that ended alike are called, where the usual words don't fit. */
