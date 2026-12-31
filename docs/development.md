@@ -36,11 +36,19 @@ Validate compares the PR merge tree with its base or a push with its previous co
 - Validate publishes Go unit coverage as HTML and a Go profile, web coverage as HTML and LCOV, and Android coverage as LCOV for loaded TypeScript modules. Run `npm run test:coverage` in either client for a local report.
 - `make check-integration` requires both `PENNYWISE_TEST_DATABASE_URL` and `PENNYWISE_TEST_REDIS_URL`. Use disposable pgvector Postgres 17 and Redis 7 instances. The Postgres role must be able to create databases and roles. CI runs these packages serially because migrations create cluster-wide roles. Never use the shared Fly preview cluster for PR tests.
 
-The demo job builds the Go binaries and demo web bundle once. Twelve Playwright shards download that build and use separate disposable stacks with Vite preview via `compose.smoke-ci.yml`. Each shard runs one worker because tests modify the same demo budget. Local `make smoke` uses the development server and builds inside Docker.
+The demo job builds the Go binaries and demo web bundle once. Two to twelve Playwright shards download that build and use separate disposable stacks with Vite preview via `compose.smoke-ci.yml`. Each shard runs one worker because tests modify the same demo budget. Local `make smoke` uses the development server and builds inside Docker.
+
+Each validation samples active Validate runs once. It divides 12 by the run count, rounds down and uses at least two shards. This is a best-effort allocation. On a metadata lookup failure it uses four. Closing a PR cancels its validation and replaces its Fly deploy with the guarded cleanup. A dev push can reuse a successful same-repository PR smoke result only for an identical Git tree with a current attempt marker (retained seven days). Dispatch Validate manually for a full rerun.
 
 Configure branch protection to require `changes`, `go`, `integration`, `android`, `web` and `smoke`. The smoke check aggregates all shards. Workflow files do not enable branch protection.
 
 Fresh demo databases run every migration normally. Legacy JSON seeds are skipped when their files are absent in the container. Do not use `baseline` to initialize an empty database: that command marks versions 1–6 applied without creating their schema.
+
+## Release coordination
+
+Railway deploys serialize per dev service. Only the newest pending job is retained and checkout happens after acquiring the lock. A previous remote build has up to three minutes to drain. A detached upload is tracked by its own ID for up to ten minutes. A removed or skipped deployment only counts as superseded if a later one succeeded for that service. Check the Railway dashboard before retrying an ambiguous upload or timeout. Raw deployment logs stay private.
+
+Android preview uploads return immediately with a pending build ID. A pending release enables the completion workflow. It disables itself when idle and checks the latest dev release every 15 minutes and on the optional `android-preview-completed` repository dispatch event. No webhook is required. GitHub runs scheduled and repository dispatch triggers from the default branch, so ship the checker to master as well as dev. Until then, after EAS finishes, manually run the Android preview release on dev with the build ID. A failed build needs an explicit new release. Only the API redeploy queues behind other API deploys. The Android workflow owns `ANDROID_APK`.
 
 ## Task and review contract
 

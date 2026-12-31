@@ -1,27 +1,37 @@
 name: Validate
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [dev, master]
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 concurrency:
-  group: validate-${{ github.ref }}
+  # A merged PR's github.ref is the base branch. Keep its original PR group.
+  group: validate-${{ github.event.pull_request.number && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.ref }}
   cancel-in-progress: true
 jobs:
   changes:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     outputs:
       go: ${{ steps.select.outputs.go }}
       web: ${{ steps.select.outputs.web }}
       android: ${{ steps.select.outputs.android }}
       smoke: ${{ steps.select.outputs.smoke }}
+      shards: ${{ steps.capacity.outputs.shards }}
+      reused: ${{ steps.capacity.outputs.reused }}
+      tree: ${{ steps.select.outputs.tree }}
     steps:
       - uses: actions/checkout@v4
         with:
           # PR merge commits have the target branch as their first parent.
           fetch-depth: 2
+      - name: Test CI coordination
+        run: python3 -m unittest discover -s scripts -p 'test_ci*.py'
       - id: select
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -30,6 +40,12 @@ jobs:
             git fetch --no-tags --depth=1 origin "$BASE_SHA" || export BASE_SHA=''
           fi
           python3 scripts/ci-changes.py
+          echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
+      - id: capacity
+        if: steps.select.outputs.smoke == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci-capacity.py
 
   go:
     needs: changes
@@ -124,7 +140,7 @@ jobs:
 
   demo:
     needs: changes
-    if: needs.changes.outputs.smoke == 'true'
+    if: needs.changes.outputs.smoke == 'true' && !needs.changes.outputs.reused
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -169,12 +185,13 @@ jobs:
       artifact: demo-${{ github.run_attempt }}
 
   browser:
-    needs: demo
+    needs: [changes, demo]
+    if: needs.demo.result == 'success'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shard: ${{ fromJSON(needs.changes.outputs.shards) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -218,7 +235,19 @@ jobs:
   # Keep the existing required check. A failed selector must never bypass tests.
   smoke:
     needs: [changes, demo, browser]
-    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.smoke == 'true')
+    if: >-
+      !cancelled() && github.event.action != 'closed' && (needs.changes.result != 'success' || needs.changes.outputs.smoke == 'true')
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{ needs.changes.result }}:${{ needs.demo.result }}:${{ needs.browser.result }}" = success:success:success
+      - if: "!needs.changes.outputs.reused"
+        run: test "${{ needs.changes.result }}:${{ needs.demo.result }}:${{ needs.browser.result }}" = success:success:success
+      - if: needs.changes.outputs.reused
+        run: echo "Identical tree passed smoke in run ${{ needs.changes.outputs.reused }}" >> "$GITHUB_STEP_SUMMARY"
+      - if: github.event_name == 'pull_request' && needs.browser.result == 'success'
+        run: echo "${{ needs.changes.outputs.tree }}" > smoke-tree.txt
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && needs.browser.result == 'success'
+        with:
+          name: smoke-tree-${{ needs.changes.outputs.tree }}-${{ github.run_attempt }}
+          path: smoke-tree.txt
+          retention-days: 7

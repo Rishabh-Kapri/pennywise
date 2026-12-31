@@ -18,7 +18,6 @@ import { apkLink, latestBuild, nativeChanges } from './previewPlan.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 const dryRun = process.argv.includes('--dry-run');
 const { EXPO_TOKEN: _expo, RAILWAY_TOKEN: _railway, GH_TOKEN: _gh, ...withoutTokens } = process.env;
-const minute = () => new Promise((resolve) => setTimeout(resolve, Number(process.env.POLL_MS ?? 60_000)));
 
 function run(command, args, options = {}) {
   try {
@@ -56,7 +55,7 @@ function changesSince(commit) {
 }
 
 /** Hands the API the APK's link, unless it already has it, and redeploys the API to read it. */
-async function storeLink(build) {
+function storeLink(build) {
   if (dryRun) return;
   const service = [
     '--project', process.env.RAILWAY_PROJECT_ID,
@@ -65,16 +64,8 @@ async function storeLink(build) {
   ];
   const link = apkLink(build);
   if (JSON.parse(run('railway', ['variable', 'list', '--json', ...service])).ANDROID_APK === link) return;
-  // A backend deploy still on its way from the same push could finish after
-  // the one started below and put older code back.
-  const deploying = () =>
-    JSON.parse(run('gh', ['run', 'list', '--workflow', 'workflow.yml', '--branch', 'dev', '--limit', '5', '--json', 'status'])).some(
-      (r) => r.status !== 'completed'
-    );
-  while (deploying()) {
-    console.log('Waiting for the backend deploy to finish.');
-    await minute();
-  }
+  // The API refresh and ordinary pushes share the same per-service queue.
+  // Both build the latest dev code and preserve the APK variable.
   // Without --skip-deploys Railway builds the service from Git, which always
   // fails: the Dockerfile needs vendor/, and only the workflow creates it.
   run('railway', ['variable', 'set', 'ANDROID_APK', '--stdin', '--skip-deploys', ...service], { input: link });
@@ -86,29 +77,30 @@ const { version } = JSON.parse(run('npx', ['expo', 'config', '--json', '--type',
 const lookUp = () =>
   latestBuild(eas('build:list', '--platform', 'android', '--build-profile', 'preview', '--app-version', version, '--limit', '20'));
 
-let apk = lookUp();
-// An update published while its APK is still building counts as older than the
-// APK and is never offered, so let a build finish first.
-while (apk.state === 'building') {
-  console.log(`An APK for ${version} is still building.`);
-  await minute();
-  apk = lookUp();
+function pending(id) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('Missing EAS build ID');
+  report(`Preview build queued (\`${id}\`). The completion check will resume the release.`);
+  if (!dryRun) appendFileSync(process.env.GITHUB_OUTPUT, `pending=${id}\n`);
 }
 
-if (apk.state === 'none') {
+const resume = process.env.RESUME_BUILD;
+const apk = lookUp();
+if (apk.state === 'building') {
+  pending(apk.id);
+} else if (resume && apk.state === 'none') {
+  // A failed build must never start another build on a timer.
+  throw new Error('No finished preview APK. Check the build on expo.dev.');
+} else if (apk.state === 'none') {
   report(`### New APK: ${version}\nNo preview APK has this version yet, so one is being built.`);
   if (!dryRun) {
-    // Not waiting in the CLI: when it does, it prints the APK's link.
     const [{ id }] = eas('build', '--platform', 'android', '--profile', 'preview', '--no-wait');
-    let build;
-    do {
-      await minute();
-      build = easJson('build:view', id); // it has no --non-interactive
-    } while (!['FINISHED', 'ERRORED', 'CANCELED'].includes(build.status));
-    if (build.status !== 'FINISHED') throw new Error(`The build ended as ${build.status}. See it on expo.dev: ${id}`);
-    report('Built. Older APKs get no more updates: install this one from Settings → App, or from the build page on expo.dev.');
-    await storeLink(build);
+    pending(id);
   }
+} else if (resume && apk.build.id !== resume) {
+  throw new Error('The requested build is not the latest finished preview for this version. Check expo.dev.');
+} else if (resume && apk.commit === run('git', ['rev-parse', 'HEAD']).trim()) {
+  // The APK already contains this exact release.
+  storeLink(apk.build);
 } else {
   const changed = changesSince(apk.commit);
   if (changed.length) {
@@ -125,6 +117,6 @@ if (apk.state === 'none') {
       const [update] = eas('update', '--channel', 'preview', '--environment', 'preview', '--platform', 'android', '--message', message);
       report(`Published update group \`${update.group}\`. Get it from Settings → App → Check for updates.`);
     }
-    await storeLink(apk.build);
+    storeLink(apk.build);
   }
 }

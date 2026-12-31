@@ -19,10 +19,11 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: staging-${{ github.head_ref || inputs.branch || github.ref_name }}
-  # A close must not cancel itself out by a later push, and vice versa a
-  # superseded deploy is safe to cancel.
-  cancel-in-progress: ${{ github.event.action != 'closed' }}
+  # A fork with an identical branch name must not cancel a private deployment.
+  group: >-
+    ${{ github.event.pull_request.head.repo.fork && 'fork-' || '' }}staging-${{ github.head_ref || inputs.branch || github.ref_name }}
+  # A close replaces an unfinished deploy with the existing guarded teardown.
+  cancel-in-progress: true
 
 env:
   FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

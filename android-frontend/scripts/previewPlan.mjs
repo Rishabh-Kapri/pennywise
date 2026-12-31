@@ -5,7 +5,8 @@ const BUILDING = ['NEW', 'IN_QUEUE', 'IN_PROGRESS'];
  * (newest first, as EAS lists them).
  */
 export function latestBuild(builds) {
-  if (builds.some((b) => BUILDING.includes(b.status))) return { state: 'building' };
+  const pending = builds.find((b) => BUILDING.includes(b.status));
+  if (pending) return { state: 'building', id: pending.id };
   const build = builds.find((b) => b.status === 'FINISHED');
   return build ? { state: 'built', commit: build.gitCommitHash, build } : { state: 'none' };
 }
