@@ -1,3 +1,4 @@
+import { spendingProgress } from '../category/spendingProgress';
 import { headlessApi, hasStoredSession, NotAuthenticatedError } from '../../utils/headlessApi';
 import { getCurrentMonthKey, todayKey } from '../../utils/date';
 import { billOpen, billWaiting, toPay, type Bill, type CardDue } from '../bills/bills';
@@ -87,7 +88,7 @@ export async function loadBudgetState(): Promise<BudgetWidgetState> {
 
 /**
  * Why a category is being surfaced.
- * - `over`   : already spent past what was assigned
+ * - `over`   : the category balance is below zero
  * - `ahead`  : on pace to overspend before month end
  * - `close`  : nearly used up, but not obviously running hot
  */
@@ -97,11 +98,11 @@ export type CategoryPressure = {
   id: string;
   name: string;
   reason: PressureReason;
-  budgeted: number;
+  funds: number;
   spent: number;
   /** Negative when overspent. */
   remaining: number;
-  /** spent / budgeted, uncapped so callers can tell 1.0 from 3.0. */
+  /** Share of funds used, including carryover. */
   usedFraction: number;
   /** Projected end-of-month spend at the current pace. */
   projected: number;
@@ -149,21 +150,19 @@ export async function loadPressureState(): Promise<PressureWidgetState> {
       for (const category of group.categories ?? []) {
         if (category.hidden) continue;
 
-        const budgeted = category.budgeted?.[month] ?? 0;
         // `activity` is negative for spending; inflows to a spending category
         // would make this positive, which is not overspending.
         const spent = Math.max(0, -(category.activity?.[month] ?? 0));
-        if (budgeted <= 0 && spent <= 0) continue;
-
-        const remaining = category.balance?.[month] ?? budgeted - spent;
-        const usedFraction = budgeted > 0 ? spent / budgeted : spent > 0 ? Infinity : 0;
+        const remaining = category.balance?.[month] ?? 0;
+        if (!remaining && !spent) continue;
+        const { fraction: usedFraction, funds } = spendingProgress(spent, remaining);
         const projected = spent / elapsed;
 
         tracked.push({
           id: category.id ?? `${group.name}:${category.name}`,
           name: category.name,
           reason: 'close',
-          budgeted,
+          funds,
           spent,
           remaining,
           usedFraction,
@@ -174,8 +173,7 @@ export async function loadPressureState(): Promise<PressureWidgetState> {
 
     const pressured = tracked
       .map((entry) => {
-        // Spending against an unbudgeted category is overspending by definition.
-        if (entry.remaining < 0 || (entry.budgeted <= 0 && entry.spent > 0)) {
+        if (entry.remaining < 0) {
           return { ...entry, reason: 'over' as const };
         }
         if (entry.usedFraction >= MIN_USED_TO_WARN && entry.usedFraction / elapsed >= PACE_THRESHOLD) {
@@ -191,6 +189,7 @@ export async function loadPressureState(): Promise<PressureWidgetState> {
       .sort((a, b) => {
         const rank = { over: 0, ahead: 1, close: 2 };
         if (rank[a.reason] !== rank[b.reason]) return rank[a.reason] - rank[b.reason];
+        if (a.reason === 'over') return a.remaining - b.remaining;
         return b.usedFraction - a.usedFraction;
       });
 

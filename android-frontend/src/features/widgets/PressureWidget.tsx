@@ -46,7 +46,7 @@ function summaryFor(entry: CategoryPressure): string {
     // than a percentage, because it names the outcome if nothing changes.
     return `${formatCurrency(entry.remaining)} left · on pace for ${formatCurrency(entry.projected)}`;
   }
-  return `${formatCurrency(entry.remaining)} left of ${formatCurrency(entry.budgeted)}`;
+  return `${formatCurrency(entry.remaining)} left of ${formatCurrency(entry.funds)}`;
 }
 
 function Row({ entry }: { entry: CategoryPressure }) {
