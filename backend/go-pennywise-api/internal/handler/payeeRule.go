@@ -58,6 +58,10 @@ func (h PayeeRuleHandler) UpdateRule(c *gin.Context) {
 		return
 	}
 	err := h.Service.UpdateRule(c.Request.Context(), id, ruleID, body)
+	if errors.Is(err, repository.ErrNotFound) {
+		refuse(c, http.StatusNotFound, "This rule was deleted or moved, so your change wasn't saved")
+		return
+	}
 	if errors.Is(err, repository.ErrDuplicate) {
 		refuse(c, http.StatusConflict, "Another rule already uses this bank string")
 		return

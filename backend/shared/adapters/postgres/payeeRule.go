@@ -90,7 +90,7 @@ func (r *payeeRuleRepo) Update(ctx context.Context, budgetId uuid.UUID, id uuid.
 		    AND deleted = TRUE`, budgetId, payeeRule.MatchString, id); err != nil {
 			return err
 		}
-		return r.exec(ctx, `
+		return r.execOne(ctx, notFoundError("Payee rule"), `
 		  UPDATE payee_rules
 		  SET category_id = $1,
 		      match_string = $2,
