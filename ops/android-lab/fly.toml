@@ -1,0 +1,20 @@
+# Android for looking at the app. It has no public address: use ./lab.
+app = "pennywise-android-lab"
+primary_region = "sin"
+
+[build]
+dockerfile = "Dockerfile"
+
+[env]
+IDLE_MINUTES = "30"
+
+[[mounts]]
+source = "lab"
+destination = "/data"
+
+[[vm]]
+size = "performance-4x"
+
+# It stops itself when nobody has used it for a while, and stays stopped.
+[[restart]]
+policy = "never"
