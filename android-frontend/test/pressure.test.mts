@@ -24,7 +24,7 @@ async function signedIn() {
   net.reset();
 }
 
-type Cat = { name: string; budgeted: number; spent: number; hidden?: boolean };
+type Cat = { name: string; budgeted: number; spent: number; carry?: number; hidden?: boolean };
 
 /** Builds a one-group payload; `spent` is expressed positive and negated here. */
 function payload(categories: Cat[], isSystem = false): Responder {
@@ -45,7 +45,7 @@ function payload(categories: Cat[], isSystem = false): Responder {
                 hidden: c.hidden,
                 budgeted: { [MONTH]: c.budgeted },
                 activity: { [MONTH]: -c.spent },
-                balance: { [MONTH]: c.budgeted - c.spent }
+                balance: { [MONTH]: (c.carry ?? 0) + c.budgeted - c.spent }
               }))
             }
           ]
@@ -63,6 +63,17 @@ async function pressureOf(categories: Cat[], isSystem = false) {
 }
 
 // ---------------------------------------------------------------------------
+
+await test('widget distinguishes carried funds and a carried deficit from this month’s assignment', async () => {
+  const state = await pressureOf([
+    { name: 'Groceries', budgeted: 100, carry: 900, spent: 500 },
+    { name: 'Travel', budgeted: 0, carry: 1000, spent: 200 },
+    { name: 'Coffee', budgeted: 100, carry: -80, spent: 30 },
+  ]);
+  assert.deepEqual(state.pressured.filter((p) => p.reason === 'over').map((p) => p.name), ['Coffee']);
+  assert.equal(state.pressured[0].remaining, -10);
+  assert.equal(state.pressured.some((p) => p.name === 'Travel'), false);
+});
 
 await test('overspent categories are surfaced first', async () => {
   const state = await pressureOf([
@@ -113,7 +124,7 @@ await test('nearly exhausted budgets are flagged even when on pace', async () =>
   assert.equal(state.pressured[0].remaining, 100);
 });
 
-await test('spending with no budget assigned counts as overspending', async () => {
+await test('spending with no funds available counts as overspending', async () => {
   const state = await pressureOf([{ name: 'Impulse', budgeted: 0, spent: 500 }]);
   assert.equal(state.pressured[0].name, 'Impulse');
   assert.equal(state.pressured[0].reason, 'over');
