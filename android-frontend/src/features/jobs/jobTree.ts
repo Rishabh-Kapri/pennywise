@@ -59,7 +59,7 @@ export function rowReceipt(row: JobRow): JobReceipt | undefined {
 /** A receipt that was on a payment already. Many can be read at once. */
 export const isAttachedReceipt = (row: JobRow): boolean => isReceiptRow(row) && rowReceipt(row)?.status === 'attached';
 
-/** The payment an attached receipt is on: "Platinum Store · ₹255". */
+/** The payment a receipt or a bill is on: "Platinum Store · ₹255". */
 export function receiptPayment(row: JobRow): string | null {
   const payment = rowReceipt(row)?.payment;
   return payment ? [payment.payee, rupees(payment.amount)].filter(Boolean).join(' · ') : null;
@@ -73,6 +73,35 @@ export function receiptsTitle(rows: JobRow[]): string {
   if (states.some((state) => state === 'running' || state === 'queued')) return `Reading ${rows.length} receipts, ${done} done`;
   if (failed > 0) return `${failed} of ${rows.length} receipts need${failed === 1 ? 's' : ''} attention`;
   return `${rows.length} receipts read`;
+}
+
+const BILL_ENDS: Partial<Record<JobReceipt['status'], string>> = {
+  added: 'added',
+  matched: 'attached to payments',
+  removed: 'removed',
+  deleted: 'with a deleted transaction',
+};
+
+/** A day's finished bills, as one headline: "4 bills: 2 attached to payments, 2 removed". */
+export function billsTitle(rows: JobRow[]): string {
+  const ends = new Map<string, number>();
+  for (const row of rows) {
+    const end = rowState(row) === 'cancelled' ? 'cancelled' : (BILL_ENDS[rowReceipt(row)?.status ?? 'reading'] ?? 'read');
+    ends.set(end, (ends.get(end) ?? 0) + 1);
+  }
+  if (ends.size === 1) return `${rows.length} bills ${[...ends.keys()][0]}`;
+  return `${rows.length} bills: ${[...ends].map(([end, count]) => `${count} ${count === 1 ? end.replace('to payments', 'to a payment') : end}`).join(', ')}`;
+}
+
+/** What a run's rows that ended alike are called, where the usual words don't fit. */
+export function sectionTitle(run: Pick<JobRun, 'kind' | 'rows'>, group: EmailGroup): string | null {
+  if (group !== 'created' && group !== 'skipped') return null;
+  const done = group === 'created';
+  if (run.kind === 'statement') return done ? 'Statements read' : 'No transactions found';
+  if (run.kind === 'other') return 'Done';
+  if (run.kind !== 'receipt') return null;
+  if (run.rows.every(isAttachedReceipt)) return 'Receipts read';
+  return done ? 'Added or attached' : 'Nothing added';
 }
 
 /** What a receipt row is, for its title. */

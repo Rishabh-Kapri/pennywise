@@ -34,6 +34,7 @@ test('the job of an uploaded bill says what became of it', async ({ page }) => {
 
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/settings?section=jobs');
+  await page.getByRole('button', { name: '2 bills: 1 added, 1 read' }).click();
   await page.getByRole('button', { name: 'Bill added as a transaction' }).click();
   await expect(page.getByText('Read 12 items from the bill and added a transaction for it.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open transaction' })).toHaveAttribute('href', '/transactions/t1');
@@ -47,7 +48,8 @@ test('the job of an uploaded bill says what became of it', async ({ page }) => {
   await expect(page.getByText("The date couldn't be read. Finish it at the top of Transactions.")).toBeVisible();
   await expect(page.getByRole('link', { name: 'Finish it' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Bill read' }).click();
+  await page.getByRole('button', { name: 'Nothing added' }).click();
+  await page.getByRole('button', { name: 'Bill read at' }).click();
   await expect(page.getByText('Someone else in this budget added this bill.')).toBeVisible();
   await page.screenshot({ path: 'test-results/bill-jobs.png', fullPage: true });
 
@@ -58,4 +60,41 @@ test('the job of an uploaded bill says what became of it', async ({ page }) => {
   await page.getByRole('button', { name: 'DMart · ₹256' }).click();
   await expect(page.getByText('Read 4 items from the receipt.')).toBeVisible();
   await page.screenshot({ path: 'test-results/receipt-jobs.png', fullPage: true });
+});
+
+test('a day of bills is one row that says what became of them', async ({ page }) => {
+  await demo(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const at = (minute: number) => new Date(new Date().setHours(0, minute, 0, 0)).toISOString();
+  const bill = (id: string, minute: number, receipt: object) => ({
+    rootId: id,
+    jobs: [{ id, type: 'receipt.read', queue: 'cipher', status: 'succeeded', attempt: 1, maxAttempts: 3, receipt, events: [], runAt: at(minute), createdAt: at(minute) }],
+  });
+  const matched = (payee: string, amount: number) => ({ status: 'matched', items: 5, transactionId: 't1', payment: { payee, amount } });
+  const trees = [
+    bill('d', 9, { status: 'removed' }),
+    bill('c', 7, matched('Corner Bistro', 842)),
+    bill('b', 6, matched('Green Grocer', 1310)),
+    bill('a', 5, { status: 'removed' }),
+  ];
+  await page.route(/\/api\/jobs(\/|\?|$)/, (route) => {
+    const id = new URL(route.request().url()).pathname.split('/api/jobs')[1].slice(1);
+    return route.fulfill({ json: id ? trees.find((tree) => tree.rootId === id)?.jobs[0] : { enabled: true, counts: { running: 0, queued: 0, retrying: 0, failed: 0, done: 4 }, failures: [], trees, total: 4 } });
+  });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/settings?section=jobs');
+  const day = page.getByRole('button', { name: '4 bills: 2 removed, 2 attached to payments' });
+  await expect(day).toBeVisible();
+  await page.screenshot({ path: 'test-results/bills-day.png' });
+  await expect(page.getByText('Bill removed')).toHaveCount(0);
+  await expect(day).toContainText('Uploaded bills');
+
+  await day.click();
+  await expect(page.getByRole('button', { name: 'Green Grocer · ₹1,310' })).toBeVisible();
+  await page.getByRole('button', { name: 'Corner Bistro · ₹842' }).click();
+  await expect(page.getByText('The payment was already here, so the bill was attached to it.')).toBeVisible();
+  await page.getByRole('button', { name: 'Nothing added' }).click();
+  await expect(page.getByRole('button', { name: /^Bill removed at/ })).toHaveCount(2);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'test-results/bills-day-open.png' });
 });

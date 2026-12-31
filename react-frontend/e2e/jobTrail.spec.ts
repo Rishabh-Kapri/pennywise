@@ -168,9 +168,10 @@ test('a day of jobs reads as one list', async ({ page }) => {
     text('n', 'email', 'not_transaction', clock(0, 25)),
     attached('r1', clock(12, 18)),
     attached('r2', clock(8, 26)),
-    bill('gone', { status: 'removed' }, clock(10, 9)),
     bill('bill', { status: 'matched', items: 3, transactionId: 't1', payment: { payee: 'Platinum Store', amount: 1249 } }, clock(10, 6)),
     text('p', 'api', 'needs_review', clock(9, 0)),
+    // Another day, or the two bills would share a row.
+    bill('gone', { status: 'removed' }, new Date(2026, 11, 22, 10, 9).toISOString()),
   ]);
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/settings?section=jobs');

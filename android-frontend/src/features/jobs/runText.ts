@@ -1,10 +1,6 @@
-import { STATE_LABELS, rowTitle, plural, statementTitle } from './jobText';
-import { jobLabel, receiptPayment, receiptsTitle, receiptTitle, rowState } from './jobTree';
+import { STATE_LABELS, formatHourMinute, plural, statementTitle } from './jobText';
+import { billsTitle, isAttachedReceipt, jobLabel, receiptPayment, receiptsTitle, receiptTitle, rowState } from './jobTree';
 import type { ListedRun } from './runGroups';
-
-function formatHourMinute(date: string): string {
-  return new Date(date).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-}
 
 export function dayLabel(date: string): string {
   const day = new Date(date);
@@ -24,8 +20,11 @@ function outcomeTitle(items: string, attention: number, created: number): string
 
 export function runTitle(run: ListedRun, attention: number, created: number): string {
   if (run.kind === 'statement') return statementTitle(run.rows, run.active, attention);
-  if (run.kind === 'receipt') return run.rows.length > 1 ? receiptsTitle(run.rows) : receiptTitle(run.rows[0]);
-  if (run.kind === 'other') return jobLabel(run.root.type);
+  if (run.kind === 'receipt') {
+    if (run.rows.length === 1) return receiptTitle(run.rows[0]);
+    return isAttachedReceipt(run.rows[0]) ? receiptsTitle(run.rows) : billsTitle(run.rows);
+  }
+  if (run.kind === 'other') return jobLabel(run.root.type) + (run.rows.length > 1 ? `, ${run.rows.length} times` : '');
   if (run.kind === 'message') {
     if (!run.startedAt) return run.root.label || 'Message';
     const messages = plural(run.emailCount, 'message', 'messages');

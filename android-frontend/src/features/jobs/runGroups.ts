@@ -1,5 +1,5 @@
 // Keep in step with react-frontend/src/features/jobs/runGroups.ts.
-import { isAttachedReceipt, type JobRun } from './jobTree';
+import { emailGroup, isAttachedReceipt, type JobRun } from './jobTree';
 
 /** A row on the Jobs list. `startedAt` is set when it stands for several runs. */
 export interface ListedRun extends JobRun {
@@ -18,18 +18,22 @@ function dayOf(run: JobRun): string {
   return new Date(run.root.createdAt).toDateString();
 }
 
-/** The source a run is folded under, or null for a run that keeps its own row. */
+/**
+ * What a run is folded under, or null for a run that keeps its own row. Every
+ * kind of job folds, a new one too: name a kind here only to fold it by
+ * something other than its type.
+ */
 function sourceOf(run: JobRun): string | null {
   // A message with no sync above it is its own job (SMS, API).
-  if (run.kind === 'message') return run.root.source ? `message:${run.root.source}` : null;
+  if (run.kind === 'message') return `message:${run.root.source ?? ''}`;
   if (run.kind === 'statement') return 'statement';
-  // An uploaded bill keeps its own row: it may wait for the user.
-  if (run.kind === 'receipt') return isAttachedReceipt(run.rows[0]) ? 'receipt' : null;
-  if (run.root.type !== 'mailbox.changed') return null;
-  // A sync that's running or broke shows its own progress or error, and
-  // joins the day's row once it has finished.
-  const finished = !run.active && run.root.status === 'succeeded' && run.rows.length > 0;
-  return finished ? `mailbox:${run.root.label}` : null;
+  if (run.kind === 'receipt' && isAttachedReceipt(run.rows[0])) return 'receipt';
+  // The rest show their own progress, error or question, and join the day's
+  // row once there is nothing left to do.
+  if (run.active || run.rows.length === 0) return null;
+  if (run.kind === 'mailbox') return run.root.status === 'succeeded' ? `${run.root.type}:${run.root.label ?? ''}` : null;
+  if (run.rows.some((row) => emailGroup(row) === 'attention')) return null;
+  return run.root.type;
 }
 
 function merge(newer: ListedRun, older: JobRun): ListedRun {

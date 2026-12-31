@@ -9,7 +9,7 @@ import { Caret, Fold, Spin, Spinner } from '../../../components/Motion';
 import { colors, spacing } from '../../../theme';
 import { GROUPS, runIcon, TONE_COLORS } from '../icons';
 import { STATE_LABELS, rowStatus, rowTitle } from '../jobText';
-import { emailGroup, rowJobs, rowState, type EmailGroup, type JobRow } from '../jobTree';
+import { emailGroup, rowJobs, rowState, sectionTitle, type EmailGroup, type JobRow } from '../jobTree';
 import type { ListedRun } from '../runGroups';
 import { runMeta, runTitle } from '../runText';
 import { RunProgress } from './RunProgress';
@@ -24,12 +24,6 @@ const SECTIONS: { group: EmailGroup; title: string; openByDefault: boolean }[] =
   { group: 'skipped', title: 'No new transaction', openByDefault: false },
   { group: 'cancelled', title: 'Cancelled', openByDefault: false }
 ];
-
-/** A statement's rows wait in Statements, so its sections say something else. */
-const STATEMENT_SECTIONS: Partial<Record<EmailGroup, string>> = {
-  created: 'Statements read',
-  skipped: 'No transactions found'
-};
 
 /** The picture of how a row or a group stands; it turns while there's work going on. */
 function GroupIcon({ group, failed, size = 16 }: { group: EmailGroup; failed?: boolean; size?: number }) {
@@ -198,6 +192,7 @@ export function RunCard({
   const flagged = attention > 0 && !run.startedAt;
   // Receipts are read one at a time in the background, so a batch stays folded.
   const batch = run.kind === 'receipt' && run.rows.length > 1;
+  const folded = batch || run.kind === 'other';
   const open = userOpen ?? ((run.active && !batch) || flagged || forceOpen || filtering);
   const current = groups.active.find((row) => rowJobs(row).some((job) => job.status === 'running')) ?? groups.active[0];
   return (
@@ -225,19 +220,13 @@ export function RunCard({
       </Fold>
       <Fold open={open}>
         <View style={styles.sections}>
-          {shownSections.map(({ group, title: sectionTitle, openByDefault }) => (
+          {shownSections.map(({ group, title, openByDefault }) => (
             <Section
               key={group}
               group={group}
-              title={
-                batch && group === 'skipped'
-                  ? 'Receipts read'
-                  : run.kind === 'statement'
-                    ? (STATEMENT_SECTIONS[group] ?? sectionTitle)
-                    : sectionTitle
-              }
+              title={sectionTitle(run, group) ?? title}
               rows={visible(group)}
-              defaultOpen={openByDefault || filtering || (batch && shownSections.length === 1)}
+              defaultOpen={openByDefault || filtering || (folded && shownSections.length === 1)}
               onOpenRow={onOpenRow}
             />
           ))}
