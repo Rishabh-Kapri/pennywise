@@ -15,6 +15,7 @@ import type { DocumentListItem } from '../types';
 import { DocumentFilterChips } from '../components/DocumentFilterChips';
 import { DocumentRow } from '../components/DocumentRow';
 import { DocumentTile } from '../components/DocumentTile';
+import { EmailedReceiptsCard } from '../components/EmailedReceiptsCard';
 import { ReceiptAutomationCard } from '../components/ReceiptAutomationCard';
 import { useCanEdit } from '../../sharing/useCanEdit';
 import { DocumentDetail } from '../components/DocumentDetail';
@@ -96,7 +97,12 @@ export function DocumentsScreen() {
           numColumns={grid ? 2 : 1}
           keyExtractor={(item) => item.id}
           columnWrapperStyle={grid ? layout.gapMd : undefined}
-          ListHeaderComponent={<ReceiptAutomationCard pending={pending} onQueued={refresh} />}
+          ListHeaderComponent={
+            <View style={layout.gapMd}>
+              <ReceiptAutomationCard pending={pending} onQueued={refresh} />
+              <EmailedReceiptsCard onAttached={refresh} />
+            </View>
+          }
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           refreshControl={

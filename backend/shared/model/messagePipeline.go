@@ -49,6 +49,9 @@ const (
 	// MessageOutcomeRefund: a shop said money is coming back. The user is asked
 	// whether to expect it (refund.save) and no transaction was made.
 	MessageOutcomeRefund MessageOutcome = "refund"
+	// MessageOutcomeReceipt: a shop's receipt. It goes on the bank payment it
+	// belongs to (receipt.match) and no transaction was made.
+	MessageOutcomeReceipt MessageOutcome = "receipt"
 )
 
 // MessagePredictionSource is the step that produced a prediction.

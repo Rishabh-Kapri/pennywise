@@ -27,6 +27,8 @@ type fakeReceipts struct {
 	job      uuid.UUID
 	current  uuid.UUID // the job the reading waits for
 	dropped  bool
+	off      bool // receipts aren't read by themselves
+	email    model.Receipt
 	during   func() // runs while the model reads
 }
 
@@ -43,6 +45,21 @@ func (f *fakeReceipts) Read(context.Context, uuid.UUID) (ports.ReceiptReader, er
 	return f, f.noModel
 }
 func (f *fakeReceipts) Sort(context.Context, uuid.UUID) (ports.ReceiptSorter, error) { return f, nil }
+
+func (f *fakeReceipts) Email(context.Context, uuid.UUID) (ports.EmailedReceiptReader, error) {
+	return emailReader{f}, f.noModel
+}
+
+func (f *fakeReceipts) Automatic(context.Context, uuid.UUID) (bool, bool, error) {
+	return !f.off, true, nil
+}
+
+// emailReader reads a fixed receipt off an email, and another off its PDF.
+type emailReader struct{ *fakeReceipts }
+
+func (e emailReader) ReadReceiptText(context.Context, string) (model.Receipt, error) {
+	return e.email, e.readErr
+}
 
 func (f *fakeReceipts) Bill(context.Context, uuid.UUID) (ports.BillReader, error) { return nil, nil }
 

@@ -31,7 +31,7 @@ type adapter struct{ cfg Config }
 
 func New(cfg Config) interface {
 	ports.BillReader
-	ports.ReceiptReader
+	ports.EmailedReceiptReader
 	ports.ReceiptSorter
 } {
 	return &adapter{cfg}
@@ -67,6 +67,21 @@ func (a *adapter) ReadReceipt(ctx context.Context, pages [][]byte) (model.Receip
 	for i, page := range pages {
 		images[i] = base64.StdEncoding.EncodeToString(page)
 	}
+	return a.read(ctx, len(pages), message(model.RoleUser, readPrompt, images...))
+}
+
+const readTextPrompt = readPrompt + `
+
+The receipt is the text of an email from a shop, below. Leave out adverts, addresses and help text. When it covers an order that was cancelled or not paid for, items is empty and total is 0.
+
+`
+
+// ReadReceiptText implements [ports.EmailedReceiptReader].
+func (a *adapter) ReadReceiptText(ctx context.Context, text string) (model.Receipt, error) {
+	return a.read(ctx, 0, message(model.RoleUser, readTextPrompt+text))
+}
+
+func (a *adapter) read(ctx context.Context, pages int, msg model.AgentMessage) (model.Receipt, error) {
 	got, err := ask[struct {
 		Shop     string  `json:"shop"`
 		Currency string  `json:"currency"`
@@ -74,7 +89,7 @@ func (a *adapter) ReadReceipt(ctx context.Context, pages [][]byte) (model.Receip
 		Items    []line  `json:"items"`
 		Extras   []line  `json:"extras"`
 		Total    float64 `json:"total"`
-	}](ctx, a, []model.AgentMessage{message(model.RoleUser, readPrompt, images...)}, readSchema)
+	}](ctx, a, []model.AgentMessage{msg}, readSchema)
 	if err != nil {
 		return model.Receipt{}, err
 	}
@@ -89,7 +104,7 @@ func (a *adapter) ReadReceipt(ctx context.Context, pages [][]byte) (model.Receip
 		r.Extras = append(r.Extras, model.ReceiptExtra{Name: oneLine(e.Text), Amount: e.Amount})
 	}
 	// Counts only: the items are the user's shopping.
-	logger.Logger(ctx).Info("receipt read by model", "model", a.cfg.Model, "pages", len(pages), "items", len(r.Items), "extras", len(r.Extras))
+	logger.Logger(ctx).Info("receipt read by model", "model", a.cfg.Model, "pages", pages, "items", len(r.Items), "extras", len(r.Extras))
 	return r, nil
 }
 

@@ -22,6 +22,7 @@ import { Button, Segmented } from '@/components/common';
 import { useCanEdit } from '@/features/sharing/useCanEdit';
 import type { ReadWith } from '../reading';
 import { ReadingDetails } from './ReadingDetails';
+import { EmailedReceiptsCard } from './EmailedReceiptsCard';
 import { ReceiptAutomationCard } from './ReceiptAutomationCard';
 import styles from './DocumentLibrary.module.css';
 import { formatFileSize } from '@/utils/format';
@@ -97,7 +98,7 @@ function DocumentTile({
         </span>
       </div>
 
-      {view === 'list' && doc.reading && <ReadingDetails reading={doc.reading} canEdit={canEdit} onRead={onRead} />}
+      {view === 'list' && doc.reading && <ReadingDetails reading={doc.reading} canEdit={canEdit && doc.readable !== false} onRead={onRead} />}
 
       <div className={styles.tileActions}>
         <Link
@@ -208,6 +209,7 @@ export default function DocumentLibrary() {
       </header>
 
       <ReceiptAutomationCard pending={pending} onQueued={refresh} />
+      <EmailedReceiptsCard onAttached={refresh} />
 
       <div className={styles.filters}>
         <div className={styles.searchBox}>

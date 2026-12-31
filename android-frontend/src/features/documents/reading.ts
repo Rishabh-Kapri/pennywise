@@ -80,7 +80,7 @@ export const ITEMS_SHOWN = 6;
 
 export const AUTOMATION_TITLE = 'Read receipts when attached';
 export const AUTOMATION_INTRO =
-  'Lists what you bought, so you can search for it here or ask Penny. Uses your receipts model from Settings → AI. Payments don\'t change.';
+  'Lists what you bought, so you can search for it here or ask Penny. Uses your receipts model from Settings → AI. Receipts from shops\' emails are read too, only on your own server. Payments don\'t change.';
 export const OWNER_ONLY = "Only the budget's owner can change this.";
 
 export const isPending = (reading?: DocumentReading) => reading?.status === 'queued' || reading?.status === 'reading';
@@ -192,6 +192,26 @@ export const callProblem = ({ status, error }: ReadingCall) =>
 /** "2 attempts · sent past your privacy settings" */
 export const runNote = ({ attempts, privacyIgnored }: ReadingRun) =>
   [attempts > 1 ? `${attempts} attempts` : '', privacyIgnored ? "sent past the model's privacy settings" : ''].filter(Boolean).join(' · ');
+
+/** GET emailed-receipts: a receipt from email whose payment isn't known yet. */
+export interface EmailedReceipt {
+  id: string;
+  shop: string;
+  date: string;
+  amount: number;
+  items: string[];
+  /** The likeliest first. */
+  payments: { id: string; payee: string; date: string; amount: number; named: boolean }[];
+}
+
+export const EMAILED_TITLE = 'Receipts from email';
+export const EMAILED_INTRO = "These don't have a payment yet. One that arrives later is matched by itself.";
+
+/** "Milk, Bread and 3 more" */
+export function boughtText(items: readonly string[]): string {
+  const more = items.length - 2;
+  return more > 0 ? `${items.slice(0, 2).join(', ')} and ${more} more` : items.join(', ');
+}
 
 export const unreadText = (count: number) =>
   `${count} ${count === 1 ? "payment has a receipt that hasn't" : "payments have receipts that haven't"} been read.`;

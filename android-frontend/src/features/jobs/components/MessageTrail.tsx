@@ -80,7 +80,7 @@ export function MessageTrail({ row, reason, detail, failed }: { row: JobRow; rea
           <MessageFacts read={read} at={at} last={over ? stepType(steps[reached]) : undefined} />
           <Result
             note={open ? 'Not added yet' : outcomeNote(outcome)}
-            state={open ? 'open' : outcome === 'transaction_created' || outcome === 'transaction_duplicate' ? 'added' : outcome === 'needs_review' ? 'waiting' : outcome === 'refund' || outcome === 'bill' ? 'noted' : 'not'}
+            state={open ? 'open' : outcome === 'transaction_created' || outcome === 'transaction_duplicate' ? 'added' : outcome === 'needs_review' ? 'waiting' : ['refund', 'bill', 'receipt'].includes(outcome ?? '') ? 'noted' : 'not'}
           />
         </>
       ) : failed ? (

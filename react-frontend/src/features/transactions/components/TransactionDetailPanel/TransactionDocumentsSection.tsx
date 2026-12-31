@@ -71,7 +71,8 @@ export function TransactionDocumentsSection({
   } = useTransactionDocuments(txn.id || undefined);
 
   if (!txn.id) return null;
-  const receipts = documents.filter((doc) => !doc.fromBill);
+  const attached = documents.filter((doc) => !doc.fromBill);
+  const receipts = documents.filter((doc) => !doc.fromBill || doc.emailedReceipt);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
@@ -130,7 +131,7 @@ export function TransactionDocumentsSection({
 
       {/* a new or deleted document changes what was read, so it starts over */}
       {receipts.length > 0 && (
-        <ReceiptSplit key={receipts.map((doc) => doc.id).join()} txn={txn} onChange={onChange} />
+        <ReceiptSplit key={receipts.map((doc) => doc.id).join()} txn={txn} canRead={attached.length > 0} onChange={onChange} />
       )}
 
       {isLoading && documents.length === 0 && <span className={parts.emptyValue}>Loading documents…</span>}

@@ -32,6 +32,10 @@ func transactionCreate(deps Deps) jobrunner.HandlerFunc {
 		if err != nil {
 			return nil, err
 		}
+		if created.Created && deps.Emailed.Repo != nil {
+			// Its receipt may have come first.
+			deps.Emailed.MatchWaiting(ctx, budgetID)
+		}
 		if review, reason := needsReview(created); review != nil {
 			return created, park(ctx, deps, j, budgetID, p, *review, reason)
 		}

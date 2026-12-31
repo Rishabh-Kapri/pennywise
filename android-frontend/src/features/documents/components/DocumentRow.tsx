@@ -42,7 +42,7 @@ export function DocumentRow({
           </Caption>
         </View>
       </Pressable>
-      {doc.reading ? <ReadingDetails reading={doc.reading} canEdit={canEdit} onRead={onRead} /> : null}
+      {doc.reading ? <ReadingDetails reading={doc.reading} canEdit={canEdit && doc.readable !== false} onRead={onRead} /> : null}
     </Card>
   );
 }

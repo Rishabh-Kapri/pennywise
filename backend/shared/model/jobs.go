@@ -120,6 +120,15 @@ const (
 	// Safe to repeat. Nothing follows it.
 	JobTypeRefundSave = "refund.save"
 
+	// JobTypeReceiptEmail: read what was bought off a shop's email. Queued on
+	// [QueueCipher] by message.received; payload MessageExtractPayload.
+	JobTypeReceiptEmail = "receipt.email"
+
+	// JobTypeReceiptMatch: put an emailed receipt on the payment it belongs to,
+	// or keep it until that arrives. Queued on [QueuePennywise] by
+	// receipt.email; payload ReceiptMatchPayload. Safe to repeat.
+	JobTypeReceiptMatch = "receipt.match"
+
 	// JobTypeJobsPrune: clear a budget's old finished jobs. Queued on
 	// [QueuePennywise] by the schedule its owner turned on; payload JobsPrune.
 	// Nothing follows it.

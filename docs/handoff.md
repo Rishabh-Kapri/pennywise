@@ -135,7 +135,7 @@ All on `dev`, merged in PR #84.
 - **Receipt pages behind a port**, on `feature/roadmap`. The `receipt.read` job turned files into pages by calling the adapter directly. It now goes through `ports.ReceiptPages`, like the model steps. Nothing changes for users.
 - **Bills from email, on `feature/roadmap` only** (migration `00076`). A bill email with a PDF has its first two pages read before it shows in Upcoming bills. A bank's notice of an automatic payment goes there directly. Two connections from one company are kept apart by their number. A bill that can't be read, a possible repeat and a failed automatic payment wait at the top of Upcoming bills. There is a reminder for a new bill and for one that needs you.
   - Tested with 26 made-up emails, `qwen3.5:9b` and the decision model. The Android screen is only type-checked.
-  - Left out on purpose: attaching emailed receipts to payments, and repeating a monthly automatic payment beyond its first date.
+  - Left out on purpose: repeating a monthly automatic payment beyond its first date.
   - Bills use the model and privacy setting of **Read receipt**.
 - **Import past SMS (Android), on `dev`.** Settings → SMS → **Import past messages** lists the phone's messages from the last 7 days to a year, narrowed to likely payments and bills. Only the ticked ones are sent, and live SMS sync can stay off. Messages Pennywise already has aren't added twice. The screen hasn't been seen on a device.
 

@@ -87,7 +87,7 @@ export function outcomeNote(outcome: string | null): string {
   if (outcome === 'transaction_created') return 'Added to your budget';
   if (outcome === 'transaction_duplicate') return 'Already in your budget';
   if (outcome === 'needs_review') return 'Waiting for you';
-  return outcome === 'refund' || outcome === 'bill' ? outcomeLabel(outcome) : 'Not added';
+  return ['refund', 'bill', 'receipt'].includes(outcome ?? '') && outcome ? outcomeLabel(outcome) : 'Not added';
 }
 
 /** "Queuing emails · 12 of 40". */

@@ -21,6 +21,7 @@ function extensionFor(fileName: string, mimeType: string): string {
     return fileName.slice(dot);
   }
   if (mimeType === 'application/pdf') return '.pdf';
+  if (mimeType === 'text/plain') return '.txt';
   if (mimeType === 'image/png') return '.png';
   if (mimeType === 'image/webp') return '.webp';
   if (mimeType === 'image/heic') return '.heic';
@@ -64,8 +65,8 @@ async function hasBody(uri: string, expected?: number) {
 export async function ensureDocumentCached(doc: DocumentFileRef): Promise<string> {
   const visit = apiClient.scope?.budget;
   const target = documentCacheUri(doc);
-  // Reauthorize PDF originals and statements on every view and save.
-  if (!doc.contentPath && doc.mimeType !== 'application/pdf' && !doc.fresh && await hasBody(target, doc.sizeBytes)) {
+  // Reauthorize PDF originals, emails and statements on every view and save.
+  if (!doc.contentPath && doc.mimeType !== 'application/pdf' && doc.mimeType !== 'text/plain' && !doc.fresh && await hasBody(target, doc.sizeBytes)) {
     return target;
   }
   if (apiClient.scope?.budget !== visit) throw new Error('Budget changed');

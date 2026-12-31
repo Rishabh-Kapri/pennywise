@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Pdf from 'react-native-pdf';
+import * as FileSystem from 'expo-file-system/legacy';
 import { X } from 'lucide-react-native';
 import { layout } from '../../../components/layout';
 import { AppText, Caption } from '../../../components/AppText';
@@ -14,7 +15,7 @@ import { PdfPageBadge } from './PdfPageBadge';
  * private cache — nothing is written to the gallery or Downloads by opening
  * this, which is what separates viewing from the explicit save action.
  *
- * Images render through <Image>; everything else goes to <Pdf>, which
+ * Images render through <Image> and emails as text; everything else goes to <Pdf>, which
  * rasterises natively from the same cached file. Passing it the local path
  * rather than the API URL keeps the request out of the native layer, so the
  * body is fetched once, with our auth headers, by ensureDocumentCached.
@@ -34,12 +35,17 @@ export function DocumentViewer({
   const [page, setPage] = useState(1);
 
   const isImage = doc.mimeType.startsWith('image/');
+  const isText = doc.mimeType === 'text/plain';
+  const [text, setText] = useState('');
 
   useEffect(() => {
     let cancelled = false;
     ensureDocumentCached(doc)
-      .then((uri) => {
-        if (!cancelled) setLocalUri(uri);
+      .then(async (uri) => {
+        const body = isText ? await FileSystem.readAsStringAsync(uri) : '';
+        if (cancelled) return;
+        setText(body);
+        setLocalUri(uri);
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(errorText(err, 'Could not open this document'));
@@ -47,7 +53,7 @@ export function DocumentViewer({
     return () => {
       cancelled = true;
     };
-  }, [doc]);
+  }, [doc, isText]);
 
   return (
     <Modal visible transparent={false} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
@@ -78,6 +84,10 @@ export function DocumentViewer({
             <ActivityIndicator color={colors.primary} />
             <Caption>Opening…</Caption>
           </View>
+        ) : isText ? (
+          <ScrollView style={layout.fill} contentContainerStyle={styles.textContent}>
+            <AppText selectable>{text}</AppText>
+          </ScrollView>
         ) : isImage ? (
           <ScrollView
             style={layout.fill}
@@ -123,6 +133,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.md,
     paddingHorizontal: spacing.xxl
+  },
+  textContent: {
+    padding: spacing.lg
   },
   pdf: {
     flex: 1,

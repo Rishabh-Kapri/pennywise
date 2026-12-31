@@ -37,7 +37,7 @@ func (s ReceiptLibrary) List(ctx context.Context, filter model.DocumentFilter) (
 	}
 	ids := []uuid.UUID{}
 	for _, d := range page.Data {
-		if d.Readable && !slices.Contains(ids, d.TransactionID) {
+		if (d.Readable || d.EmailedReceipt) && !slices.Contains(ids, d.TransactionID) {
 			ids = append(ids, d.TransactionID)
 		}
 	}
@@ -67,10 +67,11 @@ func (s ReceiptLibrary) List(ctx context.Context, filter model.DocumentFilter) (
 	}
 	for i := range page.Data {
 		d := &page.Data[i]
-		if !d.Readable {
+		if d.Readable {
+			d.Reading = &model.DocumentReading{Status: model.ReceiptNotRead}
+		} else if !d.EmailedReceipt {
 			continue
 		}
-		d.Reading = &model.DocumentReading{Status: model.ReceiptNotRead}
 		if read, ok := byPayment[d.TransactionID]; ok && slices.Contains(read.DocumentIDs, d.ID) {
 			d.Reading = documentReading(read, math.Abs(d.TransactionAmount), names)
 			d.Reading.Run = runs[d.TransactionID]

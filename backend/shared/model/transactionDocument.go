@@ -18,10 +18,13 @@ type TransactionDocument struct {
 	SizeBytes     int64     `json:"sizeBytes"`
 	StoragePath   string    `json:"-"`
 	// FromBill marks the PDF of an emailed bill. It is never read as a receipt.
-	FromBill  bool      `json:"fromBill,omitempty"`
-	Deleted   bool      `json:"deleted"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	FromBill bool `json:"fromBill,omitempty"`
+	// EmailedReceipt marks the text of a shop's email. FromBill is set too: both
+	// follow the sharing of their mailbox, and neither is read again.
+	EmailedReceipt bool      `json:"emailedReceipt,omitempty"`
+	Deleted        bool      `json:"deleted"`
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
 // DocumentListItem is a document carrying the transaction context a

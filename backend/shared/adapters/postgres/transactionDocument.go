@@ -43,6 +43,7 @@ const transactionDocumentColumns = `transaction_documents.id,
 	transaction_documents.size_bytes,
 	transaction_documents.storage_path,
 	transaction_documents.mailbox<>'' AS from_bill,
+	transaction_documents.mailbox<>'' AND transaction_documents.mime_type='` + emailedReceiptMime + `' AS emailed_receipt,
 	transaction_documents.deleted,
 	transaction_documents.created_at,
 	transaction_documents.updated_at`

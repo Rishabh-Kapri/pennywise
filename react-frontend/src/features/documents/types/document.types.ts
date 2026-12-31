@@ -13,6 +13,8 @@ export interface DocumentFile {
   sizeBytes: number;
   /** The PDF of an emailed bill, which is never read as a receipt. */
   fromBill?: boolean;
+  /** The text of a shop's email. fromBill is set too. */
+  emailedReceipt?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -28,6 +30,8 @@ export interface DocumentListItem extends DocumentFile {
   payeeName?: string;
   accountName?: string;
   categoryName?: string;
+  /** It can be read as a receipt, or read again. */
+  readable?: boolean;
   /** What was read off it. Missing when it can't be read as a receipt. */
   reading?: DocumentReading;
 }
