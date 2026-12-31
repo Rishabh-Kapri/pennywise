@@ -46,9 +46,6 @@ interface Readable {
   reading?: DocumentReading;
 }
 
-/** How often to look while receipts are being read. */
-export const READING_POLL_MS = 4000;
-
 /** Items shown before the rest are folded away. */
 export const ITEMS_SHOWN = 6;
 
@@ -62,6 +59,10 @@ export const isPending = (reading?: DocumentReading) => reading?.status === 'que
 /** The payments whose receipts are being read or wait for it. */
 export const pendingPayments = (docs: readonly Readable[]) =>
   [...new Set(docs.filter((doc) => isPending(doc.reading)).map((doc) => doc.transactionId))];
+
+/** Every payment shown, those being read first, for looking at their readings again. */
+export const shownPayments = (docs: readonly Readable[]) =>
+  [...new Set([...pendingPayments(docs), ...docs.filter((doc) => doc.reading).map((doc) => doc.transactionId)])].slice(0, 100);
 
 /** The list with newer readings in place. Pages of one receipt share theirs. */
 export function withReadings<T extends Readable & { id: string }>(docs: readonly T[], fresh: readonly T[]): T[] {

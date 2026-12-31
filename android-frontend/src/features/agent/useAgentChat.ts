@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { useAppDispatch, useAppSelector } from '../../app/hooks';
 import { apiClient } from '../../utils/api';
 import {
@@ -20,11 +21,12 @@ import {
   setSelectedAgentModel
 } from './store/agentSlice';
 import { selectSelectedBudget } from '../budget/store/budgetSlice';
+import { onLive } from '../websocket/live';
 import { AGENT_LOADING_EVENT } from './agentEvents';
 import { chosenModel } from './chatModels';
 
-/** How often to ask whether an answer ended, in case the message saying so was missed. */
-const CHECK_INTERVAL_MS = 5000;
+/** Time for the stream's own ending to arrive first. */
+const STREAM_GRACE_MS = 1000;
 
 export type Chat = ReturnType<typeof useAgentChat>;
 
@@ -89,23 +91,39 @@ export function useAgentChat() {
     }
   }, [conversationId, dispatch, conversation?.metadata?.defaultModel, conversation?.metadata?.model]);
 
-  // The websocket sleeps with the phone, and the end of an answer can be lost with it.
+  // The websocket sleeps with the phone, and the end of an answer can be lost
+  // with it. So ask once now, and again when the app or the connection is back
+  // or the server says a run ended.
   useEffect(() => {
     if (!conversationId || !runId) return;
     let ended = false;
-    const timer = setInterval(async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = async () => {
       try {
         const { status } = await apiClient.get<{ status: string }>(`agent/runs/${runId}`);
         if (ended || !['COMPLETED', 'FAILED', 'CANCELLED'].includes(status)) return;
         dispatch(endAgentRun({ conversationId, runId }));
         dispatch(fetchAgentConversationMessages(conversationId));
       } catch {
-        // Asked again in a moment.
+        // Asked again when the connection returns.
       }
-    }, CHECK_INTERVAL_MS);
+    };
+    const checkSoon = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void check(), STREAM_GRACE_MS);
+    };
+    const stopListening = onLive((event) => {
+      if (event.type === 'synced' || (event.type === 'runEnded' && event.runId === runId)) checkSoon();
+    });
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') checkSoon();
+    });
+    void check();
     return () => {
       ended = true;
-      clearInterval(timer);
+      stopListening();
+      appState.remove();
+      clearTimeout(timer);
     };
   }, [conversationId, dispatch, runId]);
 

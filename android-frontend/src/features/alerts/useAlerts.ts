@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAppSelector } from '../../app/hooks';
 import { apiClient } from '../../utils/api';
+import { onLive } from '../websocket/live';
 
 /** A reminder. It leaves the list by itself once its reason is gone. */
 export type Alert = {
@@ -12,9 +13,7 @@ export type Alert = {
   createdAt: string;
 };
 
-const RELOAD_MS = 5 * 60_000;
-
-/** The budget's open reminders. New imports and a few minutes passing refresh them. */
+/** The budget's open reminders. They load again when the server says they changed, and after imports. */
 export function useAlerts() {
   const budgetId = useAppSelector((state) => state.budgets.selectedBudget?.id);
   const liveVersion = useAppSelector((state) => state.jobs.liveVersion);
@@ -31,11 +30,8 @@ export function useAlerts() {
       () => undefined
     );
   }, [budgetId]);
-  useEffect(() => {
-    reload();
-    const timer = setInterval(reload, RELOAD_MS);
-    return () => clearInterval(timer);
-  }, [reload]);
+  useEffect(reload, [reload]);
+  useEffect(() => onLive((event) => event.type === 'alerts' && reload()), [reload]);
   useEffect(() => {
     if (!liveVersion) return;
     const timer = setTimeout(reload, 3000);

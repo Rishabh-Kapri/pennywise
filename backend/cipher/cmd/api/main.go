@@ -160,7 +160,7 @@ func main() {
 		LLMResolver:  llmResolver,
 		PennywiseAPI: pennywiseHttpTransport,
 		Events:       chatEvents,
-	}, database.Agent)
+	}, database.Agent, sharedFactory.NewRunStops(redisClient))
 
 	agentHandler := handler.NewAgentHandler(agentService)
 

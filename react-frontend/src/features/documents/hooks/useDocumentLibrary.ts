@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAppSelector } from '@/app/hooks';
+import { READING_LOST_MS } from '@/features/transactions/receipt';
+import { useReloadOn } from '@/hooks/useReloadOn';
 import { apiClient, errorMessage } from '@/utils';
-import { pendingPayments, READING_POLL_MS, withPaymentReading, withReadings, type ReadWith } from '../reading';
+import { pendingPayments, shownPayments, withPaymentReading, withReadings, type ReadWith } from '../reading';
 import { openDocument, useImagePreviews } from './useImagePreviews';
 import type {
   DocumentFilters,
@@ -9,6 +12,8 @@ import type {
 } from '../types/document.types';
 
 const PAGE_SIZE = 40;
+/** How long a burst of updates waits before one look. */
+const FOLLOW_MS = 500;
 
 interface UseDocumentLibraryResult {
   documents: DocumentListItem[];
@@ -117,28 +122,40 @@ export function useDocumentLibrary(filters: DocumentFilters): UseDocumentLibrary
   }, [forget]);
 
   // Follow readings without reloading the list, so nothing jumps.
+  const shown = useRef(documents);
+  shown.current = documents;
+  const look = useRef(0);
+  const follow = useCallback(async () => {
+    const id = ++look.current;
+    const payments = shownPayments(shown.current);
+    if (payments.length === 0) return;
+    try {
+      const res = await apiClient.get<DocumentLibraryResponse>(`documents?transactions=${payments.join()}&limit=100`);
+      if (id === look.current) setDocuments((docs) => withReadings(docs, res?.data ?? []));
+    } catch {
+      // the next update looks again
+    }
+  }, []);
+  useReloadOn(useAppSelector((state) => state.jobs.receiptVersion), follow, FOLLOW_MS);
   const pending = pendingPayments(documents);
   const pendingKey = pending.join();
   useEffect(() => {
     if (!pendingKey) return;
-    const timer = window.setInterval(() => {
-      apiClient
-        .get<DocumentLibraryResponse>(`documents?transactions=${pendingKey}&limit=100`)
-        .then((res) => setDocuments((docs) => withReadings(docs, res?.data ?? [])))
-        .catch(() => undefined); // the next look may work
-    }, READING_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [pendingKey]);
+    const timer = window.setTimeout(() => void follow(), READING_LOST_MS);
+    return () => window.clearTimeout(timer);
+  }, [pendingKey, follow]);
 
   const read = useCallback(async ({ transactionId }: DocumentListItem, pick?: ReadWith) => {
+    look.current++; // a look already on its way doesn't know about this
     setDocuments((docs) => withPaymentReading(docs, transactionId, { status: 'queued' }));
     try {
       await apiClient.post(`transactions/${transactionId}/receipt`, pick ?? {});
+      void follow();
     } catch (err) {
       const error = errorMessage(err, "The receipt couldn't be read. Try again.");
       setDocuments((docs) => withPaymentReading(docs, transactionId, { status: 'failed', error }));
     }
-  }, []);
+  }, [follow]);
 
   const open = useCallback(async (doc: DocumentListItem) => {
     try {

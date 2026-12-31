@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAppSelector } from '@/app/hooks';
+import { useReloadOn } from '@/hooks/useReloadOn';
 import { apiClient, errorMessage, toast } from '@/utils';
-import { BILL_POLL_MS, settled, type Bill, type BillFinish } from '../../bill';
+import { READING_LOST_MS } from '../../receipt';
+import { settled, type Bill, type BillFinish } from '../../bill';
 
 /** The user's added bills, followed while one is being read. onChanged runs when they changed the transactions. */
 export function useBills(budgetId: string | undefined, onChanged: () => void) {
@@ -14,9 +17,12 @@ export function useBills(budgetId: string | undefined, onChanged: () => void) {
     setBills(next);
   }, []);
 
+  const request = useRef(0);
   const load = useCallback(async () => {
+    const id = ++request.current;
     try {
       const next = (await apiClient.get<Bill[]>('receipts')) ?? [];
+      if (id !== request.current) return; // a newer look is on its way
       const reload = settled(latest.current, next);
       show(next);
       if (reload) changed.current();
@@ -26,16 +32,17 @@ export function useBills(budgetId: string | undefined, onChanged: () => void) {
   }, [show]);
 
   useEffect(() => {
+    request.current++;
     show([]);
     if (budgetId) void load();
   }, [budgetId, load, show]);
 
-  const reading = bills.some((bill) => bill.status === 'reading');
+  useReloadOn(useAppSelector((state) => state.jobs.receiptVersion), load);
   useEffect(() => {
-    if (!reading) return;
-    const timer = setInterval(() => void load(), BILL_POLL_MS);
-    return () => clearInterval(timer);
-  }, [reading, load]);
+    if (!bills.some((bill) => bill.status === 'reading')) return;
+    const timer = setTimeout(() => void load(), READING_LOST_MS);
+    return () => clearTimeout(timer);
+  }, [bills, load]);
 
   /** Runs one action and shows how things stand after it. False when it failed. */
   const act = async (work: () => Promise<unknown>, failed: string, changes = true): Promise<boolean> => {

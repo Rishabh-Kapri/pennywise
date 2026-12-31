@@ -3,18 +3,21 @@ package main
 import (
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/handler"
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
+	sharedFactory "github.com/Rishabh-Kapri/pennywise/backend/shared/factory"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 )
 
 // aiRoutes serve the assistant, its models, and what the pipeline predicts.
 func (a *app) aiRoutes(r routes) {
 	agentHandler := handler.AgentHandler{
-		Conversations: service.AgentConversations{Repo: a.db.Agent, Tx: a.db.DBTxn},
+		Conversations: service.AgentConversations{Repo: a.db.Agent, Tx: a.db.DBTxn, Stops: sharedFactory.NewRunStops(a.redis)},
 		Runs: service.AgentRuns{
-			Client: service.NewCipherAgentClient(a.cipher),
-			Repo:   a.db.Agent,
-			Tx:     a.db.DBTxn,
-			Models: a.db.UserLLMModel,
+			Client:    service.NewCipherAgentClient(a.cipher),
+			Repo:      a.db.Agent,
+			Tx:        a.db.DBTxn,
+			Models:    a.db.UserLLMModel,
+			Stops:     sharedFactory.NewRunStops(a.redis),
+			Websocket: a.websocket,
 		},
 	}
 	aiProviderHandler := handler.AIProviderHandler{Service: service.NewAIProviderService(

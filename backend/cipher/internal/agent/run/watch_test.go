@@ -21,6 +21,14 @@ func (a runAnswer) GetRun(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (*sh
 	return a.run, a.err
 }
 
+// toldOnce says once that the run may have been cancelled.
+type toldOnce struct{}
+
+func (toldOnce) Watch(ctx context.Context, _ uuid.UUID, check func()) {
+	check()
+	<-ctx.Done()
+}
+
 func TestWatchRunStopsADeletedOrStoppedChat(t *testing.T) {
 	for name, c := range map[string]struct {
 		answer runAnswer
@@ -33,11 +41,11 @@ func TestWatchRunStopsADeletedOrStoppedChat(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			ctx, end := context.WithTimeout(context.Background(), 3*time.Second)
+			ctx, end := context.WithTimeout(context.Background(), 200*time.Millisecond)
 			defer end()
 			ctx, cancel := context.WithCancel(ctx)
 			defer cancel()
-			(&AgentService{runs: c.answer}).watchRun(ctx, runKey{}, cancel)
+			(&AgentService{runs: c.answer, stops: toldOnce{}}).watchRun(ctx, runKey{}, cancel)
 			if c.stops {
 				require.ErrorIs(t, ctx.Err(), context.Canceled)
 			} else {

@@ -3,6 +3,9 @@ import { AppState } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useAppSelector } from '../../../app/hooks';
 
+/** Which jobs to follow: all of them, or those reading statements or receipts. */
+type Follow = 'liveVersion' | 'statementVersion' | 'receiptVersion';
+
 /** A running pipeline sends updates in bursts; one reload answers them all. */
 const RELOAD_MS = 2000;
 
@@ -11,12 +14,12 @@ const RELOAD_MS = 2000;
  * front, and at most every RELOAD_MS while jobs change. A hidden screen does
  * nothing: it reloads when it's shown again.
  */
-export function useJobsChanged(reload: () => void) {
-  const liveVersion = useAppSelector((state) => state.jobs.liveVersion);
+export function useJobsChanged(reload: () => void, follow: Follow = 'liveVersion') {
+  const version = useAppSelector((state) => state.jobs[follow]);
   const latest = useRef(reload);
   latest.current = reload;
   const focused = useRef(false);
-  const seen = useRef(liveVersion);
+  const seen = useRef(version);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useFocusEffect(
@@ -36,13 +39,13 @@ export function useJobsChanged(reload: () => void) {
   );
 
   useEffect(() => {
-    if (liveVersion === seen.current) return;
-    seen.current = liveVersion;
+    if (version === seen.current) return;
+    seen.current = version;
     // Not restarted by each update, or a long run would never show.
     if (!focused.current || timer.current) return;
     timer.current = setTimeout(() => {
       timer.current = null;
       latest.current();
     }, RELOAD_MS);
-  }, [liveVersion]);
+  }, [version]);
 }

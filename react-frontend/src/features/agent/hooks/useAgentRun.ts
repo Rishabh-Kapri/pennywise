@@ -3,6 +3,7 @@ import { useStore } from 'react-redux';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import type { RootState } from '@/app/store';
 import type { WebSocketMessage } from '@/features/websocket/events';
+import { onLive } from '@/features/websocket/live';
 import { LoadingState } from '@/utils';
 import { apiClient, ApiError } from '@/utils/api';
 import { AgentMessageKind, conversationIdFromRoom, subscribeAgentMessages } from '../protocol';
@@ -24,8 +25,9 @@ import {
 import { eventText, readChunk, toolPart } from '../stream';
 import { useTypedText } from './useTypedText';
 
+/** Time for the stream's own ending to arrive first. */
+const STREAM_GRACE_MS = 1000;
 const MISSING_RUN_ID = '00000000-0000-0000-0000-000000000000';
-const CHECK_INTERVAL_MS = 5000;
 const terminalPhase = (status: string) =>
   status === 'COMPLETED' ? 'Finished' : status === 'FAILED' ? 'Failed' : status === 'CANCELLED' ? 'Stopped' : null;
 
@@ -118,14 +120,15 @@ export function useAgentRun() {
   const send = (message: string) =>
     void dispatch(createAgentRun({ message, conversationId: conversationId ?? undefined }));
 
-  // Recover lost terminal events from the durable runs after a disconnect.
+  // The stream normally ends an answer. The saved run does when that was
+  // missed: it ended before we listened, while disconnected, or cipher died.
   const activeChats = Object.keys(runs)
     .filter((id) => runs[id].isActive && runs[id].id && runs[id].id !== MISSING_RUN_ID)
     .join();
   useEffect(() => {
     if (!activeChats) return;
     let ended = false;
-    let timer: number;
+    let timer: number | undefined;
     const check = async (chatId: string) => {
       const checked = store.getState().agent.runs[chatId];
       const isCurrent = () => {
@@ -140,19 +143,22 @@ export function useAgentRun() {
         end(chatId, terminal);
         dispatch(fetchAgentConversationMessages(chatId));
       } catch (error) {
-        // Anything else is retried after the connection returns.
+        // Anything else is asked again when the connection returns.
         if (isCurrent() && error instanceof ApiError && [403, 404].includes(error.status)) {
           end(chatId, 'This answer is no longer available.');
         }
       }
     };
-    const checkAll = async () => {
-      await Promise.all(activeChats.split(',').map(check));
-      if (!ended) timer = window.setTimeout(checkAll, CHECK_INTERVAL_MS);
-    };
-    timer = window.setTimeout(checkAll, CHECK_INTERVAL_MS);
+    const checkAll = () => void Promise.all(activeChats.split(',').map(check));
+    const stop = onLive((event) => {
+      if (event.type !== 'synced' && event.type !== 'runEnded') return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(checkAll, STREAM_GRACE_MS);
+    });
+    checkAll();
     return () => {
       ended = true;
+      stop();
       window.clearTimeout(timer);
     };
   }, [activeChats, dispatch, end, store]);

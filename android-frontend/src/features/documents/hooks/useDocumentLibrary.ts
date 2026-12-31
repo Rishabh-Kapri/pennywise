@@ -8,7 +8,9 @@ import {
   type DocumentListItem
 } from '../types';
 import { errorText } from '../../../utils/errors';
-import { pendingPayments, READING_POLL_MS, withPaymentReading, withReadings, type ReadWith } from '../reading';
+import { useJobsChanged } from '../../jobs/hooks/useJobsChanged';
+import { READING_LOST_MS } from '../../transactions/receipt';
+import { pendingPayments, shownPayments, withPaymentReading, withReadings, type ReadWith } from '../reading';
 
 const PAGE_SIZE = 30;
 
@@ -133,28 +135,40 @@ export function useDocumentLibrary(filters: DocumentFilters): UseDocumentLibrary
   }, []);
 
   // Follow readings without reloading the list, so nothing jumps.
+  const shown = useRef(documents);
+  shown.current = documents;
+  const look = useRef(0);
+  const follow = useCallback(async () => {
+    const id = ++look.current;
+    const payments = shownPayments(shown.current);
+    if (payments.length === 0) return;
+    try {
+      const res = await apiClient.get<DocumentLibraryResponse>(`documents?transactions=${payments.join()}&limit=100`);
+      if (id === look.current) setDocuments((docs) => withReadings(docs, res?.data ?? []));
+    } catch {
+      // the next update looks again
+    }
+  }, []);
+  useJobsChanged(() => void follow(), 'receiptVersion');
   const pending = pendingPayments(documents);
   const pendingKey = pending.join();
   useEffect(() => {
     if (!pendingKey) return;
-    const timer = setInterval(() => {
-      apiClient
-        .get<DocumentLibraryResponse>(`documents?transactions=${pendingKey}&limit=100`)
-        .then((res) => setDocuments((docs) => withReadings(docs, res?.data ?? [])))
-        .catch(() => undefined); // the next look may work
-    }, READING_POLL_MS);
-    return () => clearInterval(timer);
-  }, [pendingKey]);
+    const timer = setTimeout(() => void follow(), READING_LOST_MS);
+    return () => clearTimeout(timer);
+  }, [pendingKey, follow]);
 
   const read = useCallback(async ({ transactionId }: DocumentListItem, pick?: ReadWith) => {
+    look.current++; // a look already on its way doesn't know about this
     setDocuments((docs) => withPaymentReading(docs, transactionId, { status: 'queued' }));
     try {
       await apiClient.post(`transactions/${transactionId}/receipt`, pick ?? {});
+      void follow();
     } catch (err) {
       const error = errorText(err, "The receipt couldn't be read. Try again.");
       setDocuments((docs) => withPaymentReading(docs, transactionId, { status: 'failed', error }));
     }
-  }, []);
+  }, [follow]);
 
   return {
     documents,

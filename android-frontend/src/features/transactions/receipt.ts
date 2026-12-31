@@ -38,8 +38,11 @@ export interface ReceiptView {
   suggestion?: ReceiptSuggestion;
 }
 
-/** How often to look while a receipt is being read. */
-export const RECEIPT_POLL_MS = 3000;
+/**
+ * When to look again at a reading nothing was heard of. By then the server calls
+ * it lost (service.receiptWait), which no update announces.
+ */
+export const READING_LOST_MS = 10 * 60_000 + 5000;
 
 /** What an item that needs a choice says. */
 export const ASK_NOTE = 'You file this in more than one place. Choose a category.';

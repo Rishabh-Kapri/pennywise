@@ -24,6 +24,10 @@ import (
 type WebsocketService interface {
 	Connect(ctx context.Context, w http.ResponseWriter, r *http.Request) error
 	SendNotification(ctx context.Context, budgetId uuid.UUID, eventName string, data any) error
+	// NotifyUser is SendNotification to one member only.
+	NotifyUser(ctx context.Context, budgetID, userID uuid.UUID, eventName string, data any) error
+	// Resync tells every client, whatever its budget, that updates were lost.
+	Resync(ctx context.Context)
 	GetSessions(ctx context.Context) WebsocketSessionsResponse
 	SendTestEvent(ctx context.Context, eventName string, data any, roomID *string) error
 }
@@ -121,6 +125,14 @@ func (s *websocketService) SendNotification(
 	eventName string,
 	data any,
 ) error {
+	return s.notify(budgetId, nil, eventName, data)
+}
+
+func (s *websocketService) NotifyUser(_ context.Context, budgetID, userID uuid.UUID, eventName string, data any) error {
+	return s.notify(budgetID, &userID, eventName, data)
+}
+
+func (s *websocketService) notify(budgetID uuid.UUID, userID *uuid.UUID, eventName string, data any) error {
 	dataJSON, err := json.Marshal(data)
 	if err != nil {
 		return errs.Wrap(errs.CodeInternalError, "failed to marshal data for notification", err)
@@ -128,10 +140,16 @@ func (s *websocketService) SendNotification(
 	message := sharedModel.Message{
 		EventName: eventName,
 		Data:      dataJSON,
-		BudgetID:  budgetId,
+		BudgetID:  budgetID,
+		UserID:    userID,
 	}
 	s.hub.Broadcast(message, nil)
 	return nil
+}
+
+func (s *websocketService) Resync(ctx context.Context) {
+	logger.Logger(ctx).Info("job updates may have been lost, telling clients to reload")
+	s.hub.BroadcastAll(sharedModel.EventResync)
 }
 
 func (s *websocketService) GetSessions(ctx context.Context) WebsocketSessionsResponse {

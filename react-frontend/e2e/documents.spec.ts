@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { day, demo } from './support';
+import { day, demo, jobUpdates } from './support';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
@@ -7,6 +7,7 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 // setting, the unread count and the documents are real.
 test('documents show what was read, and read what was not', async ({ page }) => {
   const api = await demo(page);
+  const jobUpdate = await jobUpdates(page);
   const name = `Mart ${Date.now()}`;
   const payee = await api.post('payees', { name });
   const food = (await api.get('categories')).find((c: { isSystem?: boolean; hidden?: boolean }) => !c.isSystem && !c.hidden);
@@ -52,6 +53,7 @@ test('documents show what was read, and read what was not', async ({ page }) => 
   await expect(row.getByText('Waiting to be read')).toBeVisible();
   await expect(card.getByText(/n't been read/)).toHaveCount(0);
   reading = { status: 'failed', error: 'No AI model is set up for receipts.' };
+  await jobUpdate('receipt.read', 'queued');
   await expect(row.getByText('No AI model is set up for receipts.')).toBeVisible({ timeout: 10_000 });
 
   let asked = 0;
@@ -60,6 +62,7 @@ test('documents show what was read, and read what was not', async ({ page }) => 
     return route.fulfill({ status: 202, json: { status: 'reading' } });
   });
   reading = { status: 'reading' };
+  await jobUpdate('receipt.read', 'queued');
   await row.getByRole('button', { name: 'Try again' }).click();
   await expect(row.getByText(/Waiting to be read|Being read/)).toBeVisible();
   await expect(row.getByRole('button', { name: /Read|Try again/ })).toHaveCount(0);
@@ -69,6 +72,7 @@ test('documents show what was read, and read what was not', async ({ page }) => 
     extras: [{ name: 'Total discount', amount: -40.5, included: true }],
     items: items.map((item, i) => ({ name: item, what: i === 0 ? 'milk' : undefined, amount: 50, category: food.name })),
   };
+  await jobUpdate('receipt.read', 'succeeded');
   await expect(row.getByText('Freshbasket · 20 Dec 2026')).toBeVisible({ timeout: 10_000 });
   await expect(row.getByText(`milk · ${food.name}`)).toBeVisible();
   await expect(row.getByText('TATA SALT 1KG')).toHaveCount(0);
@@ -83,6 +87,7 @@ test('documents show what was read, and read what was not', async ({ page }) => 
 
   // A cloud model is kept from receipts, so sending it one takes a clear yes.
   reading = { status: 'failed', error: "The receipt couldn't be read." };
+  await jobUpdate('receipt.read', 'queued');
   await expect(row.getByText("The receipt couldn't be read.")).toBeVisible({ timeout: 10_000 });
   const aiModel = (slug: string, provider: string) => ({ id: slug, slug, provider, providerId: provider, kind: 'chat', enabled: true, isDefault: false, priority: 1 });
   await page.route('**/api/ai-providers', (route) => route.fulfill({ json: ['ollama', 'openrouter'].map((provider) => ({ id: provider, provider, enabled: true })) }));
@@ -111,6 +116,7 @@ test('documents show what was read, and read what was not', async ({ page }) => 
   expect(sent).toEqual([{ modelId: 'qwen' }, { modelId: 'haiku', ignorePrivacy: true }]);
 
   reading = { status: 'ready', shop: 'Freshbasket', date: '2026-12-20', total: 345, items: [{ name: 'AMUL TAAZA 500ML', amount: 345 }] };
+  await jobUpdate('receipt.read', 'queued');
   await expect(row.getByText('Freshbasket · 20 Dec 2026')).toBeVisible({ timeout: 10_000 });
   await page.screenshot({ path: 'test-results/documents-phone.png' });
   await page.getByRole('radio', { name: 'Grid' }).click();

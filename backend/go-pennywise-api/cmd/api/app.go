@@ -128,6 +128,8 @@ func newApp(
 		Accounts: db.Account,
 		Push:     a.push,
 		Months:   db.MonthReviews,
+
+		Websocket: a.websocket,
 	}
 	return a
 }
@@ -203,6 +205,7 @@ func (a *app) newJobs() service.Jobs {
 		Transactions: a.db.Transaction,
 		LLMModels:    a.db.UserLLMModel,
 		RefetchGmail: service.NewGmailRefetch(a.ingest),
+		Websocket:    a.websocket,
 	})
 }
 

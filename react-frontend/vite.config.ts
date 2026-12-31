@@ -187,6 +187,9 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: process.env.DEV_API_PROXY ? {
+      // The live budget feed is outside /api. Preserve Host for the API's
+      // same-origin WebSocket check on dynamically allocated demo ports.
+      "/ws": { target: process.env.DEV_API_PROXY, ws: true },
       "/api": {
         target: process.env.DEV_API_PROXY, changeOrigin: true, ws: true,
         // Browser requests are same-origin here; the private API sees the proxy.

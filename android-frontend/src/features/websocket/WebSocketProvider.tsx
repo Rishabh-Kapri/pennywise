@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { config } from '../../config/env';
 import { refreshAccessToken, selectAccessToken } from '../auth/store/authSlice';
 import { selectSelectedBudget } from '../budget/store/budgetSlice';
-import { jobsMayHaveChanged } from '../jobs/store/jobSlice';
+import { jobsMayHaveChanged, jobUpdated } from '../jobs/store/jobSlice';
 import { fetchAllTransactions } from '../transactions/store/transactionSlice';
 import { parseJWT } from '../../utils/auth';
 import { useAppDispatch, useAppSelector } from '../../app/hooks';
@@ -14,10 +14,14 @@ import {
   isOwnAgentMessage,
   type WebSocketMessage
 } from './agentRoom';
+import { publishLive } from './live';
 
 const RECONNECT_DELAY_MS = 3000;
 const TOKEN_EXPIRY_BUFFER_MS = 30000;
 const JOB_UPDATE_EVENT = 'pennywise::jobs::update';
+const ALERTS_UPDATE_EVENT = 'pennywise::alerts::update';
+const RESYNC_EVENT = 'pennywise::resync';
+const AGENT_RUN_ENDED_EVENT = 'pennywise::chat::run-ended';
 
 function getWebSocketUrl(accessToken: string, budgetId: string) {
   const apiUrl = new URL(config.apiBaseUrl);
@@ -104,6 +108,7 @@ export function WebSocketProvider() {
         dispatch(jobsMayHaveChanged());
         subscribedAgentRoomsRef.current.clear();
         subscribeToAgentRooms(followedChatsRef.current, currentBudgetIdRef.current, currentUserIdRef.current);
+        publishLive({ type: 'synced' });
       };
       socket.onmessage = (event) => {
         try {
@@ -121,7 +126,22 @@ export function WebSocketProvider() {
           }
 
           if (message.eventName === JOB_UPDATE_EVENT) {
+            const update: unknown = typeof message.data === 'string' ? JSON.parse(message.data) : message.data;
+            dispatch(jobUpdated((update ?? {}) as { type?: string }));
+          }
+
+          if (message.eventName === RESYNC_EVENT) {
             dispatch(jobsMayHaveChanged());
+            publishLive({ type: 'synced' });
+          }
+
+          if (message.eventName === AGENT_RUN_ENDED_EVENT && message.data) {
+            const { runId } = (typeof message.data === 'string' ? JSON.parse(message.data) : message.data) as { runId: string };
+            publishLive({ type: 'runEnded', runId });
+          }
+
+          if (message.eventName === ALERTS_UPDATE_EVENT) {
+            publishLive({ type: 'alerts' });
           }
 
           if (

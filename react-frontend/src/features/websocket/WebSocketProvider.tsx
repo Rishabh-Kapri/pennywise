@@ -11,7 +11,15 @@ import { refreshTransactionList } from '@/features/transactions/store/transactio
 import { apiClient } from '@/utils/api';
 import { parseJWT } from '@/utils/auth.utils';
 import { agentRoomId, agentRoomSubscription, isOwnAgentMessage, publishAgentMessage } from '@/features/agent/protocol';
-import { JOB_UPDATE_EVENT, TRANSACTION_CREATED_EVENT, type WebSocketMessage } from './events';
+import {
+  AGENT_RUN_ENDED_EVENT,
+  ALERTS_UPDATE_EVENT,
+  JOB_UPDATE_EVENT,
+  RESYNC_EVENT,
+  TRANSACTION_CREATED_EVENT,
+  type WebSocketMessage,
+} from './events';
+import { publishLive } from './live';
 
 const RECONNECT_DELAY_MS = 3000;
 const TOKEN_EXPIRY_BUFFER_MS = 30000;
@@ -125,6 +133,7 @@ export function WebSocketProvider() {
         // Updates sent while the socket was down are gone.
         dispatch(jobsMayHaveChanged());
         subscribeToAgentRooms(followedChatsRef.current, currentBudgetIdRef.current, currentUserIdRef.current);
+        publishLive({ type: 'synced' });
       };
 
       socket.onmessage = (event) => {
@@ -145,6 +154,20 @@ export function WebSocketProvider() {
             if (update?.jobId) {
               dispatch(jobUpdated(update));
             }
+          }
+
+          if (message.eventName === RESYNC_EVENT) {
+            dispatch(jobsMayHaveChanged());
+            publishLive({ type: 'synced' });
+          }
+
+          if (message.eventName === ALERTS_UPDATE_EVENT) {
+            publishLive({ type: 'alerts' });
+          }
+
+          if (message.eventName === AGENT_RUN_ENDED_EVENT && message.data) {
+            const { runId } = (typeof message.data === 'string' ? JSON.parse(message.data) : message.data) as { runId: string };
+            publishLive({ type: 'runEnded', runId });
           }
 
           if (

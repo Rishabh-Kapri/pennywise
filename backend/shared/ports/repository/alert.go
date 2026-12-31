@@ -9,8 +9,9 @@ import (
 
 type AlertRepository interface {
 	// SyncAlerts makes current the budget's open alerts: new ones are added,
-	// changed wording is updated and the rest are resolved.
-	SyncAlerts(ctx context.Context, budget uuid.UUID, current []model.Alert) error
+	// changed wording is updated and the rest are resolved. It reports whether
+	// that changed any.
+	SyncAlerts(ctx context.Context, budget uuid.UUID, current []model.Alert) (bool, error)
 	// ClaimPushes returns the open alerts nobody was notified about and marks
 	// them notified, so two instances can't both send one.
 	ClaimPushes(ctx context.Context, budget uuid.UUID) ([]model.Alert, error)
