@@ -8,6 +8,7 @@ import (
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/google/uuid"
 )
 
@@ -23,6 +24,10 @@ func (r *recordingWebsocket) GetSessions(context.Context) WebsocketSessionsRespo
 	return WebsocketSessionsResponse{}
 }
 func (r *recordingWebsocket) SendTestEvent(context.Context, string, any, *string) error { return nil }
+func (r *recordingWebsocket) Resync(context.Context)                                    { r.events = append(r.events, model.EventResync) }
+func (r *recordingWebsocket) NotifyUser(ctx context.Context, budget, _ uuid.UUID, event string, data any) error {
+	return r.SendNotification(ctx, budget, event, data)
+}
 func (r *recordingWebsocket) SendNotification(_ context.Context, budget uuid.UUID, event string, _ any) error {
 	r.budgets, r.events = append(r.budgets, budget), append(r.events, event)
 	return nil
@@ -72,4 +77,24 @@ func TestJobUpdateForwarder(t *testing.T) {
 			t.Fatalf("sent to %v", ws.budgets)
 		}
 	})
+}
+
+// The store makes these changes, not the broker, so nothing else announces them.
+func TestJobActionsAnnounceWhatAPersonChanged(t *testing.T) {
+	budget := uuid.New()
+	ctx := utils.WithBudgetRole(utils.WithUserID(ownerAccessContext(budget), uuid.New()), model.BudgetRoleOwner)
+	j := &job.Job{ID: uuid.New(), BudgetID: &budget, Payload: []byte(`{}`)}
+	ws := &recordingWebsocket{}
+	svc := newTestJobs(&fakeJobStore{jobs: map[uuid.UUID]*job.Job{j.ID: j}}, nil, fakeConnections{}, nil)
+	svc.websocket = ws
+
+	if err := svc.Cancel(ctx, j.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Retry(ctx, j.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(ws.events) != 2 || ws.events[0] != model.EventJobUpdate || ws.budgets[0] != budget {
+		t.Fatalf("sent %v to %v", ws.events, ws.budgets)
+	}
 }

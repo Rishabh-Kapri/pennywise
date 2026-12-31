@@ -125,17 +125,17 @@ func TestReceipts(t *testing.T) {
 	}
 
 	require.Equal(t, model.ReceiptNotRead, status())
-	_, err := s.Read(ctx, id)
+	_, err := s.Read(ctx, id, nil)
 	require.ErrorContains(t, err, "Attach a receipt first")
 
 	bill := model.TransactionDocument{ID: uuid.New(), FromBill: true}
 	store.documents = []model.TransactionDocument{bill}
-	_, err = s.Read(ctx, id)
+	_, err = s.Read(ctx, id, nil)
 	require.ErrorContains(t, err, "Attach a receipt first", "a bill's PDF never goes to the receipt model")
 
 	store.documents = []model.TransactionDocument{{ID: uuid.New()}, {ID: uuid.New()}, bill}
 	for range 2 { // asking twice reads once
-		view, err := s.Read(ctx, id)
+		view, err := s.Read(ctx, id, nil)
 		require.NoError(t, err)
 		require.Equal(t, model.ReceiptReading, view.Status)
 	}
@@ -168,12 +168,12 @@ func TestReceipts(t *testing.T) {
 	store.read.Receipt = nil
 	store.read.RequestedAt = time.Now().Add(-time.Hour)
 	require.Equal(t, model.ReceiptFailed, status())
-	_, err = s.Read(ctx, id) // a lost reading can be asked for again
+	_, err = s.Read(ctx, id, nil) // a lost reading can be asked for again
 	require.NoError(t, err)
 	require.Len(t, store.payloads, 2)
 
 	txn.txn.Amount = 100
-	_, err = s.Read(ctx, id)
+	_, err = s.Read(ctx, id, nil)
 	require.ErrorContains(t, err, "Only a payment")
 }
 

@@ -10,6 +10,8 @@ import (
 
 var ErrAuditConflict = errors.New("operation unavailable or changed")
 
+var ErrUndoClosedAccount = errors.New("Reopen the closed account before undoing this change.")
+
 type AuditedTxn interface {
 	Do(context.Context, model.AuditOperation, func(context.Context) error) error
 }

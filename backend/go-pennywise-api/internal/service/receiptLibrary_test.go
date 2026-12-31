@@ -20,6 +20,11 @@ type libraryStore struct {
 	unread       []uuid.UUID
 	page         []model.DocumentListItem
 	runAt        time.Time
+	calls        []model.ReadingCall
+}
+
+func (s *libraryStore) Calls(context.Context, uuid.UUID, []uuid.UUID) ([]model.ReadingCall, error) {
+	return s.calls, nil
 }
 
 func (s *libraryStore) Automatic(context.Context, uuid.UUID) (bool, bool, error) {
@@ -152,4 +157,66 @@ func TestReadingMarksADiscountAlreadyInThePrices(t *testing.T) {
 	require.False(t, got.Extras[1].Included)
 	require.False(t, r.Extras[0].Included, "the stored reading stays as it was read")
 	require.False(t, documentReading(model.ReceiptRead{Receipt: &r}, 500, nil).Extras[0].Included)
+}
+
+type ownersModels []model.UserLLMModel
+
+func (m ownersModels) ListUsableForBudget(context.Context, uuid.UUID, ...model.LLMModelKind) ([]model.UserLLMModel, error) {
+	return m, nil
+}
+
+func TestReadWithAPickedModel(t *testing.T) {
+	store, library, id, ctx := newLibrary(-100)
+	cloud := model.UserLLMModel{ID: uuid.New(), Kind: model.LLMModelChat, Provider: model.LLMProviderOpenRouter, Slug: "haiku"}
+	s := library.Receipts
+	s.Models = ownersModels{cloud}
+	owner := utils.WithBudgetRole(ctx, model.BudgetRoleOwner)
+	pick := &model.ReceiptModel{ID: cloud.ID, IgnorePrivacy: true}
+
+	_, err := s.Read(utils.WithBudgetRole(ctx, model.BudgetRoleEditor), id, pick)
+	require.ErrorIs(t, err, errOwnerOnly)
+	_, err = s.Read(owner, id, &model.ReceiptModel{ID: cloud.ID})
+	require.ErrorContains(t, err, "privacy settings")
+	require.Empty(t, store.payloads)
+
+	_, err = s.Read(owner, id, pick)
+	require.NoError(t, err)
+	require.Contains(t, store.payloads[0], `"model":{"modelId":"`+cloud.ID.String()+`","ignorePrivacy":true}`)
+
+	// One waiting for the owner's server is replaced; one being read isn't.
+	store.read.JobStatus = "queued"
+	_, err = s.Read(owner, id, pick)
+	require.NoError(t, err)
+	require.Len(t, store.payloads, 2)
+	store.read.JobStatus = "running"
+	_, err = s.Read(owner, id, pick)
+	require.ErrorContains(t, err, "being read right now")
+
+	// A bill's PDF has the owner's address on it, so no pick opens it.
+	store.read, store.documents[0].FromBill = nil, true
+	_, err = s.Read(owner, id, pick)
+	require.ErrorContains(t, err, "Attach a receipt first")
+	require.Len(t, store.payloads, 2)
+}
+
+func TestLibrarySaysHowAReceiptWasRead(t *testing.T) {
+	store, library, id, ctx := newLibrary(-100)
+	library.Receipts.Categories = receiptCategories{}
+	doc, jobID := store.documents[0].ID, uuid.New()
+	store.page = []model.DocumentListItem{{TransactionDocument: model.TransactionDocument{ID: doc, TransactionID: id}, Readable: true}}
+	store.read = &model.ReceiptRead{TransactionID: id, DocumentIDs: []uuid.UUID{doc}, JobID: &jobID, Attempts: 2, PrivacyIgnored: true, Error: "no"}
+	run := func(role model.BudgetRole) *model.ReadingRun {
+		t.Helper()
+		page, err := library.List(utils.WithBudgetRole(ctx, role), model.DocumentFilter{})
+		require.NoError(t, err)
+		return page.Data[0].Reading.Run
+	}
+	require.Nil(t, run(model.BudgetRoleOwner), "no model was asked yet")
+
+	store.calls = []model.ReadingCall{{JobID: jobID, Model: "gemma", Error: "out of memory"}}
+	got := run(model.BudgetRoleOwner)
+	require.Equal(t, 2, got.Attempts)
+	require.True(t, got.PrivacyIgnored)
+	require.Equal(t, "out of memory", got.Calls[0].Error)
+	require.Empty(t, run(model.BudgetRoleEditor).Calls[0].Error, "the provider's words are the owner's")
 }

@@ -34,7 +34,7 @@ var refundPurchases = `transactions t WHERE t.budget_id=n.budget_id AND NOT t.de
  AND -t.amount::numeric(14,2)>=n.amount AND t.date::date BETWEEN n.received_on-180 AND n.received_on
  AND (EXISTS (SELECT FROM payees p WHERE p.id=t.payee_id AND ` + soundsLike("p.name", "n.party") + `)
   OR EXISTS (SELECT FROM transaction_sources s WHERE s.transaction_id=t.id AND s.budget_id=t.budget_id AND ` + soundsLike("s.merchant", "n.party") + `))
- AND n.amount+coalesce((SELECT sum(e.amount) FROM expected_payments e WHERE e.transaction_id=t.id AND e.kind='refund' AND e.closed_at IS NULL),0)<=-t.amount::numeric(14,2)`
+ AND n.amount<=` + refundLimit("NULL::uuid")
 
 func (r *expectedPaymentRepo) RefundNotices(ctx context.Context, b uuid.UUID) ([]model.RefundNotice, error) {
 	out := []model.RefundNotice{}

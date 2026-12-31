@@ -239,6 +239,10 @@ type TransactionCreateResult struct {
 	// budget ends in its digits. Nothing was created; the message waits for a
 	// person to pick the account.
 	UnknownAccount *string `json:"unknownAccount,omitempty"`
+	// ClosedAccount says which closed account the payment would put money in:
+	// the one chosen for it, or the other side of a transfer. Nothing was
+	// created; a person reopens the account or picks another.
+	ClosedAccount string `json:"closedAccount,omitempty"`
 	// UnknownCategory is the category the prediction named when it isn't one
 	// a transaction can be filed under (hidden, deleted, Ready to Assign, or
 	// a name two categories share). Nothing was created; a person picks one.

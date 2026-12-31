@@ -13,3 +13,7 @@ var ErrStale = errors.New("changed since it was read")
 // ErrInUse is returned when a row can't be removed because something still
 // depends on it.
 var ErrInUse = errors.New("still in use")
+
+// ErrDuplicate is returned when another live row already holds a value that
+// must be unique.
+var ErrDuplicate = errors.New("already in use")

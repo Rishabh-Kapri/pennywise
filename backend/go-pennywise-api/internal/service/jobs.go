@@ -31,12 +31,13 @@ type JobDeps struct {
 	LLMModels    repository.UserLLMModelRepository
 	// RefetchGmail is nil without ingest.
 	RefetchGmail GmailRefetch
+	Websocket    WebsocketService
 }
 
 func NewJobs(d JobDeps) Jobs {
 	jobs := budgetJobs{store: d.Store, connections: d.Connections}
 	messages := messageStates{repo: d.Messages, jobs: jobs, broker: d.Broker}
-	actions := &JobActions{jobs: jobs, messages: messages, transactions: d.Transactions}
+	actions := &JobActions{jobs: jobs, messages: messages, transactions: d.Transactions, websocket: d.Websocket}
 	return Jobs{
 		Queries: &JobQueries{jobs: jobs, statements: d.Statements, uploads: d.Uploads, reads: d.Reads, usage: d.Usage, payments: d.Transactions},
 		Actions: actions,

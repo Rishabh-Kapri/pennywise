@@ -10,12 +10,16 @@ import {
   type PayeeRuleInput
 } from './store/payeeSlice';
 import type { Payee, PayeeRule } from './types';
+import { errorMessage } from '../../utils/errors';
 import { useAlertedAction } from '../../utils/useAlertedAction';
+
+/** A rejected thunk gives a plain object, so its reason needs errorMessage. */
+const describeFailure = (err: unknown) => errorMessage(err, 'Please try again.');
 
 /** What can be done to one payee. `onGone` runs once it has been deleted or merged away. */
 export function usePayeeActions(payee: Payee, transactionCount: number, ruleCount: number, onGone: () => void) {
   const dispatch = useAppDispatch();
-  const { busy: saving, run } = useAlertedAction();
+  const { busy: saving, run } = useAlertedAction(describeFailure);
   const payeeId = payee.id as string;
 
   const rename = (name: string) => run(() => dispatch(renamePayee({ id: payeeId, name })).unwrap(), "Couldn't rename");

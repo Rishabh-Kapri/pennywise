@@ -50,7 +50,7 @@ test('a prepayment shortens the loan or lowers its EMI', async ({ page }) => {
   await expect(section.getByText(/^About \d+ fewer EMIs\.$/)).toBeVisible();
   await page.screenshot({ path: 'test-results/prepayment-term.png' });
   await section.getByRole('button', { name: 'Save prepayment' }).click();
-  await expect(section.getByText('Shorter term')).toBeVisible();
+  await expect(section.getByText('Shorter term', { exact: true })).toBeVisible();
   const after = await month(home, 2);
   const days = new Date(Date.UTC(now.getFullYear(), now.getMonth() - 2, 0)).getUTCDate();
   expect(after.interest - before.interest).toBeCloseTo(20000 * 0.01 * (20 / days), 2);

@@ -90,3 +90,58 @@ func TestDisconnectUserClosesOnlyTheirSockets(t *testing.T) {
 	}
 	_ = kept
 }
+
+func TestBroadcastAllReachesEveryBudget(t *testing.T) {
+	budgetID := uuid.New()
+	hub, dial := dialPair(t, budgetID)
+	conn := dial(uuid.New())
+	waitForSessions(t, hub, budgetID, 1)
+
+	hub.BroadcastAll(sharedModel.EventResync)
+
+	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+	var got sharedModel.Message
+	require.NoError(t, conn.ReadJSON(&got))
+	require.Equal(t, sharedModel.EventResync, got.EventName)
+	require.Equal(t, budgetID, got.BudgetID)
+}
+
+// Clients don't poll, so one that can't keep up has to reconnect, which is
+// when it reloads.
+func TestClientThatMissesAnUpdateIsDisconnected(t *testing.T) {
+	budgetID := uuid.New()
+	hub := NewConnectionHub()
+	up := websocket.Upgrader{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if conn, err := up.Upgrade(w, r, nil); err == nil {
+			hub.Register(budgetID, uuid.New(), conn) // no Write loop: stuck
+		}
+	}))
+	t.Cleanup(srv.Close)
+	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { conn.Close() })
+	waitForSessions(t, hub, budgetID, 1)
+
+	hub.Broadcast(sharedModel.Message{EventName: sharedModel.EventJobUpdate, BudgetID: budgetID}, nil)
+
+	require.Empty(t, hub.GetSocketSessions(budgetID))
+	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+	_, _, err = conn.ReadMessage()
+	require.Error(t, err)
+}
+
+func TestMessageForOneMemberReachesOnlyThem(t *testing.T) {
+	budgetID, me := uuid.New(), uuid.New()
+	hub, dial := dialPair(t, budgetID)
+	mine, other := dial(me), dial(uuid.New())
+	waitForSessions(t, hub, budgetID, 2)
+
+	hub.Broadcast(sharedModel.Message{EventName: sharedModel.EventAgentRunEnded, BudgetID: budgetID, UserID: &me}, nil)
+
+	var got sharedModel.Message
+	_ = mine.SetReadDeadline(time.Now().Add(time.Second))
+	require.NoError(t, mine.ReadJSON(&got))
+	_ = other.SetReadDeadline(time.Now().Add(150 * time.Millisecond))
+	require.Error(t, other.ReadJSON(&got), "another member heard of my chat")
+}

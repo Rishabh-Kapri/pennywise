@@ -3,13 +3,37 @@ on:
   pull_request:
   push:
     branches: [dev, master]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: validate-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.select.outputs.go }}
+      web: ${{ steps.select.outputs.web }}
+      android: ${{ steps.select.outputs.android }}
+      smoke: ${{ steps.select.outputs.smoke }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # PR merge commits have the target branch as their first parent.
+          fetch-depth: 2
+      - id: select
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] && ! git cat-file -e "$BASE_SHA"; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA" || export BASE_SHA=''
+          fi
+          python3 scripts/ci-changes.py
+
   go:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,8 +41,72 @@ jobs:
         with:
           go-version: '1.26.x'
           cache-dependency-path: backend/*/go.sum
-      - run: make check-go
+      - run: make check-go GO_TEST_FLAGS="-coverprofile=$RUNNER_TEMP/go.out"
+      - name: Report Go unit coverage
+        working-directory: backend
+        run: |
+          go tool cover -html="$RUNNER_TEMP/go.out" -o "$RUNNER_TEMP/go.html"
+          go tool cover -func="$RUNNER_TEMP/go.out" | tail -1 >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: go-unit-coverage
+          path: |
+            ${{ runner.temp }}/go.out
+            ${{ runner.temp }}/go.html
+
+  integration:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: disposable
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: backend/*/go.sum
+      - run: make check-integration
+        env:
+          PENNYWISE_TEST_DATABASE_URL: postgres://postgres:disposable@127.0.0.1:5432/postgres?sslmode=disable
+          PENNYWISE_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+
+  android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: android-frontend/package-lock.json
+      - run: npm ci --prefer-offline --no-audit
+      - run: npm run test:coverage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-unit-coverage
+          path: android-frontend/coverage.lcov
+      - run: npm run typecheck
+
   web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,9 +115,16 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: react-frontend/package-lock.json
-      - run: npm --prefix react-frontend ci
-      - run: make check-web
-  smoke:
+      - run: npm --prefix react-frontend ci --prefer-offline --no-audit
+      - run: make -j4 check-web WEB_TEST=test:coverage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-unit-coverage
+          path: react-frontend/coverage/
+
+  demo:
+    needs: changes
+    if: needs.changes.outputs.smoke == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,15 +133,92 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: react-frontend/package-lock.json
-      - run: npm --prefix react-frontend ci
-      - run: npx playwright install --with-deps chromium
-        working-directory: react-frontend
-      - run: make smoke
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: |
+            backend/go-pennywise-api/go.sum
+            backend/cipher/go.sum
+            backend/shared/go.sum
+      - name: Build demo once for every shard
+        env:
+          CGO_ENABLED: '0'
+          GOWORK: 'off'
+          VITE_API_URL: /api
+          VITE_DEMO_MODE: 'true'
+        run: |
+          mkdir bin
+          (
+            cd backend/go-pennywise-api
+            go build -mod=mod -ldflags="-s -w" -o ../../bin/ ./cmd/api ./cmd/migrations
+            cd ../cipher
+            go build -mod=mod -ldflags="-s -w" -o ../../bin/cipher ./cmd/api
+          ) &
+          backend=$!
+          npm --prefix react-frontend ci --prefer-offline --no-audit
+          (cd react-frontend && npx vite build)
+          wait "$backend"
+          # Tar retains executable permissions across artifact upload/download.
+          tar -cf demo.tar bin react-frontend/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-${{ github.run_attempt }}
+          path: demo.tar
+          retention-days: 1
+    outputs:
+      artifact: demo-${{ github.run_attempt }}
+
+  browser:
+    needs: demo
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: react-frontend/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.demo.outputs.artifact }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('react-frontend/package-lock.json') }}
+      - name: Prepare demo and Chromium
+        env:
+          SMOKE_BIN: ${{ github.workspace }}/bin
+        run: |
+          tar -xf demo.tar
+          ./scripts/dev.sh pull --ignore-buildable &
+          images=$!
+          cd react-frontend
+          npm ci --prefer-offline --no-audit
+          npx playwright install --only-shell chromium
+          node -e "require('playwright').chromium.launch().then(b => b.close())" ||
+            npx playwright install-deps chromium
+          wait "$images"
+      - name: Run browser tests
+        env:
+          SMOKE_BIN: ${{ github.workspace }}/bin
+        run: ./scripts/smoke.sh --fully-parallel --workers=1 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: smoke-failure
+          name: smoke-failure-${{ matrix.shard }}
           path: |
             artifacts/
             react-frontend/playwright-report/
             react-frontend/test-results/
+
+  # Keep the existing required check. A failed selector must never bypass tests.
+  smoke:
+    needs: [changes, demo, browser]
+    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.smoke == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.changes.result }}:${{ needs.demo.result }}:${{ needs.browser.result }}" = success:success:success

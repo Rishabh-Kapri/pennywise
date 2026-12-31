@@ -93,6 +93,7 @@ backend/go-pennywise-api/api
 /artifacts/
 react-frontend/playwright-report/
 react-frontend/test-results/
+/android-frontend/coverage.lcov
 
 # Saved emails are private
 *.eml

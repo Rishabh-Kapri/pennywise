@@ -17,13 +17,13 @@ func TestDeliverSurvivesAClosedClient(t *testing.T) {
 
 func TestDeliverGivesUpOnAStuckClient(t *testing.T) {
 	c := &Client{Send: make(chan sharedModel.Message)} // nothing reading
-	done := make(chan struct{})
-	go func() {
-		deliver(c, sharedModel.Message{}, 10*time.Millisecond)
-		close(done)
-	}()
+	done := make(chan bool)
+	go func() { done <- deliver(c, sharedModel.Message{}, 10*time.Millisecond) }()
 	select {
-	case <-done:
+	case sent := <-done:
+		if sent {
+			t.Fatal("deliver says a client that isn't reading got the message")
+		}
 	case <-time.After(time.Second):
 		t.Fatal("deliver blocked on a client that isn't reading")
 	}

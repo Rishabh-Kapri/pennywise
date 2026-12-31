@@ -64,6 +64,14 @@ func TestLinkedLoans(t *testing.T) {
 		total += f.Out
 	}
 	require.Equal(t, 610., total)
+	// A payment shared by two loans shows only the filtered loan's part.
+	flows, err = report.GetTransferFlowRows(ctx, model.ReportParams{BudgetID: b, Start: "2026-02-01", End: "2026-04-01", AccountIDs: []uuid.UUID{other}})
+	require.NoError(t, err)
+	require.Len(t, flows, 2)
+	for _, f := range flows {
+		require.Equal(t, other, f.AccountID)
+		require.Equal(t, 100., f.Out)
+	}
 	var impact float64
 	require.NoError(t, m.pool.QueryRow(ctx, `SELECT sum(activity) FROM category_flows WHERE budget_id=$1 AND category_id=$2`, b, m.categories[0]).Scan(&impact))
 	require.Equal(t, -610., impact)

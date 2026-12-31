@@ -26,6 +26,7 @@ func (h AssetValuations) Save(c *gin.Context) {
 		err := h.Service.Save(c.Request.Context(), id, body.AsOf, body.Value)
 		errorMap{cases: []errorCase{
 			{service.ErrInvalidValuation, 400, ""},
+			{repository.ErrAssetClosed, 409, ""},
 			{repository.ErrNotFound, 404, "Only asset accounts have a value"},
 		}, fallback: "Could not save the value"}.answer(c, 200, gin.H{"saved": true}, err)
 	}

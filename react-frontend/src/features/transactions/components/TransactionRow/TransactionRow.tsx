@@ -1,5 +1,6 @@
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { VirtualRowProps } from '@/components/common/VirtualList/VirtualList';
+import type { BulkSelection } from '../../hooks/useBulkSelection';
 import { isSplit } from '../../split';
 import type { ListItem, Transaction, TransactionColumns } from '../../types/transaction.types';
 import { MonthHeader } from '../Transaction/MonthHeader';
@@ -20,7 +21,7 @@ export interface Props {
   selectedTxn: Transaction | null;
   inlineEditingId: string | null;
   /** Ticked rows. Separate from selectedTxn, which is the row open in the panel. */
-  tickedIds: Set<string>;
+  ticked: BulkSelection['ticked'];
   onSelect: (txn: Transaction) => void;
   onEditInline: (txn: Transaction | null) => void;
   onInputBlur: (key: keyof Transaction, value: string) => void;
@@ -59,7 +60,7 @@ function TransactionCells({
   isAddingNew,
   selectedTxn,
   inlineEditingId,
-  tickedIds,
+  ticked,
   onSelect,
   onEditInline,
   onInputBlur,
@@ -120,7 +121,7 @@ function TransactionCells({
       <SelectBox
         inRow
         aria-label={`Select ${txn.payeeName || 'transaction'}`}
-        checked={tickedIds.has(txn.id as string)}
+        checked={ticked.has(txn.id as string)}
         onChange={() => onToggleTicked(txn.id as string)}
       />
       {cols.map((col) => {

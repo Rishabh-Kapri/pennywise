@@ -55,6 +55,17 @@ type ReceiptReadPayload struct {
 	UploadID *uuid.UUID `json:"uploadId,omitempty"`
 	// Trigger is why it is read, blank when someone asked for this one and waits.
 	Trigger ReceiptTrigger `json:"trigger,omitempty"`
+	// Model is the one the owner picked for this reading. Nil: the usual one.
+	Model *ReceiptModel `json:"model,omitempty"`
+}
+
+// ReceiptModel is a model picked to read one receipt with. Categories are still
+// chosen by the usual model.
+type ReceiptModel struct {
+	ID uuid.UUID `json:"modelId"`
+	// IgnorePrivacy sends it the receipt even if its privacy settings keep
+	// receipts from it. For this reading only.
+	IgnorePrivacy bool `json:"ignorePrivacy,omitempty"`
 }
 
 // ReceiptTrigger marks a reading nobody is waiting for. Those are done one at a
@@ -91,6 +102,9 @@ type ReceiptRead struct {
 	JobID         *uuid.UUID
 	// JobStatus is empty when the job is gone.
 	JobStatus string
+	Attempts  int
+	// PrivacyIgnored: the owner sent it past the model's privacy settings.
+	PrivacyIgnored bool
 }
 
 // Pending: the job reading it is waiting for its turn or running.
@@ -114,6 +128,34 @@ type DocumentReading struct {
 	Total  float64        `json:"total,omitempty"`
 	// Problem is what doesn't add up, in words.
 	Problem string `json:"problem,omitempty"`
+	// Run is how it was read, nil when no model was asked yet.
+	Run *ReadingRun `json:"run,omitempty"`
+}
+
+// ReadingRun is the technical side of a reading.
+type ReadingRun struct {
+	RequestedAt    time.Time     `json:"requestedAt"`
+	Attempts       int           `json:"attempts"`
+	PrivacyIgnored bool          `json:"privacyIgnored,omitempty"`
+	Calls          []ReadingCall `json:"calls"`
+}
+
+// ReadingCall is one model call of a reading, failed ones too.
+type ReadingCall struct {
+	JobID        uuid.UUID       `json:"-"`
+	Purpose      LLMUsagePurpose `json:"purpose"`
+	Provider     string          `json:"provider"`
+	Model        string          `json:"model"`
+	Cloud        bool            `json:"cloud"`
+	Status       LLMUsageStatus  `json:"status"`
+	LatencyMs    int             `json:"latencyMs"`
+	InputTokens  *int            `json:"inputTokens,omitempty"`
+	OutputTokens *int            `json:"outputTokens,omitempty"`
+	CostMicros   *int64          `json:"costMicros,omitempty"`
+	StopReason   string          `json:"stopReason,omitempty"`
+	// Error is the provider's, for the budget's owner only.
+	Error     string    `json:"error,omitempty"`
+	StartedAt time.Time `json:"startedAt"`
 }
 
 // ReadItem is one line of a receipt.

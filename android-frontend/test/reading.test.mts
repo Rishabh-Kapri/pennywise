@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { finish, test } from './harness.mts';
 import { rupees } from '../src/features/transactions/split.ts';
-import { extraNote, itemNote, pendingPayments, readingText, unreadText, withPaymentReading, withReadings, type DocumentReading } from '../src/features/documents/reading.ts';
+import { callFacts, callPlace, callProblem, extraNote, itemNote, pendingPayments, readingText, runNote, unreadText, withPaymentReading, withReadings, type DocumentReading, type ReadingCall } from '../src/features/documents/reading.ts';
 
 const doc = (id: string, transactionId: string, status?: DocumentReading['status']) => ({
   id,
@@ -30,6 +30,23 @@ await test('says how far a reading got', async () => {
   assert.equal(rupees(-6024.25), '-₹6,024.25');
   assert.equal(unreadText(1), "1 payment has a receipt that hasn't been read.");
   assert.equal(unreadText(15), "15 payments have receipts that haven't been read.");
+});
+
+await test('says which model ran and what it took', async () => {
+  const call: ReadingCall = {
+    purpose: 'receipt_read', provider: 'ollama', model: 'gemma', cloud: false, status: 'ok', latencyMs: 27456,
+    inputTokens: 1764, outputTokens: 57, costMicros: 0, startedAt: ''
+  };
+  assert.equal(callPlace(call), 'your server');
+  assert.equal(callFacts(call), '27.5 s · 1,764 tokens in, 57 out');
+  const cloud = { ...call, cloud: true, provider: 'openrouter', costMicros: 4200, latencyMs: 75_000 };
+  assert.equal(callPlace(cloud), 'openrouter, cloud');
+  assert.equal(callFacts(cloud), '1 min 15 s · 1,764 tokens in, 57 out · $0.0042');
+  assert.match(callFacts({ ...cloud, costMicros: undefined, stopReason: 'max_tokens' }), /cost not reported · cut off at its token limit$/);
+  assert.equal(callProblem(call), '');
+  assert.equal(callProblem({ ...call, status: 'error', error: 'out of memory' }), 'Failed: out of memory');
+  assert.equal(callProblem({ ...call, status: 'error' }), 'Failed');
+  assert.equal(runNote({ requestedAt: '', attempts: 1, calls: [] }), '');
 });
 
 await test('the web app has the same file', async () => {

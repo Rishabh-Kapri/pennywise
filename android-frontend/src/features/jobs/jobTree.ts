@@ -266,6 +266,11 @@ export function isStatementJob(type: string | undefined): boolean {
   return Boolean(type?.startsWith('statement.'));
 }
 
+/** A job reading a receipt or an added bill moved on, so their screens should reload. */
+export function isReceiptJob(type: string | undefined): boolean {
+  return type === 'receipt.read' || type === 'receipt.save';
+}
+
 /** The pipeline ended this message on purpose, so there's no failed job to retry. */
 export function isStopped(row: JobRow): boolean {
   return rowState(row) === 'done' && isStoppedOutcome(rowOutcome(row));

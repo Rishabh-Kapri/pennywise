@@ -8,10 +8,11 @@
     "android": "expo run:android",
     "android:dev": "expo start --android",
     "lint": "eslint .",
-    "test": "npm run test:one -- test/expression.test.mts && npm run test:one -- test/headlessApi.test.mts && npm run test:one -- test/widgetData.test.mts && npm run test:one -- test/pressure.test.mts && npm run test:one -- test/smsForwarder.test.mts && npm run test:one -- test/smsSignOut.test.mts && npm run test:one -- test/smsImport.test.mts && npm run test:one -- test/apiRefresh.test.mts && npm run test:one -- test/jobTree.test.mts && npm run test:one -- test/review.test.mts && npm run test:one -- test/transactionFilters.test.mts && npm run test:one -- test/emoji.test.mts && npm run test:one -- test/historyDisplay.test.mts && npm run test:one -- test/refreshAfterUndo.test.mts && npm run test:one -- test/categoryGoals.test.mts && npm run test:one -- test/previewPlan.test.mts && npm run test:one -- test/latestApk.test.mts && npm run test:one -- test/split.test.mts && npm run test:one -- test/receipt.test.mts && npm run test:one -- test/reading.test.mts && npm run test:one -- test/pickerStart.test.mts && npm run test:one -- test/bill.test.mts && npm run test:one -- test/learned.test.mts && npm run test:one -- test/chatModels.test.mts && npm run test:one -- test/sentRequest.test.mts && npm run test:one -- test/listedModels.test.mts && npm run test:one -- test/agentStream.test.mts",
+    "test": "node --experimental-strip-types --no-warnings --import ./test/register.mjs --test --test-concurrency=4 test/*.test.mts",
     "test:one": "node --experimental-strip-types --no-warnings --import ./test/register.mjs",
     "typecheck": "tsc --noEmit",
-    "ios": "expo run:ios"
+    "ios": "expo run:ios",
+    "test:coverage": "node --experimental-strip-types --no-warnings --import ./test/register.mjs --test --test-concurrency=4 --experimental-test-coverage '--test-coverage-include=**/src/**/*.ts' --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage.lcov test/*.test.mts"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^2.2.0",

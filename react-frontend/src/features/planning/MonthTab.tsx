@@ -48,7 +48,7 @@ function Detail({ month, id }: { month: string; id: string }) {
             <a href={`/transactions/${t.id}`}>
               {t.payee || t.account} <span className={styles.muted}>· {shortDay(t.date)}</span>
             </a>
-            <span className={styles.amount}>{formatCurrency(-t.amount)}</span>
+            <span className={styles.amount}>{formatSignedCurrency(-t.amount)}</span>
           </li>
         ))}
         {data.transactions.length === 0 && <li className={styles.muted}>Nothing spent.</li>}
@@ -68,10 +68,10 @@ function PlanLine({ review, line, max }: { review: MonthReview; line: MonthLine;
         <span className={styles.row}>
           <span className={styles.name}>{line.name}</span>
           <span className={styles.amount}>
-            {formatCurrency(line.spent)} <span className={styles.muted}>of {formatCurrency(plan)}</span>
+            {formatSignedCurrency(line.spent)} <span className={styles.muted}>of {formatCurrency(plan)}</span>
           </span>
         </span>
-        <span className={styles.bar} title={`${formatCurrency(line.spent)} spent, ${formatCurrency(plan)} planned`}>
+        <span className={styles.bar} title={`${formatSignedCurrency(line.spent)} spent, ${formatCurrency(plan)} planned`}>
           {over >= 1 && <span className={styles.barFill} style={{ width: width(line.spent), background: 'var(--pl-second)' }} />}
           <span className={styles.barFill} style={{ width: width(Math.min(line.spent, plan)) }} />
           {plan > 0 && <span className={styles.barMark} style={{ left: width(plan) }} />}
@@ -135,7 +135,7 @@ export function MonthTab() {
             value={totals.planned}
             detail={r.hasPlan ? `${formatCurrency(totals.final)} assigned in the end` : 'What was assigned. No original plan was saved'}
           />
-          <Stat label="Spent" value={totals.spent} detail={totals.planned > 0 ? `${Math.round((totals.spent / totals.planned) * 100)}% of the plan` : undefined} />
+          <Stat label="Spent" value={totals.spent} detail={totals.planned > 0 && totals.spent >= 0 ? `${Math.round((totals.spent / totals.planned) * 100)}% of the plan` : undefined} />
           <Stat
             label={totals.spent > totals.planned ? 'Over plan' : 'Under plan'}
             value={Math.abs(totals.spent - totals.planned)}

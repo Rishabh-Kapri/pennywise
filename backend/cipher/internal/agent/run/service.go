@@ -31,6 +31,11 @@ type RunReader interface {
 	GetRun(ctx context.Context, userID, budgetID, id uuid.UUID) (*sharedModel.AgentRun, error)
 }
 
+// StopWatcher calls check when a run may have been cancelled, until ctx is done.
+type StopWatcher interface {
+	Watch(ctx context.Context, runID uuid.UUID, check func())
+}
+
 type runKey struct {
 	user, budget, id uuid.UUID
 }
@@ -41,10 +46,11 @@ type AgentService struct {
 	agent  *agent.Agent
 	memory *conversation.ContextBuilder
 	titles Titles
+	stops  StopWatcher
 }
 
-func NewAgentService(a *agent.Agent, memory *conversation.ContextBuilder, titles Titles, runs RunReader) *AgentService {
-	return &AgentService{agent: a, memory: memory, titles: titles, runs: runs}
+func NewAgentService(a *agent.Agent, memory *conversation.ContextBuilder, titles Titles, runs RunReader, stops StopWatcher) *AgentService {
+	return &AgentService{agent: a, memory: memory, titles: titles, runs: runs, stops: stops}
 }
 
 func messageText(blocks []sharedModel.ContentBlock) string {
@@ -69,23 +75,15 @@ func (s *AgentService) CancelRun(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-// Watch for a Stop delivered to another replica or a lost cancel request, and
-// for a chat deleted while it is being answered.
+// watchRun cancels the run on a Stop that reached another replica or whose
+// cancel request was lost, and when its chat is deleted.
 func (s *AgentService) watchRun(ctx context.Context, key runKey, cancel context.CancelFunc) {
-	ticker := time.NewTicker(2 * time.Second)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			run, err := s.runs.GetRun(ctx, key.user, key.budget, key.id)
-			if errs.HasCode(err, errs.CodeAgentRunNotFound) || err == nil && run.Status == sharedModel.AgentRunStatusCancelled {
-				cancel()
-				return
-			}
+	s.stops.Watch(ctx, key.id, func() {
+		run, err := s.runs.GetRun(ctx, key.user, key.budget, key.id)
+		if errs.HasCode(err, errs.CodeAgentRunNotFound) || err == nil && run.Status == sharedModel.AgentRunStatusCancelled {
+			cancel()
 		}
-	}
+	})
 }
 
 func (s *AgentService) CreateRun(

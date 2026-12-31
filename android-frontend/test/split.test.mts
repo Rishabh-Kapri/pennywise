@@ -1,3 +1,4 @@
+import { refundRoom } from '../src/features/owed/useExpectedPayments.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { finish, test } from './harness.mts';
@@ -103,6 +104,16 @@ await test('the web carries the same file', async () => {
     read('../../react-frontend/src/features/transactions/split.ts'),
     read('../src/features/transactions/split.ts'),
   );
+});
+
+await test('a purchase has room for refunds up to what it cost', () => {
+  const refund = (amount: number, change = {}) => ({ kind: 'refund', status: 'waiting', amount, transaction: { id: 't' }, ...change }) as never;
+  assert.equal(refundRoom(1000, 't', []), 1000);
+  assert.equal(refundRoom(1000, 't', [refund(700)]), 300);
+  assert.equal(refundRoom(0.3, 't', [refund(0.1)]), 0.2);
+  assert.equal(refundRoom(1000, 't', [refund(700), refund(500)]), 0);
+  // Stopped ones, other kinds and other purchases take nothing.
+  assert.equal(refundRoom(1000, 't', [refund(700, { status: 'closed' }), refund(200, { kind: 'reimbursement' }), refund(100, { transaction: { id: 'u' } })]), 1000);
 });
 
 finish();

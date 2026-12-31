@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 )
 
@@ -137,4 +139,42 @@ func TestReceiptLibrary(t *testing.T) {
 	on, _, err = reads.Automatic(mine, s.budgetID)
 	require.NoError(t, err)
 	require.False(t, on)
+}
+
+func TestReceiptCalls(t *testing.T) {
+	pool, _, s := setup(t)
+	reads, usage, ctx := NewReceiptReadRepository(pool), NewLLMUsageRepository(pool), context.Background()
+	owner := newLoginUser(t, pool, "Owner", uuid.NewString()+"@example.org")
+	_, err := pool.Exec(ctx, `UPDATE budgets SET user_id=$2 WHERE id=$1`, s.budgetID, owner)
+	require.NoError(t, err)
+	read := func() (uuid.UUID, uuid.UUID) {
+		t.Helper()
+		queued, err := NewPgJobBrokerAdapter(pool).Enqueue(ctx, model.JobTypeReceiptRead, []byte(`{}`), job.WithQueue("q"), job.WithBudgetID(&s.budgetID))
+		require.NoError(t, err)
+		run, err := NewAgentRepository(pool).StartJobRun(ctx, repository.StartJobRunParams{
+			JobID: queued.JobID, BudgetID: s.budgetID, AgentKey: model.AgentKeyPipeline,
+		})
+		require.NoError(t, err)
+		return queued.JobID, run.ID
+	}
+	mine, run := read()
+	_, otherRun := read()
+	for _, u := range []model.LLMUsage{
+		{AgentRunID: &run, Purpose: model.LLMPurposeReceiptRead, Provider: "ollama", Model: "gemma", LatencyMs: 2000, Status: model.LLMUsageStatusError, Error: new("off")},
+		{AgentRunID: &run, Purpose: model.LLMPurposeReceiptRead, Provider: "openrouter", Model: "haiku", InputTokens: new(1764), OutputTokens: new(57)},
+		{AgentRunID: &otherRun, Purpose: model.LLMPurposeReceiptRead, Provider: "ollama", Model: "other"},
+	} {
+		u.BudgetID = &s.budgetID
+		require.NoError(t, usage.Record(ctx, u))
+	}
+	calls, err := reads.Calls(ctx, s.budgetID, []uuid.UUID{mine})
+	require.NoError(t, err)
+	require.Len(t, calls, 2)
+	require.Equal(t, "off", calls[0].Error)
+	require.False(t, calls[0].Cloud)
+	require.True(t, calls[1].Cloud)
+	require.Equal(t, 1764, *calls[1].InputTokens)
+	calls, err = reads.Calls(ctx, uuid.New(), []uuid.UUID{mine})
+	require.NoError(t, err)
+	require.Empty(t, calls, "another budget's")
 }

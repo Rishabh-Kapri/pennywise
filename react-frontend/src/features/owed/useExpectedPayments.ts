@@ -21,6 +21,7 @@ export type ExpectedPayment = {
   party: string;
   amount: number;
   received: number;
+  refundLimit?: number;
   dueDate?: string | null;
   note?: string;
   status: 'waiting' | 'overdue' | 'received' | 'closed';
