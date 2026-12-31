@@ -365,12 +365,17 @@ func TestReceiptFile(t *testing.T) {
 
 	var jpg bytes.Buffer
 	require.NoError(t, jpeg.Encode(&jpg, image.NewGray(image.Rect(0, 0, 9, 9)), nil))
+	// Few bytes, but 100 million pixels: refused from its header alone.
+	huge := bytes.Clone(jpg.Bytes())
+	copy(huge[bytes.Index(huge, []byte{0xFF, 0xC0})+5:], []byte{0x27, 0x10, 0x27, 0x10}) // 10000 by 10000
 	for want, files := range map[string][]ScanPage{
-		"Choose a photo": nil,
-		"on its own":     {page, pdf},
-		"HEIC":           {{Name: "a.heic", Data: []byte("\x00\x00\x00\x18ftypheic")}},
-		"JPEG, PNG":      {{Name: "a.txt", Data: []byte("hello")}},
-		"damaged":        {page, {Name: "b.jpg", Data: jpg.Bytes()[:20]}},
+		"This photo is too large": {{Name: "big.jpg", Data: huge}},
+		"Can't assemble":          {page, {Name: "big.jpg", Data: huge}},
+		"Choose a photo":          nil,
+		"on its own":              {page, pdf},
+		"HEIC":                    {{Name: "a.heic", Data: []byte("\x00\x00\x00\x18ftypheic")}},
+		"JPEG, PNG":               {{Name: "a.txt", Data: []byte("hello")}},
+		"damaged":                 {page, {Name: "b.jpg", Data: jpg.Bytes()[:20]}},
 	} {
 		_, _, _, err := receiptFile(files)
 		require.ErrorContains(t, err, want)

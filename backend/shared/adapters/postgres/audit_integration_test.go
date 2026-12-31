@@ -190,6 +190,20 @@ func TestCheckpointRechecksLedger(t *testing.T) {
 	require.False(t, c.Verified)
 	require.Empty(t, c.Latest)
 	require.Equal(t, 95., c.Actual)
+
+	// A corrected statement must match to the paisa, and the version read
+	// before the correction can't verify it.
+	mustExec(t, pool, "UPDATE statement_imports SET version=version+1 WHERE id=$1", c.StatementID)
+	c.Expected = 95
+	require.ErrorIs(t, verify(), repository.ErrAuditConflict)
+	c.Version++
+	c.Expected = 95.01
+	require.ErrorIs(t, verify(), repository.ErrAuditConflict)
+	c.Expected = 95
+	require.NoError(t, verify())
+	require.NoError(t, a.Checkpoint(ctx, s.budgetID, &c))
+	require.True(t, c.Verified)
+	require.Equal(t, c.Cutoff, c.Latest)
 }
 
 func TestTransferUndoGroupsLinkWritesAndRejectsChangedHalf(t *testing.T) {

@@ -4,7 +4,9 @@ import { demo } from './support';
 // The demo stack has no job queue and the demo account can't run jobs, so the
 // account and /api/jobs are stand-ins here.
 test('a finished email can be run again, and says when its payment is in the way', async ({ page }) => {
-  await demo(page);
+  const api = await demo(page);
+  // The onboarding spec may have finished setup for this budget already.
+  const { step } = await api.get('onboarding');
   await page.evaluate(() => {
     for (const [key, value] of Object.entries(localStorage)) {
       localStorage.setItem(key, value.replaceAll('demo@pennywise.local', 'someone@pennywise.local'));
@@ -36,8 +38,10 @@ test('a finished email can be run again, and says when its payment is in the way
   });
 
   await page.goto('/settings?section=jobs');
-  await page.getByRole('button', { name: 'Finish setup later' }).click();
-  await page.goto('/settings?section=jobs');
+  if (step !== 'done') {
+    await page.getByRole('button', { name: 'Finish setup later' }).click();
+    await page.goto('/settings?section=jobs');
+  }
   await page.getByRole('button', { name: /1 transaction from 2 messages/ }).click();
   await page.getByRole('button', { name: /You paid for coffee/ }).click();
   await page.getByRole('button', { name: 'Run again' }).click();
