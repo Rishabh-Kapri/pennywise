@@ -233,3 +233,24 @@ type StatementImport interface {
 	// (PasswordIndex), or -1 when it needed none.
 	ExtractStatement(ctx context.Context, pdf []byte, passwords []string) (model.StatementExtractResponse, error)
 }
+
+// FileKind is what a file somebody added is.
+type FileKind string
+
+const (
+	FileStatement FileKind = "statement"
+	FileReceipt   FileKind = "receipt" // or a bill
+	FileOther     FileKind = "other"
+)
+
+// FileVerdict is what a file looks like, and why.
+type FileVerdict struct {
+	Kind FileKind `json:"kind"`
+	Why  string   `json:"why,omitempty"`
+}
+
+// FileIdentifier tells a statement from a receipt by the first page: its text,
+// or a JPEG or PNG of it when it has none.
+type FileIdentifier interface {
+	IdentifyFile(ctx context.Context, text string, page []byte) (FileVerdict, error)
+}

@@ -37,7 +37,8 @@ test('a made-up bank message shows what every step did, and the models picked', 
     { step: 'verify', state: 'done', ms: 390, output: { valid: true, confidence: 0.95, channel: 'CARD' } },
     { step: 'lookup', state: 'done', ms: 4, output: { names: [{ name: 'CARD | CORNER BISTRO', known: true, past: [
       { payee: 'Corner Bistro', category: 'Dining Out', date: '2026-12-01', amount: 640 }, { payee: 'Corner Bistro', category: 'Entertainment', date: '2026-11-12', amount: 2100, applies: 'once' }] }] } },
-    { step: 'predict', state: 'done', ms: 3200, output: { payeeName: 'Corner Bistro', categoryName: body.models && Object.keys(body.models).length ? 'Dining Out' : 'Groceries', confidence: 0.75, reasoning: 'A restaurant.' } },
+    { step: 'predict', state: 'done', ms: 3200, output: { payeeName: 'Corner Bistro', categoryName: body.models && Object.keys(body.models).length ? 'Dining Out' : 'Groceries', confidence: 0.75, reasoning: 'A restaurant.',
+      people: { from: 421, to: 1263, months: 6, groups: [{ payee: 'Tailor', category: 'Wedding', payments: 4, sameTime: 2 }, { payee: 'Cabs', category: 'Travel', payments: 1 }] } } },
     { step: 'end', state: 'done', output: { next: 'transaction.create', verdict: { isTransaction: true, type: 'debit' }, entities: { amount: 842, date: '2026-12-23T00:00:00Z', merchant: 'CORNER BISTRO' },
       prediction: { payeeName: 'Corner Bistro', categoryName: body.models && Object.keys(body.models).length ? 'Dining Out' : 'Groceries', confidence: 0.75, source: 'predictor' } } },
   ];
@@ -61,13 +62,16 @@ test('a made-up bank message shows what every step did, and the models picked', 
   await expect(page.locator('details')).toHaveCount(2);
   expect(asked).toEqual([
     { kind: 'message', models: {}, source: 'sms', text },
-    { kind: 'message', models: { predict: 'm-chat' }, source: 'sms', text },
+    { kind: 'message', models: { predict: { model: 'm-chat' } }, source: 'sms', text },
   ]);
 
   const latest = page.locator('details').first();
   const memory = latest.getByRole('listitem', { name: 'Ask memory' });
   await expect(memory).toContainText("Known, but the choices don't settle it");
   await expect(memory).toContainText('just this once');
+  const history = latest.getByRole('region', { name: 'Payee history' });
+  await expect(history).toContainText('UPI payments to people of ₹421 to ₹1,263, last 6 months');
+  await expect(history.getByRole('listitem').first()).toContainText('4 payments, 2 at about this time of day');
   const check = latest.getByRole('listitem', { name: 'Is it a payment?' });
   await check.getByRole('button', { name: /What jev saw and said/ }).click();
   await expect(check.locator('mark')).toHaveText('[name 1]');
@@ -90,7 +94,7 @@ test('a receipt shows what each item was compared with', async ({ page }) => {
     ];
   });
   categories = (await api.get('categories')).filter((c: { isSystem?: boolean; hidden?: boolean }) => !c.isSystem && !c.hidden);
-  await page.getByRole('radio', { name: 'Receipt' }).click();
+  await page.getByRole('radio', { name: 'Statement or receipt' }).click();
   const form = page.getByRole('form', { name: 'Try it out' });
   await form.getByLabel('Items', { exact: true }).fill('TBL LAMP LED');
   await form.getByRole('button', { name: 'Try it' }).click();
@@ -123,4 +127,49 @@ test('words show how close they are to what is remembered, and a failure is said
   await form.getByLabel('Compare meanings').selectOption('bge-m3');
   await form.getByRole('button', { name: 'Try it' }).click();
   await expect(page.getByRole('alert')).toHaveText("Your AI server isn't answering.");
+});
+
+const statement = (addsUp: boolean, reasons?: string[]) => ({
+  addsUp, reasons,
+  sections: [{ accountLabel: 'Everyday Bank', accountNumber: 'XX4523', kind: 'bank', periodStart: '2026-12-01', periodEnd: '2026-12-31', openingBalance: 1000, closingBalance: 1300,
+    rows: [{ date: '2026-12-03', description: 'RENT', payee: 'Rent', amount: 200, direction: 'debit', balance: 800 }, { date: '2026-12-09', description: 'SALARY', payee: 'Employer', amount: 500, direction: 'credit', balance: 1300 }] }],
+});
+
+test('a model says what a file is, and the person can correct it', async ({ page }) => {
+  const { asked } = await open(page, (body) =>
+    body.as === 'statement'
+      ? [
+          { step: 'statement.extract', state: 'running', doing: 'reading pages with gemma-home, 1 of 2 done' },
+          { step: 'statement.extract', state: 'done', ms: 41000, output: statement(false, ["section 1: rows don't add up to the opening and closing balance"]) },
+          { step: 'statement.fallback', state: 'done', ms: 38000, output: statement(true) },
+          { step: 'end', state: 'done', output: { statement: statement(true), kept: 'statement.fallback' } },
+        ]
+      : [
+          { step: 'identify', state: 'done', ms: 900, output: { kind: 'other', why: 'a letter from a bank' } },
+          { step: 'end', state: 'done', output: { file: 'other' } },
+        ]);
+  await page.getByRole('radio', { name: 'Statement or receipt' }).click();
+  const form = page.getByRole('form', { name: 'Try it out' });
+  await form.getByLabel("PDF, photo or a bank's CSV").setInputFiles({ name: 'december.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 made up') });
+  await form.getByLabel('PDF password (optional)').fill('hunter2');
+  // Each reader is a way to use the same model.
+  await expect(form.getByLabel(/^Read the statement/).getByRole('option')).toHaveText(['Your usual model', "gemma-home, from the PDF's text", 'gemma-home, from pictures of the pages']);
+  await form.getByLabel(/^Read the statement/).selectOption({ label: "gemma-home, from the PDF's text" });
+  await form.getByRole('button', { name: 'Try it' }).click();
+  await expect(page.getByText('Because: a letter from a bank')).toBeVisible();
+  await page.getByRole('button', { name: 'Read it as a statement' }).click();
+  await expect(page.getByText('2 rows, and they add up to the printed balances.').first()).toBeVisible();
+  await expect(page.getByText(/The second reading was better, so it would wait for you in Reconcile/)).toBeVisible();
+  const first = page.locator('details').first().getByRole('listitem', { name: 'Read the statement' });
+  await expect(first).toContainText("2 rows, but they couldn't be confirmed.");
+  await page.getByRole('listitem', { name: 'Read it again' }).getByRole('button', { name: '2 rows' }).click();
+  await expect(page.getByRole('cell', { name: 'SALARY' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/try-statement.png', fullPage: true });
+  const file = Buffer.from('%PDF-1.4 made up').toString('base64');
+  const models = { 'statement.extract': { model: 'm-chat', adapter: 'llm' } };
+  expect(asked).toEqual([
+    { kind: 'file', models, files: [file], password: 'hunter2' },
+    { kind: 'file', models, files: [file], password: 'hunter2', as: 'statement' },
+  ]);
+  await expect(page.locator('details').first().getByRole('button', { name: 'Read it as a receipt' })).toBeVisible();
 });

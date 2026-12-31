@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/factory"
 	"testing"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
@@ -24,6 +25,7 @@ func (f *fakeReader) ExtractStatement(context.Context, []byte, []string) (model.
 }
 
 type fakeStatementPipeline struct {
+	factory.StatementImportPipeline
 	extract, fallback ports.StatementImport
 	fallbackErr       error
 	off               pipeline.StepID // the step the budget turned off
@@ -75,7 +77,7 @@ func TestReadStatement(t *testing.T) {
 		{"CSV has no fallback", fakeReader{res: unchecked}, fakeReader{res: checksOut}, nil, "", "Date,Narration\n", "XX2", 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			steps := fakeStatementPipeline{&tt.first, &tt.second, tt.fallbackErr, tt.off}
+			steps := fakeStatementPipeline{extract: &tt.first, fallback: &tt.second, fallbackErr: tt.fallbackErr, off: tt.off}
 			res, err := readStatement(context.Background(), steps, uuid.New(), []byte(tt.file), nil)
 			require.NoError(t, err)
 			require.Equal(t, tt.wantAccount, res.Sections[0].AccountNumber)

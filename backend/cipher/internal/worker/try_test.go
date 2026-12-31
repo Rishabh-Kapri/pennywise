@@ -83,8 +83,8 @@ type pickingPipeline struct {
 	picked map[pipeline.StepID]uuid.UUID
 }
 
-func (p pickingPipeline) WithModel(ctx context.Context, _ uuid.UUID, step pipeline.StepID, id uuid.UUID) (context.Context, error) {
-	p.picked[step] = id
+func (p pickingPipeline) WithModel(ctx context.Context, _ uuid.UUID, step pipeline.StepID, pick factory.Pick) (context.Context, error) {
+	p.picked[step] = pick.ModelID
 	return ctx, nil
 }
 
@@ -148,8 +148,8 @@ func TestTryingAMessage(t *testing.T) {
 			chosen := uuid.New()
 			var steps []TryStep
 			_ = deps.Message(context.Background(), Try{
-				BudgetID: uuid.New(), UserID: uuid.New(), Models: map[pipeline.StepID]uuid.UUID{pipeline.StepCheck: chosen}, Tell: told(&steps),
-			}, sms)
+				BudgetID: uuid.New(), UserID: uuid.New(), Models: map[string]factory.Pick{"check": {ModelID: chosen}}, Tell: told(&steps),
+			}, sms, nil)
 
 			require.Equal(t, tt.want, names(steps))
 			require.Empty(t, broker.got, "nothing may reach the real queue")
@@ -232,7 +232,7 @@ func TestTryingAReceipt(t *testing.T) {
 }
 
 func TestTryingWords(t *testing.T) {
-	run := func(deps TryDeps, models map[pipeline.StepID]uuid.UUID) (steps []TryStep) {
+	run := func(deps TryDeps, models map[string]factory.Pick) (steps []TryStep) {
 		_ = deps.Words(context.Background(), Try{BudgetID: uuid.New(), Models: models, Tell: told(&steps)}, "lamp")
 		return steps
 	}
@@ -246,7 +246,7 @@ func TestTryingWords(t *testing.T) {
 	deps.EmbedWith = func(_ context.Context, _, _ uuid.UUID, text string) (*model.MemoryVector, error) {
 		return &model.MemoryVector{Model: "other", Values: map[string][]float64{"lamp": {1, 0}, "near": {1, 0}, "far": {0, 1}}[text]}, nil
 	}
-	found := run(deps, map[pipeline.StepID]uuid.UUID{tryStepEmbed: uuid.New()})[1].Output.([]model.MemoryAlike)
+	found := run(deps, map[string]factory.Pick{tryStepEmbed: {ModelID: uuid.New()}})[1].Output.([]model.MemoryAlike)
 	require.Equal(t, "near", found[0].Text)
 	require.InDelta(t, 1, found[0].Score, 1e-9)
 	require.True(t, found[0].ByMeaning)

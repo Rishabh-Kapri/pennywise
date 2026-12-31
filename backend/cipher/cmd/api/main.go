@@ -219,7 +219,11 @@ func main() {
 		budgetApi.PUT("/memory/payments/:id", learned.Say)
 		// Its memory can't be changed, and its steps have no job queue.
 		tried := &handler.Try{Deps: worker.TryDeps{
-			Messages: worker.MessageDeps{Pipeline: messagePipeline, StatementSteps: statementImport, ParkLowConfidence: cfg.MessageReviewPark},
+			Messages: worker.MessageDeps{Pipeline: messagePipeline, ParkLowConfidence: cfg.MessageReviewPark},
+			Statements: worker.StatementDeps{
+				Import:    statementImport,
+				Passwords: worker.StatementPasswords{Repo: database.StatementPassword, Box: llmCredentialsBox},
+			},
 			Receipts: worker.ReceiptDeps{Pipeline: receiptPipeline, Pages: receiptAdapter.Renderer{}, Categories: database.Category},
 			Memory: longterm.Merchants{Service: longterm.Service{
 				Store: longterm.ReadOnly(database.Memory), Embedder: ownerEmbedder,

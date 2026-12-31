@@ -84,10 +84,11 @@ Embeddings use the budget owner's default embedding model and must come from the
 
 ## Try it out
 
-Settings → What Pennywise learned → **Try it out** (web, not for viewers) runs a made-up bank message, receipt or few words through the real steps, with a model picked for any of them, and shows what each step was sent, answered and found in memory.
+Settings → What Pennywise learned → **Try it out** (web, not for viewers) runs a bank message, a statement or receipt, or a few words through the real steps, with a model picked for any of them, and shows what each step was sent, answered and found in memory.
 
 - The message steps are the worker's own handlers (`cipher/internal/worker/try.go`). They queue their next job in memory, so no job is ever created, and it stops where a payment would be saved.
 - Its store is `memory.ReadOnly`, which refuses every change. A new `MemoryRepository` method must be put on one side in `readonly_test.go`.
+- A file is looked at first: a model on the owner's own server says whether it is a statement, a receipt or neither, and the person can say so instead or correct it. A statement is then read and checked by the worker's own `readStatement`, also while **From email** is off. An email the check step calls a statement goes on to its attached PDF.
 - Privacy settings hold as always: a picked model that may not do a step is refused, never replaced by another. Model calls are counted in `llm_usage`, without their text.
 - Memory's vectors come from one model. When another embedding model is picked, the 40 things closest by spelling are embedded again on the spot to compare, and thrown away.
 

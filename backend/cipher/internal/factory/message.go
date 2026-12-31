@@ -24,7 +24,7 @@ type MessagePipeline interface {
 	// (verify, lookup, predict) can be off.
 	Enabled(ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID) (bool, error)
 	// WithModel picks the model of one step, for what is built under its ctx.
-	WithModel(ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID, modelID uuid.UUID) (context.Context, error)
+	WithModel(ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID, pick Pick) (context.Context, error)
 }
 
 type messagePipeline struct{ stepSource }

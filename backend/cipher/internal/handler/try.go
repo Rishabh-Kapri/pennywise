@@ -8,10 +8,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/factory"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/worker"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
-	"github.com/Rishabh-Kapri/pennywise/backend/shared/pipeline"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -34,8 +35,8 @@ type Try struct {
 }
 
 type tryRequest struct {
-	Kind   string                        `json:"kind"` // message, receipt or words
-	Models map[pipeline.StepID]uuid.UUID `json:"models"`
+	Kind   string                  `json:"kind"` // message, file, receipt (typed) or words
+	Models map[string]factory.Pick `json:"models"`
 
 	Source  string `json:"source"` // of a message: sms or email
 	Subject string `json:"subject"`
@@ -43,7 +44,11 @@ type tryRequest struct {
 
 	Shop  string              `json:"shop"`
 	Items []model.ReceiptItem `json:"items"`
-	Files [][]byte            `json:"files"`
+
+	// Files are what a file is read from, or one PDF of an email.
+	Files    [][]byte       `json:"files"`
+	As       ports.FileKind `json:"as"` // blank: let a model say
+	Password string         `json:"password"`
 }
 
 // problem says what is wrong with the request, blank when nothing is.
@@ -57,15 +62,34 @@ func (r *tryRequest) problem() string {
 		if r.Source != model.MessageSourceEmail && r.Source != model.MessageSourceSMS {
 			return "Choose whether it is an SMS or an email."
 		}
+		if len(r.Files) > 1 {
+			return "Attach one PDF."
+		}
+	case "file":
+		if len(r.Files) == 0 {
+			return "Choose a file first."
+		}
+		if len(r.Files) > tryMaxFiles {
+			return "That is too much for one receipt."
+		}
+		switch r.As {
+		case ports.FileStatement:
+			if len(r.Files) > 1 {
+				return "Try one statement at a time."
+			}
+		case "", ports.FileReceipt:
+		default:
+			return "That request isn't valid."
+		}
 	case "words":
 		if r.Text == "" {
 			return "Type a few words first."
 		}
 	case "receipt":
-		if len(r.Files) == 0 && len(r.Items) == 0 {
-			return "Add a picture, or type an item and its price."
+		if len(r.Items) == 0 {
+			return "Type an item and its price first."
 		}
-		if len(r.Files) > tryMaxFiles || len(r.Items) > tryMaxItems {
+		if len(r.Items) > tryMaxItems {
 			return "That is too much for one receipt."
 		}
 	default:
@@ -75,6 +99,14 @@ func (r *tryRequest) problem() string {
 		return "That text is too long."
 	}
 	return ""
+}
+
+func (r *tryRequest) files() []worker.TryFile {
+	out := make([]worker.TryFile, len(r.Files))
+	for i, data := range r.Files {
+		out[i] = worker.TryFile{Data: data, As: r.As, Password: r.Password}
+	}
+	return out
 }
 
 // receipt is the typed one. Nothing about it was suggested or chosen yet.
@@ -150,12 +182,21 @@ func (h *Try) Run(c *gin.Context) {
 	// A step that failed has been told, so the error has nothing to add.
 	switch req.Kind {
 	case "message":
-		err = h.Deps.Message(ctx, run, model.ReceivedMessage{
+		msg := model.ReceivedMessage{
 			Source: req.Source, Provider: "try", ExternalID: uuid.NewString(), Subject: strings.TrimSpace(req.Subject),
 			Body: req.Text, ReceivedAt: time.Now(), SenderVerified: new(true),
-		})
+		}
+		var pdf *worker.TryFile
+		if files := req.files(); len(files) > 0 && req.Source == model.MessageSourceEmail {
+			pdf = &files[0]
+			msg.MailAccount = "try"
+			msg.Attachments = []model.MessageAttachment{{ID: "try", FileName: "attached.pdf", MimeType: "application/pdf", Size: int64(len(pdf.Data))}}
+		}
+		err = h.Deps.Message(ctx, run, msg, pdf)
+	case "file":
+		err = h.Deps.File(ctx, run, req.files())
 	case "receipt":
-		err = h.Deps.Receipt(ctx, run, req.Files, req.receipt())
+		err = h.Deps.Receipt(ctx, run, nil, req.receipt())
 	case "words":
 		err = h.Deps.Words(ctx, run, req.Text)
 	}

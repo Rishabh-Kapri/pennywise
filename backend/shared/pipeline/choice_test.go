@@ -19,19 +19,21 @@ func TestChoiceOf(t *testing.T) {
 	chat, decision, embedding := mine(model.LLMModelChat), mine(model.LLMModelDecision), mine(model.LLMModelEmbedding)
 	all := []model.UserLLMModel{chat, decision, embedding}
 
-	got, err := ChoiceOf(step, chat.ID, all)
+	got, err := ChoiceOf(step, "", chat.ID, all)
 	require.NoError(t, err)
 	require.Equal(t, model.MessageStepChoice{Step: "check", Adapter: "llm", ModelID: &chat.ID}, *got, "the default way needs another kind of model")
-	got, err = ChoiceOf(step, decision.ID, all)
+	got, err = ChoiceOf(step, "", decision.ID, all)
 	require.NoError(t, err)
 	require.Equal(t, "decisions", got.Adapter)
-	_, err = ChoiceOf(step, embedding.ID, all)
+	_, err = ChoiceOf(step, "llm", decision.ID, all)
 	require.ErrorContains(t, err, "can't run with")
-	_, err = ChoiceOf(step, uuid.New(), all)
+	_, err = ChoiceOf(step, "", embedding.ID, all)
+	require.ErrorContains(t, err, "can't run with")
+	_, err = ChoiceOf(step, "", uuid.New(), all)
 	require.ErrorContains(t, err, "isn't set up")
 
 	// Nothing runs a step its privacy settings keep from it.
 	chat.Privacy = model.LLMPrivacy{model.LLMPrivacyMessages: {Mode: model.LLMPrivacyOff}}
-	_, err = ChoiceOf(step, chat.ID, []model.UserLLMModel{chat})
+	_, err = ChoiceOf(step, "", chat.ID, []model.UserLLMModel{chat})
 	require.ErrorContains(t, err, "privacy settings")
 }
