@@ -63,6 +63,9 @@ const (
 	MessageTypeText      MessageType = "text"
 	MessageTypeReasoning MessageType = "reasoning"
 	MessageTypeToolCall  MessageType = "tool_call"
+	// MessageTypeNote is Pennywise's own remark under an answer. The model
+	// never sees it.
+	MessageTypeNote MessageType = "note"
 )
 
 type AgentConversation struct {

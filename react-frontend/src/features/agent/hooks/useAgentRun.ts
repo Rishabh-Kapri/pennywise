@@ -99,6 +99,8 @@ export function useAgentRun() {
       } else if (chunk.type === 'tool_call' && chunk.message && typeof chunk.message === 'object') {
         setPhase('Working');
         dispatch(appendAgentMessagePart({ ...target, part: toolPart(chunk.message, 'completed') }));
+      } else if (chunk.type === 'note') {
+        dispatch(appendAgentMessagePart({ ...target, part: { type: 'NOTE', content: chunk.text } }));
       } else if (chunk.type === 'error') {
         end(chatId, 'Failed');
         const text = chunk.text.trim() ? chunk.text : ERROR_FALLBACK_TEXT;

@@ -15,6 +15,7 @@ func TestAgentRunToChatRequestReplaysPreviousRunToolResult(t *testing.T) {
 	prevQuestion := "How much did I spend?"
 	preToolText := "I'll check that."
 	finalText := "You spent $42."
+	note := "A remark the model must not see."
 	toolDisplay := "Query transactions"
 	toolSummary := "Fetched spending total"
 
@@ -38,6 +39,7 @@ func TestAgentRunToChatRequestReplaysPreviousRunToolResult(t *testing.T) {
 						Summary:     &toolSummary,
 					},
 					{Type: sharedModel.MessageTypeText, Content: &finalText},
+					{Type: sharedModel.MessageTypeNote, Content: &note},
 				}),
 			},
 		},
@@ -94,6 +96,9 @@ func TestAgentRunToChatRequestReplaysPreviousRunToolResult(t *testing.T) {
 
 	if got := chatReq.Messages[3].Content[0].Text; got != finalText {
 		t.Fatalf("assistant final text = %q, want %q", got, finalText)
+	}
+	if got := len(chatReq.Messages[3].Content); got != 1 {
+		t.Fatalf("final answer has %d blocks, want only its text", got)
 	}
 	if got := chatReq.Messages[4].Content[0].Text; got != req.Message {
 		t.Fatalf("current user message = %q, want %q", got, req.Message)

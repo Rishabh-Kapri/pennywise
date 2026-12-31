@@ -78,6 +78,8 @@ export function AgentMessageBody({ message }: { message: AgentChatMessage }) {
             return <ToolPart key={key} part={part} />;
           case 'TEXT':
             return text ? <Markdown key={key} text={text} /> : null;
+          case 'NOTE':
+            return text ? <p key={key} className={styles.note} role="note">{text}</p> : null;
           case 'REASONING':
             return (
               <details key={key} className={styles.reasoningPart}>

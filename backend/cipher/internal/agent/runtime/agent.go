@@ -301,7 +301,7 @@ func (r *run) loop(ctx context.Context) (*sharedModel.ChatResponse, error) {
 				nudge = emptyReplyNudge
 				continue
 			}
-			res := r.answer(step)
+			res := r.answer(ctx, step)
 			log.Info("llm response done: run loop is closing", "turn", r.turns,
 				"toolCalls", r.toolCalls, "stopReason", res.StopReason, "answerBytes", len(step.Text),
 				"inputTokens", res.Usage.InputTokens, "outputTokens", res.Usage.OutputTokens)
@@ -320,7 +320,7 @@ func (r *run) loop(ctx context.Context) (*sharedModel.ChatResponse, error) {
 				return r.response(step), errs.New(errs.CodeInternalError, "llm max tokens reached before producing any output")
 			}
 			log.Warn("llm hit max tokens, returning truncated answer", "turn", r.turns)
-			return r.answer(step), nil
+			return r.answer(ctx, step), nil
 
 		case sharedModel.StopReasonRepeating:
 			r.reply.addText(sharedModel.MessageTypeReasoning, step.Reasoning)

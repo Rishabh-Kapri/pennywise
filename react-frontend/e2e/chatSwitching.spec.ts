@@ -76,6 +76,9 @@ test('a chat can be left while Penny answers, and each answer lands in its own',
   await expect(chat.getByText('You spent')).toBeVisible();
   await expect(chat.getByText('Rent is')).toHaveCount(0);
   await expect(chat.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await send('c1', 'note', "₹4,200 isn't a figure Penny looked up.");
+  await expect(chat.getByRole('note')).toHaveText("₹4,200 isn't a figure Penny looked up.");
+  await page.screenshot({ path: 'test-results/chat-note.png' });
   await send('c1', 'run_completed', {});
   await expect(chat.getByRole('button', { name: 'Stop' })).toHaveCount(0);
   await expect(chat.getByText('Finished')).toBeVisible();
