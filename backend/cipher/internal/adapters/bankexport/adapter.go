@@ -57,6 +57,9 @@ func (adapter) ExtractStatement(
 			"no header row with date, narration and amount columns found in the CSV")
 	}
 	if len(p.s.Rows) > 0 {
+		if p.cols.amount >= 0 && p.cols.drcr < 0 && !p.signed && !p.typed {
+			return res, errs.New(errs.CodeStatementExtractFailed, "missing payment direction in CSV: use signed amounts or debit/credit columns")
+		}
 		res.Sections = append(res.Sections, p.section())
 	}
 	return res, nil
@@ -123,6 +126,9 @@ func records(data []byte) ([][]string, error) {
 // parser reads the file top to bottom. Lines before the transactions' header
 // row and after its last row are the bank's summary (card.go).
 type parser struct {
+	signed bool // at least one nonzero amount carries a sign
+	typed  bool // Type supplies the direction for every payment
+
 	s     sharedModel.StatementSection
 	cols  *columns
 	ended bool   // the transactions table is over
@@ -153,6 +159,11 @@ func (p *parser) add(line int, rec []string) error {
 		if row.Date != "" {
 			if row.Amount == 0 {
 				return nil // a dated mandate check is still inside the table
+			}
+			if p.cols.amount >= 0 && p.cols.drcr < 0 {
+				if err := p.paymentDirection(&row, rec, line); err != nil {
+					return err
+				}
 			}
 			row.Line = line
 			p.s.Rows = append(p.s.Rows, row)
@@ -242,6 +253,8 @@ func (p *parser) section() sharedModel.StatementSection {
 
 // columns are a header row's column indexes; -1 when it has none.
 type columns struct {
+	typeCol int // may contain payment methods instead of directions
+
 	date, narration, ref, debit, credit, amount, drcr, balance, rewards int
 
 	blankDebit bool // an empty direction means debit
@@ -252,6 +265,7 @@ type columns struct {
 func header(rec []string) *columns {
 	c := columns{date: -1, narration: -1, ref: -1, debit: -1, credit: -1, amount: -1, drcr: -1, balance: -1, rewards: -1}
 	valueDate := -1
+	c.typeCol = -1
 	for i, h := range rec {
 		h = strings.Join(strings.FieldsFunc(strings.ToLower(h), func(r rune) bool {
 			return r < 'a' || r > 'z'
@@ -271,6 +285,8 @@ func header(rec []string) *columns {
 			set(&c.narration)
 		case containsAny(h, "debit credit", "credit debit", "dr cr", "cr dr") || h == "direction" || h == "d c":
 			set(&c.drcr)
+		case h == "type" || h == "transaction type":
+			set(&c.typeCol)
 		case strings.Contains(h, "balance") || h == "bal" || h == "closing bal":
 			set(&c.balance)
 		case word == "dr" || strings.HasSuffix(h, " dr") || containsAny(h, "debit", "withdraw", "money out", "paid out", "outflow"):
@@ -395,11 +411,44 @@ func field(rec []string, i int) string {
 	return rec[i]
 }
 
+// Type can describe the payment method instead. Only use it as a direction
+// when every payment has a direction label. Never mix the two conventions.
+func (p *parser) paymentDirection(row *sharedModel.StatementRow, rec []string, line int) error {
+	var direction sharedModel.StatementDirection
+	switch strings.ToLower(field(rec, p.cols.typeCol)) {
+	case "d", "dr", "dr.", "debit", "withdrawal", "out", "outflow", "-":
+		direction = sharedModel.StatementDebit
+	case "c", "cr", "cr.", "credit", "deposit", "in", "inflow", "+":
+		direction = sharedModel.StatementCredit
+	}
+	typed := direction != ""
+	if len(p.s.Rows) > 0 && p.typed != typed {
+		return errs.New(errs.CodeStatementExtractFailed, "inconsistent direction in CSV Type column at record %d", line)
+	}
+	p.typed = typed
+	if typed {
+		row.Direction = direction
+	} else if !p.signed {
+		// A negative amount includes parentheses and Dr suffixes. A file
+		// containing only credits can also mark them explicitly.
+		raw := cleanAmount(field(rec, p.cols.amount))
+		p.signed = row.Direction == sharedModel.StatementDebit ||
+			strings.HasPrefix(strings.TrimPrefix(raw, "INR"), "+") || strings.HasSuffix(raw, "CR")
+	}
+	return nil
+}
+
 func blank(rec []string) bool { return strings.Join(rec, "") == "" }
+
+var amountFormatting = strings.NewReplacer(",", "", "₹", "", " ", "")
+
+func cleanAmount(s string) string {
+	return amountFormatting.Replace(strings.ToUpper(s))
+}
 
 // amount reads "78,000.00", "-727.00", "3,54,143.00", "407047.77 Cr".
 func amount(s string) (float64, bool) {
-	s = strings.NewReplacer(",", "", "₹", "", " ", "").Replace(strings.ToUpper(s))
+	s = cleanAmount(s)
 	negative := strings.HasSuffix(s, "DR") || (strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")"))
 	s = strings.TrimSuffix(strings.TrimSuffix(s, "CR"), "DR")
 	s = strings.TrimPrefix(strings.TrimSuffix(strings.TrimPrefix(s, "("), ")"), "INR")

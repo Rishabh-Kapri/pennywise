@@ -46,7 +46,7 @@ for d in cipher go-pennywise-api ingest; do (cd $d && GOWORK=off go mod vendor);
 
 ## Conventions
 
-- Integration tests (`*_integration_test.go`) skip without `PENNYWISE_TEST_DATABASE_URL`, and CI doesn't run `shared`'s own tests. Run them locally with it set before pushing a change to an adapter. Repository tests use `testPool`/`newSeed` (a migrated throwaway database), never a hand-made table.
+- Integration tests (`*_integration_test.go`) skip without `PENNYWISE_TEST_DATABASE_URL`, and Validate runs them against disposable services with `-p 1` to serialize cluster role creation. Run them locally with it set before pushing a change to an adapter. Repository tests use `testPool`/`newSeed` (a migrated throwaway database), never a hand-made table.
 
 - Queries use squirrel with Postgres placeholders: `sq.StatementBuilder.PlaceholderFormat(sq.Dollar)`.
 - Services never import `adapters/` or pgx. They take `repository.*` ports; `main` gets them from `factory.ConnectDB`.

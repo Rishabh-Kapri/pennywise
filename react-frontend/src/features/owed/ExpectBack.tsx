@@ -4,8 +4,10 @@ import { Button } from '@/components/common';
 import { useAppDispatch } from '@/app/hooks';
 import { refreshTransactionList } from '@/features/transactions/store/transactionSlice';
 import { formatCurrency } from '@/utils/format';
-import { ExpectedCard, ExpectedForm } from './ExpectedCard';
+import { ExpectedForm } from './ExpectedForm';
+import { ExpectedRow } from './ExpectedRow';
 import { netCost, useExpectedPayments } from './useExpectedPayments';
+import { WatchList } from './WatchList';
 import styles from './Owed.module.css';
 
 /** In a transaction's details: money expected back for it, or what it settles. */
@@ -50,9 +52,13 @@ export function ExpectBack({ id, amount, payee }: { id: string; amount: number; 
           onCancel={() => setAdding(false)}
         />
       )}
-      {h.list?.map((e) => (
-        <ExpectedCard key={e.id} e={e} h={h} inTransaction={cost > 0} />
-      ))}
+      {h.list && h.list.length > 0 && (
+        <WatchList>
+          {h.list.map((e) => (
+            <ExpectedRow key={e.id} e={e} h={h} inTransaction={cost > 0} />
+          ))}
+        </WatchList>
+      )}
       {h.error && (
         <span role="alert">
           {h.error}{' '}

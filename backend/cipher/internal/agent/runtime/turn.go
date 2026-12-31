@@ -115,7 +115,7 @@ func (r *run) finalAnswer(ctx context.Context, nudge, reason string) (*sharedMod
 		r.reply.addText(sharedModel.MessageTypeReasoning, step.Reasoning)
 		return nil, errEmptyReply()
 	}
-	res := r.answer(step)
+	res := r.answer(ctx, step)
 	res.StopReason = sharedModel.StopReasonEndTurn
 	return res, nil
 }
@@ -134,9 +134,10 @@ func errEmptyReply() error {
 }
 
 // answer ends the run with step's text as the reply.
-func (r *run) answer(step sharedModel.StepResult) *sharedModel.ChatResponse {
+func (r *run) answer(ctx context.Context, step sharedModel.StepResult) *sharedModel.ChatResponse {
 	r.reply.addText(sharedModel.MessageTypeReasoning, step.Reasoning)
 	r.reply.addText(sharedModel.MessageTypeText, step.Text)
+	r.checkFigures(ctx, step.Text)
 	res := r.response(step)
 	res.Message.Sequence = r.sequence
 

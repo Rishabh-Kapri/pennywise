@@ -13,6 +13,13 @@ export interface ModelUsage {
   cloud?: boolean;
 }
 
+/** What a job says it is doing while it runs. */
+export interface JobProgress {
+  message?: string;
+  current?: number;
+  total?: number;
+}
+
 export interface JobReceipt {
   status: 'reading' | 'waiting' | 'added' | 'matched' | 'deleted' | 'removed' | 'private' | 'attached';
   /** How many items were read. */
@@ -38,6 +45,9 @@ export interface JobSummary {
   source?: string;
   /** Rows a finished statement.extract read; 0 = no transactions found. */
   statementRows?: number;
+  /** What a finished transaction.create made (or found already there). */
+  transactionIds?: string[];
+  progress?: JobProgress;
   /** What became of the bill or receipt a receipt.* job is about. */
   receipt?: JobReceipt;
   /** It's about something this person can't open, so its details are left out. */

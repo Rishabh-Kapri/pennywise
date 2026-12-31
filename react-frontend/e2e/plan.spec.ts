@@ -54,6 +54,28 @@ test('an account that runs short before payday is flagged with the reason', asyn
   await expect(page.getByText(name)).toHaveCount(0);
 });
 
+test('an entry dated after the forecast leaves today’s balance and the warning alone', async ({ page }) => {
+  const api = await demo(page);
+  const name = word();
+  const account = await api.post('accounts', { name: `Later ${name}`, type: 'checking', budgetStartDate: day(1), budgetOpeningBalance: 1000 });
+  const payee = await api.post('payees', { name });
+  const inflow = (await api.get('categories')).find((c: { name: string }) => c.name.startsWith('Inflow:'));
+  await api.put(`planning/minimums/${account.id}`, { amount: 2000 });
+  const read = async () => (await api.get('planning/forecast?days=30')).accounts.find((a: { id: string }) => a.id === account.id);
+  const before = await read();
+  expect(before.short.amount).toBe(1000);
+  await api.post('transactions', { date: day(-2, 5), accountId: account.id, payeeId: payee.id, categoryId: inflow.id, amount: 9000, note: '' });
+  expect(await read()).toEqual(before);
+  // The account list still shows everything entered.
+  expect((await api.get('accounts')).find((a: { id: string }) => a.id === account.id).balance).toBe(10000);
+  await page.goto('/plan');
+  await expect(page.getByRole('region', { name: 'Accounts that run short' })).toContainText(account.name);
+  // 90 days always reach it.
+  await page.getByRole('combobox', { name: 'Account', exact: true }).selectOption(account.id);
+  await page.getByText('90 days', { exact: true }).click();
+  await expect(page.getByText('already entered')).toBeVisible();
+});
+
 test('an emergency fund counts what is saved and sets a target only when approved', async ({ page }) => {
   const api = await demo(page);
   const name = word();
@@ -177,4 +199,28 @@ test('trying out a large purchase changes the projection and nothing else', asyn
   expect(await state()).toBe(before);
   await page.getByRole('button', { name: `Delete ${name}` }).click();
   await expect(page.getByRole('button', { name: `Open ${name}` })).toHaveCount(0);
+});
+
+test('a goal counts what is there today, not what is entered for later', async ({ page }) => {
+  const api = await demo(page);
+  const [trip, tour] = [word(), word()];
+  const pot = await api.post('accounts', { name: `Pot ${trip}`, type: 'savings' });
+  const group = (await api.get('category-groups')).find((g: { isSystem: boolean }) => !g.isSystem);
+  await api.post('categories', { name: tour, categoryGroupId: group.id });
+  const category = (await api.get('categories')).find((c: { name: string }) => c.name === tour);
+  const payee = await api.post('payees', { name: trip });
+  const goal = { kind: 'spend', amount: 10000, deadline: day(-12).slice(0, 7), expenses: [] };
+  await api.post('planning/goals', { ...goal, name: trip, accounts: [{ accountId: pot.id }], funds: [] });
+  await api.post('planning/goals', { ...goal, name: tour, accounts: [], funds: [{ categoryId: category.id }] });
+  await api.post('transactions', { accountId: pot.id, payeeId: payee.id, amount: 1000, date: day(0) });
+  await api.post('transactions', { accountId: pot.id, payeeId: payee.id, amount: 9000, date: day(-6, 5) });
+  await api.post('transactions', { accountId: api.checking.id, payeeId: payee.id, categoryId: category.id, amount: -10000, date: day(-6, 5) });
+  const goals = (await api.get('planning/goals')).goals as { name: string; saved: number; spent: number; done: boolean }[];
+  expect(goals.find((g) => g.name === trip)).toMatchObject({ saved: 1000, done: false });
+  expect(goals.find((g) => g.name === tour)).toMatchObject({ saved: 0, spent: 0, done: false });
+  await page.goto('/plan?tab=goals');
+  const card = page.getByRole('list', { name: 'Goals' }).getByRole('listitem').filter({ hasText: trip }).first();
+  await expect(card.getByText('₹1,000 of ₹10,000')).toBeVisible();
+  // The account list still has both deposits.
+  expect((await api.get('accounts')).find((a: { id: string }) => a.id === pot.id).balance).toBe(10000);
 });

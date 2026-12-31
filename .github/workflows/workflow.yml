@@ -17,6 +17,7 @@ on:
       - 'backend/ingest/**'
       - 'backend/shared/**'
       - '.github/workflows/workflow.yml'
+      - 'scripts/deploy-railway.py'
 
 jobs:
   changes:
@@ -62,7 +63,7 @@ jobs:
                       ['git', 'diff', '--name-only', base, head, '--'], text=True
                   ).splitlines()
                   selected = {name for name, _, _ in services} if any(
-                      path.startswith('backend/shared/') or path == '.github/workflows/workflow.yml' for path in changed
+                      path.startswith('backend/shared/') or path in ('.github/workflows/workflow.yml', 'scripts/deploy-railway.py') for path in changed
                   ) else {
                       name for name, _, _ in services
                       if any(path.startswith(f'backend/{name}/') for path in changed)
@@ -85,9 +86,12 @@ jobs:
   backend:
     name: Build and deploy ${{ matrix.module }}
     needs: changes
-    if: needs.changes.outputs.any == 'true'
+    if: needs.changes.outputs.any == 'true' && github.ref == 'refs/heads/dev'
+    concurrency:
+      group: railway-dev-${{ matrix.module }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 30 # `railway up` waits forever on a deploy Railway skips
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
@@ -97,7 +101,11 @@ jobs:
       RAILWAY_DEV_ENVIRONMENT_ID: ${{ vars.RAILWAY_DEV_ENVIRONMENT_ID }}
       RAILWAY_SERVICE_ID: ${{ vars[matrix.service_var] }}
     steps:
+      # Pending runs may be replaced out of order. Build the latest dev tip
+      # after acquiring the service lock, including for manual API refreshes.
       - uses: actions/checkout@v4
+        with:
+          ref: dev
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.x'
@@ -137,7 +145,7 @@ jobs:
           du -sh "$service_root/vendor"
       - name: Install Railway CLI
         if: github.ref == 'refs/heads/dev' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        run: npm install --global @railway/cli
+        run: npm install --global @railway/cli@5.91.2
       - name: Sync environment variables
         if: github.ref == 'refs/heads/dev' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
@@ -163,6 +171,10 @@ jobs:
               echo "$ENV_SECRET line $line_number isn't KEY=value" >&2
               exit 1
             fi
+            # The Android release owns this variable across API redeploys.
+            if [[ "$key" == ANDROID_APK && "${{ matrix.module }}" == go-pennywise-api ]]; then
+              continue
+            fi
             value="${line#*=}"
             case "$value" in
               \"*\") value="${value:1:${#value}-2}" ;;
@@ -186,23 +198,4 @@ jobs:
               exit 1
             fi
           done
-          commit_message=$(git log -1 --format=%s)
-          upload_log="$RUNNER_TEMP/railway-upload.log"
-          for attempt in 1 2 3; do
-            if railway up "$RUNNER_TEMP/railway-source" \
-              --path-as-root --no-gitignore --ci \
-              --project "$RAILWAY_PROJECT_ID" \
-              --environment "$RAILWAY_DEV_ENVIRONMENT_ID" \
-              --service "$RAILWAY_SERVICE_ID" \
-              --message "$commit_message" 2>&1 | tee "$upload_log"; then
-              exit 0
-            fi
-            if ! grep -Fq 'Uploading...' "$upload_log" || \
-               ! grep -Fq 'error sending request for url' "$upload_log" || \
-               ! grep -Fq 'operation timed out' "$upload_log" || \
-               [ "$attempt" -eq 3 ]; then
-              exit 1
-            fi
-            echo "Railway upload timed out; retrying ($attempt/3) in 10 seconds..." >&2
-            sleep 10
-          done
+          python3 scripts/deploy-railway.py

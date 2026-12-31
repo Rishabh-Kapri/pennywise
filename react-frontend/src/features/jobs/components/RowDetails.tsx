@@ -5,9 +5,9 @@ import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { Button, buttonClassName } from '@/components/common';
 import { explainError, LoadingState } from '@/utils';
 import { jobMessage, jobReview } from '../jobPayload';
-import { formatTime } from '../jobTime';
 import {
   canRunAgain,
+  carrierJob,
   focusJob,
   isMessageRow,
   isParked,
@@ -15,7 +15,6 @@ import {
   isStopped,
   jobLabel,
   jobState,
-  messageSteps,
   rowJobs,
   isReceiptRow,
   rowReceipt,
@@ -26,11 +25,12 @@ import {
 import { rowReason } from '../rowText';
 import { fetchJobDetail } from '../store/jobSlice';
 import { JobTechnical } from './JobTechnical';
-import { MessageReviewPanel } from './MessageReviewPanel';
+import { MessageTrail } from './MessageTrail';
 import { RowActions } from './RowActions';
-import { StepLine } from './StepLine';
+import { StepTabs } from './StepTabs';
 import { UsageReceipt } from './UsageReceipt';
 import parts from './JobParts.module.css';
+import trail from './MessageTrail.module.css';
 import styles from './RowDetails.module.css';
 
 /** What opening a row shows. It loads the jobs it needs, again after each refresh. */
@@ -51,7 +51,8 @@ export function RowDetails({ row }: { row: JobRow }) {
   const problem = ['failed', 'retrying'].includes(jobState(focus)) && !waitingForServer(focus) && focus.lastError ? explainError(focus.lastError) : null;
   const shown = details[shownId];
   const isMessage = isMessageRow(row);
-  const { sender, receivedAt, reason } = jobMessage(summary);
+  const { reason } = jobMessage(summary);
+  const carrierId = isMessage ? carrierJob(row)?.id : undefined;
   const parked = isParked(row);
   const review = parked ? jobReview(summary) : undefined;
   const receipt = rowReceipt(row);
@@ -61,64 +62,57 @@ export function RowDetails({ row }: { row: JobRow }) {
 
   useEffect(() => {
     dispatch(fetchJobDetail(focus.id));
-    if (shownId !== focus.id) dispatch(fetchJobDetail(shownId));
-  }, [dispatch, focus.id, shownId, updatedAt]);
+    if (carrierId && carrierId !== focus.id) dispatch(fetchJobDetail(carrierId));
+    if (shownId !== focus.id && shownId !== carrierId) dispatch(fetchJobDetail(shownId));
+  }, [dispatch, focus.id, carrierId, shownId, updatedAt]);
+
+  const links = (createdIds.length > 0 || receipt?.status === 'waiting') && (
+    <div className={styles.openLinks}>
+      {createdIds.map((id, i) => (
+        <Link key={id} to={`/transactions/${id}`} className={buttonClassName({ size: 'sm' })}>
+          <ArrowSquareOut size={16} />
+          {createdIds.length > 1 ? `Open transaction ${i + 1}` : 'Open transaction'}
+        </Link>
+      ))}
+      {receipt?.status === 'waiting' && (
+        <Link to="/transactions" className={buttonClassName({ size: 'sm' })}>
+          <ArrowRight size={16} />
+          Finish it
+        </Link>
+      )}
+    </div>
+  );
+  const what = (
+    <>
+      <p>{rowReason(row, reason)}</p>
+      {problem && (
+        <p className={parts.errorText}>
+          {problem.title}
+          {problem.detail && <span className={styles.errorWhy}>{problem.detail}</span>}
+        </p>
+      )}
+    </>
+  );
+  // Rows that need attention have their actions beside them, except in Review.
+  const actions = parked ? summary && <RowActions row={row} review={review} /> : canRunAgain(row) && !isStopped(row) && <RowActions row={row} />;
 
   return (
     <div className={styles.rowDetails}>
-      {parked ? (
-        <MessageReviewPanel
-          reason={rowReason(row, reason)}
-          sender={sender}
-          receivedAt={receivedAt}
-          review={review}
-          loading={!summary}
-        >
-          {summary && <RowActions row={row} review={review} />}
-        </MessageReviewPanel>
+      {isMessage ? (
+        <MessageTrail row={row} reason={what} review={review}>
+          {links}
+          {actions}
+        </MessageTrail>
       ) : (
-        <>
-          {isMessage && <StepLine steps={messageSteps(row)} />}
-          {(isStatementRow(row) || (isReceiptRow(row) && receipt?.status !== 'attached')) && <StepLine steps={shortSteps(row)} />}
-
-          <div>
-            <h4 className={parts.detailHeading}>What happened</h4>
-            <p>{rowReason(row, reason)}</p>
-            {createdIds.length > 0 && (
-              <div className={styles.openLinks}>
-                {createdIds.map((id, i) => (
-                  <Link key={id} to={`/transactions/${id}`} className={buttonClassName()}>
-                    <ArrowSquareOut size={16} />
-                    {createdIds.length > 1 ? `Open transaction ${i + 1}` : 'Open transaction'}
-                  </Link>
-                ))}
-              </div>
-            )}
-            {receipt?.status === 'waiting' && (
-              <div className={styles.openLinks}>
-                <Link to="/transactions" className={buttonClassName()}>
-                  <ArrowRight size={16} />
-                  Finish it
-                </Link>
-              </div>
-            )}
-            {problem && (
-              <p className={parts.errorText}>
-                {problem.title}
-                {problem.detail && <span className={styles.errorWhy}>{problem.detail}</span>}
-              </p>
-            )}
-          </div>
-
-          {sender && (
-            <p className={parts.muted}>
-              From {sender}
-              {receivedAt && ` · Received ${formatTime(receivedAt)}`}
-            </p>
+        <div className={trail.panel}>
+          {(isStatementRow(row) || (isReceiptRow(row) && receipt?.status !== 'attached')) && (
+            <StepTabs steps={shortSteps(row)} label="How it was handled" />
           )}
-          {/* Stopped messages already have their actions beside the row. */}
-          {canRunAgain(row) && !isStopped(row) && <RowActions row={row} />}
-        </>
+          <div className={trail.body}>
+            <div>{what}</div>
+            {links}
+          </div>
+        </div>
       )}
       <UsageReceipt jobs={jobs} />
       {!summary && detailLoading === LoadingState.ERROR && (
@@ -139,7 +133,6 @@ export function RowDetails({ row }: { row: JobRow }) {
 
       {technicalOpen && (
         <div className={styles.technical}>
-          {parked && isMessage && <StepLine steps={messageSteps(row)} />}
           {jobs.length > 1 && (
             <div className={styles.jobPicker} role="group" aria-label="Pipeline jobs">
               {jobs.map((job) => (

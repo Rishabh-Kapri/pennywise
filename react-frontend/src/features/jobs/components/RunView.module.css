@@ -44,23 +44,9 @@
 
 .runBody {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   padding: 0.75rem 0 0.125rem;
-}
-
-.runColumn {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  min-width: 0;
-}
-
-/* wide enough for both: the emails that matter, and the folded ones beside them */
-@container (min-width: 56rem) {
-  .runBodySplit {
-    grid-template-columns: minmax(0, 1fr) 19rem;
-    align-items: start;
-  }
 }
 
 .runHeader:hover {

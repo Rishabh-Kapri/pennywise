@@ -7,8 +7,8 @@ await test('a version without a finished APK needs a build', () => {
   assert.deepEqual(latestBuild([{ status: 'ERRORED' }, { status: 'CANCELED' }]), { state: 'none' });
 });
 
-await test('a running build is waited for, even with an older APK', () => {
-  assert.deepEqual(latestBuild([{ status: 'IN_QUEUE' }, { status: 'FINISHED', gitCommitHash: 'a' }]), { state: 'building' });
+await test('a running build gives the continuation its ID, even with an older APK', () => {
+  assert.deepEqual(latestBuild([{ status: 'IN_QUEUE', id: 'pending' }, { status: 'FINISHED', gitCommitHash: 'a' }]), { state: 'building', id: 'pending' });
 });
 
 await test('the newest finished APK is the one updates must fit', () => {

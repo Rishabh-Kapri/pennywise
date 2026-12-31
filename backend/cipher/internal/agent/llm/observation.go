@@ -45,6 +45,9 @@ func observationInput(messages []sharedModel.AgentMessage) []map[string]any {
 			continue
 		}
 		item := map[string]any{"role": string(msg.Role), "content": contentText(msg.Content)}
+		if len(msg.Images) > 0 {
+			item["images"] = len(msg.Images) // too big to put in a span
+		}
 		if len(msg.ToolCalls) > 0 {
 			item["tool_calls"] = observationToolCalls(msg.ToolCalls)
 		}

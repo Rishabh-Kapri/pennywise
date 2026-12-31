@@ -203,10 +203,13 @@ func (r *expectedPaymentRepo) MatchExpected(ctx context.Context, op model.AuditO
 	}
 	if useCategory {
 		// Only where a category counts: a tracking account takes none.
-		if err := r.exec(ctx, `UPDATE transactions t SET category_id=copied.category_id,category_parts=copied.parts,version=t.version+1,updated_at=now()
+		if err := r.exec(ctx, `WITH moved AS (UPDATE transactions t SET category_id=copied.category_id,category_parts=copied.parts,version=t.version+1,updated_at=now()
  FROM expected_payments p JOIN transactions source ON source.id=p.transaction_id JOIN transactions credit ON credit.id=$2 `+copiedCategory("$3::uuid")+`
  WHERE p.id=$1 AND t.id=credit.id AND (t.category_id,t.category_parts) IS DISTINCT FROM (copied.category_id,copied.parts)
- AND EXISTS (SELECT FROM accounts a WHERE a.id=t.account_id AND a.type IN ('checking','savings','creditCard'))`, id, transaction, part); err != nil {
+ AND EXISTS (SELECT FROM accounts a WHERE a.id=t.account_id AND a.type IN ('checking','savings','creditCard')) RETURNING t.id)
+ -- before is the credit as it was: a statement doesn't see its own update.
+ UPDATE expected_payment_matches m SET previous=jsonb_build_object('categoryId',before.category_id,'parts',before.category_parts,'version',before.version+1)
+ FROM moved JOIN transactions before ON before.id=moved.id WHERE m.transaction_id=moved.id`, id, transaction, part); err != nil {
 			return err
 		}
 	}
@@ -237,6 +240,27 @@ func (r *expectedPaymentRepo) UnmatchExpected(ctx context.Context, op model.Audi
 		return err
 	}
 	return r.audit(ctx, op, id, "UPDATE", "matched", amount, nil)
+}
+
+func (r *expectedPaymentRepo) UndoExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID) error {
+	if err := r.lockCredit(ctx, op.BudgetID, transaction); err != nil {
+		return err
+	}
+	if err := r.exec(ctx, `UPDATE transactions t SET category_id=(m.previous->>'categoryId')::uuid,category_parts=nullif(m.previous->'parts','null'),version=t.version+1,updated_at=now()
+ FROM expected_payment_matches m WHERE m.transaction_id=t.id AND m.expected_id=$1 AND t.id=$3 AND t.budget_id=$2 AND t.version=(m.previous->>'version')::bigint`,
+		id, op.BudgetID, transaction); err != nil {
+		return err
+	}
+	if err := r.exec(ctx, `DELETE FROM expected_payment_matches m USING expected_payments p
+ WHERE m.transaction_id=$3 AND m.expected_id=$1 AND p.id=$1 AND p.budget_id=$2`, id, op.BudgetID, transaction); err != nil {
+		return err
+	}
+	amount, err := queryValue[float64](ctx, r, `UPDATE expected_payments p SET refused=array_remove(p.refused,t.id),updated_at=now()
+ FROM transactions t WHERE p.id=$1 AND p.budget_id=$2 AND t.id=$3 AND t.budget_id=$2 RETURNING t.amount`, id, op.BudgetID, transaction)
+	if err != nil {
+		return err
+	}
+	return r.audit(ctx, op, id, "UPDATE", "answered", amount, nil)
 }
 
 // audit records a change to an expected payment that exists. The party goes

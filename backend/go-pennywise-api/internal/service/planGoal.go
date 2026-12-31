@@ -51,7 +51,13 @@ func (s PlanGoals) facts(ctx context.Context, in forecastInput) (goalFacts, erro
 	for _, d := range details {
 		category[d.AccountID] = d.CategoryID
 	}
+	// A goal counts what is there today, not what is entered for later.
+	held, err := s.Forecasts.Accounts.HeldOn(ctx, budget, in.Today)
+	if err != nil {
+		return f, err
+	}
 	for _, a := range in.Accounts {
+		a.Balance, a.Value = held[a.ID], nil
 		f.accounts[a.ID] = a
 		if !a.Closed {
 			name[a.ID] = a.Name
@@ -164,7 +170,7 @@ func (s PlanGoals) Options(ctx context.Context) (model.GoalOptions, error) {
 		if a.Closed || !isCash(a.Type) && a.Type != "asset" {
 			continue
 		}
-		option := model.GoalAccountOption{ID: a.ID, Name: a.Name, Balance: paise(worth(a)), InBudget: isCash(a.Type)}
+		option := model.GoalAccountOption{ID: a.ID, Name: a.Name, Balance: paise(facts.accounts[a.ID].Balance), InBudget: isCash(a.Type)}
 		if g := used[a.ID]; g != nil {
 			option.GoalID, option.Goal = &g.ID, g.Name
 		}

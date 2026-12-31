@@ -28,11 +28,27 @@ If Docker's bridge DNS cannot download build dependencies on Linux, `DEMO_BUILD_
 
 ## Validation and database tests
 
-`make check-go` tests all active Go modules, including shared and its consumers. `make check-web` runs React lint/build. CI runs the same commands on PRs and pushes to dev/master, plus `make smoke`. Configure repository branch protection to require the Validate jobs; workflow files alone do not enable branch protection.
+Validate compares the PR merge tree with its base or a push with its previous commit. Manual runs and unavailable comparisons run everything. Markdown and docs-only changes skip builds. Android changes run the Android checks. Web changes run the web checks and browser suite. Backend changes run Go checks and integration tests, plus browser tests for changes outside ingest. Common build files trigger all jobs.
 
-Legacy shared monthly-budget integration tests are opt-in using `PENNYWISE_TEST_DATABASE_URL`, pointing only at a disposable test database. They create their own simplified table and should not run against a migrated application database. Unit tests require no database. The browser smoke test validates the actual migrated schema and persistence.
+- `make check-go` runs vet and tests across the four Go modules. `make check-race` runs the same packages under the race detector. GitHub schedules it nightly on the default branch.
+- `make -j4 check-web` runs Vitest, lint, type checking and the production build. Browser tests run separately.
+- In `android-frontend`, run `npm test` and `npm run typecheck`. Node discovers all `test/*.test.mts` files.
+- Validate publishes Go unit coverage as HTML and a Go profile, web coverage as HTML and LCOV, and Android coverage as LCOV for loaded TypeScript modules. Run `npm run test:coverage` in either client for a local report.
+- `make check-integration` requires both `PENNYWISE_TEST_DATABASE_URL` and `PENNYWISE_TEST_REDIS_URL`. Use disposable pgvector Postgres 17 and Redis 7 instances. The Postgres role must be able to create databases and roles. CI runs these packages serially because migrations create cluster-wide roles. Never use the shared Fly preview cluster for PR tests.
+
+The demo job builds the Go binaries and demo web bundle once. Two to twelve Playwright shards download that build and use separate disposable stacks with Vite preview via `compose.smoke-ci.yml`. Each shard runs one worker because tests modify the same demo budget. Local `make smoke` uses the development server and builds inside Docker.
+
+Each validation samples active Validate runs once. It divides 12 by the run count, rounds down and uses at least two shards. This is a best-effort allocation. On a metadata lookup failure it uses four. Closing a PR cancels its validation and replaces its Fly deploy with the guarded cleanup. A dev push can reuse a successful same-repository PR smoke result only for an identical Git tree with a current attempt marker (retained seven days). Dispatch Validate manually for a full rerun.
+
+Configure branch protection to require `changes`, `go`, `integration`, `android`, `web` and `smoke`. The smoke check aggregates all shards. Workflow files do not enable branch protection.
 
 Fresh demo databases run every migration normally. Legacy JSON seeds are skipped when their files are absent in the container. Do not use `baseline` to initialize an empty database: that command marks versions 1–6 applied without creating their schema.
+
+## Release coordination
+
+Railway deploys serialize per dev service. Only the newest pending job is retained and checkout happens after acquiring the lock. A previous remote build has up to three minutes to drain. A detached upload is tracked by its own ID for up to ten minutes. A removed or skipped deployment only counts as superseded if a later one succeeded for that service. Check the Railway dashboard before retrying an ambiguous upload or timeout. Raw deployment logs stay private.
+
+Android preview uploads return immediately with a pending build ID. A pending release enables the completion workflow. It disables itself when idle and checks the latest dev release every 15 minutes and on the optional `android-preview-completed` repository dispatch event. No webhook is required. GitHub runs scheduled and repository dispatch triggers from the default branch, so ship the checker to master as well as dev. Until then, after EAS finishes, manually run the Android preview release on dev with the build ID. A failed build needs an explicit new release. Only the API redeploy queues behind other API deploys. The Android workflow owns `ANDROID_APK`.
 
 ## Task and review contract
 

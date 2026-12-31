@@ -109,6 +109,16 @@ type RecurringTransaction struct {
 	CategoryName *string `json:"categoryName,omitempty"`
 }
 
+// ErrEndBeforeNext is Validate's last check, so a rule refused with it is
+// otherwise fine.
+var ErrEndBeforeNext = errs.New(errs.CodeInvalidArgument, "endDate must not be before nextDate")
+
+// Finished reports whether the last payment has been made: the next date is
+// past the end date, which itself still counts.
+func (r *RecurringTransaction) Finished() bool {
+	return r.EndDate != nil && *r.EndDate != "" && *r.EndDate < r.NextDate
+}
+
 func (r *RecurringTransaction) Validate() error {
 	if r.Name == "" {
 		return errs.New(errs.CodeInvalidArgument, "name is required")
@@ -142,9 +152,9 @@ func (r *RecurringTransaction) Validate() error {
 		if err := r.EndDate.Valid(); err != nil {
 			return err
 		}
-		if string(*r.EndDate) < string(r.NextDate) {
-			return errs.New(errs.CodeInvalidArgument, "endDate must not be before nextDate")
-		}
+	}
+	if r.Finished() {
+		return ErrEndBeforeNext
 	}
 	return nil
 }

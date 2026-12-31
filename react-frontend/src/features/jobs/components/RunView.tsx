@@ -91,10 +91,6 @@ export function RunView({
   if (currentId !== followedId) setFollowedId(currentId);
 
   const shownSections = SECTIONS.filter(({ group }) => visible(group).length > 0);
-  const isMain = ({ openByDefault }: (typeof SECTIONS)[number]) => openByDefault;
-  const main = shownSections.filter(isMain);
-  const side = shownSections.filter((section) => !isMain(section));
-  const split = main.length > 0 && side.length > 0;
   const renderSection = ({ group, title, icon, openByDefault }: (typeof SECTIONS)[number]) => (
     <Section
       key={group}
@@ -154,10 +150,7 @@ export function RunView({
                 <RowDetails row={run.rows[0]} />
               </div>
             ) : (
-              <div className={`${styles.runBody} ${split ? styles.runBodySplit : ''}`}>
-                {main.length > 0 && <div className={styles.runColumn}>{main.map(renderSection)}</div>}
-                {side.length > 0 && <div className={styles.runColumn}>{side.map(renderSection)}</div>}
-              </div>
+              <div className={styles.runBody}>{shownSections.map(renderSection)}</div>
             )}
           </motion.div>
         )}

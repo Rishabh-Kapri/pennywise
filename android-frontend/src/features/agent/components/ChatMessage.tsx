@@ -124,6 +124,14 @@ function AgentMessageBody({ message }: { message: AgentChatMessage }) {
           return text.trim() ? <AgentReasoningPart key={key} text={text} /> : null;
         }
 
+        if (partType === 'NOTE') {
+          return (
+            <View key={key} style={[layout.dividerTop, styles.note]}>
+              <AppText muted style={styles.toolSummary}>{messagePartText(part)}</AppText>
+            </View>
+          );
+        }
+
         if (partType === 'TEXT') {
           const text = messagePartText(part);
           return text ? <AgentMarkdown key={key} text={text} /> : null;
@@ -290,6 +298,9 @@ const styles = StyleSheet.create({
   toolSummary: {
     fontSize: 13,
     lineHeight: 18
+  },
+  note: {
+    paddingTop: spacing.sm
   },
   errorMessageText: {
     color: colors.danger,

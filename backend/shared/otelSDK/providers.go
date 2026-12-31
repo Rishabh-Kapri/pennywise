@@ -66,7 +66,11 @@ func newTracerProvider(ctx context.Context, cfg Config, res *resource.Resource) 
 	opts = append(opts, sdktrace.WithBatcher(spanExporter))
 
 	if langfuseExporter != nil {
-		opts = append(opts, sdktrace.WithBatcher(langfuseAIExporter{next: langfuseExporter}))
+		opts = append(opts, sdktrace.WithBatcher(
+			langfuseAIExporter{next: langfuseExporter},
+			// Spans can carry whole prompts, and one request must stay small enough to be taken.
+			sdktrace.WithMaxExportBatchSize(16),
+		))
 	}
 
 	tp := sdktrace.NewTracerProvider(opts...)

@@ -80,8 +80,11 @@ test('Home changes the transaction window with the month and opens the matching 
   await expect(transactions.getByRole('link').nth(1)).toHaveAttribute('href', `/transactions/${latest.id}`);
   await expect(trend.locator('svg.recharts-surface')).toBeVisible();
   await page.getByRole('button', { name: 'View report' }).click();
-  await expect(page.getByLabel('Start month')).toHaveValue(previous);
-  await expect(page.getByLabel('End month')).toHaveValue(previous);
+  const [year, month] = previous.split('-');
+  for (const label of ['Start month', 'End month']) {
+    await expect(page.getByLabel(label, { exact: true })).toHaveValue(String(Number(month)));
+    await expect(page.getByLabel(`${label} year`)).toHaveValue(year);
+  }
 });
 
 test('Home separates transfers and opening balances from income and spending', async ({ page }) => {

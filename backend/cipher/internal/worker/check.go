@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
@@ -45,6 +46,11 @@ func (m messageJob) check(ctx context.Context, msg model.ReceivedMessage) (json.
 	verdict, err := checker.Check(llmusage.WithPurpose(ctx, model.LLMPurposePipelineCheck), toPortMessage(msg))
 	if err != nil {
 		return m.failed(ctx, pipeline.StepCheck, errs.Wrap(errs.CodeMessageCheckFailed, "check transaction", err), nil)
+	}
+	if verdict.MessageType == ports.PaymentFailedMessageType && !mentionsPayment(msg) {
+		// A model that saw blanks can take any "failed" for a payment.
+		logger.Logger(ctx).Info("a failed payment without a word about money, so not one")
+		verdict.MessageType = ports.NoneMessageType
 	}
 	extract := model.MessageExtractPayload{Message: msg, Verdict: toModelVerdict(verdict)}
 
@@ -95,6 +101,14 @@ func (m messageJob) check(ctx context.Context, msg model.ReceivedMessage) (json.
 		return m.finish(ctx, model.MessageOutcomeNotTransaction, reason, verdict)
 	}
 	return m.next(ctx, model.JobTypeMessageExtract, extract, verdict)
+}
+
+// paymentRe is what a message about a failed payment can't do without.
+var paymentRe = regexp.MustCompile(`(?i)₹|\b(?:rs\.?|inr|usd)\s?\d|[$€£]\s?\d|\b(?:pay|paid|payments?|autopay|mandates?|e-mandates?|debit(?:ed)?|charged?|emis?|nach|ecs|upi|cards?|invoices?|bills?|billing|premium|subscriptions?|insufficient|instal?lments?|standing instructions?)\b`)
+
+// mentionsPayment looks at the message itself, before any of it is hidden.
+func mentionsPayment(msg model.ReceivedMessage) bool {
+	return paymentRe.MatchString(toPortMessage(msg).LinesText())
 }
 
 // routeStatement sends a statement email's PDFs to ingest (statement.fetch),

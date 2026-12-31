@@ -103,6 +103,7 @@ const actions: Record<string, string> = {
   REMOVE_EXPECTED_PAYMENT: 'Expected money removed',
   MATCH_EXPECTED_PAYMENT: 'Expected money matched',
   UNMATCH_EXPECTED_PAYMENT: 'Expected money unlinked',
+  UNDO_EXPECTED_ANSWER: 'Answer about expected money undone',
   REFUSE_EXPECTED_PAYMENT: 'Credit ruled out',
   SET_ASSET_VALUE: 'Asset value updated',
   SET_LOAN_CHECK: 'Lender balance updated',

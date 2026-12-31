@@ -74,3 +74,69 @@ func TestForecastBase(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, got.Minimums)
 }
+
+func TestForecastBaseEntriesAhead(t *testing.T) {
+	ctx := context.Background()
+	m := newMoneyBudget(t)
+	b, today := m.budgetID, "2026-06-10"
+	m.create(t, m.txn(m.checking, &m.inflowID, today, 1000))
+	far := m.create(t, m.txn(m.checking, &m.inflowID, "2026-08-05", 9000))
+	out, in := m.transferPair(t, m.checking, m.savings, nil, "2026-06-15", -300)
+	split := m.create(t, m.txn(m.checking, &m.categories[0], "2026-06-20", -100))
+	mustExec(t, m.pool, `UPDATE transactions SET category_parts=jsonb_build_array(jsonb_build_object('categoryId',$2::text,'amount',-60),jsonb_build_object('categoryId',$3::text,'amount',-40)) WHERE id=$1`, split.ID, m.categories[0], m.categories[1])
+	rejected, deleted := m.create(t, m.txn(m.checking, nil, "2026-06-16", -5)), m.create(t, m.txn(m.checking, nil, "2026-06-16", -6))
+	mustExec(t, m.pool, `UPDATE transactions SET status='REJECTED' WHERE id=$1`, rejected.ID)
+	mustExec(t, m.pool, `UPDATE transactions SET deleted=TRUE WHERE id=$1`, deleted.ID)
+	mustExec(t, m.pool, `INSERT INTO bills(budget_id,party,billed,due_date,period,transaction_id) VALUES($1,'Shop',100,'2026-06-20','2026-06-20',$2)`, b, split.ID)
+	// One that opens later holds nothing yet.
+	start, opening := "2026-07-01", 250.
+	accounts := NewAccountRepository(m.pool)
+	opens, err := accounts.Create(ctx, model.Account{BudgetID: b, Name: "New", Type: "savings", BudgetStartDate: &start, BudgetOpeningBalance: &opening})
+	require.NoError(t, err)
+
+	base, err := NewForecastRepository(m.pool).ForecastBase(ctx, b, today)
+	require.NoError(t, err)
+	amounts, named := map[uuid.UUID][]float64{}, map[uuid.UUID]model.LaterEntry{}
+	for _, e := range base.Later {
+		amounts[e.ID] = append(amounts[e.ID], e.Amount)
+		named[e.ID] = e
+	}
+	require.Equal(t, map[uuid.UUID][]float64{far.ID: {9000}, out.ID: {-300}, in.ID: {300}, split.ID: amounts[split.ID], uuid.Nil: {250}}, amounts)
+	require.ElementsMatch(t, []float64{-60, -40}, amounts[split.ID])
+	require.Equal(t, []any{-100., true}, []any{named[split.ID].Total, named[split.ID].Settles})
+	require.Equal(t, []any{m.savings, in.ID, "2026-06-15"}, []any{*named[out.ID].TransferAccountID, *named[out.ID].TransferID, named[out.ID].Date})
+	require.Equal(t, []any{"Shop", false}, []any{named[far.ID].Name, named[far.ID].Settles})
+	require.Equal(t, opens.ID, named[uuid.Nil].AccountID)
+
+	// Taking them off the listed balance leaves what the account holds today.
+	listed, err := accounts.GetAll(ctx, b)
+	require.NoError(t, err)
+	for _, a := range listed {
+		held := a.Balance
+		for _, e := range base.Later {
+			if e.AccountID == a.ID {
+				held -= e.Amount
+			}
+		}
+		var now float64
+		require.NoError(t, m.pool.QueryRow(ctx, `SELECT account_balance_at($1,$2,$3::text::date)`, b, a.ID, today).Scan(&now))
+		require.InDelta(t, now, held, 0.001, a.Name)
+	}
+}
+
+func TestForecastBaseLoanPaidAhead(t *testing.T) {
+	ctx := context.Background()
+	m := newMoneyBudget(t)
+	mustExec(t, m.pool, `INSERT INTO loan_metadata(id,account_id,interest_rate,original_balance,monthly_payment,loan_start_date) VALUES($1,$2,10,100000,5000,'2026-01-05')`, uuid.New(), m.loan)
+	last := func() string {
+		t.Helper()
+		base, err := NewForecastRepository(m.pool).ForecastBase(ctx, m.budgetID, "2026-06-10")
+		require.NoError(t, err)
+		require.Len(t, base.Loans, 1)
+		return base.Loans[0].LastDate
+	}
+	m.transferPair(t, m.checking, m.loan, nil, "2026-09-05", -5000)
+	require.Equal(t, "2026-09-05", last(), "the only payment there is")
+	m.transferPair(t, m.checking, m.loan, nil, "2026-06-05", -5000)
+	require.Equal(t, "2026-06-05", last(), "July and August are still to be paid")
+}

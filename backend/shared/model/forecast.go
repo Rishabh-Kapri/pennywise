@@ -2,8 +2,9 @@ package model
 
 import "github.com/google/uuid"
 
-// PlanItem is money that is expected to move on a date. It's never a
-// transaction: once the bank's entry arrives, the item is gone.
+// PlanItem is money that is expected to move on a date. Once the bank's entry
+// arrives, the item is gone. Only a posted one is a transaction already: one
+// entered with a date still to come.
 type PlanItem struct {
 	Date      string    `json:"date"`
 	AccountID uuid.UUID `json:"accountId"`
@@ -13,7 +14,7 @@ type PlanItem struct {
 	Name        string     `json:"name"`
 	// Amount is negative when it leaves the account.
 	Amount float64 `json:"amount"`
-	// Kind is bill, rule, card, loan, emi, income, owed or whatif.
+	// Kind is bill, rule, card, loan, emi, income, owed, posted or whatif.
 	Kind string `json:"kind"`
 	// Estimated: the amount or date comes from the past, not from a bill.
 	Estimated bool `json:"estimated,omitempty"`
@@ -45,6 +46,27 @@ type ForecastBase struct {
 	ReadyToAssign float64 `json:"readyToAssign"`
 	// OwedAccounts are the accounts expected payments started from.
 	OwedAccounts map[uuid.UUID]uuid.UUID `json:"owedAccounts"`
+	// Later is everything already entered with a date after today, however far
+	// ahead. Account.Balance has it in, so today's balance is without it.
+	Later []LaterEntry `json:"later"`
+}
+
+// LaterEntry is a transaction dated after today, or one part of a split one.
+type LaterEntry struct {
+	ID         uuid.UUID  `json:"id"`
+	AccountID  uuid.UUID  `json:"accountId"`
+	PayeeID    *uuid.UUID `json:"payeeId"`
+	CategoryID *uuid.UUID `json:"categoryId"`
+	// TransferAccountID and TransferID are a transfer's other account and entry.
+	TransferAccountID *uuid.UUID `json:"transferAccountId"`
+	TransferID        *uuid.UUID `json:"transferId"`
+	Date              string     `json:"date"`
+	Name              string     `json:"name"`
+	Amount            float64    `json:"amount"`
+	// Total is the whole transaction's amount.
+	Total float64 `json:"total"`
+	// Settles: a bill is already paid by it.
+	Settles bool `json:"settles"`
 }
 
 // UsualIncome is a payee that has paid in every month lately, with no rule.
@@ -58,9 +80,11 @@ type UsualIncome struct {
 
 // LoanDue is a loan's EMI from the day after its last payment on.
 type LoanDue struct {
-	AccountID  uuid.UUID  `json:"accountId"`
-	Name       string     `json:"name"`
-	PayerID    *uuid.UUID `json:"payerId"`
+	AccountID uuid.UUID  `json:"accountId"`
+	Name      string     `json:"name"`
+	PayerID   *uuid.UUID `json:"payerId"`
+	// SourceID is the loan account that takes the payment for several linked loans.
+	SourceID   *uuid.UUID `json:"sourceId"`
 	CategoryID *uuid.UUID `json:"categoryId"`
 	LastDate   string     `json:"lastDate"`
 	Terms      []struct {

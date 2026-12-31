@@ -160,6 +160,9 @@ func assembleHealth(months []monthMoney, list model.Goals) model.Health {
 			if !months[i].Known {
 				return nil
 			}
+			if i == now {
+				return emergency.Value // so far, not what is entered for later
+			}
 			return covered(months[i].Fund)
 		})
 	} else {
