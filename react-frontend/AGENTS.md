@@ -7,7 +7,7 @@ React 19 + Vite + Redux Toolkit web client for Pennywise.
 - `npm run build` — `tsc -b && vite build` (type-check is the test gate)
 - `npm run lint` — ESLint (clean; keep it that way)
 - `npm run preview` — serve the build
-- `npm run test:e2e` — Playwright (`e2e/`) against a running demo stack with the real API and PostgreSQL; from the repo root `make smoke` starts a disposable one, runs it and tears it down. There are no unit tests.
+- `npm run test:e2e` — Playwright (`e2e/`) against a running demo stack with the real API and PostgreSQL; from the repo root `make smoke` starts a disposable one, runs it and tears it down. Run `npm test` for Vitest unit tests and `npm run test:coverage` for coverage.
 
 ## Layout
 - `src/app/` — `store.ts` (root reducer, wires `apiClient` to the session, saves the session), `App.tsx` (router), `hooks.ts`, `middlewares.ts` (the listener that loads budget data when the budget or month changes), `startup.ts` (what starts before React renders), `pages.ts` (each page's chunk, and preloading it), `early.ts` (inlined into the HTML: downloads and requests that start before the app's code arrives), `startupRequests.ts` (the endpoints both use), `lastVisit.ts` (the last visit's data), `reuseUnchanged.ts` (reloads keep what didn't change)

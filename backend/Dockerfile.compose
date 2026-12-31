@@ -18,10 +18,12 @@ RUN mkdir -p /out && GOWORK=off go build -mod=mod -o /out/${BINARY} ${TARGET} &&
       GOWORK=off go build -mod=mod -o /out/${EXTRA_BINARY} ${EXTRA_TARGET}; \
     fi
 
-FROM alpine:latest
+FROM alpine:latest AS runtime
 # poppler-utils: cipher renders PDF statements and receipts into pictures
 RUN apk add --no-cache ca-certificates tzdata poppler-utils
 WORKDIR /root/
-COPY --from=build /out/ ./
 ENV TZ=Asia/Kolkata
 ENTRYPOINT ["./app"]
+
+FROM runtime
+COPY --from=build /out/ ./
