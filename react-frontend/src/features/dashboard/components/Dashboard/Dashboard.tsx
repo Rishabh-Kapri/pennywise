@@ -1,159 +1,125 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowClockwise, CheckCircle, Warning, WarningCircle } from '@phosphor-icons/react';
+import { Plus } from '@phosphor-icons/react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { takeStarted } from '@/app/startup';
-import { Skeleton } from '@/components/common/Skeleton/Skeleton';
-import DateSelector from '@/features/budget/components/DateSelector';
+import { Button, buttonClassName } from '@/components/common';
 import { fetchAllAccounts } from '@/features/accounts/store/accountSlice';
-import { selectUser } from '@/features/auth/store/authSlice';
-import { selectSelectedBudget, selectSelectedMonth } from '@/features/budget/store/budgetSlice';
-import { fetchInflowAmount, selectInflowAmount, selectInflowLoaded } from '@/features/category/store/categorySlice';
-import BalanceCard from '@/features/dashboard/components/BalanceCard/BalanceCard';
-import CashFlowCard from '@/features/dashboard/components/CashFlowCard/CashFlowCard';
-import RecentActivity from '@/features/dashboard/components/RecentActivity/RecentActivity';
-import SpendingCard from '@/features/dashboard/components/SpendingCard/SpendingCard';
-import { fetchDashboardActivity, fetchDashboardCashFlow, selectDashboardError, selectDashboardReady, selectDashboardRevision } from '@/features/dashboard/store/dashboardSlice';
-import { formatDate } from '@/utils/date.utils';
-import { formatCurrency } from '@/utils/format';
+import DateSelector from '@/features/budget/components/DateSelector';
+import { selectSelectedMonth, setSelectedMonth } from '@/features/budget/store/budgetSlice';
+import { fetchAllCategoryGroups, fetchInflowAmount } from '@/features/category/store/categorySlice';
 import { GettingStartedChecklist } from '@/features/onboarding/components/GettingStartedChecklist';
+import { selectGroupTreatments } from '@/features/reports/store/reportSlice';
+import { EditOnly } from '@/features/sharing/EditOnly';
 import { LoadingState } from '@/utils';
-import { Button } from '@/components/common';
+import { getCurrentMonthKey } from '@/utils/date.utils';
+import { monthlyFlow } from '../../monthlyFlow';
+import { fetchDashboardActivity, fetchDashboardCashFlow } from '../../store/dashboardSlice';
+import CashFlowCard from '../CashFlowCard/CashFlowCard';
+import RecentActivity from '../RecentActivity/RecentActivity';
+import SpendingCard from '../SpendingCard/SpendingCard';
+import { BudgetCard } from './BudgetCard';
+import { Accounts, ComingUp } from './Current';
+import { Pending } from './Parts';
 import styles from './Dashboard.module.css';
-
-const getGreeting = (): string => {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
-};
-
-/** The same three states the Budget page shows: over-assigned, all assigned, money left. */
-function ReadyToAssign({ amount }: { amount: number }) {
-  if (amount < 0) {
-    return (
-      <Link to="/budget" className={`${styles.ready} ${styles.readyOver}`}>
-        <Warning size={15} weight="bold" aria-hidden="true" />
-        Assigned <strong>{formatCurrency(Math.abs(amount))}</strong> more than you have
-      </Link>
-    );
-  }
-  if (amount === 0) {
-    return (
-      <Link to="/budget" className={styles.ready}>
-        <CheckCircle size={15} weight="fill" aria-hidden="true" />
-        Every rupee has a job
-      </Link>
-    );
-  }
-  return (
-    <Link to="/budget" className={styles.ready}>
-      <strong>{formatCurrency(amount)}</strong> ready to assign
-    </Link>
-  );
-}
-
-const DashboardSkeleton = () => (
-  <div className={styles.grid} aria-hidden="true">
-    <Skeleton variant="rectangular" height={420} className={`${styles.skeleton} ${styles.balance}`} />
-    <Skeleton variant="rectangular" height={420} className={`${styles.skeleton} ${styles.cashflow}`} />
-    <Skeleton variant="rectangular" height={420} className={`${styles.skeleton} ${styles.rail}`} />
-    <Skeleton variant="rectangular" height={360} className={`${styles.skeleton} ${styles.spending}`} />
-  </div>
-);
 
 export default function Dashboard() {
   const dispatch = useAppDispatch();
-  const user = useAppSelector(selectUser);
-  const budgetId = useAppSelector(selectSelectedBudget)?.id;
-  const selectedMonth = useAppSelector(selectSelectedMonth);
-  const revision = useAppSelector(selectDashboardRevision);
-  const ready = useAppSelector(selectDashboardReady);
-  const error = useAppSelector(selectDashboardError);
-  const inflowAmount = useAppSelector(selectInflowAmount);
-  const inflowLoaded = useAppSelector(selectInflowLoaded);
+  const name = useAppSelector((state) => state.auth.user?.name?.trim().split(/\s+/)[0]);
+  const budgetId = useAppSelector((state) => state.budgets.selectedBudget?.id);
+  const month = useAppSelector(selectSelectedMonth);
+  const { revision, cashFlow, cashFlowLoading } = useAppSelector((state) => state.dashboard);
+  const treatments = useAppSelector(selectGroupTreatments);
+  const flow = useMemo(
+    () => (cashFlow?.endMonth === month ? monthlyFlow(cashFlow, treatments) : null),
+    [month, cashFlow, treatments],
+  );
+  const current = getCurrentMonthKey();
+  const loaded = useRef<{ month: string; revision: number }>(null);
 
-  // Balance history walks back from the current balances through the
-  // activity, so both reload together whenever a transaction changes.
-  const loadedRevision = useRef(revision);
-  const cashFlowStarted = useRef(false);
   useEffect(() => {
-    if (!budgetId) return;
-    const changed = loadedRevision.current !== revision;
-    loadedRevision.current = revision;
-    // App start loaded all of this already, unless a transaction changed since.
-    if (takeStarted('dashboard') && revision === 0) {
-      cashFlowStarted.current = true;
-      return;
-    }
-    dispatch(fetchDashboardActivity());
-    // App start and a budget switch load these two themselves. A load that was
-    // already running when a transaction changed may have missed the change.
+    if (!budgetId || !month) return;
+    const previous = loaded.current;
+    if (previous?.month === month && previous.revision === revision) return;
+    loaded.current = { month, revision };
+    if (!previous && takeStarted('dashboard') && revision === 0) return;
+    dispatch(fetchDashboardActivity(month));
+    dispatch(fetchDashboardCashFlow(month));
+
+    // The month listener loads categories. Only a transaction change or a
+    // fresh visit can also change the live balances and Ready to Assign.
+    if (previous?.revision === revision) return;
     dispatch((_, getState) => {
       const { accounts, categories } = getState();
-      if (changed || accounts.loading !== LoadingState.PENDING) void dispatch(fetchAllAccounts());
-      if (changed || categories.inflowLoading !== LoadingState.PENDING) void dispatch(fetchInflowAmount());
+      if (previous || accounts.loading !== LoadingState.PENDING) void dispatch(fetchAllAccounts());
+      if (previous || categories.inflowLoading !== LoadingState.PENDING) void dispatch(fetchInflowAmount());
+      if (previous || !categories.groupsRequestId) void dispatch(fetchAllCategoryGroups(month));
     });
-  }, [dispatch, budgetId, revision]);
+  }, [budgetId, dispatch, month, revision]);
 
-  useEffect(() => {
-    if (!budgetId || !selectedMonth) return;
-    if (cashFlowStarted.current) {
-      cashFlowStarted.current = false;
-      return;
-    }
-    dispatch(fetchDashboardCashFlow(selectedMonth));
-  }, [dispatch, budgetId, selectedMonth, revision]);
-
-  const retry = () => {
-    dispatch(fetchDashboardActivity());
-    if (selectedMonth) dispatch(fetchDashboardCashFlow(selectedMonth));
-  };
-
-  const firstName = user?.name?.trim().split(/\s+/)[0];
-  const today = formatDate(new Date(), { weekday: 'long', day: 'numeric', month: 'long' }, 'en-IN');
-
+  const waiting = (
+    <Pending
+      label="cash flow"
+      failed={cashFlowLoading === LoadingState.ERROR}
+      retry={() => dispatch(fetchDashboardCashFlow(month))}
+      height={270}
+    />
+  );
+  const refreshing = cashFlowLoading === LoadingState.PENDING;
+  const showFlow = flow && cashFlowLoading !== LoadingState.ERROR;
   return (
     <div className={styles.container}>
-      <header className={styles.top}>
-        <div className={styles.hello}>
-          <h1 className={styles.greeting}>
-            {getGreeting()}
-            {firstName && `, ${firstName}`}
+      <div className={styles.inner}>
+        <header className={styles.header}>
+          <h1>
+            {name ? (
+              <>
+                Hello, <span>{name}</span>
+              </>
+            ) : (
+              'Monthly overview'
+            )}
           </h1>
-          <p className={styles.date}>It's {today}</p>
-        </div>
-        <div className={styles.topActions}>
-          {inflowLoaded && <ReadyToAssign amount={inflowAmount} />}
-          <DateSelector />
-        </div>
-      </header>
-
-      {error && (
-        <div className={styles.error} role="alert">
-          <WarningCircle size={18} weight="bold" aria-hidden="true" />
-          <span>Some of your numbers didn't load. {error}</span>
-          <Button variant="secondary" size="sm" onClick={retry}>
-            <ArrowClockwise size={14} aria-hidden="true" />
-            Retry
-          </Button>
-        </div>
-      )}
-
-      <GettingStartedChecklist />
-
-      {!ready ? (
-        <DashboardSkeleton />
-      ) : (
-        <div className={styles.grid}>
-          <BalanceCard className={styles.balance} />
-          <CashFlowCard className={styles.cashflow} />
-          <div className={styles.rail}>
-            <RecentActivity />
+          <div className={styles.controls}>
+            {month !== current && (
+              <Button size="sm" variant="link" onClick={() => dispatch(setSelectedMonth(current))}>
+                This month
+              </Button>
+            )}
+            <DateSelector />
           </div>
-          <SpendingCard className={styles.spending} />
+          <EditOnly>
+            <Link
+              to="/transactions"
+              aria-label="Add transaction"
+              state={{ prefill: month === current ? {} : { date: `${month}-01` } }}
+              className={buttonClassName({ variant: 'primary', size: 'lg', className: styles.add })}
+            >
+              <Plus size={16} weight="bold" />{' '}
+              <span>
+                Add<span> transaction</span>
+              </span>
+            </Link>
+          </EditOnly>
+        </header>
+        <GettingStartedChecklist />
+        <div className={styles.grid}>
+          <div className={styles.column}>
+            <Accounts />
+            {showFlow ? (
+              <CashFlowCard flow={flow} refreshing={refreshing} />
+            ) : (
+              <div className={styles.loading}>{waiting}</div>
+            )}
+            <RecentActivity month={month} />
+            <ComingUp revision={revision} />
+          </div>
+          <div className={styles.column}>
+            {showFlow && <SpendingCard key={month} flow={flow} refreshing={refreshing} />}
+            <BudgetCard key={month} month={month} />
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

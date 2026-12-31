@@ -5,7 +5,8 @@ import type { LoadingState, PaginationResponse } from '../../../utils/constants'
 import { addDays, shiftMonth, todayKey } from '../../../utils/date';
 import { BudgetAccountType, TrackingAccountType, type Account } from '../../accounts/types';
 import { setSelectedBudget } from '../../budget/store/budgetSlice';
-import type { IncomeExpenseReport } from '../../reports/types';
+import { summarizeCashFlow } from '../../reports/cashFlow';
+import type { CashFlowReport } from '../../reports/types';
 import {
   createTransaction,
   deleteTransactionById,
@@ -15,9 +16,7 @@ import {
 } from '../../transactions/store/transactionSlice';
 import type { Transaction } from '../../transactions/types';
 
-// Port of react-frontend `features/dashboard/store`. The dashboard keeps its
-// own transaction window: other screens reload the shared transactions slice
-// with a 30-row or filtered page.
+// Keep a separate window for balance history. The shared list may be filtered.
 
 /** Days of history behind the balance chart's longest range. */
 export const ACTIVITY_DAYS = 183;
@@ -31,14 +30,15 @@ interface DashboardState {
   activityStart: string;
   activityLoading: LoadingState;
   activityRequestId: string | null;
-  cashFlow: IncomeExpenseReport | null;
-  cashFlowMonth: string;
+  cashFlow: CashFlowReport | null;
+  cashFlowRequestId: string | null;
   cashFlowLoading: LoadingState;
   /** bumped whenever transactions change elsewhere, so the dashboard refetches */
   revision: number;
   /** the shared list was asked to load after the activity here was, so it may know of changes this doesn't */
   listIsNewer: boolean;
-  error: string | null;
+  activityError: string | null;
+  cashFlowError: string | null;
 }
 
 const initialState: DashboardState = {
@@ -48,11 +48,12 @@ const initialState: DashboardState = {
   activityLoading: 'idle',
   activityRequestId: null,
   cashFlow: null,
-  cashFlowMonth: '',
+  cashFlowRequestId: null,
   cashFlowLoading: 'idle',
   revision: 0,
   listIsNewer: false,
-  error: null
+  activityError: null,
+  cashFlowError: null
 };
 
 export const fetchDashboardActivity = createAsyncThunk('dashboard/fetchActivity', async () => {
@@ -64,8 +65,8 @@ export const fetchDashboardActivity = createAsyncThunk('dashboard/fetchActivity'
 });
 
 export const fetchDashboardCashFlow = createAsyncThunk('dashboard/fetchCashFlow', async (month: string) =>
-  apiClient.get<IncomeExpenseReport>(
-    `reports/income-expense?startMonth=${shiftMonth(month, -AVERAGE_MONTHS)}&endMonth=${month}`
+  apiClient.get<CashFlowReport>(
+    `reports/cashflow?startMonth=${shiftMonth(month, -AVERAGE_MONTHS)}&endMonth=${month}`
   )
 );
 
@@ -93,27 +94,27 @@ const dashboardSlice = createSlice({
         state.activityTruncated = action.payload.truncated;
         state.activityStart = action.payload.startDate;
         state.activityLoading = 'success';
-        state.error = null;
+        state.activityError = null;
       })
       .addCase(fetchDashboardActivity.rejected, (state, action) => {
         if (state.activityRequestId !== action.meta.requestId) return;
         state.activityLoading = 'error';
-        state.error = action.error.message ?? 'Failed to load recent activity';
+        state.activityError = action.error.message ?? 'Failed to load recent activity';
       })
       .addCase(fetchDashboardCashFlow.pending, (state, action) => {
         state.cashFlowLoading = 'pending';
-        state.cashFlowMonth = action.meta.arg;
+        state.cashFlowRequestId = action.meta.requestId;
       })
       .addCase(fetchDashboardCashFlow.fulfilled, (state, action) => {
-        // a slower response for a month the user already stepped past
-        if (state.cashFlowMonth !== action.meta.arg) return;
+        if (state.cashFlowRequestId !== action.meta.requestId) return;
         state.cashFlow = action.payload;
         state.cashFlowLoading = 'success';
+        state.cashFlowError = null;
       })
       .addCase(fetchDashboardCashFlow.rejected, (state, action) => {
-        if (state.cashFlowMonth !== action.meta.arg) return;
+        if (state.cashFlowRequestId !== action.meta.requestId) return;
         state.cashFlowLoading = 'error';
-        state.error = action.error.message ?? 'Failed to load cash flow';
+        state.cashFlowError = action.error.message ?? 'Failed to load cash flow';
       })
       // another budget's numbers must not linger while the new ones load
       .addCase(setSelectedBudget, () => initialState)
@@ -175,19 +176,26 @@ export interface MonthCashFlow {
   avgMonths: number;
 }
 
-/** The report's end month drives this, so a month switch keeps the old figures until the new ones land. */
+const selectFlow = createSelector(
+  [(state: RootState) => state.dashboard.cashFlow, (state: RootState) => state.reports.groupTreatments,
+    (state: RootState) => state.budgets.selectedMonth],
+  (report, treatments, month) => {
+    if (report?.endMonth !== month) return null;
+    const summary = summarizeCashFlow(report, treatments);
+    const spending = (m: string) => (summary.spendingMonthly[m] ?? 0) + (summary.oneOffMonthly[m] ?? 0);
+    return { month, months: report.months, summary, spending };
+  }
+);
+
 export const selectMonthCashFlow = createSelector(
-  [(state: RootState) => state.dashboard.cashFlow, (state: RootState) => state.budgets.selectedBudget?.metadata?.startingBalPayeeId],
-  (report, startingBalPayeeId): MonthCashFlow | null => {
-    if (!report) return null;
-    const month = report.endMonth;
-    // an account's opening balance lands as income; it isn't money earned
-    const opening = report.income.payees.find((payee) => payee.payeeId === startingBalPayeeId)?.amounts ?? {};
-    const income = (m: string) => (report.income.totals[m] ?? 0) - (opening[m] ?? 0);
-    const spending = (m: string) => report.expense.totals[m] ?? 0;
+  [selectFlow],
+  (flow): MonthCashFlow | null => {
+    if (!flow) return null;
+    const { month, months, summary, spending } = flow;
+    const income = (m: string) => summary.incomeMonthly[m] ?? 0;
     const active = (m: string) => income(m) !== 0 || spending(m) !== 0;
     const prevMonth = shiftMonth(month, -1);
-    const earlier = report.months.filter((m) => m < month && active(m));
+    const earlier = months.filter((m) => m < month && active(m));
     const average = (pick: (m: string) => number) =>
       earlier.length ? earlier.reduce((sum, m) => sum + pick(m), 0) / earlier.length : 0;
     return {
@@ -204,59 +212,37 @@ export const selectMonthCashFlow = createSelector(
   }
 );
 
-export interface SpendingCategory {
+export interface SpendingGroup {
   id: string;
   name: string;
   spent: number;
-  budgeted: number;
-}
-
-export interface SpendingGroup extends SpendingCategory {
-  categories: SpendingCategory[];
+  categories: { id: string; name: string; spent: number; available: number }[];
 }
 
 export const selectSpendingSummary = createSelector(
-  [
-    (state: RootState) => state.dashboard.cashFlow,
-    (state: RootState) => state.categories.allCategoryGroups,
-    (state: RootState) => state.budgets.selectedBudget?.metadata?.ccGroupId
-  ],
-  (report, categoryGroups, ccGroupId) => {
-    if (!report) return null;
-    const month = report.endMonth;
-    // credit-card payments are money moved, not spent
-    const budgetedByCategory = new Map<string, number>();
-    const budgetedByGroup = new Map<string, number>();
-    let budgeted = 0;
-    for (const group of categoryGroups) {
-      if (group.isSystem || group.id === ccGroupId) continue;
-      for (const category of group.categories ?? []) {
-        if (category.hidden || !category.id) continue;
-        const amount = category.budgeted?.[month] ?? 0;
-        budgetedByCategory.set(category.id, amount);
-        if (group.id) budgetedByGroup.set(group.id, (budgetedByGroup.get(group.id) ?? 0) + amount);
-        budgeted += amount;
-      }
-    }
-    const groups: SpendingGroup[] = report.expense.groups
-      .map((group) => ({
-        id: group.categoryGroupId,
-        name: group.name,
-        spent: group.totals[month] ?? 0,
-        budgeted: budgetedByGroup.get(group.categoryGroupId) ?? 0,
-        categories: group.categories
+  [selectFlow, (state: RootState) => state.categories.allCategoryGroups, (state: RootState) => state.categories.groupsMonth],
+  (flow, categoryGroups, groupsMonth) => {
+    if (!flow || flow.month !== groupsMonth) return null;
+    const { month, summary } = flow;
+    const balances = new Map(categoryGroups.flatMap((group) => group.categories ?? [])
+      .map((category) => [category.id, category.balance?.[month] ?? 0]));
+    const groups: SpendingGroup[] = summary.groups
+      .filter((group) => group.treatment !== 'saving')
+      .map(({ id, name, monthly, categories }) => ({
+        id, name, spent: monthly[month] ?? 0,
+        categories: categories
+          .filter((category) => balances.has(category.id) && (category.monthly[month] ?? 0) > 0)
           .map((category) => ({
-            id: category.categoryId,
+            id: category.id,
             name: category.name,
-            spent: category.amounts[month] ?? 0,
-            budgeted: budgetedByCategory.get(category.categoryId) ?? 0
+            spent: category.monthly[month],
+            available: balances.get(category.id)!
           }))
-          .filter((category) => category.spent > 0)
           .sort((a, b) => b.spent - a.spent)
       }))
-      .filter((group) => group.spent > 0)
+      .filter((group) => group.categories.length > 0)
       .sort((a, b) => b.spent - a.spent);
-    return { month, total: report.expense.totals[month] ?? 0, budgeted, groups };
+    return { month, groups };
   }
 );
 
@@ -270,7 +256,7 @@ export function buildBalanceHistory(
 ): { date: string; balance: number; change: number }[] {
   const netByDate = new Map<string, number>();
   for (const txn of transactions) {
-    if (!accountIds.has(txn.accountId)) continue;
+    if (txn.status === 'REJECTED' || !accountIds.has(txn.accountId)) continue;
     netByDate.set(txn.date, (netByDate.get(txn.date) ?? 0) + (txn.inflow ?? 0) - (txn.outflow ?? 0));
   }
   // account balances already include anything dated after today
@@ -304,12 +290,6 @@ export interface MonthSpending {
 
 /** Spending for the last six months of the report, ending at its end month. */
 export const selectMonthlySpending = createSelector(
-  [(state: RootState) => state.dashboard.cashFlow],
-  (report): MonthSpending[] => {
-    if (!report) return [];
-    return report.months
-      .filter((month) => month <= report.endMonth)
-      .slice(-6)
-      .map((month) => ({ month, spending: report.expense.totals[month] ?? 0 }));
-  }
+  [selectFlow],
+  (flow): MonthSpending[] => flow?.months.slice(-6).map((month) => ({ month, spending: flow.spending(month) })) ?? []
 );

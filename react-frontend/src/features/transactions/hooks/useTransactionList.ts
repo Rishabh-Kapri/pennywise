@@ -12,10 +12,13 @@ export function useTransactionList(accountId: string, budgetId: string) {
   const { loading, loadingMore, nextCursor } = useAppSelector((state) => state.transactions);
 
   // Other screens can open this one pre-filtered (Payees → "View transactions").
-  const payee = (useLocation().state as TransactionsLocationState | null)?.payeeFilter;
-  const [filters, setFilters] = useState<TransactionFilters>(
-    payee ? { ...EMPTY_FILTERS, payeeIds: [payee.id], payeeNames: [payee.name] } : EMPTY_FILTERS,
-  );
+  const { payeeFilter: payee, period } = (useLocation().state as TransactionsLocationState | null) ?? {};
+  const [filters, setFilters] = useState<TransactionFilters>(() => ({
+    ...EMPTY_FILTERS,
+    ...(payee && { payeeIds: [payee.id], payeeNames: [payee.name] }),
+    ...(period && { dateFrom: period.startDate, dateTo: period.endDate }),
+    ...(period?.category && { categoryIds: [period.category.id], categoryNames: [period.category.name] }),
+  }));
   const listArgs = useMemo(
     () => ({
       ...filters,

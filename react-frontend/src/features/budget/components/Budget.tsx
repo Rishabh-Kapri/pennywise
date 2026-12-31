@@ -1,3 +1,4 @@
+import { monthTotals } from '../monthTotals';
 import { BudgetHistory } from './BudgetHistory';
 import { useMemo } from 'react';
 import { Skeleton } from '@/components/common/Skeleton/Skeleton';
@@ -32,18 +33,7 @@ export default function Budget() {
   const categoryGroupsLoading = useAppSelector(selectCategoryLoading);
   const inflowLoaded = useAppSelector(selectInflowLoaded);
 
-  const totals = useMemo(
-    () =>
-      groups.reduce(
-        (sum, group) => ({
-          assigned: sum.assigned + (group.budgeted?.[month] ?? 0),
-          activity: sum.activity + (group.activity?.[month] ?? 0),
-          available: sum.available + (group.balance?.[month] ?? 0),
-        }),
-        { assigned: 0, activity: 0, available: 0 },
-      ),
-    [groups, month],
-  );
+  const totals = useMemo(() => monthTotals(groups, month), [groups, month]);
 
   const ready = readyToAssignCopy(inflowAmount);
   // A reload of the month on screen keeps its figures up until the new ones land.

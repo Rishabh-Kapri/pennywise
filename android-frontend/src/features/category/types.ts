@@ -65,6 +65,8 @@ export interface CategoryGroup {
 export interface CategoryState {
   allCategories: Category[];
   allCategoryGroups: CategoryGroup[];
+  groupsMonth?: string;
+  groupsRequestId?: string;
   inflowAmount: number;
   loading: LoadingState;
   inflowLoading: LoadingState;

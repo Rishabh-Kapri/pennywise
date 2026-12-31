@@ -1,3 +1,4 @@
+import { spendingProgress } from '../spendingProgress';
 import { memo, useRef, useState } from 'react';
 import type { Category } from '../types/category.types';
 import styles from './CategoryItemList.module.css';
@@ -36,7 +37,7 @@ function getMeterStatus(balance: number, percentUsed: number): MeterStatus {
 }
 
 // A target's progress takes over the meter: how much of this month's need is
-// funded, rather than how much of the assigned amount is spent.
+// funded, rather than how much of the available funds is spent.
 const GOAL_STATUS: Record<GoalProgress['status'], MeterStatus | 'snoozed'> = {
   funded: 'healthy',
   underfunded: 'warning',
@@ -70,11 +71,11 @@ const CategoryItem = memo(function CategoryItem({
   const activity = category.activity?.[month] ?? 0;
   const balance = category.balance?.[month] ?? 0;
   const spent = spentIn(category, month);
-  const percentUsed = assigned > 0 ? (spent / assigned) * 100 : spent > 0 ? 100 : 0;
+  const { funds, percent } = spendingProgress(spent, balance);
   const goal = getGoalProgress(category, month);
-  const showMeter = goal !== null || assigned > 0 || spent > 0;
-  const meterStatus = goal ? GOAL_STATUS[goal.status] : getMeterStatus(balance, percentUsed);
-  const meterPercent = goal ? goal.percent : Math.min(percentUsed, 100);
+  const showMeter = goal !== null || funds > 0 || spent > 0;
+  const meterStatus = goal ? GOAL_STATUS[goal.status] : getMeterStatus(balance, percent);
+  const meterPercent = goal ? goal.percent : percent;
 
   const pillClass = [
     styles.pill,
@@ -108,7 +109,7 @@ const CategoryItem = memo(function CategoryItem({
           </div>
         )}
         <span className={styles.mobileMeta}>
-          {formatBudgetAmount(spent)} of {formatBudgetAmount(assigned)} spent
+          {formatBudgetAmount(spent)} spent{funds > 0 && ` of ${formatBudgetAmount(funds)}`}
         </span>
       </div>
 

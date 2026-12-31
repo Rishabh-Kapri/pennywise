@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../../app/hooks';
 import { fetchAllAccounts } from '../accounts/store/accountSlice';
 import { fetchAllCategoryGroups, fetchInflowAmount } from '../category/store/categorySlice';
@@ -10,7 +10,7 @@ export function useDashboardData() {
   const budgetId = useAppSelector((state) => state.budgets.selectedBudget?.id);
   const month = useAppSelector((state) => state.budgets.selectedMonth);
   const revision = useAppSelector((state) => state.dashboard.revision);
-  const error = useAppSelector((state) => state.dashboard.error);
+  const error = useAppSelector((state) => state.dashboard.cashFlowError ?? state.dashboard.activityError);
   const loading = useAppSelector(
     (state) => state.dashboard.activityLoading === 'pending' || state.dashboard.cashFlowLoading === 'pending'
   );
@@ -19,6 +19,15 @@ export function useDashboardData() {
   useEffect(() => {
     if (!loading) setPulled(false);
   }, [loading]);
+
+  const lastRevision = useRef(revision);
+  useEffect(() => {
+    if (!budgetId || !month || revision === lastRevision.current) return;
+    lastRevision.current = revision;
+    dispatch(fetchAllCategoryGroups(month));
+    dispatch(fetchAllAccounts());
+    dispatch(fetchInflowAmount());
+  }, [dispatch, budgetId, month, revision]);
 
   // balance history walks back from the current balances through the
   // activity, so both reload together whenever a transaction changes

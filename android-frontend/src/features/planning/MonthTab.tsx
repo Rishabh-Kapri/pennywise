@@ -80,7 +80,7 @@ function PlanLine({ review, line, max }: { review: MonthReview; line: MonthLine;
       <Caption>
         {formatCurrency(plan)} planned
         {Math.abs(over) < 1 ? '' : ` · ${formatCurrency(Math.abs(over))} ${over > 0 ? 'over' : 'under'}`}
-        {review.hasPlan && Math.abs(line.final - line.original) >= 1 ? ` · ended with ${formatCurrency(line.final)}` : ''}
+        {review.hasPlan && Math.abs(line.final - line.original) >= 1 ? ` · final assignment ${formatCurrency(line.final)}` : ''}
         {Math.abs(line.opening) >= 1 ? ` · ${formatCurrency(line.opening)} carried in` : ''}
       </Caption>
       {open ? <Detail month={review.month} id={line.id} /> : null}
@@ -121,7 +121,7 @@ export function MonthTab() {
       {!r && !h.error ? <AppText muted>Loading…</AppText> : null}
       {r && totals && lines.length ? (
         <View style={styles.stats}>
-          <Stat label="Planned" value={formatCurrency(totals.planned)} detail={r.hasPlan ? 'In the original plan' : 'Assigned. No original plan was saved'} />
+          <Stat label="Planned" value={formatCurrency(totals.planned)} detail={r.hasPlan ? 'Carryover plus original assignments' : 'Carryover plus final assignments'} />
           <Stat
             label="Spent"
             value={formatCurrency(totals.spent)}

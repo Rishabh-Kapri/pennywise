@@ -26,7 +26,7 @@ import { CategoryTransactions } from '../components/CategoryTransactions';
 import { DescriptionSheet } from '../components/DescriptionSheet';
 
 /**
- * One category for the budget's selected month: spent against assigned, what's
+ * One category for the budget's selected month: spending including carryover, what's
  * available, six months of spending, and the month's transactions.
  */
 export function CategoryScreen() {
@@ -101,7 +101,7 @@ export function CategoryScreen() {
           onPress={() => setDescribing('description')}
         />
 
-        <SpendingCard spent={spent} budgeted={budgeted} available={available} color={color} history={history} />
+        <SpendingCard spent={spent} available={available} color={color} history={history} />
 
         <GoalCard
           category={category}

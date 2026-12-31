@@ -1,140 +1,118 @@
-import { ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpRight, ArrowsDownUp } from '@phosphor-icons/react';
-import { useAppSelector } from '@/app/hooks';
-import { addMonths } from '@/utils/date.utils';
-import { selectCashFlowRefreshing, selectMonthCashFlow } from '../../store/dashboardSlice';
-import { formatMonthName } from '../../utils';
-import { formatCompactCurrency, formatCurrency } from '@/utils/format';
-import { Amount } from '@/components/common/Amount/Amount';
-import { Card } from '@/components/common/Card/Card';
+import { lazy, Suspense, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowDownLeft, ArrowUpRight, Info } from '@phosphor-icons/react';
+import { useAppDispatch } from '@/app/hooks';
+import { Button, IconButton, Popover, Skeleton } from '@/components/common';
+import { setRange, setReportFilters } from '@/features/reports/store/reportSlice';
+import { EMPTY_REPORT_FILTERS } from '@/features/reports/types/report.types';
+import { formatBudgetAmount } from '@/utils/format';
+import type { MonthlyFlow } from '../../monthlyFlow';
 import styles from './CashFlowCard.module.css';
 
-interface ChangeProps {
-  current: number;
-  previous: number | null;
-  upIsGood: boolean;
-  against: string;
+const FlowChart = lazy(() => import('./FlowChart'));
+
+function Breakdown({ flow }: { flow: MonthlyFlow }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const entries: [string, number][] = [
+    ['Earned income', flow.income],
+    ['Spending', -flow.spending],
+    ['Saved and invested', -flow.invested],
+    ['Withdrawn', flow.withdrawn],
+    ['Debt payments', -flow.debtPaid],
+    ['Borrowed', flow.borrowed],
+  ];
+  return (
+    <>
+      <IconButton
+        ref={trigger}
+        icon={<Info size={17} />}
+        label="How net cash flow is calculated"
+        size="sm"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      />
+      <Popover
+        id="cash-flow-details"
+        isOpen={open}
+        triggerRef={trigger}
+        onClose={() => setOpen(false)}
+        width={288}
+        alignment="end"
+      >
+        <div className={styles.breakdown}>
+          <strong>Net cash flow</strong>
+          {entries.map(([name, amount]) => (
+            <div key={name}>
+              <span>{name}</span>
+              <strong>
+                {amount > 0 && '+'}
+                {formatBudgetAmount(amount)}
+              </strong>
+            </div>
+          ))}
+          <p>Opening balances and transfers between budget accounts are excluded.</p>
+        </div>
+      </Popover>
+    </>
+  );
 }
 
-/** Month-on-month change, worded so it never relies on color alone. */
-const Change = ({ current, previous, upIsGood, against }: ChangeProps) => {
-  if (previous === null) return null;
-  const diff = current - previous;
-  if (Math.round(diff) === 0) {
-    return <span className={`${styles.change} ${styles.changeFlat}`}>Same as {against}</span>;
-  }
-  const up = diff > 0;
+interface CashFlowCardProps {
+  flow: MonthlyFlow;
+  refreshing: boolean;
+}
+
+export default function CashFlowCard({ flow, refreshing }: CashFlowCardProps) {
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const openReport = () => {
+    dispatch(setRange({ range: { startMonth: flow.month, endMonth: flow.month }, preset: 'custom' }));
+    dispatch(setReportFilters(EMPTY_REPORT_FILTERS));
+    navigate('/reports');
+  };
+  const change = (flow.change > 0 ? '+' : '') + formatBudgetAmount(flow.change);
+  const hasTrend = flow.trend.some((point) => point.income !== 0 || point.spending !== 0);
 
   return (
-    <span className={`${styles.change} ${up === upIsGood ? styles.changeGood : styles.changeBad}`}>
-      {up ? <ArrowUp size={12} weight="bold" /> : <ArrowDown size={12} weight="bold" />}
-      {formatCompactCurrency(Math.abs(diff))}
-      <span className={styles.changeContext}>vs {against}</span>
-    </span>
-  );
-};
-
-export default function CashFlowCard({ className = '' }: { className?: string }) {
-  const flow = useAppSelector(selectMonthCashFlow);
-  const refreshing = useAppSelector(selectCashFlowRefreshing);
-
-  if (!flow) {
-    return (
-      <Card title="Cash flow" icon={<ArrowsDownUp size={18} />} className={className}>
-        <p className={styles.empty}>Cash flow will show up once there are transactions.</p>
-      </Card>
-    );
-  }
-
-  const prevName = formatMonthName(addMonths(flow.month, -1), 'short');
-  const spentShare = flow.income > 0 ? flow.spending / flow.income : null;
-  const overspent = flow.net < 0;
-
-  return (
-    <Card
-      title="Cash flow"
-      icon={<ArrowsDownUp size={18} />}
-      className={className}
-      refreshing={refreshing}
-      actions={<span className={styles.month}>{formatMonthName(flow.month)}</span>}
-    >
-      <dl className={styles.flows}>
-        <div className={styles.flow}>
-          <dt className={styles.flowLabel}>
-            <span className={`${styles.flowIcon} ${styles.flowIconIn}`}>
-              <ArrowDownLeft size={15} weight="bold" />
-            </span>
-            Income
-          </dt>
-          <dd className={styles.flowValue}>
-            <Amount value={flow.income} signed className={styles.flowAmount} />
-            <Change current={flow.income} previous={flow.prevIncome} upIsGood against={prevName} />
-          </dd>
+    <section className={styles.hero} aria-label="Cash flow" aria-busy={refreshing}>
+      <h2 className={styles.hidden}>Cash flow</h2>
+      <div className={styles.summary}>
+        <dl className={styles.stats} key={flow.month}>
+          <div>
+            <dt>
+              <ArrowDownLeft weight="bold" /> Earned income
+            </dt>
+            <dd key={flow.income}>{formatBudgetAmount(flow.income)}</dd>
+          </div>
+          <div>
+            <dt>
+              <ArrowUpRight weight="bold" /> Spending
+            </dt>
+            <dd key={flow.spending}>{formatBudgetAmount(flow.spending)}</dd>
+          </div>
+          <div className={styles.net}>
+            <dt>
+              Net cash flow <Breakdown flow={flow} />
+            </dt>
+            <dd key={change}>{change}</dd>
+          </div>
+        </dl>
+        <div className={styles.actions}>
+          <Button variant="link" onClick={openReport}>
+            View report <ArrowUpRight size={15} weight="bold" />
+          </Button>
         </div>
-        <div className={styles.flow}>
-          <dt className={styles.flowLabel}>
-            <span className={styles.flowIcon}>
-              <ArrowUpRight size={15} weight="bold" />
-            </span>
-            Spending
-          </dt>
-          <dd className={styles.flowValue}>
-            <Amount value={-flow.spending} className={styles.flowAmount} />
-            <Change current={flow.spending} previous={flow.prevSpending} upIsGood={false} against={prevName} />
-          </dd>
-        </div>
-      </dl>
-
-      <div className={styles.net}>
-        <div className={styles.netTop}>
-          <span className={styles.netLabel}>{overspent ? 'Overspent' : 'Left over'}</span>
-          <Amount
-            value={Math.abs(flow.net)}
-            className={`${styles.netAmount} ${overspent ? styles.netNegative : ''}`}
-          />
-        </div>
-        <div
-          className={styles.meter}
-          role="meter"
-          aria-label="Share of income spent"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={spentShare === null ? 0 : Math.round(Math.min(spentShare, 1) * 100)}
-        >
-          <div
-            className={`${styles.meterFill} ${spentShare !== null && spentShare > 1 ? styles.meterOver : ''}`}
-            style={{ width: `${spentShare === null ? 0 : Math.min(spentShare, 1) * 100}%` }}
-          />
-        </div>
-        <p className={styles.meterText}>
-          {spentShare === null
-            ? flow.spending > 0
-              ? 'No income recorded this month'
-              : 'Nothing in or out yet'
-            : spentShare <= 1
-              ? `${Math.round(spentShare * 100)}% of income spent`
-              : `Spent ${formatCurrency(flow.spending - flow.income)} more than came in`}
-        </p>
       </div>
-
-      <footer className={styles.average}>
-        {flow.avgMonths > 0 ? (
-          <>
-            <span className={styles.averageLabel}>
-              Monthly average, last {flow.avgMonths === 1 ? 'month' : `${flow.avgMonths} months`}
-            </span>
-            <span className={styles.averageValues}>
-              <span>
-                <strong>+{formatCurrency(flow.avgIncome)}</strong> in
-              </span>
-              <span>
-                <strong>−{formatCurrency(flow.avgSpending)}</strong> out
-              </span>
-            </span>
-          </>
+      <div className={styles.chart} role="group" aria-label="6-month trend">
+        {hasTrend ? (
+          <Suspense fallback={<Skeleton variant="rectangular" height={174} />}>
+            <FlowChart data={flow.trend} />
+          </Suspense>
         ) : (
-          <span className={styles.averageLabel}>Averages appear after your first full month.</span>
+          <p>No income or spending in these six months.</p>
         )}
-      </footer>
-    </Card>
+      </div>
+    </section>
   );
 }
