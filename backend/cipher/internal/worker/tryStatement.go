@@ -23,6 +23,9 @@ import (
 // maxFirstPage is more than telling a statement from a receipt needs.
 const maxFirstPage = 6000
 
+// csvReader is the adapter that reads a bank's CSV, and nothing else.
+const csvReader = "export"
+
 // TryFileEnd ends a file that is neither a statement nor a receipt.
 type TryFileEnd struct {
 	File ports.FileKind `json:"file"`
@@ -34,6 +37,8 @@ type TryStatement struct {
 	Sections []model.StatementSection `json:"sections"`
 	AddsUp   bool                     `json:"addsUp"`
 	Reasons  []string                 `json:"reasons,omitempty"`
+	// Instead: the budget's own reader can't read PDFs, so a model did.
+	Instead bool `json:"instead,omitempty"`
 }
 
 // TryStatementEnd is the reading that would be kept.
@@ -41,6 +46,14 @@ type TryStatementEnd struct {
 	Statement TryStatement `json:"statement"`
 	// Kept is the step it came from.
 	Kept string `json:"kept"`
+	// Compared is the kept reading beside the bank's CSV, when there is one.
+	Compared *statementcheck.Comparison `json:"compared,omitempty"`
+}
+
+// TryCompared is each reading beside the bank's CSV.
+type TryCompared struct {
+	First *statementcheck.Comparison `json:"first"`
+	Again *statementcheck.Comparison `json:"again,omitempty"`
 }
 
 func shownStatement(res model.StatementExtractResponse) TryStatement {
@@ -175,8 +188,44 @@ func (d TryDeps) statement(ctx context.Context, t Try, f TryFile) error {
 	if steps.again != nil && statementcheck.Better(statementcheck.Check(*steps.again), statementcheck.Check(*steps.first)) {
 		end.Kept = tryStepReread
 	}
+	if len(f.BankCSV) > 0 {
+		// A CSV that can't be read has been told, and the reading still stands.
+		if compared, err := d.compared(ctx, t, steps, f.BankCSV); err == nil {
+			end.Compared = compared.First
+			if end.Kept == tryStepReread {
+				end.Compared = compared.Again
+			}
+		}
+	}
 	t.Tell(TryStep{Step: tryStepEnd, State: TryDone, Output: end})
 	return nil
+}
+
+// compared reads the bank's CSV, which needs no model, and holds the readings
+// against it.
+func (d TryDeps) compared(ctx context.Context, t Try, steps *shownStatementSteps, csv []byte) (out TryCompared, err error) {
+	err = d.step(ctx, t, tryStepCompare, func(ctx context.Context) (any, error) {
+		if isPDF(csv) || isPicture(csv) {
+			return nil, errs.New(errs.CodeInvalidArgument, "The file to compare with has to be the bank's CSV.")
+		}
+		ctx = pipeline.WithChoice(ctx, &model.MessageStepChoice{Step: string(pipeline.StepStatementExtract), Adapter: csvReader})
+		reader, err := d.Statements.Import.Extract(ctx, t.BudgetID)
+		if err != nil {
+			return nil, err
+		}
+		bank, err := reader.ExtractStatement(ctx, csv, nil)
+		if err != nil {
+			return nil, err
+		}
+		first := statementcheck.Compare(bank, *steps.first)
+		out.First = &first
+		if steps.again != nil {
+			again := statementcheck.Compare(bank, *steps.again)
+			out.Again = &again
+		}
+		return out, nil
+	})
+	return out, err
 }
 
 // shownStatementSteps tells of each reading. A reader is built when it runs, so
@@ -211,10 +260,20 @@ func (r shownReader) ExtractStatement(ctx context.Context, pdf []byte, passwords
 		var err error
 		if pick, ok := t.Models[r.name]; r.steps.csv {
 			// The only reader for one, whatever the budget reads its PDFs with.
-			ctx = pipeline.WithChoice(ctx, &model.MessageStepChoice{Step: string(r.step), Adapter: "export"})
+			ctx = pipeline.WithChoice(ctx, &model.MessageStepChoice{Step: string(r.step), Adapter: csvReader})
 		} else if ok {
 			if ctx, err = d.Statements.Import.WithModel(ctx, t.BudgetID, r.step, pick); err != nil {
 				return nil, err
+			}
+		}
+		instead := false
+		if _, picked := t.Models[r.name]; !picked && !r.steps.csv {
+			usual, err := d.Statements.Import.Reader(ctx, t.BudgetID, r.step)
+			if err != nil {
+				return nil, err
+			}
+			if instead = usual == csvReader; instead {
+				ctx = pipeline.WithChoice(ctx, &model.MessageStepChoice{Step: string(r.step), Adapter: "llm"})
 			}
 		}
 		reader, err := r.build(ctx, t.BudgetID)
@@ -225,7 +284,9 @@ func (r shownReader) ExtractStatement(ctx context.Context, pdf []byte, passwords
 			return nil, err
 		}
 		*r.kept = &res
-		return shownStatement(res), nil
+		shown := shownStatement(res)
+		shown.Instead = instead
+		return shown, nil
 	})
 	return res, err
 }

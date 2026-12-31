@@ -158,6 +158,16 @@ interface Predicted extends Prediction {
   choices?: { payee: string; category: string; date: string; amount?: number }[];
   people?: History;
 }
+export interface StatementRow {
+  date: string;
+  description: string;
+  payee?: string;
+  amount: number;
+  direction: string;
+  balance?: number;
+  /** Printed on the row of a card statement. Below zero when taken back. */
+  rewardPoints?: number;
+}
 export interface Statement {
   sections: {
     accountLabel: string;
@@ -168,14 +178,43 @@ export interface Statement {
     openingBalance?: number;
     closingBalance?: number;
     totalDue?: number;
-    rows: { date: string; description: string; payee: string; amount: number; direction: string; balance?: number }[] | null;
+    rows: StatementRow[] | null;
   }[];
   addsUp: boolean;
   reasons?: string[];
+  /** The budget's own reader can't read PDFs, so a model did. */
+  instead?: boolean;
+}
+/** A row that was read, but not as the bank has it. */
+export interface Difference {
+  bank: StatementRow;
+  read: StatementRow;
+  wrong: ('date' | 'amount' | 'direction' | 'balance' | 'points')[];
+}
+/** A reading beside the bank's own CSV, which is taken as right. */
+export interface Comparison {
+  /** In the CSV. */
+  rows: number;
+  right: number;
+  wrong: Difference[];
+  missing: StatementRow[];
+  extra: StatementRow[];
+  /** On how many rows the CSV has points, when none were read at all. */
+  pointsUnread?: number;
+  bankFrom?: string;
+  bankTo?: string;
+  readFrom?: string;
+  readTo?: string;
+}
+export interface Compared {
+  first: Comparison;
+  again?: Comparison;
 }
 export interface StatementEnd {
   statement: Statement;
   kept: 'statement.extract' | 'statement.fallback';
+  /** The kept reading, when there was a CSV. */
+  compared?: Comparison;
 }
 export interface LifeEvent {
   text: string;
@@ -262,6 +301,7 @@ interface Outputs {
   identify: { kind: FileKind | 'other'; why?: string };
   'statement.extract': Statement;
   'statement.fallback': Statement;
+  compare: Compared;
   read: Receipt;
   categorize: Receipt;
   remember: Remembered[];
@@ -300,6 +340,7 @@ export const STEPS: Record<StepId, { title: string; about: string }> = {
   identify: { title: 'What is this file?', about: 'A model looks at the first page. If it is wrong, say so and read it again.' },
   'statement.extract': { title: 'Read the statement', about: 'Page by page, into rows. Then the rows are added up and compared with the balances the statement prints.' },
   'statement.fallback': { title: 'Read it again', about: "Runs when the rows didn't add up, or nothing was printed to check them against. The better reading is kept." },
+  compare: { title: "Compare with the bank's CSV", about: 'The CSV is taken as right and no model reads it. Dates, amounts, in or out, balances and reward points are compared. Descriptions only help to pair the rows, since banks word them differently in each file.' },
   gather: { title: 'Gather what might matter', about: 'What is going on around that day, earlier payments, tags and things bought. No model is used.' },
   decide: { title: 'Weigh it and decide', about: 'A model reasons about all of that, and may look up earlier payments or purchases first.' },
   read: { title: 'Read the picture', about: 'A model copies the items and prices.' },
@@ -374,6 +415,17 @@ export function checkText(statement: Statement): string {
   const found = `${rows} ${rows === 1 ? 'row' : 'rows'}`;
   return statement.addsUp ? `${found}, and they add up to the printed balances.` : `${found}, but they couldn't be confirmed.`;
 }
+
+/** "118 of 120 rows right, 1 wrong, 1 missing". */
+export const scoreText = ({ rows, right, wrong, missing, extra }: Comparison) =>
+  [
+    `${right} of ${rows} rows right`,
+    wrong.length && `${wrong.length} wrong`,
+    missing.length && `${missing.length} missing`,
+    extra.length && `${extra.length} not in the CSV`,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
 /** Who chose the category. */
 export const sourceText = ({ source }: Prediction) =>

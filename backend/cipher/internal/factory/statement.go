@@ -25,6 +25,8 @@ type StatementImportPipeline interface {
 	Enabled(ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID) (bool, error)
 	// WithModel picks the model of one step, for what is built under its ctx.
 	WithModel(ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID, pick Pick) (context.Context, error)
+	// Reader is the adapter the budget reads statements with at stepID.
+	Reader(ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID) (string, error)
 	// Identify tells what a file is, with a model that may read statements. Its
 	// pick is fallback's.
 	Identify(ctx context.Context, budgetID uuid.UUID) (ports.FileIdentifier, error)
@@ -70,6 +72,18 @@ func (s statementImport) Identify(ctx context.Context, budgetID uuid.UUID) (port
 	}
 	return buildStep(ctx, s.stepSource, budgetID, pipeline.StepStatementFallback, fileIdentifiers,
 		func(links []chainLink[ports.FileIdentifier]) ports.FileIdentifier { return links[0].port })
+}
+
+func (s statementImport) Reader(ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID) (string, error) {
+	step, err := s.step(stepID)
+	if err != nil {
+		return "", err
+	}
+	override, err := s.override(ctx, budgetID, stepID)
+	if err != nil {
+		return "", err
+	}
+	return pipeline.Resolve(step, override, nil).Effective.Adapter, nil
 }
 
 func (s statementImport) reader(

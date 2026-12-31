@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"os/exec"
 	"testing"
 
 	"github.com/google/uuid"
@@ -43,6 +44,11 @@ type tryStatements struct {
 	sawPage      *bool
 	picked       map[pipeline.StepID]factory.Pick
 	adapters     *[]string // what the readers were built with
+	usual        string    // the budget's reader
+}
+
+func (s tryStatements) Reader(context.Context, uuid.UUID, pipeline.StepID) (string, error) {
+	return s.usual, nil
 }
 
 func (s tryStatements) Extract(ctx context.Context, _ uuid.UUID) (ports.StatementImport, error) {
@@ -198,4 +204,67 @@ type offSwitch struct{}
 
 func (offSwitch) Enabled(context.Context, uuid.UUID, pipeline.StepID) (bool, error) {
 	return false, nil
+}
+
+func TestAPDFIsReadThoughTheBudgetReadsCSVs(t *testing.T) {
+	for _, usual := range []string{"export", "llm"} {
+		deps, fake := fileDeps("", tryReader{right: true}, nil)
+		fake.usual = usual
+		deps.Statements.Import = fake
+		var steps []TryStep
+		require.NoError(t, deps.File(context.Background(), Try{BudgetID: uuid.New(), Tell: told(&steps)}, []TryFile{{Data: []byte(tryPDF), As: ports.FileStatement}}))
+		require.Equal(t, usual == "export", steps[0].Output.(TryStatement).Instead)
+		require.Equal(t, map[string][]string{"export": {"llm"}, "llm": {""}}[usual], *fake.adapters)
+	}
+}
+
+func TestAFileThatCantBeOpenedSaysWhy(t *testing.T) {
+	if _, err := exec.LookPath("pdftotext"); err != nil {
+		t.Skip("poppler-utils isn't installed")
+	}
+	deps, _ := fileDeps(ports.FileStatement, tryReader{}, nil)
+	var steps []TryStep
+	require.Error(t, deps.File(context.Background(), Try{BudgetID: uuid.New(), Tell: told(&steps)}, []TryFile{{Data: []byte(tryPDF)}}))
+	require.Equal(t, []string{"identify failed"}, names(steps))
+	require.Regexp(t, "^Could not read this PDF: ", steps[0].Error)
+	require.Empty(t, steps[0].Calls)
+
+	// Nothing points at a model's answer when there is none.
+	require.Equal(t, "", tryProblem(errs.New(errs.CodeInternalError, "secret detail")))
+	require.Equal(t, "Could not read page 2.", tryProblem(errs.Wrap(errs.CodeStatementExtractFailed, "could not read page 2", errs.New(errs.CodeInternalError, "x"))))
+}
+
+// tryBank answers a CSV with the bank's rows, and a PDF with a reading.
+type tryBank struct{ tryReader }
+
+func (r tryBank) ExtractStatement(ctx context.Context, data []byte, passwords []string) (model.StatementExtractResponse, error) {
+	if isPDF(data) {
+		return r.tryReader.ExtractStatement(ctx, data, passwords)
+	}
+	return model.StatementExtractResponse{Sections: []model.StatementSection{{Rows: []model.StatementRow{
+		{Date: "2026-12-01", Description: "RENT", Amount: 200, Direction: model.StatementDebit},
+		{Date: "2026-12-04", Description: "BOOKS", Amount: 50, Direction: model.StatementDebit},
+	}}}}, nil
+}
+
+func TestAReadingIsHeldAgainstTheBanksCSV(t *testing.T) {
+	deps, fake := fileDeps("", tryBank{}, tryReader{right: true})
+	run := func(csv string) (steps []TryStep) {
+		require.NoError(t, deps.File(context.Background(), Try{BudgetID: uuid.New(), Tell: told(&steps)},
+			[]TryFile{{Data: []byte(tryPDF), As: ports.FileStatement, BankCSV: []byte(csv)}}))
+		return steps
+	}
+	steps := run(tryCSV)
+	require.Equal(t, []string{"statement.extract done", "statement.fallback done", "compare done", "end done"}, names(steps))
+	compared := steps[2].Output.(TryCompared)
+	require.Equal(t, 1, compared.First.Right)
+	require.Equal(t, "BOOKS", compared.Again.Missing[0].Description)
+	require.Equal(t, compared.Again, steps[3].Output.(TryStatementEnd).Compared, "the kept reading is the one that counts")
+	require.Equal(t, "export", (*fake.adapters)[1])
+
+	// Another PDF is no answer to check against, but the reading still stands.
+	steps = run(tryPDF)
+	require.Equal(t, "compare failed", names(steps)[2])
+	require.Contains(t, steps[2].Error, "bank's CSV")
+	require.Nil(t, steps[3].Output.(TryStatementEnd).Compared)
 }

@@ -4,6 +4,7 @@ import { useAppSelector } from '@/app/hooks';
 import { rupees } from '@/features/transactions/split';
 import { formatConfidence } from '@/utils/format';
 import { TryCalls } from './TryCalls';
+import { ComparedView } from './TryCompared';
 import { CaseResults, DecisionView, GatheredView } from './TryDecide';
 import { Fold } from './TryFold';
 import {
@@ -15,6 +16,7 @@ import {
   nameText,
   olderText,
   rowCount,
+  scoreText,
   seconds,
   sourceText,
   STEPS,
@@ -22,6 +24,7 @@ import {
   type History,
   type Receipt,
   type Statement,
+  type StatementRow,
   decidedText,
   isCase,
   type PlainStep,
@@ -139,10 +142,13 @@ function PeopleHistory({ history }: { history: History }) {
 
 const money = (amount?: number) => (amount === undefined ? '' : rupees(amount));
 
+const hasPoints = (rows: StatementRow[] | null) => !!rows?.some((row) => row.rewardPoints);
+
 function StatementRead({ statement }: { statement: Statement }) {
   return (
     <>
       <p>{checkText(statement)}</p>
+      {statement.instead && <p className={styles.muted}>Your Pipelines setting for statements reads only a bank’s CSV, so a model read this PDF instead.</p>}
       {statement.reasons?.map((reason) => <p key={reason} className={styles.muted}>{reason[0].toUpperCase() + reason.slice(1)}.</p>)}
       {statement.sections.map((section, index) => (
         <div key={index} className={styles.stepBody}>
@@ -165,6 +171,7 @@ function StatementRead({ statement }: { statement: Statement }) {
                     <th>Out</th>
                     <th>In</th>
                     <th>Balance</th>
+                    {hasPoints(section.rows) && <th>Points</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -175,6 +182,7 @@ function StatementRead({ statement }: { statement: Statement }) {
                       <td>{row.direction === 'debit' ? rupees(row.amount) : ''}</td>
                       <td>{row.direction === 'credit' ? rupees(row.amount) : ''}</td>
                       <td>{money(row.balance)}</td>
+                      {hasPoints(section.rows) && <td>{row.rewardPoints ? row.rewardPoints.toLocaleString('en-IN') : ''}</td>}
                     </tr>
                   ))}
                 </tbody>
@@ -290,6 +298,8 @@ function Output({ step }: { step: PlainStep }) {
     case 'statement.extract':
     case 'statement.fallback':
       return <StatementRead statement={step.output} />;
+    case 'compare':
+      return <ComparedView compared={step.output} />;
     case 'read':
       return (
         <>
@@ -350,6 +360,7 @@ function End({ step }: { step: Extract<PlainStep, { step: 'end' }> }) {
       ) : 'statement' in end ? (
         <>
           <p>{checkText(end.statement)}</p>
+          {end.compared && <p>Against the bank's CSV: {scoreText(end.compared)}.</p>}
           {rowCount(end.statement) > 0 && (
             <p className={styles.muted}>
               {end.kept === 'statement.fallback' ? 'The second reading was better, so it' : 'This reading'} would wait for you in Reconcile, matched against your

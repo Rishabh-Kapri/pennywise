@@ -76,6 +76,9 @@ type TryFile struct {
 	Data     []byte
 	As       ports.FileKind
 	Password string
+	// BankCSV is the bank's own export of the same statement, to check the
+	// reading against. Nil when there is none.
+	BankCSV []byte
 }
 
 type TryState string
@@ -97,6 +100,7 @@ const (
 	tryStepIdentify  = "identify" // what kind of file it is
 	tryStepStatement = "statement.extract"
 	tryStepReread    = "statement.fallback"
+	tryStepCompare   = "compare" // with the bank's own CSV
 )
 
 // TryStep is told twice: when the step starts, and when it is over.
@@ -135,6 +139,12 @@ func (d TryDeps) step(ctx context.Context, t Try, id string, do func(context.Con
 	if err != nil {
 		logger.Logger(ctx).Warn("a tried step failed", "step", id, "status", errs.StatusOf(err))
 		told.State, told.Error = TryFailed, tryProblem(err)
+		if told.Error == "" {
+			told.Error = "This step failed before any model was asked."
+			if len(calls) > 0 {
+				told.Error = "This step failed. What the model was sent and answered is below."
+			}
+		}
 	}
 	t.Tell(told)
 	return err
@@ -153,6 +163,8 @@ func (d TryDeps) where(ctx context.Context, budgetID uuid.UUID, calls []TryCall)
 	return calls
 }
 
+// tryProblem says what went wrong in words for the user, blank when nothing
+// written for them is known.
 func tryProblem(err error) string {
 	var e *errs.Error
 	switch {
@@ -171,7 +183,23 @@ func tryProblem(err error) string {
 	case strings.Contains(err.Error(), "token limit"):
 		return "The model's reply was cut off."
 	}
-	return "This step failed. What the model was sent and answered may say why."
+	return fileProblem(err)
+}
+
+// fileProblem is why a file couldn't be read. These reasons are our own words,
+// or the first line of what the PDF tools said.
+func fileProblem(err error) string {
+	for err != nil {
+		var e *errs.Error
+		if !errors.As(err, &e) {
+			return ""
+		}
+		if e.Code == errs.CodeStatementExtractFailed && e.Message != "" {
+			return strings.ToUpper(e.Message[:1]) + strings.TrimSuffix(e.Message[1:], ".") + "."
+		}
+		err = e.Err
+	}
+	return ""
 }
 
 // memoryQueue keeps the job a step queues next instead of queueing it.
@@ -551,7 +579,7 @@ func (d TryDeps) Receipt(ctx context.Context, t Try, files [][]byte, typed model
 		}
 	}
 	if err != nil {
-		t.Tell(TryStep{Step: string(pipeline.StepReceiptCategorize), State: TryFailed, Error: tryProblem(err)})
+		t.Tell(TryStep{Step: string(pipeline.StepReceiptCategorize), State: TryFailed, Error: cmp.Or(tryProblem(err), "This step failed before any model was asked.")})
 		return err
 	}
 	return tellReceipt(t, read)
