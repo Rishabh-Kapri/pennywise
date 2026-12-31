@@ -160,7 +160,7 @@ func (p *parser) add(line int, rec []string) error {
 			if row.Amount == 0 {
 				return nil // a dated mandate check is still inside the table
 			}
-			if p.cols.amount >= 0 && p.cols.drcr < 0 {
+			if p.cols.amount >= 0 {
 				if err := p.paymentDirection(&row, rec, line); err != nil {
 					return err
 				}
@@ -411,9 +411,29 @@ func field(rec []string, i int) string {
 	return rec[i]
 }
 
+// An unsigned magnitude can take either direction. An explicit sign or
+// suffix must agree with the direction supplied by the bank.
+func (p *parser) paymentDirection(row *sharedModel.StatementRow, rec []string, line int) error {
+	if p.cols.drcr < 0 {
+		if err := p.applyType(row, rec, line); err != nil {
+			return err
+		}
+	}
+	raw := cleanAmount(field(rec, p.cols.amount))
+	number := strings.TrimPrefix(raw, "INR")
+	debit := strings.HasPrefix(number, "-") || strings.HasSuffix(raw, "DR") ||
+		(strings.HasPrefix(raw, "(") && strings.HasSuffix(raw, ")"))
+	credit := strings.HasPrefix(number, "+") || strings.HasSuffix(raw, "CR")
+	if (debit && row.Direction == sharedModel.StatementCredit) || (credit && row.Direction == sharedModel.StatementDebit) {
+		return errs.New(errs.CodeStatementExtractFailed, "conflicting payment direction at CSV record %d", line)
+	}
+	p.signed = p.signed || debit || credit
+	return nil
+}
+
 // Type can describe the payment method instead. Only use it as a direction
 // when every payment has a direction label. Never mix the two conventions.
-func (p *parser) paymentDirection(row *sharedModel.StatementRow, rec []string, line int) error {
+func (p *parser) applyType(row *sharedModel.StatementRow, rec []string, line int) error {
 	var direction sharedModel.StatementDirection
 	switch strings.ToLower(field(rec, p.cols.typeCol)) {
 	case "d", "dr", "dr.", "debit", "withdrawal", "out", "outflow", "-":
@@ -428,12 +448,6 @@ func (p *parser) paymentDirection(row *sharedModel.StatementRow, rec []string, l
 	p.typed = typed
 	if typed {
 		row.Direction = direction
-	} else if !p.signed {
-		// A negative amount includes parentheses and Dr suffixes. A file
-		// containing only credits can also mark them explicitly.
-		raw := cleanAmount(field(rec, p.cols.amount))
-		p.signed = row.Direction == sharedModel.StatementDebit ||
-			strings.HasPrefix(strings.TrimPrefix(raw, "INR"), "+") || strings.HasSuffix(raw, "CR")
 	}
 	return nil
 }

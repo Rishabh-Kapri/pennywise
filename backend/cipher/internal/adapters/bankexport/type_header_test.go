@@ -72,3 +72,33 @@ func TestExplicitCredits(t *testing.T) {
 		require.Equal(t, 20.0, res.Sections[0].Rows[0].SignedAmount())
 	}
 }
+
+func TestConflictingAmountDirection(t *testing.T) {
+	for _, header := range []string{"Type", "Transaction Type", "Direction", "Dr/Cr"} {
+		for _, fields := range []string{"-10,Credit", "10 Cr,Debit", "INR +10,Debit", "(10),Credit", "10 Dr,Credit"} {
+			t.Run(header+"/"+fields, func(t *testing.T) {
+				csv := "Date,Description,Amount," + header + "\n01/11/26,Refund,20,Credit\n02/11/26,Shop," + fields
+				res, err := New().ExtractStatement(context.Background(), []byte(csv), nil)
+				if err == nil {
+					t.Fatalf("%s parsed as %+.2f", fields, res.Sections[0].Rows[1].SignedAmount())
+				}
+				t.Log(err)
+				require.ErrorContains(t, err, "conflicting payment direction at CSV record 3")
+				require.Empty(t, res.Sections)
+			})
+		}
+	}
+}
+
+func TestMatchingAmountDirection(t *testing.T) {
+	for _, header := range []string{"Type", "Direction"} {
+		csv := "Date,Description,Amount," + header + "\n01/11/26,Shop,-10,Debit\n02/11/26,Refund,10 Cr,Credit"
+		res, err := New().ExtractStatement(context.Background(), []byte(csv), nil)
+		require.NoError(t, err)
+		require.Len(t, res.Sections, 1)
+		rows := res.Sections[0].Rows
+		require.Len(t, rows, 2)
+		require.Equal(t, -10.0, rows[0].SignedAmount())
+		require.Equal(t, 10.0, rows[1].SignedAmount())
+	}
+}
