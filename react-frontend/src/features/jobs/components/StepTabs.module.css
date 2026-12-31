@@ -1,0 +1,110 @@
+.steps {
+  display: grid;
+  border-bottom: 1px solid var(--color-border-muted);
+  list-style: none;
+}
+
+.steps li + li {
+  border-left: 1px solid var(--color-border-muted);
+}
+
+.steps .step {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0 0.875rem;
+  border-radius: 0;
+  color: var(--color-text-secondary);
+}
+
+.steps button.step:disabled {
+  cursor: default;
+}
+
+.steps button.step:hover:not(:disabled),
+.steps button.step[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-text) 6%, transparent);
+}
+
+.steps button.step:focus-visible {
+  outline-offset: -3px;
+}
+
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-text) 8%, transparent);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.steps [data-state='done'] .step,
+.steps [data-state='running'] .step {
+  color: var(--color-text);
+}
+
+.steps [data-state='done'] .mark,
+.steps [data-state='running'] .mark {
+  background: color-mix(in srgb, var(--color-text-tertiary) 30%, transparent);
+}
+
+.steps [data-state='stopped'] .step,
+.steps [data-state='retrying'] .step {
+  color: var(--color-warning);
+}
+
+.steps [data-state='stopped'] .mark,
+.steps [data-state='retrying'] .mark {
+  background: color-mix(in srgb, var(--color-warning) 22%, transparent);
+}
+
+.steps [data-state='failed'] .step {
+  color: var(--color-error);
+}
+
+.steps [data-state='failed'] .mark {
+  background: color-mix(in srgb, var(--color-error) 22%, transparent);
+}
+
+.srOnly {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@container (max-width: 44rem) {
+  .steps .step {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 0.625rem 0.25rem;
+    font-size: 0.8125rem;
+  }
+
+  .name {
+    max-width: 100%;
+  }
+}
+
+/* six names across a phone */
+@container (max-width: 24rem) {
+  .steps .step {
+    padding-inline: 0;
+    font-size: 0.6875rem;
+  }
+}

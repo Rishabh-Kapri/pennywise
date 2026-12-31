@@ -1,37 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ArrowUpRight, RefreshCw, RotateCcw } from 'lucide-react-native';
 import { layout } from '../../../components/layout';
 import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
+import { Caret, Fold } from '../../../components/Motion';
 import { Sheet } from '../../../components/Sheet';
 import { colors, radii, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
 import { useCanEdit } from '../../sharing/useCanEdit';
 import { formatDuration, rowReason, rowTitle } from '../jobText';
-import { buildAttempts, canRunAgain, focusJob, isReceiptRow, isStatementRow, jobLabel, jobState, messageSteps, rowJobs, rowReceipt, shortSteps, waitingForServer, type JobRow, type MessageStep } from '../jobTree';
+import { buildAttempts, canRunAgain, carrierJob, focusJob, isReceiptRow, isStatementRow, jobLabel, jobState, rowJobs, rowReceipt, shortSteps, waitingForServer, type JobRow } from '../jobTree';
 import { MessageSent } from './MessageSent';
+import { MessageTrail } from './MessageTrail';
+import { StepTrack } from './StepTrack';
 import type { JobDetail, MessageStepResult } from '../types';
 import { errorText } from '../../../utils/errors';
-
-function stepColor(state: MessageStep['state']): string {
-  if (state === 'done') return colors.success;
-  if (state === 'failed' || state === 'stopped') return colors.danger;
-  if (state === 'running' || state === 'retrying') return colors.primary;
-  return colors.surfaceTertiary;
-}
-
-function StepLine({ steps }: { steps: MessageStep[] }) {
-  return (
-    <View style={styles.track}>
-      {steps.map((step) => (
-        <View key={step.label} style={styles.trackStep}>
-          <View style={[styles.node, { backgroundColor: stepColor(step.state) }]} />
-          <AppText variant="caption" tone={step.state === 'pending' ? 'faint' : 'muted'} numberOfLines={1}>{step.label}</AppText>
-        </View>
-      ))}
-    </View>
-  );
-}
 
 function JsonSection({ title, value }: { title: string; value: unknown }) {
   const [open, setOpen] = useState(false);
@@ -50,7 +34,18 @@ function JsonSection({ title, value }: { title: string; value: unknown }) {
   );
 }
 
-export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClose: () => void; onChanged: () => void }) {
+/** One message, statement or bill: how it was handled and what can be done about it. */
+export function JobDetailSheet({
+  row,
+  onClose,
+  onChanged,
+  onOpenTransaction
+}: {
+  row: JobRow;
+  onClose: () => void;
+  onChanged: () => void;
+  onOpenTransaction: (id: string) => void;
+}) {
   const canEdit = useCanEdit();
   const jobs = rowJobs(row);
   const focus = focusJob(row);
@@ -73,6 +68,12 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
     void load(focus.id);
   }, [focus.id, load]);
 
+  // The message and what was read from it are in another job than how it ended.
+  const carrierId = carrierJob(row)?.id;
+  useEffect(() => {
+    if (carrierId && carrierId !== focus.id) void load(carrierId);
+  }, [carrierId, focus.id, load]);
+
   useEffect(() => {
     void load(pickedId);
   }, [pickedId, load]);
@@ -84,6 +85,16 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
   const dead = jobs.find((job) => job.status === 'dead');
   const reason = (details[focus.id]?.payload as { reason?: string } | undefined)?.reason;
   const isMessage = row.jobs[0].type === 'message.received';
+  const receipt = rowReceipt(row);
+  const created = receipt?.transactionId ? [receipt.transactionId] : jobs.flatMap((job) => (job.type === 'transaction.create' ? (job.transactionIds ?? []) : []));
+  const what = (
+    <View style={layout.gapXs}>
+      <AppText>{rowReason(row, reason)}</AppText>
+      {['failed', 'retrying'].includes(jobState(focus)) && !waitingForServer(focus) && focus.lastError ? (
+        <AppText variant="caption" tone="danger" selectable>{focus.lastError}</AppText>
+      ) : null}
+    </View>
+  );
 
   const act = async (id: string, action: 'retry' | 'cancel' | 'run-again') => {
     setBusy(true);
@@ -106,36 +117,58 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
       onClose={onClose}
       footer={
         !canEdit ? undefined : dead ? (
-          <Button disabled={busy} onPress={() => void act(dead.id, 'retry')}>{busy ? 'Queueing…' : 'Retry'}</Button>
+          <Button icon={RotateCcw} busy={busy} onPress={() => void act(dead.id, 'retry')}>Retry</Button>
         ) : canRunAgain(row) ? (
-          <Button variant="secondary" disabled={busy} onPress={() => void act(row.jobs[0].id, 'run-again')}>{busy ? 'Queueing…' : 'Run again'}</Button>
+          <Button variant="secondary" icon={RefreshCw} busy={busy} onPress={() => void act(row.jobs[0].id, 'run-again')}>Run again</Button>
         ) : undefined
       }
     >
-      <ScrollView contentContainerStyle={layout.gapLg}>
-        {isMessage ? <StepLine steps={messageSteps(row)} /> : null}
-        {isStatementRow(row) || (isReceiptRow(row) && rowReceipt(row)?.status !== 'attached') ? <StepLine steps={shortSteps(row)} /> : null}
+      <ScrollView contentContainerStyle={layout.gapLg} showsVerticalScrollIndicator={false}>
+        {isMessage ? (
+          <MessageTrail row={row} reason={what} detail={carrierId ? details[carrierId] : undefined} failed={failed} />
+        ) : (
+          <>
+            {isStatementRow(row) || (isReceiptRow(row) && receipt?.status !== 'attached') ? <StepTrack steps={shortSteps(row)} /> : null}
+            {what}
+          </>
+        )}
+        {created.map((id, index) => (
+          <Button
+            key={id}
+            size="sm"
+            variant="secondary"
+            icon={ArrowUpRight}
+            onPress={() => {
+              onClose();
+              onOpenTransaction(id);
+            }}
+          >
+            {created.length > 1 ? `Open transaction ${index + 1}` : 'Open transaction'}
+          </Button>
+        ))}
 
-        <View style={layout.gapXs}>
-          <AppText variant="label" tone="faint">What happened</AppText>
-          <AppText>{rowReason(row, reason)}</AppText>
-          {['failed', 'retrying'].includes(jobState(focus)) && !waitingForServer(focus) && focus.lastError ? (
-            <AppText variant="caption" tone="danger" selectable>{focus.lastError}</AppText>
-          ) : null}
-          {models.map((job) => (
-            <Caption key={job.id}>
-              {jobLabel(job.type)}: {job.usage?.model ?? 'AI'} · {job.usage?.cloud ? 'cloud' : 'your server'}
-              {job.usage?.failed ? ` · ${job.usage.failed} of ${job.usage.calls} calls failed` : ''}
-            </Caption>
-          ))}
-          {!details[focus.id] && failed ? <Caption>Couldn't load the details of this job.</Caption> : null}
-        </View>
+        {models.length > 0 ? (
+          <View style={layout.gapXs}>
+            {models.map((job) => (
+              <Caption key={job.id}>
+                {jobLabel(job.type)}: {job.usage?.model ?? 'AI'} · {job.usage?.cloud ? 'cloud' : 'your server'}
+                {job.usage?.failed ? ` · ${job.usage.failed} of ${job.usage.calls} calls failed` : ''}
+              </Caption>
+            ))}
+          </View>
+        ) : null}
 
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: technical }} onPress={() => setTechnical(!technical)}>
-          <AppText variant="caption" tone="primary" weight="medium">{technical ? 'Hide' : 'Show'} technical details</AppText>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: technical }}
+          style={({ pressed }) => [layout.rowSm, pressed && layout.pressed]}
+          onPress={() => setTechnical(!technical)}
+        >
+          <Caret open={technical} size={14} />
+          <Caption weight="medium">Technical details</Caption>
         </Pressable>
 
-        {technical ? (
+        <Fold open={technical}>
           <View style={layout.gapMd}>
             {jobs.length > 1 ? (
               <View style={styles.picker}>
@@ -180,16 +213,13 @@ export function JobDetailSheet({ row, onClose, onChanged }: { row: JobRow; onClo
               <Caption>Loading…</Caption>
             )}
           </View>
-        ) : null}
+        </Fold>
       </ScrollView>
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  track: { flexDirection: 'row', gap: 2 },
-  trackStep: { flex: 1, minWidth: 0, alignItems: 'center', gap: spacing.xs },
-  node: { width: 12, height: 12, borderRadius: 6 },
   picker: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   pick: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radii.full, backgroundColor: colors.surfaceStrong },
   json: { padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceStrong },

@@ -52,6 +52,7 @@ func (a *app) planningRoutes(r routes) {
 	expectedGroup.PUT("/:id/refused/:transactionId", r.write, expected.Refuse)
 	expectedGroup.PUT("/:id/matches/:transactionId", r.write, expected.Match)
 	expectedGroup.DELETE("/:id/matches/:transactionId", r.write, expected.Unmatch)
+	expectedGroup.DELETE("/:id/answers/:transactionId", r.write, expected.Undo)
 
 	loanMetadataGroup := r.budget("/api/loan-metadata")
 	links := handler.LoanLinks{Service: service.LoanLinks{Repo: a.db.LoanLinks, Audit: a.db.AuditedTxn, Report: a.db.Report}}

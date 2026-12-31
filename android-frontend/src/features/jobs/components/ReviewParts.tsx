@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
-import { Check, ChevronRight } from 'lucide-react-native';
+import { Check, ChevronRight, TriangleAlert, type LucideIcon } from 'lucide-react-native';
 import { layout } from '../../../components/layout';
 import { AppText } from '../../../components/AppText';
 import { colors, spacing } from '../../../theme';
@@ -8,6 +8,7 @@ import { colors, spacing } from '../../../theme';
 /** One line of the review form: what it is on the left, its value on the right. */
 export function FormRow({
   label,
+  icon: Icon,
   value,
   placeholder = 'Choose',
   unsure = false,
@@ -15,6 +16,7 @@ export function FormRow({
   onPress
 }: {
   label: string;
+  icon?: LucideIcon;
   value?: string;
   placeholder?: string;
   /** the pipeline wasn't sure it read this right */
@@ -29,7 +31,9 @@ export function FormRow({
       style={({ pressed }) => [styles.formRow, divider && styles.divider, pressed && styles.pressed]}
       onPress={onPress}
     >
+      {Icon ? <Icon size={16} color={value ? colors.textTertiary : colors.warning} /> : null}
       <AppText muted>{label}</AppText>
+      {unsure ? <TriangleAlert size={12} color={colors.warning} /> : null}
       {unsure ? (
         <AppText variant="caption" style={layout.textWarning}>
           check this
@@ -103,7 +107,7 @@ export function TextAction({
 
 const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
-  formRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
+  formRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderLight },
   value: { flex: 1, minWidth: 0, textAlign: 'right' },
   choice: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 46 },

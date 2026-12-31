@@ -5,9 +5,13 @@ import { AppText, Caption } from '../../../components/AppText';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
 import { PickerField, PickerOverlay } from '../../../components/Picker';
+import { IconTile } from '../../../components/IconTile';
+import { Appear } from '../../../components/Motion';
 import { Screen } from '../../../components/Screen';
 import { SheetOverlay } from '../../../components/Sheet';
+import { SkeletonList } from '../../../components/Skeleton';
 import { StackHeader } from '../../../components/StackHeader';
+import { stepIcon } from '../icons';
 import { colors, radii, spacing } from '../../../theme';
 import { apiClient } from '../../../utils/api';
 import { AI_PROVIDERS, llmApi, usableModels, type AIModel, type AIModelKind } from '../../ai/llmSetup';
@@ -268,9 +272,11 @@ export function PipelinesScreen() {
         <Card>
           <AppText variant="caption" tone="danger">{error}</AppText>
         </Card>
-      ) : !catalog || !selected ? (
+      ) : !catalog ? (
+        <SkeletonList label="Loading pipelines" rows={5} />
+      ) : !selected ? (
         <Card>
-          <Caption>{catalog ? 'No pipelines on this server.' : 'Loading pipelines…'}</Caption>
+          <Caption>No pipelines on this server.</Caption>
         </Card>
       ) : (
         <>
@@ -296,18 +302,19 @@ export function PipelinesScreen() {
 
           {selected.steps.map((step, index) => {
             const locked = isLocked(step);
+            const Icon = stepIcon(step.id);
             return (
+              <Appear key={step.id} index={index}>
               <Pressable
-                key={step.id}
                 accessibilityRole="button"
                 disabled={locked}
                 style={({ pressed }) => pressed && layout.pressed}
                 onPress={() => setEditing(step)}
               >
                 <Card style={layout.columnsMd}>
-                  <View style={styles.number}>
-                    <AppText variant="caption" weight="semibold">{index + 1}</AppText>
-                  </View>
+                  <IconTile size={36} tone={locked ? 'neutral' : 'primary'}>
+                    <Icon size={17} color={locked ? colors.muted : colors.primary} />
+                  </IconTile>
                   <View style={layout.growTight}>
                     <View style={layout.rowSm}>
                       <AppText weight="medium">{step.label}</AppText>
@@ -320,6 +327,7 @@ export function PipelinesScreen() {
                   </View>
                 </Card>
               </Pressable>
+              </Appear>
             );
           })}
 
@@ -345,13 +353,5 @@ export function PipelinesScreen() {
 const styles = StyleSheet.create({
   adapter: { gap: 2, padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceStrong },
   off: { opacity: 0.5 },
-  chip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radii.full, backgroundColor: colors.surface },
-  number: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceStrong
-  }
+  chip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radii.full, backgroundColor: colors.surface }
 });
