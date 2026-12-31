@@ -83,10 +83,9 @@ test('a day of bills is one row that says what became of them', async ({ page })
   });
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/settings?section=jobs');
-  await expect(page.getByText(/^Bill|bills/).first()).toBeVisible();
-  await page.screenshot({ path: 'test-results/bills-day.png' });
   const day = page.getByRole('button', { name: '4 bills: 2 removed, 2 attached to payments' });
   await expect(day).toBeVisible();
+  await page.screenshot({ path: 'test-results/bills-day.png' });
   await expect(page.getByText('Bill removed')).toHaveCount(0);
 
   await day.click();
