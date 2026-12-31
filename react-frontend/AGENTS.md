@@ -20,6 +20,7 @@ React 19 + Vite + Redux Toolkit web client for Pennywise.
 - `src/styles/` — `index.css` (imports `heroui.css`: Tailwind v4 plus only the HeroUI component CSS in use), `theme.css` (app palette; `--brand-deep`/`--brand`/`--brand-soft` are the accent blues in both themes and match the icon (`public/logo-mark.svg`: sky `--brand`, lines `--brand-soft`), so change the theme and `docs/logo` together; text on an accent background uses `--on-accent`; also maps HeroUI v3's tokens such as `--overlay`, `--surface`, `--border` onto it)
 
 - `src/features/home/` — the public site: the home page and one page per feature (`/features/:id`). The words, and the order in the menu, cards and footer, are in `features.ts`; `SiteShell` is the shared header and footer, `FeatureScenes` the tilted opening of each page. `/login` and `/signup` (`features/auth/components/Login`) use its page styles, `Brand` and `Horizon`. Its claims and sample figures describe real behaviour, so update them when that changes.
+- `film/` — a 39-second product film and its source. Not part of the build, and no page plays it. See its `README.md`.
 
 ## Conventions
 - **Never poll.** The websocket says when something changed: job updates go to `jobSlice` (reload with `useReloadOn(jobs.<x>Version, load)`), the rest to `features/websocket/live.ts` (`onLive`). Both also fire on every (re)connect. If the server has no event for it, add one. When loads can overlap, keep only the newest answer (a `request` counter), or an older one can bring back "reading" for good.

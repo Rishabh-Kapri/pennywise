@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pennywise opening film</title>
+<style>
+  :root { --sky:#3176aa; --water:#0d1a26; --soft:#add2eb; --card:#262a2e; --line:#ffffff1c; --text:#f6f6f6; --muted:#a9b4bd; --good:#34c98e }
+  * { box-sizing:border-box; margin:0 }
+  body { background:var(--water); overflow:hidden; font-family:'GT Walsheim Pro',sans-serif; color:var(--text); text-rendering:geometricPrecision; -webkit-font-smoothing:antialiased }
+  #stage { position:relative; overflow:hidden; background:linear-gradient(#173a56 0,#10273a 22%,var(--water) 60%) }
+  #world, #world svg { position:absolute; inset:0; width:100%; height:100% ; overflow:visible }
+  #frame { position:absolute; overflow:hidden; border-radius:22px; background:#1f1f1e; box-shadow:0 0 0 1.5px #add2eb2e, 0 50px 120px -20px #000000b0, 0 10px 40px #0006 }
+  #cam { position:absolute; left:0; top:0; width:var(--vw); height:var(--vh); transform-origin:0 0 }
+  #cam iframe { position:absolute; inset:0; width:var(--vw); height:var(--vh); border:0; visibility:hidden }
+  #glow { position:absolute; border-radius:12px; box-shadow:0 0 0 2px var(--soft), 0 0 36px #3176aa; opacity:0 }
+  #caption { position:absolute; text-align:center; letter-spacing:-.02em; line-height:1.16 }
+  #caption span { display:inline-block; white-space:pre }
+  #caption .b { color:#8fbfe0 }
+  #mail { position:absolute; width:620px; padding:30px; border-radius:24px; background:var(--card); box-shadow:0 0 0 1.5px var(--line), 0 40px 90px #000a; opacity:0 }
+  #mail header { display:flex; align-items:center; gap:16px; font-size:24px; font-weight:700 }
+  #mail header i { display:grid; place-items:center; width:52px; height:52px; border-radius:14px; background:var(--sky) }
+  #mail header small { display:block; font-size:19px; font-weight:400; color:var(--muted); margin-top:3px }
+  #mail header time { margin-left:auto; font-size:19px; font-weight:400; color:var(--muted); align-self:flex-start; padding-top:4px }
+  #mail p { margin:22px 0 20px; font-size:25px; line-height:1.55; color:#d6dce1 }
+  #mail mark { color:inherit; background:linear-gradient(#3176aacc,#3176aacc) no-repeat 0 0/0 100%; border-radius:6px; padding:2px 5px; margin:0 -5px }
+  #mail li { display:flex; align-items:center; gap:14px; height:46px; font-size:22px; border-top:1px solid #ffffff12; list-style:none }
+  #mail ul { padding:0 }
+  #mail li b { font-weight:400; color:var(--muted); width:130px }
+  #mail li svg { flex:none }
+  #mail li em { font-style:normal }
+  #cursor { position:absolute; left:0; top:0; width:44px; opacity:0; filter:drop-shadow(0 4px 8px #0009) }
+  #ring { position:absolute; width:90px; height:90px; margin:-45px; border:3px solid var(--soft); border-radius:50%; opacity:0 }
+</style>
+<div id="stage">
+  <div id="world"></div>
+  <div id="frame"><div id="cam"><div id="glow"></div></div></div>
+  <div id="mail">
+    <header><i><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></i><div>Everyday Bank<small>Transaction alert</small></div><time>7:41 pm</time></header>
+    <p><mark>₹842.00</mark> was debited from your account ending 4523 for a payment to <mark>CORNER BISTRO</mark> on <mark>23&nbsp;Dec</mark>.</p>
+    <ul></ul>
+  </div>
+  <div id="caption"></div>
+  <div id="ring"></div>
+  <svg id="cursor" viewBox="0 0 24 24"><path d="M5 2.5v17l4.6-4.2 2.9 6.5 3-1.35-2.9-6.35H19z" fill="#fff" stroke="#10181f" stroke-width="1.3" stroke-linejoin="round"/></svg>
+</div>
+<script src="film.js"></script>
