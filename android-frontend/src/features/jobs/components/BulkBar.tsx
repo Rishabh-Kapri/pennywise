@@ -122,7 +122,7 @@ export function BulkBar({
         </View>
       )}
       <View style={layout.columns}>
-        <Button style={styles.button} disabled={disabled} onPress={create}>{progress ?? `Create ${count || ''}`.trim()}</Button>
+        <Button style={styles.button} busy={Boolean(progress)} disabled={disabled} onPress={create}>{progress ?? `Create ${count || ''}`.trim()}</Button>
         <Button variant="secondary" style={styles.button} disabled={disabled} onPress={() => setOpen('rerun')}>
           {`Run ${count || ''} again`.replace('  ', ' ')}
         </Button>

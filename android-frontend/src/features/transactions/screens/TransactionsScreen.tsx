@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import { Plus, ReceiptText, ScanLine } from 'lucide-react-native';
 import { layout } from '../../../components/layout';
@@ -10,8 +10,6 @@ import { AppText } from '../../../components/AppText';
 import { EmptyState } from '../../../components/EmptyState';
 import { colors, spacing, tabBarClearance } from '../../../theme';
 import type { AppTabParamList } from '../../../navigation/types';
-import { apiClient } from '../../../utils/api';
-import { errorText } from '../../../utils/errors';
 import { fetchAllAccounts } from '../../accounts/store/accountSlice';
 import { fetchAllPayees } from '../../payees/store/payeeSlice';
 import { AddBillSheet } from '../components/AddBillSheet';
@@ -81,7 +79,7 @@ export function TransactionsScreen() {
     void refresh().finally(() => setPulling(false));
   }, [refresh]);
 
-  const { openDraft, editor, editing } = useTransactionEditor(() => void refresh());
+  const { openDraft, openById, editor, editing } = useTransactionEditor(() => void refresh());
   const openTxn = useCallback((txn: Transaction) => openDraft(createDraft(txn)), [openDraft]);
   const approveTxn = useApproveTransaction(list.reloadFiltered);
 
@@ -109,15 +107,6 @@ export function TransactionsScreen() {
     void dispatch(fetchAllAccounts());
     void dispatch(fetchAllPayees());
   });
-  const openTransaction = async (id: string) => {
-    try {
-      const { data } = await apiClient.get<{ data: Transaction[] }>(`transactions/normalized?id=${id}&limit=1`);
-      if (!data?.[0]) throw new Error('It may have been deleted.');
-      openTxn(data[0]);
-    } catch (err) {
-      Alert.alert("Couldn't open that transaction", errorText(err));
-    }
-  };
 
   return (
     <Screen scroll={false} style={layout.gapMd}>
@@ -182,7 +171,7 @@ export function TransactionsScreen() {
         renderSectionHeader={({ section }) => <DayHeader date={section.title} total={section.total} />}
         ListHeaderComponent={
           <>
-            <BillList bills={bills} onOpen={(id) => void openTransaction(id)} />
+            <BillList bills={bills} onOpen={(id) => void openById(id)} />
             {error && sections.length > 0 ? (
               <Pressable accessibilityRole="button" style={styles.loadError} onPress={onPull}>
                 <AppText variant="caption" tone="faint">

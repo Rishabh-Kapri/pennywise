@@ -1,12 +1,15 @@
 import { useCanEdit } from '@/features/sharing/useCanEdit';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useAppDispatch } from '@/app/hooks';
 import { refreshTransactionList } from '@/features/transactions/store/transactionSlice';
 import { formatCurrency } from '@/utils/format';
-import { ExpectedCard, ExpectedForm } from './ExpectedCard';
-import { RefundNoticeCard } from './RefundNoticeCard';
+import { ExpectedForm } from './ExpectedForm';
+import { ExpectedRow } from './ExpectedRow';
+import { RefundNoticeRow } from './RefundNoticeRow';
 import { LoadError, PageHead, PastList } from './OwedParts';
-import { isOpen, totalOwed, useExpectedPayments } from './useExpectedPayments';
+import { inPlace, isOpen } from './owedText';
+import { totalOwed, useExpectedPayments, type ExpectedPayment } from './useExpectedPayments';
+import { WatchList } from './WatchList';
 import styles from './Owed.module.css';
 
 /** Settings → Money owed to me: refunds, reimbursements and money lent. */
@@ -15,8 +18,11 @@ export default function MoneyOwed() {
   const dispatch = useAppDispatch();
   const h = useExpectedPayments(undefined, () => void dispatch(refreshTransactionList()));
   const [adding, setAdding] = useState(false);
-  const open = h.list?.filter(isOpen) ?? [];
-  const done = h.list?.filter((e) => !isOpen(e)) ?? [];
+  const places = useRef(new Map<string, number>());
+  // One just answered stays where it was, so it can be undone.
+  const shown = (e: ExpectedPayment) => isOpen(e) || Boolean(h.answers[e.id]);
+  const open = inPlace(places.current, h.list?.filter(shown) ?? []);
+  const done = h.list?.filter((e) => !shown(e)) ?? [];
   return (
     <div className={styles.page}>
       <PageHead
@@ -32,14 +38,23 @@ export default function MoneyOwed() {
         </section>
       )}
       <LoadError error={h.error} retry={h.retry} />
-      {h.notices.map((n) => (
-        <RefundNoticeCard key={n.id} n={n} h={h} />
-      ))}
       {h.list && open.length === 0 && h.notices.length === 0 && !adding && <p className={styles.muted}>Nobody owes you anything right now.</p>}
-      {open.map((e) => (
-        <ExpectedCard key={e.id} e={e} h={h} />
-      ))}
-      <PastList items={done} word="finished" render={(e) => <ExpectedCard key={e.id} e={e} h={h} />} />
+      {(h.notices.length > 0 || open.length > 0) && (
+        <WatchList>
+          {h.notices.map((n) => (
+            <RefundNoticeRow key={n.id} n={n} h={h} />
+          ))}
+          {open.map((e) => (
+            <ExpectedRow key={e.id} e={e} h={h} />
+          ))}
+        </WatchList>
+      )}
+      <PastList
+        items={done}
+        word="finished"
+        wrap={(rows) => <WatchList>{rows}</WatchList>}
+        render={(e) => <ExpectedRow key={e.id} e={e} h={h} />}
+      />
     </div>
   );
 }

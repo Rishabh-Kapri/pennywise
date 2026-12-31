@@ -22,7 +22,7 @@ test('two partial refunds cannot exceed the purchase price', async ({ page }, in
   await add.click();
   await amount.fill('700');
   await save.click();
-  await expect(back.getByText('₹700', { exact: true })).toBeVisible();
+  await expect(back.getByRole('region', { name: name + ' ₹700' })).toBeVisible();
 
   await add.click();
   await expect(amount).toHaveValue('300');
@@ -34,6 +34,7 @@ test('two partial refunds cannot exceed the purchase price', async ({ page }, in
   await amount.fill('300');
   await save.click();
   const second = back.getByRole('region', { name: name + ' ₹300' });
+  await second.getByRole('button', { name: /is on its way/ }).click();
   await second.getByRole('button', { name: 'Edit' }).click();
   await expect(save).toBeEnabled();
   await amount.fill('300.01');

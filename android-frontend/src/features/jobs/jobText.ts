@@ -18,6 +18,7 @@ import {
   type JobRow,
   type JobState
 } from './jobTree';
+import type { JobProgress } from './types';
 
 export const STATE_LABELS: Record<JobState, string> = {
   done: 'Done',
@@ -66,6 +67,20 @@ export function rowReason(row: JobRow, reason?: string): string {
   }
   const outcome = rowOutcome(row) ?? '';
   return reason || outcomeReason(outcome) || STATE_LABELS[rowState(row)];
+}
+
+/** What a message came to, as one line under its details. */
+export function outcomeNote(outcome: string | null): string {
+  if (outcome === 'transaction_created') return 'Added to your budget';
+  if (outcome === 'transaction_duplicate') return 'Already in your budget';
+  if (outcome === 'needs_review') return 'Waiting for you';
+  return outcome === 'refund' || outcome === 'bill' ? outcomeLabel(outcome) : 'Not added';
+}
+
+/** "Queuing emails · 12 of 40". */
+export function progressText(progress?: JobProgress): string | null {
+  if (!progress?.message) return null;
+  return progress.total ? `${progress.message} · ${progress.current ?? 0} of ${progress.total}` : progress.message;
 }
 
 export function formatTime(date: string): string {

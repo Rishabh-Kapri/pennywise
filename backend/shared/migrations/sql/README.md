@@ -92,6 +92,7 @@ top to bottom with no ALTER history to replay.
 | `00083_loan_split_edits` | Keep corrected loan allocations across approval and note edits |
 | `00088_read_attached_receipts` | Whether a budget's receipts are read as soon as they're attached |
 | `00089_notify_queued_jobs` | Notify `jobs_queued` when a job is queued, which wakes idle workers |
+| `00090_expected_match_previous` | The category a credit had before a refund match moved it, so Undo can put it back |
 
 ## Commands (from `backend/go-pennywise-api`)
 

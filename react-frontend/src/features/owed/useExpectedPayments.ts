@@ -1,7 +1,8 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useLoadAndSave } from '../../hooks/useLoadAndSave';
 import { apiClient } from '../../utils/api';
 import { refundInto, type CategoryPart } from '../transactions/split';
+import { isOpen, remaining, type ExpectedAnswer } from './owedText';
 
 export type ExpectedKind = 'refund' | 'reimbursement' | 'lent';
 export type ExpectedTransaction = {
@@ -64,14 +65,11 @@ export const KINDS: { value: ExpectedKind; label: string }[] = [
   { value: 'reimbursement', label: 'Reimbursement' },
   { value: 'lent', label: 'Money lent' },
 ];
-export const isOpen = (e: ExpectedPayment) => e.status === 'waiting' || e.status === 'overdue';
-export const remaining = (e: ExpectedPayment) => Math.max(0, Math.round((e.amount - e.received) * 100) / 100);
 export const totalOwed = (list: ExpectedPayment[]) =>
   Math.round(list.filter(isOpen).reduce((sum, e) => sum + remaining(e), 0) * 100) / 100;
 /** What a purchase cost after the money that came back for it. */
 export const netCost = (cost: number, list: ExpectedPayment[]) =>
   Math.round((cost - list.reduce((sum, e) => sum + e.received, 0)) * 100) / 100;
-export const overdueBy = (due: string, today: string) => Math.round((Date.parse(today) - Date.parse(due)) / 86400000);
 /** A week from today, for giving it more time. */
 export const nextWeek = (today: string) => new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
 /** Where the credit could go, given what it's for. */
@@ -93,6 +91,7 @@ export function useExpectedPayments(transactionId?: string, onCategory?: () => v
   const notices = useLoadAndSave(transactionId ? '' : `${path}/notices`, () => apiClient.get<RefundNotice[]>(`${path}/notices`), {
     loadFailed: 'Could not load refund notices.',
   });
+  const [answers, setAnswers] = useState<Record<string, ExpectedAnswer | undefined>>({});
   const run = async (call: () => Promise<unknown>) => {
     const done = await save(call);
     if (done && !transactionId) notices.reload();
@@ -111,9 +110,34 @@ export function useExpectedPayments(transactionId?: string, onCategory?: () => v
       }),
     );
   /** part names one of a split purchase's categories, when the amount doesn't say which. */
-  const match = async (e: ExpectedPayment, credit: string, useCategory: boolean, part = '') => {
-    const done = await run(() => apiClient.put(`${path}/${e.id}/matches/${credit}?useCategory=${useCategory}${part && `&category=${part}`}`, {}));
+  const match = async (
+    e: ExpectedPayment,
+    credit: ExpectedTransaction,
+    { useCategory, part = '', into }: { useCategory: boolean; part?: string; into?: string },
+  ) => {
+    const done = await run(() => apiClient.put(`${path}/${e.id}/matches/${credit.id}?useCategory=${useCategory}${part && `&category=${part}`}`, {}));
+    if (done) setAnswers((all) => ({ ...all, [e.id]: { credit, matched: true, into: useCategory ? into : undefined } }));
     if (done && useCategory) onCategory?.();
+    return done;
+  };
+  /** Never suggest this credit for it again. */
+  const refuse = async (e: ExpectedPayment, credit: ExpectedTransaction) => {
+    const done = await run(() => apiClient.put(`${path}/${e.id}/refused/${credit.id}`, {}));
+    if (done) setAnswers((all) => ({ ...all, [e.id]: { credit, matched: false } }));
+    return done;
+  };
+  /** Takes back the last answer, with the category it moved. */
+  const undo = async (e: ExpectedPayment) => {
+    const answer = answers[e.id];
+    if (!answer) return false;
+    const done = await run(() => apiClient.delete(`${path}/${e.id}/answers/${answer.credit.id}`));
+    if (done) setAnswers((all) => ({ ...all, [e.id]: undefined }));
+    if (done && answer.into) onCategory?.();
+    return done;
+  };
+  const unmatch = async (e: ExpectedPayment, credit: string) => {
+    const done = await run(() => apiClient.delete(`${path}/${e.id}/matches/${credit}`));
+    if (done) setAnswers((all) => (all[e.id]?.credit.id === credit ? { ...all, [e.id]: undefined } : all));
     return done;
   };
   return {
@@ -131,10 +155,11 @@ export function useExpectedPayments(transactionId?: string, onCategory?: () => v
       run(() => apiClient.post(`${path}/notices/${n.id}`, { transactionId: purchase || null })),
     dismissNotice: (n: RefundNotice) => run(() => apiClient.delete(`${path}/notices/${n.id}`)),
     remove: (e: ExpectedPayment) => run(() => apiClient.delete(`${path}/${e.id}`)),
+    answers,
     match,
-    /** Never suggest this credit for it again. */
-    refuse: (e: ExpectedPayment, credit: string) => run(() => apiClient.put(`${path}/${e.id}/refused/${credit}`, {})),
-    unmatch: (e: ExpectedPayment, credit: string) => run(() => apiClient.delete(`${path}/${e.id}/matches/${credit}`)),
+    refuse,
+    undo,
+    unmatch,
     candidates: useCallback((id: string) => apiClient.get<ExpectedTransaction[]>(`${path}/${id}/candidates`), []),
   };
 }

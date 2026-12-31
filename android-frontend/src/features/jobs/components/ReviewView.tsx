@@ -1,23 +1,28 @@
 import { useCanEdit } from '../../sharing/useCanEdit';
 import { useEffect, useState, type ReactNode } from 'react';
 import { BackHandler, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
-import { Check, Code, Inbox, Mail, MessageSquareText } from 'lucide-react-native';
+import Animated, { ZoomIn } from 'react-native-reanimated';
+import { Check, ChevronRight, Mail, MailCheck, RefreshCw } from 'lucide-react-native';
 import { layout } from '../../../components/layout';
 import { AppText, Caption } from '../../../components/AppText';
 import { Card } from '../../../components/Card';
 import { EmptyState } from '../../../components/EmptyState';
+import { Button } from '../../../components/Button';
+import { IconTile } from '../../../components/IconTile';
+import { Appear, Fold, useLingering } from '../../../components/Motion';
 import { Screen } from '../../../components/Screen';
+import { SkeletonList } from '../../../components/Skeleton';
 import { StackHeader } from '../../../components/StackHeader';
-import { colors, spacing } from '../../../theme';
+import { colors, radii, spacing } from '../../../theme';
+import { REASON_ICONS, SOURCE_ICONS } from '../icons';
 import type { RerunOptions } from '../hooks/useRerunOptions';
 import type { ReviewInbox } from '../hooks/useReviewInbox';
 import { formatAgo } from '../jobText';
 import { REASON_LABELS, reasonOf } from '../reviewForm';
-import { messageAmount, messageTitle, type ReviewGroup } from '../reviewList';
+import { groupByReason, messageAmount, messageTitle, type ReviewGroup } from '../reviewList';
 import type { InboundMessage } from '../types';
 import { BulkBar } from './BulkBar';
 
-const SOURCE_ICONS: Record<string, typeof Mail> = { email: Mail, sms: MessageSquareText, api: Code };
 
 /** Room under the list for the bulk bar, on top of what Screen already leaves. */
 const BULK_BAR_SPACE = 130;
@@ -61,18 +66,23 @@ function ReviewRow({
     >
       {selecting ? (
         <View style={[styles.tile, styles.box, selected && styles.boxOn]}>
-          {selected ? <Check size={18} color={colors.onPrimary} /> : null}
+          {selected ? (
+            <Animated.View entering={ZoomIn.duration(160)}>
+              <Check size={18} color={colors.onPrimary} />
+            </Animated.View>
+          ) : null}
         </View>
       ) : (
-        <View style={styles.tile}>
-          <Icon size={16} color={colors.muted} />
-        </View>
+        <IconTile size={36} tone="neutral">
+          <Icon size={17} color={colors.text} />
+        </IconTile>
       )}
       <View style={layout.grow}>
         <AppText weight="medium" numberOfLines={1}>{messageTitle(message)}</AppText>
         <Caption numberOfLines={2}>{detail(message)}</Caption>
       </View>
-      {amount ? <AppText weight="semibold" tabular>{amount}</AppText> : null}
+      {amount ? <AppText weight="medium" tabular>{amount}</AppText> : null}
+      {selecting ? null : <ChevronRight size={16} color={colors.faint} />}
     </Pressable>
   );
 }
@@ -98,6 +108,15 @@ export function ReviewView({
   const canEdit = useCanEdit();
   const selecting = canEdit && picked !== null;
   const chosen = picked ? groups.flatMap((group) => group.messages).filter((message) => picked.has(message.id)) : [];
+
+  // A settled message folds away, and its group with the last one.
+  const lingering = useLingering(items, (message) => message.id);
+  const gone = new Set(lingering.filter((entry) => entry.gone).map((entry) => entry.item.id));
+  const shownGroups = groupByReason(lingering.map((entry) => entry.item)).map(({ reason, messages }) => ({
+    reason,
+    messages,
+    waiting: messages.filter((message) => !gone.has(message.id))
+  }));
 
   // Back leaves selecting before it leaves the screen.
   useEffect(() => {
@@ -139,7 +158,7 @@ export function ReviewView({
   return (
     <View style={layout.grow}>
       <Screen
-        style={layout.gapMd}
+        style={layout.gapLg}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}
       >
         <StackHeader
@@ -155,17 +174,16 @@ export function ReviewView({
         {selecting ? null : tabs}
 
         {error ? (
-          <Pressable accessibilityRole="button" onPress={() => void refresh()}>
-            <Card>
-              <AppText variant="caption" tone="danger">{error}. Tap to try again.</AppText>
-            </Card>
-          </Pressable>
+          <Card style={layout.gapMd}>
+            <AppText variant="caption" tone="danger">{error}</AppText>
+            <Button size="sm" variant="secondary" icon={RefreshCw} busy={refreshing} onPress={() => void refresh()}>Try again</Button>
+          </Card>
         ) : null}
-        {!loaded && !error ? <Caption>Loading…</Caption> : null}
-        {loaded && items.length === 0 ? (
+        {!loaded && !error ? <SkeletonList label="Loading messages to review" rows={4} together /> : null}
+        {loaded && lingering.length === 0 ? (
           <EmptyState
-            icon={<Inbox color={colors.faint} size={24} />}
-            title="Nothing to review"
+            icon={<MailCheck color={colors.primary} size={24} />}
+            title="All caught up"
             body="Messages the pipeline isn't sure about wait here for you."
           />
         ) : null}
@@ -173,33 +191,38 @@ export function ReviewView({
           <Caption>The newest {items.length} of {count}.</Caption>
         ) : null}
 
-        {groups.map(({ reason, messages }) => {
-          const all = messages.every((message) => picked?.has(message.id));
+        {shownGroups.map(({ reason, messages, waiting }, index) => {
+          const ReasonIcon = REASON_ICONS[reason];
+          const all = waiting.every((message) => picked?.has(message.id));
           return (
-            <View key={reason} style={layout.gapSm}>
+            <Fold key={reason} open={waiting.length > 0}>
+            <Appear index={index} style={layout.gapSm}>
               <View style={styles.groupHead}>
-                <AppText weight="semibold" style={layout.grow}>{REASON_LABELS[reason]}</AppText>
+                <ReasonIcon size={16} color={colors.warning} />
+                <AppText weight="medium" style={layout.grow}>{REASON_LABELS[reason]}</AppText>
                 {selecting ? (
-                  <Pressable accessibilityRole="button" hitSlop={10} onPress={() => toggle(messages, !all)}>
+                  <Pressable accessibilityRole="button" hitSlop={10} onPress={() => toggle(waiting, !all)}>
                     <AppText variant="caption" weight="semibold" tone="primary">{all ? 'Clear group' : 'Select group'}</AppText>
                   </Pressable>
                 ) : (
-                  <Caption tabular>{messages.length}</Caption>
+                  <Caption tabular>{waiting.length}</Caption>
                 )}
               </View>
               <Card style={layout.padYXs}>
-                {messages.map((message, index) => (
-                  <ReviewRow
-                    key={message.id}
-                    message={message}
-                    divider={index > 0}
-                    selected={selecting ? picked.has(message.id) : undefined}
-                    onPress={() => (selecting ? toggle([message], !picked.has(message.id)) : onOpen(message))}
-                    onLongPress={canEdit ? () => toggle([message], true) : undefined}
-                  />
+                {messages.map((message, row) => (
+                  <Fold key={message.id} open={!gone.has(message.id)}>
+                    <ReviewRow
+                      message={message}
+                      divider={row > 0}
+                      selected={selecting ? picked.has(message.id) : undefined}
+                      onPress={() => (selecting ? toggle([message], !picked.has(message.id)) : onOpen(message))}
+                      onLongPress={canEdit ? () => toggle([message], true) : undefined}
+                    />
+                  </Fold>
                 ))}
               </Card>
-            </View>
+            </Appear>
+            </Fold>
           );
         })}
         {selecting ? <View style={{ height: BULK_BAR_SPACE }} /> : null}
@@ -211,8 +234,8 @@ export function ReviewView({
 
 const styles = StyleSheet.create({
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xs },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10 },
-  tile: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceStrong },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 58, paddingVertical: 10 },
+  tile: { width: 36, height: 36, borderRadius: radii.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceStrong },
   box: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.faint },
   boxOn: { backgroundColor: colors.primary, borderColor: colors.primary }
 });

@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
-import { CalendarClock } from 'lucide-react-native';
+import { CalendarClock, MailCheck } from 'lucide-react-native';
 import { useAppSelector } from '../../../app/hooks';
 import { layout } from '../../../components/layout';
 import { AppText, Caption } from '../../../components/AppText';
 import { Card } from '../../../components/Card';
 import { EmptyState } from '../../../components/EmptyState';
+import { IconTile } from '../../../components/IconTile';
+import { Appear } from '../../../components/Motion';
 import { Screen } from '../../../components/Screen';
+import { SkeletonList } from '../../../components/Skeleton';
 import { StackHeader } from '../../../components/StackHeader';
 import { colors, spacing } from '../../../theme';
 import { ApiError, apiClient } from '../../../utils/api';
@@ -96,23 +99,19 @@ export function ScheduleView({ tabs }: { tabs: ReactNode }) {
 
   let body: ReactNode;
   if (error) {
-    body = <EmptyState icon={<CalendarClock color={colors.faint} size={24} />} title="No schedules" body={error} />;
+    body = <EmptyState icon={<CalendarClock color={colors.primary} size={24} />} title="No schedules" body={error} />;
   } else if (!list) {
-    body = (
-      <Card>
-        <Caption>Loading schedules…</Caption>
-      </Card>
-    );
+    body = <SkeletonList label="Loading schedules" rows={3} together />;
   } else if (!list.enabled) {
     body = (
       <EmptyState
-        icon={<CalendarClock color={colors.faint} size={24} />}
+        icon={<CalendarClock color={colors.primary} size={24} />}
         title="The job queue is off"
         body="Set JOB_DRIVER=postgres on the API to see schedules here."
       />
     );
   } else if (list.schedules.length === 0 && !list.cleanup) {
-    body = <EmptyState icon={<CalendarClock color={colors.faint} size={24} />} title="Nothing runs on a schedule yet" />;
+    body = <EmptyState icon={<CalendarClock color={colors.primary} size={24} />} title="Nothing runs on a schedule yet" />;
   } else {
     body = (
       <>
@@ -125,22 +124,34 @@ export function ScheduleView({ tabs }: { tabs: ReactNode }) {
         {list.schedules.length > 0 ? (
           <Card style={layout.padYXs}>
             {list.schedules.map((schedule, index) => (
-              <View key={schedule.id} style={[styles.row, index > 0 && layout.dividerTop]}>
-                <View style={layout.rowMd}>
-                  <AppText weight="medium" numberOfLines={1} style={layout.fill}>
-                    {TITLES[schedule.type] ?? schedule.type}
-                    {schedule.label ? <AppText muted> · {schedule.label}</AppText> : null}
-                  </AppText>
-                  <AppText variant="caption" weight="semibold" tone={schedule.enabled ? 'success' : 'faint'}>
-                    {schedule.enabled ? 'On' : 'Off'}
-                  </AppText>
+              <Appear key={schedule.id} index={index}>
+                <View style={[styles.row, index > 0 && layout.dividerTop]}>
+                  <IconTile size={36} tone={schedule.enabled ? 'primary' : 'neutral'}>
+                    {schedule.type === MAILBOX_RENEWAL ? (
+                      <MailCheck size={17} color={schedule.enabled ? colors.primary : colors.faint} />
+                    ) : (
+                      <CalendarClock size={17} color={schedule.enabled ? colors.primary : colors.faint} />
+                    )}
+                  </IconTile>
+                  <View style={layout.growTight}>
+                    <View style={layout.rowSm}>
+                      <AppText weight="medium" numberOfLines={1} style={layout.grow}>
+                        {TITLES[schedule.type] ?? schedule.type}
+                      </AppText>
+                      <View style={[styles.dot, schedule.enabled && styles.dotOn]} />
+                      <AppText variant="caption" tone={schedule.enabled ? 'success' : 'faint'}>
+                        {schedule.enabled ? 'On' : 'Off'}
+                      </AppText>
+                    </View>
+                    {schedule.label ? <Caption numberOfLines={1}>{schedule.label}</Caption> : null}
+                    <Caption>
+                      {describeTiming(schedule)}
+                      {schedule.enabled ? ` · Next ${formatTime(schedule.nextRunAt)}` : ''}
+                    </Caption>
+                    <LastRun run={schedule.lastRun} />
+                  </View>
                 </View>
-                <Caption>
-                  {describeTiming(schedule)}
-                  {schedule.enabled ? ` · Next ${formatTime(schedule.nextRunAt)}` : ''}
-                </Caption>
-                <LastRun run={schedule.lastRun} />
-              </View>
+              </Appear>
             ))}
           </Card>
         ) : null}
@@ -172,7 +183,10 @@ const styles = StyleSheet.create({
     marginHorizontal: spacing.xs
   },
   row: {
-    gap: 2,
+    flexDirection: 'row',
+    gap: spacing.md,
     paddingVertical: spacing.md
-  }
+  },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.faint },
+  dotOn: { backgroundColor: colors.success }
 });

@@ -126,7 +126,7 @@ export function ReviewItem({ message, open, onToggle, selected, onSelect, action
 
       {open && (
         <div className={styles.detail}>
-          <MessageReviewPanel reason={message.reason ?? ''} review={review} loading={false}>
+          <MessageReviewPanel reason={message.reason ?? ''} review={review}>
             <Explanation message={message} />
           </MessageReviewPanel>
 

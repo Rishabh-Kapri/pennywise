@@ -34,7 +34,7 @@ test('technical details show the original message and what the model got', async
   await page.getByRole('button', { name: 'Technical details' }).click();
   await page.getByRole('group', { name: 'Pipeline jobs' }).getByRole('button', { name: 'Check' }).click();
 
-  await expect(page.getByText('Dear Asha Verma')).toBeVisible();
+  await expect(page.locator('section', { has: page.getByRole('heading', { name: 'Original message' }) }).last()).toContainText('Dear Asha Verma');
   await expect(page.getByText('Sent to some/model')).toBeVisible();
   await expect(page.locator('mark')).toHaveText('[name 1]');
   await expect(page.getByText('isTransaction')).toBeHidden();

@@ -1,0 +1,53 @@
+.panel {
+  container-type: inline-size;
+  overflow: hidden;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 1rem;
+  background: var(--color-surface);
+}
+
+.note {
+  padding: 1.125rem 1.375rem 0;
+  color: var(--color-text-secondary);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.125rem 1.375rem 1.375rem;
+}
+
+.result {
+  padding-top: 0.75rem;
+  color: var(--color-text-secondary);
+}
+
+.result[data-added] {
+  color: var(--color-success);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.actions > * {
+  padding: 0;
+}
+
+.actions:empty {
+  display: none;
+}
+
+@container (max-width: 44rem) {
+  .note {
+    padding-inline: 1rem;
+  }
+
+  .body {
+    padding-inline: 1rem;
+  }
+}

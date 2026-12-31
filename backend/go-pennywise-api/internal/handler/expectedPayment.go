@@ -79,6 +79,13 @@ func (h ExpectedPayments) Unmatch(c *gin.Context) {
 	}
 }
 
+// Undo takes back a match or a refusal, as if nobody had answered.
+func (h ExpectedPayments) Undo(c *gin.Context) {
+	if id, transaction, ok := idAndTransaction(c); ok {
+		expectedErrors.answer(c, 200, gin.H{"id": id}, h.Service.Undo(c.Request.Context(), id, transaction))
+	}
+}
+
 // Notices lists the refunds shops announced that wait for an answer.
 func (h ExpectedPayments) Notices(c *gin.Context) {
 	list, err := h.Service.Notices(c.Request.Context())
