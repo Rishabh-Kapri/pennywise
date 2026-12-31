@@ -164,3 +164,38 @@ func TestRefundLimit(t *testing.T) {
 	require.NoError(t, save(uuid.New(), 300, true, false))
 	require.ErrorIs(t, save(id, 299.99, false, false), repository.ErrNotFound)
 }
+
+// Refunds saved before there was a limit can add up to more than the purchase.
+func TestRefundsAlreadyOverTheLimit(t *testing.T) {
+	m := newMoneyBudget(t)
+	repo := NewExpectedPaymentRepository(m.pool)
+	purchase := m.create(t, m.txn(m.checking, nil, "2026-03-01", -1000)).ID
+	big, small := uuid.New(), uuid.New()
+	mustExec(t, m.pool, `INSERT INTO expected_payments(id,budget_id,kind,party,amount,transaction_id) VALUES($1,$3,'refund','Books',700,$4),($2,$3,'refund','Books',500,$4)`, big, small, m.budgetID, purchase)
+	save := func(id uuid.UUID, amount float64, note string, closed bool) error {
+		return m.audited(func(ctx context.Context, op model.AuditOperation) error {
+			return repo.SaveExpected(ctx, op, id, model.ExpectedPaymentInput{Party: "Books", Amount: amount, Note: note, Closed: closed}, false)
+		})
+	}
+	limits := func() map[uuid.UUID]float64 {
+		t.Helper()
+		list, err := repo.ExpectedPayments(context.Background(), m.budgetID, &purchase, "2026-03-20")
+		require.NoError(t, err)
+		out := map[uuid.UUID]float64{}
+		for _, e := range list {
+			if e.RefundLimit != nil {
+				out[e.ID] = *e.RefundLimit
+			}
+		}
+		return out
+	}
+	require.Equal(t, map[uuid.UUID]float64{big: 700, small: 500}, limits(), "each may stay as it is")
+	require.NoError(t, save(big, 700, "called them", false), "a note changes no amount")
+	require.ErrorIs(t, save(big, 700.01, "", false), repository.ErrNotFound)
+	require.NoError(t, save(big, 600, "", false), "lower is always fine")
+	require.ErrorIs(t, save(big, 700, "", false), repository.ErrNotFound, "and doesn't come back")
+	require.NoError(t, save(big, 600, "", true))
+	require.ErrorIs(t, save(big, 600, "", false), repository.ErrNotFound, "opening it again claims its amount again")
+	require.NoError(t, save(big, 500, "", false))
+	require.Equal(t, map[uuid.UUID]float64{big: 500, small: 500}, limits())
+}

@@ -84,7 +84,7 @@ func (r *expectedPaymentRepo) ExpectedPayments(ctx context.Context, b uuid.UUID,
   AND ($2::uuid IS NULL OR p.transaction_id=$2 OR p.id IN (SELECT expected_id FROM expected_payment_matches WHERE transaction_id=$2)))
  SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'kind',e.kind,'party',e.party,'amount',e.amount,'received',e.received,
   'refundLimit',CASE WHEN e.kind='refund' AND e.closed_at IS NULL THEN
-   (SELECT greatest(0,`+refundLimit("e.id")+`) FROM transactions t WHERE t.id=e.transaction_id) END,
+   (SELECT greatest(0,`+refundLimit("e.id")+`,least(e.amount,-t.amount::numeric(14,2))) FROM transactions t WHERE t.id=e.transaction_id) END,
   'dueDate',e.due_date,'note',e.note,'status',s.status,
   'transaction',(SELECT `+splitTransactionJSON+` FROM transactions t WHERE t.id=e.transaction_id),
   'matches',(SELECT coalesce(jsonb_agg(`+splitTransactionJSON+` ORDER BY t.date),'[]') FROM expected_payment_matches m JOIN transactions t ON t.id=m.transaction_id
@@ -114,15 +114,19 @@ func (r *expectedPaymentRepo) SaveExpected(ctx context.Context, op model.AuditOp
 
 func (r *expectedPaymentRepo) saveExpected(ctx context.Context, op model.AuditOperation, id uuid.UUID, in model.ExpectedPaymentInput, create bool) error {
 	var before float64
+	var open bool
 	if !create {
 		// Edits cannot change the kind or purchase. Use the stored values.
-		err := r.Executor(ctx).QueryRow(ctx, `SELECT amount,kind,transaction_id FROM expected_payments
- WHERE id=$1 AND budget_id=$2 FOR UPDATE`, id, op.BudgetID).Scan(&before, &in.Kind, &in.TransactionID)
+		err := r.Executor(ctx).QueryRow(ctx, `SELECT amount,kind,transaction_id,closed_at IS NULL FROM expected_payments
+ WHERE id=$1 AND budget_id=$2 FOR UPDATE`, id, op.BudgetID).Scan(&before, &in.Kind, &in.TransactionID, &open)
 		if err != nil {
 			return err
 		}
 	}
-	if in.Kind == "refund" && in.TransactionID != nil && (create || !in.Closed) {
+	// One that is open and doesn't grow claims nothing new. Refunds saved before
+	// there was a limit can be over it, and must stay editable.
+	claims := create || !in.Closed && (!open || in.Amount > before)
+	if in.Kind == "refund" && in.TransactionID != nil && claims {
 		// Lock first, then sum in a fresh READ COMMITTED snapshot so a concurrent
 		// save that held the purchase lock is included.
 		if err := r.execOne(ctx, notFoundError("purchase"), `SELECT 1 FROM transactions

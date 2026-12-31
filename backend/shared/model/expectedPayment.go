@@ -12,7 +12,8 @@ type ExpectedPayment struct {
 	Received float64   `json:"received"`
 	DueDate  *string   `json:"dueDate,omitempty"`
 	Note     string    `json:"note,omitempty"`
-	// RefundLimit excludes this refund, even when viewed from a matched credit.
+	// RefundLimit is the most this refund can be, never less than it is now. It
+	// excludes this refund, even when viewed from a matched credit.
 	RefundLimit *float64 `json:"refundLimit,omitempty"`
 	// Status is waiting, overdue, received or closed.
 	Status string `json:"status"`

@@ -9,7 +9,7 @@ import { Card } from '../../components/Card';
 import { ChoiceChips, PillButton, SwitchRow, TextField } from '../../components/Form';
 import { colors, radii, spacing } from '../../theme';
 import { confirmDestructive } from '../../utils/confirm';
-import { formatCurrency, formatDayMonthYear, todayKey } from '../../utils/date';
+import { formatCurrency, formatDayMonthYear, formatExactCurrency, todayKey } from '../../utils/date';
 import { DateField } from '../../components/DateField';
 import { describeParts } from '../transactions/split';
 import {
@@ -33,6 +33,7 @@ export function ExpectedForm({
   from,
   transactionId,
   max,
+  refundLimit,
   busy,
   onSave,
   onCancel
@@ -40,6 +41,7 @@ export function ExpectedForm({
   from?: Partial<ExpectedInput>;
   transactionId?: string;
   max?: number;
+  refundLimit?: number;
   busy: boolean;
   onSave: (input: ExpectedInput) => Promise<boolean>;
   onCancel: () => void;
@@ -50,7 +52,9 @@ export function ExpectedForm({
   const [amount, setAmount] = useState(from?.amount ? String(from.amount) : '');
   const [due, setDue] = useState(from?.dueDate ?? '');
   const [note, setNote] = useState(from?.note ?? '');
-  const over = max !== undefined && kind !== 'lent' && Number(amount) > max;
+  const limit = kind === 'refund' ? (refundLimit ?? max) : kind === 'lent' ? undefined : max;
+  const over = limit !== undefined && Number(amount) > limit;
+  const hint = kind === 'refund' && refundLimit !== undefined ? `Refund limit: ${formatExactCurrency(refundLimit)}` : '';
   const valid = Boolean(party.trim()) && money.test(amount) && Number(amount) > 0 && !over;
   const save = async () => {
     if (await onSave({ kind, party: party.trim(), amount: Number(amount), dueDate: due || null, note, transactionId })) onCancel();
@@ -60,9 +64,9 @@ export function ExpectedForm({
       {from?.kind ? null : <ChoiceChips options={kinds} value={kind} onChange={setKind} />}
       <TextField label="Who owes it" maxLength={100} value={party} onChangeText={setParty} />
       <TextField label="Amount ₹" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
-      {over ? (
-        <AppText variant="caption" tone="danger">
-          Up to {formatCurrency(max)}, what you paid
+      {over || hint ? (
+        <AppText variant="caption" tone={over ? 'danger' : 'muted'}>
+          {hint || `Up to ${formatExactCurrency(limit ?? 0)}, what you paid`}
         </AppText>
       ) : null}
       <DateField label="Due by" value={due} placeholder="No due date" onChange={setDue} />
@@ -209,6 +213,7 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
           from={{ ...e, dueDate: e.dueDate ?? null }}
           transactionId={e.transaction?.id}
           max={e.transaction ? -e.transaction.amount : undefined}
+          refundLimit={e.refundLimit}
           busy={h.busy}
           onSave={(input) => h.update(e, input)}
           onCancel={() => setMode(undefined)}
