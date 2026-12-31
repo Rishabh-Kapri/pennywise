@@ -2,7 +2,7 @@ import { formatCompactCurrency } from '@/utils/format';
 import { monthLabel } from './cashFlow';
 
 /**
- * Role colors, defined per theme in Reports.module.css. Every role keeps its
+ * Role colors, defined per theme in ChartPalette.module.css. Every role keeps its
  * color on every tab (spending is always blue, investments always violet).
  * The money-in / money-out orders were validated as adjacent pairs.
  */

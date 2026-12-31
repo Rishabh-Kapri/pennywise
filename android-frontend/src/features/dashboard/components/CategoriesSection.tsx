@@ -1,3 +1,4 @@
+import { spendingProgress } from '../../category/spendingProgress';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AlertCircle, ArrowRight, ChevronRight } from 'lucide-react-native';
@@ -11,10 +12,8 @@ import { chartSeries, colors, radii, screenPadding, spacing } from '../../../the
 import { formatCompactCurrency, formatCurrency, formatMonthName } from '../../../utils/date';
 import { selectSpendingSummary, type SpendingGroup } from '../store/dashboardSlice';
 
-function CategoryGoal({ name, spent, budgeted, color, onPress }: { name: string; spent: number; budgeted: number; color: string; onPress: () => void }) {
-  const hasBudget = budgeted > 0;
-  const over = hasBudget && spent > budgeted;
-  const percent = hasBudget ? (spent / budgeted) * 100 : 0;
+function CategoryGoal({ name, spent, available, color, onPress }: { name: string; spent: number; available: number; color: string; onPress: () => void }) {
+  const { over, percent, funds } = spendingProgress(spent, available);
   return (
     <Pressable
       style={({ pressed }) => [styles.goalCard, pressed && layout.pressed]}
@@ -36,21 +35,15 @@ function CategoryGoal({ name, spent, budgeted, color, onPress }: { name: string;
             {formatCurrency(spent)}
           </AppText>
           <AppText variant="caption" tone="faint" tabular>
-            {hasBudget ? formatCurrency(budgeted) : 'Not budgeted'}
+            {funds > 0 ? `of ${formatCurrency(funds)}` : 'Spent'}
           </AppText>
         </View>
         <ProgressBar percent={percent} height={4} color={over ? colors.danger : color} />
         <View style={layout.rowMd}>
           <AppText variant="caption" tone={over ? 'danger' : 'muted'} numberOfLines={1} style={layout.grow}>
-            {over
-              ? `${formatCurrency(spent - budgeted)} over`
-              : !hasBudget
-                ? 'Nothing assigned'
-                : spent === budgeted
-                  ? 'Fully spent'
-                  : `${formatCurrency(budgeted - spent)} left`}
+            {over ? `${formatCurrency(-available)} over` : available === 0 ? 'Fully spent' : `${formatCurrency(available)} left`}
           </AppText>
-          {hasBudget ? (
+          {!over && funds > 0 ? (
             <AppText variant="caption" weight="bold" tabular>
               {`${Math.round(percent)}%`}
             </AppText>
@@ -78,13 +71,13 @@ export function CategoriesSection({
   if (!summary) return null;
   const month = summary.month;
   const uncategorized = activity.filter(
-    (txn) => txn.date.startsWith(month) && !txn.categoryId && !txn.transferAccountId
+    (txn) => txn.status !== 'REJECTED' && txn.date.startsWith(month) && !txn.categoryId && !txn.transferAccountId
   ).length;
   const groups = summary.groups;
   const selectedIndex = Math.max(0, groups.findIndex((group) => group.id === selectedId));
   const selected: SpendingGroup | undefined = groups[selectedIndex];
   const color = chartSeries[selectedIndex % chartSeries.length];
-  const categories = selected ? [...selected.categories].sort((a, b) => b.spent - a.spent).slice(0, MAX_CATEGORIES) : [];
+  const categories = selected?.categories.slice(0, MAX_CATEGORIES) ?? [];
 
   return (
     <View style={layout.gapSm}>
@@ -92,7 +85,7 @@ export function CategoriesSection({
       {!selected ? (
         <Card>
           <AppText variant="caption" tone="faint">
-            No spending in {formatMonthName(month)} yet.
+            No categorized spending in {formatMonthName(month)}.
           </AppText>
         </Card>
       ) : (
@@ -123,7 +116,7 @@ export function CategoriesSection({
               key={category.id}
               name={category.name}
               spent={category.spent}
-              budgeted={category.budgeted}
+              available={category.available}
               color={color}
               onPress={() => onCategory(category.id)}
             />

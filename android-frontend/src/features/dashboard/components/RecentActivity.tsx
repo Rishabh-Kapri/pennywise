@@ -48,7 +48,7 @@ function ActivityCard({ txn, today }: { txn: Transaction; today: string }) {
           {detail}
         </Caption>
         <AppText variant="caption" weight="semibold" tone={review ? 'primary' : 'success'}>
-          {review ? 'Needs review' : 'Approved'}
+          {review ? 'Needs review' : txn.status === 'MANUAL' ? 'Manual' : 'Approved'}
         </AppText>
       </View>
     </View>
@@ -57,8 +57,8 @@ function ActivityCard({ txn, today }: { txn: Transaction; today: string }) {
 
 const FILTERS = [
   { value: 'all', label: 'All' },
-  { value: 'out', label: 'Spending' },
-  { value: 'in', label: 'Income' }
+  { value: 'out', label: 'Outflow' },
+  { value: 'in', label: 'Inflow' }
 ] as const;
 type Filter = (typeof FILTERS)[number]['value'];
 
@@ -76,7 +76,7 @@ export function RecentActivity({ onSeeAll }: { onSeeAll: () => void }) {
       if (txn.transferAccountId) return false;
       return filter === 'in' ? (txn.inflow ?? 0) > 0 : (txn.outflow ?? 0) > 0;
     };
-    return activity.filter((t) => t.date <= today && matches(t)).slice(0, RECENT_LIMIT);
+    return activity.filter((t) => t.status !== 'REJECTED' && t.date <= today && matches(t)).slice(0, RECENT_LIMIT);
   }, [activity, filter, today]);
 
   return (
@@ -96,7 +96,7 @@ export function RecentActivity({ onSeeAll }: { onSeeAll: () => void }) {
         </View>
         {recent.length === 0 ? (
           <AppText variant="caption" tone="faint">
-            {filter === 'all' ? 'No transactions yet.' : `No ${filter === 'in' ? 'income' : 'spending'} lately.`}
+            {filter === 'all' ? 'No transactions yet.' : `No ${filter === 'in' ? 'inflows' : 'outflows'} lately.`}
           </AppText>
         ) : (
           recent.map((txn) => <ActivityCard key={txn.id} txn={txn} today={today} />)

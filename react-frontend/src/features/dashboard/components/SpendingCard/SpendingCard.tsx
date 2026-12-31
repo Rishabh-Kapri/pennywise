@@ -1,150 +1,194 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ChartDonut, Warning, WarningCircle } from '@phosphor-icons/react';
+import { ArrowLeft, CaretRight } from '@phosphor-icons/react';
 import { useAppSelector } from '@/app/hooks';
-import type { RootState } from '@/app/store';
-import { selectCashFlowRefreshing, selectSpendingSummary, selectUncategorizedCount } from '../../store/dashboardSlice';
-import type { SpendingCategory } from '../../types/dashboard.types';
-import { formatMonthName } from '../../utils';
-import { formatCurrency } from '@/utils/format';
-import { Amount } from '@/components/common/Amount/Amount';
-import { Card } from '@/components/common/Card/Card';
+import { activityDates } from '@/app/startupRequests';
+import { Button, Card } from '@/components/common';
+import { spendingProgress } from '@/features/category/spendingProgress';
+import { formatPercent, monthLabel, NIL_ID } from '@/features/reports/cashFlow';
+import { COLORS, SERIES } from '@/features/reports/chartTheme';
+import { CategoryMark } from '../Dashboard/CategoryMark';
+import { formatBudgetAmount } from '@/utils/format';
+import type { MonthlyFlow } from '../../monthlyFlow';
 import styles from './SpendingCard.module.css';
 
-const RING_RADIUS = 27;
-
-/** Spent against what was assigned this month. */
-function CategoryRing({ category }: { category: SpendingCategory }) {
-  const budgeted = category.budgeted > 0;
-  const over = budgeted && category.spent > category.budgeted;
-  const progress = budgeted ? Math.min(category.spent / category.budgeted, 1) : 0;
-  const state = over ? 'over' : budgeted ? 'ok' : 'unbudgeted';
-
+function Categories({ group, month }: { group: MonthlyFlow['groups'][number]; month: string }) {
+  const { allCategoryGroups, groupsMonth, groupsFailed } = useAppSelector((state) => state.categories);
+  const categories = new Map(allCategoryGroups.flatMap((g) => g.categories ?? []).map((c) => [c.id, c]));
   return (
-    <li className={styles.ringItem} data-state={state}>
-      <span className={styles.ring}>
-        <svg className={styles.ringGraphic} viewBox="0 0 64 64" aria-hidden="true">
-          <circle className={styles.ringTrack} cx="32" cy="32" r={RING_RADIUS} />
-          {budgeted && (
-            <circle
-              className={styles.ringValue}
-              cx="32"
-              cy="32"
-              r={RING_RADIUS}
-              pathLength={100}
-              strokeDasharray={`${progress * 100} 100`}
-              transform="rotate(-90 32 32)"
-            />
-          )}
-        </svg>
-        {budgeted && (
-          <span className={styles.ringPercent} aria-hidden="true">
-            {Math.round((category.spent / category.budgeted) * 100)}%
-          </span>
-        )}
-      </span>
-      <span className={styles.ringName} title={category.name}>
-        {category.name}
-      </span>
-      <span className={styles.ringAmount}>{formatCurrency(category.spent)}</span>
-      <span className={styles.ringStatus}>
-        {over && <Warning size={12} weight="bold" aria-hidden="true" />}
-        {over
-          ? `${formatCurrency(category.spent - category.budgeted)} over`
-          : !budgeted
-            ? 'Not budgeted'
-            : category.spent === category.budgeted
-              ? 'Fully spent'
-              : `${formatCurrency(category.budgeted - category.spent)} left`}
-      </span>
-    </li>
+    <div className={styles.details}>
+      <div className={styles.head}>
+        <span>{group.name}</span>
+        <span>Spent</span>
+        <span>Available</span>
+      </div>
+      {group.categories.map(({ id, name, amount }) => {
+        const category = categories.get(id);
+        const available = category && groupsMonth === month && !groupsFailed ? (category.balance?.[month] ?? 0) : null;
+        const progress = available !== null && amount > 0 ? spendingProgress(amount, available) : null;
+        // The report's nil id means no category. It isn't a filterable id.
+        if (id === NIL_ID) {
+          return (
+            <div key={id} className={styles.line}>
+              <span>{name}</span>
+              <span>{formatBudgetAmount(amount)}</span>
+              <span>—</span>
+            </div>
+          );
+        }
+        const period = { ...activityDates(month), category: { id, name } };
+        return (
+          <Link key={id} to="/transactions" state={{ period }} className={styles.line}>
+            <span>
+              {name}
+              {progress && (
+                <span
+                  className={styles.track}
+                  role="meter"
+                  aria-label={`${name} funds used`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(progress.percent)}
+                  aria-valuetext={progress.over ? 'Overspent' : formatPercent(progress.percent)}
+                >
+                  <span data-over={progress.over} style={{ width: `${progress.percent}%` }} />
+                </span>
+              )}
+            </span>
+            <span>{formatBudgetAmount(amount)}</span>
+            <strong className={available !== null && available < 0 ? styles.over : ''}>
+              {available === null ? '—' : formatBudgetAmount(available)}
+            </strong>
+            <CaretRight size={14} />
+          </Link>
+        );
+      })}
+    </div>
   );
 }
 
-export default function SpendingCard({ className = '' }: { className?: string }) {
-  const summary = useAppSelector(selectSpendingSummary);
-  const refreshing = useAppSelector(selectCashFlowRefreshing);
-  const month = summary?.month ?? '';
-  const uncategorized = useAppSelector((state: RootState) => selectUncategorizedCount(state, month));
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+// Round the corners inside each slice. Shrink the gap for very small
+// shares and use a continuous ring when one group accounts for everything.
+function slice(start: number, share: number) {
+  const span = (share / 100) * Math.PI * 2;
+  const gap = Math.min(0.045, span / 4);
+  const from = (start / 100) * Math.PI * 2 + gap;
+  const to = from + span - 2 * gap;
+  const point = (angle: number, radius: number) => `${radius * Math.sin(angle)} ${-radius * Math.cos(angle)}`;
+  const large = to - from > Math.PI ? 1 : 0;
+  return {
+    d: `M${point(from, 92)} A92 92 0 ${large} 1 ${point(to, 92)} L${point(to, 71)} A71 71 0 ${large} 0 ${point(from, 71)}Z`,
+    strokeWidth: Math.min(4.5, gap * 90),
+  };
+}
 
-  const groups = summary?.groups ?? [];
-  const selected = groups.find((group) => group.id === selectedId) ?? groups[0];
-  const monthName = month ? formatMonthName(month) : '';
+export default function SpendingCard({ flow, refreshing }: { flow: MonthlyFlow; refreshing: boolean }) {
+  const [chosen, setChosen] = useState<string>();
+  const [highlight, setHighlight] = useState<string>();
+  const back = useRef<HTMLButtonElement>(null);
+  const [lastGroup, setLastGroup] = useState<string>();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const group = flow.groups.find((g) => g.id === chosen);
+  const previous = flow.trend.at(-2);
+  const choose = (id?: string) => {
+    if (id) setLastGroup(id);
+    setHighlight(undefined);
+    setChosen(id);
+    requestAnimationFrame(() => (id ? back : trigger).current?.focus({ preventScroll: true }));
+  };
+  // Net refunds have no meaningful angle. Keep the signed list in that case.
+  const showRing = flow.spending > 0 && flow.groups.every((g) => g.amount >= 0);
+  let end = 0;
+  const segments = flow.groups.map(({ id, name, amount }, i) => {
+    const share = showRing ? (amount / flow.spending) * 100 : 0;
+    const start = end;
+    end += share;
+    return { id, name, amount, share, start, color: SERIES[i] ?? COLORS.other };
+  });
+  const active = segments.find((s) => s.id === highlight);
 
   return (
     <Card
-      title="Spending"
-      icon={<ChartDonut size={18} />}
-      className={className}
+      title="Spending by group"
       refreshing={refreshing}
+      className={styles.card}
       actions={
-        summary &&
-        summary.total > 0 && (
-          <span className={styles.headerTotal}>
-            <strong>{formatCurrency(summary.total)}</strong>
-            {summary.budgeted > 0 && ` of ${formatCurrency(summary.budgeted)} assigned`}
-          </span>
+        group ? (
+          <Button ref={back} variant="link" onClick={() => choose()}>
+            <ArrowLeft size={14} /> All groups
+          </Button>
+        ) : (
+          previous &&
+          previous.spending !== 0 && (
+            <span className={styles.previous}>
+              {monthLabel(previous.month, false)} total · {formatBudgetAmount(previous.spending)}
+            </span>
+          )
         )
       }
     >
-      {!selected ? (
-        <p className={styles.empty}>{monthName ? `No spending in ${monthName} yet.` : 'No spending yet.'}</p>
+      {group ? (
+        <Categories group={group} month={flow.month} />
+      ) : !segments.length ? (
+        <p className={styles.empty}>No spending recorded for this month.</p>
       ) : (
         <div className={styles.body}>
-          <ul className={styles.groupList} aria-label="Category groups">
-            {groups.map((group) => {
-              const share = summary && summary.total > 0 ? (group.spent / summary.total) * 100 : 0;
-              const isSelected = group.id === selected.id;
-              return (
-                <li key={group.id}>
-                  <button
-                    type="button"
-                    className={styles.groupRow}
-                    aria-pressed={isSelected}
-                    onClick={() => setSelectedId(group.id)}
-                  >
-                    <span className={styles.groupTop}>
-                      <span className={styles.groupName}>{group.name}</span>
-                      <span className={styles.groupAmount}>{formatCurrency(group.spent)}</span>
-                    </span>
-                    <span className={styles.groupBar} aria-hidden="true">
-                      <span className={styles.groupFill} style={{ width: `${Math.max(share, 1.5)}%` }} />
-                    </span>
-                    <span className={styles.groupShare}>{Math.round(share)}% of spending</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-
-          <div className={styles.detail} aria-live="polite">
-            <div className={styles.detailHead}>
-              <h3 className={styles.detailTitle}>{selected.name}</h3>
-              <Amount value={selected.spent} className={styles.detailAmount} />
-              <p className={styles.detailMeta}>
-                {selected.budgeted > 0
-                  ? `of ${formatCurrency(selected.budgeted)} assigned`
-                  : 'Nothing assigned this month'}
-                {' · '}
-                {selected.categories.length} {selected.categories.length === 1 ? 'category' : 'categories'}
-              </p>
+          {showRing && (
+            <div className={styles.ring} aria-hidden>
+              <div className={styles.arcs}>
+                <svg viewBox="-100 -100 200 200" onPointerLeave={() => setHighlight(undefined)}>
+                  {segments.map(
+                    ({ id, color, start, share }) =>
+                      share > 0 && (
+                        <g
+                          key={id}
+                          fill={color}
+                          stroke={color}
+                          strokeLinejoin="round"
+                          data-active={active ? id === active.id : undefined}
+                          onPointerEnter={() => setHighlight(id)}
+                          onClick={() => choose(id)}
+                        >
+                          {share >= 100 ? (
+                            <circle r={81.5} fill="none" strokeWidth={25} />
+                          ) : (
+                            <path {...slice(start, share)} />
+                          )}
+                        </g>
+                      ),
+                  )}
+                </svg>
+              </div>
+              <div className={styles.center} key={active?.id}>
+                <span>{active?.name ?? 'Total spent'}</span>
+                <strong>{formatBudgetAmount(active?.amount ?? flow.spending)}</strong>
+              </div>
             </div>
-            <ul className={styles.rings}>
-              {selected.categories.map((category) => (
-                <CategoryRing key={category.id} category={category} />
-              ))}
-            </ul>
+          )}
+          <div className={styles.groups} onPointerLeave={() => setHighlight(undefined)}>
+            {segments.map(({ id, name, amount, color, share }) => (
+              <Button
+                key={id}
+                ref={id === lastGroup ? trigger : undefined}
+                variant="ghost"
+                block
+                onClick={() => choose(id)}
+                onPointerEnter={() => setHighlight(id)}
+                onFocus={(event) => {
+                  if (event.currentTarget.matches(':focus-visible')) setHighlight(id);
+                }}
+                onBlur={() => setHighlight(undefined)}
+                className={styles.group}
+              >
+                <CategoryMark name={name} color={showRing ? color : undefined} />
+                <span className={styles.name}>{name}</span>
+                {showRing && <span className={styles.share}>{formatPercent(share)}</span>}
+                <strong>{formatBudgetAmount(amount)}</strong>
+                <CaretRight size={14} />
+              </Button>
+            ))}
           </div>
         </div>
-      )}
-
-      {uncategorized > 0 && (
-        <Link to="/transactions" className={styles.attention}>
-          <WarningCircle size={16} weight="bold" aria-hidden="true" />
-          {uncategorized} uncategorized {uncategorized === 1 ? 'transaction' : 'transactions'} in {monthName}
-          <ArrowRight size={14} className={styles.attentionArrow} aria-hidden="true" />
-        </Link>
       )}
     </Card>
   );

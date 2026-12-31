@@ -1,3 +1,4 @@
+import { spendingProgress } from '../spendingProgress';
 import { StyleSheet, View } from 'react-native';
 import { layout } from '../../../components/layout';
 import { AppText } from '../../../components/AppText';
@@ -9,21 +10,16 @@ import { formatCurrency } from '../../../utils/date';
 
 export function SpendingCard({
   spent,
-  budgeted,
   available,
   color,
   history
 }: {
   spent: number;
-  budgeted: number;
   available: number;
   color: string;
   history: { month: string; value: number }[];
 }) {
-  const hasBudget = budgeted > 0;
-  const over = available < 0;
-  const percent = hasBudget ? (spent / budgeted) * 100 : spent > 0 ? 100 : 0;
-
+  const { over, percent, funds } = spendingProgress(spent, available);
   return (
     <Card style={styles.card}>
       <View style={layout.rowSm}>
@@ -31,7 +27,7 @@ export function SpendingCard({
           {formatCurrency(spent)}
         </AppText>
         <AppText tone="faint" tabular>
-          {hasBudget ? formatCurrency(budgeted) : 'Nothing assigned'}
+          {funds > 0 ? `of ${formatCurrency(funds)}` : 'Spent'}
         </AppText>
       </View>
       <ProgressBar percent={percent} height={6} color={over ? colors.danger : color} />
@@ -39,7 +35,7 @@ export function SpendingCard({
         <AppText variant="caption" tone={over ? 'danger' : 'muted'} style={layout.grow}>
           {over ? `Overspent by ${formatCurrency(-available)}` : `${formatCurrency(available)} available`}
         </AppText>
-        {hasBudget ? (
+        {!over && funds > 0 ? (
           <AppText variant="caption" weight="bold" tabular>
             {`${Math.round(percent)}%`}
           </AppText>

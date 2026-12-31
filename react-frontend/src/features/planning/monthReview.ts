@@ -32,8 +32,10 @@ export function comparedLines(r: MonthReview): MonthLine[] {
   const gap = (l: MonthLine) => Math.abs(l.spent - planned(r, l));
   return [...r.lines].sort((a, b) => gap(b) - gap(a));
 }
-/** The saved plan, or what was assigned in the end when none was saved. */
-export const planned = (r: MonthReview, l: MonthLine) => (r.hasPlan ? l.original : l.final);
+/** Spending power includes the opening balance. A saved plan freezes only
+ * the assignment. Money needed to cover an old deficit isn't spendable. */
+export const planned = (r: MonthReview, l: MonthLine) =>
+  Math.max(0, Math.round((l.opening + (r.hasPlan ? l.original : l.final)) * 100) / 100);
 export function monthTotals(r: MonthReview) {
   const sum = (of: (l: MonthLine) => number) => Math.round(r.lines.reduce((total, l) => total + of(l), 0) * 100) / 100;
   return { planned: sum((l) => planned(r, l)), final: sum((l) => l.final), spent: sum((l) => l.spent) };

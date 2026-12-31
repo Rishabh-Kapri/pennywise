@@ -91,11 +91,8 @@ function snapshot(state: RootState): LastVisit | null {
       }),
       ...(dashboard.cashFlow?.endMonth === month && {
         dashboard: {
-          activity: dashboard.activity,
-          activityTruncated: dashboard.activityTruncated,
-          activityStart: dashboard.activityStart,
+          ...(dashboard.activity?.month === month && { activity: dashboard.activity }),
           cashFlow: dashboard.cashFlow,
-          cashFlowMonth: dashboard.cashFlowMonth,
         },
       }),
       ...(openingReport && cashFlow?.endMonth === month && { reports: { cashFlow } }),

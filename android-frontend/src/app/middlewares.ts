@@ -1,3 +1,4 @@
+import { loadGroupTreatments } from '../features/reports/store/reportSlice';
 import { isAnyOf, isFulfilled, isPending, isRejected, type Middleware } from '@reduxjs/toolkit';
 import { AppState } from 'react-native';
 import { fetchAllAccounts } from '../features/accounts/store/accountSlice';
@@ -67,6 +68,7 @@ export const dataFetchMiddleware: Middleware = (store) => (next) => (action) => 
     createBudget.fulfilled.match(action) ||
     setSelectedBudget.match(action)
   ) {
+    dispatch(loadGroupTreatments());
     loadBudgetData(dispatch, budgets);
   }
 

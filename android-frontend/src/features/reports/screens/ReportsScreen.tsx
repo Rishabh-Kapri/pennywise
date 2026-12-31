@@ -20,7 +20,6 @@ import {
   fetchCashFlowReport,
   fetchNetWorthReport,
   invalidateReports,
-  loadGroupTreatments,
   setPerson,
   setRangePreset,
   type RangePreset
@@ -54,10 +53,6 @@ export function ReportsScreen() {
   const budgetId = useAppSelector((state) => state.budgets.selectedBudget?.id);
 
   const people = useReportPeople(budgetId);
-
-  useEffect(() => {
-    dispatch(loadGroupTreatments());
-  }, [dispatch]);
 
   // A range change (or a budget switch) resets the reports to IDLE, so only
   // what the visible tab needs is fetched; the four cash-flow tabs share one.

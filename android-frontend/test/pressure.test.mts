@@ -1,4 +1,7 @@
 import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { spendingProgress } from '../src/features/category/spendingProgress.ts';
+import { planned, type MonthReview } from '../src/features/planning/monthReview.ts';
 import AsyncStorage from './stubs/asyncStorage.mjs';
 import { finish, installFetch, test, type Responder } from './harness.mts';
 import { loadPressureState, monthElapsedFraction } from '../src/features/widgets/widgetData.ts';
@@ -63,6 +66,23 @@ async function pressureOf(categories: Cat[], isSystem = false) {
 }
 
 // ---------------------------------------------------------------------------
+
+await test('spending uses funds including carryover on web and Android', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  assert.equal(read('../src/features/category/spendingProgress.ts'), read('../../react-frontend/src/features/category/spendingProgress.ts'));
+  assert.deepEqual(spendingProgress(500, 500), { funds: 1000, percent: 50, fraction: 0.5, over: false });
+  assert.equal(spendingProgress(1000, 0).over, false);
+  assert.equal(spendingProgress(500, -0.01).over, true);
+  assert.equal(spendingProgress(0, 1000).percent, 0);
+  assert.equal(spendingProgress(0, -20).over, true);
+});
+
+await test('month review adds the opening balance to the chosen assignment', () => {
+  const review: MonthReview = { month: MONTH, readyToAssign: 0, hasPlan: false, lines: [] };
+  const groceries = { id: 'g', name: 'Groceries', group: 'Food', opening: 900, original: 50, final: 100, spent: 500, closing: 500 };
+  assert.equal(planned(review, groceries), 1000);
+  assert.equal(planned({ ...review, hasPlan: true }, groceries), 950);
+});
 
 await test('widget distinguishes carried funds and a carried deficit from this month’s assignment', async () => {
   const state = await pressureOf([

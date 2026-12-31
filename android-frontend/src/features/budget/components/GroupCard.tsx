@@ -1,3 +1,4 @@
+import { spendingProgress } from '../../category/spendingProgress';
 import { useCanEdit } from '../../sharing/useCanEdit';
 import { layout } from '../../../components/layout';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -66,7 +67,6 @@ export function GroupCard({
 }) {
   const canEdit = useCanEdit();
   const dispatch = useAppDispatch();
-  const groupBudgeted = group.budgeted?.[month] ?? 0;
   const groupSpent = Math.max(-(group.activity?.[month] ?? 0), 0);
 
   return (
@@ -77,7 +77,7 @@ export function GroupCard({
             {group.name}
           </AppText>
           <Caption tabular>
-            {`${formatCurrency(groupSpent)} of ${formatCurrency(groupBudgeted)} · ${formatCurrency(group.balance?.[month] ?? 0)} left`}
+            {`${formatCurrency(groupSpent)} spent · ${formatCurrency(group.balance?.[month] ?? 0)} available`}
           </Caption>
         </View>
         {canEdit && isUserGroup(group) ? (
@@ -120,7 +120,7 @@ function CategoryRow({
   const budgeted = category.budgeted?.[month] ?? 0;
   const categorySpent = Math.max(-(category.activity?.[month] ?? 0), 0);
   const balance = category.balance?.[month] ?? 0;
-  const percent = budgeted > 0 ? (categorySpent / budgeted) * 100 : categorySpent > 0 ? 100 : 0;
+  const { percent } = spendingProgress(categorySpent, balance);
   const goal = getGoalProgress(category, month);
   const goalNote = goal && goal.status !== 'funded' ? ` · ${describeProgress(goal)}` : '';
 

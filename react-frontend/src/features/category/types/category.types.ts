@@ -73,6 +73,8 @@ export interface CategoryState {
   /** The month `allCategoryGroups` was loaded for. */
   groupsMonth: string | null;
   groupsRequestId?: string;
+  groupsFailed?: boolean;
+  inflowRequestId?: string;
   inflowAmount: number;
   /** Whether `inflowAmount` is a real figure yet, rather than the initial 0. */
   inflowLoaded: boolean;

@@ -1,7 +1,7 @@
 import type { AccountFlow, CashFlowReport, GroupTreatment } from './types';
 
 /** The nil uuid the API uses for uncategorized spending. */
-const NIL_ID = '00000000-0000-0000-0000-000000000000';
+export const NIL_ID = '00000000-0000-0000-0000-000000000000';
 
 /**
  * Guess a group's treatment from its name so the common setups ("One time

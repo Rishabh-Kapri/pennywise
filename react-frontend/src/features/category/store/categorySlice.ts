@@ -183,17 +183,20 @@ const categoriesSlice = createSlice({
       // Another budget's figures must not linger while the new ones load.
       .addCase(setSelectedBudget, () => initialCategoryState)
       .addCase(createBudget.fulfilled, () => initialCategoryState)
-      .addCase(fetchInflowAmount.pending, (state) => {
+      .addCase(fetchInflowAmount.pending, (state, action) => {
+        state.inflowRequestId = action.meta.requestId;
         state.inflowLoading = LoadingState.PENDING;
         state.error = null;
       })
       .addCase(fetchInflowAmount.fulfilled, (state, action) => {
+        if (state.inflowRequestId !== action.meta.requestId) return;
         state.inflowLoading = LoadingState.SUCCESS;
         state.inflowAmount = action.payload;
         state.inflowLoaded = true;
         state.error = null;
       })
       .addCase(fetchInflowAmount.rejected, (state, action) => {
+        if (state.inflowRequestId !== action.meta.requestId) return;
         state.inflowLoading = LoadingState.ERROR;
         state.error = action.error.message ?? null;
       })
@@ -308,6 +311,7 @@ const categoriesSlice = createSlice({
       })
       .addCase(fetchAllCategoryGroups.pending, (state, action) => {
         state.groupsRequestId = action.meta.requestId;
+        state.groupsFailed = false;
         state.loading = LoadingState.PENDING;
         state.error = null;
       })
@@ -322,6 +326,7 @@ const categoriesSlice = createSlice({
       .addCase(fetchAllCategoryGroups.rejected, (state, action) => {
         if (state.groupsRequestId !== action.meta.requestId) return;
         delete state.groupsRequestId;
+        state.groupsFailed = true;
         state.loading = LoadingState.ERROR;
         state.error = action.error.message ?? 'Failed to load category groups';
       });

@@ -62,31 +62,6 @@
   line-height: 1.1;
 }
 
-.progress {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  margin-top: 0.5rem;
-}
-
-.meter {
-  height: 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-text) 9%, transparent);
-  overflow: hidden;
-}
-
-.meterFill {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--color-primary);
-  transition: width 0.3s ease;
-}
-
-.meterOver {
-  background: var(--color-error);
-}
-
 .progressText {
   color: var(--color-text-secondary);
   font-size: 0.875rem;

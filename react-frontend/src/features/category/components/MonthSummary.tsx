@@ -34,16 +34,16 @@ export function MonthSummary({ groups, month, onSelectCategory }: MonthSummaryPr
       .flatMap((group) => group.categories ?? [])
       .filter((category) => category.id !== inflowCategory?.id);
 
-    let assigned = 0;
+    let remaining = 0;
     let spent = 0;
     let previousSpent = 0;
-    let fundedCount = 0;
+    let withMoneyLeft = 0;
     for (const category of categories) {
-      const budgeted = category.budgeted?.[month] ?? 0;
-      assigned += budgeted;
+      const available = category.balance?.[month] ?? 0;
+      remaining += Math.max(0, available);
       spent += spentIn(category, month);
       previousSpent += spentIn(category, previousMonth);
-      if (budgeted > 0) fundedCount += 1;
+      if (available > 0) withMoneyLeft += 1;
     }
 
     const overspent = categories
@@ -62,10 +62,10 @@ export function MonthSummary({ groups, month, onSelectCategory }: MonthSummaryPr
     const goalCount = categories.filter((category) => getGoalProgress(category, month)).length;
 
     return {
-      assigned,
+      remaining,
       spent,
       previousSpent,
-      fundedCount,
+      withMoneyLeft,
       total: categories.length,
       overspent,
       topSpending,
@@ -77,7 +77,7 @@ export function MonthSummary({ groups, month, onSelectCategory }: MonthSummaryPr
   const income = Math.max(inflowCategory?.activity?.[month] ?? 0, 0);
   const monthName = getLocaleDate(month, { month: 'long' });
   const previousMonthName = getLocaleDate(previousMonth, { month: 'long' });
-  const { assigned, spent, previousSpent, overspent, topSpending, underfunded, goalCount } = summary;
+  const { remaining, spent, previousSpent, overspent, topSpending, underfunded, goalCount } = summary;
   const underfundedTotal = underfunded.reduce((sum, entry) => sum + entry.amount, 0);
 
   // YNAB's "Auto-Assign → Underfunded": tops every target up to what this
@@ -98,7 +98,6 @@ export function MonthSummary({ groups, month, onSelectCategory }: MonthSummaryPr
     if (failed) toast.error(`Couldn't assign to ${failed} ${failed === 1 ? 'category' : 'categories'}`);
     else toast.success(`Assigned ${formatBudgetAmount(underfundedTotal)} to ${underfunded.length} targets`);
   };
-  const percentUsed = assigned > 0 ? Math.min((spent / assigned) * 100, 100) : spent > 0 ? 100 : 0;
   const change = previousSpent > 0 ? ((spent - previousSpent) / previousSpent) * 100 : null;
   const largestSpend = topSpending[0]?.spent ?? 0;
 
@@ -112,21 +111,9 @@ export function MonthSummary({ groups, month, onSelectCategory }: MonthSummaryPr
       <section className={styles.hero}>
         <span className={styles.label}>Spent so far</span>
         <strong className={styles.heroAmount}>{formatBudgetAmount(spent)}</strong>
-        {(assigned > 0 || spent > 0) && (
-          <div className={styles.progress}>
-            <div className={styles.meter} aria-hidden="true">
-              <div
-                className={`${styles.meterFill} ${spent > assigned ? styles.meterOver : ''}`}
-                style={{ width: `${percentUsed}%` }}
-              />
-            </div>
-            <span className={styles.progressText}>
-              {assigned > 0
-                ? `${Math.round((spent / assigned) * 100)}% of ${formatBudgetAmount(assigned)} assigned`
-                : 'Nothing assigned yet'}
-            </span>
-          </div>
-        )}
+        <span className={styles.progressText}>
+          {formatBudgetAmount(remaining)} across positive category balances
+        </span>
         {change !== null && (
           <span className={`${styles.trend} ${change > 0 ? styles.trendUp : styles.trendDown}`}>
             {change > 0 ? <ArrowUp size={13} weight="bold" /> : <ArrowDown size={13} weight="bold" />}
@@ -142,9 +129,9 @@ export function MonthSummary({ groups, month, onSelectCategory }: MonthSummaryPr
           <dd>{formatBudgetAmount(income)}</dd>
         </div>
         <div className={styles.tile}>
-          <dt>Funded</dt>
+          <dt>With money left</dt>
           <dd>
-            {summary.fundedCount}
+            {summary.withMoneyLeft}
             <span className={styles.tileMuted}> / {summary.total}</span>
           </dd>
         </div>

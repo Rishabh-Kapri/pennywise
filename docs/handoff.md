@@ -50,6 +50,14 @@ A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 ## Log
 
+### 31 December 2026
+
+- **Home and Budget use the same figures as Reports, and count money carried over.**
+  - The web Home page is redesigned: accounts, cash flow with a six-month trend, spending by group, the budget, recent transactions and the next 30 days. A category there opens its transactions for that month.
+  - Home on web and Android reads `reports/cashflow` with Reports' group treatments, so transfers and opening balances aren't income or spending.
+  - A spending bar compares spending with what the category had, carryover included (`spendingProgress.ts`, the same file on both). The month review's "Planned" counts the opening balance too.
+  - Rejected transactions are left out of Home on Android.
+
 ### 30 December 2026
 
 - **A chat answer that never ended can't happen the same way again.** `gemma4:26b-a4b-it-qat` repeated one line of its thinking for seven minutes, and Android had no Stop button.
