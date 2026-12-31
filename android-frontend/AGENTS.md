@@ -11,6 +11,7 @@ Expo (SDK 54, RN 0.81) Android client mirroring `react-frontend`. Android only; 
 - `npm test` (node strip-types runner over `test/`)
 - `npm run android:dev` (Metro; needs a dev client already installed)
 - Dev client: `npm run android` (local SDK) or `npx eas build --profile preview --platform android`
+- **See it running:** `ops/android-lab/lab up`, then `lab app`: Android on a Fly Machine, with the demo budget and sample jobs ([ops/android-lab/README.md](../ops/android-lab/README.md)). Don't run an emulator on RK's computer. Run `lab down` when finished.
 - Export check: `npx expo export --platform android --output-dir <dir outside repo>`
 - `npm run lint` is broken: `eslint` is not a dependency and there is no ESLint config.
 
