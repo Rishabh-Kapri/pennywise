@@ -93,6 +93,26 @@ export function readingText(reading: DocumentReading): string {
 export const readLabel = ({ status }: DocumentReading) =>
   status === 'none' ? 'Read' : status === 'failed' ? 'Try again' : 'Read again';
 
+/** A model picked to read one receipt with. */
+export interface ReadWith {
+  modelId: string;
+  /** Send it even though the model's privacy settings keep receipts from it. */
+  ignorePrivacy?: boolean;
+}
+
+export const PICK_LABEL = 'Use another model';
+export const PICK_NOTE = 'For this receipt only. Your usual model still picks the categories.';
+export const NO_MODELS = 'Add a model that can see pictures in Settings → AI.';
+
+/** One that only waits, say for a server that is off, can go to another model. */
+export const canPickModel = ({ status }: DocumentReading) => status !== 'reading';
+
+/** What the owner agrees to by sending a receipt to a model they kept receipts from. */
+export const overrideNote = (model: string) =>
+  `Your privacy settings keep receipts from ${model}. It will get every receipt on this payment as it is, with any name, address or phone number printed on it. Your settings stay as they are.`;
+
+export const pickAction = (blocked: boolean) => (blocked ? 'Send it anyway' : 'Read with this model');
+
 /** "milk · Groceries": what the printed name means and where it goes. */
 export const itemNote = ({ what, category }: ReadItem) => [what, category].filter(Boolean).join(' · ');
 

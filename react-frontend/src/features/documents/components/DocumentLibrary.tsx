@@ -20,6 +20,7 @@ import {
 } from '../types/document.types';
 import { Button, Segmented } from '@/components/common';
 import { useCanEdit } from '@/features/sharing/useCanEdit';
+import type { ReadWith } from '../reading';
 import { ReadingDetails } from './ReadingDetails';
 import { ReceiptAutomationCard } from './ReceiptAutomationCard';
 import styles from './DocumentLibrary.module.css';
@@ -60,7 +61,7 @@ function DocumentTile({
   canEdit: boolean;
   onOpen: () => void;
   onDelete: () => void;
-  onRead: () => void;
+  onRead: (pick?: ReadWith) => void;
 }) {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const isPdf = doc.mimeType === 'application/pdf';
@@ -293,7 +294,7 @@ export default function DocumentLibrary() {
                 thumbnail={thumbnails[doc.id]}
                 view={view}
                 canEdit={canEdit}
-                onRead={() => void read(doc)}
+                onRead={(pick) => void read(doc, pick)}
                 onOpen={() => void open(doc)}
                 onDelete={() => void remove(doc.id)}
               />

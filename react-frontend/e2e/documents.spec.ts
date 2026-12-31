@@ -81,7 +81,36 @@ test('documents show what was read, and read what was not', async ({ page }) => 
   await row.getByRole('button', { name: 'Read again' }).click();
   expect(asked).toBe(2);
 
+  // A cloud model is kept from receipts, so sending it one takes a clear yes.
+  reading = { status: 'failed', error: "The receipt couldn't be read." };
+  await expect(row.getByText("The receipt couldn't be read.")).toBeVisible({ timeout: 10_000 });
+  const aiModel = (slug: string, provider: string) => ({ id: slug, slug, provider, providerId: provider, kind: 'chat', enabled: true, isDefault: false, priority: 1 });
+  await page.route('**/api/ai-providers', (route) => route.fulfill({ json: ['ollama', 'openrouter'].map((provider) => ({ id: provider, provider, enabled: true })) }));
+  await page.route('**/api/ai-models', (route) => route.fulfill({ json: [aiModel('qwen', 'ollama'), aiModel('haiku', 'openrouter')] }));
+  const sent: object[] = [];
+  await page.route(`**/api/transactions/${id}/receipt`, (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202, json: { status: 'reading' } });
+  });
+  await row.getByRole('button', { name: 'Use another model' }).click();
+  const picker = row.getByRole('form', { name: 'Use another model' });
+  await expect(picker.getByRole('button', { name: 'Read with this model' })).toBeDisabled();
+  await picker.getByLabel('Model').selectOption('qwen');
+  await expect(picker.getByRole('alert')).toHaveCount(0);
+  await picker.getByRole('button', { name: 'Read with this model' }).click();
+  await expect(picker).toHaveCount(0);
+  await expect(row.getByText("The receipt couldn't be read.")).toBeVisible({ timeout: 10_000 });
+  await row.getByRole('button', { name: 'Use another model' }).click();
+  await picker.getByLabel('Model').selectOption('haiku');
+  await expect(picker.getByRole('alert')).toContainText('address');
+  await row.screenshot({ path: 'test-results/documents-model.png' });
   await page.setViewportSize({ width: 390, height: 844 });
+  await row.screenshot({ path: 'test-results/documents-model-phone.png' });
+  await picker.getByRole('button', { name: 'Send it anyway' }).click();
+  await expect(picker).toHaveCount(0);
+  expect(sent).toEqual([{ modelId: 'qwen' }, { modelId: 'haiku', ignorePrivacy: true }]);
+
+  reading = { status: 'ready', shop: 'Freshbasket', date: '2026-12-20', total: 345, items: [{ name: 'AMUL TAAZA 500ML', amount: 345 }] };
   await expect(row.getByText('Freshbasket · 20 Dec 2026')).toBeVisible({ timeout: 10_000 });
   await page.screenshot({ path: 'test-results/documents-phone.png' });
   await page.getByRole('radio', { name: 'Grid' }).click();

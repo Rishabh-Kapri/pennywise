@@ -8,7 +8,7 @@ import {
   type DocumentListItem
 } from '../types';
 import { errorText } from '../../../utils/errors';
-import { pendingPayments, READING_POLL_MS, withPaymentReading, withReadings } from '../reading';
+import { pendingPayments, READING_POLL_MS, withPaymentReading, withReadings, type ReadWith } from '../reading';
 
 const PAGE_SIZE = 30;
 
@@ -25,8 +25,8 @@ interface UseDocumentLibraryResult {
   loadMore: () => void;
   refresh: () => void;
   remove: (documentId: string) => Promise<void>;
-  /** reads the receipt, again if it was before */
-  read: (doc: DocumentListItem) => Promise<void>;
+  /** reads the receipt, again if it was before, with the usual model unless one is picked */
+  read: (doc: DocumentListItem, pick?: ReadWith) => Promise<void>;
   /** how many payments are being read */
   pending: number;
 }
@@ -146,10 +146,10 @@ export function useDocumentLibrary(filters: DocumentFilters): UseDocumentLibrary
     return () => clearInterval(timer);
   }, [pendingKey]);
 
-  const read = useCallback(async ({ transactionId }: DocumentListItem) => {
+  const read = useCallback(async ({ transactionId }: DocumentListItem, pick?: ReadWith) => {
     setDocuments((docs) => withPaymentReading(docs, transactionId, { status: 'queued' }));
     try {
-      await apiClient.post(`transactions/${transactionId}/receipt`, {});
+      await apiClient.post(`transactions/${transactionId}/receipt`, pick ?? {});
     } catch (err) {
       const error = errorText(err, "The receipt couldn't be read. Try again.");
       setDocuments((docs) => withPaymentReading(docs, transactionId, { status: 'failed', error }));

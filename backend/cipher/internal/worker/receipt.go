@@ -12,6 +12,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/jobrunner"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/pipeline"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/google/uuid"
@@ -158,13 +159,13 @@ func (deps ReceiptDeps) files(ctx context.Context, p model.ReceiptReadPayload) (
 
 func readReceipt(ctx context.Context, deps ReceiptDeps, budgetID uuid.UUID, p model.ReceiptReadPayload) (model.Receipt, error) {
 	// Both models first: no point reading what can't be sorted.
-	reader, err := deps.Pipeline.Read(ctx, budgetID)
+	reader, err := deps.Pipeline.Read(pipeline.WithReceiptModel(ctx, p.Model), budgetID)
 	if err != nil {
 		return model.Receipt{}, err
 	}
-	sorter, err := deps.Pipeline.Sort(ctx, budgetID)
-	if err != nil {
-		return model.Receipt{}, err
+	sorter, sortErr := deps.Pipeline.Sort(ctx, budgetID)
+	if sortErr != nil && p.Model == nil {
+		return model.Receipt{}, sortErr
 	}
 	files, err := deps.files(ctx, p)
 	if err != nil {
@@ -179,6 +180,25 @@ func readReceipt(ctx context.Context, deps ReceiptDeps, budgetID uuid.UUID, p mo
 	if err != nil {
 		return model.Receipt{}, err
 	}
+	if sortErr == nil {
+		var sorted model.Receipt
+		if sorted, sortErr = sortReceipt(ctx, deps, budgetID, sorter, receipt); sortErr == nil {
+			return sorted, nil
+		}
+	}
+	if p.Model == nil || ctx.Err() != nil {
+		return model.Receipt{}, sortErr
+	}
+	// Someone picked a model because the usual one couldn't do it. What it read
+	// is kept, and they place the items, rather than sending the receipt again.
+	logger.Logger(ctx).Warn("receipt left without categories", "error", sortErr)
+	return receipt, nil
+}
+
+// sortReceipt gives each item a category, going by what people did before.
+func sortReceipt(
+	ctx context.Context, deps ReceiptDeps, budgetID uuid.UUID, sorter ports.ReceiptSorter, receipt model.Receipt,
+) (model.Receipt, error) {
 	all, err := deps.Categories.GetAllSimplified(ctx, budgetID)
 	if err != nil {
 		return model.Receipt{}, err

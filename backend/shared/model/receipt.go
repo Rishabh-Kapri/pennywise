@@ -55,6 +55,17 @@ type ReceiptReadPayload struct {
 	UploadID *uuid.UUID `json:"uploadId,omitempty"`
 	// Trigger is why it is read, blank when someone asked for this one and waits.
 	Trigger ReceiptTrigger `json:"trigger,omitempty"`
+	// Model is the one the owner picked for this reading. Nil: the usual one.
+	Model *ReceiptModel `json:"model,omitempty"`
+}
+
+// ReceiptModel is a model picked to read one receipt with. Categories are still
+// chosen by the usual model.
+type ReceiptModel struct {
+	ID uuid.UUID `json:"modelId"`
+	// IgnorePrivacy sends it the receipt even if its privacy settings keep
+	// receipts from it. For this reading only.
+	IgnorePrivacy bool `json:"ignorePrivacy,omitempty"`
 }
 
 // ReceiptTrigger marks a reading nobody is waiting for. Those are done one at a

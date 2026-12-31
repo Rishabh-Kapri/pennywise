@@ -153,3 +153,43 @@ func TestReadingMarksADiscountAlreadyInThePrices(t *testing.T) {
 	require.False(t, r.Extras[0].Included, "the stored reading stays as it was read")
 	require.False(t, documentReading(model.ReceiptRead{Receipt: &r}, 500, nil).Extras[0].Included)
 }
+
+type ownersModels []model.UserLLMModel
+
+func (m ownersModels) ListUsableForBudget(context.Context, uuid.UUID, ...model.LLMModelKind) ([]model.UserLLMModel, error) {
+	return m, nil
+}
+
+func TestReadWithAPickedModel(t *testing.T) {
+	store, library, id, ctx := newLibrary(-100)
+	cloud := model.UserLLMModel{ID: uuid.New(), Kind: model.LLMModelChat, Provider: model.LLMProviderOpenRouter, Slug: "haiku"}
+	s := library.Receipts
+	s.Models = ownersModels{cloud}
+	owner := utils.WithBudgetRole(ctx, model.BudgetRoleOwner)
+	pick := &model.ReceiptModel{ID: cloud.ID, IgnorePrivacy: true}
+
+	_, err := s.Read(utils.WithBudgetRole(ctx, model.BudgetRoleEditor), id, pick)
+	require.ErrorIs(t, err, errOwnerOnly)
+	_, err = s.Read(owner, id, &model.ReceiptModel{ID: cloud.ID})
+	require.ErrorContains(t, err, "privacy settings")
+	require.Empty(t, store.payloads)
+
+	_, err = s.Read(owner, id, pick)
+	require.NoError(t, err)
+	require.Contains(t, store.payloads[0], `"model":{"modelId":"`+cloud.ID.String()+`","ignorePrivacy":true}`)
+
+	// One waiting for the owner's server is replaced; one being read isn't.
+	store.read.JobStatus = "queued"
+	_, err = s.Read(owner, id, pick)
+	require.NoError(t, err)
+	require.Len(t, store.payloads, 2)
+	store.read.JobStatus = "running"
+	_, err = s.Read(owner, id, pick)
+	require.ErrorContains(t, err, "being read right now")
+
+	// A bill's PDF has the owner's address on it, so no pick opens it.
+	store.read, store.documents[0].FromBill = nil, true
+	_, err = s.Read(owner, id, pick)
+	require.ErrorContains(t, err, "Attach a receipt first")
+	require.Len(t, store.payloads, 2)
+}

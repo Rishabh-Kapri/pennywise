@@ -133,7 +133,7 @@ export function DocumentsScreen() {
                 thumbnail={thumbnails[item.id]}
                 canEdit={canEdit}
                 onPress={() => setSelected(item)}
-                onRead={() => void read(item)}
+                onRead={(pick) => void read(item, pick)}
               />
             )
           }

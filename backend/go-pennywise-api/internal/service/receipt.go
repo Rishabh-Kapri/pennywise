@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/pipeline"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/receipt"
@@ -40,22 +42,53 @@ type Receipts struct {
 	Broker       job.Broker
 	DBTxn        repository.DBTxn
 	Memory       ReceiptMemory
+	Models       usableModels
 }
 
 // Read starts reading every document on the transaction the user can open,
-// together: they may be pages of one receipt.
-func (s Receipts) Read(ctx context.Context, transactionID uuid.UUID) (model.ReceiptView, error) {
+// together: they may be pages of one receipt. The owner can pick the model.
+func (s Receipts) Read(ctx context.Context, transactionID uuid.UUID, pick *model.ReceiptModel) (model.ReceiptView, error) {
+	if err := s.checkPick(ctx, pick); err != nil {
+		return model.ReceiptView{}, err
+	}
 	documents, err := s.pages(ctx, transactionID)
 	if err != nil {
 		return model.ReceiptView{}, err
 	}
-	if view, err := s.View(ctx, transactionID); err != nil || view.Status == model.ReceiptReading {
+	view, err := s.View(ctx, transactionID)
+	if err != nil {
 		return view, err
 	}
-	if err := s.queue(ctx, transactionID, documents, ""); err != nil {
+	if view.Status == model.ReceiptReading {
+		if pick == nil {
+			return view, nil
+		}
+		// One that only waits, say for the owner's server, is replaced.
+		if read, err := s.Reads.Get(ctx, utils.MustBudgetID(ctx), transactionID); err != nil || read != nil && read.JobStatus == "running" {
+			return view, cmp.Or(err, error(errs.New(errs.CodeInvalidArgument, "The receipt is being read right now. Wait for it to finish.")))
+		}
+	}
+	if err := s.queue(ctx, transactionID, documents, "", pick); err != nil {
 		return model.ReceiptView{}, err
 	}
 	return model.ReceiptView{Status: model.ReceiptReading}, nil
+}
+
+// checkPick refuses a model that can't read this budget's receipts. The models,
+// and what they may be sent, are the owner's to decide.
+func (s Receipts) checkPick(ctx context.Context, pick *model.ReceiptModel) error {
+	if pick == nil {
+		return nil
+	}
+	if err := requireOwner(ctx); err != nil {
+		return err
+	}
+	models, err := s.Models.ListUsableForBudget(ctx, utils.MustBudgetID(ctx), model.LLMModelChat)
+	if err != nil {
+		return err
+	}
+	_, err = pipeline.PickReceiptModel(models, *pick)
+	return err
 }
 
 // start reads the transaction's receipts for no one in particular, in place of
@@ -65,7 +98,7 @@ func (s Receipts) start(ctx context.Context, transactionID uuid.UUID, trigger mo
 	if err != nil {
 		return err
 	}
-	return s.queue(ctx, transactionID, documents, trigger)
+	return s.queue(ctx, transactionID, documents, trigger, nil)
 }
 
 // pages lists the documents of the transaction that make up its receipt.
@@ -105,13 +138,15 @@ func (s Receipts) pages(ctx context.Context, transactionID uuid.UUID) ([]uuid.UU
 	return ids, nil
 }
 
-func (s Receipts) queue(ctx context.Context, transactionID uuid.UUID, documents []uuid.UUID, trigger model.ReceiptTrigger) error {
+func (s Receipts) queue(
+	ctx context.Context, transactionID uuid.UUID, documents []uuid.UUID, trigger model.ReceiptTrigger, pick *model.ReceiptModel,
+) error {
 	budgetID := utils.MustBudgetID(ctx)
 	user, err := utils.UserIDFromContext(ctx)
 	if err != nil {
 		return err
 	}
-	body, err := json.Marshal(model.ReceiptReadPayload{TransactionID: transactionID, DocumentIDs: documents, Trigger: trigger})
+	body, err := json.Marshal(model.ReceiptReadPayload{TransactionID: transactionID, DocumentIDs: documents, Trigger: trigger, Model: pick})
 	if err != nil {
 		return err
 	}

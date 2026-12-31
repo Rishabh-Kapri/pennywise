@@ -114,6 +114,7 @@ func newApp(
 		Reads:        db.ReceiptRead,
 		Broker:       jobs.Broker,
 		DBTxn:        db.DBTxn,
+		Models:       db.UserLLMModel,
 	}
 	a.recurring = service.NewRecurringTransactionService(db.RecurringTransaction, a.transactions.Writer, db.DBTxn)
 	a.bills = service.Bills{

@@ -10,6 +10,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/pipeline"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/google/uuid"
@@ -253,4 +254,48 @@ func TestReceiptReadUpload(t *testing.T) {
 	if broker, err := run(&fakeReceipts{readErr: errors.New("x")}, failed); err == nil || failed.upload.Problem == "" || len(broker.got) != 0 {
 		t.Errorf("a failure: %+v, queued %+v, %v", failed.upload, broker.got, err)
 	}
+}
+
+// What a picked model read is kept even when the usual one can't sort it.
+func TestPickedModelReadingSurvivesASortFailure(t *testing.T) {
+	budget, picked := uuid.New(), uuid.New()
+	for name, tt := range map[string]struct {
+		model *model.ReceiptModel
+		kept  bool
+	}{
+		"picked": {&model.ReceiptModel{ID: picked, IgnorePrivacy: true}, true},
+		"usual":  {nil, false},
+	} {
+		f := &unsortable{fakeReceipts: fakeReceipts{category: uuid.New(), current: uuid.New()}}
+		payload, _ := json.Marshal(model.ReceiptReadPayload{TransactionID: uuid.New(), DocumentIDs: []uuid.UUID{uuid.New()}, Model: tt.model})
+		_, err := receiptRead(ReceiptDeps{
+			Memory: &fakeReceiptMemory{}, Pipeline: f, Pages: fakePages{}, Categories: f, Reads: f,
+			File: func(context.Context, uuid.UUID, uuid.UUID) ([]byte, error) { return []byte("photo"), nil },
+		})(context.Background(), &job.Job{ID: f.current, BudgetID: &budget, Payload: payload})
+		if (err == nil) != tt.kept || (f.saved != nil) != tt.kept {
+			t.Errorf("%s: saved %+v, %v", name, f.saved, err)
+		}
+		if tt.kept && (len(f.saved.Items) != 1 || f.saved.Items[0].CategoryID != nil) {
+			t.Errorf("%s: %+v", name, f.saved.Items)
+		}
+		if got := f.asked; tt.model != nil && (got == nil || *got != *tt.model) {
+			t.Errorf("%s: the reader was built for %+v", name, got)
+		}
+	}
+}
+
+type unsortable struct {
+	fakeReceipts
+	asked *model.ReceiptModel
+}
+
+func (f *unsortable) Read(ctx context.Context, _ uuid.UUID) (ports.ReceiptReader, error) {
+	if pick, ok := pipeline.ReceiptModelFrom(ctx); ok {
+		f.asked = &pick
+	}
+	return f, nil
+}
+
+func (f *unsortable) Sort(context.Context, uuid.UUID) (ports.ReceiptSorter, error) {
+	return nil, errs.New(errs.CodeAIProviderNotConfigured, "no model")
 }

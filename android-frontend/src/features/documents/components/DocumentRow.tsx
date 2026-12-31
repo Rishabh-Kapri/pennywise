@@ -5,6 +5,7 @@ import { Card } from '../../../components/Card';
 import { layout } from '../../../components/layout';
 import { colors, radii } from '../../../theme';
 import { formatCurrency, formatShortDate } from '../../../utils/date';
+import type { ReadWith } from '../reading';
 import type { DocumentListItem } from '../types';
 import { ReadingDetails } from './ReadingDetails';
 
@@ -20,7 +21,7 @@ export function DocumentRow({
   thumbnail?: string;
   canEdit: boolean;
   onPress: () => void;
-  onRead: () => void;
+  onRead: (pick?: ReadWith) => void;
 }) {
   return (
     <Card style={layout.gapMd}>
