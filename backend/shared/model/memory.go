@@ -272,3 +272,18 @@ type MemoryPast struct {
 type PaymentRememberPayload struct {
 	TransactionIDs []uuid.UUID `json:"transactionIds"`
 }
+
+// MemoryAlike is something remembered, and how alike it is to what was asked.
+type MemoryAlike struct {
+	Layer MemoryLayer `json:"layer"`
+	Text  string      `json:"text"`
+	// Embedded is the text its vector is made from, which can have a date.
+	Embedded     string        `json:"-"`
+	CategoryName string        `json:"category,omitempty"`
+	Verdict      MemoryVerdict `json:"verdict,omitempty"`
+	// Score is from 0 to 1 for text, and can be a little below 0 for meaning.
+	Score float64 `json:"score"`
+	// ByMeaning: the score compares vectors from one model. Otherwise it only
+	// compares spelling.
+	ByMeaning bool `json:"byMeaning"`
+}

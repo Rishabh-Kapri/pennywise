@@ -120,10 +120,8 @@ func main() {
 	llmProviderHandler := handler.NewLLMProviderHandler(llmResolver)
 	chatEvents := agent.NewChatEvents(redisClient)
 
-	longTermMemory := longterm.Service{
-		Store: database.Memory, Txn: database.DBTxn,
-		Embedder: longterm.OwnerEmbedder{Models: database.UserLLMModel, Clients: modelClients, Timeout: cfg.LLMCallTimeout},
-	}
+	ownerEmbedder := longterm.OwnerEmbedder{Models: database.UserLLMModel, Clients: modelClients, Timeout: cfg.LLMCallTimeout}
+	longTermMemory := longterm.Service{Store: database.Memory, Txn: database.DBTxn, Embedder: ownerEmbedder}
 	merchants := longterm.Merchants{Service: longTermMemory}
 
 	// The chat and connected agents answer from the same tools.
@@ -162,6 +160,29 @@ func main() {
 		Events:       chatEvents,
 	}, database.Agent, sharedFactory.NewRunStops(redisClient))
 
+	pipelineDeps := factory.Deps{
+		PipelineSteps:  database.PipelineStep,
+		LLMModels:      database.UserLLMModel,
+		Categories:     database.Category,
+		Aliases:        database.CounterpartyAlias,
+		Merchants:      merchants,
+		Sources:        database.TransactionSource,
+		Clients:        modelClients,
+		LLMCallTimeout: cfg.LLMCallTimeout,
+	}
+	statementImport, err := factory.NewStatementPipelineFactory(pipelineDeps)
+	if err != nil {
+		logger.Fatal("error building statement pipeline", "err", err)
+	}
+	receiptPipeline, err := factory.NewReceiptPipeline(pipelineDeps)
+	if err != nil {
+		logger.Fatal("error building receipt pipeline", "err", err)
+	}
+	messagePipeline, err := factory.NewMessagePipeline(pipelineDeps)
+	if err != nil {
+		logger.Fatal("error building message pipeline", "err", err)
+	}
+
 	agentHandler := handler.NewAgentHandler(agentService)
 
 	serviceAuth, err := sharedFactory.NewServiceAuthenticator(ctx, sharedFactory.ServiceAuthConfig{
@@ -196,6 +217,17 @@ func main() {
 		budgetApi.DELETE("/memory/:id", learned.Forget)
 		budgetApi.GET("/memory/payments/:id", learned.Question)
 		budgetApi.PUT("/memory/payments/:id", learned.Say)
+		// Its memory can't be changed, and its steps have no job queue.
+		tried := &handler.Try{Deps: worker.TryDeps{
+			Messages: worker.MessageDeps{Pipeline: messagePipeline, StatementSteps: statementImport, ParkLowConfidence: cfg.MessageReviewPark},
+			Receipts: worker.ReceiptDeps{Pipeline: receiptPipeline, Pages: receiptAdapter.Renderer{}, Categories: database.Category},
+			Memory: longterm.Merchants{Service: longterm.Service{
+				Store: longterm.ReadOnly(database.Memory), Embedder: ownerEmbedder,
+			}},
+			EmbedWith: ownerEmbedder.EmbedWith,
+			Models:    database.UserLLMModel,
+		}}
+		budgetApi.POST("/memory/try", tried.Run)
 
 		{
 			agentApi := api.Group("/agent")
@@ -239,29 +271,6 @@ func main() {
 		if jobs.Store != nil {
 			childJobs = jobs.Store
 		}
-	}
-
-	pipelineDeps := factory.Deps{
-		PipelineSteps:  database.PipelineStep,
-		LLMModels:      database.UserLLMModel,
-		Categories:     database.Category,
-		Aliases:        database.CounterpartyAlias,
-		Merchants:      merchants,
-		Sources:        database.TransactionSource,
-		Clients:        modelClients,
-		LLMCallTimeout: cfg.LLMCallTimeout,
-	}
-	statementImport, err := factory.NewStatementPipelineFactory(pipelineDeps)
-	if err != nil {
-		logger.Fatal("error building statement pipeline", "err", err)
-	}
-	receiptPipeline, err := factory.NewReceiptPipeline(pipelineDeps)
-	if err != nil {
-		logger.Fatal("error building receipt pipeline", "err", err)
-	}
-	messagePipeline, err := factory.NewMessagePipeline(pipelineDeps)
-	if err != nil {
-		logger.Fatal("error building message pipeline", "err", err)
 	}
 
 	workerErr := make(chan error, 1)

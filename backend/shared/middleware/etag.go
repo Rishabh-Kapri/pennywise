@@ -16,7 +16,14 @@ type responseWriter struct {
 	body *bytes.Buffer
 }
 
+// streamType is an answer that is read while it is written, so it isn't held
+// back for a hash.
+const streamType = "application/x-ndjson"
+
 func (w *responseWriter) Write(data []byte) (int, error) {
+	if strings.HasPrefix(w.Header().Get("Content-Type"), streamType) {
+		return w.ResponseWriter.Write(data)
+	}
 	return w.body.Write(data)
 }
 

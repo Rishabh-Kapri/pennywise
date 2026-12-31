@@ -8,6 +8,10 @@
   font-size: 0.9375rem;
 }
 
+.views {
+  align-self: flex-start;
+}
+
 .muted {
   max-width: 68ch;
   color: var(--color-text-secondary);

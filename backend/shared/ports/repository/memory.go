@@ -55,6 +55,9 @@ type MemoryRepository interface {
 	Note(ctx context.Context, budgetID, userID, id uuid.UUID) (*model.MemoryNote, error)
 
 	Search(ctx context.Context, q model.MemorySearch) (model.MemoryRecall, error)
+	// Alike ranks the same answers, word meanings and episodes as Search, with
+	// their scores, to show how it chose. Without a UserID it has no episodes.
+	Alike(ctx context.Context, q model.MemorySearch) ([]model.MemoryAlike, error)
 	// Episodes searches one person's episodes, within a period if it has one.
 	Episodes(ctx context.Context, q model.MemoryEpisodeSearch) ([]model.MemoryEpisode, error)
 

@@ -23,6 +23,8 @@ type MessagePipeline interface {
 	// Enabled reports whether the budget runs stepID; only optional steps
 	// (verify, lookup, predict) can be off.
 	Enabled(ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID) (bool, error)
+	// WithModel picks the model of one step, for what is built under its ctx.
+	WithModel(ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID, modelID uuid.UUID) (context.Context, error)
 }
 
 type messagePipeline struct{ stepSource }

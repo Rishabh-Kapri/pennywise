@@ -55,8 +55,10 @@ var (
 
 // memoryLikeness orders rows by how alike their text is to a search: by meaning
 // when both have a vector from the same model ($1, $2), else by their words ($3).
-func memoryLikeness(alias, text string) string {
-	return fmt.Sprintf(`CASE WHEN %[1]s.embedding_model=$2 THEN 1-(%[1]s.embedding<=>$1::vector) ELSE similarity(%[1]s.%[2]s,$3) END DESC`, alias, text)
+func memoryLikeness(alias, text string) string { return memoryScore(alias, text) + " DESC" }
+
+func memoryScore(alias, text string) string {
+	return fmt.Sprintf(`CASE WHEN %[1]s.embedding_model=$2 THEN 1-(%[1]s.embedding<=>$1::vector) ELSE similarity(%[1]s.%[2]s,$3) END`, alias, text)
 }
 
 // memoryVector is a vector's text form and model, both nil when there is none.
@@ -249,6 +251,28 @@ func (r *memoryRepo) Search(ctx context.Context, q model.MemorySearch) (model.Me
 		return out, fmt.Errorf("search episodes: %w", err)
 	}
 	return out, nil
+}
+
+func (r *memoryRepo) Alike(ctx context.Context, q model.MemorySearch) ([]model.MemoryAlike, error) {
+	values, name := memoryVector(q.Vector)
+	meaning := func(alias string) string { return `coalesce(` + alias + `.embedding_model=$2,false)` }
+	rows, err := r.Executor(ctx).Query(ctx, `SELECT layer,text,embedded,category,verdict,score::float8,by_meaning FROM (
+ SELECT 'feedback' AS layer,f.subject AS text,f.subject AS embedded,c.name AS category,f.verdict::text AS verdict,`+memoryScore("f", "subject")+` AS score,`+meaning("f")+` AS by_meaning
+ FROM (SELECT DISTINCT ON (f.subject_key,f.user_id) f.* FROM memory_feedback f
+  WHERE f.budget_id=$4 AND f.kind='category' AND `+memoryFeedbackIsLive+`
+  ORDER BY f.subject_key,f.user_id,f.verdict='accepted',f.created_at DESC) f JOIN categories c ON c.id=f.category_id
+ UNION ALL SELECT 'notes',n.body,n.body,'','',`+memoryScore("n", "body")+`,`+meaning("n")+`
+ FROM memory_notes n WHERE n.budget_id=$4 AND n.private_to IS NULL AND n.kind='meaning' AND `+memoryNoteIsOpen+`
+ UNION ALL SELECT 'episodes',e.summary,`+memoryEpisodeText+`,'','',`+memoryScore("e", "summary")+`,`+meaning("e")+`
+ FROM memory_episodes e WHERE e.budget_id=$4 AND e.user_id=$5
+) x ORDER BY score DESC,text LIMIT $6`, values, name, q.Text, q.BudgetID, q.UserID, q.Limit)
+	if err != nil {
+		return nil, fmt.Errorf("rank memory: %w", err)
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (model.MemoryAlike, error) {
+		var a model.MemoryAlike
+		return a, row.Scan(&a.Layer, &a.Text, &a.Embedded, &a.CategoryName, &a.Verdict, &a.Score, &a.ByMeaning)
+	})
 }
 
 func (r *memoryRepo) Episodes(ctx context.Context, q model.MemoryEpisodeSearch) ([]model.MemoryEpisode, error) {

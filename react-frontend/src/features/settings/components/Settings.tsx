@@ -181,7 +181,7 @@ const SECTIONS = [
     label: 'What Pennywise learned',
     icon: Brain,
     description: 'Where it thinks payments and things you buy belong. Correct it, or have it forget.',
-    keywords: 'memory remember learn forget merchant payee category habit rule',
+    keywords: 'memory remember learn forget merchant payee category habit rule try test scenario embedding model',
   },
   {
     id: 'mail',
