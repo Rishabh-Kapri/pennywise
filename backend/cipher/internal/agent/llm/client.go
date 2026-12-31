@@ -52,11 +52,8 @@ func answerShape(res *sharedModel.ChatResponse) map[string]any {
 	}
 }
 
-// traceName is the job the call is part of, or what it is for.
-func traceName(ctx context.Context, req sharedModel.ChatRequest, purpose sharedModel.LLMUsagePurpose) string {
-	if job := telemetry.CountCall(ctx); job != "" {
-		return job
-	}
+// traceName is what a call's trace is called when it is not part of a job.
+func traceName(req sharedModel.ChatRequest, purpose sharedModel.LLMUsagePurpose) string {
 	switch {
 	case req.ChatType == sharedModel.MemoryChatType:
 		return "memory.observe"
@@ -74,9 +71,10 @@ func (o *ObservedLLM) startGeneration(
 	req sharedModel.ChatRequest,
 	conversationID *string,
 	session *privacy.Session,
-) (context.Context, trace.Span) {
+) (context.Context, *telemetry.Call) {
 	purpose := session.Purpose()
-	ctx, span := o.telemetry.TraceStartWithScope(ctx, otelSDK.LLMScope, spanName(purpose, req.Model))
+	ctx, started := o.telemetry.TraceStartWithScope(ctx, otelSDK.LLMScope, spanName(purpose, req.Model))
+	span := telemetry.NewCall(ctx, started, traceName(req, purpose), string(purpose), req.Model)
 	var sent any = requestShape(req)
 	if session.Traced() {
 		sent = observationInput(req.Messages)
@@ -104,7 +102,6 @@ func (o *ObservedLLM) startGeneration(
 	if conversationID != nil && *conversationID != "" {
 		span.SetAttributes(attribute.String("langfuse.session.id", *conversationID))
 	}
-	span.SetAttributes(attribute.String("langfuse.trace.name", traceName(ctx, req, purpose)))
 	if runID := req.Metadata["runId"]; runID != "" {
 		span.SetAttributes(attribute.String("langfuse.trace.metadata.run_id", runID))
 	}
@@ -135,10 +132,11 @@ func recordOutput(span trace.Span, answer any) {
 }
 
 // recordModel notes the model that answered, which may not be the one asked for.
-func recordModel(span trace.Span, purpose sharedModel.LLMUsagePurpose, requested, answered string) {
+func recordModel(span *telemetry.Call, purpose sharedModel.LLMUsagePurpose, requested, answered string) {
 	if answered == "" {
 		return
 	}
+	span.Answered(answered)
 	span.SetAttributes(
 		attribute.String("gen_ai.response.model", answered),
 		attribute.String("langfuse.observation.model.name", answered),
@@ -148,7 +146,11 @@ func recordModel(span trace.Span, purpose sharedModel.LLMUsagePurpose, requested
 	}
 }
 
-func recordUsage(span trace.Span, usage sharedModel.Usage) {
+func (o *ObservedLLM) recordUsage(span *telemetry.Call, usage sharedModel.Usage) {
+	if usage.Cost == nil && o.Local() {
+		usage.Cost = new(0.0)
+	}
+	span.Cost(usage.Cost)
 	if usage.Available {
 		span.SetAttributes(
 			attribute.Int("gen_ai.usage.input_tokens", usage.InputTokens),
@@ -255,12 +257,12 @@ func (o *ObservedLLM) chat(
 ) (*sharedModel.ChatResponse, error) {
 	traced := session.Traced()
 	ctx, span := o.startGeneration(ctx, req, conversationID, session)
-	defer span.End()
+	defer span.Done()
 
 	res, err := o.client.Chat(ctx, req, conversationID)
 	if err != nil {
 		// Provider errors may quote requests, even when tracing was enabled.
-		span.SetStatus(codes.Error, telemetry.FailureReason(err))
+		span.Failed(telemetry.FailureReason(err))
 		return nil, err
 	}
 
@@ -270,7 +272,7 @@ func (o *ObservedLLM) chat(
 		recordOutput(span, answerShape(res))
 	}
 	recordModel(span, session.Purpose(), req.Model, res.Model)
-	recordUsage(span, res.Usage)
+	o.recordUsage(span, res.Usage)
 	span.SetAttributes(
 		attribute.String("gen_ai.response.finish_reason", string(res.StopReason)),
 		attribute.Int("gen_ai.response.tool_call_count", len(res.Message.ToolCalls)),
@@ -299,7 +301,7 @@ func (o *ObservedLLM) stream(
 
 	go func() {
 		defer close(out)
-		defer span.End()
+		defer span.Done()
 		var output strings.Builder
 		var reasoning strings.Builder
 		toolCalls := make(streamedToolCalls)
@@ -338,11 +340,11 @@ func (o *ObservedLLM) stream(
 				writeBounded(&toolCalls.at(chunk.OutputIndex).args, chunk.ToolArgsDelta)
 			case sharedModel.ChunkEventCompleted:
 				completed = true
-				recordUsage(span, chunk.Usage)
+				o.recordUsage(span, chunk.Usage)
 				recordModel(span, session.Purpose(), req.Model, chunk.Model)
 				span.SetStatus(codes.Ok, "")
 			case sharedModel.ChunkEventError:
-				span.SetStatus(codes.Error, "model call failed")
+				span.Failed("model call failed")
 			}
 			select {
 			case out <- chunk:

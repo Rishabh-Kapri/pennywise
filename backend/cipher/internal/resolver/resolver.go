@@ -177,7 +177,7 @@ func (r *resolver) ResolveEmbedder(m sharedModel.UserLLMModel) (client.Embedder,
 		if err != nil {
 			return nil, err
 		}
-		return maskedEmbedder{llmusage.WrapEmbedder(embedder, usageKey(m), r.usage), m.UserID, m.Local()}, nil
+		return maskedEmbedder{tracedEmbedder{llmusage.WrapEmbedder(embedder, usageKey(m), r.usage), r.tracer(m)}, m.UserID, m.Local()}, nil
 	})
 }
 
@@ -188,6 +188,6 @@ func (r *resolver) ResolveDecisions(m sharedModel.UserLLMModel) (decisions.Decis
 		if err != nil {
 			return nil, err
 		}
-		return maskedDecisions{llmusage.WrapDecisions(client, usageKey(m), r.usage), m}, nil
+		return maskedDecisions{tracedDecisions{llmusage.WrapDecisions(client, usageKey(m), r.usage), r.tracer(m)}, m}, nil
 	})
 }

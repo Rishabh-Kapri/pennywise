@@ -1,10 +1,19 @@
 package telemetry
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"sync/atomic"
+	"math"
+	"slices"
+	"sync"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 )
@@ -13,27 +22,96 @@ type jobKey struct{}
 
 // Job is the background job whose trace the model calls under ctx belong to.
 type Job struct {
-	Name  string
-	calls atomic.Int32
+	Name string
+	// details describe the job. Its calls carry them too: they reach Langfuse
+	// while it runs, and its own span only when it ends.
+	details []attribute.KeyValue
+
+	mu    sync.Mutex
+	steps []Step
 }
 
-// WithJob starts a job's trace: model calls under ctx are named after it.
-func WithJob(ctx context.Context, name string) (context.Context, *Job) {
-	j := &Job{Name: name}
+// Step is one model call of a job, as its trace sums it up.
+type Step struct {
+	Step    string   `json:"step"`
+	Model   string   `json:"model"`
+	Seconds float64  `json:"seconds"`
+	CostUSD *float64 `json:"cost_usd,omitempty"`
+	Failed  string   `json:"failed,omitempty"`
+}
+
+// WithJob starts a job's trace: model calls under ctx are named after it and
+// carry details.
+func WithJob(ctx context.Context, name string, details ...attribute.KeyValue) (context.Context, *Job) {
+	j := &Job{Name: name, details: append(details, attribute.String("langfuse.trace.name", name))}
 	return context.WithValue(ctx, jobKey{}, j), j
 }
 
-// Calls is how many model calls were traced under the job.
-func (j *Job) Calls() int { return int(j.calls.Load()) }
+// JobFrom is the job ctx belongs to, or nil.
+func JobFrom(ctx context.Context) *Job {
+	j, _ := ctx.Value(jobKey{}).(*Job)
+	return j
+}
 
-// CountCall notes a model call and returns the name of the job it is for, or "".
-func CountCall(ctx context.Context) string {
-	j, ok := ctx.Value(jobKey{}).(*Job)
-	if !ok {
-		return ""
+func (j *Job) Details() []attribute.KeyValue { return j.details }
+
+// Steps are the calls that ended so far.
+func (j *Job) Steps() []Step {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return slices.Clone(j.steps)
+}
+
+// Call is one model call being traced.
+type Call struct {
+	trace.Span
+	job     *Job
+	step    Step
+	started time.Time
+}
+
+// NewCall traces span as a call made for step under ctx. name is the trace's
+// when no job is running.
+func NewCall(ctx context.Context, span trace.Span, name, step, model string) *Call {
+	c := &Call{Span: span, job: JobFrom(ctx), step: Step{Step: step, Model: model}, started: time.Now()}
+	if c.job != nil {
+		span.SetAttributes(c.job.details...)
+	} else {
+		span.SetAttributes(attribute.String("langfuse.trace.name", name))
 	}
-	j.calls.Add(1)
-	return j.Name
+	return c
+}
+
+// Cost records what the call cost in US dollars, when somebody said.
+func (c *Call) Cost(usd *float64) {
+	if usd == nil {
+		return
+	}
+	c.step.CostUSD = usd
+	if cost, err := json.Marshal(map[string]float64{"total": *usd}); err == nil {
+		c.SetAttributes(attribute.Float64("gen_ai.usage.cost", *usd), attribute.String("langfuse.observation.cost_details", string(cost)))
+	}
+}
+
+// Answered notes the model that answered.
+func (c *Call) Answered(model string) { c.step.Model = cmp.Or(model, c.step.Model) }
+
+// Failed notes why the call failed, in no one's words but ours.
+func (c *Call) Failed(reason string) {
+	c.step.Failed = reason
+	c.SetStatus(codes.Error, reason)
+}
+
+// Done ends the call.
+func (c *Call) Done() {
+	c.End()
+	if c.job == nil {
+		return
+	}
+	c.step.Seconds = math.Round(time.Since(c.started).Seconds()*10) / 10
+	c.job.mu.Lock()
+	defer c.job.mu.Unlock()
+	c.job.steps = append(c.job.steps, c.step)
 }
 
 // FailureReason says why something failed without the error's own words, which

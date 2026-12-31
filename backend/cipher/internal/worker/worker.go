@@ -69,14 +69,14 @@ func Setup(ctx context.Context, deps WorkerDeps) error {
 	w.RegisterJobHandler(sharedModel.JobTypeMessageReceived, modelStep(messageReceived(deps.Messages)))
 	w.RegisterJobHandler(sharedModel.JobTypeMessageExtract, modelStep(messageExtract(deps.Messages)))
 	w.RegisterJobHandler(sharedModel.JobTypeMessageVerify, modelStep(messageVerify(deps.Messages)))
-	w.RegisterJobHandler(sharedModel.JobTypeMessageLookup, withEarlierChoice(deps.Jobs, messageLookup(deps.Messages)))
+	w.RegisterJobHandler(sharedModel.JobTypeMessageLookup, withEarlierChoice(deps.Jobs, withTrace(deps.Telemetry, messageLookup(deps.Messages))))
 	w.RegisterJobHandler(sharedModel.JobTypeMessagePredict, modelStep(messagePredict(deps.Messages)))
 	w.RegisterJobHandler(sharedModel.JobTypeStatementExtract, withAgentRun(deps.AgentRuns, withTrace(deps.Telemetry, statementExtract(deps.Statements))))
 	w.RegisterJobHandler(sharedModel.JobTypeBillRead, modelStep(billRead(deps.Messages, deps.Bills)))
 	w.RegisterJobHandler(sharedModel.JobTypeReceiptRead, withAgentRun(deps.AgentRuns, withTrace(deps.Telemetry, receiptRead(deps.Receipts))))
 
-	w.RegisterJobHandler(sharedModel.JobTypeReceiptRemember, receiptRemember(deps.Receipts))
-	w.RegisterJobHandler(sharedModel.JobTypePaymentRemember, paymentRemember(deps.Merchants))
+	w.RegisterJobHandler(sharedModel.JobTypeReceiptRemember, withTrace(deps.Telemetry, receiptRemember(deps.Receipts)))
+	w.RegisterJobHandler(sharedModel.JobTypePaymentRemember, withTrace(deps.Telemetry, paymentRemember(deps.Merchants)))
 
 	if err := w.Run(ctx); err != nil {
 		return errs.Wrap(errs.CodeWorkerRunError, "worker run failed", err)
