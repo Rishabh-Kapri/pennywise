@@ -1,0 +1,95 @@
+package worker
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/llm"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
+	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
+)
+
+type traceTelemetry struct{ provider *sdktrace.TracerProvider }
+
+func (t traceTelemetry) TraceStartWithScope(ctx context.Context, scope, name string) (context.Context, trace.Span) {
+	return t.provider.Tracer(scope).Start(ctx, name)
+}
+func (traceTelemetry) Shutdown(context.Context) error { return nil }
+
+type receiptModel struct {
+	llm.LLM
+	err error
+}
+
+func (m receiptModel) Chat(context.Context, model.ChatRequest, *string) (*model.ChatResponse, error) {
+	if m.err != nil {
+		return nil, m.err
+	}
+	return &model.ChatResponse{Model: "gemma", Message: model.AgentMessage{
+		Content: []model.ContentBlock{{Type: "text", Text: `{"shop":"secret"}`}},
+	}}, nil
+}
+
+// A trace says which job and step a call was for and how big it was, never
+// what it said.
+func TestJobTrace(t *testing.T) {
+	for name, tt := range map[string]struct {
+		err    error
+		status string
+	}{
+		"read":   {nil, ""},
+		"failed": {errs.New(errs.CodeAIModelUnreachable, "couldn't send secret"), string(errs.CodeAIModelUnreachable)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sink := tracetest.NewInMemoryExporter()
+			tel := traceTelemetry{sdktrace.NewTracerProvider(sdktrace.WithSyncer(sink))}
+			client := llm.NewObservedLLM(receiptModel{err: tt.err}, tel, llm.LocalProvider).
+				WithPrivacy(func(ctx context.Context) *privacy.Session {
+					return privacy.NewSession(nil, llmusage.PurposeFrom(ctx, model.LLMPurposeOther))
+				})
+			root := uuid.New()
+			j := &job.Job{ID: uuid.New(), RootJobID: &root, Type: model.JobTypeReceiptRead, Attempt: 2}
+			_, _ = withTrace(tel, func(ctx context.Context, _ *job.Job) (json.RawMessage, error) {
+				_, err := client.Chat(llmusage.WithPurpose(ctx, model.LLMPurposeReceiptRead), model.ChatRequest{
+					Provider: "ollama", Model: "gemma",
+					Messages: []model.AgentMessage{{Role: model.RoleUser, Content: []model.ContentBlock{{Type: "text", Text: "secret"}}, Images: []string{"secret"}}},
+				}, nil)
+				return nil, err
+			})(context.Background(), j)
+
+			spans := sink.GetSpans()
+			require.Len(t, spans, 2)
+			call, parent := spans[0], spans[1]
+			require.Equal(t, "receipt_read gemma", call.Name)
+			require.Equal(t, model.JobTypeReceiptRead, parent.Name)
+			require.Equal(t, parent.SpanContext.SpanID(), call.Parent.SpanID())
+			attrs := map[string]string{}
+			for _, span := range spans {
+				for _, a := range span.Attributes {
+					attrs[string(a.Key)] = a.Value.Emit()
+				}
+				require.Contains(t, span.Status.Description, tt.status)
+			}
+			require.Equal(t, model.JobTypeReceiptRead, attrs["langfuse.trace.name"])
+			require.Equal(t, root.String(), attrs["langfuse.session.id"])
+			require.Equal(t, "2", attrs["langfuse.trace.metadata.attempt"])
+			require.Equal(t, "1", attrs["langfuse.trace.metadata.model_calls"])
+			require.Equal(t, "receipt_read", attrs["langfuse.observation.metadata.purpose"])
+			require.Equal(t, "local", attrs["langfuse.observation.metadata.runs_on"])
+			require.Contains(t, attrs["langfuse.observation.input"], `"images":1`)
+			raw, err := json.Marshal(spans)
+			require.NoError(t, err)
+			require.NotContains(t, string(raw), "secret")
+		})
+	}
+}

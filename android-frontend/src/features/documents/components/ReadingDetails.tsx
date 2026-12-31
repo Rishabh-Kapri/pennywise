@@ -9,6 +9,7 @@ import { formatDayMonthYear } from '../../../utils/date';
 import { isOwner } from '../../sharing/types';
 import { rupees } from '../../transactions/split';
 import { canPickModel, extraNote, isPending, itemNote, ITEMS_SHOWN, PICK_LABEL, readingText, readLabel, type DocumentReading, type ReadWith } from '../reading';
+import { ReadingRunDetails } from './ReadingRunDetails';
 import { ReadWithModelSheet } from './ReadWithModelSheet';
 
 function Line({ name, note, amount }: { name: string; note?: string; amount: number }) {
@@ -90,6 +91,7 @@ export function ReadingDetails({ reading, canEdit, onRead }: { reading: Document
         </Pressable>
       ) : null}
       {ready && reading.problem ? <Caption>{reading.problem}</Caption> : null}
+      {reading.run ? <ReadingRunDetails run={reading.run} /> : null}
     </View>
   );
 }

@@ -70,6 +70,13 @@ test('documents show what was read, and read what was not', async ({ page }) => 
   reading = {
     status: 'ready', shop: 'Freshbasket', date: '2026-12-20', total: 350, problem: 'The receipt is for ₹350, but this payment is ₹345.',
     extras: [{ name: 'Total discount', amount: -40.5, included: true }],
+    run: {
+      requestedAt: '2026-12-31T02:33:00Z', attempts: 2,
+      calls: [
+        { purpose: 'receipt_read', provider: 'ollama', model: 'qwen3.5:9b', cloud: false, status: 'error', error: 'out of memory', latencyMs: 9100, startedAt: '2026-12-31T02:33:00Z' },
+        { purpose: 'receipt_read', provider: 'ollama', model: 'gemma4:26b', cloud: false, status: 'ok', latencyMs: 27456, inputTokens: 1764, outputTokens: 57, costMicros: 0, startedAt: '2026-12-31T02:33:10Z' },
+      ],
+    },
     items: items.map((item, i) => ({ name: item, what: i === 0 ? 'milk' : undefined, amount: 50, category: food.name })),
   };
   await jobUpdate('receipt.read', 'succeeded');
@@ -82,6 +89,12 @@ test('documents show what was read, and read what was not', async ({ page }) => 
   await expect(row.getByRole('listitem').filter({ hasText: 'Total discount' })).toContainText(/already in the prices.*-₹40\.50/);
   await row.screenshot({ path: 'test-results/documents-extras.png' });
   await expect(row.getByText('this payment is ₹345')).toBeVisible();
+  await expect(row.getByText('gemma4:26b')).toBeHidden();
+  await row.getByText('Technical details').click();
+  await expect(row.getByText('gemma4:26b')).toBeVisible();
+  await expect(row.getByText('27.5 s · 1,764 tokens in, 57 out')).toBeVisible();
+  await expect(row.getByText('Failed: out of memory')).toBeVisible();
+  await row.screenshot({ path: 'test-results/documents-run.png' });
   await row.getByRole('button', { name: 'Read again' }).click();
   expect(asked).toBe(2);
 

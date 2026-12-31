@@ -269,8 +269,9 @@ func main() {
 	go func() {
 		defer close(workerDone)
 		err := worker.Setup(ctx, worker.WorkerDeps{
-			Queues: cfg.JobQueues,
-			Broker: broker,
+			Queues:    cfg.JobQueues,
+			Broker:    broker,
+			Telemetry: tel,
 			Messages: worker.MessageDeps{
 				Broker:            broker,
 				Pipeline:          messagePipeline,

@@ -7,6 +7,7 @@ import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
 import { isOwner } from '@/features/sharing/types';
 import { getLocaleDate } from '@/utils/date.utils';
 import { canPickModel, extraNote, isPending, itemNote, ITEMS_SHOWN, PICK_LABEL, readingText, readLabel, type DocumentReading, type ReadWith } from '../reading';
+import { ReadingRunDetails } from './ReadingRunDetails';
 import { ReadWithModel } from './ReadWithModel';
 import styles from './ReadingDetails.module.css';
 
@@ -90,6 +91,7 @@ export function ReadingDetails({ reading, canEdit, onRead }: { reading: Document
         </button>
       )}
       {status === 'ready' && reading.problem && <p className={styles.problem}>{reading.problem}</p>}
+      {reading.run && <ReadingRunDetails run={reading.run} />}
     </div>
   );
 }

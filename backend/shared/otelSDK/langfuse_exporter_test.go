@@ -57,3 +57,20 @@ func TestLangfuseExporterMakesAgentTheRoot(t *testing.T) {
 		}
 	}
 }
+
+func TestLangfuseExporterKeepsJobsThatAskedAModel(t *testing.T) {
+	sink := tracetest.NewInMemoryExporter()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(langfuseAIExporter{next: sink}))
+	defer provider.Shutdown(context.Background())
+	for name, calls := range map[string]int{"receipt.read": 1, "message.predict": 0} {
+		parent, outer := provider.Tracer("worker").Start(context.Background(), "claim")
+		_, span := provider.Tracer(AgentScope).Start(parent, name)
+		span.SetAttributes(attribute.String("langfuse.observation.type", JobObservation), attribute.Int(ModelCallsKey, calls))
+		span.End()
+		outer.End()
+	}
+	spans := sink.GetSpans()
+	require.Len(t, spans, 1)
+	require.Equal(t, "receipt.read", spans[0].Name)
+	require.False(t, spans[0].Parent.IsValid())
+}

@@ -20,6 +20,11 @@ type libraryStore struct {
 	unread       []uuid.UUID
 	page         []model.DocumentListItem
 	runAt        time.Time
+	calls        []model.ReadingCall
+}
+
+func (s *libraryStore) Calls(context.Context, uuid.UUID, []uuid.UUID) ([]model.ReadingCall, error) {
+	return s.calls, nil
 }
 
 func (s *libraryStore) Automatic(context.Context, uuid.UUID) (bool, bool, error) {
@@ -192,4 +197,26 @@ func TestReadWithAPickedModel(t *testing.T) {
 	_, err = s.Read(owner, id, pick)
 	require.ErrorContains(t, err, "Attach a receipt first")
 	require.Len(t, store.payloads, 2)
+}
+
+func TestLibrarySaysHowAReceiptWasRead(t *testing.T) {
+	store, library, id, ctx := newLibrary(-100)
+	library.Receipts.Categories = receiptCategories{}
+	doc, jobID := store.documents[0].ID, uuid.New()
+	store.page = []model.DocumentListItem{{TransactionDocument: model.TransactionDocument{ID: doc, TransactionID: id}, Readable: true}}
+	store.read = &model.ReceiptRead{TransactionID: id, DocumentIDs: []uuid.UUID{doc}, JobID: &jobID, Attempts: 2, PrivacyIgnored: true, Error: "no"}
+	run := func(role model.BudgetRole) *model.ReadingRun {
+		t.Helper()
+		page, err := library.List(utils.WithBudgetRole(ctx, role), model.DocumentFilter{})
+		require.NoError(t, err)
+		return page.Data[0].Reading.Run
+	}
+	require.Nil(t, run(model.BudgetRoleOwner), "no model was asked yet")
+
+	store.calls = []model.ReadingCall{{JobID: jobID, Model: "gemma", Error: "out of memory"}}
+	got := run(model.BudgetRoleOwner)
+	require.Equal(t, 2, got.Attempts)
+	require.True(t, got.PrivacyIgnored)
+	require.Equal(t, "out of memory", got.Calls[0].Error)
+	require.Empty(t, run(model.BudgetRoleEditor).Calls[0].Error, "the provider's words are the owner's")
 }

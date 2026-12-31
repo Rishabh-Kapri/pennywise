@@ -119,3 +119,34 @@
   font-size: 0.8rem;
   cursor: pointer;
 }
+
+.run {
+  font-size: 0.875rem;
+}
+
+.run summary {
+  width: fit-content;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.reading .run p {
+  margin: 0.5rem 0;
+}
+
+.calls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calls .note {
+  font-variant-numeric: tabular-nums;
+}
+
+.model {
+  overflow-wrap: anywhere;
+}

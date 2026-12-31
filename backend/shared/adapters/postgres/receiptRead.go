@@ -18,7 +18,8 @@ func NewReceiptReadRepository(pool *pgxpool.Pool) repository.ReceiptReadReposito
 }
 
 const receiptReadColumns = `SELECT r.transaction_id,r.document_ids,r.requested_by,r.receipt,coalesce(r.error,'') AS error,r.requested_at,
- r.job_id,coalesce(j.status::text,'') AS job_status FROM receipt_reads r LEFT JOIN jobs j ON j.id=r.job_id`
+ r.job_id,coalesce(j.status::text,'') AS job_status,coalesce(j.attempt,0) AS attempts,
+ coalesce((j.payload->'model'->>'ignorePrivacy')::boolean,FALSE) AS privacy_ignored FROM receipt_reads r LEFT JOIN jobs j ON j.id=r.job_id`
 
 // visibleReading limits receipt_reads r to those whose documents the caller can
 // all open. Its arguments are documentReaders, from arg on.
@@ -35,6 +36,15 @@ const readableDocument = `(transaction_documents.mailbox='' AND transaction_docu
 func (r *receiptReadRepo) Library(ctx context.Context, budgetID uuid.UUID, transactionIDs []uuid.UUID) ([]model.ReceiptRead, error) {
 	return queryAll(ctx, r, byName[model.ReceiptRead], receiptReadColumns+` WHERE r.budget_id=$1 AND r.transaction_id=ANY($2)`+visibleReading(3),
 		append([]any{budgetID, transactionIDs}, documentReaders(ctx)...)...)
+}
+
+func (r *receiptReadRepo) Calls(ctx context.Context, budgetID uuid.UUID, jobIDs []uuid.UUID) ([]model.ReadingCall, error) {
+	// A row is written when its call ends.
+	return queryAll(ctx, r, byName[model.ReadingCall], `SELECT j.id AS job_id,u.purpose,u.provider,u.model,
+ (u.provider<>'ollama' OR u.model LIKE '%cloud') AS cloud,u.status,u.latency_ms,u.input_tokens,u.output_tokens,u.cost_micros,
+ coalesce(u.stop_reason,'') AS stop_reason,coalesce(u.error,'') AS error,u.created_at-make_interval(secs=>u.latency_ms/1000.0) AS started_at
+ FROM jobs j JOIN llm_usage u ON u.agent_run_id=j.agent_run_id
+ WHERE j.budget_id=$1 AND u.budget_id=$1 AND j.id=ANY($2) ORDER BY u.created_at,u.id`, budgetID, jobIDs)
 }
 
 func (r *receiptReadRepo) Purchases(ctx context.Context, budgetID, userID uuid.UUID, transactionIDs []uuid.UUID) ([]model.PurchaseRecord, error) {

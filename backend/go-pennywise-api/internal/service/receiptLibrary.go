@@ -57,6 +57,10 @@ func (s ReceiptLibrary) List(ctx context.Context, filter model.DocumentFilter) (
 	for _, c := range all {
 		names[c.ID] = c.Name
 	}
+	runs, err := s.runs(ctx, reads)
+	if err != nil {
+		return page, err
+	}
 	byPayment := map[uuid.UUID]model.ReceiptRead{}
 	for _, r := range reads {
 		byPayment[r.TransactionID] = r
@@ -69,9 +73,40 @@ func (s ReceiptLibrary) List(ctx context.Context, filter model.DocumentFilter) (
 		d.Reading = &model.DocumentReading{Status: model.ReceiptNotRead}
 		if read, ok := byPayment[d.TransactionID]; ok && slices.Contains(read.DocumentIDs, d.ID) {
 			d.Reading = documentReading(read, math.Abs(d.TransactionAmount), names)
+			d.Reading.Run = runs[d.TransactionID]
 		}
 	}
 	return page, nil
+}
+
+// runs says how each of these payments' receipts was read, by payment.
+func (s ReceiptLibrary) runs(ctx context.Context, reads []model.ReceiptRead) (map[uuid.UUID]*model.ReadingRun, error) {
+	byJob, out, jobs := map[uuid.UUID]*model.ReadingRun{}, map[uuid.UUID]*model.ReadingRun{}, []uuid.UUID{}
+	for _, r := range reads {
+		if r.JobID != nil {
+			byJob[*r.JobID] = &model.ReadingRun{RequestedAt: r.RequestedAt, Attempts: r.Attempts, PrivacyIgnored: r.PrivacyIgnored}
+			jobs = append(jobs, *r.JobID)
+		}
+	}
+	calls, err := s.Receipts.Reads.Calls(ctx, utils.MustBudgetID(ctx), jobs)
+	if err != nil {
+		return nil, err
+	}
+	owner := requireOwner(ctx) == nil
+	for _, c := range calls {
+		if !owner {
+			c.Error = ""
+		}
+		if run := byJob[c.JobID]; run != nil {
+			run.Calls = append(run.Calls, c)
+		}
+	}
+	for _, r := range reads {
+		if r.JobID != nil && len(byJob[*r.JobID].Calls) > 0 {
+			out[r.TransactionID] = byJob[*r.JobID]
+		}
+	}
+	return out, nil
 }
 
 func documentReading(read model.ReceiptRead, paid float64, categories map[uuid.UUID]string) *model.DocumentReading {

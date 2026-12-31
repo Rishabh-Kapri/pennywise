@@ -3,6 +3,7 @@ package llm
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -20,16 +21,51 @@ import (
 
 const spanContentLimit = 20_000
 
-// notTraced stands in a trace for bank messages, statements and receipts.
-const notTraced = "Not recorded: it holds what a message, statement or receipt says."
+// notTraced explains the sizes a trace has in place of bank messages,
+// statements and receipts.
+const notTraced = "Text left out: it holds what a message, statement or receipt says."
 
-func traceable(traced bool, messages []sharedModel.AgentMessage) []sharedModel.AgentMessage {
-	if traced {
-		return messages
+// requestShape describes a request without what it says.
+func requestShape(req sharedModel.ChatRequest) map[string]any {
+	instructions, content, images := 0, 0, 0
+	for _, m := range req.Messages {
+		images += len(m.Images)
+		for _, block := range m.Content {
+			if m.Role == sharedModel.RoleSystem {
+				instructions += len(block.Text)
+			} else {
+				content += len(block.Text)
+			}
+		}
 	}
-	return []sharedModel.AgentMessage{{
-		Role: sharedModel.RoleUser, Content: []sharedModel.ContentBlock{{Type: "text", Text: notTraced}},
-	}}
+	return map[string]any{
+		"note": notTraced, "messages": len(req.Messages), "instruction_characters": instructions,
+		"content_characters": content, "images": images, "json_answer": req.Format != nil,
+	}
+}
+
+func answerShape(res *sharedModel.ChatResponse) map[string]any {
+	text := contentText(res.Message.Content)
+	return map[string]any{
+		"note": notTraced, "characters": len(text), "valid_json": json.Valid([]byte(strings.TrimSpace(text))),
+		"reasoning_characters": len(res.Reasoning), "tool_calls": len(res.Message.ToolCalls),
+	}
+}
+
+// traceName is the job the call is part of, or what it is for.
+func traceName(ctx context.Context, req sharedModel.ChatRequest, purpose sharedModel.LLMUsagePurpose) string {
+	if job := telemetry.CountCall(ctx); job != "" {
+		return job
+	}
+	switch {
+	case req.ChatType == sharedModel.MemoryChatType:
+		return "memory.observe"
+	case req.ChatType == sharedModel.EmailPredictChatType:
+		return "email.predict"
+	case purpose == sharedModel.LLMPurposeAgentTurn:
+		return "agent.run"
+	}
+	return string(purpose)
 }
 
 // startGeneration opens the span of one model call, with its input on it.
@@ -37,10 +73,15 @@ func (o *ObservedLLM) startGeneration(
 	ctx context.Context,
 	req sharedModel.ChatRequest,
 	conversationID *string,
-	traced bool,
+	session *privacy.Session,
 ) (context.Context, trace.Span) {
-	ctx, span := o.telemetry.TraceStartWithScope(ctx, otelSDK.LLMScope, "chat "+req.Model)
-	input, err := telemetry.JSON(observationInput(traceable(traced, req.Messages)), spanContentLimit)
+	purpose := session.Purpose()
+	ctx, span := o.telemetry.TraceStartWithScope(ctx, otelSDK.LLMScope, spanName(purpose, req.Model))
+	var sent any = requestShape(req)
+	if session.Traced() {
+		sent = observationInput(req.Messages)
+	}
+	input, err := telemetry.JSON(sent, spanContentLimit)
 	if err != nil {
 		span.RecordError(err)
 	}
@@ -51,19 +92,19 @@ func (o *ObservedLLM) startGeneration(
 		attribute.Int("gen_ai.request.tool_count", len(req.Tools)),
 		attribute.String("gen_ai.prompt", input),
 		attribute.String("langfuse.observation.input", input),
+		attribute.String("langfuse.observation.metadata.purpose", string(purpose)),
+		attribute.String("langfuse.observation.metadata.provider", req.Provider),
+		attribute.String("langfuse.observation.metadata.runs_on", cmp.Or(o.Type, "unknown")),
+		attribute.String("langfuse.observation.metadata.privacy", string(privacy.FilterFrom(ctx))),
 	)
+	if req.ReasoningEffort != "" {
+		span.SetAttributes(attribute.String("langfuse.observation.metadata.reasoning_effort", string(req.ReasoningEffort)))
+	}
 
 	if conversationID != nil && *conversationID != "" {
 		span.SetAttributes(attribute.String("langfuse.session.id", *conversationID))
 	}
-	traceName := "agent.run"
-	switch req.ChatType {
-	case sharedModel.MemoryChatType:
-		traceName = "memory.observe"
-	case sharedModel.EmailPredictChatType:
-		traceName = "email.predict"
-	}
-	span.SetAttributes(attribute.String("langfuse.trace.name", traceName))
+	span.SetAttributes(attribute.String("langfuse.trace.name", traceName(ctx, req, purpose)))
 	if runID := req.Metadata["runId"]; runID != "" {
 		span.SetAttributes(attribute.String("langfuse.trace.metadata.run_id", runID))
 	}
@@ -73,8 +114,16 @@ func (o *ObservedLLM) startGeneration(
 	return ctx, span
 }
 
-func recordOutput(span trace.Span, text string, calls []sharedModel.ToolCall) {
-	output, err := telemetry.JSON(observationOutput(text, calls), spanContentLimit)
+// spanName says what a call was for, as well as which model it went to.
+func spanName(purpose sharedModel.LLMUsagePurpose, model string) string {
+	if purpose == sharedModel.LLMPurposeAgentTurn {
+		return "chat " + model
+	}
+	return string(purpose) + " " + model
+}
+
+func recordOutput(span trace.Span, answer any) {
+	output, err := telemetry.JSON(answer, spanContentLimit)
 	if err != nil {
 		span.RecordError(err)
 		return
@@ -86,7 +135,7 @@ func recordOutput(span trace.Span, text string, calls []sharedModel.ToolCall) {
 }
 
 // recordModel notes the model that answered, which may not be the one asked for.
-func recordModel(span trace.Span, requested, answered string) {
+func recordModel(span trace.Span, purpose sharedModel.LLMUsagePurpose, requested, answered string) {
 	if answered == "" {
 		return
 	}
@@ -95,7 +144,7 @@ func recordModel(span trace.Span, requested, answered string) {
 		attribute.String("langfuse.observation.model.name", answered),
 	)
 	if answered != requested {
-		span.SetName("chat " + answered)
+		span.SetName(spanName(purpose, answered))
 	}
 }
 
@@ -177,7 +226,7 @@ func (o *ObservedLLM) Chat(
 	if err != nil {
 		return nil, err
 	}
-	res, err := o.chat(session.WithFilter(ctx), req, conversationID, session.Traced())
+	res, err := o.chat(session.WithFilter(ctx), req, conversationID, session)
 	return session.Response(res), err
 }
 
@@ -195,31 +244,32 @@ func (o *ObservedLLM) Stream(
 		close(refused)
 		return refused
 	}
-	return session.Stream(ctx, o.stream(session.WithFilter(ctx), req, conversationID, session.Traced()))
+	return session.Stream(ctx, o.stream(session.WithFilter(ctx), req, conversationID, session))
 }
 
 func (o *ObservedLLM) chat(
 	ctx context.Context,
 	req sharedModel.ChatRequest,
 	conversationID *string,
-	traced bool,
+	session *privacy.Session,
 ) (*sharedModel.ChatResponse, error) {
-	ctx, span := o.startGeneration(ctx, req, conversationID, traced)
+	traced := session.Traced()
+	ctx, span := o.startGeneration(ctx, req, conversationID, session)
 	defer span.End()
 
 	res, err := o.client.Chat(ctx, req, conversationID)
 	if err != nil {
 		// Provider errors may quote requests, even when tracing was enabled.
-		span.SetStatus(codes.Error, "model call failed")
+		span.SetStatus(codes.Error, telemetry.FailureReason(err))
 		return nil, err
 	}
 
 	if traced {
-		recordOutput(span, contentText(res.Message.Content), res.Message.ToolCalls)
+		recordOutput(span, observationOutput(contentText(res.Message.Content), res.Message.ToolCalls))
 	} else {
-		recordOutput(span, notTraced, nil)
+		recordOutput(span, answerShape(res))
 	}
-	recordModel(span, req.Model, res.Model)
+	recordModel(span, session.Purpose(), req.Model, res.Model)
 	recordUsage(span, res.Usage)
 	span.SetAttributes(
 		attribute.String("gen_ai.response.finish_reason", string(res.StopReason)),
@@ -237,9 +287,10 @@ func (o *ObservedLLM) stream(
 	ctx context.Context,
 	req sharedModel.ChatRequest,
 	conversationID *string,
-	traced bool,
+	session *privacy.Session,
 ) <-chan sharedModel.StreamChunk {
-	ctx, span := o.startGeneration(ctx, req, conversationID, traced)
+	traced := session.Traced()
+	ctx, span := o.startGeneration(ctx, req, conversationID, session)
 	logger.Logger(ctx).
 		Info("Chatting with agent", "chat_type", req.ChatType, "spanId", span.SpanContext().SpanID(), "model", req.Model)
 
@@ -259,7 +310,7 @@ func (o *ObservedLLM) stream(
 				return
 			}
 			if completed || output.Len() > 0 || len(toolCalls) > 0 {
-				recordOutput(span, output.String(), toolCalls.ordered())
+				recordOutput(span, observationOutput(output.String(), toolCalls.ordered()))
 			}
 			if reasoning.Len() > 0 {
 				span.SetAttributes(attribute.String("langfuse.observation.metadata.reasoning", reasoning.String()))
@@ -288,7 +339,7 @@ func (o *ObservedLLM) stream(
 			case sharedModel.ChunkEventCompleted:
 				completed = true
 				recordUsage(span, chunk.Usage)
-				recordModel(span, req.Model, chunk.Model)
+				recordModel(span, session.Purpose(), req.Model, chunk.Model)
 				span.SetStatus(codes.Ok, "")
 			case sharedModel.ChunkEventError:
 				span.SetStatus(codes.Error, "model call failed")

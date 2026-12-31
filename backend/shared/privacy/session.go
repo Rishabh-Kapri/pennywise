@@ -69,6 +69,9 @@ func NewSession(rules model.LLMPrivacy, purpose model.LLMUsagePurpose) *Session 
 	return &Session{rule: rules.Rule(task), task: task, purpose: purpose, names: newAliases()}
 }
 
+// Purpose is what the call is for.
+func (s *Session) Purpose() model.LLMUsagePurpose { return s.purpose }
+
 // Purchases reports whether the model may see what was read off receipts.
 func (s *Session) Purchases() bool { return s.purchases }
 
