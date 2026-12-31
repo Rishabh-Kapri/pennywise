@@ -25,7 +25,12 @@ posted AS (
 ), spending AS (
  -- Spending no bill, rule or instalment plan already accounts for.
  SELECT p.* FROM posted p WHERE p.amount<0 AND p.transfer_account_id IS NULL
- AND NOT EXISTS (SELECT FROM recurring_transactions r WHERE r.budget_id=$1 AND r.payee_id=p.payee_id AND NOT r.deleted)
+ -- A rule covers payments near its amount, as MatchPayments does: prices and bills change.
+ AND NOT EXISTS (
+   SELECT FROM recurring_transactions r
+   WHERE r.budget_id=$1 AND r.account_id=p.account_id AND r.payee_id=p.payee_id AND r.amount<0 AND abs(p.amount-r.amount)<=abs(r.amount)*0.25
+   AND NOT r.deleted AND NOT r.paused AND (r.end_date IS NULL OR r.next_date<=r.end_date)
+ )
  AND NOT EXISTS (SELECT FROM bills b WHERE b.transaction_id=p.id)
  AND NOT EXISTS (SELECT FROM emi_plans e WHERE e.purchase_id=p.id) AND NOT EXISTS (SELECT FROM emi_instalments e WHERE e.transaction_id=p.id AND NOT e.refused)
 ), span AS (SELECT greatest(14,least(90,$2::text::date-coalesce(min(on_date),$2::text::date))) AS days FROM posted),
