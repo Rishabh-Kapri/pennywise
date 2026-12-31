@@ -81,3 +81,14 @@ func TestAllowListNeverRestoresCredentials(t *testing.T) {
 		}
 	}
 }
+
+// Without these a failed build reads just like a failed payment.
+func TestAllowListKeepsWhatASoftwareAlertIsAbout(t *testing.T) {
+	got := AllowList("Subject: [asha/kitchen-app] PR run failed: Validate - Tidy the Home page (869072d)\n\nValidate workflow run\nSome jobs were not successful\nFailed in 13 minutes and 52 seconds")
+	for _, want := range []string{"run failed: Validate", "Validate workflow run", "Some jobs were not successful", "minutes and"} {
+		require.Contains(t, got, want)
+	}
+	for _, hidden := range []string{"asha", "kitchen", "869072d"} {
+		require.NotContains(t, got, hidden)
+	}
+}

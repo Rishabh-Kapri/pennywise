@@ -62,6 +62,8 @@ const (
 	ReceiptMessageType MessageType = "receipt"
 	// RefundMessageType is a shop saying it is sending money back.
 	RefundMessageType MessageType = "refund"
+	// NoneMessageType is anything else.
+	NoneMessageType MessageType = "none"
 )
 
 type TxnVerdict struct {

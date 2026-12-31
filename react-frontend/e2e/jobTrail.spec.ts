@@ -114,3 +114,33 @@ test('a parked email and a refund email say how they ended', async ({ page }) =>
   await expect(page.locator('mark[data-on]')).toHaveText(['Rs.1,840.50']);
   await shot(page, 'job-refund');
 });
+
+test('an opened email gets the full width, whatever it came to', async ({ page }) => {
+  const other = (id: string, label: string) => ({
+    rootId: id,
+    jobs: [
+      job(id, 'message.received', { label, source: 'email', payload: message, result: { output: { messageType: 'none', isTransaction: false } } }),
+      job(`${id}r`, 'pipeline.report', { parentId: id, label: 'not_transaction', payload: { message, reason: 'not a transaction' } }),
+    ],
+  });
+  await showJobs(page, [
+    {
+      rootId: 'a',
+      jobs: [
+        job('a', 'message.received', { label: 'You have done a UPI txn. Check details!', source: 'email', payload: message }),
+        job('e', 'transaction.create', { parentId: 'a', transactionIds: ['t1'], payload: { message, verdict, entities } }),
+        job('f', 'pipeline.report', { parentId: 'e', label: 'transaction_created', payload: { message } }),
+      ],
+    },
+    other('g', '[asha/kitchen-app] PR run failed: Validate - Tidy the Home page (869072d)'),
+    other('h', 'Your grocery order was delivered'),
+  ]);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/settings?section=jobs');
+  await page.getByRole('button', { name: /3 (emails|messages)/ }).first().click();
+  await page.getByRole('button', { name: /^No new transaction/ }).click();
+  await page.getByRole('button', { name: /^Your grocery order/ }).click();
+  const width = async (name: RegExp) => (await page.getByRole('button', { name }).boundingBox())!.width;
+  expect(await width(/^\[asha\/kitchen-app\]/)).toBe(await width(/^You have done a UPI txn/));
+  await shot(page, 'job-wide');
+});

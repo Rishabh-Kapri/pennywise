@@ -132,3 +132,26 @@ func TestUnverifiedStatementNeverFetchesAttachments(t *testing.T) {
 		}
 	}
 }
+
+// A failed build isn't a failed payment, whatever the model made of the blanks.
+func TestAFailedPaymentHasToMentionOne(t *testing.T) {
+	sure := 0.95
+	for body, bill := range map[string]bool{
+		"PR run failed: Validate. Some jobs were not successful. Failed in 13 minutes and 52 seconds": false,
+		"Your autopay for Streamly could not be processed":                                            true,
+		"We couldn't charge Rs. 512.40. It was declined":                                              true,
+		"Your subscription payment failed":                                                            true,
+	} {
+		msg := testMessage
+		msg.Subject, msg.Body, msg.SenderVerified = "", body, new(true)
+		b := &fakeBroker{}
+		j, _ := newJob(t, msg)
+		checker := &fakeChecker{verdict: ports.TxnVerdict{MessageType: ports.PaymentFailedMessageType, Confidence: &sure}}
+		if _, err := messageReceived(MessageDeps{Broker: b, Pipeline: fakePipeline{checker: checker}})(context.Background(), j); err != nil {
+			t.Fatal(err)
+		}
+		if got := b.got[0].jobType == model.JobTypeMessageExtract; got != bill {
+			t.Errorf("%q: read as a bill = %v", body, got)
+		}
+	}
+}

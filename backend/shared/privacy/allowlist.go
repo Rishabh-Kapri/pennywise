@@ -237,6 +237,9 @@ var safeWords = func() map[string]bool {
 		newsletter read reading story stories article articles post posts edition issue subscribers follow followers
 		sender late keep savings merchant wallet money method methods mode type status scheduled schedule taken debiting
 		ending masked number numbers name device yes thank based against per
+		workflow workflows run runs job jobs build builds deploy deployed deployment deployments pipeline repository repo commit commits
+		pull push merge merged validate validation annotations test tests testing software server servers uptime downtime incident error errors
+		warning warnings minute minutes second seconds hour hours thread because receiving manage settings
 		if didn't did not you're toll-free international domestic queries query concerns questions question
 	`) {
 		set[w] = true
