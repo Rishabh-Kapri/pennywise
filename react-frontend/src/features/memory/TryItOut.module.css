@@ -1,0 +1,263 @@
+/* index.css resets margin and padding at one class's specificity and loads
+   later, so any rule that sets either needs the `.page` prefix */
+.page,
+.form,
+.stepBody {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.page {
+  color: var(--color-text);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.page .form {
+  align-items: flex-start;
+  padding: 1rem;
+  border-radius: 0.875rem;
+  background: var(--color-surface-secondary);
+}
+
+.form > textarea,
+.form > input,
+.form > label,
+.models {
+  width: 100%;
+}
+
+.muted {
+  max-width: 68ch;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.file,
+.models label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.models {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: 0.75rem;
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.run summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.runTitle {
+  font-weight: 500;
+}
+
+.page .run[open] > summary {
+  padding-bottom: 0.75rem;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  list-style: none;
+}
+
+.page .step,
+.page .end {
+  padding: 1rem;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 0.875rem;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.stepBody {
+  gap: 0.6rem;
+}
+
+.stepBody header {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.stepBody h4 {
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.foldBody h5 {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.end {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  background: var(--color-surface-secondary);
+}
+
+.good {
+  color: var(--color-success);
+}
+
+.bad {
+  color: var(--color-error);
+}
+
+.spin {
+  animation: spin 1.2s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: 0.5rem 1rem;
+}
+
+.facts dt {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.facts dd {
+  overflow-wrap: anywhere;
+}
+
+.items,
+.alike {
+  list-style: none;
+}
+
+.page .items li,
+.page .alike li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.45rem 0;
+}
+
+.items li + li,
+.alike li + li {
+  border-top: 1px solid var(--color-border-muted);
+}
+
+.alikeText {
+  display: flex;
+  flex: 1 1 8rem;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bar {
+  flex: 0 1 9rem;
+  height: 0.4rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--color-border-muted);
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+
+.score {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  display: flex;
+  flex-direction: column;
+}
+
+.key,
+.numbers {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.fold {
+  background: none;
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: baseline;
+  text-align: left;
+  cursor: pointer;
+}
+
+.caret,
+.caretOpen {
+  flex: none;
+  align-self: center;
+  transition: transform 0.2s ease;
+}
+
+.caretOpen {
+  transform: rotate(90deg);
+}
+
+.page .foldBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0 0.25rem 1.3rem;
+}
+
+.page .text {
+  max-height: 20rem;
+  overflow: auto;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.6rem;
+  background: var(--color-surface-secondary);
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* What the privacy filter put in place of a real value. */
+.page .text mark {
+  padding: 0 0.3em;
+  border-radius: 0.3rem;
+  background: color-mix(in srgb, var(--color-warning) 22%, transparent);
+  color: inherit;
+}

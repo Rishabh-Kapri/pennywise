@@ -3,6 +3,7 @@ package llmusage
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"math"
 	"time"
@@ -126,11 +127,12 @@ func (l *LLM) Chat(
 	c := l.key.start(ctx, PurposeFrom(ctx, sharedModel.LLMPurposeOther), req.Model)
 	c.request = keptRequest(ctx, c.purpose, func() []sharedModel.LLMRequestPart { return chatParts(req) })
 	res, err := l.inner.Chat(ctx, req, conversationID)
-	if res == nil {
-		l.recorder.Record(ctx, c.finish("", nil, "", err))
-		return res, err
+	row := c.finish("", nil, "", err)
+	if res != nil {
+		row = c.finish(res.Model, &res.Usage, res.StopReason, err)
 	}
-	l.recorder.Record(ctx, c.finish(res.Model, &res.Usage, res.StopReason, err))
+	l.recorder.Record(ctx, row)
+	watch(ctx, row, l.key, func() []sharedModel.LLMRequestPart { return chatParts(req) }, replyText(res))
 	return res, err
 }
 
@@ -219,11 +221,14 @@ func (d *Decisions) Ask(ctx context.Context, req sharedModel.DecisionRequest) (*
 	c := d.key.start(ctx, PurposeFrom(ctx, sharedModel.LLMPurposeDecision), req.Model)
 	c.request = keptRequest(ctx, c.purpose, func() []sharedModel.LLMRequestPart { return decisionParts(req) })
 	res, err := d.inner.Ask(ctx, req)
-	if res == nil {
-		d.recorder.Record(ctx, c.finish("", nil, "", err))
-		return res, err
+	row, reply := c.finish("", nil, "", err), ""
+	if res != nil {
+		row = c.finish(res.Model, &res.Usage, "", err)
+		answers, _ := json.MarshalIndent(res.Answers, "", "  ")
+		reply = string(answers)
 	}
-	d.recorder.Record(ctx, c.finish(res.Model, &res.Usage, "", err))
+	d.recorder.Record(ctx, row)
+	watch(ctx, row, d.key, func() []sharedModel.LLMRequestPart { return decisionParts(req) }, reply)
 	return res, err
 }
 

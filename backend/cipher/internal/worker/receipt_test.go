@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/factory"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ import (
 )
 
 type fakeReceipts struct {
+	factory.ReceiptPipeline
 	repository.CategoryRepository
 	repository.ReceiptReadRepository
 	category uuid.UUID

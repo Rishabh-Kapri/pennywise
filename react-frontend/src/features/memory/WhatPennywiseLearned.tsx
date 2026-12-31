@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAppSelector } from '@/app/hooks';
-import { Button, Input } from '@/components/common';
+import { useSearchParams } from 'react-router-dom';
+import { Button, Input, Segmented } from '@/components/common';
 import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
 import { CategoryDropdown } from '@/features/category/components/CategoryDropdown';
 import { apiClient, errorMessage, toast } from '@/utils';
 import { basisText, learnedSections, placeText, type Learned } from './learned';
+import { TryItOut } from './TryItOut';
 import styles from './WhatPennywiseLearned.module.css';
 
 function LearnedRow({ item, canEdit, onChanged }: { item: Learned; canEdit: boolean; onChanged: () => Promise<void> }) {
@@ -157,5 +159,34 @@ function BudgetMemory({ canEdit }: { canEdit: boolean }) {
 /** What the selected budget's agents remember, to see, correct or drop. */
 export default function WhatPennywiseLearned() {
   const budget = useAppSelector(selectSelectedBudget);
-  return <BudgetMemory key={budget?.id} canEdit={budget?.role !== 'viewer'} />;
+  const canEdit = budget?.role !== 'viewer';
+  const [searchParams, setSearchParams] = useSearchParams();
+  // It runs the owner's models, so it isn't for people who may only look.
+  const trying = canEdit && searchParams.get('view') === 'try';
+  const show = (view: 'learned' | 'try') =>
+    setSearchParams(
+      (params) => {
+        if (view === 'try') params.set('view', 'try');
+        else params.delete('view');
+        return params;
+      },
+      { replace: true },
+    );
+  return (
+    <div className={styles.page}>
+      {canEdit && (
+        <Segmented
+          className={styles.views}
+          label="View"
+          options={[
+            { value: 'learned', label: 'Learned' },
+            { value: 'try', label: 'Try it out' },
+          ]}
+          value={trying ? 'try' : 'learned'}
+          onChange={show}
+        />
+      )}
+      {trying ? <TryItOut key={budget?.id} /> : <BudgetMemory key={budget?.id} canEdit={canEdit} />}
+    </div>
+  );
 }

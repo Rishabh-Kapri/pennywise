@@ -18,7 +18,8 @@ import (
 func newRouter(ownToken, serviceName string, services auth.Authenticator) *gin.Engine {
 	router := gin.New()
 	router.Use(gin.Recovery())
-	router.Use(gzip.Gzip(gzip.DefaultCompression))
+	// What is tried out is shown step by step, and gzip would hold it back.
+	router.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{"/api/memory/try"})))
 	router.Use(sharedMiddleware.StripInternalHeaders())
 	router.Use(sharedMiddleware.RequestMetadata("cipher"))
 	router.Use(sharedMiddleware.InternalRequestAuth(ownToken, services))

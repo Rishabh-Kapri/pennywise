@@ -71,6 +71,26 @@ func (s stepSource) Enabled(ctx context.Context, budgetID uuid.UUID, stepID pipe
 	return override == nil || pipeline.Enabled(step, override), nil
 }
 
+// WithModel makes the steps built under the returned ctx run stepID with one of
+// the owner's models alone. The budget's settings stay as they are.
+func (s stepSource) WithModel(
+	ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID, modelID uuid.UUID,
+) (context.Context, error) {
+	step, err := s.step(stepID)
+	if err != nil {
+		return nil, err
+	}
+	models, err := s.deps.LLMModels.ListUsableForBudget(ctx, budgetID)
+	if err != nil {
+		return nil, err
+	}
+	choice, err := pipeline.ChoiceOf(step, modelID, models)
+	if err != nil {
+		return nil, err
+	}
+	return pipeline.WithChoice(ctx, choice), nil
+}
+
 func (s stepSource) attempts(
 	ctx context.Context,
 	budgetID uuid.UUID,
@@ -91,8 +111,9 @@ func (s stepSource) attempts(
 		log.Error("loading the budget's overrides failed", "error", err)
 		return nil, err
 	}
-	// A person's pick for this run, made when sending a message through again.
-	if choice, ok := pipeline.ChoiceFor(ctx, stepID); ok && s.pipeline.ID == pipeline.MessagePipeline {
+	// A person's pick for this run, made when sending a message through again or
+	// trying something out.
+	if choice, ok := pipeline.ChoiceFor(ctx, stepID); ok && s.pipeline.ID != pipeline.StatementPipeline {
 		override = pipeline.ApplyChoice(override, s.pipeline.ID, choice)
 		log.Info("using the step choice made for this run", "adapter", choice.Adapter, "modelId", choice.ModelID)
 	}

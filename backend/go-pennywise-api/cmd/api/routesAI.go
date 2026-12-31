@@ -67,6 +67,8 @@ func (a *app) aiRoutes(r routes) {
 	memoryGroup.DELETE("/:id", r.write, learned)
 	memoryGroup.GET("/payments/:id", r.read, learned)
 	memoryGroup.PUT("/payments/:id", r.write, learned)
+	// It changes nothing, but runs the owner's models.
+	memoryGroup.POST("/try", r.write, learned)
 
 	agentGroup := r.budget("/api/agent")
 	agentGroup.GET("/models", r.read, agentHandler.ChatModels)

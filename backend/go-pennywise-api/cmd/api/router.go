@@ -70,7 +70,8 @@ func (a *app) newRouter(ctx context.Context) *gin.Engine {
 	router.Use(otelgin.Middleware(a.telemetryName, otelgin.WithGinFilter(traceRequest)))
 	router.Use(sharedMiddleware.ServerTiming())
 	router.Use(gin.Recovery())
-	router.Use(gzip.Gzip(gzip.DefaultCompression))
+	// What is tried out is shown step by step, and gzip would hold it back.
+	router.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{"/api/memory/try"})))
 	router.Use(sharedMiddleware.StripInternalHeaders())
 	router.Use(sharedMiddleware.RequestMetadata(a.config.ServiceName))
 	serviceAuth, err := factory.NewServiceAuthenticator(ctx, factory.ServiceAuthConfig{

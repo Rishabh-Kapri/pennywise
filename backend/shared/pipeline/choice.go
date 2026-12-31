@@ -3,7 +3,10 @@ package pipeline
 import (
 	"context"
 
+	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+
+	"github.com/google/uuid"
 )
 
 type choiceKey struct{}
@@ -47,4 +50,22 @@ func ApplyChoice(
 		merged.ModelID, merged.Fallback = &modelID, &off
 	}
 	return &merged
+}
+
+// ChoiceOf runs step with one model: the first of its adapters that uses that
+// kind. It fails when the step can't, instead of falling back to another.
+func ChoiceOf(step Step, modelID uuid.UUID, models []model.UserLLMModel) (*model.MessageStepChoice, error) {
+	m, ok := findModel(models, modelID)
+	if !ok {
+		return nil, errs.New(errs.CodeInvalidArgument, "that model isn't set up in Settings → AI")
+	}
+	if _, ok := findModel(allowed(step, models), modelID); !ok {
+		return nil, errs.New(errs.CodeInvalidArgument, "%s's privacy settings don't allow this step: %s", m.Slug, step.Label)
+	}
+	for _, a := range step.Adapters {
+		if a.UsesModel && a.ModelKind == m.Kind && !a.Unavailable {
+			return &model.MessageStepChoice{Step: string(step.ID), Adapter: a.ID, ModelID: &modelID}, nil
+		}
+	}
+	return nil, errs.New(errs.CodeInvalidArgument, "%s can't run with %s, a %s model", step.Label, m.Slug, m.Kind)
 }

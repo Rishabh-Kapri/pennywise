@@ -25,6 +25,7 @@ export interface RequestOptions {
    * server refuses the write with 412 if the row has changed since.
    */
   ifMatch?: number;
+  signal?: AbortSignal;
 }
 
 export interface RefreshedToken {
@@ -113,6 +114,7 @@ class ApiClient {
         headers: this.headers(endpoint, body, accessToken, options),
         body: body ? ('form' in body ? body.form : JSON.stringify(body.json)) : undefined,
         credentials: 'include',
+        signal: options?.signal,
       });
     };
 
@@ -222,6 +224,22 @@ class ApiClient {
 
   async put<T, B = unknown>(endpoint: string, data: B): Promise<T> {
     return this.send<T>('PUT', endpoint, { json: data });
+  }
+
+  /** POST whose answer comes one JSON line at a time. Blank lines only keep the connection open. */
+  async postLines<T>(endpoint: string, data: unknown, onLine: (line: T) => void, signal?: AbortSignal): Promise<void> {
+    return this.send('POST', endpoint, { json: data }, { signal }, async (res) => {
+      if (!res.ok || !res.body) return void (await this.json(res));
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let rest = '';
+      for (;;) {
+        const { done, value = '' } = await reader.read();
+        const lines = (rest + value).split('\n');
+        rest = done ? '' : (lines.pop() ?? '');
+        for (const line of lines) if (line.trim()) onLine(JSON.parse(line));
+        if (done) return;
+      }
+    });
   }
 
   /** POST multipart/form-data (file uploads). */

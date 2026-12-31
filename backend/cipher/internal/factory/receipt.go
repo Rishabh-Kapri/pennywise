@@ -19,6 +19,8 @@ type ReceiptPipeline interface {
 	Bill(ctx context.Context, budgetID uuid.UUID) (ports.BillReader, error)
 	// Email reads a receipt that came by email, on the owner's own server only.
 	Email(ctx context.Context, budgetID uuid.UUID) (ports.EmailedReceiptReader, error)
+	// WithModel picks the model of one step, for what is built under its ctx.
+	WithModel(ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID, modelID uuid.UUID) (context.Context, error)
 }
 
 type receiptPipeline struct{ stepSource }

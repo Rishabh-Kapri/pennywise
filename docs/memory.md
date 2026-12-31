@@ -82,6 +82,15 @@ Known limit: memory is only as good as the plain name the model gives a printed 
 
 Embeddings use the budget owner's default embedding model and must come from their own server; cloud ones are refused. While it's off, everything is still saved and recall goes by the words. `FillVectors` catches up later, and also after a change of model.
 
+## Try it out
+
+Settings → What Pennywise learned → **Try it out** (web, not for viewers) runs a made-up bank message, receipt or few words through the real steps, with a model picked for any of them, and shows what each step was sent, answered and found in memory.
+
+- The message steps are the worker's own handlers (`cipher/internal/worker/try.go`). They queue their next job in memory, so no job is ever created, and it stops where a payment would be saved.
+- Its store is `memory.ReadOnly`, which refuses every change. A new `MemoryRepository` method must be put on one side in `readonly_test.go`.
+- Privacy settings hold as always: a picked model that may not do a step is refused, never replaced by another. Model calls are counted in `llm_usage`, without their text.
+- Memory's vectors come from one model. When another embedding model is picked, the 40 things closest by spelling are embedded again on the spot to compare, and thrown away.
+
 ## Not memory
 
 - **Chat summaries** (`observational_memory`): they shorten one conversation.
