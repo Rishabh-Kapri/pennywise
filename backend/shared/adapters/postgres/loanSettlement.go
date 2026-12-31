@@ -27,6 +27,7 @@ func (r *loanSettlementRepo) SaveSettlement(ctx context.Context, op model.AuditO
  AND NOT EXISTS (SELECT FROM loan_postings p WHERE p.budget_id=$1 AND p.account_id=a.id AND p.amount>0 AND p.date>$3)
  AND ($4::uuid IS NULL OR EXISTS (SELECT FROM loan_postings p WHERE p.budget_id=$1 AND p.account_id=a.id AND p.id=$4 AND p.amount>0))
  AND NOT EXISTS (SELECT FROM recurring_transactions q WHERE q.budget_id=$1 AND NOT q.deleted AND NOT q.paused
+  AND (q.end_date IS NULL OR q.next_date<=q.end_date)
   AND (q.account_id=a.id OR q.payee_id=a.transfer_payee_id)) FOR UPDATE OF a,lm`, b, s.AccountID, s.SettledOn, s.PaymentID)
 	if err != nil {
 		return orNotFound(err, repository.ErrAuditConflict)

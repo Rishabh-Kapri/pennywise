@@ -80,9 +80,14 @@ export function toDraft(form: RuleForm): RecurringTransactionDraft {
   };
 }
 
+/** Past its last payment: the end date itself still counts. */
+export function isFinished(rule: RecurringTransaction) {
+  return Boolean(rule.endDate) && rule.nextDate.slice(0, 10) > rule.endDate!.slice(0, 10);
+}
+
 /** A rule that adds its own transaction and whose date has come. */
 export function isDue(rule: RecurringTransaction, today: string) {
-  return rule.mode !== 'track' && !rule.paused && rule.nextDate.slice(0, 10) <= today;
+  return rule.mode !== 'track' && !rule.paused && !isFinished(rule) && rule.nextDate.slice(0, 10) <= today;
 }
 
 export type FormPatch = (patch: Partial<RuleForm>) => void;

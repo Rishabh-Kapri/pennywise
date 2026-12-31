@@ -4,6 +4,7 @@ import { Button, IconButton, Pill } from '@/components/common';
 import { getLocaleDate } from '@/utils/date.utils';
 import { formatAmount } from '@/utils/format';
 import { describeSchedule, type RecurringTransaction } from '../types/recurring.types';
+import { isFinished } from '../ruleForm';
 import styles from './RecurringRule.module.css';
 
 const DATE = { month: 'short', day: 'numeric', year: 'numeric' } as const;
@@ -27,12 +28,18 @@ export function RecurringRule({
   onTogglePaused,
   onEdit,
 }: Props) {
+  const finished = isFinished(rule);
   return (
-    <li className={rule.paused ? styles.ruleCardPaused : styles.ruleCard}>
+    <li className={rule.paused || finished ? styles.ruleCardPaused : styles.ruleCard}>
       <div className={styles.ruleMain}>
         <div className={styles.ruleTitleRow}>
           <span className={styles.ruleName}>{rule.name}</span>
-          {rule.paused && (
+          {finished && (
+            <Pill size="sm" caps>
+              Finished
+            </Pill>
+          )}
+          {rule.paused && !finished && (
             <Pill size="sm" caps>
               Paused
             </Pill>
@@ -45,8 +52,7 @@ export function RecurringRule({
         </div>
         <div className={styles.ruleMeta}>
           {describeSchedule(rule.frequency, rule.intervalCount)}
-          {' · next '}
-          {getLocaleDate(rule.nextDate, { month: 'short', day: 'numeric', year: 'numeric' })}
+          {finished ? '' : ` · next ${getLocaleDate(rule.nextDate, DATE)}`}
           {rule.endDate ? ` · until ${getLocaleDate(rule.endDate, DATE)}` : ''}
         </div>
         <div className={styles.ruleMeta}>
@@ -82,13 +88,15 @@ export function RecurringRule({
             </>
           ) : (
             <>
-              <IconButton
-                label={rule.paused ? 'Resume rule' : 'Pause rule'}
-                size="sm"
-                title={rule.paused ? 'Resume' : 'Pause'}
-                icon={rule.paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
-                onClick={onTogglePaused}
-              />
+              {!finished && (
+                <IconButton
+                  label={rule.paused ? 'Resume rule' : 'Pause rule'}
+                  size="sm"
+                  title={rule.paused ? 'Resume' : 'Pause'}
+                  icon={rule.paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
+                  onClick={onTogglePaused}
+                />
+              )}
               <IconButton
                 label="Edit rule"
                 size="sm"

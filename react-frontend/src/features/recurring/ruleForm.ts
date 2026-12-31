@@ -66,6 +66,16 @@ export function toForm(rule: RecurringTransaction): RuleForm {
   };
 }
 
+/** Past its last payment: the end date itself still counts. */
+export function isFinished(rule: RecurringTransaction): boolean {
+  return !!rule.endDate && rule.nextDate > rule.endDate;
+}
+
+/** A rule that adds its own transaction and whose date has come. */
+export function isDue(rule: RecurringTransaction, today: string): boolean {
+  return rule.mode !== 'track' && !rule.paused && !isFinished(rule) && rule.nextDate <= today;
+}
+
 export function toDraft(form: RuleForm): RecurringTransactionDraft {
   const magnitude = Math.abs(Number(form.amount) || 0);
   return {

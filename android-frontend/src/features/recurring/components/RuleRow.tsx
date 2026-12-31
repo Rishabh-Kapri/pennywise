@@ -10,7 +10,7 @@ import { confirmDestructive } from '../../../utils/confirm';
 import { formatCurrency, formatShortDate } from '../../../utils/date';
 import { deleteRecurringTransaction, updateRecurringTransaction } from '../store/recurringSlice';
 import { describeSchedule, type RecurringTransaction } from '../types';
-import { isDue, toDraft, toForm } from '../ruleForm';
+import { isDue, isFinished, toDraft, toForm } from '../ruleForm';
 
 export function RuleRow({
   rule,
@@ -26,6 +26,7 @@ export function RuleRow({
   const canEdit = useCanEdit();
   const dispatch = useAppDispatch();
   const due = isDue(rule, today);
+  const finished = isFinished(rule);
 
   const togglePaused = () =>
     void dispatch(updateRecurringTransaction({ id: rule.id, draft: toDraft({ ...toForm(rule), paused: !rule.paused }) }));
@@ -44,7 +45,7 @@ export function RuleRow({
       disabled={!canEdit}
       onPress={onEdit}
       android_ripple={{ color: colors.surfaceStrong }}
-      style={[styles.rule, divider && layout.dividerTop, rule.paused && styles.paused]}
+      style={[styles.rule, divider && layout.dividerTop, (rule.paused || finished) && styles.paused]}
     >
       <View style={styles.ruleTop}>
         <View style={layout.grow}>
@@ -52,11 +53,13 @@ export function RuleRow({
             <AppText weight="medium" numberOfLines={1} style={layout.shrink}>
               {rule.name}
             </AppText>
-            {rule.paused ? <Badge label="Paused" tone="muted" /> : null}
+            {finished ? <Badge label="Finished" tone="muted" /> : null}
+            {rule.paused && !finished ? <Badge label="Paused" tone="muted" /> : null}
             {due ? <Badge label="Due" tone="warning" /> : null}
           </View>
           <Caption numberOfLines={1}>
-            {describeSchedule(rule.frequency, rule.intervalCount)} · next {formatShortDate(rule.nextDate)}
+            {describeSchedule(rule.frequency, rule.intervalCount)}
+            {finished ? '' : ` · next ${formatShortDate(rule.nextDate)}`}
             {rule.endDate ? ` · until ${formatShortDate(rule.endDate)}` : ''}
           </Caption>
           <AppText variant="caption" tone="faint" numberOfLines={1}>
@@ -69,9 +72,9 @@ export function RuleRow({
         </AppText>
       </View>
       {canEdit && <View style={styles.ruleActions}>
-        <CircleButton label={rule.paused ? 'Resume rule' : 'Pause rule'} onPress={togglePaused}>
+        {!finished && <CircleButton label={rule.paused ? 'Resume rule' : 'Pause rule'} onPress={togglePaused}>
           {rule.paused ? <Play size={15} color={colors.text} /> : <Pause size={15} color={colors.text} />}
-        </CircleButton>
+        </CircleButton>}
         <CircleButton label="Edit rule" onPress={onEdit}>
           <Pencil size={15} color={colors.text} />
         </CircleButton>

@@ -61,7 +61,17 @@ func TestUnlinkAndSettleLoans(t *testing.T) {
 		return audited(func(ctx context.Context, op model.AuditOperation) error { return repo.ReopenLoan(ctx, op, other) })
 	}
 	require.ErrorIs(t, settle("2026-03-20"), repository.ErrAuditConflict, "a later payment exists")
-	require.NoError(t, settle("2026-04-20"))
+	rules := NewRecurringTransactionRepository(m.pool)
+	end := model.Date("2026-04-01")
+	rule, err := rules.Create(ctx, b, model.RecurringTransaction{
+		Name: "Top up EMI", AccountID: other, Amount: 100, Frequency: model.RecurringFrequencyMonthly, IntervalCount: 1, NextDate: end, EndDate: &end,
+	})
+	require.NoError(t, err)
+	require.ErrorIs(t, settle("2026-04-20"), repository.ErrAuditConflict, "a recurring payment is still to come")
+	moved, err := rules.MarkRun(ctx, *rule, "2026-05-01")
+	require.NoError(t, err)
+	require.True(t, moved)
+	require.NoError(t, settle("2026-04-20"), "a finished rule pays nothing more")
 	require.Equal(t, "2026-04-20", *input(other).SettledOn)
 	require.Equal(t, 19100., links().Settlements[0].Calculated)
 	m.transferPair(t, m.checking, m.loan, &m.categories[0], "2026-05-01", -300)
@@ -70,7 +80,7 @@ func TestUnlinkAndSettleLoans(t *testing.T) {
 
 	var closed bool
 	accounts := NewAccountRepository(m.pool)
-	_, err := accounts.Update(ctx, b, other, model.Account{Name: "Top up", Closed: false})
+	_, err = accounts.Update(ctx, b, other, model.Account{Name: "Top up", Closed: false})
 	require.ErrorIs(t, err, repository.ErrInUse)
 	require.NoError(t, reopen())
 	require.NoError(t, m.pool.QueryRow(ctx, `SELECT closed FROM accounts WHERE id=$1`, other).Scan(&closed))

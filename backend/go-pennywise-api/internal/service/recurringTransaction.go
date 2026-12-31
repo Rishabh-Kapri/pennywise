@@ -63,12 +63,14 @@ func recurringBooking(rule model.RecurringTransaction, occurrence model.Date) mo
 	}
 }
 
-func (s *RecurringTransactionService) validateRule(ctx context.Context, rule *model.RecurringTransaction) error {
+// validateRule checks a rule before it's saved. finished says it had already
+// run past its end date and keeps both dates.
+func (s *RecurringTransactionService) validateRule(ctx context.Context, rule *model.RecurringTransaction, finished bool) error {
 	rule.BudgetID = utils.MustBudgetID(ctx)
 	if rule.IntervalCount == 0 {
 		rule.IntervalCount = 1
 	}
-	if err := rule.Validate(); err != nil {
+	if err := rule.Validate(); err != nil && !(finished && errors.Is(err, model.ErrEndBeforeNext)) {
 		return err
 	}
 	err := s.transactions.ValidateBooking(ctx, recurringBooking(*rule, rule.NextDate))
@@ -85,7 +87,7 @@ func (s *RecurringTransactionService) Create(
 	ctx context.Context,
 	rule model.RecurringTransaction,
 ) (*model.RecurringTransaction, error) {
-	if err := s.validateRule(ctx, &rule); err != nil {
+	if err := s.validateRule(ctx, &rule, false); err != nil {
 		return nil, err
 	}
 	created, err := s.repo.Create(ctx, rule.BudgetID, rule)
@@ -100,10 +102,18 @@ func (s *RecurringTransactionService) Update(
 	id uuid.UUID,
 	rule model.RecurringTransaction,
 ) (*model.RecurringTransaction, error) {
-	if err := s.validateRule(ctx, &rule); err != nil {
+	budgetId := utils.MustBudgetID(ctx)
+	finished := false
+	if rule.Finished() {
+		current, err := s.repo.GetById(ctx, budgetId, id)
+		if err != nil {
+			return nil, err
+		}
+		finished = current.Finished() && rule.NextDate == current.NextDate && *rule.EndDate == *current.EndDate
+	}
+	if err := s.validateRule(ctx, &rule, finished); err != nil {
 		return nil, err
 	}
-	budgetId := rule.BudgetID
 	if err := s.repo.Update(ctx, budgetId, id, rule); err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			// the rule itself may be the missing one
