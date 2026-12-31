@@ -51,6 +51,13 @@ earned AS (
  SELECT category_id,greatest(-sum(activity),0)/(SELECT greatest(1,least(3,count(DISTINCT month))) FROM category_flows WHERE budget_id=$1
    AND month<left($2,7) AND month>=to_char($2::text::date-interval '3 months','YYYY-MM') AND activity<>0) AS amount
  FROM category_flows WHERE budget_id=$1 AND month<left($2,7) AND month>=to_char($2::text::date-interval '3 months','YYYY-MM') GROUP BY category_id
+), invested AS (
+ -- Moving money to a deposit or an investment isn't an expense.
+ SELECT t.category_id,greatest(-sum(t.amount),0)/(SELECT greatest(1,least(3,count(DISTINCT month))) FROM category_flows WHERE budget_id=$1
+   AND month<left($2,7) AND month>=to_char($2::text::date-interval '3 months','YYYY-MM') AND activity<>0) AS amount
+ FROM transaction_lines t JOIN accounts a ON a.id=t.account_id AND NOT a.deleted AND a.type IN ` + budgetAccountTypes + ` AND (a.budget_start_date IS NULL OR t.date>=a.budget_start_date::text)
+ JOIN accounts o ON o.id=t.transfer_account_id AND o.type='asset'
+ WHERE t.budget_id=$1 AND NOT t.deleted AND t.status<>'REJECTED' AND left(t.date,7)<left($2,7) AND left(t.date,7)>=to_char($2::text::date-interval '3 months','YYYY-MM') GROUP BY 1
 ), loans AS (
  SELECT lm.account_id,a.name,lm.category_id,p.last,
   (SELECT t.transfer_account_id FROM transactions t WHERE t.account_id=coalesce(g.source_id,lm.account_id) AND t.amount>0 AND NOT t.deleted AND t.transfer_account_id IS NOT NULL ORDER BY t.date DESC LIMIT 1) AS payer,
@@ -74,8 +81,8 @@ SELECT jsonb_build_object(
  'loans',(SELECT coalesce(jsonb_agg(jsonb_build_object('accountId',account_id,'name',name,'payerId',payer,'categoryId',category_id,'lastDate',left(last,10),'terms',terms) ORDER BY name),'[]') FROM loans WHERE terms IS NOT NULL),
  'readyToAssign',(SELECT coalesce(sum(f.total),0) FROM flows f JOIN budgets b ON b.id=$1 WHERE f.category_id=(b.metadata->>'inflowCategoryId')::uuid),
  'owedAccounts',(SELECT coalesce(jsonb_object_agg(e.id,t.account_id),'{}') FROM expected_payments e JOIN transactions t ON t.id=e.transaction_id JOIN open a ON a.id=t.account_id AND a.type IN ` + budgetAccountTypes + ` WHERE e.budget_id=$1),
- 'categories',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',c.id,'name',c.name,'group',coalesce(g.name,''),'budgeted',coalesce(f.budgeted,0),'pace',round(coalesce(f.pace,0),2),'goal',` + categoryGoalJSON("c.id") + `,'available',coalesce(f.available,0),'usual',round(coalesce(u.amount,0),2),'assigned',coalesce(f.assigned,'{}')) ORDER BY c.name),'[]')
-   FROM categories c LEFT JOIN category_groups g ON g.id=c.category_group_id LEFT JOIN flows f ON f.category_id=c.id LEFT JOIN usual u ON u.category_id=c.id JOIN budgets b ON b.id=$1
+ 'categories',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',c.id,'name',c.name,'group',coalesce(g.name,''),'budgeted',coalesce(f.budgeted,0),'pace',round(coalesce(f.pace,0),2),'goal',` + categoryGoalJSON("c.id") + `,'available',coalesce(f.available,0),'received',coalesce(rc.amount,0),'usual',round(coalesce(u.amount,0),2),'invested',round(coalesce(iv.amount,0),2),'assigned',coalesce(f.assigned,'{}')) ORDER BY c.name),'[]')
+   FROM categories c LEFT JOIN category_groups g ON g.id=c.category_group_id LEFT JOIN flows f ON f.category_id=c.id LEFT JOIN (` + categoryReceipts + `) rc ON rc.category_id=c.id AND rc.month=left($2,7) LEFT JOIN usual u ON u.category_id=c.id LEFT JOIN invested iv ON iv.category_id=c.id JOIN budgets b ON b.id=$1
    WHERE c.budget_id=$1 AND NOT c.deleted AND NOT c.is_system AND c.category_group_id IS DISTINCT FROM (b.metadata->>'ccGroupId')::uuid)
 )`
 
@@ -93,7 +100,7 @@ func (r *forecastRepo) SetMinimum(ctx context.Context, b, account uuid.UUID, amo
 	)
 }
 
-func (r *forecastRepo) HealthMonths(ctx context.Context, b uuid.UUID, fund []uuid.UUID, from, to string) ([]model.HealthMonth, error) {
+func (r *forecastRepo) HealthMonths(ctx context.Context, b uuid.UUID, fund, accounts []uuid.UUID, from, to string) ([]model.HealthMonth, error) {
 	return queryValue[[]model.HealthMonth](ctx, r, `WITH months AS (SELECT to_char(m,'YYYY-MM') AS month FROM generate_series(($3||'-01')::date,($4||'-01')::date,interval '1 month') m),
  fixed AS MATERIALIZED (
   SELECT left(t.date,7) AS month,-sum(t.amount) AS amount FROM transactions t JOIN accounts a ON a.id=t.account_id AND NOT a.deleted AND a.type IN `+budgetAccountTypes+`
@@ -103,8 +110,10 @@ func (r *forecastRepo) HealthMonths(ctx context.Context, b uuid.UUID, fund []uui
  ), balances AS MATERIALIZED (
   SELECT left(l.date,7) AS month,sum(l.amount) FILTER (WHERE a.type IN ('checking','savings')) AS cash,sum(l.amount) FILTER (WHERE a.type='creditCard') AS cards
   FROM account_ledger l JOIN accounts a ON a.id=l.account_id AND NOT a.deleted AND a.type IN `+budgetAccountTypes+` WHERE l.budget_id=$1 GROUP BY 1
- ), funds AS MATERIALIZED (SELECT month,sum(budgeted+activity) AS amount FROM category_flows WHERE budget_id=$1 AND category_id=ANY($2) GROUP BY month)
+ ), funds AS MATERIALIZED (SELECT month,sum(budgeted+activity) AS amount FROM category_flows WHERE budget_id=$1 AND category_id=ANY($2) GROUP BY month
+  UNION ALL SELECT left(w.date,7),sum(w.amount) FROM (SELECT budget_id,account_id,date,amount FROM account_ledger
+   UNION ALL SELECT budget_id,account_id,date,amount FROM asset_revaluations) w WHERE w.budget_id=$1 AND w.account_id=ANY($5) GROUP BY 1)
  SELECT coalesce(jsonb_agg(jsonb_build_object('month',m.month,'fixed',coalesce((SELECT amount FROM fixed f WHERE f.month=m.month),0),
   'cash',coalesce((SELECT sum(cash) FROM balances x WHERE x.month<=m.month),0),'cards',coalesce((SELECT sum(cards) FROM balances x WHERE x.month<=m.month),0),
-  'fund',coalesce((SELECT sum(amount) FROM funds x WHERE x.month<=m.month),0)) ORDER BY m.month),'[]') FROM months m`, b, fund, from, to)
+  'fund',coalesce((SELECT sum(amount) FROM funds x WHERE x.month<=m.month),0)) ORDER BY m.month),'[]') FROM months m`, b, fund, from, to, accounts)
 }

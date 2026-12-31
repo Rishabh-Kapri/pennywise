@@ -1,6 +1,7 @@
 import { ArrowLeft, GitMerge, ListMagnifyingGlass, Trash } from '@phosphor-icons/react';
 import { formatBudgetAmount, formatCount } from '@/utils/format';
 import { getLocaleDate } from '@/utils/date.utils';
+import { useIsOrdinaryPayee } from '../hooks/useIsOrdinaryPayee';
 import type { Payee, PayeeRule, PayeeStats } from '../types/payee.types';
 import type { PayeeRuleInput } from '../store/payeeSlice';
 import { formatLastUsed } from '../payeeUtils';
@@ -44,6 +45,7 @@ export function PayeeDetail({
   onDeleteRule,
 }: PayeeDetailProps) {
   const isTransfer = Boolean(payee.transferAccountId);
+  const isOrdinary = useIsOrdinaryPayee()(payee);
   const count = stats?.transactionCount ?? 0;
   const topCategory = stats?.topCategoryId ? categoryNameById[stats.topCategoryId] : undefined;
 
@@ -60,16 +62,18 @@ export function PayeeDetail({
           <p>
             {isTransfer
               ? 'Transfer payee. It belongs to an account, so it can’t be renamed, merged or deleted here.'
-              : payee.createdAt && !payee.createdAt.startsWith('0001')
-                ? `Added ${getLocaleDate(payee.createdAt, { day: 'numeric', month: 'short', year: 'numeric' })}`
-                : 'Payee'}
+              : !isOrdinary
+                ? 'Marks your accounts’ opening balances, so reports keep them out of income. It can’t be merged, deleted or given rules.'
+                : payee.createdAt && !payee.createdAt.startsWith('0001')
+                  ? `Added ${getLocaleDate(payee.createdAt, { day: 'numeric', month: 'short', year: 'numeric' })}`
+                  : 'Payee'}
           </p>
         </div>
         <div className={styles.actions}>
           <Button variant="secondary" onClick={onViewTransactions} disabled={count === 0}>
             <ListMagnifyingGlass size={16} /> Transactions
           </Button>
-          {!isTransfer && (
+          {isOrdinary && (
             <>
               <Button variant="secondary" onClick={onMerge}>
                 <GitMerge size={16} /> Merge
@@ -111,7 +115,7 @@ export function PayeeDetail({
         </div>
       </dl>
 
-      {!isTransfer && (
+      {isOrdinary && (
         <PayeeRules
           payeeId={payee.id}
           rules={rules}

@@ -5,7 +5,7 @@ import { BarChart, Legend, RowBar } from '../../../components/charts';
 import { LoadingStateView } from '../../../components/LoadingStateView';
 import { chartColors, chartSeries } from '../../../theme';
 import { formatCurrency } from '../../../utils/date';
-import { formatPercent, monthLabel } from '../cashFlow';
+import { formatPercent, monthLabel, shareOfIncome } from '../cashFlow';
 import { Dot, Empty, MonthDetail, Section } from './reportParts';
 import { useCashFlowSummary } from '../useCashFlowSummary';
 import { useMonthPick } from '../../../components/useMonthPick';
@@ -66,7 +66,7 @@ export function IncomeReport() {
                 </View>
                 <RowBar value={source.total} max={max} color={colorOf(source.id)} />
                 <AppText variant="caption" tone="faint">
-                  {formatPercent((source.total / (summary.income || 1)) * 100)} of income ·{' '}
+                  {formatPercent(shareOfIncome(source.total, summary.income))} of income ·{' '}
                   {formatCurrency(source.total / monthCount)}/mo · paid {source.activeMonths} of {summary.months.length}{' '}
                   months
                 </AppText>

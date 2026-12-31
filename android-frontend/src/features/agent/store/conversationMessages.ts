@@ -1,4 +1,5 @@
-import type { AgentChatMessage, ConversationMessage, MessageContent, MessagePart } from '../types';
+import { AGENT_ERROR_EVENT } from '../agentEvents';
+import type { AgentChatMessage, ChatRun, ConversationMessage, MessageContent, MessagePart } from '../types';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -80,6 +81,19 @@ export function mergeMessageParts(existingParts: MessagePart[] = [], newParts: M
   return mergedParts;
 }
 
+/** A message's parts, with text that came before the first of them as one. */
+export function orderedParts({ text, parts }: Pick<AgentChatMessage, 'text' | 'parts'>): MessagePart[] {
+  return parts?.length || !text ? (parts ?? []) : [{ type: 'TEXT', content: text }];
+}
+
+/** Adds streamed words to the last part when it is of the same kind, else starts one. */
+export function appendStreamed(parts: MessagePart[], type: 'TEXT' | 'REASONING', text: string): MessagePart[] {
+  const last = parts[parts.length - 1];
+  return last?.type.toUpperCase() === type
+    ? [...parts.slice(0, -1), { ...last, content: `${last.content ?? ''}${text}` }]
+    : [...parts, { type, content: text }];
+}
+
 function mergeMessageText(existingText: string, newText: string) {
   if (!newText.trim()) {
     return existingText;
@@ -119,4 +133,19 @@ export function chatMessagesFromConversationMessages(messages: ConversationMessa
   return Array.from(groupedMessages.values()).filter(
     (chatMessage) => chatMessage.text.trim() !== '' || (chatMessage.parts?.length ?? 0) > 0
   );
+}
+
+/**
+ * A chat's saved messages. While its last answer is still coming, the question
+ * and what was streamed stay as shown; so does an error, which is never saved.
+ */
+export function withUnsaved(saved: AgentChatMessage[], shown: AgentChatMessage[], run?: ChatRun) {
+  const last = shown[shown.length - 1];
+  const failed = last?.eventName === AGENT_ERROR_EVENT;
+  if (!failed && !run?.isActive) return saved;
+  const runId = failed ? last.runId : run?.id;
+  if (!failed && runId && saved.some((message) => message.role === 'assistant' && message.runId === runId)) return saved;
+  const asked = shown.map((message) => message.role).lastIndexOf('user');
+  if (asked < 0) return saved;
+  return [...saved.filter((message) => !runId || message.runId !== runId), ...shown.slice(asked)];
 }

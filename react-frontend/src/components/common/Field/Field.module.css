@@ -54,6 +54,10 @@
   resize: vertical;
 }
 
+/* Two selects side by side: a month and its year. */
+.month { display: flex; gap: 0.5rem; min-width: 0; }
+.month > * { flex: 1 1 0; }
+
 .selectWrap {
   position: relative;
   display: inline-flex;

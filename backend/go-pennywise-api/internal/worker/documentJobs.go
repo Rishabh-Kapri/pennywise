@@ -95,3 +95,17 @@ func receiptSave(deps Deps) jobrunner.HandlerFunc {
 		return nil, deps.Receipts.Save(ctx, p.UploadID)
 	})
 }
+
+// jobsPrune handles model.JobTypeJobsPrune. Its result is how many jobs it cleared.
+func jobsPrune(deps Deps) jobrunner.HandlerFunc {
+	return jobrunner.ForBudget(func(
+		ctx context.Context, _ *job.Job, _ uuid.UUID,
+		p model.JobsPrune,
+	) (any, error) {
+		cleared, err := deps.Cleanup.Run(ctx, p.KeepDays)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]int{"cleared": cleared}, nil
+	})
+}

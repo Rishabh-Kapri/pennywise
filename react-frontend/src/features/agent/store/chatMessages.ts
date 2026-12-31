@@ -1,48 +1,55 @@
 import { AgentMessageKind } from '../protocol';
-import type { AgentChatMessage, AgentState, MessagePart } from '../types/agent.types';
+import type { AgentChatMessage, AgentState, ChatRun, MessagePart } from '../types/agent.types';
 
 export function nextMessageID(state: AgentState, prefix: string) {
   state.nextMessageId += 1;
   return `${prefix}-${state.nextMessageId}`;
 }
 
-export function appendAssistantMessage(state: AgentState, message: Omit<AgentChatMessage, 'id' | 'role'>) {
-  state.messages.push({
+/** A chat's messages: the open one's, or those of one kept in the history. */
+export function messagesOf(state: AgentState, conversationId: string) {
+  return conversationId === state.currentConversationId
+    ? state.messages
+    : state.chatHistoryById[conversationId]?.messages;
+}
+
+export function appendAssistantMessage(
+  state: AgentState,
+  messages: AgentChatMessage[],
+  message: Omit<AgentChatMessage, 'id' | 'role'>,
+) {
+  messages.push({
     id: nextMessageID(state, 'agent-message'),
     role: 'assistant',
     ...message,
   });
 }
 
-export function lastRunId(messages: AgentChatMessage[]) {
-  return [...messages].reverse().find((message) => message.runId)?.runId ?? null;
-}
-
-function findAssistantMessageForStream(state: AgentState, messageId?: string) {
+function findAssistantMessageForStream(messages: AgentChatMessage[], messageId?: string) {
   if (messageId) {
-    return [...state.messages]
+    return [...messages]
       .reverse()
       .find(
         (message) =>
           message.role === 'assistant' && (message.streamMessageId === messageId || message.id === messageId),
       );
   }
-  const lastMessage = state.messages[state.messages.length - 1];
+  const lastMessage = messages[messages.length - 1];
   return lastMessage?.role === 'assistant' ? lastMessage : undefined;
 }
 
 /** The message a stream event belongs to, started here when it's the first one. */
-export function streamTarget(state: AgentState, messageId?: string) {
-  const existing = findAssistantMessageForStream(state, messageId);
+export function streamTarget(state: AgentState, messages: AgentChatMessage[], messageId?: string, runId?: string) {
+  const existing = findAssistantMessageForStream(messages, messageId);
   if (existing) return existing;
-  appendAssistantMessage(state, {
+  appendAssistantMessage(state, messages, {
     eventName: AgentMessageKind.text,
     text: '',
     parts: [],
-    runId: state.currentRunId ?? undefined,
+    runId,
     streamMessageId: messageId,
   });
-  return state.messages[state.messages.length - 1];
+  return messages[messages.length - 1];
 }
 
 export function appendStreamText(message: AgentChatMessage, text: string) {
@@ -57,10 +64,10 @@ export function appendStreamText(message: AgentChatMessage, text: string) {
   }
 }
 
-export function updateToolPart(state: AgentState, incoming: MessagePart, messageId?: string) {
+export function updateToolPart(messages: AgentChatMessage[], incoming: MessagePart, messageId?: string) {
   // A provider may send the tool name before its call ID. Match that pending
   // entry when the completed event arrives, then keep its original position.
-  const candidates = state.messages.filter(
+  const candidates = messages.filter(
     (message) => message.role === 'assistant' && (!messageId || message.streamMessageId === messageId),
   );
   for (const message of candidates) {
@@ -80,4 +87,19 @@ export function updateToolPart(state: AgentState, incoming: MessagePart, message
     }
   }
   return false;
+}
+
+/**
+ * A chat's saved messages. While its last answer is still coming, the question
+ * and what was streamed stay as shown; so does an error, which is never saved.
+ */
+export function withUnsaved(saved: AgentChatMessage[], shown: AgentChatMessage[], run?: ChatRun) {
+  const last = shown[shown.length - 1];
+  const failed = last?.eventName === AgentMessageKind.error;
+  if (!failed && !run?.isActive) return saved;
+  const runId = failed ? last.runId : run?.id;
+  if (!failed && runId && saved.some((message) => message.role === 'assistant' && message.runId === runId)) return saved;
+  const asked = shown.map((message) => message.role).lastIndexOf('user');
+  if (asked < 0) return saved;
+  return [...saved.filter((message) => !runId || message.runId !== runId), ...shown.slice(asked)];
 }

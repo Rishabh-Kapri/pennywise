@@ -20,7 +20,11 @@ var ErrNotAllowed = errs.New(errs.CodeAIModelNotAllowed,
 
 // totalsTools are the tools whose results are totals or no money at all. A
 // model that may not see single transactions gets only these.
-var totalsTools = []string{"get_today", "get_budget_info", "get_spending_summary", "update_working_memory"}
+var totalsTools = []string{
+	"get_today", "find", "summarize_money", "get_budget", "get_net_worth", "update_working_memory",
+	// Older chats have answers from these; no model is offered them now.
+	"get_budget_info", "get_spending_summary",
+}
 
 // PurchasesTool is the tool that returns what was read off receipts.
 const PurchasesTool = "find_purchases"
@@ -41,7 +45,7 @@ var (
 	columnNameRe = regexp.MustCompile(`(?i)\bas\s+"?\w+"?`)
 	sqlWords     = []string{"where", "join", "left", "right", "inner", "outer", "full", "cross", "on", "group", "order", "limit", "union", "having", "using", "natural"}
 	// countKeys are the numbers in tool results that aren't money.
-	countKeys = []string{"transactionCount", "count", "limit", "month", "year"}
+	countKeys = []string{"transactionCount", "transactions", "more_matches", "count", "limit", "month", "year"}
 )
 
 // Session filters one call: it knows the model's rule and the aliases given so
@@ -64,6 +68,9 @@ func NewSession(rules model.LLMPrivacy, purpose model.LLMUsagePurpose) *Session 
 	task := purpose.PrivacyTask()
 	return &Session{rule: rules.Rule(task), task: task, purpose: purpose, names: newAliases()}
 }
+
+// Purpose is what the call is for.
+func (s *Session) Purpose() model.LLMUsagePurpose { return s.purpose }
 
 // Purchases reports whether the model may see what was read off receipts.
 func (s *Session) Purchases() bool { return s.purchases }
@@ -146,6 +153,7 @@ func (s *Session) Request(req model.ChatRequest) (model.ChatRequest, error) {
 				message.Content[j].Text = s.Text(block.Text)
 			}
 		}
+		message.Reasoning = s.Text(message.Reasoning)
 		message.ToolCalls = slices.Clone(message.ToolCalls)
 		for j, call := range message.ToolCalls {
 			calls[call.ID] = call
@@ -205,6 +213,7 @@ func (s *Session) ToolResult(call model.ToolCall, result model.ToolResult) model
 		withheld = withheldRows
 	case name == PurchasesTool && !s.purchases:
 		withheld = withheldPurchases
+	// No model is offered this tool now; older chats still hold its results.
 	case name == "execute_sql" && !s.rule.Notes && !result.IsError && readsNotes(call.Arguments):
 		withheld = withheldNotes
 	}
@@ -245,7 +254,7 @@ func (s *Session) value(key string, value any, hideNumbers bool) any {
 		out := make(map[string]any, len(v))
 		for k, item := range v {
 			// A summary's own note explains it; a row's note is the user's.
-			if k == "note" && !s.rule.Notes && key != "" {
+			if (k == "note" && key != "" || k == "notes") && !s.rule.Notes {
 				continue
 			}
 			out[k] = s.value(k, item, hideNumbers)

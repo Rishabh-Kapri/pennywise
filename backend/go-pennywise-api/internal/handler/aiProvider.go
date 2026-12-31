@@ -35,6 +35,14 @@ func (h AIProviderHandler) Upsert(c *gin.Context) {
 	}
 }
 
+func (h AIProviderHandler) SetPrivacy(c *gin.Context) {
+	var body model.SetUserLLMModelPrivacyRequest
+	if userID, ok := currentUser(c); ok && bindJSON(c, &body) {
+		provider, err := h.Service.SetPrivacy(c.Request.Context(), userID, model.LLMProviderName(c.Param("provider")), body.Privacy)
+		aiProviderErrors.answer(c, http.StatusOK, provider, err)
+	}
+}
+
 func (h AIProviderHandler) Delete(c *gin.Context) {
 	if userID, ok := currentUser(c); ok {
 		err := h.Service.Delete(c.Request.Context(), userID, model.LLMProviderName(c.Param("provider")))

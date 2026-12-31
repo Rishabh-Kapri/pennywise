@@ -22,6 +22,12 @@ func (m *mockWebsocketService) SendNotification(ctx context.Context, budgetId uu
 	return m.Called(ctx, budgetId, eventName, data).Error(0)
 }
 
+func (m *mockWebsocketService) Resync(ctx context.Context) { m.Called(ctx) }
+
+func (m *mockWebsocketService) NotifyUser(ctx context.Context, budgetID, userID uuid.UUID, eventName string, data any) error {
+	return m.Called(ctx, budgetID, userID, eventName, data).Error(0)
+}
+
 func (m *mockWebsocketService) GetSessions(ctx context.Context) service.WebsocketSessionsResponse {
 	args := m.Called(ctx)
 	return args.Get(0).(service.WebsocketSessionsResponse)

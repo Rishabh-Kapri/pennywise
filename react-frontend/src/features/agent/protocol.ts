@@ -39,7 +39,7 @@ export function conversationIdFromRoom(roomId: string | undefined): string | und
 type AgentMessageListener = (message: WebSocketMessage) => void;
 const listeners = new Set<AgentMessageListener>();
 
-/** Called by the websocket for every agent message in the current room. */
+/** Called by the websocket for every message about one of the user's chats. */
 export function publishAgentMessage(message: WebSocketMessage) {
   for (const listener of listeners) listener(message);
 }
@@ -72,56 +72,7 @@ export function agentRoomSubscription(budgetId: string, userId: string, streamId
   };
 }
 
-function valueFromData(data: unknown, key: string) {
-  if (!data || typeof data !== 'object' || !(key in data)) {
-    return undefined;
-  }
-
-  const value = (data as Record<string, unknown>)[key];
-  return typeof value === 'string' ? value : undefined;
-}
-
-export function isForAgentRoom(
-  message: WebSocketMessage,
-  budgetId: string,
-  userId?: string,
-  streamId?: string | null,
-) {
-  if (message.budgetId !== budgetId) {
-    return false;
-  }
-
-  const messageUserId = message.userId ?? valueFromData(message.data, 'userId');
-  if (userId && messageUserId && messageUserId !== userId) {
-    return false;
-  }
-
-  // If we don't have a known streamId yet (e.g. the run was just dispatched
-  // and the fulfilled action hasn't propagated to the ref), allow the message
-  // through on a budget+user match alone so we don't drop early stream events.
-  if (!streamId) {
-    return true;
-  }
-
-  const messageStreamId = message.streamId ?? valueFromData(message.data, 'streamId');
-  const messageRoomId = message.roomId ?? valueFromData(message.data, 'roomId');
-
-  const expectedRoomId = userId ? agentRoomId(budgetId, userId, streamId) : undefined;
-
-  // Only reject on a stream/room mismatch when the incoming message explicitly
-  // carries those fields — if they are absent, fall through and allow.
-  if (messageStreamId && messageStreamId !== streamId) {
-    // Also accept if the message room contains our streamId (handles cases
-    // where the message carries the new run's streamId before our ref updates).
-    const roomContainsStream = messageRoomId?.includes(streamId) ?? false;
-    if (!roomContainsStream) {
-      return false;
-    }
-  }
-
-  if (expectedRoomId && messageRoomId && messageRoomId !== expectedRoomId) {
-    return false;
-  }
-
-  return true;
+/** Whether a message is about one of the user's own chats in this budget. */
+export function isOwnAgentMessage(message: WebSocketMessage, budgetId: string, userId?: string) {
+  return Boolean(userId) && message.roomId?.startsWith(`${budgetId}:${userId}:chat/`) === true;
 }

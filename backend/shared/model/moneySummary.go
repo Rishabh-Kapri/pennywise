@@ -28,6 +28,8 @@ type Named struct {
 	Hidden  bool
 	System  bool
 	Deleted bool
+	// Description is what the user puts in a category, in their own words.
+	Description string
 }
 
 // MoneyFlow picks what a summary adds up.
@@ -48,6 +50,8 @@ const (
 	GroupByAccount       MoneyGrouping = "account"
 	GroupByTag           MoneyGrouping = "tag"
 	GroupByMonth         MoneyGrouping = "month"
+	// GroupByCategoryMonth has a row for each category in each month.
+	GroupByCategoryMonth MoneyGrouping = "category_by_month"
 )
 
 // MoneySummaryQuery follows the cash flow report: spending is net of refunds,
@@ -69,6 +73,8 @@ type MoneySummaryQuery struct {
 type MoneySummaryRow struct {
 	// ID is nil for rows without one, such as uncategorized spending.
 	ID *uuid.UUID
+	// CategoryID is the usual category of a payee, when grouping by payee.
+	CategoryID *uuid.UUID
 	// Month is set when grouping by month, YYYY-MM.
 	Month  string
 	Amount float64

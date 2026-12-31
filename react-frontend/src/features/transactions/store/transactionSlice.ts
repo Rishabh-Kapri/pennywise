@@ -179,9 +179,14 @@ export const bulkApproveTransactions = createAsyncThunk<{ approved: number }, st
   },
 );
 
-export const bulkDeleteTransactions = createAsyncThunk<{ deleted: number }, string[]>(
+/** Deletes all of them, or none if one is no longer at the version it was ticked at. */
+export const bulkDeleteTransactions = createAsyncThunk<{ deleted: number }, Record<string, number | undefined>>(
   'transactions/bulkDeleteTransactions',
-  async (ids) => apiClient.post<{ deleted: number }, { ids: string[] }>('transactions/bulk-delete', { ids }),
+  async (versions) => {
+    if (Object.values(versions).some((version) => version == null)) throw new Error('Refresh to load current versions.');
+    const body = { ids: Object.keys(versions), versions };
+    return apiClient.post<{ deleted: number }, typeof body>('transactions/bulk-delete', body);
+  },
 );
 
 export const createTransaction = createAsyncThunk<TransactionDTO, TransactionDTO>(

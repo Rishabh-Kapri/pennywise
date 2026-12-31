@@ -12,6 +12,9 @@ const (
 	StopReasonToolUse   StopReason = "tool_use"
 	StopReasonMaxTokens StopReason = "max_tokens"
 	StopReasonError     StopReason = "error"
+	// StopReasonRepeating is ours: the model wrote the same thing over and over,
+	// so its answer was cut off.
+	StopReasonRepeating StopReason = "repeating"
 )
 
 type ChatType string
@@ -64,6 +67,8 @@ type AgentMessage struct {
 	ToolCalls  []ToolCall
 	ToolResult *ToolResult
 	Name       string
+	// Reasoning is what the model thought before the tool calls of this run.
+	Reasoning string
 }
 
 type ChatRequest struct {

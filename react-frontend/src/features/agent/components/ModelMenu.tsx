@@ -1,21 +1,20 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { CaretDownIcon } from '@phosphor-icons/react';
+import { Link } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
+import { AI_PROVIDERS } from '@/features/onboarding/aiProviders';
+import type { AIProviderName } from '@/features/onboarding/types';
 import { useCloseOutside } from '@/hooks/useCloseOutside';
 import {
+  fetchAgentModels,
+  selectAgentModels,
   selectCurrentAgentConversationId,
   selectSelectedAgentModelKey,
   setSelectedAgentModel,
 } from '../store/agentSlice';
-import { AGENT_MODEL_OPTIONS } from '../store/agentModels';
+import { chosenModel, modelKey, shortModelName } from '../chatModels';
 import styles from './ModelMenu.module.css';
-
-function modelKeyFromMetadata(model: unknown) {
-  if (typeof model !== 'string') return undefined;
-  const [provider, modelName] = model.split('/');
-  if (!provider || !modelName) return undefined;
-  return AGENT_MODEL_OPTIONS.find((option) => option.provider === provider && option.modelName === modelName)?.key;
-}
 
 interface ModelMenuProps {
   isOpen: boolean;
@@ -30,12 +29,19 @@ export function ModelMenu({ isOpen, setIsOpen, disabled, metadata }: ModelMenuPr
   const dispatch = useAppDispatch();
   const conversationId = useAppSelector(selectCurrentAgentConversationId);
   const selectedKey = useAppSelector(selectSelectedAgentModelKey);
-  const selected = AGENT_MODEL_OPTIONS.find((option) => option.key === selectedKey) ?? AGENT_MODEL_OPTIONS[0];
+  const models = useAppSelector(selectAgentModels);
+  const budgetId = useAppSelector(selectSelectedBudget)?.id;
+  const selected = chosenModel(models ?? [], selectedKey);
   const syncedConversation = useRef<string | null>(null);
   const menuRef = useCloseOutside<HTMLDivElement>(
     isOpen,
     useCallback(() => setIsOpen(false), [setIsOpen]),
   );
+
+  // Again each time the menu opens or closes: one may have just been added in Settings.
+  useEffect(() => {
+    if (budgetId) void dispatch(fetchAgentModels());
+  }, [dispatch, budgetId, isOpen]);
 
   const metadataModel = metadata?.model ?? metadata?.defaultModel;
   useEffect(() => {
@@ -44,9 +50,8 @@ export function ModelMenu({ isOpen, setIsOpen, disabled, metadata }: ModelMenuPr
     syncedConversation.current = conversationId;
     if (!conversationId) return;
 
-    const modelKey = modelKeyFromMetadata(metadataModel);
-    if (modelKey && modelKey !== selectedKey) dispatch(setSelectedAgentModel(modelKey));
-  }, [conversationId, dispatch, metadataModel, selectedKey]);
+    if (typeof metadataModel === 'string') dispatch(setSelectedAgentModel(metadataModel));
+  }, [conversationId, dispatch, metadataModel]);
 
   return (
     <div ref={menuRef} className={styles.modelMenu}>
@@ -55,26 +60,34 @@ export function ModelMenu({ isOpen, setIsOpen, disabled, metadata }: ModelMenuPr
         className={styles.modelButton}
         aria-haspopup="menu"
         aria-expanded={isOpen}
-        title={selected.label}
+        title={selected?.name}
         disabled={disabled}
         onClick={() => setIsOpen(!isOpen)}>
-        <span>{selected.shortLabel ?? selected.label}</span>
+        <span>{selected ? shortModelName(selected) : models ? 'No model' : 'Model'}</span>
         <CaretDownIcon size={14} aria-hidden />
       </button>
       {isOpen && (
         <div className={styles.modelPopover} role="menu" aria-label="Agent model">
-          {AGENT_MODEL_OPTIONS.map((option) => (
+          {models?.length === 0 && (
+            <p className={styles.modelEmpty}>
+              No chat model is set up. The budget's owner can add one in{' '}
+              <Link to="/settings?section=ai">Settings</Link>.
+            </p>
+          )}
+          {models?.map((model) => (
             <button
-              key={option.key}
+              key={modelKey(model)}
               type="button"
-              role="menuitem"
-              className={`${styles.modelOption} ${option.key === selectedKey ? styles.modelOptionActive : ''}`}
+              role="menuitemradio"
+              aria-checked={model === selected}
+              className={`${styles.modelOption} ${model === selected ? styles.modelOptionActive : ''}`}
               onClick={() => {
                 if (disabled) return;
-                dispatch(setSelectedAgentModel(option.key));
+                dispatch(setSelectedAgentModel(modelKey(model)));
                 setIsOpen(false);
               }}>
-              {option.label}
+              <span>{model.name}</span>
+              <small>{AI_PROVIDERS[model.provider as AIProviderName]?.label ?? model.provider}</small>
             </button>
           ))}
         </div>

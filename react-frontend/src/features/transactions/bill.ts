@@ -40,9 +40,6 @@ export interface Bill {
 /** The most pages the server reads (service.MaxReceiptPages). */
 export const MAX_BILL_PAGES = 8;
 
-/** How often to look while a bill is being read. */
-export const BILL_POLL_MS = 3000;
-
 /** Bills that were being read and no longer are, so the transaction list is out of date. */
 export const settled = (before: readonly Bill[], now: readonly Bill[]): boolean =>
   before.some((bill) => bill.status === 'reading' && now.some((next) => next.id === bill.id && next.status !== 'reading'));

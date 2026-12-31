@@ -35,7 +35,7 @@ const kinds: Record<string, { title: string; hint: string }> = {
   recurring: { title: 'Recurring transactions', hint: 'Delete them, even if they are paused.' },
   statements: { title: 'Statements', hint: 'Delete them, or match them to another account.' },
   linkedLoans: { title: 'Linked loans', hint: 'They share an EMI with this loan, or did.' },
-  goals: { title: 'Goals', hint: 'Delete them, or choose another loan to pay off.' }
+  goals: { title: 'Goals', hint: 'Edit them to use another account or loan, or delete them.' }
 };
 
 /** Shows what uses an account, and deletes it once nothing does. The web's DeleteAccount. */

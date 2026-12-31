@@ -105,8 +105,8 @@ func (r Receipts) now(ctx context.Context, budgetID, transactionID uuid.UUID) (p
 	}
 	things := []string{}
 	for _, it := range read.Receipt.Items {
-		if it.What != "" && it.Amount > 0 && !slices.Contains(things, it.What) {
-			things = append(things, it.What)
+		if name := ThingBought(it.What, it.Name); name != "" && it.Amount > 0 && !slices.Contains(things, name) {
+			things = append(things, name)
 		}
 	}
 	if len(things) == 0 {
@@ -131,6 +131,19 @@ func (r Receipts) now(ctx context.Context, budgetID, transactionID uuid.UUID) (p
 		},
 		answers: answers(*read, *txn),
 	}, nil
+}
+
+// ThingBought is how an item is remembered: in plain words, with the name on the
+// receipt, which has the brand people ask by: "milk (AMUL TAAZA 500ML)".
+func ThingBought(what, printed string) string {
+	what, printed = oneLine(what), oneLine(printed)
+	switch {
+	case what == "" || strings.EqualFold(what, printed):
+		return printed
+	case printed == "":
+		return what
+	}
+	return what + " (" + printed + ")"
 }
 
 func (r Receipts) save(ctx context.Context, budgetID, transactionID uuid.UUID, p purchase) error {

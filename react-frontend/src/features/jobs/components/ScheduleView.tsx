@@ -8,6 +8,7 @@ import { formatAgo, formatTime } from '../jobTime';
 import { fetchJobSchedules } from '../scheduleApi';
 import type { JobStatus } from '../types/job.types';
 import type { JobSchedule, JobScheduleList, JobScheduleRun } from '../types/schedule.types';
+import { JobCleanupCard } from './JobCleanupCard';
 import parts from './JobParts.module.css';
 import styles from './Schedules.module.css';
 
@@ -75,7 +76,7 @@ function ScheduleRow({ schedule }: { schedule: JobSchedule }) {
   );
 }
 
-/** The budget's recurring jobs. Read only. */
+/** The budget's recurring jobs, and whether its old ones are cleared. */
 export function ScheduleView() {
   const budgetId = useAppSelector((state) => state.budgets.selectedBudget?.id);
   const [list, setList] = useState<JobScheduleList | null>(null);
@@ -111,7 +112,7 @@ export function ScheduleView() {
       </div>
     );
   }
-  if (list.schedules.length === 0) return <div className={parts.empty}>Nothing runs on a schedule yet.</div>;
+  if (list.schedules.length === 0 && !list.cleanup) return <div className={parts.empty}>Nothing runs on a schedule yet.</div>;
 
   return (
     <div className={styles.root}>
@@ -121,11 +122,16 @@ export function ScheduleView() {
           <Link to="/settings?section=mail">Mail settings</Link> to turn its renewal off.
         </p>
       )}
-      <ul className={styles.list}>
-        {list.schedules.map((schedule) => (
-          <ScheduleRow key={schedule.id} schedule={schedule} />
-        ))}
-      </ul>
+      {list.schedules.length > 0 && (
+        <ul className={styles.list}>
+          {list.schedules.map((schedule) => (
+            <ScheduleRow key={schedule.id} schedule={schedule} />
+          ))}
+        </ul>
+      )}
+      {list.cleanup && (
+        <JobCleanupCard key={budgetId} initial={list.cleanup} lastRun={({ lastRun }) => <LastRun run={lastRun} />} />
+      )}
     </div>
   );
 }

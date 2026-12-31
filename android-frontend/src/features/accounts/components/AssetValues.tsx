@@ -15,7 +15,8 @@ const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${formatCurren
 
 /** Dated values of an asset, apart from the money moved in and out. */
 export function AssetValues({ account, onSaved }: { account: Account; onSaved: () => void }) {
-  const canEdit = useCanEdit();
+  const editor = useCanEdit();
+  const canEdit = editor && !account.closed;
   const { values, busy, error, save, retry } = useAssetValues(account.id ?? '', account.balance ?? 0, onSaved);
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(() => todayKey());
@@ -38,6 +39,7 @@ export function AssetValues({ account, onSaved }: { account: Account; onSaved: (
           ? "Update this when the asset's worth changes. It counts in net worth, never as income, spending or money to assign."
           : `${formatCurrency(moneyIn)} moved in · ${signed(account.value - moneyIn)} change in value`}
       </Caption>
+      {editor && account.closed ? <Caption>Reopen this account to change its values.</Caption> : null}
       {!canEdit ? null : open ? (
         <>
           <TextField label="Worth ₹" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />

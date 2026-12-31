@@ -23,3 +23,42 @@ test('an asset value changes net worth, not the budget', async ({ page }) => {
   await section.getByRole('button', { name: 'Remove' }).first().click();
   await expect(section.getByText('+₹1,000 change in value')).toBeVisible();
 });
+
+test('closed assets keep their valuation until reopened', async ({ page }, info) => {
+  const api = await demo(page);
+  const name = `Sold equipment ${Date.now()}`;
+  const { id } = await api.post('accounts', { name, type: 'asset' });
+  const account = async () => (await api.get('accounts')).find((a: { id: string }) => a.id === id);
+  await api.post('transactions', {
+    date: day(1), accountId: api.checking.id, payeeId: (await account()).transferPayeeId, amount: -6000,
+  });
+  const path = `accounts/${id}/valuations`;
+  const worth = async () => (await api.get(`reports/networth?accountIds=${id}`)).months.at(-1).assets;
+  const asOf = day(0);
+  await api.put(path, { asOf, value: 0 });
+  await api.patch(`accounts/${id}`, { name, closed: true });
+  expect(await worth()).toBe(0);
+  const history = await api.get(path);
+  for (const value of [null, 500]) {
+    const response = await api.send('PUT', path, { asOf, value });
+    console.log('PUT', { asOf, value }, response.status(), await response.text(), 'assets', await worth());
+    expect(response.status()).toBe(409);
+    expect(await api.get(path)).toEqual(history);
+    expect(await worth()).toBe(0);
+    expect((await account()).closed).toBe(true);
+  }
+
+  await page.goto(`/accounts?account=${id}`);
+  const section = page.getByRole('region', { name: 'Value' });
+  await expect(section.getByText('First value')).toBeVisible();
+  await expect(section.getByText('Reopen this account to change its values.')).toBeVisible();
+  await expect(section.getByLabel('Worth ₹')).toHaveCount(0);
+  await expect(section.getByRole('button', { name: 'Remove' })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('closed-asset.png'), fullPage: true });
+
+  await api.patch(`accounts/${id}`, { name, closed: false });
+  await page.reload();
+  await section.getByRole('button', { name: 'Remove' }).click();
+  await expect(section.getByText('First value')).toHaveCount(0);
+  expect(await worth()).toBe(6000);
+});

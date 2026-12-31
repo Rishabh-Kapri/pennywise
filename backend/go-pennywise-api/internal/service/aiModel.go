@@ -154,6 +154,21 @@ func (s *AIModelService) SetPricing(
 	return s.repo.SetPricing(ctx, userID, id, pricing)
 }
 
+// SetLimits replaces the model's token limits.
+func (s *AIModelService) SetLimits(
+	ctx context.Context,
+	userID, id uuid.UUID,
+	limits model.LLMModelLimits,
+) (*model.UserLLMModel, error) {
+	if s.isDemoUser(ctx, userID) {
+		return nil, ErrAIProviderReadOnly
+	}
+	if !limits.Valid() {
+		return nil, fmt.Errorf("%w: a reply limit is 1 token or more, and a context %d or more", ErrInvalidAIModel, model.MinContextWindow)
+	}
+	return s.repo.SetLimits(ctx, userID, id, limits)
+}
+
 // SetPrivacy replaces what the model may be sent for each task.
 func (s *AIModelService) SetPrivacy(
 	ctx context.Context,

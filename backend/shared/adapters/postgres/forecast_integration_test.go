@@ -53,7 +53,7 @@ func TestForecastBase(t *testing.T) {
 		}
 	}
 
-	months, err := repo.HealthMonths(ctx, b, []uuid.UUID{m.categories[0]}, "2026-05", "2026-06")
+	months, err := repo.HealthMonths(ctx, b, []uuid.UUID{m.categories[0]}, nil, "2026-05", "2026-06")
 	require.NoError(t, err)
 	require.Equal(t, []model.HealthMonth{{Month: "2026-05", Cash: 142000, Fund: -9000}, {Month: "2026-06", Cash: 137000, Fund: -5000}}, months)
 
@@ -66,7 +66,7 @@ func TestForecastBase(t *testing.T) {
 	require.Empty(t, got.Income)
 	require.Empty(t, got.Loans)
 	mustExec(t, m.pool, `UPDATE recurring_transactions SET payee_id=$2,amount=-1 WHERE budget_id=$1 AND amount<0`, b, m.payee)
-	months, err = repo.HealthMonths(ctx, b, nil, "2026-05", "2026-05")
+	months, err = repo.HealthMonths(ctx, b, nil, nil, "2026-05", "2026-05")
 	require.NoError(t, err)
 	require.Equal(t, 3000., months[0].Fixed, "history counts from before the rule")
 	require.NoError(t, repo.SetMinimum(ctx, b, m.checking, 0))

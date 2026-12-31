@@ -28,6 +28,13 @@ const splitTransactionJSON = `(` + expectedTransactionJSON + `||jsonb_build_obje
 // outside the user's own accounts.
 const postedCredit = `t.amount>0 AND NOT t.deleted AND t.status<>'REJECTED' AND t.transfer_account_id IS NULL`
 
+// lockCredit makes writes that use a credit take turns, so an EMI and a refund
+// can't both take it. Check what uses it in a later statement: this one doesn't
+// see what the previous holder wrote. It does nothing outside a transaction.
+func (r *BaseRepository) lockCredit(ctx context.Context, budget, credit uuid.UUID) error {
+	return r.exec(ctx, `SELECT FROM transactions WHERE id=$1 AND budget_id=$2 FOR NO KEY UPDATE`, credit, budget)
+}
+
 // fullAmount holds when credit gives back all of source. Banks round, so up to
 // a rupee either way counts.
 const fullAmount = `abs(credit.amount::numeric+source.amount::numeric)<1`
@@ -57,17 +64,27 @@ const expectedRanking = `SELECT t.*,round(t.amount::numeric,2)=e.amount-e.receiv
  FROM transactions t LEFT JOIN transactions source ON source.id=e.transaction_id
  WHERE t.budget_id=e.budget_id AND ` + postedCredit + `
  AND t.date>=coalesce(source.date,(e.created_at-interval '30 days')::date::text)
- AND NOT EXISTS (SELECT FROM expected_payment_matches m WHERE m.transaction_id=t.id)`
+ AND NOT EXISTS (SELECT FROM expected_payment_matches m WHERE m.transaction_id=t.id)
+ AND NOT EXISTS (SELECT FROM emi_plans o JOIN transactions s ON s.id=o.purchase_id AND NOT s.deleted WHERE o.credit_id=t.id)`
 
 const expectedRows = `SELECT p.*,replace(replace(replace(p.party,'\','\\'),'%','\%'),'_','\_') AS pattern,
  coalesce((SELECT sum(t.amount)::numeric(14,2) FROM expected_payment_matches m JOIN transactions t ON t.id=m.transaction_id AND ` + postedCredit + `
   WHERE m.expected_id=p.id),0) AS received
  FROM expected_payments p WHERE p.budget_id=$1`
 
+// refundLimit is the most a single refund can claim on purchase t. Stopping
+// an expectation releases its amount, as in the refund notice picker.
+func refundLimit(except string) string {
+	return `-t.amount::numeric(14,2)-coalesce((SELECT sum(f.amount) FROM expected_payments f
+ WHERE f.transaction_id=t.id AND f.kind='refund' AND f.closed_at IS NULL AND f.id IS DISTINCT FROM ` + except + `),0)`
+}
+
 func (r *expectedPaymentRepo) ExpectedPayments(ctx context.Context, b uuid.UUID, transaction *uuid.UUID, today string) ([]model.ExpectedPayment, error) {
 	return queryValue[[]model.ExpectedPayment](ctx, r, `WITH e AS (`+expectedRows+`
   AND ($2::uuid IS NULL OR p.transaction_id=$2 OR p.id IN (SELECT expected_id FROM expected_payment_matches WHERE transaction_id=$2)))
  SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'kind',e.kind,'party',e.party,'amount',e.amount,'received',e.received,
+  'refundLimit',CASE WHEN e.kind='refund' AND e.closed_at IS NULL THEN
+   (SELECT greatest(0,`+refundLimit("e.id")+`,least(e.amount,-t.amount::numeric(14,2))) FROM transactions t WHERE t.id=e.transaction_id) END,
   'dueDate',e.due_date,'note',e.note,'status',s.status,
   'transaction',(SELECT `+splitTransactionJSON+` FROM transactions t WHERE t.id=e.transaction_id),
   'matches',(SELECT coalesce(jsonb_agg(`+splitTransactionJSON+` ORDER BY t.date),'[]') FROM expected_payment_matches m JOIN transactions t ON t.id=m.transaction_id
@@ -90,6 +107,37 @@ func (r *expectedPaymentRepo) ExpectedCandidates(ctx context.Context, b, id uuid
 }
 
 func (r *expectedPaymentRepo) SaveExpected(ctx context.Context, op model.AuditOperation, id uuid.UUID, in model.ExpectedPaymentInput, create bool) error {
+	return r.InTx(ctx, func(ctx context.Context) error {
+		return r.saveExpected(ctx, op, id, in, create)
+	})
+}
+
+func (r *expectedPaymentRepo) saveExpected(ctx context.Context, op model.AuditOperation, id uuid.UUID, in model.ExpectedPaymentInput, create bool) error {
+	var before float64
+	var open bool
+	if !create {
+		// Edits cannot change the kind or purchase. Use the stored values.
+		err := r.Executor(ctx).QueryRow(ctx, `SELECT amount,kind,transaction_id,closed_at IS NULL FROM expected_payments
+ WHERE id=$1 AND budget_id=$2 FOR UPDATE`, id, op.BudgetID).Scan(&before, &in.Kind, &in.TransactionID, &open)
+		if err != nil {
+			return err
+		}
+	}
+	// One that is open and doesn't grow claims nothing new. Refunds saved before
+	// there was a limit can be over it, and must stay editable.
+	claims := create || !in.Closed && (!open || in.Amount > before)
+	if in.Kind == "refund" && in.TransactionID != nil && claims {
+		// Lock first, then sum in a fresh READ COMMITTED snapshot so a concurrent
+		// save that held the purchase lock is included.
+		if err := r.execOne(ctx, notFoundError("purchase"), `SELECT 1 FROM transactions
+ WHERE id=$1 AND budget_id=$2 FOR NO KEY UPDATE`, in.TransactionID, op.BudgetID); err != nil {
+			return err
+		}
+		if err := r.execOne(ctx, notFoundError("purchase"), `SELECT 1 FROM transactions t
+ WHERE t.id=$1 AND t.budget_id=$2 AND $3::numeric<=`+refundLimit("$4::uuid"), in.TransactionID, op.BudgetID, in.Amount, id); err != nil {
+			return err
+		}
+	}
 	if create {
 		// The purchase must be money that left, and can't be refunded for more
 		// than it cost.
@@ -103,12 +151,7 @@ func (r *expectedPaymentRepo) SaveExpected(ctx context.Context, op model.AuditOp
 
 		return r.audit(ctx, op, id, "CREATE", "amount", nil, in.Amount)
 	}
-	before, err := queryValue[float64](ctx, r,
-		`SELECT amount FROM expected_payments WHERE id=$1 AND budget_id=$2 FOR UPDATE`, id, op.BudgetID)
-	if err != nil {
-		return err
-	}
-	err = r.execOne(ctx, notFoundError("purchase"), `UPDATE expected_payments p SET party=$3,amount=$4::numeric,due_date=$5::text::date,note=$6,updated_at=now(),
+	err := r.execOne(ctx, notFoundError("purchase"), `UPDATE expected_payments p SET party=$3,amount=$4::numeric,due_date=$5::text::date,note=$6,updated_at=now(),
  closed_at=CASE WHEN $7 THEN coalesce(closed_at,now()) END
  WHERE id=$1 AND budget_id=$2 AND (kind='lent' OR transaction_id IS NULL OR $4::numeric<=(SELECT -amount::numeric(14,2) FROM transactions WHERE id=p.transaction_id))`,
 		id, op.BudgetID, in.Party, in.Amount, in.DueDate, in.Note, in.Closed)
@@ -130,9 +173,18 @@ func (r *expectedPaymentRepo) DeleteExpected(ctx context.Context, op model.Audit
 }
 
 func (r *expectedPaymentRepo) MatchExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID, useCategory bool, part *uuid.UUID) error {
+	if err := r.lockCredit(ctx, op.BudgetID, transaction); err != nil {
+		return err
+	}
+	// An EMI whose purchase was deleted is shown nowhere, so it lets go here.
+	if err := r.exec(ctx, `UPDATE emi_plans e SET credit_id=NULL,updated_at=now() FROM transactions s
+ WHERE e.credit_id=$1 AND e.budget_id=$2 AND s.id=e.purchase_id AND s.deleted`, transaction, op.BudgetID); err != nil {
+		return err
+	}
 	amount, err := queryValue[float64](ctx, r, `INSERT INTO expected_payment_matches(transaction_id,expected_id)
  SELECT t.id,p.id FROM expected_payments p JOIN transactions t ON t.budget_id=p.budget_id AND t.id=$3 AND t.id IS DISTINCT FROM p.transaction_id AND `+postedCredit+`
- WHERE p.id=$1 AND p.budget_id=$2 FOR SHARE OF t RETURNING (SELECT amount FROM transactions WHERE id=transaction_id)`, id, op.BudgetID, transaction)
+ WHERE p.id=$1 AND p.budget_id=$2 AND NOT EXISTS (SELECT FROM emi_plans o WHERE o.credit_id=t.id)
+ RETURNING (SELECT amount FROM transactions WHERE id=transaction_id)`, id, op.BudgetID, transaction)
 	if isUniqueViolation(err) {
 		return repository.ErrAuditConflict
 	}

@@ -25,9 +25,9 @@ func (r *assetValuationRepo) Valuations(ctx context.Context, b, account uuid.UUI
 }
 
 func (r *assetValuationRepo) SaveValuation(ctx context.Context, op model.AuditOperation, account uuid.UUID, asOf string, value *float64) error {
-	return r.execOne(ctx, notFoundError("asset valuation"), `WITH asset AS (
+	changed, err := r.execChanged(ctx, `WITH asset AS (
  SELECT a.id,(SELECT value FROM asset_valuations WHERE account_id=a.id AND as_of=$3::text::date) AS old
- FROM accounts a WHERE a.budget_id=$1 AND a.id=$2 AND a.type='asset' AND NOT a.deleted FOR UPDATE
+ FROM accounts a WHERE a.budget_id=$1 AND a.id=$2 AND a.type='asset' AND NOT a.deleted AND NOT a.closed FOR UPDATE
  ), saved AS (
  INSERT INTO asset_valuations(account_id,budget_id,as_of,value) SELECT id,$1,$3::text::date,$4 FROM asset WHERE $4::numeric IS NOT NULL
  ON CONFLICT (account_id,as_of) DO UPDATE SET value=excluded.value,updated_at=now() RETURNING account_id
@@ -40,4 +40,17 @@ func (r *assetValuationRepo) SaveValuation(ctx context.Context, op model.AuditOp
  FROM (SELECT * FROM saved UNION ALL SELECT * FROM gone) x JOIN asset ON asset.id=x.account_id`,
 		op.BudgetID, account, asOf, value, op.ID,
 	)
+	if err != nil || changed {
+		return err
+	}
+	closed, err := queryValue[bool](ctx, r, `SELECT EXISTS (
+		SELECT FROM accounts WHERE budget_id=$1 AND id=$2 AND type='asset' AND NOT deleted AND closed
+	)`, op.BudgetID, account)
+	if err != nil {
+		return err
+	}
+	if closed {
+		return repository.ErrAssetClosed
+	}
+	return notFoundError("asset valuation")
 }

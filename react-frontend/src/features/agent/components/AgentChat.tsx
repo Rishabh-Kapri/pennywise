@@ -34,7 +34,6 @@ export function AgentChat() {
   const hasBudget = Boolean(budgetId);
   const conversation = conversationId ? chatHistory.find((chat) => chat.id === conversationId) : undefined;
 
-  const [title, setTitle] = useState(conversation?.title ?? DEFAULT_TITLE);
   const [isOpen, setIsOpen] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -42,13 +41,9 @@ export function AgentChat() {
   const [chatToDelete, setChatToDelete] = useState<AgentChatHistoryItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const run = useAgentRun(setTitle);
-  const { isSending, stopWaiting, finishedCount } = run;
+  const run = useAgentRun();
+  const { isSending } = run;
   const composer = useComposer({ isOpen, isSending, hasBudget });
-
-  useEffect(() => {
-    setTitle(conversation?.title ?? DEFAULT_TITLE);
-  }, [conversation?.title]);
 
   // Escape closes one thing at a time, the topmost first.
   useEffect(() => {
@@ -63,7 +58,6 @@ export function AgentChat() {
       } else if (isModelOpen) {
         setIsModelOpen(false);
       } else {
-        stopWaiting();
         setIsOpen(false);
         setIsMaximized(false);
       }
@@ -71,7 +65,7 @@ export function AgentChat() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [chatToDelete, isDeleting, isHistoryOpen, isModelOpen, isOpen, stopWaiting]);
+  }, [chatToDelete, isDeleting, isHistoryOpen, isModelOpen, isOpen]);
 
   useEffect(() => {
     if (isOpen && budgetId) dispatch(listAgentConversations());
@@ -80,11 +74,10 @@ export function AgentChat() {
   // What the open conversation and each of its answers cost; again after an
   // answer finishes (its model calls are recorded before the stream closes).
   useEffect(() => {
-    if (isOpen && conversationId) dispatch(fetchAgentConversationUsage(conversationId));
-  }, [dispatch, isOpen, conversationId, finishedCount]);
+    if (isOpen && conversationId && !isSending) dispatch(fetchAgentConversationUsage(conversationId));
+  }, [dispatch, isOpen, conversationId, isSending]);
 
   const close = () => {
-    stopWaiting();
     setIsOpen(false);
     setIsMaximized(false);
   };
@@ -94,13 +87,13 @@ export function AgentChat() {
     if (!text || isSending || !hasBudget) return;
     composer.clearForAnswer();
     setIsHistoryOpen(false);
-    void run.send(text);
+    run.send(text);
   };
 
-  /** Opens a past chat, or an empty one. */
+  /** Opens a past chat, or an empty one. An answer still coming goes on in its own. */
   const openChat = (id?: string) => {
-    if (isSending) return;
-    run.reset();
+    if (run.isStarting) return;
+    run.flush();
     setIsHistoryOpen(false);
     setIsModelOpen(false);
     composer.setValue('');
@@ -120,7 +113,6 @@ export function AgentChat() {
       await dispatch(deleteAgentConversation(chatToDelete.id)).unwrap();
       setChatToDelete(null);
       setIsHistoryOpen(false);
-      stopWaiting();
     } finally {
       setIsDeleting(false);
     }
@@ -147,9 +139,9 @@ export function AgentChat() {
         className={`${styles.panelCard} ${isOpen ? styles.panelCardOpen : ''}`}
         aria-hidden={!isOpen}>
         <AgentHeader
-          title={title}
+          title={conversation?.title ?? DEFAULT_TITLE}
           isMaximized={isMaximized}
-          isSending={isSending}
+          isStarting={run.isStarting}
           onToggleMaximized={() => setIsMaximized((value) => !value)}
           onNewChat={() => openChat()}
           onClose={close}
@@ -157,7 +149,7 @@ export function AgentChat() {
             <ChatHistoryMenu
               isOpen={isHistoryOpen}
               setIsOpen={setIsHistoryOpen}
-              isSending={isSending}
+              isStarting={run.isStarting}
               isDeleting={isDeleting}
               onSelect={openChat}
               onDelete={setChatToDelete}

@@ -115,3 +115,22 @@ type InboundMessageReport struct {
 	ReportJobID    uuid.UUID
 	ReportedAt     time.Time
 }
+
+// WaitingMessages are the messages parked for a person, without their text.
+type WaitingMessages struct {
+	Count int              `json:"count"`
+	Items []WaitingMessage `json:"items"`
+}
+
+// WaitingMessage is what was read from one. Blank or 0: it wasn't.
+type WaitingMessage struct {
+	ID         uuid.UUID           `json:"id"`
+	Source     string              `json:"source"`
+	Reason     MessageReviewReason `json:"reason,omitempty"`
+	ReceivedOn string              `json:"receivedOn"`
+	Date       string              `json:"date,omitempty"`
+	Merchant   string              `json:"merchant,omitempty"`
+	Amount     float64             `json:"amount,omitempty"`
+	Currency   string              `json:"currency,omitempty"`
+	Direction  string              `json:"direction,omitempty"` // debit or credit
+}

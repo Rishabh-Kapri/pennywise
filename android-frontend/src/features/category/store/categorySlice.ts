@@ -73,7 +73,7 @@ export type CategoryChanges = Partial<Pick<Category, 'name' | 'hidden' | 'catego
 export const updateCategory = createAsyncThunk<void, { category: Category; changes: CategoryChanges }>(
   'categories/updateCategory',
   async ({ category, changes }) => {
-    const { activity: _a, balance: _b, goal: _g, budgeted: _d, ...row } = { ...category, note: category.note ?? '', ...changes };
+    const { activity: _a, balance: _b, received: _r, goal: _g, budgeted: _d, ...row } = { ...category, note: category.note ?? '', ...changes };
     await apiClient.put(`categories/${category.id}`, row);
   }
 );

@@ -80,7 +80,7 @@ func (s Scenarios) Compare(ctx context.Context, items []model.ScenarioItem) (mod
 	if err != nil {
 		return model.Comparison{}, err
 	}
-	goals, err := s.Goals.Repo.PlanGoals(ctx, utils.MustBudgetID(ctx))
+	goals, err := s.Goals.Repo.PlanGoals(ctx, utils.MustBudgetID(ctx), in.Today)
 	if err != nil {
 		return model.Comparison{}, err
 	}

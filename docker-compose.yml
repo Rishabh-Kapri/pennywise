@@ -132,20 +132,11 @@ services:
       # Self-hosting: lets a user's Ollama URL reach private addresses such as
       # host.docker.internal. Leave off for a multi-user deployment.
       ALLOW_PRIVATE_LLM_URLS: ${ALLOW_PRIVATE_LLM_URLS:-true}
-      # "provider/model" for conversation titles. A provider the user hasn't
-      # configured falls back to their primary provider and model.
-      AGENT_TITLE_MODEL: ${AGENT_TITLE_MODEL:-}
       AGENT_MAX_TURNS: ${AGENT_MAX_TURNS:-}
       AGENT_MAX_TOOL_CALLS: ${AGENT_MAX_TOOL_CALLS:-}
       # IANA zone the agent resolves "today" in. Containers default to UTC,
       # which shifts day boundaries for anyone who is not.
       AGENT_TIMEZONE: ${AGENT_TIMEZONE:-}
-      # Least-privilege connection for the agent's read-only SQL tools. Point it
-      # at a login role granted pennywise_agent_ro (see backend/shared/migrations/sql/00009_agent_readonly_rls.sql) so
-      # row-level security confines agent queries to one budget. Left unset, the
-      # tools fall back to the application role and that isolation is lost —
-      # cipher logs a warning at startup when that happens.
-      AGENT_DB_URL: ${AGENT_DB_URL:-}
       INTERNAL_AUTH_TOKEN: ${INTERNAL_AUTH_TOKEN:-dev-internal-token-change-me}
       JOB_DRIVER: ${JOB_DRIVER:-postgres}
       JOB_BROKER_URL: ${JOB_BROKER_URL:-postgres://${POSTGRES_USER:-pennywise}:${POSTGRES_PASSWORD:-pennywise}@postgres:5432/${POSTGRES_DB:-pennywise}?sslmode=disable}

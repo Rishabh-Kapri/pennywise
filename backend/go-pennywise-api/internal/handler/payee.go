@@ -15,6 +15,7 @@ type PayeeHandler struct{ Service service.PayeeService }
 var payeeErrors = errorMap{cases: []errorCase{
 	{service.ErrPayeeNotFound, http.StatusNotFound, ""},
 	{service.ErrTransferPayee, http.StatusBadRequest, ""},
+	{service.ErrStartingBalancePayee, http.StatusBadRequest, ""},
 	{service.ErrInvalidPayeeMerge, http.StatusBadRequest, ""},
 	{service.ErrPayeeNameRequired, http.StatusBadRequest, ""},
 	{service.ErrPayeeInUse, http.StatusConflict, ""},

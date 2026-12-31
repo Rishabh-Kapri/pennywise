@@ -1,34 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { useAppDispatch, useAppSelector } from '../../app/hooks';
+import { apiClient } from '../../utils/api';
 import {
+  cancelAgentRun,
   clearAgentChat,
   createAgentRun,
+  endAgentRun,
   fetchAgentConversationMessages,
+  fetchAgentModels,
   listAgentConversations,
   selectAgentChatHistory,
   selectAgentCreateRunLoading,
   selectAgentMessages,
+  selectAgentModels,
+  selectAgentRuns,
   selectCurrentAgentConversationId,
   selectAgentConversation,
   selectSelectedAgentModelKey,
   setSelectedAgentModel
 } from './store/agentSlice';
 import { selectSelectedBudget } from '../budget/store/budgetSlice';
-import { AGENT_ERROR_EVENT, AGENT_LOADING_EVENT } from './agentEvents';
-import { AGENT_MODEL_OPTIONS } from './models';
+import { onLive } from '../websocket/live';
+import { AGENT_LOADING_EVENT } from './agentEvents';
+import { chosenModel } from './chatModels';
 
-function modelKeyFromMetadataModel(metadataModel: unknown) {
-  if (typeof metadataModel !== 'string') {
-    return undefined;
-  }
-
-  const [provider, modelName] = metadataModel.split('/');
-  if (!provider || !modelName) {
-    return undefined;
-  }
-
-  return AGENT_MODEL_OPTIONS.find((option) => option.provider === provider && option.modelName === modelName)?.key;
-}
+/** Time for the stream's own ending to arrive first. */
+const STREAM_GRACE_MS = 1000;
 
 export type Chat = ReturnType<typeof useAgentChat>;
 
@@ -39,15 +37,19 @@ export function useAgentChat() {
   const conversations = useAppSelector(selectAgentChatHistory);
   const createRunLoading = useAppSelector(selectAgentCreateRunLoading);
   const conversationId = useAppSelector(selectCurrentAgentConversationId);
-  const modelKey = useAppSelector(selectSelectedAgentModelKey);
+  const models = useAppSelector(selectAgentModels);
+  const pickedModel = useAppSelector(selectSelectedAgentModelKey);
   const budgetId = useAppSelector(selectSelectedBudget)?.id;
-  const [isAwaitingReply, setIsAwaitingReply] = useState(false);
+  const runs = useAppSelector(selectAgentRuns);
   const metadataSyncedConversationRef = useRef<string | null>(null);
   const isSending = createRunLoading === 'pending';
-  const canSend = !isSending && Boolean(budgetId);
+  const isAnswering = isSending || Boolean(conversationId && runs[conversationId]?.isActive);
+  const canSend = !isAnswering && Boolean(budgetId);
+  const runId = (conversationId && runs[conversationId]?.isActive && runs[conversationId].id) || null;
+  const [stoppingRunId, setStoppingRunId] = useState<string | null>(null);
   const lastMessage = agentMessages[agentMessages.length - 1];
   const messages =
-    isAwaitingReply && lastMessage?.role === 'user'
+    isAnswering && lastMessage?.role === 'user'
       ? [
           ...agentMessages,
           {
@@ -59,7 +61,7 @@ export function useAgentChat() {
         ]
       : agentMessages;
   const conversation = conversationId ? conversations.find((item) => item.id === conversationId) : undefined;
-  const model = AGENT_MODEL_OPTIONS.find((option) => option.key === modelKey) ?? AGENT_MODEL_OPTIONS[0];
+  const model = chosenModel(models ?? [], pickedModel);
 
   useEffect(() => {
     if (!budgetId) {
@@ -67,6 +69,7 @@ export function useAgentChat() {
     }
 
     dispatch(listAgentConversations());
+    dispatch(fetchAgentModels());
   }, [dispatch, budgetId]);
 
   // An opened chat brings back the model it was using, once.
@@ -80,44 +83,67 @@ export function useAgentChat() {
       return;
     }
 
-    const usedModelKey = modelKeyFromMetadataModel(conversation?.metadata?.model ?? conversation?.metadata?.defaultModel);
+    const usedModel = conversation?.metadata?.model ?? conversation?.metadata?.defaultModel;
     metadataSyncedConversationRef.current = conversationId;
 
-    if (usedModelKey && usedModelKey !== modelKey) {
-      dispatch(setSelectedAgentModel(usedModelKey));
+    if (typeof usedModel === 'string') {
+      dispatch(setSelectedAgentModel(usedModel));
     }
-  }, [conversationId, dispatch, conversation?.metadata?.defaultModel, conversation?.metadata?.model, modelKey]);
+  }, [conversationId, dispatch, conversation?.metadata?.defaultModel, conversation?.metadata?.model]);
 
+  // The websocket sleeps with the phone, and the end of an answer can be lost
+  // with it. So ask once now, and again when the app or the connection is back
+  // or the server says a run ended.
   useEffect(() => {
-    if (!isAwaitingReply) {
-      return;
-    }
+    if (!conversationId || !runId) return;
+    let ended = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = async () => {
+      try {
+        const { status } = await apiClient.get<{ status: string }>(`agent/runs/${runId}`);
+        if (ended || !['COMPLETED', 'FAILED', 'CANCELLED'].includes(status)) return;
+        dispatch(endAgentRun({ conversationId, runId }));
+        dispatch(fetchAgentConversationMessages(conversationId));
+      } catch {
+        // Asked again when the connection returns.
+      }
+    };
+    const checkSoon = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void check(), STREAM_GRACE_MS);
+    };
+    const stopListening = onLive((event) => {
+      if (event.type === 'synced' || (event.type === 'runEnded' && event.runId === runId)) checkSoon();
+    });
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') checkSoon();
+    });
+    void check();
+    return () => {
+      ended = true;
+      stopListening();
+      appState.remove();
+      clearTimeout(timer);
+    };
+  }, [conversationId, dispatch, runId]);
 
-    if (createRunLoading === 'error') {
-      setIsAwaitingReply(false);
-      return;
-    }
-
-    if (
-      lastMessage?.role === 'assistant' &&
-      (lastMessage.text.trim() || (lastMessage.parts?.length ?? 0) > 0 || lastMessage.eventName === AGENT_ERROR_EVENT)
-    ) {
-      setIsAwaitingReply(false);
-    }
-  }, [createRunLoading, isAwaitingReply, lastMessage]);
+  const stop = async () => {
+    if (!conversationId || !runId || stoppingRunId === runId) return;
+    setStoppingRunId(runId);
+    // If it can't be reached the button comes back, to try again.
+    await dispatch(cancelAgentRun({ conversationId, runId }));
+    setStoppingRunId(null);
+  };
 
   const send = (message: string) => {
-    setIsAwaitingReply(true);
     dispatch(createAgentRun({ message, conversationId: conversationId ?? undefined }));
   };
 
   const startNew = () => {
-    setIsAwaitingReply(false);
     dispatch(clearAgentChat());
   };
 
   const open = (id: string) => {
-    setIsAwaitingReply(false);
     dispatch(selectAgentConversation(id));
     dispatch(fetchAgentConversationMessages(id));
   };
@@ -126,15 +152,24 @@ export function useAgentChat() {
     if (canSend) dispatch(setSelectedAgentModel(key));
   };
 
+  /** Again as the picker opens: one may have just been added in Settings. */
+  const refreshModels = () => {
+    if (budgetId) dispatch(fetchAgentModels());
+  };
+
   return {
     messages,
     conversations,
     conversation,
     conversationId,
+    models,
     model,
-    modelKey,
+    refreshModels,
     hasBudget: Boolean(budgetId),
     isSending,
+    isAnswering,
+    canStop: Boolean(runId) && stoppingRunId !== runId,
+    stop,
     canSend,
     send,
     startNew,

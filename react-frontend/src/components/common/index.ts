@@ -16,6 +16,7 @@ export {
   type SelectProps,
   type TextareaProps,
 } from './Field/Field';
+export { MonthSelect } from './Field/MonthSelect';
 export { Modal } from './Modal/Modal';
 export { Popover } from './Popover/Popover';
 export { Card } from './Card/Card';

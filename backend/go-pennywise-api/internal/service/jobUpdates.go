@@ -22,7 +22,11 @@ type JobUpdateForwarder struct {
 
 // Run forwards updates until ctx is cancelled.
 func (f *JobUpdateForwarder) Run(ctx context.Context) {
-	if err := f.Source.Listen(ctx, func(update job.Update) { f.forward(ctx, update) }); err != nil {
+	err := f.Source.Listen(ctx,
+		func(update job.Update) { f.forward(ctx, update) },
+		func() { f.Websocket.Resync(ctx) },
+	)
+	if err != nil {
 		logger.Logger(ctx).Error("job updates stopped", "err", err)
 	}
 }

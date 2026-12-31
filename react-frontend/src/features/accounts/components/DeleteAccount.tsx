@@ -39,7 +39,7 @@ function describe(kind: string, accountId: string) {
     case 'linkedLoans':
       return { title: 'Linked loans', hint: 'They share an EMI with this loan, or did.', to: `/settings?section=loans&account=${accountId}` };
     case 'goals':
-      return { title: 'Goals', hint: 'Delete them, or choose another loan to pay off.', to: '/plan?tab=goals' };
+      return { title: 'Goals', hint: 'Edit them to use another account or loan, or delete them.', to: '/plan?tab=goals' };
     default:
       return { title: kind, hint: '', to: '/accounts' };
   }

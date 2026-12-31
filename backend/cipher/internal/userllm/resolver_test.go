@@ -140,15 +140,21 @@ func TestResolver(t *testing.T) {
 		if _, m, err := r.Resolve(ctx, "anthropic", "claude-sonnet"); err != nil || m != "claude-sonnet" {
 			t.Fatalf("saved model: model %q, err %v", m, err)
 		}
-		// A model the owner never saved runs as the key's first saved model,
-		// so a member can't spend the owner's key on an unpriced model.
-		if _, m, err := r.Resolve(ctx, "anthropic", "claude-opus-4-1"); err != nil || m != "claude-haiku-4-5" {
-			t.Fatalf("unsaved model: model %q, err %v", m, err)
+		// A named model is never swapped for another, on the same key or not.
+		for _, target := range [][2]string{{"anthropic", "claude-opus-4-1"}, {"lumo", "lumo-max"}, {"lumo", "lumo-lite"}} {
+			if _, m, err := r.Resolve(ctx, target[0], target[1]); !errors.Is(err, ErrModelUnavailable) {
+				t.Fatalf("unsaved %v: model %q, err %v", target, m, err)
+			}
 		}
-		// lumo isn't one of the user's: use their primary with its own model,
-		// not the model asked for.
-		if _, m, err := r.Resolve(ctx, "lumo", "lumo-max"); err != nil || m != "google/gemini-2.5-flash" {
-			t.Fatalf("fallback: model %q, err %v", m, err)
+		// Without a name it's the owner's default.
+		if _, m, err := r.Resolve(ctx, "", ""); err != nil || m != "google/gemini-2.5-flash" {
+			t.Fatalf("default: model %q, err %v", m, err)
+		}
+		// Lumo's own quota fallback works for an owner who runs Lumo.
+		repo.rows = append(repo.rows, model.UserLLMModel{ID: uuid.New(), Kind: model.LLMModelChat,
+			Provider: model.LLMProviderLumo, Slug: "lumo-max", BaseURL: "https://lumo.example.com"})
+		if _, m, err := r.Resolve(ctx, "lumo", "lumo-lite"); err != nil || m != "lumo-lite" {
+			t.Fatalf("lumo quota fallback: model %q, err %v", m, err)
 		}
 	})
 
@@ -162,8 +168,11 @@ func TestResolver(t *testing.T) {
 			{ID: uuid.New(), Kind: model.LLMModelChat, Provider: model.LLMProviderAnthropic, Slug: "allowed",
 				APIKeyEncrypted: sealed(t, box, "k")},
 		}
-		if _, m, err := r.Resolve(ctx, "openai", "cloud"); err != nil || m != "allowed" {
+		if _, m, err := r.Resolve(ctx, "", ""); err != nil || m != "allowed" {
 			t.Fatalf("assistant got %q, err %v", m, err)
+		}
+		if _, m, err := r.Resolve(ctx, "openai", "cloud"); !errors.Is(err, ErrModelUnavailable) {
+			t.Fatalf("named, but kept off the assistant: %q, err %v", m, err)
 		}
 		reading := llmusage.WithPurpose(ctx, model.LLMPurposePipelineExtract)
 		if _, m, err := r.Resolve(reading, "", ""); err != nil || m != "cloud" {

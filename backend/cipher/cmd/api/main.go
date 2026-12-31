@@ -14,11 +14,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/memory"
-	agent "github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/runtime"
 	receiptAdapter "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/receipt"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agentrun"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agenttools"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/conversation"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/run"
+	agent "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/runtime"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/tools"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/config"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/factory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/handler"
@@ -90,10 +90,6 @@ func main() {
 
 	// Services
 
-	agentReadDB, agentSQLAllowed := openAgentDB(ctx, cfg, database)
-	if agentReadDB != database.Pool {
-		defer agentReadDB.Close()
-	}
 	agentLocation := time.Local
 	if cfg.AgentTimezone != "" {
 		loaded, err := time.LoadLocation(cfg.AgentTimezone)
@@ -130,16 +126,24 @@ func main() {
 	}
 	merchants := longterm.Merchants{Service: longTermMemory}
 
+	// The chat and connected agents answer from the same tools.
+	budgetTools := tools.NewBudgetTools(tools.BudgetDeps{
+		Data: database.AgentData, Sync: database.SyncStatus, Accounts: database.Account,
+		Groups: database.CategoryGroup, Ready: database.Category, Transactions: database.Transaction,
+		Sources: database.TransactionSource, API: tools.API{Client: pennywiseHttpTransport},
+	})
+
 	chatAgent := agent.NewAgent(agent.Config{
 		LLMResolver: llmResolver,
-		Tools:       agentTools(agentReadDB, agentSQLAllowed, agentLocation, database.AgentMemory, longTermMemory),
+		Tools:       agentTools(budgetTools, agentLocation, longTermMemory, database.ReceiptRead),
 		Telemetry:   tel,
 		Events:      chatEvents,
 		Saver: agent.RunSaver{
 			PennywiseAPI: pennywiseHttpTransport,
 			RunStore:     database.Agent,
-			Observer:     memory.NewObserver(database.AgentMemory, llmResolver, agentLocation),
+			// No Observer: chat observations are off until they are reworked.
 		},
+		Names:        budgetTools.NamesInBudget,
 		MaxTurns:     cfg.AgentMaxTurns,
 		MaxToolCalls: cfg.AgentMaxToolCalls,
 	})
@@ -152,12 +156,11 @@ func main() {
 	emailExtractor := &service.EmailExtractor{Chain: chain, Tracer: tel.Tracer}
 	transactionEmbedder := &service.TransactionEmbedder{Emails: emailExtractor, Embedder: budgetEmbedder}
 
-	agentService := agentrun.NewAgentService(chatAgent, memory.NewContextBuilder(database.AgentMemory), agentrun.Titles{
+	agentService := run.NewAgentService(chatAgent, conversation.NewContextBuilder(database.AgentMemory), run.Titles{
 		LLMResolver:  llmResolver,
-		Model:        cfg.AgentTitleModel,
 		PennywiseAPI: pennywiseHttpTransport,
 		Events:       chatEvents,
-	}, database.Agent)
+	}, database.Agent, sharedFactory.NewRunStops(redisClient))
 
 	agentHandler := handler.NewAgentHandler(agentService)
 
@@ -175,11 +178,8 @@ func main() {
 
 		// Connected agents sign in with a key of their own.
 		api.Any("/mcp", handler.MCP{
-			Keys: service.AgentKeys{Repo: database.AgentConnection, Members: database.BudgetMember},
-			Tools: agenttools.New(agenttools.Deps{
-				Data: database.AgentData, Sync: database.SyncStatus, Accounts: database.Account,
-				Groups: database.CategoryGroup, Ready: database.Category, Transactions: database.Transaction,
-			}),
+			Keys:  service.AgentKeys{Repo: database.AgentConnection, Members: database.BudgetMember},
+			Tools: budgetTools,
 		}.Handler())
 
 		budgetApi := api.Group("")
@@ -188,6 +188,7 @@ func main() {
 		budgetApi.POST("/categories/describe", handler.SuggestCategoryDescription(service.CategoryDescriber{Chain: chain}))
 		budgetApi.POST("/statements/extract", handler.ExtractStatement(service.StatementExtractor{Chain: chain}))
 		budgetApi.POST("/llm/models/test", llmProviderHandler.TestModel)
+		budgetApi.GET("/llm/providers/:provider/models", llmProviderHandler.ListModels)
 
 		learned := handler.Memory{Merchants: merchants}
 		budgetApi.GET("/memory", learned.List)
@@ -268,8 +269,9 @@ func main() {
 	go func() {
 		defer close(workerDone)
 		err := worker.Setup(ctx, worker.WorkerDeps{
-			Queues: cfg.JobQueues,
-			Broker: broker,
+			Queues:    cfg.JobQueues,
+			Broker:    broker,
+			Telemetry: tel,
 			Messages: worker.MessageDeps{
 				Broker:            broker,
 				Pipeline:          messagePipeline,

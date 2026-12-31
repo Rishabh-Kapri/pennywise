@@ -29,7 +29,14 @@ func TestAlerts(t *testing.T) {
 		require.NoError(t, err)
 		return len(got)
 	}
-	require.NoError(t, repo.SyncAlerts(ctx, b, []model.Alert{bill, mine}))
+	sync := func(changed bool, current []model.Alert) {
+		t.Helper()
+		got, err := repo.SyncAlerts(ctx, b, current)
+		require.NoError(t, err)
+		require.Equal(t, changed, got)
+	}
+	sync(true, []model.Alert{bill, mine})
+	sync(false, []model.Alert{bill, mine})
 	require.Len(t, list(me), 2)
 	require.Len(t, list(other), 1)
 	require.Equal(t, 2, pushed())
@@ -37,16 +44,16 @@ func TestAlerts(t *testing.T) {
 	// A partial payment rewords it without another push, and keeps it read.
 	require.NoError(t, repo.ReadAlerts(ctx, b, other, nil))
 	bill.Body = "₹40"
-	require.NoError(t, repo.SyncAlerts(ctx, b, []model.Alert{bill}))
+	sync(true, []model.Alert{bill})
 	require.Zero(t, pushed())
 	require.Equal(t, "₹40", list(other)[0].Body)
 	require.True(t, list(other)[0].Read)
 	require.False(t, list(me)[0].Read)
 	require.Len(t, list(me), 1, "the reconnected mailbox is resolved")
 
-	require.NoError(t, repo.SyncAlerts(ctx, b, nil))
+	sync(true, nil)
 	require.Empty(t, list(me))
-	require.NoError(t, repo.SyncAlerts(ctx, b, []model.Alert{bill}))
+	sync(true, []model.Alert{bill})
 	require.Len(t, list(me), 1, "an unlinked payment brings it back")
 	require.Zero(t, pushed(), "but quietly")
 }

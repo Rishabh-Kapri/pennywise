@@ -11,7 +11,8 @@ const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${formatCurren
 
 /** Dated values of an asset, apart from the money moved in and out. */
 export function AssetValues({ account, onSaved }: { account: Account; onSaved: () => void }) {
-  const canEdit = useCanEdit();
+  const editor = useCanEdit();
+  const canEdit = editor && !account.closed;
   const { values, busy, error, save, retry } = useAssetValues(account.id ?? '', account.balance ?? 0, onSaved);
   const [date, setDate] = useState(getTodaysDate);
   const [amount, setAmount] = useState('');
@@ -32,6 +33,7 @@ export function AssetValues({ account, onSaved }: { account: Account; onSaved: (
           </span>
         )}
       </div>
+      {editor && account.closed && <small>Reopen this account to change its values.</small>}
       {canEdit && (
         <>
           <small>

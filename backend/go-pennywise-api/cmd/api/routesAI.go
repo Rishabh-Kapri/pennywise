@@ -3,25 +3,32 @@ package main
 import (
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/handler"
 	"github.com/Rishabh-Kapri/pennywise/backend/go-pennywise-api/internal/service"
+	sharedFactory "github.com/Rishabh-Kapri/pennywise/backend/shared/factory"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 )
 
 // aiRoutes serve the assistant, its models, and what the pipeline predicts.
 func (a *app) aiRoutes(r routes) {
 	agentHandler := handler.AgentHandler{
-		Conversations: service.AgentConversations{Repo: a.db.Agent, Tx: a.db.DBTxn},
+		Conversations: service.AgentConversations{Repo: a.db.Agent, Tx: a.db.DBTxn, Stops: sharedFactory.NewRunStops(a.redis)},
 		Runs: service.AgentRuns{
-			Client: service.NewCipherAgentClient(a.cipher),
-			Repo:   a.db.Agent,
-			Tx:     a.db.DBTxn,
+			Client:    service.NewCipherAgentClient(a.cipher),
+			Repo:      a.db.Agent,
+			Tx:        a.db.DBTxn,
+			Models:    a.db.UserLLMModel,
+			Stops:     sharedFactory.NewRunStops(a.redis),
+			Websocket: a.websocket,
 		},
 	}
 	aiProviderHandler := handler.AIProviderHandler{Service: service.NewAIProviderService(
 		a.db.UserLLMProvider, a.credentials, a.isDemoUser,
 	)}
-	aiModelHandler := handler.AIModelHandler{Service: service.NewAIModelService(
-		a.db.UserLLMModel, service.NewCipherModelTester(a.cipher), a.isDemoUser,
-	)}
+	aiModelHandler := handler.AIModelHandler{
+		Service: service.NewAIModelService(a.db.UserLLMModel, service.NewCipherModelTester(a.cipher), a.isDemoUser),
+		Picker: service.AIModelPicker{
+			Repo: a.db.UserLLMModel, Listed: service.NewCipherModelLister(a.cipher), IsDemoUser: a.isDemoUser,
+		},
+	}
 	aiUsageHandler := handler.AIUsageHandler{Service: service.NewAIUsageService(a.db.LLMUsage)}
 	embeddingHandler := handler.EmbeddingHandler{Service: service.NewEmbeddingService(a.db.Embedding)}
 	predictionHandler := handler.PredictionHandler{Service: a.predictions}
@@ -62,6 +69,7 @@ func (a *app) aiRoutes(r routes) {
 	memoryGroup.PUT("/payments/:id", r.write, learned)
 
 	agentGroup := r.budget("/api/agent")
+	agentGroup.GET("/models", r.read, agentHandler.ChatModels)
 	agentGroup.GET("/conversations", r.read, agentHandler.GetConversations)
 	agentGroup.GET("/conversations/:id/messages", r.read, agentHandler.GetConversationMessages)
 	agentGroup.GET("/conversations/:id/usage", r.read, agentHandler.ConversationUsage)
@@ -80,6 +88,8 @@ func (a *app) aiRoutes(r routes) {
 	aiProviderGroup := r.budget("/api/ai-providers", r.ownerOnly)
 	aiProviderGroup.GET("", r.read, aiProviderHandler.List)
 	aiProviderGroup.PUT("/:provider", r.write, aiProviderHandler.Upsert)
+	aiProviderGroup.PUT("/:provider/privacy", r.write, aiProviderHandler.SetPrivacy)
+	aiProviderGroup.GET("/:provider/models", r.read, aiModelHandler.Listed)
 	aiProviderGroup.DELETE("/:provider", r.del, aiProviderHandler.Delete)
 
 	// Models run with those keys. Each is tested (through cipher) before
@@ -88,10 +98,12 @@ func (a *app) aiRoutes(r routes) {
 	aiModelGroup := r.budget("/api/ai-models", r.ownerOnly)
 	aiModelGroup.GET("", r.read, aiModelHandler.List)
 	aiModelGroup.POST("", r.write, aiModelHandler.Create)
+	aiModelGroup.POST("/listed", r.write, aiModelHandler.AddListed)
 	aiModelGroup.PUT("/order", r.write, aiModelHandler.Reorder)
 	aiModelGroup.PUT("/:id", r.write, aiModelHandler.Update)
 	aiModelGroup.PUT("/:id/enabled", r.write, aiModelHandler.SetEnabled)
 	aiModelGroup.PUT("/:id/pricing", r.write, aiModelHandler.SetPricing)
+	aiModelGroup.PUT("/:id/limits", r.write, aiModelHandler.SetLimits)
 	aiModelGroup.PUT("/:id/privacy", r.write, aiModelHandler.SetPrivacy)
 	aiModelGroup.POST("/:id/default", r.write, aiModelHandler.SetDefault)
 	aiModelGroup.POST("/:id/test", r.write, aiModelHandler.Test)

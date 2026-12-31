@@ -12,9 +12,10 @@ import { colors, spacing } from '../../../theme';
 import { ApiError, apiClient } from '../../../utils/api';
 import { errorMessage } from '../../../utils/errors';
 import { formatAgo, formatTime } from '../jobText';
+import { JobCleanupCard } from './JobCleanupCard';
 import type { JobSchedule, JobScheduleList, JobScheduleRun, JobStatus } from '../types';
 
-// Port of react-frontend jobs/components/ScheduleView.tsx. Read only.
+// Port of react-frontend jobs/components/ScheduleView.tsx.
 
 const MAILBOX_RENEWAL = 'mailbox.watch.start';
 
@@ -110,7 +111,7 @@ export function ScheduleView({ tabs }: { tabs: ReactNode }) {
         body="Set JOB_DRIVER=postgres on the API to see schedules here."
       />
     );
-  } else if (list.schedules.length === 0) {
+  } else if (list.schedules.length === 0 && !list.cleanup) {
     body = <EmptyState icon={<CalendarClock color={colors.faint} size={24} />} title="Nothing runs on a schedule yet" />;
   } else {
     body = (
@@ -121,26 +122,35 @@ export function ScheduleView({ tabs }: { tabs: ReactNode }) {
             Email sync to turn its renewal off.
           </Caption>
         ) : null}
-        <Card style={layout.padYXs}>
-          {list.schedules.map((schedule, index) => (
-            <View key={schedule.id} style={[styles.row, index > 0 && layout.dividerTop]}>
-              <View style={layout.rowMd}>
-                <AppText weight="medium" numberOfLines={1} style={layout.fill}>
-                  {TITLES[schedule.type] ?? schedule.type}
-                  {schedule.label ? <AppText muted> · {schedule.label}</AppText> : null}
-                </AppText>
-                <AppText variant="caption" weight="semibold" tone={schedule.enabled ? 'success' : 'faint'}>
-                  {schedule.enabled ? 'On' : 'Off'}
-                </AppText>
+        {list.schedules.length > 0 ? (
+          <Card style={layout.padYXs}>
+            {list.schedules.map((schedule, index) => (
+              <View key={schedule.id} style={[styles.row, index > 0 && layout.dividerTop]}>
+                <View style={layout.rowMd}>
+                  <AppText weight="medium" numberOfLines={1} style={layout.fill}>
+                    {TITLES[schedule.type] ?? schedule.type}
+                    {schedule.label ? <AppText muted> · {schedule.label}</AppText> : null}
+                  </AppText>
+                  <AppText variant="caption" weight="semibold" tone={schedule.enabled ? 'success' : 'faint'}>
+                    {schedule.enabled ? 'On' : 'Off'}
+                  </AppText>
+                </View>
+                <Caption>
+                  {describeTiming(schedule)}
+                  {schedule.enabled ? ` · Next ${formatTime(schedule.nextRunAt)}` : ''}
+                </Caption>
+                <LastRun run={schedule.lastRun} />
               </View>
-              <Caption>
-                {describeTiming(schedule)}
-                {schedule.enabled ? ` · Next ${formatTime(schedule.nextRunAt)}` : ''}
-              </Caption>
-              <LastRun run={schedule.lastRun} />
-            </View>
-          ))}
-        </Card>
+            ))}
+          </Card>
+        ) : null}
+        {list.cleanup ? (
+          <JobCleanupCard
+            cleanup={list.cleanup}
+            onSaved={(cleanup) => setList({ ...list, cleanup })}
+            lastRun={<LastRun run={list.cleanup.lastRun} />}
+          />
+        ) : null}
       </>
     );
   }

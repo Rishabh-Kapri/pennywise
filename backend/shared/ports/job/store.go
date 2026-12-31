@@ -89,6 +89,11 @@ type JobControl interface {
 	// Dismiss soft-deletes the jobs that have finished. Their idempotency keys
 	// stay, so a dismissed message isn't imported again.
 	Dismiss(ctx context.Context, jobIDs []uuid.UUID) error
+	// Prune clears what the scope's finished jobs held (payload, result,
+	// history, the text sent to models) once nothing in their tree has changed
+	// since before. It does at most trees trees and returns how many jobs it
+	// cleared. The rows stay, hidden, for their idempotency keys.
+	Prune(ctx context.Context, scope JobScope, before time.Time, trees int) (int, error)
 }
 
 type JobStore interface {

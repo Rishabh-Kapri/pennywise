@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"math"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -35,6 +37,14 @@ type JobReceipt struct {
 	// Problem is why it waits, in words for the user.
 	Problem       string     `json:"problem,omitempty"`
 	TransactionID *uuid.UUID `json:"transactionId,omitempty"`
+	// Payment is the one an attached receipt is on, to tell several apart. Nil
+	// once it is deleted.
+	Payment *JobPayment `json:"payment,omitempty"`
+}
+
+type JobPayment struct {
+	Payee  string  `json:"payee"`
+	Amount float64 `json:"amount"` // without its sign
 }
 
 // jobReceipts is what a list of jobs needs to describe its receipt jobs.
@@ -42,6 +52,8 @@ type jobReceipts struct {
 	user    uuid.UUID
 	uploads map[uuid.UUID]model.ReceiptUploadOutcome
 	askedBy map[uuid.UUID]uuid.UUID // by job
+	// payments are those that attached receipts are on.
+	payments map[uuid.UUID]JobPayment
 }
 
 // receiptPayload reads a receipt job's payload; ok is false for other jobs.
@@ -58,7 +70,7 @@ func (s *JobQueries) receipts(ctx context.Context, jobs []*job.Job) (*jobReceipt
 	if s.uploads == nil || s.reads == nil {
 		return nil, nil
 	}
-	var uploads, reads []uuid.UUID
+	var uploads, reads, payments []uuid.UUID
 	for _, j := range jobs {
 		switch p, ok := receiptPayload(j); {
 		case !ok:
@@ -66,6 +78,7 @@ func (s *JobQueries) receipts(ctx context.Context, jobs []*job.Job) (*jobReceipt
 			uploads = append(uploads, *p.UploadID)
 		default:
 			reads = append(reads, j.ID)
+			payments = append(payments, p.TransactionID)
 		}
 	}
 	if len(uploads)+len(reads) == 0 {
@@ -89,6 +102,31 @@ func (s *JobQueries) receipts(ctx context.Context, jobs []*job.Job) (*jobReceipt
 		if found.askedBy, err = s.reads.AskedBy(ctx, budgetID, reads); err != nil {
 			return nil, err
 		}
+		if found.payments, err = s.receiptPayments(ctx, budgetID, payments); err != nil {
+			return nil, err
+		}
+	}
+	return found, nil
+}
+
+func (s *JobQueries) receiptPayments(ctx context.Context, budgetID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]JobPayment, error) {
+	found := map[uuid.UUID]JobPayment{}
+	if s.payments == nil {
+		return found, nil
+	}
+	const page = 100 // the most the list gives at once
+	for chunk := range slices.Chunk(ids, page) {
+		got, err := s.payments.GetAllNormalized(ctx, budgetID, &model.TransactionFilter{IDs: chunk, Limit: page})
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range got.Data {
+			payment := JobPayment{Amount: math.Abs(t.Amount)}
+			if t.PayeeName != nil {
+				payment.Payee = *t.PayeeName
+			}
+			found[t.ID] = payment
+		}
 	}
 	return found, nil
 }
@@ -104,6 +142,9 @@ func (r *jobReceipts) describe(j *job.Job, summary *JobSummary) bool {
 	if p.UploadID == nil {
 		// The payment is the budget's, so anyone may open it.
 		summary.Receipt = &JobReceipt{Status: JobReceiptAttached, TransactionID: &p.TransactionID}
+		if payment, ok := r.payments[p.TransactionID]; ok {
+			summary.Receipt.Payment = &payment
+		}
 		if asker, ok := r.askedBy[j.ID]; !ok || asker != r.user {
 			return false
 		}

@@ -18,3 +18,13 @@ test('a reminder shows until the bill is settled', async ({ page }) => {
   await page.getByRole('button', { name: /^Notifications/ }).click();
   await expect(reminder).toBeHidden();
 });
+
+test('a reminder found by the server shows without asking for it', async ({ page }) => {
+  const api = await demo(page);
+  await page.waitForLoadState('networkidle');
+  const bell = page.getByRole('button', { name: /^Notifications/ });
+  const before = await bell.getAttribute('aria-label');
+  await api.post('bills', { party: `Push ${Date.now()}`, amount: 75, dueDate: daysAhead(1) });
+  await api.get('alerts'); // another device looks, which is when the server finds it
+  await expect(bell).not.toHaveAttribute('aria-label', before!);
+});

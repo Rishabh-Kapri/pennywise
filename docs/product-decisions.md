@@ -488,6 +488,22 @@ This replaces the rule above that a bill without a stated amount and due date is
 - Targets are suggested and set only on approval. A suggestion that differs from the current target by up to 5% (emergency fund) or 2% (loan) isn't shown.
 - When goals need more than next month's expected income leaves, the page says by how much. It doesn't choose which goal gives way.
 
+### Changed, 29 December 2026 — Goals hold accounts
+
+Replaces "the money for a goal stays in ordinary categories". A category target is what a month should set aside; a goal is a total being built up, wherever the money is.
+
+- A goal can hold several accounts (checking, savings or asset), at their balance or latest value. An account belongs to one goal. Splitting one between goals can come later.
+- The amount is typed in. An emergency fund can still be months of expenses.
+- Categories are optional: where money for the goal is set aside first. What they hold is added only when every account is outside the budget. An account inside the budget holds the same money its categories stand for.
+- Moving money from the goal's category to its account is saving, not spending, and isn't part of usual expenses.
+- What goes in each month is the most of its categories' plan and the average moved into its accounts over the last three full months. Moves between its own accounts don't count.
+- With an account, the suggested target is an amount each month, because a balance to keep would be moved away.
+- Every unfinished savings goal suggests an amount to set aside each month. With a date, it is what the months left need. Without one, it is an equal share of what expected income leaves, in round hundreds, or nothing when none is left. A goal with no category offers to link one, starting with the category its money last came from.
+- Money received straight into a category with a savings target ("every month" or "by a date") counts toward the month like an assignment, also after it has moved on to an account. Money back from a goal's own account isn't new, so it doesn't count.
+- When this month already has more than its share, the amount is worked out for the months after it, and the target it suggests starts next month.
+- Money moved to a tracked asset isn't an expense in "months of expenses" or emergency coverage.
+- A goal has an optional description. Agents never see it.
+
 ### Decided while building, 22 December 2026 — Financial health
 
 - Shares of income cover the last three full months, so one bonus or one large bill doesn't decide them. The current month is left out until it ends.

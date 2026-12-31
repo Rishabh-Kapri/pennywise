@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useAppSelector } from '@/app/hooks';
 import { Button, Field, Input, Options, Select } from '@/components/common';
 import { getTodaysDate, shortDay } from '@/utils/date.utils';
-import { formatCurrency } from '@/utils/format';
+import { formatBudgetAmount, formatCurrency } from '@/utils/format';
 import { describeParts } from '../transactions/split';
 import { EntryForm, FoundList, Progress } from './OwedParts';
 import {
@@ -28,6 +28,7 @@ export function ExpectedForm({
   from,
   transactionId,
   max,
+  refundLimit,
   busy,
   onSave,
   onCancel,
@@ -35,6 +36,7 @@ export function ExpectedForm({
   from?: Partial<ExpectedInput>;
   transactionId?: string;
   max?: number;
+  refundLimit?: number;
   busy: boolean;
   onSave: (input: ExpectedInput) => Promise<boolean>;
   onCancel: () => void;
@@ -45,7 +47,9 @@ export function ExpectedForm({
   const [amount, setAmount] = useState(from?.amount ? String(from.amount) : '');
   const [due, setDue] = useState(from?.dueDate ?? '');
   const [note, setNote] = useState(from?.note ?? '');
-  const over = max !== undefined && kind !== 'lent' && Number(amount) > max;
+  const limit = kind === 'refund' ? refundLimit ?? max : kind === 'lent' ? undefined : max;
+  const over = limit !== undefined && Number(amount) > limit;
+  const hint = kind === 'refund' && refundLimit !== undefined && `Refund limit: ${formatBudgetAmount(refundLimit)}`;
   const valid = Boolean(party.trim()) && money.test(amount) && Number(amount) > 0 && !over;
   const editing = Boolean(from?.kind);
   return (
@@ -69,7 +73,7 @@ export function ExpectedForm({
       <Field label="Who owes it">
         {(id) => <Input id={id} maxLength={100} value={party} onChange={(e) => setParty(e.target.value)} />}
       </Field>
-      <Field label="Amount ₹" error={over && `Up to ${formatCurrency(max)}, what you paid`}>
+      <Field label="Amount ₹" hint={hint} error={over && (hint || `Up to ${formatBudgetAmount(limit)}, what you paid`)}>
         {(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />}
       </Field>
       <Field label="Due by (optional)">
@@ -207,6 +211,7 @@ export function ExpectedCard({ e, h, inTransaction }: { e: ExpectedPayment; h: E
           from={{ ...e, dueDate: e.dueDate ?? null }}
           transactionId={e.transaction?.id}
           max={e.transaction ? -e.transaction.amount : undefined}
+          refundLimit={e.refundLimit}
           busy={h.busy}
           onSave={(input) => h.update(e, input)}
           onCancel={() => setMode(undefined)}

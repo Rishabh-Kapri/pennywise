@@ -50,7 +50,7 @@ func receiptDraft(u model.ReceiptUpload) (d model.ReceiptDraft, missing string) 
 		d.Amount = 0 // do not prefill an INR form or look up matches in another currency
 		return d, problem
 	}
-	suggested := receipt.Suggest(r, d.Amount)
+	suggested := receipt.SuggestUnpaid(r)
 	if suggested.Problem == "" && len(suggested.Parts) > 1 {
 		for _, p := range suggested.Parts {
 			if p.CategoryID == nil || p.Amount <= 0 {

@@ -32,19 +32,30 @@ func (u *JobUpdates) Notify(ctx context.Context, update job.Update) error {
 }
 
 // Listen implements [job.UpdateSource]. go-redis resubscribes after a dropped
-// connection.
-func (u *JobUpdates) Listen(ctx context.Context, handle func(job.Update)) error {
+// connection, and confirms it with another Subscription.
+func (u *JobUpdates) Listen(ctx context.Context, handle func(job.Update), missed func()) error {
 	sub := u.client.Subscribe(ctx, jobUpdatesChannel)
 	defer sub.Close()
 
-	messages := sub.Channel()
+	received := sub.ChannelWithSubscriptions()
+	subscribed := false
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case message, ok := <-messages:
+		case next, ok := <-received:
 			if !ok {
 				return nil
+			}
+			message, ok := next.(*goredis.Message)
+			if !ok {
+				if s, isSubscription := next.(*goredis.Subscription); isSubscription && s.Kind == "subscribe" {
+					if subscribed {
+						missed()
+					}
+					subscribed = true
+				}
+				continue
 			}
 			var update job.Update
 			if err := json.Unmarshal([]byte(message.Payload), &update); err != nil {

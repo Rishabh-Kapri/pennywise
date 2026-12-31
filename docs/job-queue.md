@@ -510,7 +510,7 @@ recorded", and the reaper records no per-job event.
 | 3 | `jobs` doubles as the outbox | a job enqueued in the same transaction as a business write commits with it | separate outbox table plus relay now (deferred, see next steps) |
 | 4 | History in a decorator (`ObservedBroker`) over a `JobLog` port | any broker adapter gets the same history; adapters stay free of logging | events written inside each adapter's transaction (atomic, but tied to Postgres) |
 | 5 | History is best-effort | returning an append failure would retry a job that completed | fail the call |
-| 6 | `ClaimJob` never waits; the runner polls | waiting and polling are runner policy, not storage | sleep or ticker inside the adapter (rejected: slowed real work, ignored shutdown, would be copied into every adapter) |
+| 6 | `ClaimJob` never waits; the runner does, woken by `job.Watcher` (Postgres `LISTEN`/`NOTIFY`), and polls only while that is down | waiting is runner policy, not storage; polling cost up to 10 s per pipeline step | sleep or ticker inside the adapter (rejected: slowed real work, ignored shutdown, would be copied into every adapter) |
 | 7 | Claim ownership via `(locked_by, attempt, status)` | a reaped or replaced attempt can't overwrite a newer one | trust the worker |
 | 8 | Idempotency key unique per `(queue, type, key)`; ingest keys include the budget | dedupe at the database; the index is global across budgets | in-memory dedupe (go-gmail's maps, lost on restart) |
 | 9 | Job metadata = correlation ID + origin service only | stored values must not grant trust | store the whole `RequestMetadata` |

@@ -1,7 +1,7 @@
 import { createAsyncThunk, createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { RootState } from '../../../app/store';
 import { apiClient } from '../../../utils/api';
-import { AGENT_ERROR_EVENT, TEXT_DELTA_EVENT } from '../agentEvents';
+import { AGENT_ERROR_EVENT, AGENT_MESSAGE_EVENT, STOPPED_TEXT, TEXT_DELTA_EVENT } from '../agentEvents';
 import type {
   AgentChatHistoryItem,
   AgentChatMessage,
@@ -12,7 +12,7 @@ import type {
   ConversationMessage,
   MessagePart
 } from '../types';
-import { AGENT_MODEL_OPTIONS, DEFAULT_AGENT_MODEL_KEY } from '../models';
+import { chosenModel, type AgentModel } from '../chatModels';
 import {
   chatTitleFromMessages,
   cloneChatMessages,
@@ -21,17 +21,23 @@ import {
   syncCurrentChatHistory,
   upsertChatHistory
 } from './chatHistory';
-import { chatMessagesFromConversationMessages, mergeMessageParts } from './conversationMessages';
+import {
+  appendStreamed,
+  chatMessagesFromConversationMessages,
+  mergeMessageParts,
+  orderedParts,
+  withUnsaved
+} from './conversationMessages';
 
 const initialState: AgentState = {
   messages: [],
   chatHistoryById: {},
   chatHistoryOrder: [],
-  runsById: {},
-  currentRunId: null,
+  runs: {},
   currentConversationId: null,
   currentStreamId: null,
-  selectedModelKey: DEFAULT_AGENT_MODEL_KEY,
+  models: null,
+  selectedModelKey: '',
   createRunLoading: 'idle',
   error: null,
   nextMessageId: 0
@@ -42,21 +48,10 @@ type CreateAgentRunArgs = Pick<
   'message' | 'conversationId' | 'title' | 'modelProvider' | 'modelName' | 'temperature' | 'maxTokens' | 'metadata'
 >;
 
-type AppendAgentEventPayload = {
-  eventName: string;
-  text: string;
-};
+/** The chat and the message in it that a streamed event is for. */
+export type StreamTarget = { conversationId: string; messageId?: string; runId?: string };
 
-type AppendAgentTextDeltaPayload = {
-  text: string;
-  messageId?: string;
-};
-
-type AppendAgentMessagePartPayload = {
-  part: MessagePart;
-  eventName?: string;
-  messageId?: string;
-};
+type AppendAgentTextDeltaPayload = StreamTarget & { text: string };
 
 type ConversationMessagesResponse = ConversationMessage[] | { messages?: ConversationMessage[] };
 
@@ -65,8 +60,12 @@ function nextMessageID(state: AgentState, prefix: string) {
   return `${prefix}-${state.nextMessageId}`;
 }
 
-function appendAssistantMessage(state: AgentState, message: Omit<AgentChatMessage, 'id' | 'role'>) {
-  state.messages.push({
+function appendAssistantMessage(
+  state: AgentState,
+  messages: AgentChatMessage[],
+  message: Omit<AgentChatMessage, 'id' | 'role'>
+) {
+  messages.push({
     id: nextMessageID(state, 'agent-message'),
     role: 'assistant',
     ...message
@@ -77,26 +76,39 @@ function normalizeConversationMessagesResponse(response: ConversationMessagesRes
   return Array.isArray(response) ? response : response.messages ?? [];
 }
 
-function lastRunId(messages: AgentChatMessage[]) {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const runId = messages[index]?.runId;
-    if (runId) {
-      return runId;
-    }
-  }
-
-  return null;
+/**
+ * The messages an event adds to: the open chat's, or those of one kept in the
+ * history. None when its run has ended here, or isn't the one being followed.
+ */
+function streamedMessages(state: AgentState, { conversationId, runId }: StreamTarget) {
+  const run = state.runs[conversationId];
+  if (runId && run && (!run.isActive || (run.id && run.id !== runId))) return undefined;
+  return messagesOf(state, conversationId);
 }
 
-function findAssistantMessageForStream(state: AgentState, messageId?: string) {
-  if (messageId) {
-    return state.messages.find(
-      (message) => message.role === 'assistant' && (message.streamMessageId === messageId || message.id === messageId)
-    );
-  }
+function messagesOf(state: AgentState, conversationId: string) {
+  return conversationId === state.currentConversationId
+    ? state.messages
+    : state.chatHistoryById[conversationId]?.messages;
+}
 
-  const lastMessage = state.messages[state.messages.length - 1];
-  return lastMessage?.role === 'assistant' ? lastMessage : undefined;
+/** The message an event is for, started here when it's the first one. */
+function streamTarget(state: AgentState, messages: AgentChatMessage[], { messageId, runId }: StreamTarget) {
+  const last = messages[messages.length - 1];
+  const existing = messageId
+    ? messages.find(
+        (message) => message.role === 'assistant' && (message.streamMessageId === messageId || message.id === messageId)
+      )
+    : last?.role === 'assistant'
+      ? last
+      : undefined;
+  if (existing) {
+    existing.eventName = existing.eventName ?? TEXT_DELTA_EVENT;
+    existing.streamMessageId = messageId ?? existing.streamMessageId;
+    return existing;
+  }
+  appendAssistantMessage(state, messages, { eventName: TEXT_DELTA_EVENT, text: '', runId, streamMessageId: messageId });
+  return messages[messages.length - 1];
 }
 
 function resolveAgentRunStreamId(run: AgentRun) {
@@ -117,12 +129,13 @@ export const createAgentRun = createAsyncThunk<AgentRun, CreateAgentRunArgs, { s
   async (args, { getState }) => {
     const state = getState();
     const conversationId = args.conversationId ?? state.agent.currentConversationId ?? undefined;
-    const selectedModel = AGENT_MODEL_OPTIONS.find((option) => option.key === state.agent.selectedModelKey) ?? AGENT_MODEL_OPTIONS[0];
+    // With none loaded, the server uses the owner's default.
+    const model = chosenModel(state.agent.models ?? [], state.agent.selectedModelKey);
 
     const payload: AgentRunCreateRequest = {
       ...args,
-      modelProvider: args.modelProvider ?? selectedModel.provider,
-      modelName: args.modelName ?? selectedModel.modelName,
+      modelProvider: args.modelProvider ?? model?.provider,
+      modelName: args.modelName ?? model?.name,
       stream: true
     };
     if (conversationId) {
@@ -131,6 +144,16 @@ export const createAgentRun = createAsyncThunk<AgentRun, CreateAgentRunArgs, { s
 
     return apiClient.post<AgentRun>('agent/runs', payload);
   }
+);
+
+/** Stops the answer a chat is waiting for. */
+export const cancelAgentRun = createAsyncThunk<Pick<AgentRun, 'status'>, { conversationId: string; runId: string }>(
+  'agent/cancelRun',
+  ({ runId }) => apiClient.post<AgentRun>(`agent/runs/${runId}/cancel`, {})
+);
+
+export const fetchAgentModels = createAsyncThunk<AgentModel[]>('agent/fetchModels', () =>
+  apiClient.get<AgentModel[]>('agent/models')
 );
 
 export const listAgentConversations = createAsyncThunk<AgentConversation[]>('agent/listConversations', async () => {
@@ -158,68 +181,66 @@ const agentSlice = createSlice({
   initialState,
   reducers: {
     appendAgentTextDelta: (state, action: PayloadAction<AppendAgentTextDeltaPayload>) => {
-      const text = action.payload.text;
-      if (!text) {
+      const { text } = action.payload;
+      const messages = streamedMessages(state, action.payload);
+      if (!text || !messages) {
         return;
       }
 
-      const targetMessage = findAssistantMessageForStream(state, action.payload.messageId);
-      if (targetMessage) {
-        targetMessage.text += text;
-        targetMessage.eventName = targetMessage.eventName ?? TEXT_DELTA_EVENT;
-        targetMessage.streamMessageId = action.payload.messageId ?? targetMessage.streamMessageId;
-        syncCurrentChatHistory(state);
-        return;
-      }
-
-      appendAssistantMessage(state, {
-        eventName: TEXT_DELTA_EVENT,
-        text,
-        runId: state.currentRunId ?? undefined,
-        streamMessageId: action.payload.messageId
-      });
+      const target = streamTarget(state, messages, action.payload);
+      // Beside thinking or a tool, the text keeps its place among them.
+      if (target.parts?.length) target.parts = appendStreamed(orderedParts(target), 'TEXT', text);
+      target.text += text;
       syncCurrentChatHistory(state);
     },
-    appendAgentEvent: (state, action: PayloadAction<AppendAgentEventPayload>) => {
-      appendAssistantMessage(state, {
-        eventName: action.payload.eventName,
-        text: action.payload.text,
-        runId: state.currentRunId ?? undefined
-      });
-      syncCurrentChatHistory(state);
-    },
-    appendAgentMessagePart: (state, action: PayloadAction<AppendAgentMessagePartPayload>) => {
-      const targetMessage = findAssistantMessageForStream(state, action.payload.messageId);
-      if (targetMessage) {
-        targetMessage.parts = mergeMessageParts(targetMessage.parts, [action.payload.part]);
-        targetMessage.eventName = action.payload.eventName ?? targetMessage.eventName ?? TEXT_DELTA_EVENT;
-        targetMessage.streamMessageId = action.payload.messageId ?? targetMessage.streamMessageId;
-        syncCurrentChatHistory(state);
+    appendAgentReasoningDelta: (state, action: PayloadAction<AppendAgentTextDeltaPayload>) => {
+      const { text } = action.payload;
+      const messages = streamedMessages(state, action.payload);
+      if (!text || !messages) {
         return;
       }
 
-      appendAssistantMessage(state, {
-        eventName: action.payload.eventName ?? TEXT_DELTA_EVENT,
-        text: '',
-        parts: [action.payload.part],
-        runId: state.currentRunId ?? undefined,
-        streamMessageId: action.payload.messageId
-      });
+      const target = streamTarget(state, messages, action.payload);
+      target.parts = appendStreamed(orderedParts(target), 'REASONING', text);
       syncCurrentChatHistory(state);
+    },
+    appendAgentMessagePart: (state, action: PayloadAction<StreamTarget & { part: MessagePart }>) => {
+      const messages = streamedMessages(state, action.payload);
+      if (!messages) {
+        return;
+      }
+
+      const target = streamTarget(state, messages, action.payload);
+      target.parts = mergeMessageParts(orderedParts(target), [action.payload.part]);
+      syncCurrentChatHistory(state);
+    },
+    /** The run is over, with something to say about it unless it was answered. */
+    endAgentRun: (state, action: PayloadAction<StreamTarget & { eventName?: string; text?: string }>) => {
+      const { conversationId, runId, eventName, text } = action.payload;
+      const messages = streamedMessages(state, action.payload);
+      if (messages && eventName && text) {
+        appendAssistantMessage(state, messages, { eventName, text, runId });
+        syncCurrentChatHistory(state);
+      }
+      const run = state.runs[conversationId];
+      if (run && (!runId || !run.id || run.id === runId)) run.isActive = false;
+    },
+    updateAgentConversationTitle: (state, action: PayloadAction<{ conversationId: string; title: string }>) => {
+      const conversation = state.chatHistoryById[action.payload.conversationId];
+      if (conversation) {
+        conversation.title = action.payload.title;
+      }
     },
     clearAgentChat: (state) => {
       syncCurrentChatHistory(state);
       state.messages = [];
-      state.currentRunId = null;
       state.currentConversationId = null;
       state.currentStreamId = null;
       state.createRunLoading = 'idle';
       state.error = null;
     },
     setSelectedAgentModel: (state, action: PayloadAction<string>) => {
-      if (AGENT_MODEL_OPTIONS.some((option) => option.key === action.payload)) {
-        state.selectedModelKey = action.payload;
-      }
+      state.selectedModelKey = action.payload;
     },
     selectAgentConversation: (state, action: PayloadAction<string>) => {
       const conversation = state.chatHistoryById[action.payload];
@@ -231,7 +252,6 @@ const agentSlice = createSlice({
       state.messages = cloneChatMessages(conversation.messages);
       state.currentConversationId = conversation.id;
       state.currentStreamId = conversation.streamId ?? null;
-      state.currentRunId = lastRunId(conversation.messages);
       state.createRunLoading = 'idle';
       state.error = null;
       moveConversationToFront(state, conversation.id);
@@ -247,18 +267,24 @@ const agentSlice = createSlice({
           role: 'user',
           text: action.meta.arg.message
         });
+        const { conversationId } = action.meta.arg;
+        if (conversationId) state.runs[conversationId] = { id: null, isActive: true };
         syncCurrentChatHistory(state);
       })
       .addCase(createAgentRun.fulfilled, (state, action) => {
         state.createRunLoading = 'success';
         state.error = null;
-        state.runsById[action.payload.id] = action.payload;
-        state.currentRunId = action.payload.id;
         state.currentConversationId = action.payload.conversationId ?? state.currentConversationId;
+        const chatId = state.currentConversationId;
+        // A quick answer can end before the request that asked for it returns.
+        if (chatId && state.runs[chatId]?.isActive !== false) {
+          const ended = ['COMPLETED', 'FAILED', 'CANCELLED'].includes(action.payload.status);
+          state.runs[chatId] = { id: action.payload.id, isActive: !ended };
+        }
         state.currentStreamId = resolveAgentRunStreamId(action.payload) ?? state.currentStreamId;
 
         if (action.payload.finalMessage) {
-          appendAssistantMessage(state, {
+          appendAssistantMessage(state, state.messages, {
             eventName: 'agent::chat::message',
             text: action.payload.finalMessage,
             runId: action.payload.id
@@ -278,18 +304,35 @@ const agentSlice = createSlice({
         const errorMessage = action.error.message ?? 'Failed to start agent run';
         state.createRunLoading = 'error';
         state.error = errorMessage;
-        appendAssistantMessage(state, {
+        appendAssistantMessage(state, state.messages, {
           eventName: AGENT_ERROR_EVENT,
           text: errorMessage
         });
+        const { conversationId } = action.meta.arg;
+        if (conversationId) state.runs[conversationId] = { id: null, isActive: false };
         syncCurrentChatHistory(state);
+      })
+      .addCase(cancelAgentRun.fulfilled, (state, action) => {
+        // It may have finished just before.
+        const text = action.payload.status === 'CANCELLED' ? STOPPED_TEXT : undefined;
+        agentSlice.caseReducers.endAgentRun(state, {
+          type: 'agent/endAgentRun',
+          payload: { ...action.meta.arg, eventName: AGENT_MESSAGE_EVENT, text }
+        });
+      })
+      .addCase(fetchAgentModels.fulfilled, (state, action) => {
+        state.models = action.payload ?? [];
       })
       .addCase(listAgentConversations.fulfilled, (state, action) => {
         mergeConversationHistory(state, action.payload);
       })
       .addCase(fetchAgentConversationMessages.fulfilled, (state, action) => {
         const existing = state.chatHistoryById[action.payload.conversationId];
-        const messages = chatMessagesFromConversationMessages(action.payload.messages);
+        const saved = chatMessagesFromConversationMessages(action.payload.messages);
+        const run = state.runs[action.payload.conversationId];
+        const messages = withUnsaved(saved, messagesOf(state, action.payload.conversationId) ?? [], run);
+        // The whole answer is here, so what is still on its way would repeat it.
+        if (run?.isActive && messages === saved) run.isActive = false;
         state.chatHistoryById[action.payload.conversationId] = {
           id: action.payload.conversationId,
           title: existing?.title ?? chatTitleFromMessages(messages),
@@ -301,16 +344,15 @@ const agentSlice = createSlice({
 
         if (state.currentConversationId === action.payload.conversationId) {
           state.messages = cloneChatMessages(messages);
-          state.currentRunId = lastRunId(messages);
           state.currentStreamId = state.chatHistoryById[action.payload.conversationId].streamId ?? null;
         }
       })
       .addCase(deleteAgentConversation.fulfilled, (state, action) => {
         delete state.chatHistoryById[action.payload];
+        delete state.runs[action.payload];
         state.chatHistoryOrder = state.chatHistoryOrder.filter((id) => id !== action.payload);
         if (state.currentConversationId === action.payload) {
           state.messages = [];
-          state.currentRunId = null;
           state.currentConversationId = null;
           state.currentStreamId = null;
           state.createRunLoading = 'idle';
@@ -320,12 +362,14 @@ const agentSlice = createSlice({
 });
 
 export const {
-  appendAgentEvent,
   appendAgentMessagePart,
+  appendAgentReasoningDelta,
   appendAgentTextDelta,
   clearAgentChat,
+  endAgentRun,
   selectAgentConversation,
-  setSelectedAgentModel
+  setSelectedAgentModel,
+  updateAgentConversationTitle
 } = agentSlice.actions;
 
 export const selectAgentMessages = (state: RootState) => state.agent.messages;
@@ -339,7 +383,13 @@ export const selectAgentChatHistory = createSelector(
 );
 export const selectAgentCreateRunLoading = (state: RootState) => state.agent.createRunLoading;
 export const selectCurrentAgentConversationId = (state: RootState) => state.agent.currentConversationId;
-export const selectCurrentAgentStreamId = (state: RootState) => state.agent.currentStreamId;
+export const selectAgentRuns = (state: RootState) => state.agent.runs;
+/** The chats to hear from: the open one, and any still being answered. */
+export const selectFollowedChats = createSelector(
+  [(state: RootState) => state.agent.currentStreamId, selectAgentRuns],
+  (open, runs) => [...new Set([open, ...Object.keys(runs).filter((id) => runs[id].isActive)])].filter((id) => id !== null)
+);
+export const selectAgentModels = (state: RootState) => state.agent.models;
 export const selectSelectedAgentModelKey = (state: RootState) => state.agent.selectedModelKey;
 
 export default agentSlice.reducer;

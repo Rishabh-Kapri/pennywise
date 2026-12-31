@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/decisions"
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/decisions"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/llm"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/resolver"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/privacy"
@@ -68,10 +68,23 @@ func New(
 	}
 }
 
-// Resolve returns the owner's chat client for provider. A provider the owner
-// hasn't configured (including "") falls back to their default chat model, so
-// hardcoded choices such as the memory observer's still work. Models whose
-// privacy settings keep them off the task ctx is labelled with are passed over.
+// ErrModelUnavailable is a named model the owner hasn't saved, has switched off
+// or keeps off this task.
+var ErrModelUnavailable = errs.New(errs.CodeInvalidArgument,
+	"this model isn't set up in Settings → AI, or isn't allowed for this")
+
+// lumoFallback is what a Lumo server is asked for once its premium quota is
+// used up. It is never saved.
+const (
+	lumo         = model.LLMProviderLumo
+	lumoFallback = "lumo-lite"
+)
+
+// Resolve returns the owner's chat client for a model. A model named with its
+// provider is that model or ErrModelUnavailable, never another one: someone who
+// picked a model on their own server must not end up on a cloud one. Without a
+// name it is the provider's first saved model, else the owner's default. Models
+// whose privacy settings keep them off the task ctx is labelled with don't count.
 func (r *Resolver) Resolve(ctx context.Context, provider, model string) (*llm.ObservedLLM, string, error) {
 	clients, err := r.clientsFor(ctx)
 	if err != nil {
@@ -81,11 +94,15 @@ func (r *Resolver) Resolve(ctx context.Context, provider, model string) (*llm.Ob
 		// A named model must be one the owner saved. Its own client records
 		// usage against that exact model, so its price applies.
 		if row, ok := clients.saved[provider+"|"+model]; ok {
-			if client, err := r.clients.ResolveLLM(row); err == nil {
-				return client, row.Slug, nil
+			client, err := r.clients.ResolveLLM(row)
+			return client, row.Slug, err
+		}
+		if provider == string(lumo) && model == lumoFallback {
+			if client, resolved, err := clients.registry.Resolve(ctx, provider, model); err == nil {
+				return client, resolved, nil
 			}
 		}
-		model = "" // not saved: the provider's first saved model instead
+		return nil, "", ErrModelUnavailable
 	}
 	if provider != "" {
 		if client, resolved, err := clients.registry.Resolve(ctx, provider, model); err == nil {
@@ -244,6 +261,19 @@ func (r *Resolver) Test(
 		}
 	}
 	return res, nil
+}
+
+// ListModels returns the chat models the owner's key for provider can run.
+func (r *Resolver) ListModels(ctx context.Context, provider model.LLMProviderName) ([]model.ListedLLMModel, error) {
+	budgetID, err := utils.BudgetIDFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	key, err := r.keys.GetForBudget(ctx, budgetID, provider)
+	if err != nil {
+		return nil, err
+	}
+	return r.clients.ListModels(ctx, *key)
 }
 
 // keyModel is the model req names, run on the saved key, for building a client

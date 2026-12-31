@@ -3,7 +3,7 @@ package resolver
 import (
 	"context"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/decisions"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/decisions"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/client"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -29,7 +29,7 @@ func (d maskedDecisions) Ask(
 	if err != nil {
 		return nil, err
 	}
-	res, err := d.inner.Ask(ctx, req)
+	res, err := d.inner.Ask(session.WithFilter(ctx), req)
 	return session.DecisionAnswer(res), err
 }
 

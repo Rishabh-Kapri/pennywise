@@ -66,7 +66,7 @@ func (f *fakeJobStore) Overview(_ context.Context, scope job.JobScope, _ time.Ti
 
 func (f *fakeJobStore) RetryDead(_ context.Context, id uuid.UUID, actor string) (*job.Job, error) {
 	f.retried, f.actor = append(f.retried, id), actor
-	return nil, nil
+	return f.jobs[id], nil
 }
 
 func (f *fakeJobStore) RetryDeadByCode(_ context.Context, scope job.JobScope, code, actor string, limit int) (int, error) {
@@ -82,7 +82,7 @@ func (f *fakeJobStore) Dismiss(_ context.Context, ids []uuid.UUID) error {
 
 func (f *fakeJobStore) CancelJob(_ context.Context, id uuid.UUID, actor string) (*job.Job, error) {
 	f.canceled, f.actor = append(f.canceled, id), actor
-	return nil, nil
+	return f.jobs[id], nil
 }
 
 type fakeConnections struct {
@@ -285,6 +285,35 @@ func TestJobDetail(t *testing.T) {
 		string(detail.Result) != `{"b":2}` || len(detail.Events) != 1 || detail.Events[0].Error != "boom" {
 		t.Fatalf("%+v", detail)
 	}
+}
+
+type sentStub []model.LLMSentRequest
+
+func (s sentStub) Requests(context.Context, uuid.UUID, uuid.UUID) ([]model.LLMSentRequest, error) {
+	return s, nil
+}
+
+func TestJobDetailShowsTheMessageAndWhatWasSent(t *testing.T) {
+	budget, run := uuid.New(), uuid.New()
+	j := &job.Job{
+		ID: uuid.New(), BudgetID: &budget, Type: model.JobTypeMessageExtract, Status: job.SucceededJobStatus, AgentRunID: &run,
+		Payload: []byte(`{"message":{"source":"email","subject":"Alert","body":"<p>Rs. 640 spent</p><p>at Tulip Foods</p>"}}`),
+	}
+	sent := sentStub{{Model: "local", Filter: model.LLMPrivacyRedacted, Parts: []model.LLMRequestPart{{Role: "message", Text: "Rs. 640 spent at [name 1]"}}}}
+	svc := newTestJobsFrom(JobDeps{Store: &fakeJobStore{jobs: map[uuid.UUID]*job.Job{j.ID: j}}, Connections: fakeConnections{}, Messages: newFakeMessages(), Usage: sent})
+
+	detail, err := svc.Get(ownerAccessContext(budget), j.ID)
+	require.NoError(t, err)
+	require.Equal(t, "Rs. 640 spent\n\nat Tulip Foods", detail.Message.Text)
+	require.Equal(t, []model.LLMSentRequest(sent), detail.Sent)
+
+	// Someone who may not read the mailbox sees neither.
+	stranger := context.WithValue(ownerAccessContext(budget), accessKey{}, documentAccess{user: uuid.New(), owner: uuid.New()})
+	detail, err = svc.Get(stranger, j.ID)
+	require.NoError(t, err)
+	require.True(t, detail.Private)
+	require.Nil(t, detail.Message)
+	require.Nil(t, detail.Sent)
 }
 
 type runAgainBroker struct {

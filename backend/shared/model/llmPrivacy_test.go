@@ -52,3 +52,14 @@ func TestRedacts(t *testing.T) {
 		}
 	}
 }
+
+func TestNotesGoToTheOwnersServerUnlessTurnedOff(t *testing.T) {
+	home, away := UserLLMModel{Provider: LLMProviderOllama, Slug: "home"}, UserLLMModel{Provider: LLMProviderOpenRouter, Slug: "away"}
+	if !home.PrivacyRule(LLMPrivacyAssistant).Notes || away.PrivacyRule(LLMPrivacyAssistant).Notes || home.PrivacyRule(LLMPrivacyMessages).Notes {
+		t.Error("wrong default for notes")
+	}
+	home.Privacy = LLMPrivacy{LLMPrivacyAssistant: {Mode: LLMPrivacyExact}}
+	if home.PrivacyRule(LLMPrivacyAssistant).Notes {
+		t.Error("notes were turned off for this model")
+	}
+}

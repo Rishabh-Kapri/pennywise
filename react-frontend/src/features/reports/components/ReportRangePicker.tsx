@@ -1,3 +1,4 @@
+import { MonthSelect } from '@/components/common';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { addMonths, getCurrentMonthKey } from '@/utils/date.utils';
 import { selectReportPreset, selectReportRange, setRange } from '../store/reportSlice';
@@ -56,23 +57,9 @@ export default function ReportRangePicker() {
         ))}
       </div>
       <div className={styles.custom}>
-        <input
-          type="month"
-          className={styles.monthInput}
-          value={range.startMonth}
-          max={range.endMonth}
-          onChange={(e) => handleCustomChange('startMonth', e.target.value)}
-          aria-label="Start month"
-        />
+        <MonthSelect size="sm" label="Start month" required value={range.startMonth} max={range.endMonth} onChange={(v) => handleCustomChange('startMonth', v)} />
         <span className={styles.rangeSeparator}>–</span>
-        <input
-          type="month"
-          className={styles.monthInput}
-          value={range.endMonth}
-          min={range.startMonth}
-          onChange={(e) => handleCustomChange('endMonth', e.target.value)}
-          aria-label="End month"
-        />
+        <MonthSelect size="sm" label="End month" required value={range.endMonth} min={range.startMonth} onChange={(v) => handleCustomChange('endMonth', v)} />
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import type { JobMessage, SentRequest } from '../sentRequest';
 import type { LoadingState } from '@/utils';
 
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'cancelled' | 'dead';
@@ -39,6 +40,8 @@ export interface JobReceipt {
   /** Why it waits for a person. */
   problem?: string;
   transactionId?: string;
+  /** The payment an attached receipt is on. */
+  payment?: { payee: string; amount: number };
 }
 
 export interface JobSummary {
@@ -123,6 +126,10 @@ export interface JobDetail extends JobSummary {
   lockedBy?: string;
   payload?: unknown;
   result?: unknown;
+  /** The bank message the job is about. */
+  message?: JobMessage;
+  /** What the step sent to models, after the privacy filter. */
+  sent?: SentRequest[];
   events: JobEvent[];
 }
 
@@ -135,6 +142,7 @@ export type MessageReviewReason =
   | 'step_failed'
   | 'possible_duplicate'
   | 'unknown_account'
+  | 'closed_account'
   | 'foreign_currency'
   | 'unverified_sender';
 
@@ -248,6 +256,8 @@ export interface JobsState {
   latest: Record<string, JobUpdate>;
   /** Goes up when a statement job finishes or fails, so statement screens reload. */
   statementVersion: number;
+  /** Goes up when a job reading a receipt or an added bill moves on, so their screens reload. */
+  receiptVersion: number;
   /** Jobs opened on this screen, by ID. */
   details: Record<string, JobDetail>;
   detailLoading: LoadingState;

@@ -6,19 +6,54 @@ import { AppText, Caption } from '../../components/AppText';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Legend } from '../../components/charts';
+import { PickerField, PickerModal } from '../../components/Picker';
 import { ErrorNote, PillButton } from '../../components/Form';
 import { chartColors, colors } from '../../theme';
 import { confirmDestructive } from '../../utils/confirm';
 import { apiClient } from '../../utils/api';
-import { formatCurrency, getCurrentMonthKey, getSelectedMonthInHumanFormat } from '../../utils/date';
+import { formatCurrency, formatSignedCurrency, getCurrentMonthKey, getSelectedMonthInHumanFormat } from '../../utils/date';
 import { fetchAllCategoryGroups } from '../category/store/categorySlice';
 import { GoalForm } from './GoalForm';
-import { goalDetail, goalHeadline, goalStatus, goalsShort, targetText, type Goal, type Goals } from './goals';
+import { goalDetail, goalHeadline, goalRows, goalStatus, goalsShort, suggestionText, targetText, type Goal, type GoalOptions, type Goals } from './goals';
 import { layout } from '../../components/layout';
 import { planStyles as styles } from './planStyles';
 import { useResource } from './useResource';
 
 const say = { money: formatCurrency, month: getSelectedMonthInHumanFormat };
+
+/** Turns the suggested amount into a target, once a category is chosen for it. */
+function SuggestedTarget({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> }) {
+  const dispatch = useAppDispatch();
+  const { data: options } = useResource<GoalOptions>('planning/goals/options');
+  const [picking, setPicking] = useState(false);
+  const [chosen, setChosen] = useState<string>();
+  const free = options?.categories.filter((c) => !c.goalId) ?? [];
+  const category = free.find((c) => c.id === (chosen ?? g.cameFrom));
+  const approve = async () => {
+    if (category && (await h.run(() => apiClient.post(`planning/goals/${g.id}/category`, { categoryId: category.id, amount: g.suggested }))))
+      dispatch(fetchAllCategoryGroups(getCurrentMonthKey()));
+  };
+  return (
+    <View style={styles.detail}>
+      <PickerField label={`Set aside ${formatCurrency(g.suggested!)} a month in`} value={category?.name} placeholder="Choose a category" onPress={() => setPicking(true)} />
+      <Caption>{g.deadline ? 'What it takes to be there by your date.' : 'What your expected income leaves for it.'} It becomes the category’s monthly target.</Caption>
+      <Button size="sm" disabled={h.busy || !category} onPress={() => void approve()}>
+        Set this target
+      </Button>
+      <PickerModal
+        visible={picking}
+        title="Set aside in"
+        options={free.map((c) => ({ id: c.id, label: c.name, group: c.group }))}
+        selectedId={category?.id}
+        onSelect={(id) => {
+          if (id) setChosen(id);
+          setPicking(false);
+        }}
+        onClose={() => setPicking(false)}
+      />
+    </View>
+  );
+}
 
 function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> }) {
   const dispatch = useAppDispatch();
@@ -31,7 +66,7 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
   const remove = () =>
     confirmDestructive(
       'Remove this goal?',
-      'Its categories, money and targets stay.',
+      'Its accounts, categories, money and targets stay.',
       'Remove',
       () => void h.run(() => apiClient.delete(`planning/goals/${g.id}`)),
       'Keep'
@@ -48,10 +83,11 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
         <AppText variant="heading" style={layout.grow}>
           {g.name}
         </AppText>
-        <AppText variant="caption" tone={g.done || g.onTrack ? 'success' : 'danger'}>
+        <AppText variant="caption" tone={g.done || g.onTrack ? 'success' : g.deadline ? 'danger' : 'faint'}>
           {goalStatus(g)}
         </AppText>
       </View>
+      {g.description ? <Caption>{g.description}</Caption> : null}
       <AppText>{goalHeadline(g, say)}</AppText>
       {g.kind === 'loan' ? null : (
         <View style={styles.bar}>
@@ -63,16 +99,22 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
         <Legend
           items={[
             { label: 'Spent', color: chartColors.spending },
-            { label: 'Still available', color: colors.primary }
+            { label: 'Still saved', color: colors.primary }
           ]}
         />
       ) : null}
+      {goalRows(g).map((r, i) => (
+        <View key={i} style={layout.rowSm}>
+          <AppText style={layout.grow}>{r.label}</AppText>
+          <AppText tabular>{formatSignedCurrency(r.value)}</AppText>
+        </View>
+      ))}
       <Caption>{goalDetail(g, say)}</Caption>
       {g.changes.length && !g.done ? (
         <View style={styles.detail}>
           {g.changes.map((c) => (
             <AppText key={c.categoryId} variant="caption">
-              {c.name}: {targetText(c.from, say)} → {targetText(c.to, say)}
+              {c.name}: {targetText(c.from, say)} → {suggestionText(c.to, getCurrentMonthKey(), say)}
             </AppText>
           ))}
           <EditOnly><Button size="sm" disabled={h.busy} onPress={() => void approve()}>
@@ -80,6 +122,7 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
           </Button></EditOnly>
         </View>
       ) : null}
+      {g.suggested && !g.done ? <EditOnly><SuggestedTarget g={g} h={h} /></EditOnly> : null}
       <View style={layout.rowSm}>
         <EditOnly><PillButton label="Edit" onPress={() => setEditing(true)} /></EditOnly>
         <EditOnly><PillButton label="Remove" disabled={h.busy} onPress={remove} /></EditOnly>
@@ -88,7 +131,7 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
   );
 }
 
-/** Outcomes, how close they are, and the category targets that would get there. */
+/** Totals being built up, where the money is, and what would get them there. */
 export function GoalsTab() {
   const h = useResource<Goals>('planning/goals');
   const [adding, setAdding] = useState(false);
@@ -96,7 +139,7 @@ export function GoalsTab() {
   return (
     <>
       <Caption>
-        {data ? goalsShort(data, formatCurrency) || 'A goal suggests category targets. Nothing changes until you approve them.' : 'Loading…'}
+        {data ? goalsShort(data, formatCurrency) || 'A goal is a total you’re building up. Nothing in your budget changes until you approve it.' : 'Loading…'}
       </Caption>
       {h.error ? <ErrorNote>{h.error}</ErrorNote> : null}
       {adding ? (
@@ -112,7 +155,7 @@ export function GoalsTab() {
         <GoalCard key={g.id} g={g} h={h} />
       ))}
       {data && !data.goals.length && !adding ? (
-        <AppText muted>No goals yet. Start with how many months of expenses you’d like to have covered.</AppText>
+        <AppText muted>No goals yet. Add one with the amount you want to reach and the account it’s in.</AppText>
       ) : null}
     </>
   );

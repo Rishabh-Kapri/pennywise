@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,7 +24,8 @@ type TransactionWriter struct {
 	tx        repository.DBTxn
 }
 
-// ValidateBooking checks an unsplit recurring payment without booking it.
+// ValidateBooking checks an unsplit recurring payment without booking it. It is
+// ErrAccountClosed only when nothing else is wrong.
 func (s *TransactionWriter) ValidateBooking(ctx context.Context, txn model.Transaction) error {
 	budgetID := utils.MustBudgetID(ctx)
 	if err := validateTransactionPayload(txn, budgetID); err != nil {
@@ -33,7 +35,15 @@ func (s *TransactionWriter) ValidateBooking(ctx context.Context, txn model.Trans
 	if err != nil {
 		return err
 	}
-	return s.rules.checkTransaction(ctx, budgetID, txn, parties)
+	if err := s.rules.checkTransaction(ctx, budgetID, txn, parties); err != nil {
+		return err
+	}
+	for _, account := range []*model.Account{parties.account, parties.transferAccount} {
+		if account != nil && account.Closed {
+			return accountClosed(*account)
+		}
+	}
+	return nil
 }
 
 func (s *TransactionWriter) Create(ctx context.Context, txn model.Transaction) ([]model.Transaction, error) {
@@ -121,6 +131,21 @@ func (s *TransactionWriter) create(
 		if err := s.store.lockTransferAccounts(ctx, budgetID, txn.AccountID, parties.payee.TransferAccountID); err != nil {
 			return err
 		}
+		if err := s.rules.checkOpen(ctx, budgetID, nil, withTransferTo(txn, parties.payee)); err != nil {
+			if !deduped || !errors.Is(err, ErrAccountClosed) || txn.DedupeHash == nil {
+				return err
+			}
+			// A retry after the account closed: the payment is already there.
+			existing, findErr := s.store.FindByDedupeHash(ctx, budgetID, *txn.DedupeHash)
+			if findErr != nil {
+				return errs.Wrap(errs.CodeTransactionLookupFailed, "find the message's transaction", findErr)
+			}
+			if existing == nil {
+				return err
+			}
+			saved, created = existing, false
+			return nil
+		}
 		if deduped {
 			if saved, created, err = s.store.CreateDeduped(ctx, txn); err != nil {
 				return errs.Wrap(errs.CodeTransactionCreateFailed, "failed to create transaction", err)
@@ -159,6 +184,13 @@ func (s *TransactionWriter) create(
 		return nil, false, err
 	}
 	return saved, created, nil
+}
+
+// withTransferTo is txn as it will be saved with payee: a transfer payee puts
+// the other half in its account.
+func withTransferTo(txn model.Transaction, payee *model.Payee) model.Transaction {
+	txn.TransferAccountID = payee.TransferAccountID
+	return txn
 }
 
 // Update replaces a transaction and returns its version after the write.
@@ -223,6 +255,9 @@ func (s *TransactionWriter) Update(
 			return err
 		}
 		if err := s.store.lockTransferAccounts(txCtx, budgetId, foundTxn.AccountID, foundTxn.TransferAccountID, toUpdate.AccountID, parties.payee.TransferAccountID); err != nil {
+			return err
+		}
+		if err := s.rules.checkOpen(txCtx, budgetId, foundTxn, withTransferTo(toUpdate, parties.payee)); err != nil {
 			return err
 		}
 		if err := s.transfers.reconcile(txCtx, budgetId, *foundTxn, &toUpdate, *parties.account, *parties.payee); err != nil {

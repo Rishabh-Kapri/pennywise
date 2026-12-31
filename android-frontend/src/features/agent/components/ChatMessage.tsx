@@ -1,5 +1,6 @@
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { Sparkles } from 'lucide-react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ChevronDown, ChevronRight, Sparkles } from 'lucide-react-native';
 import Markdown from 'react-native-markdown-display';
 import { layout } from '../../../components/layout';
 import { AppText } from '../../../components/AppText';
@@ -34,24 +35,20 @@ function agentMessageLabel(eventName: string) {
 
 function AgentToolPart({ part }: { part: MessagePart }) {
   const displayName = part.displayName?.trim() || part.name?.trim() || 'Used tool';
-  const summary = part.summary?.trim();
+  const summary = part.isPending ? 'Working' : part.summary?.trim();
 
   return (
-    <View style={[styles.toolPart, !summary && layout.tintPrimary]}>
+    <View style={[styles.toolPart, part.isPending && layout.tintPrimary]}>
       <Sparkles size={14} color={colors.primary} />
       <View style={layout.grow}>
-        <AppText weight="semibold" style={styles.toolName}>
+        <AppText weight="medium" style={styles.toolName}>
           {displayName}
         </AppText>
-        {summary ? (
+        {summary && summary !== displayName ? (
           <AppText muted style={styles.toolSummary}>
             {summary}
           </AppText>
-        ) : (
-          <AppText muted style={styles.toolSummary}>
-            Working
-          </AppText>
-        )}
+        ) : null}
       </View>
     </View>
   );
@@ -65,6 +62,28 @@ function AgentToolPart({ part }: { part: MessagePart }) {
  */
 function AgentMarkdown({ text }: { text: string }) {
   return <Markdown style={markdownStyles}>{text}</Markdown>;
+}
+
+/** What the model thought before it answered, folded away. */
+function AgentReasoningPart({ text }: { text: string }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const Chevron = isOpen ? ChevronDown : ChevronRight;
+
+  return (
+    <View style={layout.gapXs}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: isOpen }}
+        hitSlop={8}
+        style={styles.reasoningToggle}
+        onPress={() => setIsOpen(!isOpen)}
+      >
+        <Chevron size={14} color={colors.muted} />
+        <AppText muted style={styles.loadingText}>Thinking</AppText>
+      </Pressable>
+      {isOpen ? <AppText muted style={styles.toolSummary}>{text.trim()}</AppText> : null}
+    </View>
+  );
 }
 
 function AgentMessageBody({ message }: { message: AgentChatMessage }) {
@@ -100,6 +119,11 @@ function AgentMessageBody({ message }: { message: AgentChatMessage }) {
           return <AgentToolPart key={key} part={part} />;
         }
 
+        if (partType === 'REASONING') {
+          const text = messagePartText(part);
+          return text.trim() ? <AgentReasoningPart key={key} text={text} /> : null;
+        }
+
         if (partType === 'TEXT') {
           const text = messagePartText(part);
           return text ? <AgentMarkdown key={key} text={text} /> : null;
@@ -114,12 +138,15 @@ function AgentMessageBody({ message }: { message: AgentChatMessage }) {
 export function ChatMessage({ message }: { message: AgentChatMessage }) {
   const isUser = message.role === 'user';
   const isError = message.eventName === AGENT_ERROR_EVENT;
+  // Steps fill the bubble instead of widening it, so on their own they'd be squeezed.
+  const hasSteps = message.parts?.some((part) => part.type.toUpperCase() !== 'TEXT');
 
   return (
     <View
       style={[
         styles.messageBubble,
         isUser ? styles.userMessage : styles.agentMessage,
+        !isUser && hasSteps && styles.withSteps,
         isError && layout.tintDanger
       ]}
     >
@@ -214,6 +241,9 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 6,
     backgroundColor: colors.surface
   },
+  withSteps: {
+    width: '86%'
+  },
   userMessage: {
     alignSelf: 'flex-end',
     borderTopRightRadius: 6,
@@ -239,6 +269,11 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 14,
     lineHeight: 18
+  },
+  reasoningToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs
   },
   toolPart: {
     flexDirection: 'row',

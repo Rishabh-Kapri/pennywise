@@ -113,6 +113,7 @@ export const updateCategory = createAsyncThunk<void, { category: Category; chang
     // the monthly figures and goal are derived; the endpoint ignores them
     delete row.activity;
     delete row.balance;
+    delete row.received;
     delete row.goal;
     await apiClient.put<unknown, Partial<Category>>(`categories/${category.id}`, {
       ...row,

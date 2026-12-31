@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ReceiptIcon } from '@phosphor-icons/react';
+import { useAppSelector } from '@/app/hooks';
 import { Button } from '@/components/common';
+import { useReloadOn } from '@/hooks/useReloadOn';
 import { apiClient, errorMessage } from '@/utils';
 import { CategoryDropdown } from '@/features/category/components/CategoryDropdown';
-import { applyLabel, ASK_NOTE, itemPath, partName, RECEIPT_POLL_MS, sharedNote, suggestedParts, type ReceiptItem, type ReceiptView } from '../../receipt';
+import { applyLabel, ASK_NOTE, itemPath, partName, READING_LOST_MS, sharedNote, suggestedParts, type ReceiptItem, type ReceiptView } from '../../receipt';
 import { useCanEdit } from '@/features/sharing/useCanEdit';
 import { rupees } from '../../split';
 import type { Transaction } from '../../types/transaction.types';
@@ -15,9 +17,12 @@ function useReceipt(transactionId: string) {
   const [view, setView] = useState<ReceiptView | null>(null);
   const path = `transactions/${transactionId}/receipt`;
 
+  const request = useRef(0);
   const load = useCallback(async () => {
+    const id = ++request.current;
     try {
-      setView(await apiClient.get<ReceiptView>(path));
+      const next = await apiClient.get<ReceiptView>(path);
+      if (id === request.current) setView(next);
     } catch {
       // the receipt itself still shows; the next look may work
     }
@@ -27,17 +32,20 @@ function useReceipt(transactionId: string) {
     void load();
   }, [load]);
 
+  useReloadOn(useAppSelector((state) => state.jobs.receiptVersion), load);
   const reading = view?.status === 'reading';
   useEffect(() => {
     if (!reading) return;
-    const timer = window.setInterval(() => void load(), RECEIPT_POLL_MS);
-    return () => window.clearInterval(timer);
+    const timer = window.setTimeout(() => void load(), READING_LOST_MS);
+    return () => window.clearTimeout(timer);
   }, [reading, load]);
 
   const read = async () => {
+    request.current++; // a look already on its way doesn't know about this
     setView({ status: 'reading' });
     try {
       setView(await apiClient.post<ReceiptView, object>(path, {}));
+      void load(); // it may have been read before that answer came
     } catch (err) {
       setView({ status: 'failed', error: errorMessage(err, "The receipt couldn't be read. Try again.") });
     }
@@ -47,6 +55,7 @@ function useReceipt(transactionId: string) {
   const move = async (item: ReceiptItem, categoryId: string) => {
     setMoveError('');
     try {
+      request.current++;
       setView(await apiClient.put<ReceiptView, object>(itemPath(transactionId, item), { name: item.name, categoryId }));
     } catch (err) {
       setMoveError(errorMessage(err, "The item couldn't be moved. Try again."));

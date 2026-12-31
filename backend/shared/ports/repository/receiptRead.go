@@ -13,6 +13,23 @@ type ReceiptReadRepository interface {
 	AskedBy(ctx context.Context, budgetID uuid.UUID, jobIDs []uuid.UUID) (map[uuid.UUID]uuid.UUID, error)
 	// Get returns the transaction's reading, or nil when it has none.
 	Get(ctx context.Context, budgetID, transactionID uuid.UUID) (*model.ReceiptRead, error)
+	// Library returns the readings of these transactions that the caller may see:
+	// they can open every document each was read from.
+	Library(ctx context.Context, budgetID uuid.UUID, transactionIDs []uuid.UUID) ([]model.ReceiptRead, error)
+	// Calls lists the model calls these jobs made, oldest first.
+	Calls(ctx context.Context, budgetID uuid.UUID, jobIDs []uuid.UUID) ([]model.ReadingCall, error)
+	// Purchases returns how these payments are filed and what userID had read off
+	// their receipts.
+	Purchases(ctx context.Context, budgetID, userID uuid.UUID, transactionIDs []uuid.UUID) ([]model.PurchaseRecord, error)
+	// Unread lists the payments, newest first, with receipts the caller can open
+	// that were never read.
+	Unread(ctx context.Context, budgetID uuid.UUID) ([]uuid.UUID, error)
+	// Automatic reports whether receipts are read when attached, and whether the
+	// budget's owner has a chat model at all.
+	Automatic(ctx context.Context, budgetID uuid.UUID) (on, hasModel bool, err error)
+	SetAutomatic(ctx context.Context, budgetID uuid.UUID, on bool) error
+	// Drop forgets the reading jobID was to fill.
+	Drop(ctx context.Context, budgetID, transactionID, jobID uuid.UUID) error
 	// Start replaces the transaction's reading with read, for jobID to fill.
 	Start(ctx context.Context, budgetID uuid.UUID, read model.ReceiptRead, jobID uuid.UUID) error
 	// Finish saves what jobID read, or why it couldn't. It does nothing once

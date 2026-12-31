@@ -57,6 +57,7 @@ type app struct {
 	access        *service.DocumentAccessPolicy
 	receipts      service.ReceiptUploads
 	receiptMemory service.ReceiptMemory
+	receiptReader service.Receipts
 	expected      service.ExpectedPayments
 	jobServices   service.Jobs
 }
@@ -93,7 +94,7 @@ func newApp(
 	a.geocode = service.NewGeocodeService(config.NominatimURL, config.GeocodeCountryCodes)
 	a.push = service.NewPushNotificationService(db.DevicePushToken, apiClient.NewExpoPushClient(config.ExpoPushURL))
 	a.websocket = service.NewWebsocketService(a.hub, allowedOrigins(config))
-	a.payees = service.NewPayeeService(db.Payee, a.audit)
+	a.payees = service.NewPayeeService(db.Payee, db.Budget, a.audit)
 	a.predictions = service.NewPredictionService(db.Prediction, db.CipherPrediction)
 	a.receiptMemory = service.ReceiptMemory{Reads: db.ReceiptRead, Broker: jobs.Broker}
 	a.jobServices = a.newJobs()
@@ -103,6 +104,18 @@ func newApp(
 	a.files = service.NewDocumentService(db.TransactionDocument, db.Transaction, db.Payee, a.documents, a.receiptMemory)
 	a.access = service.NewDocumentAccessPolicy(db.DocumentSharing, db.MailConnection, db.AuditedTxn)
 	a.receipts = a.newReceiptUploads()
+	a.receiptReader = service.Receipts{
+		Documents:    db.TransactionDocument,
+		Files:        a.files,
+		Access:       a.access,
+		Transactions: db.Transaction,
+		Categories:   db.Category,
+		Memory:       a.receiptMemory,
+		Reads:        db.ReceiptRead,
+		Broker:       jobs.Broker,
+		DBTxn:        db.DBTxn,
+		Models:       db.UserLLMModel,
+	}
 	a.recurring = service.NewRecurringTransactionService(db.RecurringTransaction, a.transactions.Writer, db.DBTxn)
 	a.bills = service.Bills{
 		Repo: db.Bills, Rules: db.RecurringTransaction, Audit: db.AuditedTxn, Tx: db.DBTxn,
@@ -115,6 +128,8 @@ func newApp(
 		Accounts: db.Account,
 		Push:     a.push,
 		Months:   db.MonthReviews,
+
+		Websocket: a.websocket,
 	}
 	return a
 }
@@ -178,16 +193,19 @@ func (a *app) newJobs() service.Jobs {
 	return service.NewJobs(service.JobDeps{
 		Store:        a.jobs.Store,
 		Broker:       a.jobs.Broker,
+		Schedules:    a.jobs.Schedules,
 		Connections:  a.db.MailConnection,
 		Messages:     a.db.InboundMessage,
 		Statements:   a.db.StatementImport,
 		Uploads:      a.db.ReceiptUpload,
 		Reads:        a.db.ReceiptRead,
+		Usage:        a.db.LLMUsage,
 		Accounts:     a.db.Account,
 		Categories:   a.db.Category,
 		Transactions: a.db.Transaction,
 		LLMModels:    a.db.UserLLMModel,
 		RefetchGmail: service.NewGmailRefetch(a.ingest),
+		Websocket:    a.websocket,
 	})
 }
 

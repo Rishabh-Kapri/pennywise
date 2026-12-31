@@ -3,8 +3,9 @@ import { CircleNotch, Warning, WarningCircle } from '@phosphor-icons/react';
 import { SearchSelect } from '@/components/common/pickers/SearchSelect';
 import { attempt, errorMessage, toast } from '@/utils';
 import { AI_PROVIDERS } from '../aiProviders';
-import { createAIModel, setAIModelPricing, updateAIModel } from '../api';
+import { createAIModel, setAIModelLimits, setAIModelPricing, updateAIModel } from '../api';
 import { defaultEndpoint, defaultSlug, EMBEDDING_SWITCH_WARNING, servesKind, type ModelKindInfo } from '../modelKinds';
+import { DEFAULT_CONTEXT, limitFields, limitsProblem, sameLimits, toLimits } from '../listedModels';
 import {
   EMPTY_PRICES,
   priceFields,
@@ -57,6 +58,7 @@ export function AIModelForm({ info, providers, editing, provider: first, hasDefa
   const [slug, setSlug] = useState(editing?.slug ?? (first ? defaultSlug(kind, first) : ''));
   const [endpoint, setEndpoint] = useState(editing ? (editing.endpoint ?? '') : first ? defaultEndpoint(kind, first) : '');
   const [prices, setPrices] = useState<PriceFields>(editing ? priceFields(editing) : EMPTY_PRICES);
+  const [limits, setLimits] = useState(limitFields(editing));
   const [makeDefault, setMakeDefault] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +83,10 @@ export function AIModelForm({ info, providers, editing, provider: first, hasDefa
     const pricing = toPricing(prices);
     const isRepriced = !samePricing(pricing, editing ?? {});
     if (id && isRepriced) await attempt("Couldn't save the price", () => setAIModelPricing(id, pricing));
+    const nextLimits = toLimits(limits);
+    if (id && !sameLimits(nextLimits, editing ?? {})) {
+      await attempt("Couldn't save the token limits", () => setAIModelLimits(id, nextLimits));
+    }
 
     const description = isTested
       ? 'It answered the test call.'
@@ -95,6 +101,11 @@ export function AIModelForm({ info, providers, editing, provider: first, hasDefa
     if (!provider) return;
     if (!pricesValid(prices)) {
       setError('Prices must be numbers of dollars, 0 or more.');
+      return;
+    }
+    const problem = kind === 'chat' && limitsProblem(limits);
+    if (problem) {
+      setError(problem);
       return;
     }
     setSaving(true);
@@ -182,6 +193,32 @@ export function AIModelForm({ info, providers, editing, provider: first, hasDefa
           Used only when the provider doesn't report a cost itself. Saving a price reprices this model's earlier calls
           too. Leave blank for no price.
         </small>
+        {kind === 'chat' && (
+          <label className={styles.field}>
+            <span>Longest reply (tokens)</span>
+            <input
+              className={styles.input}
+              inputMode="numeric"
+              placeholder="No limit"
+              value={limits.reply}
+              onChange={(event) => setLimits({ ...limits, reply: event.target.value })}
+            />
+            <small>For the assistant. A model's thinking counts too, so a low limit can cut an answer short.</small>
+          </label>
+        )}
+        {kind === 'chat' && provider === 'ollama' && (
+          <label className={styles.field}>
+            <span>Context size (tokens)</span>
+            <input
+              className={styles.input}
+              inputMode="numeric"
+              placeholder={String(DEFAULT_CONTEXT)}
+              value={limits.context}
+              onChange={(event) => setLimits({ ...limits, context: event.target.value })}
+            />
+            <small>How much the model reads and writes at once. More needs more memory on your server.</small>
+          </label>
+        )}
       </div>
 
       {kind === 'decision' && (

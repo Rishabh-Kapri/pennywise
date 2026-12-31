@@ -37,6 +37,7 @@ type Worker struct {
 	registry jobRegistry
 	config   workerOpts
 	wg       sync.WaitGroup
+	bell     doorbell
 }
 
 // Returns a new worker that will run the job
@@ -268,6 +269,8 @@ func (w *Worker) poolStart(ctx, jobsCtx context.Context) {
 		w.config.prefix,
 	)
 
+	w.wg.Go(func() { w.watch(ctx) })
+
 	for i := 0; i < w.config.concurrency; i++ {
 		workerID := fmt.Sprintf("%s-%s-%d", w.config.prefix, instanceID(), i+1)
 		log.Info("worker", "id", workerID)
@@ -278,6 +281,7 @@ func (w *Worker) poolStart(ctx, jobsCtx context.Context) {
 				}
 				// Release and manual retry can reuse an attempt number on this
 				// same worker. Fence late writes from its previous delivery.
+				rung := w.bell.wait()
 				owner := workerID + "-" + uuid.NewString()
 				job, err := w.broker.ClaimJob(ctx, w.config.queues, types, owner)
 				if err == nil {
@@ -291,7 +295,7 @@ func (w *Worker) poolStart(ctx, jobsCtx context.Context) {
 					return
 				}
 				if errs.HasCode(err, errs.CodeJobsUnavailable) {
-					sleep(ctx, w.config.pollInterval)
+					w.idle(ctx, types, rung)
 					continue
 				}
 				log.Error("claim failed, will retry", "err", err)

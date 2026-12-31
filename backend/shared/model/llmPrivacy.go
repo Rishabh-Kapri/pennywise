@@ -52,7 +52,8 @@ const (
 // contact details and credentials are masked whatever it says.
 type LLMPrivacyRule struct {
 	Mode LLMPrivacyMode `json:"mode"`
-	// Notes sends the notes on transactions. Assistant only.
+	// Notes sends the notes on transactions. Assistant only. On by default for a
+	// model on the owner's own server.
 	Notes bool `json:"notes,omitempty"`
 }
 
@@ -113,6 +114,9 @@ func (m UserLLMModel) PrivacyRule(task LLMPrivacyTask) LLMPrivacyRule {
 		return LLMPrivacyRule{Mode: LLMPrivacyOff}
 	}
 	rule := m.Privacy.Rule(task)
+	if task == LLMPrivacyAssistant && !set && m.Local() {
+		rule.Notes = true // they stay on the owner's own server
+	}
 	if !m.Local() && rule.Mode == LLMPrivacyExact && (task == LLMPrivacyMessages || task == LLMPrivacyCategories) {
 		rule.Mode = LLMPrivacyRedacted
 	}

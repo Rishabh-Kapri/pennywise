@@ -25,6 +25,8 @@ const (
 	ReviewReasonPossibleDuplicate MessageReviewReason = "possible_duplicate"
 	// ReviewReasonUnknownAccount: no account ends in the digits it names.
 	ReviewReasonUnknownAccount MessageReviewReason = "unknown_account"
+	// ReviewReasonClosedAccount: it would put money in a closed account.
+	ReviewReasonClosedAccount MessageReviewReason = "closed_account"
 	// ReviewReasonForeignCurrency: the amount isn't in the budget's currency.
 	ReviewReasonForeignCurrency MessageReviewReason = "foreign_currency"
 	// ReviewReasonUnverifiedSender: the email's sender couldn't be

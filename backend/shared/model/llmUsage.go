@@ -68,6 +68,39 @@ type LLMUsage struct {
 	Status           LLMUsageStatus `json:"status"`
 	Error            *string        `json:"error,omitempty"`
 	CreatedAt        time.Time      `json:"createdAt"`
+	// Request is what was sent, for a message step. Nil for every other call.
+	Request *LLMRequest `json:"-"`
+}
+
+// LLMRequest is what a model was sent, after the privacy filter.
+type LLMRequest struct {
+	Filter LLMPrivacyMode
+	Parts  []LLMRequestPart
+}
+
+// LLMRequestPart is one piece of a request: the instructions, the message, or
+// the questions a decision model chooses answers to.
+type LLMRequestPart struct {
+	Role string `json:"role"`
+	Text string `json:"text"`
+}
+
+const (
+	LLMRequestInstructions = "instructions"
+	LLMRequestMessage      = "message"
+	LLMRequestQuestions    = "questions"
+)
+
+// LLMSentRequest is a kept request and the call it went out with.
+type LLMSentRequest struct {
+	Purpose  LLMUsagePurpose  `json:"purpose"`
+	Provider string           `json:"provider"`
+	Model    string           `json:"model"`
+	Cloud    bool             `json:"cloud"`
+	Status   LLMUsageStatus   `json:"status"`
+	Filter   LLMPrivacyMode   `json:"filter"`
+	Parts    []LLMRequestPart `json:"parts"`
+	SentAt   time.Time        `json:"sentAt"`
 }
 
 // ModelUsage totals some model calls (a job's, an agent run's, a

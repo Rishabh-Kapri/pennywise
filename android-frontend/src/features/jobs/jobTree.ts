@@ -1,4 +1,5 @@
 // Keep in step with react-frontend/src/features/jobs/jobTree.ts.
+import { rupees } from '../transactions/split';
 import type { JobEvent, JobReceipt, JobStatus, JobSummary, JobTree } from './types';
 
 /** The message pipeline, in order. `doing` is shown while the step runs. */
@@ -51,6 +52,25 @@ export function isReceiptRow(row: JobRow): boolean {
 /** What became of a receipt row's bill, as it stands now. */
 export function rowReceipt(row: JobRow): JobReceipt | undefined {
   return row.jobs.find((job) => job.receipt)?.receipt;
+}
+
+/** A receipt that was on a payment already. Many can be read at once. */
+export const isAttachedReceipt = (row: JobRow): boolean => isReceiptRow(row) && rowReceipt(row)?.status === 'attached';
+
+/** The payment an attached receipt is on: "Platinum Store · ₹255". */
+export function receiptPayment(row: JobRow): string | null {
+  const payment = rowReceipt(row)?.payment;
+  return payment ? [payment.payee, rupees(payment.amount)].filter(Boolean).join(' · ') : null;
+}
+
+/** Several receipts read on a day, as one headline. */
+export function receiptsTitle(rows: JobRow[]): string {
+  const states = rows.map(rowState);
+  const failed = states.filter((state) => state === 'failed' || state === 'retrying').length;
+  const done = states.filter((state) => state === 'done').length;
+  if (states.some((state) => state === 'running' || state === 'queued')) return `Reading ${rows.length} receipts, ${done} done`;
+  if (failed > 0) return `${failed} of ${rows.length} receipts need${failed === 1 ? 's' : ''} attention`;
+  return `${rows.length} receipts read`;
 }
 
 /** What a receipt row is, for its title. */
@@ -244,6 +264,11 @@ export function isMessageRow(row: JobRow | null | undefined): boolean {
 /** A statement job finished, so statement screens should reload. */
 export function isStatementJob(type: string | undefined): boolean {
   return Boolean(type?.startsWith('statement.'));
+}
+
+/** A job reading a receipt or an added bill moved on, so their screens should reload. */
+export function isReceiptJob(type: string | undefined): boolean {
+  return type === 'receipt.read' || type === 'receipt.save';
 }
 
 /** The pipeline ended this message on purpose, so there's no failed job to retry. */

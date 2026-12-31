@@ -3,23 +3,24 @@ import { ChatsIcon, TrashIcon } from '@phosphor-icons/react';
 import { useAppSelector } from '@/app/hooks';
 import { useCloseOutside } from '@/hooks/useCloseOutside';
 import { formatUsd } from '@/utils/format';
-import { selectAgentChatHistory, selectCurrentAgentConversationId } from '../store/agentSlice';
+import { selectAgentChatHistory, selectAgentRuns, selectCurrentAgentConversationId } from '../store/agentSlice';
 import type { AgentChatHistoryItem } from '../types/agent.types';
 import styles from './ChatHistoryMenu.module.css';
 
 interface ChatHistoryMenuProps {
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
-  isSending: boolean;
+  isStarting: boolean;
   isDeleting: boolean;
   onSelect: (conversationId: string) => void;
   onDelete: (conversation: AgentChatHistoryItem) => void;
 }
 
-export function ChatHistoryMenu({ isOpen, setIsOpen, isSending, isDeleting, onSelect, onDelete }: ChatHistoryMenuProps) {
+export function ChatHistoryMenu({ isOpen, setIsOpen, isStarting, isDeleting, onSelect, onDelete }: ChatHistoryMenuProps) {
   const chatHistory = useAppSelector(selectAgentChatHistory);
   const currentConversationId = useAppSelector(selectCurrentAgentConversationId);
   const usageByConversation = useAppSelector((state) => state.agent.usageByConversation);
+  const runs = useAppSelector(selectAgentRuns);
   const menuRef = useCloseOutside<HTMLDivElement>(
     isOpen,
     useCallback(() => setIsOpen(false), [setIsOpen]),
@@ -34,7 +35,7 @@ export function ChatHistoryMenu({ isOpen, setIsOpen, isSending, isDeleting, onSe
         aria-haspopup="menu"
         aria-expanded={isOpen}
         title="Chat history"
-        disabled={isSending || chatHistory.length === 0}
+        disabled={isStarting || chatHistory.length === 0}
         onClick={() => setIsOpen(!isOpen)}>
         <ChatsIcon size={17} aria-hidden />
       </button>
@@ -42,6 +43,7 @@ export function ChatHistoryMenu({ isOpen, setIsOpen, isSending, isDeleting, onSe
         <div className={styles.historyPopover} role="menu" aria-label="Chat history">
           {chatHistory.map((conversation) => {
             const cost = usageByConversation[conversation.id]?.costMicros;
+            const isAnswering = Boolean(runs[conversation.id]?.isActive);
             const isCurrent = conversation.id === currentConversationId;
             return (
               <div
@@ -53,16 +55,20 @@ export function ChatHistoryMenu({ isOpen, setIsOpen, isSending, isDeleting, onSe
                   className={styles.historyOption}
                   onClick={() => onSelect(conversation.id)}>
                   <span className={styles.historyTitle}>{conversation.title}</span>
-                  {cost !== undefined && <span className={styles.historyCost}>{formatUsd(cost)}</span>}
+                  {isAnswering ? (
+                    <span className={styles.historyCost}>Answering…</span>
+                  ) : (
+                    cost !== undefined && <span className={styles.historyCost}>{formatUsd(cost)}</span>
+                  )}
                 </button>
                 <button
                   type="button"
                   className={styles.historyDeleteButton}
                   aria-label={`Delete ${conversation.title}`}
-                  disabled={isDeleting}
+                  disabled={isDeleting || isAnswering}
                   onClick={(event) => {
                     event.stopPropagation();
-                    if (!isSending) onDelete(conversation);
+                    onDelete(conversation);
                   }}>
                   <TrashIcon size={15} aria-hidden />
                 </button>

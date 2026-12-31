@@ -3,6 +3,7 @@ package job
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -99,9 +100,24 @@ type Notifier interface {
 }
 
 // UpdateSource delivers every service's job changes. Listen blocks until ctx
-// is cancelled.
+// is cancelled. It calls missed when it is listening again after a gap, since
+// updates sent meanwhile are gone.
 type UpdateSource interface {
-	Listen(ctx context.Context, handle func(Update)) error
+	Listen(ctx context.Context, handle func(Update), missed func()) error
+}
+
+// ErrCannotWatch is Watch's answer from a broker with no way to tell.
+var ErrCannotWatch = errors.New("this broker can't say when a job is queued")
+
+// Watcher is a Broker that says when there is work, so that idle workers don't
+// have to keep asking.
+type Watcher interface {
+	// Watch calls wake once it is listening, and whenever a job is queued on
+	// one of queues. It returns when ctx is done or the connection is lost.
+	Watch(ctx context.Context, queues []string, wake func()) error
+	// NextDue is how long until the next queued job of these queues and types
+	// is due, negative when it already is, or nil when there is none.
+	NextDue(ctx context.Context, queues, types []string) (*time.Duration, error)
 }
 
 // Enqueuer puts jobs on a queue.

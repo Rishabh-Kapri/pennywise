@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/agent/llm"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/llm"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/billread"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/categorymatch"
 	cipherModel "github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/model"

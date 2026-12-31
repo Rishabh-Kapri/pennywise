@@ -94,3 +94,33 @@ func TestAttemptsUseTheRunsChoice(t *testing.T) {
 		t.Fatalf("another step: %+v, %v", other, err)
 	}
 }
+
+// A model picked for a receipt reads it alone, and does nothing else.
+func TestAttemptsUseTheReceiptsModel(t *testing.T) {
+	local := sharedModel.UserLLMModel{ID: uuid.New(), Kind: sharedModel.LLMModelChat, Provider: sharedModel.LLMProviderOllama, Slug: "qwen", IsDefault: true}
+	cloud := sharedModel.UserLLMModel{ID: uuid.New(), Kind: sharedModel.LLMModelChat, Provider: sharedModel.LLMProviderOpenRouter, Slug: "haiku"}
+	src, err := loadPipeline(pipeline.ReceiptPipeline, Deps{
+		PipelineSteps: stepOverrides{rows: []sharedModel.PipelineStepOverride{
+			{Pipeline: pipeline.ReceiptPipeline, Step: string(pipeline.StepReceiptRead), Fallback: new(true)},
+		}},
+		LLMModels: usableModels{models: []sharedModel.UserLLMModel{local, cloud}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := func(pick sharedModel.ReceiptModel, step pipeline.StepID) ([]pipeline.Attempt, error) {
+		return src.attempts(pipeline.WithReceiptModel(context.Background(), &pick), uuid.New(), step)
+	}
+	read, err := with(sharedModel.ReceiptModel{ID: cloud.ID, IgnorePrivacy: true}, pipeline.StepReceiptRead)
+	if err != nil || len(read) != 1 || read[0].Model.ID != cloud.ID || read[0].MaxTokens == 0 {
+		t.Fatalf("read: %+v, %v", read, err)
+	}
+	sort, err := with(sharedModel.ReceiptModel{ID: cloud.ID, IgnorePrivacy: true}, pipeline.StepReceiptCategorize)
+	if err != nil || len(sort) != 1 || sort[0].Model.ID != local.ID {
+		t.Fatalf("categories: %+v, %v", sort, err)
+	}
+	// Its settings may have changed since. Another model is never used instead.
+	if got, err := with(sharedModel.ReceiptModel{ID: cloud.ID}, pipeline.StepReceiptRead); err == nil {
+		t.Fatalf("used %+v", got)
+	}
+}

@@ -8,6 +8,9 @@ import {
   type DocumentListItem
 } from '../types';
 import { errorText } from '../../../utils/errors';
+import { useJobsChanged } from '../../jobs/hooks/useJobsChanged';
+import { READING_LOST_MS } from '../../transactions/receipt';
+import { pendingPayments, shownPayments, withPaymentReading, withReadings, type ReadWith } from '../reading';
 
 const PAGE_SIZE = 30;
 
@@ -24,6 +27,10 @@ interface UseDocumentLibraryResult {
   loadMore: () => void;
   refresh: () => void;
   remove: (documentId: string) => Promise<void>;
+  /** reads the receipt, again if it was before, with the usual model unless one is picked */
+  read: (doc: DocumentListItem, pick?: ReadWith) => Promise<void>;
+  /** how many payments are being read */
+  pending: number;
 }
 
 /**
@@ -127,6 +134,42 @@ export function useDocumentLibrary(filters: DocumentFilters): UseDocumentLibrary
     }
   }, []);
 
+  // Follow readings without reloading the list, so nothing jumps.
+  const shown = useRef(documents);
+  shown.current = documents;
+  const look = useRef(0);
+  const follow = useCallback(async () => {
+    const id = ++look.current;
+    const payments = shownPayments(shown.current);
+    if (payments.length === 0) return;
+    try {
+      const res = await apiClient.get<DocumentLibraryResponse>(`documents?transactions=${payments.join()}&limit=100`);
+      if (id === look.current) setDocuments((docs) => withReadings(docs, res?.data ?? []));
+    } catch {
+      // the next update looks again
+    }
+  }, []);
+  useJobsChanged(() => void follow(), 'receiptVersion');
+  const pending = pendingPayments(documents);
+  const pendingKey = pending.join();
+  useEffect(() => {
+    if (!pendingKey) return;
+    const timer = setTimeout(() => void follow(), READING_LOST_MS);
+    return () => clearTimeout(timer);
+  }, [pendingKey, follow]);
+
+  const read = useCallback(async ({ transactionId }: DocumentListItem, pick?: ReadWith) => {
+    look.current++; // a look already on its way doesn't know about this
+    setDocuments((docs) => withPaymentReading(docs, transactionId, { status: 'queued' }));
+    try {
+      await apiClient.post(`transactions/${transactionId}/receipt`, pick ?? {});
+      void follow();
+    } catch (err) {
+      const error = errorText(err, "The receipt couldn't be read. Try again.");
+      setDocuments((docs) => withPaymentReading(docs, transactionId, { status: 'failed', error }));
+    }
+  }, [follow]);
+
   return {
     documents,
     thumbnails,
@@ -138,6 +181,8 @@ export function useDocumentLibrary(filters: DocumentFilters): UseDocumentLibrary
     error,
     loadMore,
     refresh,
-    remove
+    remove,
+    read,
+    pending: pending.length
   };
 }

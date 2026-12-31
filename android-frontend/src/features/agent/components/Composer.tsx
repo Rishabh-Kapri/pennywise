@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { ChevronDown, Send } from 'lucide-react-native';
+import { ChevronDown, Send, Square } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../../../components/AppText';
 import { colors, spacing } from '../../../theme';
+import { shortModelName } from '../chatModels';
 import type { Chat } from '../useAgentChat';
 import { AGENT_NAME } from '../agentEvents';
 import { pressStyles } from './pressStyles';
@@ -38,7 +39,7 @@ export function Composer({
     <View style={[styles.composer, isKeyboardVisible ? styles.composerKeyboard : { marginBottom: spacing.md + insets.bottom }]}>
       <TextInput
         value={value}
-        editable={chat.canSend}
+        editable={chat.hasBudget}
         placeholder={chat.hasBudget ? `Message ${AGENT_NAME}` : 'Select a budget to chat'}
         placeholderTextColor={colors.muted}
         style={styles.composerInput}
@@ -58,23 +59,39 @@ export function Composer({
           onPress={onPickModel}
         >
           <AppText muted numberOfLines={1} style={styles.modelButtonText}>
-            {chat.model.shortLabel ?? chat.model.label}
+            {chat.model ? shortModelName(chat.model) : chat.models ? 'No model' : 'Model'}
           </AppText>
           <ChevronDown size={14} color={colors.muted} />
         </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Send message"
-          disabled={!canSubmit}
-          style={({ pressed }) => [
-            styles.sendButton,
-            !canSubmit && pressStyles.disabled,
-            pressed && pressStyles.pressed
-          ]}
-          onPress={onSend}
-        >
-          <Send size={17} color={colors.onPrimary} />
-        </Pressable>
+        {chat.isAnswering ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Stop answering"
+            disabled={!chat.canStop}
+            style={({ pressed }) => [
+              styles.sendButton,
+              !chat.canStop && pressStyles.disabled,
+              pressed && pressStyles.pressed
+            ]}
+            onPress={() => void chat.stop()}
+          >
+            <Square size={15} color={colors.onPrimary} fill={colors.onPrimary} />
+          </Pressable>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Send message"
+            disabled={!canSubmit}
+            style={({ pressed }) => [
+              styles.sendButton,
+              !canSubmit && pressStyles.disabled,
+              pressed && pressStyles.pressed
+            ]}
+            onPress={onSend}
+          >
+            <Send size={17} color={colors.onPrimary} />
+          </Pressable>
+        )}
       </View>
     </View>
   );

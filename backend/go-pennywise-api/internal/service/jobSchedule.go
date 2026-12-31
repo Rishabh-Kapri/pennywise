@@ -38,23 +38,25 @@ type JobScheduleView struct {
 type JobScheduleList struct {
 	Enabled   bool              `json:"enabled"`
 	Schedules []JobScheduleView `json:"schedules"`
+	Cleanup   *JobCleanupView   `json:"cleanup,omitempty"`
 }
 
 // JobScheduleService shows the budget's schedules. The budget comes from ctx.
 type JobScheduleService struct {
 	store       job.ScheduleStore
 	connections repository.MailConnectionRepository
+	cleanup     *JobCleanup
 }
 
 func NewJobScheduleService(
 	store job.ScheduleStore,
 	connections repository.MailConnectionRepository,
+	cleanup *JobCleanup,
 ) *JobScheduleService {
-	return &JobScheduleService{store: store, connections: connections}
+	return &JobScheduleService{store: store, connections: connections, cleanup: cleanup}
 }
 
-// List returns the budget's own schedules and its mailboxes' watch renewals,
-// which are system schedules with no budget.
+// List returns the budget's own schedules and its mailboxes' watch renewals. Clearing old jobs is apart, as Cleanup.
 func (s *JobScheduleService) List(ctx context.Context) (JobScheduleList, error) {
 	list := JobScheduleList{Schedules: []JobScheduleView{}}
 	if s.store == nil {
@@ -85,7 +87,11 @@ func (s *JobScheduleService) List(ctx context.Context) (JobScheduleList, error) 
 	if err != nil {
 		return JobScheduleList{}, err
 	}
+	list.Cleanup = s.cleanup.view(ctx, cleanupSchedule(schedules))
 	for _, schedule := range schedules {
+		if schedule.Type == model.JobTypeJobsPrune {
+			continue
+		}
 		view := JobScheduleView{
 			ID:        schedule.ID,
 			Type:      schedule.Type,
@@ -94,17 +100,22 @@ func (s *JobScheduleService) List(ctx context.Context) (JobScheduleList, error) 
 			Timezone:  schedule.Timezone,
 			Enabled:   schedule.Enabled,
 			NextRunAt: schedule.NextRunAt,
-		}
-		if run := schedule.LastRun; run != nil {
-			view.LastRun = &JobScheduleRunView{
-				JobID:        run.JobID,
-				Status:       run.Status,
-				ScheduledFor: run.ScheduledFor,
-				CompletedAt:  run.CompletedAt,
-				LastError:    run.LastError,
-			}
+			LastRun:   scheduleRunView(schedule.LastRun),
 		}
 		list.Schedules = append(list.Schedules, view)
 	}
 	return list, nil
+}
+
+func scheduleRunView(run *job.ScheduleRun) *JobScheduleRunView {
+	if run == nil {
+		return nil
+	}
+	return &JobScheduleRunView{
+		JobID:        run.JobID,
+		Status:       run.Status,
+		ScheduledFor: run.ScheduledFor,
+		CompletedAt:  run.CompletedAt,
+		LastError:    run.LastError,
+	}
 }

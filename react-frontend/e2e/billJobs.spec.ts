@@ -18,6 +18,8 @@ test('the job of an uploaded bill says what became of it', async ({ page }) => {
     bill('waiting', { status: 'waiting', items: 3, problem: "The date couldn't be read." }),
     bill('other', { status: 'private' }, true),
   ];
+  for (const [i, payee] of ['Platinum Store', 'DMart', 'Freshbasket'].entries())
+    trees.push({ rootId: `r${i}`, jobs: [{ ...bill(`r${i}`, { status: 'attached', items: 4, transactionId: 't2', payment: { payee, amount: 255 + i } }).jobs[0] }] });
   await page.route(/\/api\/jobs(\/|\?|$)/, (route) => {
     const id = new URL(route.request().url()).pathname.split('/api/jobs')[1].slice(1);
     const job = trees.flatMap((tree) => tree.jobs).find((j) => j.id === id);
@@ -48,4 +50,12 @@ test('the job of an uploaded bill says what became of it', async ({ page }) => {
   await page.getByRole('button', { name: 'Bill read' }).click();
   await expect(page.getByText('Someone else in this budget added this bill.')).toBeVisible();
   await page.screenshot({ path: 'test-results/bill-jobs.png', fullPage: true });
+
+  // Receipts on payments fold into one row, whatever else is between them.
+  await expect(page.getByText('Platinum Store')).toHaveCount(0);
+  await page.getByRole('button', { name: '3 receipts read' }).click();
+  await expect(page.getByRole('button', { name: 'Platinum Store · ₹255' })).toBeVisible();
+  await page.getByRole('button', { name: 'DMart · ₹256' }).click();
+  await expect(page.getByText('Read 4 items from the receipt.')).toBeVisible();
+  await page.screenshot({ path: 'test-results/receipt-jobs.png', fullPage: true });
 });

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { HandCoins, ProhibitInset } from '@phosphor-icons/react';
 import { Card } from '@/components/common/Card/Card';
 import { formatCurrency } from '@/utils/format';
-import { formatPercent, type CashFlowSummary, type IncomeSourceSummary } from '../cashFlow';
+import { formatPercent, shareOfIncome, type CashFlowSummary, type IncomeSourceSummary } from '../cashFlow';
 import { useCashFlowSummary } from '../hooks/useCashFlowSummary';
 import { COLORS, SERIES } from '../chartTheme';
 import { StackedTrendCard } from './ReportCharts';
@@ -86,7 +86,7 @@ function SourcesCard({
             </span>
             <RowBar value={source.total} max={max} color={colorOf(source)} />
             <span className={`${styles.num} ${styles.strong}`}>{formatCurrency(source.total)}</span>
-            <span className={styles.num}>{formatPercent((source.total / summary.income) * 100)}</span>
+            <span className={styles.num}>{formatPercent(shareOfIncome(source.total, summary.income))}</span>
             <span className={styles.num}>{formatCurrency(source.total / monthCount)}</span>
             <span className={styles.num}>
               {source.activeMonths} of {summary.months.length}

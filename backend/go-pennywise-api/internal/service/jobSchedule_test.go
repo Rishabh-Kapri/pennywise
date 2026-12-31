@@ -48,7 +48,7 @@ func TestJobScheduleListScopesToBudgetMailboxes(t *testing.T) {
 	}}}
 	connections := &fakeScheduleConnections{connections: []model.MailConnection{connection}}
 
-	list, err := NewJobScheduleService(store, connections).List(ctx)
+	list, err := NewJobScheduleService(store, connections, &JobCleanup{}).List(ctx)
 	require.NoError(t, err)
 
 	if store.scope.BudgetID != budgetID || !reflect.DeepEqual(store.scope.SystemNames, []string{name}) {
@@ -64,7 +64,7 @@ func TestJobScheduleListScopesToBudgetMailboxes(t *testing.T) {
 }
 
 func TestJobScheduleListWithoutStore(t *testing.T) {
-	list, err := NewJobScheduleService(nil, nil).List(context.Background())
+	list, err := NewJobScheduleService(nil, nil, nil).List(context.Background())
 	require.NoError(t, err)
 	if list.Enabled || list.Schedules == nil || len(list.Schedules) != 0 {
 		t.Fatalf("list = %+v", list)

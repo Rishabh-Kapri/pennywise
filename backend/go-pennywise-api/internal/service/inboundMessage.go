@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -88,4 +89,34 @@ func (s *InboundMessageService) List(
 		}
 	}
 	return MessageList{Status: status, Items: visible, Counts: counts}, nil
+}
+
+// waitingShown is how many waiting messages are described.
+const waitingShown = 20
+
+// Waiting lists what is parked for the user, without a word of the messages.
+func (s *InboundMessageService) Waiting(ctx context.Context) (model.WaitingMessages, error) {
+	list, err := s.List(ctx, model.InboundMessageNeedsReview, waitingShown)
+	if err != nil {
+		return model.WaitingMessages{}, err
+	}
+	out := model.WaitingMessages{Count: list.Counts[model.InboundMessageNeedsReview], Items: []model.WaitingMessage{}}
+	for _, m := range list.Items {
+		item := model.WaitingMessage{ID: m.ID, Source: m.Source, ReceivedOn: m.CreatedAt.Format(time.DateOnly)}
+		if r := m.Review; r != nil {
+			item.Reason = r.Reason
+			entities := r.Entities
+			if r.Draft != nil {
+				entities, item.Direction = &r.Draft.Entities, r.Draft.Verdict.Type
+			}
+			if entities != nil {
+				item.Merchant, item.Amount, item.Currency = entities.Merchant, entities.Amount, entities.Currency
+				if !entities.Date.IsZero() {
+					item.Date = entities.Date.Format(time.DateOnly)
+				}
+			}
+		}
+		out.Items = append(out.Items, item)
+	}
+	return out, nil
 }

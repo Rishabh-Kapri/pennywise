@@ -2,7 +2,7 @@
 
 How Pennywise's agents remember. Agreed with the owner on 23, 26 and 27 December 2026. Cipher owns it: `backend/cipher/internal/memory`, stored by `shared/adapters/postgres/memory.go` in the tables of migration `00078`.
 
-**Status:** used by the message pipeline's lookup and predict steps, by receipts and by Penny's `find_purchases`. People see and change it under Settings → What Pennywise learned, on web and Android. Payments from before it existed aren't in it until the backfill is run.
+**Status:** used by the message pipeline's lookup and predict steps, by receipts and by Penny's `find_purchases`. People see and change it under Settings → What Pennywise learned, on web and Android. On the `dev` environment it was also taught the payments from before it existed, on 27 December 2026.
 
 ## The layers
 
@@ -41,11 +41,11 @@ An episode has the day it happened, not the day it was saved.
 - **No channel, no memory.** The verify step reads the channel. With verify off, or no decision model, a payment has no key and teaches nothing.
 - **Statement lines teach nothing.** They include the bank's own charges, worded with a new number each time. Of 444 payments from emails and texts, statements would have named the merchant of 10 that nothing else had. A payment with both an email and a statement line is learned by its email. Statement screens have their own suggestions from past statements (`PastStatementChoices`).
 - **Older learning.** `counterparty_aliases` is read only for merchants memory was never told about, and written no more. `cipher_predictions` records what was suggested.
-- **Backfill.** `cmd/backfill-memory` teaches it the payments confirmed before it existed, on their own dates, with old one-offs marked "just this once". It copies no bank text, and changes nothing without `-apply`. `-replay` measures how often memory would have been right.
+- **Backfill.** `cmd/backfill-memory` teaches it the payments confirmed before it existed, on their own dates, with old one-offs marked "just this once". It copies no bank text, and changes nothing without `-apply`. It also queues `receipt.remember` for receipts read before memory existed. `-replay` measures how often memory would have been right.
 
 ## Receipts
 
-`memory.Receipts` in cipher. An attached receipt becomes an episode of its shop and things, in plain words, for whoever had it read.
+`memory.Receipts` in cipher. An attached receipt is read by itself (unless the owner switched that off) and becomes an episode of its shop and things, for whoever had it read. Each thing is in plain words with the printed name in brackets, "milk (AMUL TAAZA 500ML)", so asking for a brand finds it. A purchase with the words asked for comes before one that only means something alike.
 
 - **Remembering** is the job `receipt.remember`, queued whenever the payment, its receipt or an item's place changes. It works everything out again from the current rows, so undo and delete need no code of their own. It is hidden from the Jobs page.
 - **What counts as an answer:** an item a person moved counts at once. The rest count as accepted once the payment is divided as suggested and isn't waiting for approval.
@@ -53,7 +53,7 @@ An episode has the day it happened, not the day it was saved.
 - **Sorting** first asks the model as before. Then a thing filed before goes where it went, with no model. The rest are asked again with the past answers most like them.
 - **Disagreement is settled by code.** If the thing, or the past thing the model says it is like, is disputed, the item is left for the person (`ask`). Told to ask, the model picked a side.
 - **If memory fails**, the first sorting stands.
-- **Penny** has `find_purchases`: things and days, no amounts. Only a model that may see receipts gets the results, and a chat that used it isn't summarised by one that may not.
+- **Penny** has `find_purchases`: things and days, no amounts. How the payment is filed now (category, payee, and each item's category when it is split) is looked up from the records, not remembered, so a model can tell a café's noodles from a shop's. Only a model that may see receipts gets the results, and a chat that used it isn't summarised by one that may not.
 
 Known limit: memory is only as good as the plain name the model gives a printed one. A made-up "TRDML MOTOR 2HP" was read as "water motor", so asking for the treadmill wouldn't find it.
 
@@ -91,7 +91,7 @@ Embeddings use the budget owner's default embedding model and must come from the
 
 1. Store, rules and recall. **Done.**
 2. Receipt splits, dated episodes and `find_purchases`. **Done**, tried with made-up bills and Gemma 4 26B. Still to do: compare suggestions with and without memory on the owner's own model.
-3. Merchants, the question, and "What Pennywise learned" on web and Android. **Done**, tried with made-up card alerts and Gemma 4 26B. A replay of the owner's payments put it level with the old rule (85% against 84% of 213 over 6 months), without the question's answers, which it can't replay. Still to do: run the backfill.
+3. Merchants, the question, and "What Pennywise learned" on web and Android. **Done**, tried with made-up card alerts and Gemma 4 26B. A replay of the owner's payments put it level with the old rule (85% against 84% of 213 over 6 months), without the question's answers, which it can't replay. The backfill is done on `dev`.
 4. Move Penny onto it. `working_memory` becomes notes, and chat summaries use only the chat's own model.
 5. Episodes from order emails.
 

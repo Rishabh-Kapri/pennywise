@@ -23,6 +23,15 @@ type AgentRuns struct {
 	Client *AgentClient
 	Repo   repository.AgentRepository
 	Tx     repository.DBTxn
+	Models usableModels
+	// Stops reaches the cipher instance answering a run, whichever it is.
+	Stops     RunStopper
+	Websocket WebsocketService
+}
+
+// RunStopper tells whoever answers a chat run that it was cancelled.
+type RunStopper interface {
+	Stop(ctx context.Context, runID uuid.UUID) error
 }
 
 func (s AgentRuns) CreateRun(
@@ -53,17 +62,20 @@ func (s AgentRuns) CreateRun(
 	if err := normalizeAgentModel(&req); err != nil {
 		return nil, err
 	}
+	if err := s.chooseModel(ctx, &req); err != nil {
+		return nil, err
+	}
 
 	if req.Temperature == nil {
 		req.Temperature = new(defaultTemperature)
 	}
-	if req.MaxTokens == nil {
-		req.MaxTokens = new(defaultMaxTokens)
-	}
 	if req.Metadata == nil {
 		req.Metadata = map[string]any{
 			"traceId": uuid.NewString(), "model": modelLabel(req),
-			"maxTokens": *req.MaxTokens, "temperature": *req.Temperature,
+			"temperature": *req.Temperature,
+		}
+		if req.MaxTokens != nil {
+			req.Metadata["maxTokens"] = *req.MaxTokens
 		}
 	}
 	req.AgentKey = &agentKey
@@ -175,11 +187,11 @@ func (s AgentRuns) CreateRun(
 	if err != nil {
 		return nil, err
 	}
-	go s.continueRun(utils.DetachedRequestContext(ctx), req, budgetID)
+	go s.continueRun(utils.DetachedRequestContext(ctx), req, budgetID, userID)
 	return run, nil
 }
 
-func (s AgentRuns) continueRun(ctx context.Context, req sharedModel.AgentRunCreateRequest, budgetID uuid.UUID) {
+func (s AgentRuns) continueRun(ctx context.Context, req sharedModel.AgentRunCreateRequest, budgetID, userID uuid.UUID) {
 	log := logger.Logger(ctx)
 	id := *req.RunID
 	status := sharedModel.AgentRunStatusFailed
@@ -193,6 +205,10 @@ func (s AgentRuns) continueRun(ctx context.Context, req sharedModel.AgentRunCrea
 		defer cancel()
 		if _, err := s.Repo.UpdateRunStatus(finish, id, budgetID, status, message); err != nil {
 			log.Error("failed to save chat outcome", "runId", id, "error", err)
+		}
+		ended := sharedModel.AgentRunEnded{RunID: id}
+		if err := s.Websocket.NotifyUser(finish, budgetID, userID, sharedModel.EventAgentRunEnded, ended); err != nil {
+			log.Warn("chat outcome not sent", "runId", id, "error", err)
 		}
 	}()
 
@@ -279,8 +295,8 @@ func (s AgentRuns) CancelRun(ctx context.Context, id uuid.UUID) (*sharedModel.Ag
 		return nil, errs.New(errs.CodeAgentRunNotFound, "agent run not found")
 	}
 
-	// Make cancellation durable first. Cipher checks this before starting and
-	// periodically while running, even if Stop reaches a different replica.
+	// Make cancellation durable first. Cipher reads it before starting, and
+	// again when told of a Stop.
 	run, err = s.Repo.UpdateRunStatus(ctx, id, budgetID, sharedModel.AgentRunStatusCancelled, nil)
 	if err != nil {
 		return nil, wrapAgentRepoError(errs.CodeAgentCancelFailed, "failed to cancel agent run", err)
@@ -288,6 +304,9 @@ func (s AgentRuns) CancelRun(ctx context.Context, id uuid.UUID) (*sharedModel.Ag
 	if run.Status == sharedModel.AgentRunStatusCancelled {
 		notify, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
+		if err := s.Stops.Stop(notify, id); err != nil {
+			logger.Logger(ctx).Warn("stop not announced", "runId", id, "error", err)
+		}
 		if _, err := s.Client.CancelRun(notify, id); err != nil {
 			logger.Logger(ctx).Warn("immediate stop unavailable", "runId", id, "error", err)
 		}

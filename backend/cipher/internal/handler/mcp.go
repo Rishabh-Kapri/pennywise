@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agenttools"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/agent/tools"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/service"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -23,7 +23,7 @@ const maxMCPBody = 256 << 10
 // API, which limits how often each key may call.
 type MCP struct {
 	Keys  service.AgentKeys
-	Tools *agenttools.Tools
+	Tools *tools.BudgetTools
 }
 
 type agentConnectionKey struct{}
@@ -31,7 +31,7 @@ type agentConnectionKey struct{}
 // Handler is the whole endpoint, sign-in included.
 func (h MCP) Handler() gin.HandlerFunc {
 	server := mcp.NewServer(&mcp.Implementation{Name: "pennywise", Title: "Pennywise", Version: "1"},
-		&mcp.ServerOptions{Instructions: agenttools.Instructions})
+		&mcp.ServerOptions{Instructions: tools.Instructions})
 	closed := false
 	for _, tool := range h.Tools.List() {
 		server.AddTool(&mcp.Tool{
@@ -73,10 +73,10 @@ func (h MCP) call(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolR
 		return nil, errors.New("not signed in")
 	}
 	start := time.Now()
-	answer, err := h.Tools.Call(ctx, agenttools.Viewer{Privacy: connection.Privacy, AliasKey: connection.ID[:]}, req.Params.Name, req.Params.Arguments)
+	answer, err := h.Tools.Call(ctx, tools.Viewer{Privacy: connection.Privacy, AliasKey: connection.ID[:]}, req.Params.Name, req.Params.Arguments)
 	// What was asked and answered stays out of the log.
 	log := logger.Logger(ctx).With("connection", connection.ID, "tool", req.Params.Name, "duration_ms", time.Since(start).Milliseconds())
-	var mistake *agenttools.InputError
+	var mistake *tools.InputError
 	switch {
 	case errors.As(err, &mistake):
 		log.Info("agent tool refused its input")

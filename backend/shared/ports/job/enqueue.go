@@ -60,6 +60,13 @@ func WithParentID(id *uuid.UUID) EnqueueOption {
 	}
 }
 
+// WithRunAt keeps the job in the queue until then.
+func WithRunAt(at time.Time) EnqueueOption {
+	return func(opts *EnqueueOptions) {
+		opts.RunAt = at
+	}
+}
+
 // WithSchedule marks a job as one schedule's tick. A tick is enqueued at most
 // once, even with two schedulers.
 func WithSchedule(id uuid.UUID, at time.Time) EnqueueOption {

@@ -2,6 +2,7 @@
 package ports
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -13,6 +14,9 @@ import (
 type Message struct {
 	// Body is the text to read (an email's HTML already turned into text).
 	Body string `json:"body"`
+	// Lines is an email's body with its line breaks, which Body joins without a
+	// space. Blank when it is the same as Body.
+	Lines string `json:"lines,omitempty"`
 	// Subject is an email's subject on one line, or blank.
 	Subject string `json:"subject,omitempty"`
 	// Source is model.ReceivedMessage.Source: email, sms or api.
@@ -22,10 +26,20 @@ type Message struct {
 
 // Text is what a model reads: the body, under its subject when it has one.
 func (m Message) Text() string {
+	return m.under(m.Body)
+}
+
+// LinesText is Text with an email's line breaks, for a reader that goes word by
+// word: in Text the last word of a line and the first of the next are one.
+func (m Message) LinesText() string {
+	return m.under(cmp.Or(m.Lines, m.Body))
+}
+
+func (m Message) under(body string) string {
 	if m.Subject == "" {
-		return m.Body
+		return body
 	}
-	return "Subject: " + m.Subject + "\n\n" + m.Body
+	return "Subject: " + m.Subject + "\n\n" + body
 }
 
 type (

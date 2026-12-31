@@ -26,7 +26,7 @@ func (s AssetValuations) List(ctx context.Context, account uuid.UUID) ([]model.A
 // Save sets the value on a day. A nil value removes it.
 func (s AssetValuations) Save(ctx context.Context, account uuid.UUID, asOf string, value *float64) error {
 	day, err := time.Parse(time.DateOnly, asOf)
-	if err != nil || day.Year() < 1900 || day.After(time.Now().AddDate(0, 0, 1)) ||
+	if err != nil || day.Year() < 1900 || asOf > dayFrom(0) ||
 		(value != nil && (*value < 0 || *value >= 1e14 || math.Round(*value*100)/100 != *value)) {
 		return ErrInvalidValuation
 	}

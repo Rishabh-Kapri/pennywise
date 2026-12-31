@@ -26,6 +26,12 @@
   font-size: 0.85rem;
 }
 
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 /* ── Filters ──────────────────────────────────────────────────── */
 
 .filters {
@@ -268,6 +274,49 @@
 .iconButtonDanger:hover {
   background: var(--color-danger, #e5484d);
   filter: brightness(1.12);
+}
+
+/* ── Details: the file on the left, what was read beside it ───── */
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.rowTile {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 0.5rem 1.25rem;
+  padding: 0.75rem;
+}
+
+.rowTile > :nth-child(3):not(.tileActions) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.rowTile .tileActions {
+  right: auto;
+  left: 0.9rem;
+  top: 0.9rem;
+}
+
+@media (max-width: 640px) {
+  .rowTile {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 0.75rem;
+  }
+
+  .rowTile > :nth-child(3):not(.tileActions) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 /* ── States ───────────────────────────────────────────────────── */

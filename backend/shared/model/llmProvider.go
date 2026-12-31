@@ -41,8 +41,11 @@ type UserLLMProvider struct {
 	APIKeyHint string          `json:"apiKeyHint,omitempty"`
 	BaseURL    string          `json:"baseUrl,omitempty"`
 	Enabled    bool            `json:"enabled"`
-	CreatedAt  time.Time       `json:"createdAt"`
-	UpdatedAt  time.Time       `json:"updatedAt"`
+	// Privacy is what every model on the key may be sent, by task, unless the
+	// model has a rule of its own.
+	Privacy   LLMPrivacy `json:"privacy"`
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
 	// APIKeyEncrypted is only filled for cipher, which decrypts it.
 	APIKeyEncrypted []byte `json:"-"`
 }
@@ -108,7 +111,9 @@ type UserLLMModel struct {
 	LastVerifiedAt *time.Time `json:"lastVerifiedAt,omitempty"`
 	LastError      string     `json:"lastError,omitempty"`
 	LLMModelPricing
-	// Privacy is what the model may be sent, by task.
+	LLMModelLimits
+	// Privacy is what the model may be sent, by task: its own rules over its
+	// key's.
 	Privacy   LLMPrivacy `json:"privacy"`
 	CreatedAt time.Time  `json:"createdAt"`
 	UpdatedAt time.Time  `json:"updatedAt"`
@@ -155,6 +160,55 @@ func (p LLMModelPricing) Valid() bool {
 		}
 	}
 	return true
+}
+
+// Bounds of LLMModelLimits. A context smaller than the least can't hold a chat
+// and the assistant's tools.
+const (
+	MinContextWindow = 8192
+	MaxModelTokens   = 2_000_000
+)
+
+// LLMModelLimits are the owner's token limits on a model. Nil is no limit.
+type LLMModelLimits struct {
+	// MaxOutputTokens ends a chat reply, its reasoning included. Steps that read
+	// messages, statements and receipts have limits of their own.
+	MaxOutputTokens *int `json:"maxOutputTokens,omitempty"`
+	// ContextWindow is how much an Ollama model reads and writes at once
+	// (num_ctx). More needs more memory on the server.
+	ContextWindow *int `json:"contextWindow,omitempty"`
+}
+
+// Valid reports that each limit is one a model can work with.
+func (l LLMModelLimits) Valid() bool {
+	return (l.MaxOutputTokens == nil || *l.MaxOutputTokens > 0 && *l.MaxOutputTokens <= MaxModelTokens) &&
+		(l.ContextWindow == nil || *l.ContextWindow >= MinContextWindow && *l.ContextWindow <= MaxModelTokens)
+}
+
+// SetUserLLMModelLimitsRequest is PUT /api/ai-models/:id/limits. An omitted
+// limit is removed.
+type SetUserLLMModelLimitsRequest = LLMModelLimits
+
+// ListedLLMModel is a chat model a provider offers, from its own list. A nil
+// field is something the provider doesn't say.
+type ListedLLMModel struct {
+	Slug string `json:"slug"`
+	Name string `json:"name,omitempty"`
+	// Tools: the assistant only works with a model that can call tools.
+	Tools  *bool `json:"tools,omitempty"`
+	Images *bool `json:"images,omitempty"`
+	// ChatOnly: no host of the model promises to keep nothing, and Pennywise
+	// sends messages and receipts only to one that does.
+	ChatOnly      bool `json:"chatOnly,omitempty"`
+	ContextTokens int  `json:"contextTokens,omitempty"`
+	LLMModelPricing
+}
+
+// AddListedModelsRequest is POST /api/ai-models/listed: chat models picked from
+// the provider's list. They aren't tested, as the provider says they exist.
+type AddListedModelsRequest struct {
+	Provider LLMProviderName `json:"provider"`
+	Slugs    []string        `json:"slugs"`
 }
 
 // SetUserLLMModelPricingRequest is PUT /api/ai-models/:id/pricing. Every field

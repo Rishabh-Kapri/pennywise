@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/factory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
@@ -11,6 +12,7 @@ import (
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/jobrunner"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/pipeline"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/google/uuid"
@@ -37,6 +39,9 @@ type ReceiptDeps struct {
 	Memory ReceiptMemory
 }
 
+// receiptTurn is how often a reading nobody waits for looks whether it's its turn.
+const receiptTurn = 20 * time.Second
+
 // ReceiptMemory is the part of memory.Receipts the worker uses.
 type ReceiptMemory interface {
 	File(ctx context.Context, budgetID uuid.UUID, r model.Receipt, categories []model.CategorySimplified,
@@ -57,6 +62,7 @@ func receiptRemember(deps ReceiptDeps) jobrunner.HandlerFunc {
 // the user hears of it without waiting for the retries; one that succeeds
 // replaces it. The job's own result is only a count: jobs are kept.
 func receiptRead(deps ReceiptDeps) jobrunner.HandlerFunc {
+	turn := make(chan struct{}, 1) // held by a reading nobody is waiting for
 	return jobrunner.ForBudget(func(ctx context.Context, j *job.Job, budgetID uuid.UUID, p model.ReceiptReadPayload) (any, error) {
 		saveNext := func() error {
 			_, err := jobrunner.EnqueueNext(ctx, deps.Broker, j, model.JobTypeReceiptSave, model.QueuePennywise,
@@ -75,11 +81,30 @@ func receiptRead(deps ReceiptDeps) jobrunner.HandlerFunc {
 			if u.Receipt != nil && u.JobID != nil && *u.JobID == j.ID {
 				return nil, saveNext()
 			}
+		} else {
+			read, err := deps.Reads.Get(ctx, budgetID, p.TransactionID)
+			if err != nil {
+				return nil, err
+			}
+			if read == nil || read.JobID == nil || *read.JobID != j.ID {
+				return nil, nil // the file was deleted, or a newer reading took over
+			}
+		}
+		if p.Trigger != "" {
+			select {
+			case turn <- struct{}{}:
+				defer func() { <-turn }()
+			default:
+				return nil, jobrunner.Later(errs.New(errs.CodeJobInvalidState, "waiting for another receipt to be read"), receiptTurn)
+			}
 		}
 		receipt, err := readReceipt(withJobProgress(ctx), deps, budgetID, p)
 		if err != nil {
 			if wait := waitForServer(ctx, j, err); wait != nil {
 				return nil, wait
+			}
+			if p.Trigger == model.ReceiptAttached && noModel(err) {
+				return nil, deps.Reads.Drop(ctx, budgetID, p.TransactionID, j.ID)
 			}
 			if ctx.Err() == nil {
 				if _, saveErr := deps.finish(ctx, budgetID, j.ID, p, nil, receiptProblem(err)); saveErr != nil {
@@ -134,13 +159,13 @@ func (deps ReceiptDeps) files(ctx context.Context, p model.ReceiptReadPayload) (
 
 func readReceipt(ctx context.Context, deps ReceiptDeps, budgetID uuid.UUID, p model.ReceiptReadPayload) (model.Receipt, error) {
 	// Both models first: no point reading what can't be sorted.
-	reader, err := deps.Pipeline.Read(ctx, budgetID)
+	reader, err := deps.Pipeline.Read(pipeline.WithReceiptModel(ctx, p.Model), budgetID)
 	if err != nil {
 		return model.Receipt{}, err
 	}
-	sorter, err := deps.Pipeline.Sort(ctx, budgetID)
-	if err != nil {
-		return model.Receipt{}, err
+	sorter, sortErr := deps.Pipeline.Sort(ctx, budgetID)
+	if sortErr != nil && p.Model == nil {
+		return model.Receipt{}, sortErr
 	}
 	files, err := deps.files(ctx, p)
 	if err != nil {
@@ -155,6 +180,25 @@ func readReceipt(ctx context.Context, deps ReceiptDeps, budgetID uuid.UUID, p mo
 	if err != nil {
 		return model.Receipt{}, err
 	}
+	if sortErr == nil {
+		var sorted model.Receipt
+		if sorted, sortErr = sortReceipt(ctx, deps, budgetID, sorter, receipt); sortErr == nil {
+			return sorted, nil
+		}
+	}
+	if p.Model == nil || ctx.Err() != nil {
+		return model.Receipt{}, sortErr
+	}
+	// Someone picked a model because the usual one couldn't do it. What it read
+	// is kept, and they place the items, rather than sending the receipt again.
+	logger.Logger(ctx).Warn("receipt left without categories", "error", sortErr)
+	return receipt, nil
+}
+
+// sortReceipt gives each item a category, going by what people did before.
+func sortReceipt(
+	ctx context.Context, deps ReceiptDeps, budgetID uuid.UUID, sorter ports.ReceiptSorter, receipt model.Receipt,
+) (model.Receipt, error) {
 	all, err := deps.Categories.GetAllSimplified(ctx, budgetID)
 	if err != nil {
 		return model.Receipt{}, err

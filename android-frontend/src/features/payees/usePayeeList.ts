@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useAppSelector } from '../../app/hooks';
 import { findDuplicateGroups } from './payeeUtils';
+import { useIsOrdinaryPayee } from './useIsOrdinaryPayee';
 import type { Payee, PayeeRule, PayeeStats } from './types';
 
 export type Filter = 'all' | 'rules' | 'norules' | 'unused' | 'duplicates' | 'transfers';
@@ -27,6 +28,7 @@ const SORT_ORDER: Record<Sort, (a?: PayeeStats, b?: PayeeStats) => number> = {
 
 /** The budget's payees with their rules, and the rows left after the filter, search and sort. */
 export function usePayeeList(filter: Filter, sort: Sort, query: string) {
+  const isOrdinary = useIsOrdinaryPayee();
   const { allPayees, statsById, rules, loading } = useAppSelector((state) => state.payees);
 
   const payees = useMemo(() => allPayees.filter((payee) => payee.id && !payee.deleted), [allPayees]);
@@ -36,7 +38,10 @@ export function usePayeeList(filter: Filter, sort: Sort, query: string) {
     for (const list of Object.values(grouped)) list.sort((a, b) => a.matchString.localeCompare(b.matchString));
     return grouped;
   }, [rules]);
-  const duplicateGroups = useMemo(() => findDuplicateGroups(payees, statsById), [payees, statsById]);
+  const duplicateGroups = useMemo(
+    () => findDuplicateGroups(payees.filter(isOrdinary), statsById),
+    [payees, statsById, isOrdinary]
+  );
 
   const counts = useMemo(() => {
     const count = (matches: Matches) => payees.filter((payee) => matches(payee, statsById[payee.id as string])).length;

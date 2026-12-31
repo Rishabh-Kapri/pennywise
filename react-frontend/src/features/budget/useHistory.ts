@@ -1,7 +1,8 @@
 import { formatBudgetAmount as money } from '../../utils/format';
 import { formatDate } from '../../utils/date.utils';
 import { useState } from 'react';
-import { apiClient } from '../../utils/api';
+import { ApiError, apiClient } from '../../utils/api';
+import { errorText } from '../../utils/errorText';
 import { useAppSelector } from '../../app/hooks';
 import { describeParts, type CategoryPart } from '../transactions/split';
 
@@ -140,8 +141,12 @@ export function useHistory(refresh: () => void, month: string) {
     try {
       const legs = await apiClient.get<Leg[]>('audit/' + id + '/preview');
       setPreview({ id, legs });
-    } catch {
-      setError('Cannot undo this action. Check for later changes or an earlier reversal.');
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 409
+          ? errorText(err.message)
+          : 'Cannot undo this action. Check for later changes or an earlier reversal.',
+      );
     } finally {
       setBusy(false);
     }
@@ -155,9 +160,13 @@ export function useHistory(refresh: () => void, month: string) {
       await apiClient.post('audit/' + preview.id + '/undo', { versions });
       refresh();
       await load();
-    } catch {
+    } catch (err) {
       setPreview(null);
-      setError('Could not confirm undo. Refresh history before trying again.');
+      setError(
+        err instanceof ApiError && err.status === 409
+          ? errorText(err.message)
+          : 'Could not confirm undo. Refresh history before trying again.',
+      );
       setBusy(false);
     }
   }

@@ -46,3 +46,16 @@ func (h *LLMProviderHandler) TestModel(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, res)
 }
+
+// ListModels returns the chat models a provider offers the budget owner's key.
+func (h *LLMProviderHandler) ListModels(c *gin.Context) {
+	models, err := h.resolver.ListModels(c.Request.Context(), sharedModel.LLMProviderName(c.Param("provider")))
+	switch {
+	case errors.Is(err, repository.ErrLLMProviderNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+	case err != nil:
+		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+	default:
+		c.JSON(http.StatusOK, models)
+	}
+}

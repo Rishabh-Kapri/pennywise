@@ -1,3 +1,4 @@
+import type { JobMessage, SentRequest } from './sentRequest';
 import type { AIModelKind, AIProviderName } from '../ai/llmSetup';
 
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'cancelled' | 'dead';
@@ -19,6 +20,8 @@ export interface JobReceipt {
   /** Why it waits for a person. */
   problem?: string;
   transactionId?: string;
+  /** The payment an attached receipt is on. */
+  payment?: { payee: string; amount: number };
 }
 
 export interface JobSummary {
@@ -84,6 +87,10 @@ export interface JobEvent {
 export interface JobDetail extends JobSummary {
   payload?: unknown;
   result?: unknown;
+  /** The bank message the job is about. */
+  message?: JobMessage;
+  /** What the step sent to models, after the privacy filter. */
+  sent?: SentRequest[];
   events: JobEvent[];
 }
 
@@ -96,6 +103,7 @@ export type MessageReviewReason =
   | 'step_failed'
   | 'possible_duplicate'
   | 'unknown_account'
+  | 'closed_account'
   | 'foreign_currency'
   | 'unverified_sender';
 
@@ -275,8 +283,23 @@ export interface JobSchedule {
   lastRun?: JobScheduleRun;
 }
 
+/** Clearing old jobs: off until the budget's owner turns it on. */
+export interface JobCleanupSettings {
+  enabled: boolean;
+  keepDays: number;
+  every: '12h' | 'day' | 'week';
+}
+
+export interface JobCleanup extends JobCleanupSettings {
+  canEdit: boolean;
+  nextRunAt?: string;
+  lastRun?: JobScheduleRun;
+}
+
 export interface JobScheduleList {
   /** False when the server has no job store. */
   enabled: boolean;
   schedules: JobSchedule[];
+  /** Missing on an older server. */
+  cleanup?: JobCleanup;
 }

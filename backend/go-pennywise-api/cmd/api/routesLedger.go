@@ -19,7 +19,7 @@ func (a *app) ledgerRoutes(r routes) {
 	)}
 	categoryGoalHandler := handler.CategoryGoalHandler{Service: service.NewCategoryGoalService(a.db.CategoryGoal)}
 	payeeHandler := handler.PayeeHandler{Service: a.payees}
-	payeeRuleHandler := handler.PayeeRuleHandler{Service: service.PayeeRules{Repo: a.db.PayeeRule, Payees: a.db.Payee}}
+	payeeRuleHandler := handler.PayeeRuleHandler{Service: service.PayeeRules{Repo: a.db.PayeeRule, Payees: a.db.Payee, Budgets: a.db.Budget}}
 	tagHandler := handler.TagHandler{Service: service.NewTagService(a.db.Tag)}
 	recurringTransactionHandler := handler.RecurringTransactionHandler{Service: a.recurring}
 	transactionHandler := handler.TransactionHandler{
@@ -29,7 +29,10 @@ func (a *app) ledgerRoutes(r routes) {
 		Locations: a.transactions.Locations,
 		Deletion:  a.transactions.Deletion,
 	}
-	documentHandler := handler.DocumentHandler{Service: a.files}
+	documentHandler := handler.DocumentHandler{
+		Service: a.files,
+		Library: service.ReceiptLibrary{Receipts: a.receiptReader, Files: a.files},
+	}
 	transactionSourceHandler := handler.TransactionSourceHandler{
 		Service: service.NewTransactionSourceService(a.db.TransactionSource),
 	}
@@ -105,13 +108,16 @@ func (a *app) ledgerRoutes(r routes) {
 	transactionGroup.DELETE(":id", r.del, transactionHandler.DeleteById)
 	transactionGroup.POST("bulk-approve", r.write, transactionHandler.BulkApprove)
 	transactionGroup.POST("bulk-delete", r.del, transactionHandler.BulkDelete)
-	transactionGroup.POST(":id/documents", r.write, documentHandler.Upload)
-	transactionGroup.POST(":id/documents/scan", r.write, documentHandler.UploadScan)
+	transactionGroup.POST(":id/documents", r.write, r.access.Load, documentHandler.Upload)
+	transactionGroup.POST(":id/documents/scan", r.write, r.access.Load, documentHandler.UploadScan)
 	transactionGroup.GET(":id/documents", r.read, r.access.Load, documentHandler.ListByTransaction)
 	transactionGroup.GET(":id/sources", r.read, r.access.Load, transactionSourceHandler.ListByTransaction)
 
 	documentGroup := r.budget("/api/documents", r.access.Load)
 	documentGroup.GET("", r.read, documentHandler.List)
+	documentGroup.GET("/reading", r.read, documentHandler.Automation)
+	documentGroup.PUT("/reading", r.write, documentHandler.SetAutomatic)
+	documentGroup.POST("/reading", r.write, documentHandler.CatchUp)
 	documentGroup.GET(":docId/content", r.read, documentHandler.Content)
 	documentGroup.DELETE(":docId", r.del, documentHandler.Delete)
 

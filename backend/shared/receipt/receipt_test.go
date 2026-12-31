@@ -59,6 +59,44 @@ func TestSuggestRequiresReviewForAmbiguousTax(t *testing.T) {
 	require.Empty(t, s.Parts)
 }
 
+// Shops print what was saved again, under prices that already have it off.
+func TestSuggestLeavesOutADiscountAlreadyInThePrices(t *testing.T) {
+	r := model.Receipt{Currency: "INR", Total: 9037, Items: []model.ReceiptItem{
+		item("shirt", 2099.75, home), item("trousers", 1874.75, home), item("jacket", 5062.25, food),
+	}, Extras: []model.ReceiptExtra{extra("Total Discount", -3012.25), extra("Round Off", 0.25)}}
+	s := Suggest(r, 9037)
+	require.Empty(t, s.Problem)
+	require.Equal(t, []int{0}, Included(r, 9037))
+	require.Equal(t, int64(903700), total(s))
+	require.Equal(t, 0.25, s.Shared)
+
+	require.Contains(t, SuggestUnpaid(r).Problem, "₹3,012.25 less", "no payment confirms the total")
+	require.Contains(t, Suggest(r, 6024.75).Problem, "less than the receipt's total", "the payment is another amount")
+
+	r.Extras = append(r.Extras, extra("Member offer", -40))
+	r.Total = 8997
+	require.Equal(t, []int{0}, Included(r, 8997), "the offer was taken off the total")
+	require.Equal(t, int64(899700), total(Suggest(r, 8997)))
+
+	r.Total = 9037
+	require.Equal(t, []int{0, 2}, Included(r, 9037), "both are in the prices")
+	require.Empty(t, Suggest(r, 9037).Problem)
+
+	r.Items = r.Items[1:]
+	require.Nil(t, Included(r, 9037))
+	require.NotEmpty(t, Suggest(r, 9037).Problem, "an item is missing")
+}
+
+// The subtotal read as the total: only the payment tells.
+func TestSuggestTakesOffARealDiscount(t *testing.T) {
+	r := model.Receipt{Total: 1000, Items: []model.ReceiptItem{item("pan", 1000, home)}, Extras: []model.ReceiptExtra{extra("coupon", -100)}}
+	require.NotEmpty(t, SuggestUnpaid(r).Problem)
+	require.NotEmpty(t, Suggest(r, 900).Problem)
+	r.Total = 900
+	require.Empty(t, Suggest(r, 900).Problem)
+	require.Nil(t, Included(r, 900))
+}
+
 func TestSuggestKeepsItemsWithoutACategoryApart(t *testing.T) {
 	s := Suggest(model.Receipt{Currency: "INR", Total: 150, Items: []model.ReceiptItem{
 		item("milk", 50, food), item("voucher", 100, uuid.Nil), item("free sample", 0, home),
@@ -70,13 +108,13 @@ func TestSuggestKeepsItemsWithoutACategoryApart(t *testing.T) {
 
 func TestCurrency(t *testing.T) {
 	r := model.Receipt{Total: 343, Items: []model.ReceiptItem{item("milk", 144, food), item("soap", 199, home)}}
-	for _, currency := range []string{"", " ", "INR", "inr"} {
+	for _, currency := range []string{"", " ", "INR", "inr", "RS", "Rs.", "₹"} {
 		r.Currency = currency
 		s := Suggest(r, 343)
 		require.Empty(t, s.Problem, "%q", currency)
 		require.Len(t, s.Parts, 2, "%q", currency)
 	}
-	for _, currency := range []string{"USD", "$"} {
+	for _, currency := range []string{"USD", "$", "LKR"} {
 		r.Currency = currency
 		s := Suggest(r, 343)
 		require.Contains(t, s.Problem, "couldn't be confirmed as INR", currency)

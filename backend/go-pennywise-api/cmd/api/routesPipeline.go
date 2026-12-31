@@ -7,13 +7,18 @@ import (
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 )
 
+// forMember lets cipher, which has checked the membership, say which member it
+// asks for. Only for reads that show each person their own: anywhere else a
+// service has no user.
+var forMember = sharedMiddleware.InternalUserIDMiddleware()
+
 // pipelineRoutes serve mailboxes, the messages they bring and the jobs that read them.
 func (a *app) pipelineRoutes(r routes) {
 	jobs := a.jobServices
 	jobHandler := handler.JobHandler{Queries: jobs.Queries, Actions: jobs.Actions}
 	reviewHandler := handler.ReviewHandler{Review: jobs.Review, Reruns: jobs.Reruns}
-	inboundMessageHandler := handler.InboundMessageHandler{Service: service.NewInboundMessageService(a.db.InboundMessage)}
-	jobScheduleHandler := handler.JobScheduleHandler{Service: service.NewJobScheduleService(a.jobs.Schedules, a.db.MailConnection)}
+	inboundMessageHandler := handler.InboundMessageHandler{Service: service.NewInboundMessageService(a.db.InboundMessage), Access: a.access}
+	jobScheduleHandler := handler.JobScheduleHandler{Service: service.NewJobScheduleService(a.jobs.Schedules, a.db.MailConnection, jobs.Cleanup), Cleanup: jobs.Cleanup}
 	mailConnectionHandler := handler.MailConnectionHandler{Service: service.NewMailConnectionService(a.ingest)}
 	websocketHandler := handler.WebsocketHandler{Service: a.websocket}
 
@@ -36,6 +41,7 @@ func (a *app) pipelineRoutes(r routes) {
 	jobGroup := r.budget("/api/jobs", r.access.Load)
 	jobGroup.GET("", r.read, jobHandler.List)
 	jobGroup.GET("/schedules", r.read, jobScheduleHandler.List)
+	jobGroup.PUT("/cleanup", r.write, r.ownerOnly, jobScheduleHandler.SetCleanup)
 	jobGroup.GET("/:id", r.read, jobHandler.Get)
 	jobGroup.POST("/retry-failed", r.write, jobHandler.RetryFailed)
 	jobGroup.POST("/:id/run-again", r.write, jobHandler.RunAgain)
@@ -46,6 +52,7 @@ func (a *app) pipelineRoutes(r routes) {
 
 	messageGroup := r.budget("/api/messages", r.access.Load)
 	messageGroup.GET("", r.read, inboundMessageHandler.List)
+	messageGroup.GET("/waiting", r.read, forMember, inboundMessageHandler.Waiting)
 	messageGroup.POST("/rerun", r.write, reviewHandler.Rerun)
 	messageGroup.POST("/:id/create", r.write, reviewHandler.CreateFromReview)
 	messageGroup.POST("/:id/continue", r.write, reviewHandler.ContinueMessage)

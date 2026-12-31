@@ -8,9 +8,9 @@ import (
 )
 
 type PlanGoalRepository interface {
-	PlanGoals(ctx context.Context, budget uuid.UUID) ([]model.PlanGoal, error)
+	PlanGoals(ctx context.Context, budget uuid.UUID, today string) ([]model.PlanGoal, error)
 	// SavePlanGoal creates a goal or replaces its settings. ErrAuditConflict
-	// when a category already holds another goal's money.
+	// when an account or category already holds another goal's money.
 	SavePlanGoal(ctx context.Context, op model.AuditOperation, goal model.PlanGoal, create bool) error
 	// LogTargets puts the targets someone approved into the history.
 	LogTargets(ctx context.Context, op model.AuditOperation, goal model.PlanGoal, targets string) error

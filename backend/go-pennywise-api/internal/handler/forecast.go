@@ -18,7 +18,7 @@ var planErrors = errorMap{cases: []errorCase{
 	{service.ErrInvalidPlanGoal, http.StatusBadRequest, ""},
 	{service.ErrInvalidScenario, http.StatusBadRequest, ""},
 	{repository.ErrNotFound, http.StatusNotFound, ""},
-	{repository.ErrAuditConflict, http.StatusConflict, "one of these categories already holds another goal's money"},
+	{repository.ErrAuditConflict, http.StatusConflict, "one of these accounts or categories already belongs to another goal"},
 	{service.ErrGoalMoved, http.StatusConflict, ""},
 }, fallback: "could not work this out"}
 

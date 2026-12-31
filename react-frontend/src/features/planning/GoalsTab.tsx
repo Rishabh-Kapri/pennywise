@@ -1,22 +1,48 @@
 import { EditOnly } from '../sharing/EditOnly';
 import { useState } from 'react';
 import { useAppDispatch } from '@/app/hooks';
-import { Button, Pill } from '@/components/common';
+import { Button, Options, Pill, Select } from '@/components/common';
 import { Card } from '@/components/common/Card/Card';
 import { refreshSelectedCategoryGroups } from '@/features/category/store/categorySlice';
 import { apiClient } from '@/utils/api';
-import { getSelectedMonthInHumanFormat } from '@/utils/date.utils';
-import { formatCurrency } from '@/utils/format';
+import { getCurrentMonthKey, getSelectedMonthInHumanFormat } from '@/utils/date.utils';
+import { formatCurrency, formatSignedCurrency } from '@/utils/format';
 import { GoalForm } from './GoalForm';
-import { goalDetail, goalHeadline, goalStatus, goalsShort, targetText, type Goal, type Goals } from './goals';
+import { goalDetail, goalHeadline, goalRows, goalStatus, goalsShort, suggestionText, targetText, type Goal, type GoalOptions, type Goals } from './goals';
 import { useResource } from './useResource';
 import styles from './Plan.module.css';
 
 const say = { money: formatCurrency, month: getSelectedMonthInHumanFormat };
 
+/** Turns the suggested amount into a target, once a category is chosen for it. */
+function SuggestedTarget({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> }) {
+  const dispatch = useAppDispatch();
+  const { data: options } = useResource<GoalOptions>('planning/goals/options');
+  const [chosen, setChosen] = useState<string>();
+  const free = options?.categories.filter((c) => !c.goalId) ?? [];
+  const category = chosen ?? (free.some((c) => c.id === g.cameFrom) ? g.cameFrom! : '');
+  const approve = async () => {
+    if (await h.run(() => apiClient.post(`planning/goals/${g.id}/category`, { categoryId: category, amount: g.suggested }))) dispatch(refreshSelectedCategoryGroups());
+  };
+  return (
+    <div className={styles.suggestion}>
+      <span>Set aside {formatCurrency(g.suggested!)} a month in</span>
+      <Select aria-label={`Category for ${g.name}`} value={category} onChange={(e) => setChosen(e.target.value)}>
+        <option value="">Choose a category</option>
+        <Options items={free} />
+      </Select>
+      <Button size="sm" variant="primary" disabled={h.busy || !category} onClick={() => void approve()}>
+        Set this target
+      </Button>
+      <p className={styles.muted}>{g.deadline ? 'What it takes to be there by your date.' : 'What your expected income leaves for it.'} It becomes the category’s monthly target.</p>
+    </div>
+  );
+}
+
 function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> }) {
   const dispatch = useAppDispatch();
   const [mode, setMode] = useState<'edit' | 'remove'>();
+  const rows = goalRows(g);
   const share = (v: number) => `${Math.min(100, (v / Math.max(g.target, 1)) * 100)}%`;
   const approve = async () => {
     const targets = Object.fromEntries(g.changes.map((c) => [c.categoryId, c.to.target]));
@@ -37,7 +63,8 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
     );
   return (
     <li>
-      <Card title={g.name} actions={<Pill tone={g.done || g.onTrack ? 'success' : 'warning'}>{goalStatus(g)}</Pill>}>
+      <Card title={g.name} actions={<Pill tone={g.done || g.onTrack ? 'success' : g.deadline ? 'warning' : 'neutral'}>{goalStatus(g)}</Pill>}>
+        {g.description && <p className={styles.muted}>{g.description}</p>}
         <p className={styles.headline}>{goalHeadline(g, say)}</p>
         {g.kind !== 'loan' && (
           <span
@@ -45,7 +72,7 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
             role="img"
             aria-label={
               g.kind === 'spend'
-                ? `${formatCurrency(g.spent)} spent and ${formatCurrency(g.saved)} available of ${formatCurrency(g.target)}`
+                ? `${formatCurrency(g.spent)} spent and ${formatCurrency(g.saved)} saved of ${formatCurrency(g.target)}`
                 : `${formatCurrency(g.saved)} of ${formatCurrency(g.target)}`
             }
           >
@@ -61,9 +88,19 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
             </span>
             <span>
               <i style={{ background: 'var(--pl-line)' }} />
-              Still available
+              Still saved
             </span>
           </div>
+        )}
+        {rows.length > 0 && (
+          <ul className={styles.list} aria-label={`${g.name} money`}>
+            {rows.map((r, i) => (
+              <li key={i} className={styles.row}>
+                <span>{r.label}</span>
+                <span className={styles.amount}>{formatSignedCurrency(r.value)}</span>
+              </li>
+            ))}
+          </ul>
         )}
         <p className={styles.muted}>{goalDetail(g, say)}</p>
         {g.changes.length > 0 && !g.done && (
@@ -71,7 +108,7 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
             <ul>
               {g.changes.map((c) => (
                 <li key={c.categoryId}>
-                  {c.name}: {targetText(c.from, say)} → {targetText(c.to, say)}
+                  {c.name}: {targetText(c.from, say)} → {suggestionText(c.to, getCurrentMonthKey(), say)}
                 </li>
               ))}
             </ul>
@@ -80,9 +117,10 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
             </Button></EditOnly>
           </div>
         )}
+        {!!g.suggested && !g.done && <EditOnly><SuggestedTarget g={g} h={h} /></EditOnly>}
         {mode === 'remove' ? (
           <div className={`${styles.actions} ${styles.foot}`}>
-            <span>Remove this goal? Its categories, money and targets stay.</span>
+            <span>Remove this goal? Its accounts, categories, money and targets stay.</span>
             <EditOnly><Button size="sm" variant="danger" disabled={h.busy} onClick={() => void h.run(() => apiClient.delete(`planning/goals/${g.id}`))}>
               Remove
             </Button></EditOnly>
@@ -105,7 +143,7 @@ function GoalCard({ g, h }: { g: Goal; h: ReturnType<typeof useResource<Goals>> 
   );
 }
 
-/** Outcomes, how close they are, and the category targets that would get there. */
+/** Totals being built up, where the money is, and what would get them there. */
 export function GoalsTab() {
   const h = useResource<Goals>('planning/goals');
   const [adding, setAdding] = useState(false);
@@ -114,7 +152,7 @@ export function GoalsTab() {
     <>
       <div className={styles.toolbar}>
         <p className={styles.muted}>
-          {data ? goalsShort(data, formatCurrency) || 'A goal suggests category targets. Nothing changes until you approve them.' : 'Loading…'}
+          {data ? goalsShort(data, formatCurrency) || 'A goal is a total you’re building up. Nothing in your budget changes until you approve it.' : 'Loading…'}
         </p>
         {!adding && (
           <EditOnly><Button variant="primary" onClick={() => setAdding(true)}>
@@ -138,7 +176,7 @@ export function GoalsTab() {
         ))}
       </ul>
       {data && !data.goals.length && !adding && (
-        <p className={styles.muted}>No goals yet. Start with how many months of expenses you’d like to have covered.</p>
+        <p className={styles.muted}>No goals yet. Add one with the amount you want to reach and the account it’s in.</p>
       )}
     </>
   );

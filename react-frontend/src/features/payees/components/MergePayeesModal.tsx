@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { GitMerge, Warning, X } from '@phosphor-icons/react';
 import { Modal } from '@/components/common/Modal/Modal';
 import { SearchSelect } from '@/components/common/pickers/SearchSelect';
+import { useIsOrdinaryPayee } from '../hooks/useIsOrdinaryPayee';
 import type { Payee, PayeeStats } from '../types/payee.types';
 import { formatLastUsed } from '../payeeUtils';
 import { DialogHeader } from './DialogHeader';
@@ -33,6 +34,7 @@ export function MergePayeesModal({
   onClose,
   onConfirm,
 }: MergePayeesModalProps) {
+  const isOrdinary = useIsOrdinaryPayee();
   const [ids, setIds] = useState<string[]>(initialIds);
   const [targetId, setTargetId] = useState('');
   const [name, setName] = useState('');
@@ -42,7 +44,10 @@ export function MergePayeesModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    const valid = initialIds.filter((id) => byId.has(id));
+    const valid = initialIds.filter((id) => {
+      const payee = byId.get(id);
+      return payee && isOrdinary(payee);
+    });
     // keep the most used payee unless told otherwise; ties go to the shorter name
     const target =
       suggestedTargetId && valid.includes(suggestedTargetId)
@@ -73,10 +78,10 @@ export function MergePayeesModal({
     () =>
       // Closed, it's still rendered with the page, and sorting names is slow the first time.
       (isOpen ? payees : [])
-        .filter((payee) => payee.id && !payee.transferAccountId && !ids.includes(payee.id))
+        .filter((payee) => payee.id && isOrdinary(payee) && !ids.includes(payee.id))
         .map((payee) => ({ id: payee.id!, name: payee.name }))
         .sort((a, b) => a.name.localeCompare(b.name)),
-    [isOpen, payees, ids],
+    [isOpen, payees, ids, isOrdinary],
   );
 
   const pickTarget = (id: string) => {

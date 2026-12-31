@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -20,17 +22,21 @@ type ConnectionHub interface {
 	// left the budget, so they must stop receiving its events.
 	DisconnectUser(budgetId uuid.UUID, userId uuid.UUID)
 	GetSocketSessions(budgetId uuid.UUID) map[*Client]bool
-	// broadcast a budget event to all users
+	// broadcast a budget event to all users, or only to UserID when it is set
 	Broadcast(mesage sharedModel.Message, client *Client)
+	// BroadcastAll sends an event with no data to every client of every budget.
+	BroadcastAll(eventName string)
 	// handleBroadcastMessages()
 }
 
 type connectionHub struct {
 	mu sync.RWMutex
 	// connections are scoped by budgetId, multiple users can listen to same budgetId
-	connections      map[uuid.UUID]map[*Client]bool // [budgetId][Client]bool
-	rooms            map[string]map[*Client]bool
-	clientToRoom     map[*Client]string // for easier unregister
+	connections map[uuid.UUID]map[*Client]bool // [budgetId][Client]bool
+	rooms       map[string]map[*Client]bool
+	// clientRooms are the chats each client follows: every one it subscribed to,
+	// so an answer still being written arrives while another chat is open.
+	clientRooms      map[*Client]map[string]bool
 	broadcastChannel chan (sharedModel.Message)
 }
 
@@ -38,7 +44,7 @@ func NewConnectionHub() ConnectionHub {
 	return &connectionHub{
 		connections:      make(map[uuid.UUID]map[*Client]bool),
 		rooms:            make(map[string]map[*Client]bool),
-		clientToRoom:     make(map[*Client]string),
+		clientRooms:      make(map[*Client]map[string]bool),
 		broadcastChannel: make(chan sharedModel.Message),
 	}
 }
@@ -83,28 +89,19 @@ func (r *connectionHub) Register(budgetId uuid.UUID, userId uuid.UUID, conn *web
 		Done:     make(chan any),
 	}
 	r.connections[budgetId][&client] = true
-	r.clientToRoom[&client] = ""
 
 	logger.Logger(context.Background()).Info("new connection", "budgetId", budgetId, "userId", userId)
 	return &client
 }
 
-func (r *connectionHub) removeClientFromRoomLocked(client *Client) {
-	roomID, ok := r.clientToRoom[client]
-	if !ok || roomID == "" {
-		return
+func (r *connectionHub) leaveRoomsLocked(client *Client) {
+	for roomID := range r.clientRooms[client] {
+		delete(r.rooms[roomID], client)
+		if len(r.rooms[roomID]) == 0 {
+			delete(r.rooms, roomID)
+		}
 	}
-
-	delete(r.clientToRoom, client)
-	roomClients, ok := r.rooms[roomID]
-	if !ok {
-		return
-	}
-
-	delete(roomClients, client)
-	if len(roomClients) == 0 {
-		delete(r.rooms, roomID)
-	}
+	delete(r.clientRooms, client)
 }
 
 func (r *connectionHub) UnregisterClient(client *Client) {
@@ -122,7 +119,7 @@ func (r *connectionHub) UnregisterClient(client *Client) {
 		return
 	}
 
-	r.removeClientFromRoomLocked(client)
+	r.leaveRoomsLocked(client)
 	delete(clients, client)
 	// goroutine/component that sends data to the channel owns closing the channel
 	close(client.Send)
@@ -161,9 +158,10 @@ func (r *connectionHub) broadcastToRoom(roomID string, message sharedModel.Messa
 	}
 }
 
-// jobUpdateWait is how long one client can hold up a job update. Updates only
-// prompt a reload, so a stuck client just misses them.
-const jobUpdateWait = 100 * time.Millisecond
+// hintWait is how long one client can hold up an event that only prompts a
+// reload. Clients don't poll, so one that misses an event is disconnected: it
+// reloads what it shows when it connects again.
+const hintWait = 100 * time.Millisecond
 
 // snapshotClients copies the set so it can be walked without the lock.
 func snapshotClients(clients map[*Client]bool) []*Client {
@@ -176,31 +174,49 @@ func snapshotClients(clients map[*Client]bool) []*Client {
 
 // deliver sends message to c, waiting at most wait (0 means until it's taken).
 // UnregisterClient closes Send, and a client can disconnect mid-broadcast, so a
-// send on the closed channel is expected.
-func deliver(c *Client, message sharedModel.Message, wait time.Duration) {
+// send on the closed channel is expected. False: the client didn't get it.
+func deliver(c *Client, message sharedModel.Message, wait time.Duration) (sent bool) {
 	defer func() { _ = recover() }()
 	if wait == 0 {
 		c.Send <- message
-		return
+		return true
 	}
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
 	case c.Send <- message:
+		return true
 	case <-timer.C:
+		return false
 	}
 }
 
 func (r *connectionHub) broadcastToBudget(budgetID string, message sharedModel.Message) {
 	wait := time.Duration(0)
-	if message.EventName == sharedModel.EventJobUpdate {
-		wait = jobUpdateWait
+	switch message.EventName {
+	case sharedModel.EventJobUpdate, sharedModel.EventAlertsUpdate,
+		sharedModel.EventAgentRunEnded, sharedModel.EventResync:
+		wait = hintWait
 	}
 	r.mu.RLock()
 	clients := snapshotClients(r.connections[message.BudgetID])
 	r.mu.RUnlock()
 	for _, c := range clients {
-		deliver(c, message, wait)
+		if message.UserID != nil && *message.UserID != c.UserID {
+			continue
+		}
+		if !deliver(c, message, wait) {
+			r.UnregisterClient(c)
+		}
+	}
+}
+
+func (r *connectionHub) BroadcastAll(eventName string) {
+	r.mu.RLock()
+	budgets := slices.Collect(maps.Keys(r.connections))
+	r.mu.RUnlock()
+	for _, budgetID := range budgets {
+		r.broadcastToBudget(budgetID.String(), sharedModel.Message{EventName: eventName, BudgetID: budgetID})
 	}
 }
 
@@ -248,12 +264,10 @@ func (r *connectionHub) Broadcast(message sharedModel.Message, client *Client) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 
-		// a room exists for client, remove it first
-		currentRoomID := r.clientToRoom[client]
-		if currentRoomID != "" && currentRoomID != roomID {
-			r.removeClientFromRoomLocked(client)
+		// It may have disconnected meanwhile, and nothing would take it out again.
+		if !r.connections[client.BudgetID][client] {
+			return
 		}
-
 		roomClients, ok := r.rooms[roomID]
 		if !ok || roomClients == nil {
 			roomClients = make(map[*Client]bool)
@@ -261,8 +275,11 @@ func (r *connectionHub) Broadcast(message sharedModel.Message, client *Client) {
 		}
 
 		roomClients[client] = true
-		r.clientToRoom[client] = roomID
-		log.Info("subscribed", "roomID", roomID, "roomClients", roomClients, "clientToRooms", r.clientToRoom)
+		if r.clientRooms[client] == nil {
+			r.clientRooms[client] = make(map[string]bool)
+		}
+		r.clientRooms[client][roomID] = true
+		log.Info("subscribed", "roomID", roomID, "roomClients", len(roomClients), "clientRooms", len(r.clientRooms[client]))
 
 		return
 	case "pennywise::agent::chat::stream":

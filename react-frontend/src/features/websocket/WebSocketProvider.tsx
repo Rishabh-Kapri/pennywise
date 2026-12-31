@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { config } from '@/config/env';
-import { selectCurrentAgentStreamId } from '@/features/agent/store/agentSlice';
+import { selectFollowedChats } from '@/features/agent/store/agentSlice';
 import { selectAccessToken, selectUser } from '@/features/auth/store/authSlice';
 import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
 import { dashboardOutdated } from '@/features/dashboard/store/dashboardSlice';
@@ -10,8 +10,16 @@ import type { JobUpdate } from '@/features/jobs/types/job.types';
 import { refreshTransactionList } from '@/features/transactions/store/transactionSlice';
 import { apiClient } from '@/utils/api';
 import { parseJWT } from '@/utils/auth.utils';
-import { agentRoomId, agentRoomSubscription, isForAgentRoom, publishAgentMessage } from '@/features/agent/protocol';
-import { JOB_UPDATE_EVENT, TRANSACTION_CREATED_EVENT, type WebSocketMessage } from './events';
+import { agentRoomId, agentRoomSubscription, isOwnAgentMessage, publishAgentMessage } from '@/features/agent/protocol';
+import {
+  AGENT_RUN_ENDED_EVENT,
+  ALERTS_UPDATE_EVENT,
+  JOB_UPDATE_EVENT,
+  RESYNC_EVENT,
+  TRANSACTION_CREATED_EVENT,
+  type WebSocketMessage,
+} from './events';
+import { publishLive } from './live';
 
 const RECONNECT_DELAY_MS = 3000;
 const TOKEN_EXPIRY_BUFFER_MS = 30000;
@@ -39,38 +47,37 @@ function isTokenExpiringSoon(accessToken: string) {
 export function WebSocketProvider() {
   const dispatch = useAppDispatch();
   const accessToken = useAppSelector(selectAccessToken);
-  const currentAgentStreamId = useAppSelector(selectCurrentAgentStreamId);
+  const followedChats = useAppSelector(selectFollowedChats);
   const currentUser = useAppSelector(selectUser);
   const selectedBudget = useAppSelector(selectSelectedBudget);
   const socketRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
-  const lastSubscribedAgentRoomRef = useRef<string | null>(null);
-  const currentAgentStreamIdRef = useRef<string | null>(null);
+  const subscribedAgentRoomsRef = useRef(new Set<string>());
+  const followedChatsRef = useRef<string[]>([]);
   const currentBudgetIdRef = useRef<string | undefined>(undefined);
   const currentUserIdRef = useRef<string | undefined>(undefined);
 
-  currentAgentStreamIdRef.current = currentAgentStreamId;
+  followedChatsRef.current = followedChats;
   currentBudgetIdRef.current = selectedBudget?.id;
   currentUserIdRef.current = currentUser?.id;
 
-  const subscribeToAgentRoom = useCallback((streamId?: string | null, budgetId?: string, userId?: string) => {
+  const subscribeToAgentRooms = useCallback((chats: string[], budgetId?: string, userId?: string) => {
     const socket = socketRef.current;
-    if (!socket || socket.readyState !== WebSocket.OPEN || !budgetId || !userId || !streamId) {
+    if (!socket || socket.readyState !== WebSocket.OPEN || !budgetId || !userId) {
       return;
     }
 
-    const roomId = agentRoomId(budgetId, userId, streamId);
-    if (lastSubscribedAgentRoomRef.current === roomId) {
-      return;
+    for (const chat of chats) {
+      const roomId = agentRoomId(budgetId, userId, chat);
+      if (subscribedAgentRoomsRef.current.has(roomId)) continue;
+      socket.send(JSON.stringify(agentRoomSubscription(budgetId, userId, chat)));
+      subscribedAgentRoomsRef.current.add(roomId);
     }
-
-    socket.send(JSON.stringify(agentRoomSubscription(budgetId, userId, streamId)));
-    lastSubscribedAgentRoomRef.current = roomId;
   }, []);
 
   useEffect(() => {
-    subscribeToAgentRoom(currentAgentStreamId, selectedBudget?.id, currentUser?.id);
-  }, [currentAgentStreamId, selectedBudget?.id, currentUser?.id, subscribeToAgentRoom]);
+    subscribeToAgentRooms(followedChats, selectedBudget?.id, currentUser?.id);
+  }, [followedChats, selectedBudget?.id, currentUser?.id, subscribeToAgentRooms]);
 
   useEffect(() => {
     const budgetId = selectedBudget?.id;
@@ -122,10 +129,11 @@ export function WebSocketProvider() {
 
       socket.onopen = () => {
         console.info('websocket connected', { budgetId });
-        lastSubscribedAgentRoomRef.current = null;
+        subscribedAgentRoomsRef.current.clear();
         // Updates sent while the socket was down are gone.
         dispatch(jobsMayHaveChanged());
-        subscribeToAgentRoom(currentAgentStreamIdRef.current, currentBudgetIdRef.current, currentUserIdRef.current);
+        subscribeToAgentRooms(followedChatsRef.current, currentBudgetIdRef.current, currentUserIdRef.current);
+        publishLive({ type: 'synced' });
       };
 
       socket.onmessage = (event) => {
@@ -148,9 +156,23 @@ export function WebSocketProvider() {
             }
           }
 
+          if (message.eventName === RESYNC_EVENT) {
+            dispatch(jobsMayHaveChanged());
+            publishLive({ type: 'synced' });
+          }
+
+          if (message.eventName === ALERTS_UPDATE_EVENT) {
+            publishLive({ type: 'alerts' });
+          }
+
+          if (message.eventName === AGENT_RUN_ENDED_EVENT && message.data) {
+            const { runId } = (typeof message.data === 'string' ? JSON.parse(message.data) : message.data) as { runId: string };
+            publishLive({ type: 'runEnded', runId });
+          }
+
           if (
             message.eventName.startsWith('pennywise::agent') &&
-            isForAgentRoom(message, budgetId, currentUserIdRef.current, currentAgentStreamIdRef.current)
+            isOwnAgentMessage(message, budgetId, currentUserIdRef.current)
           ) {
             publishAgentMessage(message);
           }
@@ -184,6 +206,7 @@ export function WebSocketProvider() {
 
     void connect();
 
+    const subscribedRooms = subscribedAgentRoomsRef.current;
     return () => {
       shouldReconnect = false;
       if (reconnectTimerRef.current) {
@@ -192,9 +215,9 @@ export function WebSocketProvider() {
       }
       socketRef.current?.close();
       socketRef.current = null;
-      lastSubscribedAgentRoomRef.current = null;
+      subscribedRooms.clear();
     };
-  }, [accessToken, selectedBudget?.id, dispatch, subscribeToAgentRoom]);
+  }, [accessToken, selectedBudget?.id, dispatch, subscribeToAgentRooms]);
 
   return null;
 }
