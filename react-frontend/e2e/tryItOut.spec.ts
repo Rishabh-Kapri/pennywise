@@ -233,6 +233,41 @@ test('a reading is compared with the bank\'s own CSV, row by row', async ({ page
   await phoneStep.screenshot({ path: 'test-results/try-compare-phone.png' });
 });
 
+test('the person can let the cloud models they pick see everything', async ({ page }) => {
+  const { asked } = await open(page, () => [
+    { step: 'statement.extract', state: 'done', ms: 9000, output: statement(true) },
+    { step: 'end', state: 'done', output: { statement: statement(true), kept: 'statement.extract' } },
+  ]);
+  const cloud = { id: 'm-cloud', providerId: 'p2', provider: 'openrouter', kind: 'chat', slug: 'haiku', isDefault: false, enabled: true, priority: 2 };
+  const home = { ...cloud, id: 'm-chat', providerId: 'p1', provider: 'ollama', slug: 'gemma-home', isDefault: true };
+  await page.route('**/api/ai-providers', (route) => route.fulfill({ json: [{ id: 'p1', provider: 'ollama', enabled: true }, { id: 'p2', provider: 'openrouter', enabled: true }] }));
+  await page.route('**/api/ai-models', (route) => route.fulfill({ json: [home, cloud] }));
+  await page.reload();
+  await page.getByRole('radio', { name: 'Try it out' }).click();
+  await page.getByRole('radio', { name: 'Statement or receipt' }).click();
+  const form = page.getByRole('form', { name: 'Try it out' });
+  await form.getByLabel("PDF, photo or a bank's CSV").setInputFiles({ name: 'december.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 made up') });
+  await form.getByRole('combobox', { name: /^What it is/ }).selectOption('statement');
+  const model = form.getByLabel(/^Read the statement/);
+  await expect(model.getByRole('option')).toHaveText(['Your usual model', 'Text: gemma-home', 'Pictures: gemma-home']);
+  const all = form.getByRole('checkbox', { name: /Let the cloud models I pick see everything/ });
+  await expect(all).not.toBeChecked();
+  await expect(form.getByText(/your home address/)).toBeVisible();
+  await all.check();
+  await model.selectOption({ label: 'Text: haiku' });
+  await form.getByRole('button', { name: 'Try it' }).click();
+  await expect(page.locator('summary')).toContainText('haiku · cloud models saw everything');
+  await page.screenshot({ path: 'test-results/try-show-all.png' });
+
+  // Without it the cloud model is no longer picked either.
+  await all.uncheck();
+  await expect(model).toHaveValue('');
+  await form.getByRole('button', { name: 'Try it' }).click();
+  await expect(page.locator('details')).toHaveCount(2);
+  const sent = { kind: 'file', files: [Buffer.from('%PDF-1.4 made up').toString('base64')], as: 'statement' };
+  expect(asked).toEqual([{ ...sent, full: true, models: { 'statement.extract': { model: 'm-cloud', adapter: 'llm' } } }, { ...sent, models: {} }]);
+});
+
 const japan = { text: 'trip to japan 10/12 to 22/12 2026', start: '2026-12-10T00:00:00Z', end: '2026-12-22T00:00:00Z' };
 const dinner = {
   payment: { merchant: 'MCDONALDS SHIBUYA', amount: 1180, currency: 'JPY', day: '2026-12-15T00:00:00Z' },

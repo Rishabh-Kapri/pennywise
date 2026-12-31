@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button, Input, InputField, Segmented, Select, Textarea } from '@/components/common';
 import { fetchAIModels, fetchAIProviders } from '@/features/onboarding/api';
+import { inCloud } from '@/features/onboarding/modelPrivacy';
 import { usableModels, type AIModel } from '@/features/onboarding/types';
 import { ModelPicks } from './ModelPicks';
-import { KIND_NOTES, KINDS, parseItems, PICKS, scoreText, type FileKind, type PickDef, type TryKind } from './tryOut';
+import { KIND_NOTES, KINDS, modelOptions, parseItems, PICKS, scoreText, type FileKind, type PickDef, type TryKind } from './tryOut';
 import { TrySteps } from './TrySteps';
 import { useTry, type Pick, type TryRequest, type TryRun } from './useTry';
 import styles from './TryItOut.module.css';
@@ -65,6 +66,7 @@ export function TryItOut() {
   const [events, setEvents] = useState('');
   const [place, setPlace] = useState('');
   const [full, setFull] = useState(true);
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -95,16 +97,23 @@ export function TryItOut() {
           : [...(as ? [] : PICKS.identify), ...(as === 'receipt' ? [] : PICKS.statement), ...(as === 'statement' ? [] : PICKS.receipt)];
   const locks = emailed || (kind === 'file' && as !== 'receipt' && files.some(isPdf));
 
+  // The test cases have their own choice, and words only go to an embedding model.
+  const canShowAll = (kind === 'message' || kind === 'file') && models.some((m) => inCloud(m) && m.kind !== 'embedding');
+  const shownAll = canShowAll && showAll;
+
   const chosen = (): Record<string, Pick> =>
     Object.fromEntries(
-      picks.flatMap(({ step }) => {
-        const [model, adapter] = (picked[step] ?? '').split('/');
+      picks.flatMap((pick) => {
+        const { step } = pick;
+        // A pick that is no longer offered shows as the usual model.
+        const value = modelOptions(pick, models, shownAll).find((option) => option.value === picked[step])?.value ?? '';
+        const [model, adapter] = value.split('/');
         return model ? [[step, { model, ...(adapter ? { adapter } : {}) }]] : [];
       }),
     );
 
   const request = async (): Promise<[TryRequest, string] | string> => {
-    const base = { models: chosen(), ...(locks && password ? { password } : {}) };
+    const base = { models: chosen(), ...(shownAll ? { full: true } : {}), ...(locks && password ? { password } : {}) };
     if (kind === 'message') {
       if (!text.trim()) return 'Paste a bank message first.';
       if (emailed && tooLarge([emailed])) return `That file is over ${MAX_FILES_MB} MB.`;
@@ -140,8 +149,8 @@ export function TryItOut() {
 
   // The person knows better than the model: the same file, read as what they say.
   const readAs = (run: TryRun, right: FileKind) => {
-    const { files: same, models: used, password: typed, bankCsv: sameCsv } = run.request;
-    void start({ kind: 'file', files: same, models: used, as: right, ...(typed ? { password: typed } : {}), ...(sameCsv && right === 'statement' ? { bankCsv: sameCsv } : {}) }, run.title, run.models);
+    const { files: same, models: used, password: typed, bankCsv: sameCsv, full: all } = run.request;
+    void start({ kind: 'file', files: same, models: used, as: right, ...(all ? { full: all } : {}), ...(typed ? { password: typed } : {}), ...(sameCsv && right === 'statement' ? { bankCsv: sameCsv } : {}) }, run.title, run.models);
   };
 
   return (
@@ -266,7 +275,20 @@ export function TryItOut() {
             onChange={(e) => setPassword(e.target.value)}
           />
         )}
-        <ModelPicks picks={picks} models={models} picked={picked} onPick={(step, value) => setPicked({ ...picked, [step]: value })} />
+        {canShowAll && (
+          <label className={styles.check}>
+            <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+            <span>
+              Let the cloud models I pick see everything
+              <span className={styles.muted}>
+                They get what a model on your own server gets: names, your home address and anything else in it, and your earlier payees and categories.
+                Only account numbers, phone numbers, email and UPI addresses in text are hidden. Nothing in a picture is. It can't be taken back once sent.
+              </span>
+              <span className={styles.muted}>This is only for what you try here. Steps left on your usual model keep to its privacy settings.</span>
+            </span>
+          </label>
+        )}
+        <ModelPicks showAll={shownAll} picks={picks} models={models} picked={picked} onPick={(step, value) => setPicked({ ...picked, [step]: value })} />
         {picks.some((pick) => pick.ways) && (
           <p className={styles.muted}>Text reads what is stored in the PDF. Pictures looks at the pages, which a scan needs.</p>
         )}
@@ -288,7 +310,7 @@ export function TryItOut() {
         <details key={run.id} className={styles.run} open={index === 0 || undefined}>
           <summary>
             <span className={styles.runTitle}>{run.title}</span>
-            <span className={styles.muted}>{[run.models.join(', ') || 'Your usual models', scoreNote(run)].filter(Boolean).join(' · ')}</span>
+            <span className={styles.muted}>{[run.models.join(', ') || 'Your usual models', run.request.full && run.request.kind !== 'cases' ? 'cloud models saw everything' : '', scoreNote(run)].filter(Boolean).join(' · ')}</span>
           </summary>
           <TrySteps steps={run.steps} running={run.running} />
           {run.error && <p role="alert">{run.error}</p>}

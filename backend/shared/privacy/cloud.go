@@ -13,7 +13,8 @@ import (
 // A model set to redacted, as every cloud model is, gets a bank message only
 // after AllowListBlanks rebuilt it. A cloud model never gets a statement. Whoever rebuilds one says so with WithRebuilt; the clients
 // built in internal/resolver refuse every other call about messages. So a new
-// caller that forgets fails instead of leaking.
+// caller that forgets fails instead of leaking. The one way past this is
+// UserLLMModel.ShownAll, which the owner chooses for a single try.
 
 type rebuiltKey struct{}
 
@@ -37,7 +38,7 @@ var ErrNotRebuilt = errs.New(errs.CodeAIModelNotAllowed,
 func ForModel(ctx context.Context, m model.UserLLMModel, purpose model.LLMUsagePurpose) *Session {
 	s := NewSession(m.Privacy, purpose)
 	s.rule, s.redacts = m.PrivacyRule(s.task), m.Redacts(s.task)
-	s.refused = s.redacts && !Rebuilt(ctx) || s.task == model.LLMPrivacyStatements && !m.Local()
+	s.refused = s.redacts && !Rebuilt(ctx) || s.task == model.LLMPrivacyStatements && !m.Local() && !m.ShownAll
 	s.purchases = m.PrivacyRule(model.LLMPrivacyReceipts).Mode == model.LLMPrivacyExact
 	return s
 }

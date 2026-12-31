@@ -60,7 +60,9 @@ type tryRequest struct {
 	Agent  bool     `json:"agent"`
 	Events []string `json:"events"`
 	Place  string   `json:"place"`
-	// Full shows the made-up cases to a cloud model without blanks.
+	// Full shows the made-up cases to a cloud model without blanks. For anything
+	// else it shows the picked cloud models what one at home would see, and only
+	// the budget's owner may ask for it.
 	Full bool `json:"full"`
 }
 
@@ -139,6 +141,25 @@ func (r *tryRequest) receipt() model.Receipt {
 	return out
 }
 
+// showAll lets the picked models see everything. They run on the budget owner's
+// keys and see the owner's payees, so nobody else may say so.
+func (h *Try) showAll(ctx context.Context, userID uuid.UUID, picks map[string]factory.Pick) (allowed bool, err error) {
+	models, err := h.Deps.Models.ListUsableForBudget(ctx, utils.MustBudgetID(ctx))
+	if err != nil {
+		return false, err
+	}
+	for _, m := range models {
+		if m.UserID != userID {
+			return false, nil
+		}
+	}
+	for step, pick := range picks {
+		pick.ShowAll = true
+		picks[step] = pick
+	}
+	return true, nil
+}
+
 // Run answers with one JSON line for each step as it starts and ends.
 func (h *Try) Run(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -156,6 +177,18 @@ func (h *Try) Run(c *gin.Context) {
 	if problem := req.problem(); problem != "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": problem})
 		return
+	}
+	if req.Full && req.Kind != "cases" {
+		allowed, err := h.showAll(ctx, userID, req.Models)
+		if err != nil {
+			logger.Logger(ctx).Error("the models to try can't be listed", "error", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Your models couldn't be loaded. Try again."})
+			return
+		}
+		if !allowed {
+			c.JSON(http.StatusForbidden, gin.H{"error": "Only the budget's owner can let a cloud model see everything."})
+			return
+		}
 	}
 	if _, running := h.busy.LoadOrStore(userID, true); running {
 		c.JSON(http.StatusConflict, gin.H{"error": "Something is still being tried. Wait for it, or stop it."})

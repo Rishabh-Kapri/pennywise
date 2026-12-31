@@ -28,7 +28,7 @@ export interface TryRequest {
   agent?: boolean;
   events?: string[];
   place?: string;
-  /** The made-up cases go to a cloud model without blanks. */
+  /** The picked cloud models see everything: the made-up cases, or the person's own text. */
   full?: boolean;
 }
 
