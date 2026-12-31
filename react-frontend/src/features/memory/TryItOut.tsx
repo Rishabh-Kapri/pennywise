@@ -32,6 +32,13 @@ function otherKinds({ request, steps, running }: TryRun): FileKind[] {
   return (['statement', 'receipt'] as const).filter((kind) => kind !== said);
 }
 
+/** The score of a run of the made-up cases, to compare models by. */
+function caseNote({ request, steps }: TryRun): string {
+  if (request.kind !== 'cases') return '';
+  const end = steps.flatMap((step) => (step.step === 'end' && step.output && 'cases' in step.output ? [step.output] : []))[0];
+  return [end && `${end.right} of ${end.cases} right`, request.full ? '' : 'blanks on for cloud models'].filter(Boolean).join(' · ');
+}
+
 /** Runs something made up through the real steps and shows what each one did. Saves nothing. */
 export function TryItOut() {
   const { runs, start, stop, running } = useTry();
@@ -50,6 +57,10 @@ export function TryItOut() {
   const [models, setModels] = useState<AIModel[]>([]);
   const [modelsFailed, setModelsFailed] = useState(false);
   const [picked, setPicked] = useState<Record<string, string>>({});
+  const [agent, setAgent] = useState(false);
+  const [events, setEvents] = useState('');
+  const [place, setPlace] = useState('');
+  const [full, setFull] = useState(true);
 
   useEffect(() => {
     let current = true;
@@ -65,8 +76,10 @@ export function TryItOut() {
   const picks: PickDef[] =
     kind === 'words'
       ? PICKS.words
+      : kind === 'cases'
+        ? PICKS.decide
       : kind === 'message'
-        ? [...PICKS.message, ...(emailed ? PICKS.statement : [])]
+        ? [...PICKS.message.filter(({ step }) => !agent || step !== 'predict'), ...(agent ? PICKS.decide : []), ...(emailed ? PICKS.statement : [])]
         : files.length === 0
           ? PICKS.typed
           : [...(as ? [] : PICKS.identify), ...(as === 'receipt' ? [] : PICKS.statement), ...(as === 'statement' ? [] : PICKS.receipt)];
@@ -86,8 +99,10 @@ export function TryItOut() {
       if (!text.trim()) return 'Paste a bank message first.';
       if (emailed && tooLarge([emailed])) return `That file is over ${MAX_FILES_MB} MB.`;
       const email = source === 'email' ? { subject, ...(emailed ? { files: [await base64(emailed)] } : {}) } : {};
-      return [{ ...base, kind, source, text, ...email }, short(text.trim())];
+      const life = agent ? { agent, events: events.split('\n').map((line) => line.trim()).filter(Boolean), place } : {};
+      return [{ ...base, kind, source, text, ...email, ...life }, short(text.trim())];
     }
+    if (kind === 'cases') return [{ ...base, kind, full }, '20 made-up cases'];
     if (kind === 'words') {
       if (!words.trim()) return 'Type a few words first.';
       return [{ ...base, kind, text: words }, short(words.trim())];
@@ -154,6 +169,30 @@ export function TryItOut() {
                 <input type="file" accept="application/pdf" onChange={(e) => setAttached(e.target.files?.[0])} />
               </label>
             )}
+            <Segmented
+              label="How to choose the category"
+              options={[
+                { value: 'today', label: 'Choose it as today' },
+                { value: 'agent', label: "Weigh what's going on" },
+              ]}
+              value={agent ? 'agent' : 'today'}
+              onChange={(value) => setAgent(value === 'agent')}
+            />
+            {agent && (
+              <>
+                <label className={styles.file}>
+                  <span>What's going on in your life, one on each line. The day comes before the month.</span>
+                  <Textarea
+                    aria-label="What's going on"
+                    rows={3}
+                    placeholder={'trip to japan 10/12 to 22/12 2026\nmy sister’s wedding, preparing until 14 february 2027'}
+                    value={events}
+                    onChange={(e) => setEvents(e.target.value)}
+                  />
+                </label>
+                <InputField label="Where your phone was (optional)" value={place} maxLength={100} placeholder="Tokyo" onChange={(e) => setPlace(e.target.value)} />
+              </>
+            )}
           </>
         )}
         {kind === 'file' && (
@@ -190,6 +229,15 @@ export function TryItOut() {
           <Input aria-label="Words" maxLength={200} placeholder="desk lamp" value={words} onChange={(e) => setWords(e.target.value)} />
         )}
 
+        {kind === 'cases' && (
+          <label className={styles.check}>
+            <input type="checkbox" checked={full} onChange={(e) => setFull(e.target.checked)} />
+            <span>
+              Show a cloud model everything
+              <span className={styles.muted}>These people don’t exist. Untick it to see how one does with names and places blanked out, as in your real payments. A model on your own server always sees everything.</span>
+            </span>
+          </label>
+        )}
         {locks && (
           <InputField
             label="PDF password (optional)"
@@ -208,7 +256,7 @@ export function TryItOut() {
         {problem && <p role="alert">{problem}</p>}
         <div className={styles.actions}>
           <Button type="submit" variant="primary" disabled={running}>
-            {running ? 'Trying…' : 'Try it'}
+            {running ? 'Trying…' : kind === 'cases' ? 'Run the 20 cases' : 'Try it'}
           </Button>
           {running && (
             <Button variant="ghost" onClick={stop}>
@@ -222,9 +270,9 @@ export function TryItOut() {
         <details key={run.id} className={styles.run} open={index === 0 || undefined}>
           <summary>
             <span className={styles.runTitle}>{run.title}</span>
-            <span className={styles.muted}>{run.models.join(', ') || 'Your usual models'}</span>
+            <span className={styles.muted}>{[run.models.join(', ') || 'Your usual models', caseNote(run)].filter(Boolean).join(' · ')}</span>
           </summary>
-          <TrySteps steps={run.steps} />
+          <TrySteps steps={run.steps} running={run.running} />
           {run.error && <p role="alert">{run.error}</p>}
           {otherKinds(run).length > 0 && (
             <div className={styles.actions}>

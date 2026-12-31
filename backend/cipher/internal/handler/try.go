@@ -23,6 +23,9 @@ const (
 	tryMaxText  = 8000     // what ingest keeps of an email
 	tryMaxItems = 60
 	tryMaxFiles = 4
+	// tryMaxEvents and tryMaxLife keep the decide step's prompt short.
+	tryMaxEvents = 10
+	tryMaxLife   = 1500
 	// tryPulse keeps proxies from closing the answer while a model thinks.
 	tryPulse = 15 * time.Second
 )
@@ -35,7 +38,7 @@ type Try struct {
 }
 
 type tryRequest struct {
-	Kind   string                  `json:"kind"` // message, file, receipt (typed) or words
+	Kind   string                  `json:"kind"` // message, file, receipt (typed), words or cases
 	Models map[string]factory.Pick `json:"models"`
 
 	Source  string `json:"source"` // of a message: sms or email
@@ -49,6 +52,14 @@ type tryRequest struct {
 	Files    [][]byte       `json:"files"`
 	As       ports.FileKind `json:"as"` // blank: let a model say
 	Password string         `json:"password"`
+
+	// Agent has a model weigh Events and Place, instead of choosing the
+	// category the way it is done today.
+	Agent  bool     `json:"agent"`
+	Events []string `json:"events"`
+	Place  string   `json:"place"`
+	// Full shows the made-up cases to a cloud model without blanks.
+	Full bool `json:"full"`
 }
 
 // problem says what is wrong with the request, blank when nothing is.
@@ -81,6 +92,7 @@ func (r *tryRequest) problem() string {
 		default:
 			return "That request isn't valid."
 		}
+	case "cases":
 	case "words":
 		if r.Text == "" {
 			return "Type a few words first."
@@ -94,6 +106,9 @@ func (r *tryRequest) problem() string {
 		}
 	default:
 		return "That request isn't valid."
+	}
+	if len(r.Events) > tryMaxEvents || len([]rune(strings.Join(r.Events, r.Place))) > tryMaxLife {
+		return "That is too much going on. Keep each to a line."
 	}
 	if len([]rune(r.Text)) > tryMaxText {
 		return "That text is too long."
@@ -192,7 +207,13 @@ func (h *Try) Run(c *gin.Context) {
 			msg.MailAccount = "try"
 			msg.Attachments = []model.MessageAttachment{{ID: "try", FileName: "attached.pdf", MimeType: "application/pdf", Size: int64(len(pdf.Data))}}
 		}
-		err = h.Deps.Message(ctx, run, msg, pdf)
+		var life *worker.TryLife
+		if req.Agent {
+			life = &worker.TryLife{Events: req.Events, Place: req.Place}
+		}
+		err = h.Deps.Message(ctx, run, msg, pdf, life)
+	case "cases":
+		err = h.Deps.Cases(ctx, run, req.Full)
 	case "file":
 		err = h.Deps.File(ctx, run, req.files())
 	case "receipt":

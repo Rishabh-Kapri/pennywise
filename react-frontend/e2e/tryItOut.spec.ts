@@ -173,3 +173,65 @@ test('a model says what a file is, and the person can correct it', async ({ page
   ]);
   await expect(page.locator('details').first().getByRole('button', { name: 'Read it as a receipt' })).toBeVisible();
 });
+
+const japan = { text: 'trip to japan 10/12 to 22/12 2026', start: '2026-12-10T00:00:00Z', end: '2026-12-22T00:00:00Z' };
+const dinner = {
+  payment: { merchant: 'MCDONALDS SHIBUYA', amount: 1180, currency: 'JPY', day: '2026-12-15T00:00:00Z' },
+  events: [japan], usualCategory: 'Dining Out', tags: ['Office'],
+  past: [{ text: "McDonald's", day: '2026-11-28T00:00:00Z', amount: 420, category: 'Dining Out' }],
+};
+const decision = {
+  categoryName: 'Travel', tags: [{ name: 'Japan', new: true }], event: japan.text, onlyThis: true, why: 'Paid in yen in Tokyo, on day 6 of the trip.',
+  lookups: [{ in: 'payments', for: 'tokyo', found: [{ text: 'Tokyo hotel', day: '2026-11-03T00:00:00Z', amount: 38200, category: 'Travel' }] }],
+};
+
+test('a model weighs what is going on, and says why', async ({ page }) => {
+  const { asked } = await open(page, () => [
+    { step: 'check', state: 'done', ms: 400, output: { messageType: 'transaction', isTransaction: true, type: 'debit', confidence: 0.98 } },
+    { step: 'gather', state: 'done', ms: 12, output: { ...dinner, left: [{ text: 'ladakh june 2025' }], think: true } },
+    { step: 'decide', state: 'done', ms: 9200, output: decision, calls: [call('gemma-home', 'PAYMENT', '{"action":"file"}')] },
+    { step: 'end', state: 'done', output: { decision, payee: "McDonald's", review: "It isn't in rupees, so enter the amount your bank took.",
+      verdict: { isTransaction: true, type: 'debit' }, entities: { amount: 1180, currency: 'JPY', date: '2026-12-15T00:00:00Z' } } },
+  ]);
+  const form = page.getByRole('form', { name: 'Try it out' });
+  await form.getByLabel('Message', { exact: true }).fill('Your card was used for JPY 1180.00 at MCDONALDS SHIBUYA on 15-12-26.');
+  await form.getByRole('radio', { name: "Weigh what's going on" }).click();
+  await expect(form.getByLabel('Choose a category')).toHaveCount(0);
+  await form.getByLabel("What's going on", { exact: true }).fill(`${japan.text}\n\nladakh june 2025`);
+  await form.getByLabel('Where your phone was (optional)').fill('Tokyo');
+  await form.getByLabel('Weigh it and decide').selectOption('gemma-home');
+  await form.getByRole('button', { name: 'Try it' }).click();
+  await expect(page.getByText("JPY 1180 to McDonald's would be added in Travel · #Japan (new tag), waiting for your approval.")).toBeVisible();
+  await expect(page.getByText(/A real one would wait in Review first/)).toBeVisible();
+  const gather = page.getByRole('listitem', { name: 'Gather what might matter' });
+  await expect(gather).toContainText('10 Dec 2026 to 22 Dec 2026');
+  await expect(gather).toContainText('Too far from this payment to matter: ladakh june 2025');
+  const decide = page.getByRole('listitem', { name: 'Weigh it and decide' });
+  await expect(decide).toContainText('Paid in yen in Tokyo, on day 6 of the trip.');
+  await decide.getByRole('button', { name: 'Looked for “tokyo” in your payments: 1 found' }).click();
+  await expect(decide.getByText('Tokyo hotel')).toBeVisible();
+  await page.screenshot({ path: 'test-results/try-decide.png', fullPage: true });
+  expect(asked[0]).toMatchObject({ kind: 'message', agent: true, events: [japan.text, 'ladakh june 2025'], place: 'Tokyo', models: { decide: { model: 'm-chat' } } });
+});
+
+test('made-up cases score a model, wrong ones first', async ({ page }) => {
+  const { asked } = await open(page, () => [
+    { step: 'case.trip-food', state: 'done', ms: 8000, output: { title: 'Fast food abroad, during the trip', situation: dinner, decision, wrong: [], right: true } },
+    { step: 'case.trip-subscription', state: 'done', ms: 7000, output: { title: 'A streaming subscription renews during the trip', situation: dinner, decision, wrong: ['it belongs in Subscriptions', 'it should have no tag'], right: false } },
+    { step: 'case.trip-emi', state: 'failed', ms: 60000, output: { title: 'The home loan EMI', situation: dinner, wrong: [], right: false }, error: 'The model took too long to answer.' },
+    { step: 'end', state: 'done', output: { right: 1, cases: 3 } },
+  ]);
+  await page.getByRole('radio', { name: 'Test cases' }).click();
+  const form = page.getByRole('form', { name: 'Try it out' });
+  await form.getByLabel('Weigh it and decide').selectOption('gemma-home');
+  await form.getByRole('checkbox', { name: /Show a cloud model everything/ }).uncheck();
+  await form.getByRole('button', { name: 'Run the 20 cases' }).click();
+  await expect(page.getByText('gemma-home · 1 of 3 right · blanks on for cloud models')).toBeVisible();
+  const wrong = page.getByRole('region', { name: 'Wrong' });
+  await expect(wrong).toContainText('it belongs in Subscriptions, it should have no tag');
+  await expect(page.getByRole('region', { name: 'Failed' })).toContainText('The model took too long to answer.');
+  await wrong.getByRole('button', { name: /A streaming subscription/ }).click();
+  await expect(wrong.getByText('Paid in yen in Tokyo, on day 6 of the trip.')).toBeVisible();
+  await page.screenshot({ path: 'test-results/try-cases.png', fullPage: true });
+  expect(asked).toEqual([{ kind: 'cases', full: false, models: { decide: { model: 'm-chat' } } }]);
+});

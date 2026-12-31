@@ -149,7 +149,7 @@ func TestTryingAMessage(t *testing.T) {
 			var steps []TryStep
 			_ = deps.Message(context.Background(), Try{
 				BudgetID: uuid.New(), UserID: uuid.New(), Models: map[string]factory.Pick{"check": {ModelID: chosen}}, Tell: told(&steps),
-			}, sms, nil)
+			}, sms, nil, nil)
 
 			require.Equal(t, tt.want, names(steps))
 			require.Empty(t, broker.got, "nothing may reach the real queue")

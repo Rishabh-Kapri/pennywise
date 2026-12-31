@@ -183,14 +183,14 @@ func TestTryingAStatementEmail(t *testing.T) {
 	broker := &fakeBroker{}
 	deps.Messages.Broker = broker
 	var steps []TryStep
-	require.NoError(t, deps.Message(context.Background(), Try{BudgetID: uuid.New(), Tell: told(&steps)}, email, &TryFile{Data: []byte(tryPDF)}))
+	require.NoError(t, deps.Message(context.Background(), Try{BudgetID: uuid.New(), Tell: told(&steps)}, email, &TryFile{Data: []byte(tryPDF)}, nil))
 	require.Equal(t, []string{"check done", "statement.extract done", "end done"}, names(steps))
 	require.Empty(t, broker.got)
 
 	// Any other email's PDF is left alone.
 	deps.Messages.Pipeline = fakePipeline{checker: &fakeChecker{}}
 	steps = nil
-	require.NoError(t, deps.Message(context.Background(), Try{BudgetID: uuid.New(), Tell: told(&steps)}, email, &TryFile{Data: []byte(tryPDF)}))
+	require.NoError(t, deps.Message(context.Background(), Try{BudgetID: uuid.New(), Tell: told(&steps)}, email, &TryFile{Data: []byte(tryPDF)}, nil))
 	require.Equal(t, []string{"check done", "end done"}, names(steps))
 }
 

@@ -20,6 +20,9 @@ type MessagePipeline interface {
 	Verify(ctx context.Context, budgetID uuid.UUID) (ports.Verifier, error)
 	Lookup(ctx context.Context, budgetID uuid.UUID) (ports.MemoryLookup, error)
 	Predict(ctx context.Context, budgetID uuid.UUID) (ports.PredictTxn, error)
+	// Decide is no step of the pipeline file yet: only trying something out uses
+	// it. It runs predict's model unless one was picked for predict.
+	Decide(ctx context.Context, budgetID uuid.UUID) (ports.Decider, error)
 	// Enabled reports whether the budget runs stepID; only optional steps
 	// (verify, lookup, predict) can be off.
 	Enabled(ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID) (bool, error)
@@ -67,6 +70,18 @@ var (
 		},
 	}
 )
+
+var deciders = builders[ports.Decider]{
+	"llm": func(p Deps, a pipeline.Attempt) (ports.Decider, error) {
+		next, err := p.llm(a)
+		return guard[ports.Decider](a, sharedModel.LLMPrivacyMessages, err, next, cloud.Decider{Next: next})
+	},
+}
+
+func (p messagePipeline) Decide(ctx context.Context, budgetID uuid.UUID) (ports.Decider, error) {
+	return buildStep(ctx, p.stepSource, budgetID, pipeline.StepPredict, deciders,
+		func(links []chainLink[ports.Decider]) ports.Decider { return links[0].port })
+}
 
 // guard returns the adapter a step runs with attempt's model: next as it is, or
 // rebuilt, which sends only what the allow list lets through, when the model's

@@ -2,8 +2,9 @@
 import { outcomeLabel } from '@/features/jobs/jobTree';
 import type { AIModelKind } from '@/features/onboarding/types';
 import { rupees } from '@/features/transactions/split';
+import { formatDate } from '@/utils/date.utils';
 
-export type TryKind = 'message' | 'file' | 'words';
+export type TryKind = 'message' | 'file' | 'words' | 'cases';
 
 /** What a file is. Left out, a model says. */
 export type FileKind = 'statement' | 'receipt';
@@ -12,12 +13,14 @@ export const KINDS: { value: TryKind; label: string }[] = [
   { value: 'message', label: 'Bank message' },
   { value: 'file', label: 'Statement or receipt' },
   { value: 'words', label: 'Words' },
+  { value: 'cases', label: 'Test cases' },
 ];
 
 export const KIND_NOTES: Record<TryKind, string> = {
   message: 'Goes through the same steps as a real bank message, and stops where it would be saved.',
   file: 'Reads a statement into rows and checks that they add up, or sorts the items of a receipt.',
   words: 'Turns the words into numbers and shows what it remembers with the closest meaning.',
+  cases: 'Twenty payments of a made-up household, each with a known right answer. Run them with different models to see which one weighs what is going on best.',
 };
 
 /** What a step's models are, and the ways one can be used when there are several. */
@@ -57,6 +60,7 @@ export const PICKS = {
   statement: STATEMENT_PICKS,
   receipt: RECEIPT_PICKS,
   typed: [RECEIPT_PICKS[1]],
+  decide: [{ step: 'decide', label: 'Weigh it and decide', kinds: ['chat'] }],
   words: [{ step: 'embed', label: 'Compare meanings', kinds: ['embedding'] }],
 } satisfies Record<string, PickDef[]>;
 
@@ -173,6 +177,62 @@ export interface StatementEnd {
   statement: Statement;
   kept: 'statement.extract' | 'statement.fallback';
 }
+export interface LifeEvent {
+  text: string;
+  start?: string;
+  end?: string;
+}
+export interface Fact {
+  text: string;
+  day: string;
+  amount?: number;
+  category?: string;
+  tags?: string[];
+}
+export interface Situation {
+  payment: { merchant: string; amount: number; currency?: string; moneyIn?: boolean; day: string; clock?: string; channel?: string; paidBy?: string; place?: string; message?: string };
+  events: LifeEvent[];
+  usualCategory?: string;
+  past: Fact[];
+  repeats?: boolean;
+  meanings?: string[];
+  purchases?: Fact[];
+  tags: string[] | null;
+}
+export interface Gathered extends Situation {
+  /** Too far from the payment to matter. */
+  left: LifeEvent[];
+  think: boolean;
+}
+export interface Decision {
+  ask?: string;
+  categoryName?: string;
+  tags: { name: string; new?: boolean }[] | null;
+  event?: string;
+  onlyThis: boolean;
+  why: string;
+  lookups: { in: 'payments' | 'purchases'; for: string; found: Fact[] }[] | null;
+}
+/** A message whose category was weighed. */
+export interface DecidedEnd {
+  decision?: Decision;
+  payee: string;
+  usual?: string;
+  review?: string;
+  verdict: Verdict;
+  entities: Entities;
+}
+export interface CasesEnd {
+  right: number;
+  cases: number;
+}
+export interface CaseResult {
+  title: string;
+  situation: Situation;
+  decision?: Decision;
+  wrong: string[];
+  right: boolean;
+}
 export interface FileEnd {
   file: 'other';
 }
@@ -189,7 +249,7 @@ export interface ReceiptEnd {
   split: { parts: { categoryId?: string; amount: number }[] | null; problem?: string };
 }
 
-export type End = MessageEnd | ReceiptEnd | StatementEnd | FileEnd;
+export type End = MessageEnd | ReceiptEnd | StatementEnd | FileEnd | DecidedEnd | CasesEnd;
 
 interface Outputs {
   check: Verdict;
@@ -197,6 +257,8 @@ interface Outputs {
   verify: Verified;
   lookup: Lookup;
   predict: Predicted;
+  gather: Gathered;
+  decide: Decision;
   identify: { kind: FileKind | 'other'; why?: string };
   'statement.extract': Statement;
   'statement.fallback': Statement;
@@ -210,18 +272,23 @@ interface Outputs {
 }
 export type StepId = keyof Outputs;
 
-export type TryStep = {
-  [S in StepId]: {
-    step: S;
-    state: 'running' | 'done' | 'failed';
-    ms?: number;
-    /** What a running step is at. */
-    doing?: string;
-    output?: Outputs[S];
-    error?: string;
-    calls?: TryCall[];
-  };
-}[StepId];
+interface StepOf<S extends string, O> {
+  step: S;
+  state: 'running' | 'done' | 'failed';
+  ms?: number;
+  /** What a running step is at. */
+  doing?: string;
+  output?: O;
+  error?: string;
+  calls?: TryCall[];
+}
+
+/** One made-up case. */
+export type CaseStep = StepOf<`case.${string}`, CaseResult>;
+export type PlainStep = { [S in StepId]: StepOf<S, Outputs[S]> }[StepId];
+export type TryStep = PlainStep | CaseStep;
+
+export const isCase = (step: TryStep): step is CaseStep => step.step.startsWith('case.');
 
 
 export const STEPS: Record<StepId, { title: string; about: string }> = {
@@ -233,6 +300,8 @@ export const STEPS: Record<StepId, { title: string; about: string }> = {
   identify: { title: 'What is this file?', about: 'A model looks at the first page. If it is wrong, say so and read it again.' },
   'statement.extract': { title: 'Read the statement', about: 'Page by page, into rows. Then the rows are added up and compared with the balances the statement prints.' },
   'statement.fallback': { title: 'Read it again', about: "Runs when the rows didn't add up, or nothing was printed to check them against. The better reading is kept." },
+  gather: { title: 'Gather what might matter', about: 'What is going on around that day, earlier payments, tags and things bought. No model is used.' },
+  decide: { title: 'Weigh it and decide', about: 'A model reasons about all of that, and may look up earlier payments or purchases first.' },
   read: { title: 'Read the picture', about: 'A model copies the items and prices.' },
   categorize: { title: 'Name and sort each item', about: 'A model says what each item is in plain words, and picks a first category.' },
   remember: { title: 'Look for similar things', about: 'Each plain name becomes an embedding, to find what people filed before with a close meaning.' },
@@ -259,6 +328,32 @@ export function endText({ next, outcome, reason, entities, prediction, verdict }
   if (others[next]) return others[next];
   if (outcome === 'statement') return 'It is a statement, so its PDF would be read next. Attach the PDF to try that too.';
   return [outcome === 'needs_review' ? 'It would wait for you in Review.' : `${outcomeLabel(outcome ?? '')}.`, sentence(reason)].filter(Boolean).join(' ');
+}
+
+export const placeText = ({ categoryName, tags }: Decision) =>
+  [categoryName, ...(tags ?? []).map((tag) => `#${tag.name}${tag.new ? ' (new tag)' : ''}`)].filter(Boolean).join(' · ');
+
+/** What a weighed payment would come to. */
+export function decidedText({ decision, usual, payee, entities, verdict }: DecidedEnd): string {
+  const foreign = entities.currency && entities.currency !== 'INR';
+  const sum = foreign ? `${entities.currency} ${Math.abs(entities.amount)}` : rupees(Math.abs(entities.amount));
+  const paid = `${sum} ${verdict.type === 'credit' ? 'from' : 'to'} ${payee || 'an unknown payee'}`;
+  if (decision?.ask) return `${paid}: it would ask you “${decision.ask}”`;
+  return `${paid} would be added in ${decision ? placeText(decision) : usual}, waiting for your approval.`;
+}
+
+/** A day as the server writes it, "2026-12-10T00:00:00Z", without moving it into another time zone. */
+export function dayText(at: string): string {
+  const [year, month, day] = at.slice(0, 10).split('-').map(Number);
+  return formatDate(new Date(year, month - 1, day), { day: 'numeric', month: 'short', year: 'numeric' }, 'en-IN');
+}
+
+/** "10 Dec 2026 to 22 Dec 2026", as the server read an event's days. */
+export function eventDays({ start, end }: LifeEvent): string {
+  if (!start && !end) return 'no dates, so it always counts';
+  if (!start) return `until ${dayText(end!)}`;
+  if (!end) return `from ${dayText(start)}`;
+  return start === end ? dayText(start) : `${dayText(start)} to ${dayText(end)}`;
 }
 
 /** Who made an old entry of the list from before memory. */
