@@ -82,6 +82,14 @@ export function rowReason(row: JobRow, reason?: string): string {
   return reason || outcomeReason(outcome) || STATE_LABELS[rowState(row)];
 }
 
+/** What a message came to, as one line under its details. */
+export function outcomeNote(outcome: string | null): string {
+  if (outcome === 'transaction_created') return 'Added to your budget';
+  if (outcome === 'transaction_duplicate') return 'Already in your budget';
+  if (outcome === 'needs_review') return 'Waiting for you';
+  return outcome === 'refund' || outcome === 'bill' ? outcomeLabel(outcome) : 'Not added';
+}
+
 /** "Queuing emails · 12 of 40". */
 export function progressText(progress?: JobProgress): string | null {
   if (!progress?.message) return null;

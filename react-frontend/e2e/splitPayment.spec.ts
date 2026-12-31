@@ -108,7 +108,7 @@ test('money back for a split purchase goes to the part it was for', async ({ pag
   await page.reload();
   await expect(back.getByLabel(`Put it back in ${second.name}`)).toBeChecked();
   await back.getByRole('button', { name: 'This is it' }).click();
-  await expect(back.getByText('Received', { exact: true })).toBeVisible();
+  await expect(back.getByText(`Refund from ${name} received`)).toBeVisible();
   expect(await read(rest)).toMatchObject({ categoryId: second.id });
 
   // The credit for a conversion to EMI cancels every part, paise included.

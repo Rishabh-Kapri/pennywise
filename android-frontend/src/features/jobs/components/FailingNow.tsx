@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, View } from 'react-native';
-import { X } from 'lucide-react-native';
+import { Unplug, X } from 'lucide-react-native';
 import { layout } from '../../../components/layout';
 import { AppText, Caption } from '../../../components/AppText';
 import { colors, radii, spacing } from '../../../theme';
@@ -18,7 +18,7 @@ export function FailingNow({
 }) {
   return (
     <View style={layout.gapSm}>
-      <AppText variant="label" tone="faint">Failing now</AppText>
+      <Caption weight="medium">Failing now</Caption>
       {failures.map((failure) => {
         const on = errorCode === failure.code;
         return (
@@ -29,6 +29,7 @@ export function FailingNow({
             style={[styles.failure, on && styles.failureOn]}
             onPress={() => onFilter(on ? '' : failure.code)}
           >
+            <Unplug size={16} color={colors.danger} />
             <AppText variant="caption" tone="danger" numberOfLines={1} style={layout.grow}>{failure.code}</AppText>
             <Caption>{plural(failure.count, 'job', 'jobs')} · {formatAgo(failure.lastSeen)}</Caption>
             {on ? <X size={14} color={colors.danger} /> : null}

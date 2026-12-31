@@ -96,11 +96,14 @@ export function PastList<T>({
   word,
   hide = `Hide ${word}`,
   render,
+  wrap = (rows) => rows,
 }: {
   items: T[];
   word: string;
   hide?: string;
   render: (item: T) => ReactNode;
+  /** What the entries sit in. */
+  wrap?: (rows: ReactNode) => ReactNode;
 }) {
   const [shown, setShown] = useState(false);
   return (
@@ -110,7 +113,7 @@ export function PastList<T>({
           {shown ? hide : `Show ${items.length} ${word}`}
         </Button>
       )}
-      {shown && items.map(render)}
+      {shown && items.length > 0 && wrap(items.map(render))}
     </>
   );
 }

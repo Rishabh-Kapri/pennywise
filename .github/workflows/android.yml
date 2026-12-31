@@ -2,6 +2,12 @@ name: Android preview release
 # A push to dev goes to the preview channel as an OTA update, or as a new APK
 # when `version` in app.config.ts was raised. See scripts/releasePreview.mjs.
 on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: Resume a preview build by ID (leave empty for a new release)
+        type: string
+        required: false
   push:
     branches: [dev]
     paths:
@@ -10,7 +16,7 @@ on:
       - '.github/workflows/android.yml'
 permissions:
   contents: read
-  actions: write # waits for the backend deploy, and starts one for a new APK link
+  actions: write # dispatches an API refresh for a new APK link
 # One release at a time, never cut short. Of the pushes waiting, only the
 # newest runs, and it includes the others.
 concurrency:
@@ -19,13 +25,15 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 180 # a new APK waits in the EAS queue
+    if: github.ref == 'refs/heads/dev'
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: android-frontend
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: dev
           fetch-depth: 0 # the last APK's commit is compared with this one
       - uses: actions/setup-node@v4
         with:
@@ -35,9 +43,11 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
-      - run: npm install --global @railway/cli
+      - run: npm install --global @railway/cli@5.91.2
       - name: Publish an update or build an APK
+        id: publish
         env:
+          RESUME_BUILD: ${{ inputs.build_id }}
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           # The API hands the APK's link to the app.
@@ -53,3 +63,18 @@ jobs:
             fi
           done
           node scripts/releasePreview.mjs
+      - uses: actions/upload-artifact@v4
+        if: steps.publish.outputs.pending
+        with:
+          name: pending-apk-${{ github.run_attempt }}-${{ steps.publish.outputs.pending }}
+          path: android-frontend/eas.json
+          retention-days: 7
+      - name: Wake the completion checker
+        if: steps.publish.outputs.pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/android-completion.yml/enable" || {
+            echo "::error::Enable the checker on the default branch or resume this build manually on dev."
+            exit 1
+          }

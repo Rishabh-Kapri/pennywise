@@ -1,6 +1,7 @@
 import { useCanEdit } from '../sharing/useCanEdit';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { Undo2 } from 'lucide-react-native';
 import { useAppDispatch } from '../../app/hooks';
 import { AppText } from '../../components/AppText';
 import { Button } from '../../components/Button';
@@ -8,8 +9,10 @@ import { Card } from '../../components/Card';
 import { spacing } from '../../theme';
 import { formatCurrency } from '../../utils/date';
 import { fetchAllTransactions } from '../transactions/store/transactionSlice';
-import { ExpectedCard, ExpectedForm } from './ExpectedCard';
+import { ExpectedForm } from './ExpectedForm';
+import { ExpectedRow } from './ExpectedRow';
 import { netCost, refundRoom, useExpectedPayments } from './useExpectedPayments';
+import { WatchList } from './WatchRow';
 
 /** In a transaction's details: money expected back for it, or what it settles. */
 export function ExpectBack({ id, amount, payee }: { id: string; amount: number; payee: string }) {
@@ -42,11 +45,15 @@ export function ExpectBack({ id, amount, payee }: { id: string; amount: number; 
           />
         </Card>
       ) : null}
-      {h.list?.map((e) => (
-        <ExpectedCard key={e.id} e={e} h={h} inTransaction={cost > 0} />
-      ))}
+      {h.list?.length ? (
+        <WatchList>
+          {h.list.map((e, index) => (
+            <ExpectedRow key={e.id} e={e} h={h} index={index} inTransaction={cost > 0} />
+          ))}
+        </WatchList>
+      ) : null}
       {canEdit && cost > 0 && h.list && !adding ? (
-        <Button variant="ghost" size="sm" onPress={() => setAdding(true)}>
+        <Button variant="ghost" size="sm" icon={Undo2} onPress={() => setAdding(true)}>
           Expect money back
         </Button>
       ) : null}

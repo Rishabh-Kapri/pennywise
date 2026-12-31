@@ -1,6 +1,10 @@
 import { useCallback, useState } from 'react';
+import { Alert } from 'react-native';
+import { apiClient } from '../../../utils/api';
+import { errorText } from '../../../utils/errors';
 import { TransactionEditor } from '../components/TransactionEditor';
-import type { TxnDraft } from '../transactionDraft';
+import { createDraft, type TxnDraft } from '../transactionDraft';
+import type { Transaction } from '../types';
 
 /** Opens the transaction editor over a screen; `editor` goes at the end of the screen's tree. */
 export function useTransactionEditor(onSaved: () => void) {
@@ -12,6 +16,19 @@ export function useTransactionEditor(onSaved: () => void) {
     setEditorKey((key) => key + 1);
     setDraft(next);
   }, []);
+
+  const openById = useCallback(
+    async (id: string) => {
+      try {
+        const { data } = await apiClient.get<{ data: Transaction[] }>(`transactions/normalized?id=${id}&limit=1`);
+        if (!data?.[0]) throw new Error('It may have been deleted.');
+        openDraft(createDraft(data[0]));
+      } catch (err) {
+        Alert.alert("Couldn't open that transaction", errorText(err));
+      }
+    },
+    [openDraft]
+  );
 
   const editor = draft ? (
     <TransactionEditor
@@ -25,5 +42,5 @@ export function useTransactionEditor(onSaved: () => void) {
     />
   ) : null;
 
-  return { openDraft, editor, editing: draft !== null };
+  return { openDraft, openById, editor, editing: draft !== null };
 }

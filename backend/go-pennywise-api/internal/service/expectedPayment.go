@@ -90,6 +90,12 @@ func (s ExpectedPayments) Unmatch(ctx context.Context, id, transaction uuid.UUID
 	return s.Audit.Do(ctx, op, func(ctx context.Context) error { return s.Repo.UnmatchExpected(ctx, op, id, transaction) })
 }
 
+// Undo takes back a Match or a Refuse, so the credit is asked about again.
+func (s ExpectedPayments) Undo(ctx context.Context, id, transaction uuid.UUID) error {
+	op := operation(ctx, "UNDO_EXPECTED_ANSWER")
+	return s.Audit.Do(ctx, op, func(ctx context.Context) error { return s.Repo.UndoExpected(ctx, op, id, transaction) })
+}
+
 // validMoney reports whether v is a positive amount in whole paise that fits
 // the money columns.
 func validMoney(v float64) bool {

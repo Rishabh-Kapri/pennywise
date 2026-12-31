@@ -206,7 +206,8 @@ export function rowState(row: JobRow): JobState {
 
 /** How a message ended, from its report job's label. */
 export function rowOutcome(row: JobRow): string | null {
-  return row.jobs.find((job) => job.type === 'pipeline.report')?.label ?? null;
+  // A bill or a refund forks: saving it, and the report beside that.
+  return rowJobs(row).find((job) => job.type === 'pipeline.report')?.label ?? null;
 }
 
 /**
@@ -346,9 +347,14 @@ export function lastStepLabel(row: JobRow): string {
 export function focusJob(row: JobRow): JobSummary {
   return (
     row.jobs.find((job) => ['failed', 'retrying'].includes(jobState(job))) ??
-    row.jobs.find((job) => job.type === 'pipeline.report') ??
+    rowJobs(row).find((job) => job.type === 'pipeline.report') ??
     row.jobs[row.jobs.length - 1]
   );
+}
+
+/** The last job that carries the message, with everything read from it up to there. */
+export function carrierJob(row: JobRow): JobSummary | undefined {
+  return [...row.jobs].reverse().find((job) => job.type.startsWith('message.') || job.type === 'transaction.create');
 }
 
 export type EmailGroup = 'attention' | 'active' | 'created' | 'skipped' | 'cancelled';

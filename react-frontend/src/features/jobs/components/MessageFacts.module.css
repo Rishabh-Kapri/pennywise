@@ -1,0 +1,99 @@
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.message {
+  align-self: stretch;
+  padding: 1.25rem;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--color-text) 6%, transparent);
+}
+
+.from {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.875rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.when {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.text {
+  overflow: auto;
+  max-height: 20rem;
+  font-size: 1rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.text mark {
+  padding: 0.125rem;
+  margin-inline: -0.125rem;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: inherit;
+  box-decoration-break: clone;
+  transition: background 0.3s;
+}
+
+.text mark[data-on] {
+  background: color-mix(in srgb, var(--color-text-tertiary) 30%, transparent);
+}
+
+.side {
+  min-width: 0;
+}
+
+.fields > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--color-border-muted);
+}
+
+.fields > div:first-child {
+  padding-top: 0;
+}
+
+.fields dt {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.fields dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.125rem 0.625rem;
+  color: var(--color-text-secondary);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.fields [data-on] dd {
+  color: var(--color-text);
+}
+
+.unsure {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1875rem;
+  color: var(--color-warning);
+  font-size: 0.8125rem;
+}
+
+@container (max-width: 44rem) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -26,6 +26,10 @@ type ExpectedPaymentRepository interface {
 	RefuseExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID) error
 	// UnmatchExpected takes a credit off, and refuses it too.
 	UnmatchExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID) error
+	// UndoExpected takes back what was said about a credit, matched or refused,
+	// so it can be suggested again. A category the match gave it goes back to
+	// what it was, unless the credit was changed since.
+	UndoExpected(ctx context.Context, op model.AuditOperation, id, transaction uuid.UUID) error
 
 	// RefundNotices lists the refunds shops announced that nobody has answered.
 	RefundNotices(ctx context.Context, budget uuid.UUID) ([]model.RefundNotice, error)

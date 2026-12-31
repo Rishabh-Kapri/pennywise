@@ -94,6 +94,27 @@ func TestExpectedPayments(t *testing.T) {
 	require.NoError(t, m.pool.QueryRow(ctx, `SELECT category_id,version FROM transactions WHERE id=$1`, first).Scan(&category, &version))
 	require.Equal(t, food, category)
 	require.Equal(t, 2, version)
+	undo := func(txn uuid.UUID) {
+		t.Helper()
+		require.NoError(t, do(func(ctx context.Context, op model.AuditOperation) error { return repo.UndoExpected(ctx, op, id, txn) }))
+	}
+	categoryOf := func(txn uuid.UUID) (category *uuid.UUID) {
+		t.Helper()
+		require.NoError(t, m.pool.QueryRow(ctx, `SELECT category_id FROM transactions WHERE id=$1`, txn).Scan(&category))
+		return category
+	}
+	undo(first)
+	require.Zero(t, get(purchase).Received)
+	require.Nil(t, categoryOf(first), "undo gives the credit its own category back")
+	require.Equal(t, first, get(purchase).Suggestion.ID, "an undone match is asked about again")
+	refuse(first)
+	undo(first)
+	require.Equal(t, first, get(purchase).Suggestion.ID, "so is an undone refusal")
+	require.NoError(t, match(id, first, true))
+	mustExec(t, m.pool, `UPDATE transactions SET note='mine',version=version+1 WHERE id=$1`, first)
+	undo(first)
+	require.Equal(t, food, *categoryOf(first), "a credit changed since keeps its category")
+	require.NoError(t, match(id, first, true))
 	require.NoError(t, match(id, second, false))
 	require.Equal(t, "received", get(second).Status)
 

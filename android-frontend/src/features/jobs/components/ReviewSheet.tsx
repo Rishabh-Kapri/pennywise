@@ -1,6 +1,7 @@
 import { useCanEdit } from '../../sharing/useCanEdit';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { CalendarDays, IndianRupee, Landmark, Shapes, Store } from 'lucide-react-native';
 import { layout } from '../../../components/layout';
 import { AmountSheetBody } from '../../../components/AmountKeypad';
 import { AppText, Caption } from '../../../components/AppText';
@@ -9,8 +10,9 @@ import { DatePickerOverlay } from '../../../components/DatePicker';
 import { PickerOverlay } from '../../../components/Picker';
 import { Segmented } from '../../../components/charts';
 import { SheetOverlay } from '../../../components/Sheet';
-import { colors, radii, spacing } from '../../../theme';
+import { spacing } from '../../../theme';
 import { formatDayMonth } from '../../../utils/date';
+import { readFrom } from '../messageRead';
 import type { RerunOptions } from '../hooks/useRerunOptions';
 import { useReviewChoices } from '../hooks/useReviewChoices';
 import { formatAgo } from '../jobText';
@@ -18,6 +20,7 @@ import { continueMessage, createFromReview, dismissMessage, rerunMessages, sameP
 import { REASON_LABELS, canContinueReview, prefill, reasonOf, toChoice, type ReviewForm } from '../reviewForm';
 import { SOURCE_LABELS, formatMoney } from '../reviewList';
 import type { InboundMessage, RerunInput } from '../types';
+import { MarkedMessage } from './MessageFacts';
 import { RerunOverlay } from './RerunOverlay';
 import { FormRow, TextAction } from './ReviewParts';
 import { confirmDestructive } from '../../../utils/confirm';
@@ -29,11 +32,6 @@ const DIRECTIONS = [
   { value: 'debit', label: 'Went out' },
   { value: 'credit', label: 'Came in' }
 ] as const;
-
-/** Longer messages are folded: a bank email can run to a screenful. */
-const TEXT_LINES = 7;
-/** About what TEXT_LINES lines hold on a phone. */
-const LONG_TEXT = 320;
 
 interface ReviewSheetProps {
   message: InboundMessage;
@@ -84,11 +82,9 @@ function ReviewBody({
   const [form, setForm] = useState<ReviewForm>(() => prefill(message, choices.accounts, choices.categories));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [whole, setWhole] = useState(false);
 
   const review = message.review;
   const text = review?.text?.trim() ?? '';
-  const long = text.length > LONG_TEXT || text.split('\n').length > TEXT_LINES;
   const canCreate = Boolean(review?.draft);
   const canEdit = useCanEdit();
   const canContinue = canContinueReview(review);
@@ -169,10 +165,10 @@ function ReviewBody({
                 <Button
                   variant={review?.duplicateOf ? 'secondary' : 'primary'}
                   style={styles.main}
-                  disabled={busy}
+                  busy={busy}
                   onPress={create}
                 >
-                  {busy ? 'Sending…' : hasNext ? 'Create and next' : 'Create'}
+                  {hasNext ? 'Create and next' : 'Create'}
                 </Button>
               ) : null}
               <Button
@@ -197,18 +193,7 @@ function ReviewBody({
         ) : undefined}
       >
         <ScrollView contentContainerStyle={layout.gapMd} showsVerticalScrollIndicator={false}>
-          {text ? (
-            <View style={styles.message}>
-              <AppText variant="caption" selectable numberOfLines={long && !whole ? TEXT_LINES : undefined}>
-                {text}
-              </AppText>
-              {long ? (
-                <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setWhole(!whole)}>
-                  <AppText variant="caption" tone="primary" weight="semibold">{whole ? 'Show less' : 'Show the whole message'}</AppText>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
+          {text ? <MarkedMessage text={text} read={readFrom(undefined, review)} at="transaction.create" /> : null}
 
           {message.reason ? <AppText variant="caption">{message.reason}</AppText> : null}
           {review?.suggestion?.reasoning ? (
@@ -218,22 +203,24 @@ function ReviewBody({
 
           {!canEdit ? null : canCreate ? (
             <View>
-              <FormRow label="Payee" value={form.payeeName} unsure={unsure('merchant')} divider={false} onPress={() => setOverlay('payee')} />
-              <FormRow label="Category" value={category?.name} onPress={() => setOverlay('category')} />
+              <FormRow label="Payee" icon={Store} value={form.payeeName} unsure={unsure('merchant')} divider={false} onPress={() => setOverlay('payee')} />
+              <FormRow label="Category" icon={Shapes} value={category?.name} onPress={() => setOverlay('category')} />
               <FormRow
                 label="Account"
+                icon={Landmark}
                 value={account && `${account.name}${account.suffix ? ` ··${account.suffix}` : ''}`}
                 unsure={unsure('account')}
                 onPress={() => setOverlay('account')}
               />
               <FormRow
                 label="Amount in INR"
+                icon={IndianRupee}
                 value={amount ? `${formatMoney(amount)} ${form.direction === 'credit' ? 'in' : 'out'}` : undefined}
                 placeholder={form.requiresINR ? "Enter INR" : "Enter"}
                 unsure={unsure('amount')}
                 onPress={() => setOverlay('amount')}
               />
-              <FormRow label="Date" value={formatDayMonth(form.date)} unsure={unsure('date')} onPress={() => setOverlay('date')} />
+              <FormRow label="Date" icon={CalendarDays} value={formatDayMonth(form.date)} unsure={unsure('date')} onPress={() => setOverlay('date')} />
             </View>
           ) : (
             <Caption>
@@ -293,7 +280,6 @@ function ReviewBody({
 }
 
 const styles = StyleSheet.create({
-  message: { gap: spacing.sm, padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceStrong },
   error: { paddingBottom: spacing.sm },
   same: { marginBottom: spacing.sm },
   main: { flex: 1.5, paddingHorizontal: spacing.md },
