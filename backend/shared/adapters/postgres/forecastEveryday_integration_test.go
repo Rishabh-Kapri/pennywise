@@ -31,6 +31,9 @@ func TestForecastEverydayRecurringSpending(t *testing.T) {
 		{"expense elsewhere", m.savings, -2250, false, "", 30},
 		{"ended expense", m.checking, -2250, false, "2026-12-15", 30},
 		{"matching expense", m.checking, -2250, false, "", 5},
+		{"price went up since", m.checking, -2500, false, "", 5},
+		{"price went down since", m.checking, -2000, false, "", 5},
+		{"another size of purchase", m.checking, -4000, false, "", 30},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			id := uuid.New()
