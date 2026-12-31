@@ -223,7 +223,7 @@ func (p *parser) brokenDate(rec []string) bool {
 
 func (p *parser) section() sharedModel.StatementSection {
 	s := p.s
-	if s.Rows[0].Date > s.Rows[len(s.Rows)-1].Date {
+	if newestFirst(s.Rows) {
 		slices.Reverse(s.Rows)
 	}
 	first, last := s.Rows[0], s.Rows[len(s.Rows)-1]

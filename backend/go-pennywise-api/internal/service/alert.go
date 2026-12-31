@@ -41,6 +41,8 @@ type Alerts struct {
 	Accounts repository.AccountRepository
 	Push     *PushNotificationService
 	Months   repository.MonthReviewRepository
+	// Websocket tells the budget's clients when its reminders change.
+	Websocket WebsocketService
 }
 
 type alertInput struct {
@@ -206,7 +208,8 @@ func rupees(amount float64) string {
 	return "₹" + out
 }
 
-// refresh brings one budget's reminders up to date.
+// refresh brings one budget's reminders up to date, and tells its clients when
+// that changed any.
 func (s Alerts) refresh(ctx context.Context, budget uuid.UUID) error {
 	today := dayFrom(0)
 	var in alertInput
@@ -236,7 +239,14 @@ func (s Alerts) refresh(ctx context.Context, budget uuid.UUID) error {
 			in.Balances[a.ID] = a.Balance
 		}
 	}
-	return s.Repo.SyncAlerts(ctx, budget, currentAlerts(in, today))
+	changed, err := s.Repo.SyncAlerts(ctx, budget, currentAlerts(in, today))
+	if err != nil || !changed {
+		return err
+	}
+	if err := s.Websocket.SendNotification(ctx, budget, model.EventAlertsUpdate, nil); err != nil {
+		logger.Logger(ctx).Warn("reminders update not sent", "error", err)
+	}
+	return nil
 }
 
 // RefreshAll updates every budget and pushes what's new, in the daytime.

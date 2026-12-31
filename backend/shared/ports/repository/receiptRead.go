@@ -16,6 +16,8 @@ type ReceiptReadRepository interface {
 	// Library returns the readings of these transactions that the caller may see:
 	// they can open every document each was read from.
 	Library(ctx context.Context, budgetID uuid.UUID, transactionIDs []uuid.UUID) ([]model.ReceiptRead, error)
+	// Calls lists the model calls these jobs made, oldest first.
+	Calls(ctx context.Context, budgetID uuid.UUID, jobIDs []uuid.UUID) ([]model.ReadingCall, error)
 	// Purchases returns how these payments are filed and what userID had read off
 	// their receipts.
 	Purchases(ctx context.Context, budgetID, userID uuid.UUID, transactionIDs []uuid.UUID) ([]model.PurchaseRecord, error)

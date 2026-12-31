@@ -27,3 +27,21 @@ test('a purchase refunded the next month stays in both months of Spending', asyn
   await expect(page.getByText('No spending in the selected period')).toHaveCount(0);
   await expect(page.getByText('Food', { exact: true }).first()).toBeVisible();
 });
+
+test('income that cancels out over the period has no share, not NaN%', async ({ page }) => {
+  await demo(page);
+  // The API refuses money out of Ready to Assign, so older data is made up here.
+  await page.route('**/api/reports/cashflow*', async (route) => {
+    const response = await route.fetch();
+    const report = await response.json();
+    const [before, last] = report.months.slice(-2);
+    const amounts = { [before]: 5000, [last]: -5000 };
+    report.income = { payees: [{ payeeId: '00000000-0000-0000-0000-000000000001', name: 'Old employer', amounts }], totals: amounts };
+    await route.fulfill({ response, json: report });
+  });
+  await page.goto('/reports');
+  await page.getByRole('button', { name: 'Income', exact: true }).click();
+  const source = page.getByRole('listitem').filter({ hasText: 'Old employer' });
+  await expect(source).toContainText('—');
+  await expect(page.getByText('NaN')).toHaveCount(0);
+});

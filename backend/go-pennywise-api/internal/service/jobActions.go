@@ -9,9 +9,11 @@ import (
 	"github.com/google/uuid"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/job"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
 )
 
 // JobActions change the budget's jobs. They return CodeJobNotFound for a job
@@ -20,22 +22,44 @@ type JobActions struct {
 	jobs         budgetJobs
 	messages     messageStates
 	transactions repository.TransactionRepository
+	websocket    WebsocketService // nil in tests that don't look at it
+}
+
+// announce tells the budget's clients about a job a person changed. The store
+// makes these changes, not the broker, which announces only its own.
+func (s *JobActions) announce(ctx context.Context, j *job.Job) {
+	if s.websocket == nil {
+		return
+	}
+	budgetID := utils.MustBudgetID(ctx)
+	update := job.Update{JobID: j.ID, BudgetID: &budgetID, Type: j.Type, Status: j.Status}
+	if err := s.websocket.SendNotification(ctx, budgetID, model.EventJobUpdate, update); err != nil {
+		logger.Logger(ctx).Warn("job update not sent", "job_id", j.ID, "err", err)
+	}
 }
 
 func (s *JobActions) Retry(ctx context.Context, id uuid.UUID) error {
 	if _, err := s.jobs.mutable(ctx, id); err != nil {
 		return err
 	}
-	_, err := s.jobs.store.RetryDead(ctx, id, jobActor(ctx))
-	return err
+	j, err := s.jobs.store.RetryDead(ctx, id, jobActor(ctx))
+	if err != nil {
+		return err
+	}
+	s.announce(ctx, j)
+	return nil
 }
 
 func (s *JobActions) Cancel(ctx context.Context, id uuid.UUID) error {
 	if _, err := s.jobs.mutable(ctx, id); err != nil {
 		return err
 	}
-	_, err := s.jobs.store.CancelJob(ctx, id, jobActor(ctx))
-	return err
+	j, err := s.jobs.store.CancelJob(ctx, id, jobActor(ctx))
+	if err != nil {
+		return err
+	}
+	s.announce(ctx, j)
+	return nil
 }
 
 // maxRetryFailed bounds one "retry all", which runs in a single transaction.

@@ -81,6 +81,22 @@ func (o *ObservedBroker) ClaimJob(ctx context.Context, queues []string, types []
 	return j, err
 }
 
+// Watch implements [Watcher] when the wrapped broker does.
+func (o *ObservedBroker) Watch(ctx context.Context, queues []string, wake func()) error {
+	if w, ok := o.broker.(Watcher); ok {
+		return w.Watch(ctx, queues, wake)
+	}
+	return ErrCannotWatch
+}
+
+// NextDue implements [Watcher] when the wrapped broker does.
+func (o *ObservedBroker) NextDue(ctx context.Context, queues, types []string) (*time.Duration, error) {
+	if w, ok := o.broker.(Watcher); ok {
+		return w.NextDue(ctx, queues, types)
+	}
+	return nil, ErrCannotWatch
+}
+
 func (o *ObservedBroker) Heartbeat(ctx context.Context, claim Claim) error {
 	return o.broker.Heartbeat(ctx, claim)
 }

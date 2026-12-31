@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppSelector } from '@/app/hooks';
 import type { JobUpdate } from '@/features/jobs/types/job.types';
+import { useReloadOn } from '@/hooks/useReloadOn';
 import { apiClient, errorMessage } from '@/utils';
 import type {
   StatementCreateItem,
@@ -15,8 +16,7 @@ import type {
 // A statement is read by a job in cipher (statement.extract), then saved onto
 // its import by the API (statement.save). Progress arrives as job updates on
 // the websocket, matched to an import by its jobId. When a statement job ends,
-// the screens reload. Updates can be dropped, so a slow poll backs them up.
-const FALLBACK_POLL_MS = 20000;
+// or updates may have been missed, the screens reload.
 
 /** The import with its job's latest progress, while it is processing. */
 export function withLiveProgress(imp: StatementImport, latest: Record<string, JobUpdate>): StatementImport {
@@ -43,23 +43,6 @@ export function progressPercent(imp: StatementImport): number | null {
   return Math.min(100, Math.round((imp.pagesProcessed / imp.pageCount) * 100));
 }
 
-/** Reloads when a statement job ends, and every so often while processing. */
-function useStatementRefresh(processing: boolean, reload: () => unknown) {
-  const statementVersion = useAppSelector((state) => state.jobs.statementVersion);
-  const seen = useRef(statementVersion);
-  useEffect(() => {
-    if (seen.current === statementVersion) return;
-    seen.current = statementVersion;
-    if (processing) void reload();
-  }, [statementVersion, processing, reload]);
-
-  useEffect(() => {
-    if (!processing) return;
-    const timer = window.setInterval(() => void reload(), FALLBACK_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [processing, reload]);
-}
-
 /** Opens the uploaded PDF in a new tab. */
 export function openStatementPdf(id: string): Promise<void> {
   return apiClient.openFile(`statements/${id}/file`);
@@ -77,13 +60,16 @@ export function useStatementList() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const request = useRef(0);
   const refresh = useCallback(async () => {
+    const id = ++request.current;
     try {
       const list = await apiClient.get<StatementImport[]>('statements');
+      if (id !== request.current) return; // a newer look is on its way
       setImports(list ?? []);
       setError(null);
     } catch (err) {
-      setError(errorMessage(err, 'Failed to load statements'));
+      if (id === request.current) setError(errorMessage(err, 'Failed to load statements'));
     } finally {
       setIsLoading(false);
     }
@@ -95,8 +81,7 @@ export function useStatementList() {
 
   const latest = useAppSelector((state) => state.jobs.latest);
   const liveImports = useMemo(() => imports.map((imp) => withLiveProgress(imp, latest)), [imports, latest]);
-  const anyProcessing = imports.some((imp) => imp.status === 'processing');
-  useStatementRefresh(anyProcessing, refresh);
+  useReloadOn(useAppSelector((state) => state.jobs.statementVersion), refresh);
 
   /** Uploads one file at a time, so a failure says which file it was. */
   const upload = useCallback(
@@ -156,11 +141,13 @@ export function useStatementReconciliation(id: string | null) {
   const currentId = useRef(id);
   currentId.current = id;
 
+  const request = useRef(0);
   const load = useCallback(async () => {
     if (!id) return;
+    const look = ++request.current;
     try {
       const res = await apiClient.get<StatementReconciliation>(`statements/${id}`);
-      if (currentId.current !== id) return;
+      if (currentId.current !== id || look !== request.current) return;
       setData(res);
       setError(null);
     } catch (err) {
@@ -178,8 +165,12 @@ export function useStatementReconciliation(id: string | null) {
     void load();
   }, [id, load]);
 
-  const processing = data?.import.status === 'processing';
-  useStatementRefresh(processing, load);
+  // One already read only changes here, so another statement's job is no news.
+  const settled = data !== null && data.import.status !== 'processing';
+  const reloadUnread = useCallback(() => {
+    if (!settled) void load();
+  }, [settled, load]);
+  useReloadOn(useAppSelector((state) => state.jobs.statementVersion), reloadUnread);
   const latest = useAppSelector((state) => state.jobs.latest);
   const liveData = useMemo(
     () => (data ? { ...data, import: withLiveProgress(data.import, latest) } : null),

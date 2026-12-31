@@ -15,13 +15,20 @@ export function ExpectBack({ id, amount, payee }: { id: string; amount: number; 
   const h = useExpectedPayments(id, () => void dispatch(refreshTransactionList()));
   const [adding, setAdding] = useState(false);
   const cost = -amount;
+  const reserved = h.list?.reduce(
+    (sum, e) => e.kind === 'refund' && e.status !== 'closed' && e.transaction?.id === id
+      ? sum + Math.round(e.amount * 100)
+      : sum,
+    0,
+  ) ?? 0;
+  const refundLimit = Math.max(0, Math.round(cost * 100) - reserved) / 100;
   const net = netCost(cost, h.list ?? []);
   if ((!canEdit || cost <= 0) && !h.list?.length) return null;
   return (
     <section className={styles.section} aria-label="Money back">
       <div className={styles.row}>
         <span className={styles.muted}>{cost > 0 ? 'Money back' : 'Settles'}</span>
-        {canEdit && cost > 0 && !adding && (
+        {canEdit && cost > 0 && h.list && !adding && (
           <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
             Expect money back
           </Button>
@@ -34,9 +41,10 @@ export function ExpectBack({ id, amount, payee }: { id: string; amount: number; 
       )}
       {canEdit && adding && (
         <ExpectedForm
-          from={{ party: payee, amount: cost }}
+          from={{ party: payee, amount: refundLimit }}
           transactionId={id}
           max={cost}
+          refundLimit={refundLimit}
           busy={h.busy}
           onSave={h.create}
           onCancel={() => setAdding(false)}

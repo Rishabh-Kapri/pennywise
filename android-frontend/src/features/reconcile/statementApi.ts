@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { apiClient } from '../../utils/api';
 import type {
   StatementCreateItem,
@@ -8,10 +8,7 @@ import type {
   StatementReconciliation
 } from './types';
 import { errorText } from '../../utils/errors';
-
-// A statement is read by a job in cipher. The web follows that job over the
-// websocket; this app has no job updates, so screens poll while one is read.
-const PROCESSING_POLL_MS = 5000;
+import { useJobsChanged } from '../jobs/hooks/useJobsChanged';
 
 /** "Reading pages 3/7", or what the job is doing when it has no count yet. */
 export function statementProgressLabel(imp: StatementImport): string {
@@ -30,14 +27,6 @@ export function statementIsFor(imp: StatementImport, accountId: string): boolean
   if (imp.accountIds?.length) return imp.accountIds.includes(accountId);
   if (imp.summary?.some((section) => section.accountId === accountId)) return true;
   return imp.defaultAccountId === accountId;
-}
-
-function usePollWhile(active: boolean, reload: () => unknown) {
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(() => void reload(), PROCESSING_POLL_MS);
-    return () => clearInterval(timer);
-  }, [active, reload]);
 }
 
 /** A PDF picked on the phone, as a multipart file part. */
@@ -59,24 +48,23 @@ export function useStatementList() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const request = useRef(0);
   const load = useCallback(async () => {
+    const id = ++request.current;
     try {
-      setImports((await apiClient.get<StatementImport[]>('statements')) ?? []);
+      const list = await apiClient.get<StatementImport[]>('statements');
+      if (id !== request.current) return; // a newer look is on its way
+      setImports(list ?? []);
       setError(null);
     } catch (err) {
-      setError(errorText(err, 'Failed to load statements'));
+      if (id === request.current) setError(errorText(err, 'Failed to load statements'));
     } finally {
       setIsLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-  usePollWhile(
-    imports.some((imp) => imp.status === 'processing'),
-    load
-  );
+  // A job in cipher reads a statement; its updates bring the page count too.
+  useJobsChanged(() => void load(), 'statementVersion');
 
   const refresh = useCallback(async () => {
     setIsRefreshing(true);
@@ -148,9 +136,13 @@ export function useStatementReconciliation(id: string) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const request = useRef(0);
   const load = useCallback(async () => {
+    const look = ++request.current;
     try {
-      setData(await apiClient.get<StatementReconciliation>(`statements/${id}`));
+      const next = await apiClient.get<StatementReconciliation>(`statements/${id}`);
+      if (look !== request.current) return; // a newer look is on its way
+      setData(next);
       setError(null);
     } catch (err) {
       setError(errorText(err, 'Failed to load the statement'));
@@ -159,10 +151,11 @@ export function useStatementReconciliation(id: string) {
     }
   }, [id]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-  usePollWhile(data?.import.status === 'processing', load);
+  // One already read only changes here, so another statement's job is no news.
+  const settled = data !== null && data.import.status !== 'processing';
+  useJobsChanged(() => {
+    if (!settled) void load();
+  }, 'statementVersion');
 
   const setSectionAccount = useCallback(
     async (section: number, accountId: string | null) => {

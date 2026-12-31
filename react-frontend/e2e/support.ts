@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type WebSocketRoute } from '@playwright/test';
 
 /** Signs in to the seeded demo budget and returns calls against the real API. */
 export async function demo(page: Page) {
@@ -36,3 +36,21 @@ export const day = (back: number, date = 1) => {
   const now = new Date();
   return new Date(Date.UTC(now.getFullYear(), now.getMonth() - back, date)).toISOString().slice(0, 10);
 };
+
+/**
+ * Stands in for job updates, since the demo stack runs no jobs. Call it before
+ * opening the page; the rest of the websocket is the real one.
+ */
+export async function jobUpdates(page: Page) {
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket(/\/ws\?/, (ws) => {
+    ws.connectToServer();
+    socket = ws;
+  });
+  return async (type: string, status: string) => {
+    await expect.poll(() => Boolean(socket)).toBe(true);
+    const budgetId = new URL(socket!.url()).searchParams.get('budgetId');
+    const data = { jobId: '00000000-0000-4000-8000-000000000001', budgetId, type, status };
+    socket!.send(JSON.stringify({ eventName: 'pennywise::jobs::update', budgetId, data }));
+  };
+}

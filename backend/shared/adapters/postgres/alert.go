@@ -16,13 +16,14 @@ func NewAlertRepository(pool *pgxpool.Pool) repository.AlertRepository {
 	return &alertRepo{BaseRepository: NewBaseRepository(pool)}
 }
 
-func (r *alertRepo) SyncAlerts(ctx context.Context, b uuid.UUID, current []model.Alert) error {
+func (r *alertRepo) SyncAlerts(ctx context.Context, b uuid.UUID, current []model.Alert) (bool, error) {
 	keys, kinds, titles, bodies, users := []string{}, []string{}, []string{}, []string{}, []*uuid.UUID{}
 	for _, a := range current {
 		keys, kinds, titles, bodies, users = append(keys, a.Key), append(kinds, a.Kind), append(titles, a.Title), append(bodies, a.Body), append(users, a.UserID)
 	}
-	return r.InTx(ctx, func(ctx context.Context) error {
-		err := r.exec(ctx, `INSERT INTO alerts(budget_id,key,kind,title,body,user_id)
+	var changed bool
+	err := r.InTx(ctx, func(ctx context.Context) error {
+		written, err := r.execChanged(ctx, `INSERT INTO alerts(budget_id,key,kind,title,body,user_id)
  SELECT $1,* FROM unnest($2::text[],$3::text[],$4::text[],$5::text[],$6::uuid[]) ORDER BY 2
  ON CONFLICT (budget_id,key) DO UPDATE SET title=excluded.title,body=excluded.body,resolved_at=NULL
  WHERE (alerts.title,alerts.body) IS DISTINCT FROM (excluded.title,excluded.body) OR alerts.resolved_at IS NOT NULL`,
@@ -31,11 +32,14 @@ func (r *alertRepo) SyncAlerts(ctx context.Context, b uuid.UUID, current []model
 		if err != nil {
 			return err
 		}
-		return r.exec(ctx,
+		resolved, err := r.execChanged(ctx,
 			`UPDATE alerts SET resolved_at=now() WHERE budget_id=$1 AND resolved_at IS NULL AND key<>ALL($2::text[])`,
 			b, keys,
 		)
+		changed = written || resolved
+		return err
 	})
+	return changed && err == nil, err
 }
 
 func (r *alertRepo) ClaimPushes(ctx context.Context, b uuid.UUID) ([]model.Alert, error) {

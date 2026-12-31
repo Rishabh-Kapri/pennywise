@@ -256,6 +256,8 @@ export interface JobsState {
   latest: Record<string, JobUpdate>;
   /** Goes up when a statement job finishes or fails, so statement screens reload. */
   statementVersion: number;
+  /** Goes up when a job reading a receipt or an added bill moves on, so their screens reload. */
+  receiptVersion: number;
   /** Jobs opened on this screen, by ID. */
   details: Record<string, JobDetail>;
   detailLoading: LoadingState;

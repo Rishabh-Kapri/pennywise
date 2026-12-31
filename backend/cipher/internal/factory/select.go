@@ -96,6 +96,16 @@ func (s stepSource) attempts(
 	}
 	log.Debug("usable models", "count", len(models), "models", describeModels(models))
 
+	if pick, ok := pipeline.ReceiptModelFrom(ctx); ok && s.pipeline.ID == pipeline.ReceiptPipeline && stepID == pipeline.StepReceiptRead {
+		m, err := pipeline.PickReceiptModel(models, pick)
+		if err != nil {
+			return nil, err
+		}
+		adapter, _ := step.Adapter(step.DefaultAdapter)
+		log.Info("using the model picked for this receipt", "modelId", m.ID, "ignorePrivacy", pick.IgnorePrivacy)
+		return []pipeline.Attempt{{Adapter: adapter.ID, Model: &m, MaxTokens: adapter.MaxTokens}}, nil
+	}
+
 	view := pipeline.Resolve(step, override, models)
 	if view.Warning != "" {
 		log.Warn("step can't use what was chosen for it", "warning", view.Warning)

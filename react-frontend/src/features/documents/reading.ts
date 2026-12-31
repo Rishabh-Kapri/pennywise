@@ -19,6 +19,34 @@ export interface ReadExtra {
 
 export const extraNote = (extra: ReadExtra) => (extra.included ? 'already in the prices' : '');
 
+/** One model call of a reading, failed ones too. */
+export interface ReadingCall {
+  purpose: string;
+  provider: string;
+  model: string;
+  /** It ran somewhere other than the owner's own server. */
+  cloud: boolean;
+  status: 'ok' | 'error' | 'cancelled';
+  latencyMs: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  /** Millionths of a US dollar. Absent when nobody said. */
+  costMicros?: number;
+  stopReason?: string;
+  /** What the provider said, for the budget's owner. */
+  error?: string;
+  startedAt: string;
+}
+
+/** How a receipt was read. */
+export interface ReadingRun {
+  requestedAt: string;
+  attempts: number;
+  /** It was sent past the model's privacy settings. */
+  privacyIgnored?: boolean;
+  calls: ReadingCall[];
+}
+
 export interface DocumentReading {
   status: 'none' | 'queued' | 'reading' | 'ready' | 'failed';
   error?: string;
@@ -30,6 +58,7 @@ export interface DocumentReading {
   total?: number;
   /** What doesn't add up, in words. */
   problem?: string;
+  run?: ReadingRun;
 }
 
 /** GET documents/reading */
@@ -46,9 +75,6 @@ interface Readable {
   reading?: DocumentReading;
 }
 
-/** How often to look while receipts are being read. */
-export const READING_POLL_MS = 4000;
-
 /** Items shown before the rest are folded away. */
 export const ITEMS_SHOWN = 6;
 
@@ -62,6 +88,10 @@ export const isPending = (reading?: DocumentReading) => reading?.status === 'que
 /** The payments whose receipts are being read or wait for it. */
 export const pendingPayments = (docs: readonly Readable[]) =>
   [...new Set(docs.filter((doc) => isPending(doc.reading)).map((doc) => doc.transactionId))];
+
+/** Every payment shown, those being read first, for looking at their readings again. */
+export const shownPayments = (docs: readonly Readable[]) =>
+  [...new Set([...pendingPayments(docs), ...docs.filter((doc) => doc.reading).map((doc) => doc.transactionId)])].slice(0, 100);
 
 /** The list with newer readings in place. Pages of one receipt share theirs. */
 export function withReadings<T extends Readable & { id: string }>(docs: readonly T[], fresh: readonly T[]): T[] {
@@ -93,8 +123,75 @@ export function readingText(reading: DocumentReading): string {
 export const readLabel = ({ status }: DocumentReading) =>
   status === 'none' ? 'Read' : status === 'failed' ? 'Try again' : 'Read again';
 
+/** A model picked to read one receipt with. */
+export interface ReadWith {
+  modelId: string;
+  /** Send it even though the model's privacy settings keep receipts from it. */
+  ignorePrivacy?: boolean;
+}
+
+export const PICK_LABEL = 'Use another model';
+export const PICK_NOTE = 'For this receipt only. Your usual model still picks the categories.';
+export const NO_MODELS = 'Add a model that can see pictures in Settings → AI.';
+
+/** One that only waits, say for a server that is off, can go to another model. */
+export const canPickModel = ({ status }: DocumentReading) => status !== 'reading';
+
+/** What the owner agrees to by sending a receipt to a model they kept receipts from. */
+export const overrideNote = (model: string) =>
+  `Your privacy settings keep receipts from ${model}. It will get every receipt on this payment as it is, with any name, address or phone number printed on it. Your settings stay as they are.`;
+
+export const pickAction = (blocked: boolean) => (blocked ? 'Send it anyway' : 'Read with this model');
+
 /** "milk · Groceries": what the printed name means and where it goes. */
 export const itemNote = ({ what, category }: ReadItem) => [what, category].filter(Boolean).join(' · ');
+
+export const DETAILS_TITLE = 'Technical details';
+
+const STEPS: Record<string, string> = {
+  receipt_read: 'Read the receipt',
+  receipt_categorize: 'Chose categories',
+  embedding: 'Compared with past purchases',
+};
+
+export const callTitle = ({ purpose }: ReadingCall) => STEPS[purpose] ?? purpose.replaceAll('_', ' ');
+
+/** Where the model ran: "your server", or who ran it. */
+export const callPlace = ({ cloud, provider }: ReadingCall) => (cloud ? `${provider}, cloud` : 'your server');
+
+export function callTime(ms: number): string {
+  if (ms < 1000) return `${ms} ms`;
+  const seconds = Math.round(ms / 100) / 10;
+  return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
+}
+
+function callCost({ costMicros, cloud, status }: ReadingCall): string {
+  if (costMicros === undefined) return cloud && status === 'ok' ? 'cost not reported' : '';
+  if (costMicros === 0) return cloud ? 'free' : '';
+  const dollars = costMicros / 1_000_000;
+  return dollars < 0.0001 ? 'under $0.0001' : `$${dollars.toFixed(dollars < 0.01 ? 4 : 2)}`;
+}
+
+/** "27.5 s · 1,764 tokens in, 57 out · $0.0042" */
+export function callFacts(call: ReadingCall): string {
+  const { inputTokens, outputTokens, latencyMs, stopReason } = call;
+  const count = (n: number) => n.toLocaleString('en-IN');
+  return [
+    callTime(latencyMs),
+    inputTokens === undefined ? '' : `${count(inputTokens)} tokens in, ${count(outputTokens ?? 0)} out`,
+    callCost(call),
+    stopReason === 'max_tokens' ? 'cut off at its token limit' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+export const callProblem = ({ status, error }: ReadingCall) =>
+  status === 'ok' ? '' : status === 'cancelled' ? 'Stopped' : error ? `Failed: ${error}` : 'Failed';
+
+/** "2 attempts · sent past your privacy settings" */
+export const runNote = ({ attempts, privacyIgnored }: ReadingRun) =>
+  [attempts > 1 ? `${attempts} attempts` : '', privacyIgnored ? "sent past the model's privacy settings" : ''].filter(Boolean).join(' · ');
 
 export const unreadText = (count: number) =>
   `${count} ${count === 1 ? "payment has a receipt that hasn't" : "payments have receipts that haven't"} been read.`;

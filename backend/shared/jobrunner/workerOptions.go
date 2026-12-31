@@ -11,7 +11,8 @@ type workerOpts struct {
 	reaperInterval    time.Duration
 	staleThreshold    time.Duration
 	shutdownTimeout   time.Duration
-	pollInterval      time.Duration // wait after finding no job ready
+	pollInterval      time.Duration // wait after finding no job ready, when the broker can't say one was queued
+	maxIdle           time.Duration // the same when it can: only guards against a wake-up that got lost
 	baseBackoff       time.Duration
 	maxBackoff        time.Duration
 	queues            []string
@@ -28,6 +29,7 @@ func defaultWorkerOpts() workerOpts {
 		prefix:            "pw",
 		shutdownTimeout:   time.Second * 30,
 		pollInterval:      time.Second * 10,
+		maxIdle:           time.Minute * 5,
 		baseBackoff:       time.Second * 10,
 		maxBackoff:        time.Minute * 5,
 	}

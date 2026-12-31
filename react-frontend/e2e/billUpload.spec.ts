@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { demo } from './support';
+import { demo, jobUpdates } from './support';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
@@ -18,9 +18,7 @@ test('a bill is uploaded, finished, and can be taken off a payment', async ({ pa
     const request = route.request();
     const path = `${request.method()} ${new URL(request.url()).pathname.replace('/api/receipts', '')}`;
     if (path === 'GET ') {
-      if (bills.length && ++looks === 3) {
-        bills = [{ ...bill, status: 'waiting', problem: "Pennywise couldn't read the date.", draft: { shop: 'Freshbasket', date: '', amount: 950, categoryId: null }, payments: [payment] }];
-      }
+      looks++;
       return route.fulfill({ json: bills });
     }
     if (path.endsWith('/file')) return route.fulfill({ contentType: 'image/png', body: png });
@@ -32,6 +30,8 @@ test('a bill is uploaded, finished, and can be taken off a payment', async ({ pa
     return route.fulfill({ status: 200, json: bills[0] ?? {} });
   });
 
+  const jobUpdate = await jobUpdates(page);
+  await page.clock.install();
   await page.goto('/transactions');
   await page.getByRole('button', { name: 'Upload bill' }).click();
   const upload = page.getByRole('button', { name: 'Upload', exact: true });
@@ -48,8 +48,14 @@ test('a bill is uploaded, finished, and can be taken off a payment', async ({ pa
   expect(sent[0].body).toContain('back.png');
   expect(sent[0].body).toContain(api.checking.id);
 
-  // It is followed without a reload.
-  await expect(page.getByText("Pennywise couldn't read the date.")).toBeVisible({ timeout: 15_000 });
+  // Nothing asks while it is read; the job's update brings the result.
+  await page.waitForLoadState('networkidle');
+  const before = looks;
+  await page.clock.runFor(60_000);
+  expect(looks).toBe(before);
+  bills = [{ ...bill, status: 'waiting', problem: "Pennywise couldn't read the date.", draft: { shop: 'Freshbasket', date: '', amount: 950, categoryId: null }, payments: [payment] }];
+  await jobUpdate('receipt.save', 'succeeded');
+  await expect(page.getByText("Pennywise couldn't read the date.")).toBeVisible();
   await page.getByRole('button', { name: 'Finish' }).click();
   const form = page.getByRole('group', { name: 'Finish this bill' });
   await expect(form.getByLabel('Paid to')).toHaveValue('Freshbasket');

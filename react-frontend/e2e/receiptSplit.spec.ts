@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { day, demo } from './support';
+import { day, demo, jobUpdates } from './support';
 
 // The demo stack has no AI model, so the reading is a stand-in. Attaching,
 // using the suggestion and saving go to the real API.
@@ -16,20 +16,23 @@ test('a receipt suggests a split, which is saved only when asked', async ({ page
   let view: object = { status: 'none' };
   await page.route(`**/api/transactions/${id}/receipt`, (route) => {
     if (route.request().method() === 'POST') {
-      view = {
-        status: 'ready',
-        suggestion: {
-          shop: 'Freshbasket', shared: -50,
-          parts: [
-            { categoryId: food.id, amount: 665, items: [{ name: 'AASHIRVAAD ATTA 5KG', amount: 289, line: 1 }, { name: 'SURF EXCEL 2KG', amount: 411, line: 2 }] },
-            { categoryId: null, amount: 285, items: [{ name: 'PRESTIGE TAWA', amount: 300, line: 3, ask: true }] },
-          ],
-        },
-      };
-      return route.fulfill({ status: 202, json: { status: 'reading' } });
+      view = { status: 'reading' };
+      return route.fulfill({ status: 202, json: view });
     }
     return route.fulfill({ json: view });
   });
+  const finishReading = () => {
+    view = {
+      status: 'ready',
+      suggestion: {
+        shop: 'Freshbasket', shared: -50,
+        parts: [
+          { categoryId: food.id, amount: 665, items: [{ name: 'AASHIRVAAD ATTA 5KG', amount: 289, line: 1 }, { name: 'SURF EXCEL 2KG', amount: 411, line: 2 }] },
+          { categoryId: null, amount: 285, items: [{ name: 'PRESTIGE TAWA', amount: 300, line: 3, ask: true }] },
+        ],
+      },
+    };
+  };
 
   // Moving an item answers with the split that makes.
   const moves: object[] = [];
@@ -42,6 +45,7 @@ test('a receipt suggests a split, which is saved only when asked', async ({ page
     return route.fulfill({ json: view });
   });
 
+  const jobUpdate = await jobUpdates(page);
   await page.goto(`/transactions/${id}`);
   const ask = page.getByRole('button', { name: 'Suggest a split' });
   await expect(page.getByText('Receipts & documents')).toBeVisible();
@@ -52,6 +56,8 @@ test('a receipt suggests a split, which is saved only when asked', async ({ page
   });
   await ask.click();
   await expect(page.getByRole('button', { name: 'Reading the receipt…' })).toBeDisabled();
+  finishReading();
+  await jobUpdate('receipt.read', 'succeeded');
 
   const card = page.getByRole('region', { name: 'Split from the receipt' });
   await expect(card.getByText('Freshbasket')).toBeVisible();

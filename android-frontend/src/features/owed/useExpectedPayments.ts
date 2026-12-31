@@ -21,6 +21,8 @@ export type ExpectedPayment = {
   party: string;
   amount: number;
   received: number;
+  /** The most an open refund can be, given the purchase's other refunds. */
+  refundLimit?: number;
   dueDate?: string | null;
   note?: string;
   status: 'waiting' | 'overdue' | 'received' | 'closed';
@@ -70,6 +72,15 @@ export const totalOwed = (list: ExpectedPayment[]) =>
 /** What a purchase cost after the money that came back for it. */
 export const netCost = (cost: number, list: ExpectedPayment[]) =>
   Math.round((cost - list.reduce((sum, e) => sum + e.received, 0)) * 100) / 100;
+/** What is left of a purchase to expect back, after its open refunds. */
+export const refundRoom = (cost: number, purchase: string, list: ExpectedPayment[]) =>
+  Math.max(
+    0,
+    list.reduce(
+      (left, e) => (e.kind === 'refund' && e.status !== 'closed' && e.transaction?.id === purchase ? left - Math.round(e.amount * 100) : left),
+      Math.round(cost * 100)
+    )
+  ) / 100;
 export const overdueBy = (due: string, today: string) => Math.round((Date.parse(today) - Date.parse(due)) / 86400000);
 /** A week from today, for giving it more time. */
 export const nextWeek = (today: string) => new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);

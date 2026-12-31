@@ -1,5 +1,5 @@
 import { apiClient, LoadingState } from '@/utils';
-import { isStatementJob } from '../jobTree';
+import { isReceiptJob, isStatementJob } from '../jobTree';
 import type { RootState } from '@/app/store';
 import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { JobDetail, JobFilters, JobList, JobsState, JobUpdate } from '../types/job.types';
@@ -23,6 +23,7 @@ const initialState: JobsState = {
   liveVersion: 0,
   latest: {},
   statementVersion: 0,
+  receiptVersion: 0,
   details: {},
   detailLoading: LoadingState.IDLE,
   actingJobId: null,
@@ -85,6 +86,11 @@ const jobSlice = createSlice({
       if (isStatementJob(type) && status !== 'queued' && status !== 'running') {
         state.statementVersion += 1;
       }
+      // Any step, since a failed reading is saved before its retry is queued,
+      // but not what it is doing meanwhile.
+      if (isReceiptJob(type) && !progress) {
+        state.receiptVersion += 1;
+      }
       for (const tree of state.list?.trees ?? []) {
         const job = tree.jobs.find((candidate) => candidate.id === jobId);
         if (!job) continue;
@@ -102,6 +108,7 @@ const jobSlice = createSlice({
       state.liveVersion += 1;
       // Updates may have been missed while the socket was down.
       state.statementVersion += 1;
+      state.receiptVersion += 1;
     },
     jobDetailsCleared: (state) => {
       state.details = {};

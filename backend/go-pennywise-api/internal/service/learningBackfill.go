@@ -67,7 +67,7 @@ func (s *LearningBackfill) Status(ctx context.Context) (model.LearningStats, err
 // each item costs two LLM round-trips against a local model, so even a small
 // page runs far past the proxy's request timeout. Progress is durable rather
 // than streamed -- every item stamps learned_at or learn_error as it finishes --
-// so callers poll GET /api/predictions/learning to follow along.
+// so GET /api/predictions/learning says how far it is.
 func (s *LearningBackfill) Start(
 	ctx context.Context,
 	req model.LearningBackfillRequest,

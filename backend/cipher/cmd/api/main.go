@@ -160,7 +160,7 @@ func main() {
 		LLMResolver:  llmResolver,
 		PennywiseAPI: pennywiseHttpTransport,
 		Events:       chatEvents,
-	}, database.Agent)
+	}, database.Agent, sharedFactory.NewRunStops(redisClient))
 
 	agentHandler := handler.NewAgentHandler(agentService)
 
@@ -269,8 +269,9 @@ func main() {
 	go func() {
 		defer close(workerDone)
 		err := worker.Setup(ctx, worker.WorkerDeps{
-			Queues: cfg.JobQueues,
-			Broker: broker,
+			Queues:    cfg.JobQueues,
+			Broker:    broker,
+			Telemetry: tel,
 			Messages: worker.MessageDeps{
 				Broker:            broker,
 				Pipeline:          messagePipeline,

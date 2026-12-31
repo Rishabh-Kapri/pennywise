@@ -66,7 +66,7 @@ func (f *fakeJobStore) Overview(_ context.Context, scope job.JobScope, _ time.Ti
 
 func (f *fakeJobStore) RetryDead(_ context.Context, id uuid.UUID, actor string) (*job.Job, error) {
 	f.retried, f.actor = append(f.retried, id), actor
-	return nil, nil
+	return f.jobs[id], nil
 }
 
 func (f *fakeJobStore) RetryDeadByCode(_ context.Context, scope job.JobScope, code, actor string, limit int) (int, error) {
@@ -82,7 +82,7 @@ func (f *fakeJobStore) Dismiss(_ context.Context, ids []uuid.UUID) error {
 
 func (f *fakeJobStore) CancelJob(_ context.Context, id uuid.UUID, actor string) (*job.Job, error) {
 	f.canceled, f.actor = append(f.canceled, id), actor
-	return nil, nil
+	return f.jobs[id], nil
 }
 
 type fakeConnections struct {

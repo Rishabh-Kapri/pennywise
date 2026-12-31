@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -20,8 +22,10 @@ type ConnectionHub interface {
 	// left the budget, so they must stop receiving its events.
 	DisconnectUser(budgetId uuid.UUID, userId uuid.UUID)
 	GetSocketSessions(budgetId uuid.UUID) map[*Client]bool
-	// broadcast a budget event to all users
+	// broadcast a budget event to all users, or only to UserID when it is set
 	Broadcast(mesage sharedModel.Message, client *Client)
+	// BroadcastAll sends an event with no data to every client of every budget.
+	BroadcastAll(eventName string)
 	// handleBroadcastMessages()
 }
 
@@ -154,9 +158,10 @@ func (r *connectionHub) broadcastToRoom(roomID string, message sharedModel.Messa
 	}
 }
 
-// jobUpdateWait is how long one client can hold up a job update. Updates only
-// prompt a reload, so a stuck client just misses them.
-const jobUpdateWait = 100 * time.Millisecond
+// hintWait is how long one client can hold up an event that only prompts a
+// reload. Clients don't poll, so one that misses an event is disconnected: it
+// reloads what it shows when it connects again.
+const hintWait = 100 * time.Millisecond
 
 // snapshotClients copies the set so it can be walked without the lock.
 func snapshotClients(clients map[*Client]bool) []*Client {
@@ -169,31 +174,49 @@ func snapshotClients(clients map[*Client]bool) []*Client {
 
 // deliver sends message to c, waiting at most wait (0 means until it's taken).
 // UnregisterClient closes Send, and a client can disconnect mid-broadcast, so a
-// send on the closed channel is expected.
-func deliver(c *Client, message sharedModel.Message, wait time.Duration) {
+// send on the closed channel is expected. False: the client didn't get it.
+func deliver(c *Client, message sharedModel.Message, wait time.Duration) (sent bool) {
 	defer func() { _ = recover() }()
 	if wait == 0 {
 		c.Send <- message
-		return
+		return true
 	}
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
 	case c.Send <- message:
+		return true
 	case <-timer.C:
+		return false
 	}
 }
 
 func (r *connectionHub) broadcastToBudget(budgetID string, message sharedModel.Message) {
 	wait := time.Duration(0)
-	if message.EventName == sharedModel.EventJobUpdate {
-		wait = jobUpdateWait
+	switch message.EventName {
+	case sharedModel.EventJobUpdate, sharedModel.EventAlertsUpdate,
+		sharedModel.EventAgentRunEnded, sharedModel.EventResync:
+		wait = hintWait
 	}
 	r.mu.RLock()
 	clients := snapshotClients(r.connections[message.BudgetID])
 	r.mu.RUnlock()
 	for _, c := range clients {
-		deliver(c, message, wait)
+		if message.UserID != nil && *message.UserID != c.UserID {
+			continue
+		}
+		if !deliver(c, message, wait) {
+			r.UnregisterClient(c)
+		}
+	}
+}
+
+func (r *connectionHub) BroadcastAll(eventName string) {
+	r.mu.RLock()
+	budgets := slices.Collect(maps.Keys(r.connections))
+	r.mu.RUnlock()
+	for _, budgetID := range budgets {
+		r.broadcastToBudget(budgetID.String(), sharedModel.Message{EventName: eventName, BudgetID: budgetID})
 	}
 }
 

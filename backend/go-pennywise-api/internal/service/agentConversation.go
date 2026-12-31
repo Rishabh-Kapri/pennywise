@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/ports/repository"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/utils"
@@ -17,6 +18,8 @@ import (
 type AgentConversations struct {
 	Repo repository.AgentRepository
 	Tx   repository.DBTxn
+	// Stops ends the answer being written in a chat that is deleted.
+	Stops RunStopper
 }
 
 func (s AgentConversations) GetConversations(ctx context.Context) ([]sharedModel.AgentConversation, error) {
@@ -74,9 +77,27 @@ func (s AgentConversations) DeleteConversation(ctx context.Context, conversation
 		return err
 	}
 
-	return s.Tx.Do(ctx, func(ctx context.Context) error {
+	var runs []sharedModel.AgentRun
+	err = s.Tx.Do(ctx, func(ctx context.Context) error {
+		var err error
+		if runs, err = s.Repo.GetAllConversationRuns(ctx, conversationID); err != nil {
+			return err
+		}
 		return s.Repo.DeleteConversation(ctx, conversationID, userID, budgetID)
 	})
+	if err != nil {
+		return err
+	}
+	// An answer being written for it has nowhere to go.
+	for _, run := range runs {
+		if terminalAgentRunStatus(run.Status) {
+			continue
+		}
+		if err := s.Stops.Stop(ctx, run.ID); err != nil {
+			logger.Logger(ctx).Warn("stop not announced", "runId", run.ID, "error", err)
+		}
+	}
+	return nil
 }
 
 func (s AgentConversations) UpdateConversation(
