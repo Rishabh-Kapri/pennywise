@@ -8,7 +8,7 @@ import styles from './TryItOut.module.css';
 function options({ kinds, task, ways }: PickDef, models: AIModel[]) {
   const fits = models.filter((m) => kinds.includes(m.kind) && !(task && privacyRule(m, m.privacy, task).mode === 'off'));
   if (!ways) return fits.map((m) => ({ value: m.id, label: m.slug }));
-  return fits.flatMap((m) => ways.map((way) => ({ value: `${m.id}/${way.adapter}`, label: `${m.slug}, from ${way.label}` })));
+  return fits.flatMap((m) => ways.map((way) => ({ value: `${m.id}/${way.adapter}`, label: `${way.label}: ${m.slug}` })));
 }
 
 export function ModelPicks({

@@ -30,9 +30,10 @@ export interface PickDef {
   ways?: { adapter: string; label: string }[];
 }
 
+/** From the PDF's own text, or from pictures of its pages, for a scan. */
 const READERS = [
-  { adapter: 'llm', label: "the PDF's text" },
-  { adapter: 'glm_ocr', label: 'pictures of the pages' },
+  { adapter: 'llm', label: 'Text' },
+  { adapter: 'glm_ocr', label: 'Pictures' },
 ];
 
 const STATEMENT_PICKS: PickDef[] = [

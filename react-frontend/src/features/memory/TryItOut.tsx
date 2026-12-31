@@ -201,6 +201,9 @@ export function TryItOut() {
           />
         )}
         <ModelPicks picks={picks} models={models} picked={picked} onPick={(step, value) => setPicked({ ...picked, [step]: value })} />
+        {picks.some((pick) => pick.ways) && (
+          <p className={styles.muted}>Text reads what is stored in the PDF. Pictures looks at the pages, which a scan needs.</p>
+        )}
         {modelsFailed && <p className={styles.muted}>Couldn't load your models, so only the usual ones can be used.</p>}
         {problem && <p role="alert">{problem}</p>}
         <div className={styles.actions}>

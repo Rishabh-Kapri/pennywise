@@ -153,8 +153,8 @@ test('a model says what a file is, and the person can correct it', async ({ page
   await form.getByLabel("PDF, photo or a bank's CSV").setInputFiles({ name: 'december.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 made up') });
   await form.getByLabel('PDF password (optional)').fill('hunter2');
   // Each reader is a way to use the same model.
-  await expect(form.getByLabel(/^Read the statement/).getByRole('option')).toHaveText(['Your usual model', "gemma-home, from the PDF's text", 'gemma-home, from pictures of the pages']);
-  await form.getByLabel(/^Read the statement/).selectOption({ label: "gemma-home, from the PDF's text" });
+  await expect(form.getByLabel(/^Read the statement/).getByRole('option')).toHaveText(['Your usual model', 'Text: gemma-home', 'Pictures: gemma-home']);
+  await form.getByLabel(/^Read the statement/).selectOption({ label: 'Text: gemma-home' });
   await form.getByRole('button', { name: 'Try it' }).click();
   await expect(page.getByText('Because: a letter from a bank')).toBeVisible();
   await page.getByRole('button', { name: 'Read it as a statement' }).click();
