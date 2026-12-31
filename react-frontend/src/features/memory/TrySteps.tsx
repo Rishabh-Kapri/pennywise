@@ -1,9 +1,11 @@
-import { useState, type ReactNode } from 'react';
-import { CaretRight, CheckCircle, CircleNotch, WarningCircle } from '@phosphor-icons/react';
+import type { ReactNode } from 'react';
+import { CheckCircle, CircleNotch, WarningCircle } from '@phosphor-icons/react';
 import { useAppSelector } from '@/app/hooks';
-import { filterText, requestParts, splitHidden, type SentRequest } from '@/features/jobs/sentRequest';
 import { rupees } from '@/features/transactions/split';
-import { formatConfidence, formatTokens, formatUsd } from '@/utils/format';
+import { formatConfidence } from '@/utils/format';
+import { TryCalls } from './TryCalls';
+import { CaseResults, DecisionView, GatheredView } from './TryDecide';
+import { Fold } from './TryFold';
 import {
   alikeText,
   appliesText,
@@ -20,7 +22,9 @@ import {
   type History,
   type Receipt,
   type Statement,
-  type TryCall,
+  decidedText,
+  isCase,
+  type PlainStep,
   type TryStep,
   type TryVector,
 } from './tryOut';
@@ -31,58 +35,6 @@ type CategoryName = (id?: string) => string;
 function useCategoryName(): CategoryName {
   const categories = useAppSelector((state) => state.categories.allCategories);
   return (id) => (id ? (categories.find((c) => c.id === id)?.name ?? 'A category') : 'No category fits');
-}
-
-function Fold({ label, children }: { label: ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div>
-      <button type="button" className={styles.fold} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <CaretRight size={14} className={open ? styles.caretOpen : styles.caret} />
-        <span>{label}</span>
-      </button>
-      {open && <div className={styles.foldBody}>{children}</div>}
-    </div>
-  );
-}
-
-function Text({ text }: { text: string }) {
-  return (
-    <div className={styles.text}>
-      {splitHidden(text).map((piece, index) => (piece.hidden ? <mark key={index}>{piece.text}</mark> : piece.text))}
-    </div>
-  );
-}
-
-/** One model call: exactly what left, and what came back. */
-function Call({ call }: { call: TryCall }) {
-  const { message, others } = requestParts(call as unknown as SentRequest);
-  const facts = [
-    call.cloud ? 'cloud model' : 'on your server',
-    seconds(call.latencyMs),
-    call.inputTokens !== undefined && `${formatTokens(call.inputTokens)} in, ${formatTokens(call.outputTokens ?? 0)} out`,
-    call.costMicros ? formatUsd(call.costMicros) : '',
-  ].filter(Boolean);
-  return (
-    <Fold
-      label={
-        <>
-          What {call.model} saw and said <span className={styles.muted}>{facts.join(' · ')}</span>
-        </>
-      }
-    >
-      {call.filter && <p className={styles.muted}>{filterText({ filter: call.filter } as SentRequest)}</p>}
-      <h5>Sent</h5>
-      <Text text={message || 'Only the instructions.'} />
-      {others.map((part, index) => (
-        <Fold key={index} label={`The ${part.title}`}>
-          <Text text={part.text} />
-        </Fold>
-      ))}
-      <h5>Answered</h5>
-      <Text text={call.reply || call.error || 'Nothing.'} />
-    </Fold>
-  );
 }
 
 function Facts({ rows }: { rows: [string, ReactNode][] }) {
@@ -235,7 +187,7 @@ function StatementRead({ statement }: { statement: Statement }) {
   );
 }
 
-function Output({ step }: { step: TryStep }) {
+function Output({ step }: { step: PlainStep }) {
   const categoryName = useCategoryName();
   if (!step.output) return null;
   switch (step.step) {
@@ -324,6 +276,10 @@ function Output({ step }: { step: TryStep }) {
         </>
       );
     }
+    case 'gather':
+      return <GatheredView gathered={step.output} />;
+    case 'decide':
+      return <DecisionView decision={step.output} />;
     case 'identify':
       return (
         <>
@@ -373,13 +329,23 @@ function Output({ step }: { step: TryStep }) {
   }
 }
 
-function End({ step }: { step: Extract<TryStep, { step: 'end' }> }) {
+function End({ step }: { step: Extract<PlainStep, { step: 'end' }> }) {
   const categoryName = useCategoryName();
   const end = step.output;
   if (!end) return null;
   return (
     <section className={styles.end} aria-label="What would happen">
-      {'file' in end ? (
+      {'cases' in end ? (
+        <p>
+          {end.right} of {end.cases} right.
+        </p>
+      ) : 'payee' in end ? (
+        <>
+          <p>{decidedText(end)}</p>
+          {end.usual && <p className={styles.muted}>People settled where it goes and nothing is going on, so no model was asked.</p>}
+          {end.review && <p className={styles.muted}>A real one would wait in Review first. {end.review}</p>}
+        </>
+      ) : 'file' in end ? (
         <p>It is neither a statement nor a receipt, so nothing more was read. If that's wrong, choose what it is below.</p>
       ) : 'statement' in end ? (
         <>
@@ -417,9 +383,16 @@ function StepIcon({ state }: { state: TryStep['state'] }) {
 }
 
 /** What it came to, then what each step did, in the order they ran. */
-export function TrySteps({ steps }: { steps: TryStep[] }) {
+export function TrySteps({ steps: all, running }: { steps: TryStep[]; running: boolean }) {
+  const cases = all.filter(isCase);
+  const steps = all.filter((step): step is PlainStep => !isCase(step));
   return (
     <ol className={styles.steps}>
+      {cases.length > 0 && (
+        <li key="cases">
+          <CaseResults steps={cases} running={running} />
+        </li>
+      )}
       {[...steps.filter((s) => s.step === 'end'), ...steps.filter((s) => s.step !== 'end')].map((step) =>
         step.step === 'end' ? (
           <li key="end">
@@ -437,7 +410,7 @@ export function TrySteps({ steps }: { steps: TryStep[] }) {
               {step.state === 'running' && step.doing && <p role="status">{step.doing[0].toUpperCase() + step.doing.slice(1)}</p>}
               {step.error && <p role="alert">{step.error}</p>}
               {step.state !== 'failed' && <Output step={step} />}
-              {step.calls?.map((call, index) => <Call key={index} call={call} />)}
+              <TryCalls calls={step.calls} />
             </div>
           </li>
         ),

@@ -52,6 +52,7 @@ type LLM interface {
 	ports.PredictTxn
 	ports.StatementImport
 	ports.FileIdentifier
+	ports.Decider
 }
 
 func NewLLMAdapter(cfg Config) LLM {

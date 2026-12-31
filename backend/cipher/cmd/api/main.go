@@ -228,8 +228,10 @@ func main() {
 			Memory: longterm.Merchants{Service: longterm.Service{
 				Store: longterm.ReadOnly(database.Memory), Embedder: ownerEmbedder,
 			}},
-			EmbedWith: ownerEmbedder.EmbedWith,
-			Models:    database.UserLLMModel,
+			Transactions: database.Transaction,
+			Tags:         database.Tag,
+			EmbedWith:    ownerEmbedder.EmbedWith,
+			Models:       database.UserLLMModel,
 		}}
 		budgetApi.POST("/memory/try", tried.Run)
 

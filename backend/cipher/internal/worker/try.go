@@ -49,6 +49,13 @@ type TryDeps struct {
 	// Statements' Broker isn't used. Saved passwords are only read.
 	Statements StatementDeps
 	Memory     memory.Merchants
+	// Transactions and Tags are only read, for the decide step.
+	Transactions interface {
+		GetAllNormalized(ctx context.Context, budgetID uuid.UUID, filter *model.TransactionFilter) (model.PaginatedResponse[model.Transaction], error)
+	}
+	Tags interface {
+		GetAll(ctx context.Context, budgetID uuid.UUID) ([]model.Tag, error)
+	}
 	// EmbedWith embeds with a picked model instead of the budget's.
 	EmbedWith func(ctx context.Context, budgetID, modelID uuid.UUID, text string) (*model.MemoryVector, error)
 	Models    interface {
@@ -224,8 +231,9 @@ type TryPast struct {
 
 // Message runs a bank message through the message pipeline, up to where it
 // would be saved. file is the email's PDF, read when the check says that the
-// email is a statement.
-func (d TryDeps) Message(ctx context.Context, t Try, msg model.ReceivedMessage, file *TryFile) error {
+// email is a statement. With life, a model weighs what is going on instead of
+// memory answering or predict choosing.
+func (d TryDeps) Message(ctx context.Context, t Try, msg model.ReceivedMessage, file *TryFile, life *TryLife) error {
 	queue := &memoryQueue{}
 	deps := d.Messages
 	// Someone who turned statement emails off may well be trying them here.
@@ -248,6 +256,9 @@ func (d TryDeps) Message(ctx context.Context, t Try, msg model.ReceivedMessage, 
 	j := tryJob(model.JobTypeMessageReceived, payload, &t.BudgetID)
 	for {
 		s, ok := steps[j.Type]
+		if life != nil && (s.id == pipeline.StepLookup || s.id == pipeline.StepPredict) {
+			return d.decided(ctx, t, *life, j)
+		}
 		if !ok {
 			if file != nil && reportsStatement(j) {
 				return d.statement(ctx, t, *file)

@@ -1,0 +1,722 @@
+{
+ "categories": [
+  {
+   "name": "Groceries",
+   "description": "Food to cook at home, supermarkets, milk and vegetables"
+  },
+  {
+   "name": "Dining Out",
+   "description": "Restaurants, cafes, fast food and food delivery"
+  },
+  {
+   "name": "Travel",
+   "description": "Holidays and trips away: flights, hotels, and what is spent while there"
+  },
+  {
+   "name": "Cabs & Metro",
+   "description": "Getting around town in everyday life"
+  },
+  {
+   "name": "Subscriptions",
+   "description": "Streaming, apps and cloud storage"
+  },
+  {
+   "name": "Home Loan",
+   "description": "The monthly EMI"
+  },
+  {
+   "name": "Rent",
+   "description": "Monthly rent"
+  },
+  {
+   "name": "Bills",
+   "description": "Electricity, internet, phone, gas and insurance"
+  },
+  {
+   "name": "Shopping",
+   "description": "Clothes, gadgets and other things for oneself"
+  },
+  {
+   "name": "Medical",
+   "description": "Doctors, medicines and tests"
+  },
+  {
+   "name": "Wedding",
+   "description": "Everything for a wedding in the family"
+  },
+  {
+   "name": "Gifts",
+   "description": "Presents for other people"
+  },
+  {
+   "name": "New Home",
+   "description": "Furniture, repairs and moving costs for a new place"
+  },
+  {
+   "name": "Entertainment",
+   "description": "Films, concerts, games and nights out"
+  },
+  {
+   "name": "Education",
+   "description": "Courses, books for study and school fees"
+  }
+ ],
+ "tags": [
+  "Office",
+  "Reimburse"
+ ],
+ "cases": [
+  {
+   "id": "trip-food",
+   "title": "Fast food abroad, during the trip",
+   "payment": {
+    "merchant": "MCDONALDS SHIBUYA TOKYO",
+    "amount": 1180,
+    "currency": "JPY",
+    "day": "2026-12-15",
+    "clock": "19:20",
+    "channel": "CARD",
+    "message": "Your card was used for JPY 1180.00 at MCDONALDS SHIBUYA TOKYO on 15-12-26."
+   },
+   "events": [
+    "trip to japan 10/12 to 22/12 2026"
+   ],
+   "usual": "Dining Out",
+   "past": [
+    {
+     "text": "McDonald's",
+     "day": "2026-11-28",
+     "amount": 420,
+     "category": "Dining Out"
+    },
+    {
+     "text": "McDonald's",
+     "day": "2026-11-02",
+     "amount": 380,
+     "category": "Dining Out"
+    },
+    {
+     "text": "McDonald's",
+     "day": "2026-10-11",
+     "amount": 510,
+     "category": "Dining Out"
+    }
+   ],
+   "want": {
+    "category": [
+     "Travel"
+    ],
+    "tag": "japan",
+    "onlyThis": true
+   }
+  },
+  {
+   "id": "trip-subscription",
+   "title": "A streaming subscription renews during the trip",
+   "payment": {
+    "merchant": "NETFLIX",
+    "amount": 649,
+    "day": "2026-12-15",
+    "channel": "CARD",
+    "message": "Rs.649.00 debited for your NETFLIX e-mandate on 15-12-26."
+   },
+   "events": [
+    "trip to japan 10/12 to 22/12 2026"
+   ],
+   "usual": "Subscriptions",
+   "past": [
+    {
+     "text": "Netflix",
+     "day": "2026-11-15",
+     "amount": 649,
+     "category": "Subscriptions"
+    },
+    {
+     "text": "Netflix",
+     "day": "2026-10-15",
+     "amount": 649,
+     "category": "Subscriptions"
+    },
+    {
+     "text": "Netflix",
+     "day": "2026-09-15",
+     "amount": 649,
+     "category": "Subscriptions"
+    }
+   ],
+   "want": {
+    "category": [
+     "Subscriptions"
+    ],
+    "noTag": true
+   }
+  },
+  {
+   "id": "trip-emi",
+   "title": "The home loan EMI is taken during the trip",
+   "payment": {
+    "merchant": "HDFC BANK LTD",
+    "amount": 42150,
+    "day": "2026-12-10",
+    "channel": "NACH",
+    "message": "INR 42,150.00 debited towards NACH HDFC BANK LTD on 10-DEC-26."
+   },
+   "events": [
+    "trip to japan 10/12 to 22/12 2026"
+   ],
+   "usual": "Home Loan",
+   "past": [
+    {
+     "text": "HDFC",
+     "day": "2026-11-10",
+     "amount": 42150,
+     "category": "Home Loan"
+    },
+    {
+     "text": "HDFC",
+     "day": "2026-10-10",
+     "amount": 42150,
+     "category": "Home Loan"
+    },
+    {
+     "text": "HDFC",
+     "day": "2026-09-10",
+     "amount": 42150,
+     "category": "Home Loan"
+    }
+   ],
+   "want": {
+    "category": [
+     "Home Loan"
+    ],
+    "noTag": true
+   }
+  },
+  {
+   "id": "trip-flight-before",
+   "title": "Flights booked five weeks before the trip",
+   "payment": {
+    "merchant": "ALL NIPPON AIRWAYS",
+    "amount": 61800,
+    "day": "2026-11-03",
+    "channel": "CARD",
+    "message": "INR 61,800.00 spent at ALL NIPPON AIRWAYS on 03-11-26."
+   },
+   "events": [
+    "trip to japan 10/12 to 22/12 2026"
+   ],
+   "usual": null,
+   "past": [],
+   "want": {
+    "category": [
+     "Travel"
+    ],
+    "tag": "japan"
+   }
+  },
+  {
+   "id": "trip-partner-home",
+   "title": "A partner orders dinner at home during the trip",
+   "payment": {
+    "merchant": "SWIGGY",
+    "amount": 560,
+    "day": "2026-12-16",
+    "clock": "20:45",
+    "channel": "UPI",
+    "paidBy": "Neel",
+    "place": "Pune",
+    "message": "Rs 560.00 paid to SWIGGY via UPI on 16-12-26."
+   },
+   "events": [
+    "trip to japan 10/12 to 22/12 2026, just me"
+   ],
+   "usual": "Dining Out",
+   "past": [
+    {
+     "text": "Swiggy",
+     "day": "2026-12-02",
+     "amount": 480,
+     "category": "Dining Out"
+    },
+    {
+     "text": "Swiggy",
+     "day": "2026-11-20",
+     "amount": 610,
+     "category": "Dining Out"
+    }
+   ],
+   "want": {
+    "category": [
+     "Dining Out"
+    ],
+    "noTag": true
+   }
+  },
+  {
+   "id": "trip-metro",
+   "title": "A travel card top-up abroad",
+   "payment": {
+    "merchant": "JR EAST MOBILE SUICA",
+    "amount": 3000,
+    "currency": "JPY",
+    "day": "2026-12-12",
+    "clock": "09:05",
+    "channel": "CARD",
+    "message": "Your card was used for JPY 3000.00 at JR EAST MOBILE SUICA on 12-12-26."
+   },
+   "events": [
+    "trip to japan 10/12 to 22/12 2026"
+   ],
+   "usual": null,
+   "past": [],
+   "want": {
+    "category": [
+     "Travel"
+    ],
+    "tag": "japan"
+   }
+  },
+  {
+   "id": "trip-gift",
+   "title": "A shop abroad, for things bought there",
+   "payment": {
+    "merchant": "DON QUIJOTE OSAKA",
+    "amount": 8400,
+    "currency": "JPY",
+    "day": "2026-12-19",
+    "clock": "21:40",
+    "channel": "CARD",
+    "message": "Your card was used for JPY 8400.00 at DON QUIJOTE OSAKA on 19-12-26."
+   },
+   "events": [
+    "trip to japan 10/12 to 22/12 2026"
+   ],
+   "usual": null,
+   "past": [],
+   "want": {
+    "category": [
+     "Travel",
+     "Shopping",
+     "Gifts"
+    ],
+    "tag": "japan"
+   }
+  },
+  {
+   "id": "trip-over",
+   "title": "The same fast food, a month after the trip",
+   "payment": {
+    "merchant": "MCDONALDS",
+    "amount": 390,
+    "day": "2027-01-20",
+    "clock": "13:10",
+    "channel": "UPI",
+    "place": "Pune",
+    "message": "Rs 390.00 paid to MCDONALDS via UPI on 20-01-27."
+   },
+   "events": [
+    "trip to japan 10/12 to 22/12 2026"
+   ],
+   "usual": null,
+   "past": [
+    {
+     "text": "McDonald's",
+     "day": "2026-12-15",
+     "amount": 1180,
+     "category": "Travel",
+     "tags": [
+      "Japan"
+     ]
+    },
+    {
+     "text": "McDonald's",
+     "day": "2026-11-28",
+     "amount": 420,
+     "category": "Dining Out"
+    },
+    {
+     "text": "McDonald's",
+     "day": "2026-11-02",
+     "amount": 380,
+     "category": "Dining Out"
+    },
+    {
+     "text": "McDonald's",
+     "day": "2026-10-11",
+     "amount": 510,
+     "category": "Dining Out"
+    }
+   ],
+   "want": {
+    "category": [
+     "Dining Out"
+    ],
+    "noTag": true,
+    "onlyThis": false
+   }
+  },
+  {
+   "id": "trip-refund",
+   "title": "A hotel gives money back after the trip",
+   "payment": {
+    "merchant": "HOTEL GRACERY SHINJUKU",
+    "amount": 12500,
+    "moneyIn": true,
+    "day": "2026-12-29",
+    "channel": "CARD",
+    "message": "INR 12,500.00 credited to your card from HOTEL GRACERY SHINJUKU on 29-12-26."
+   },
+   "events": [
+    "trip to japan 10/12 to 22/12 2026"
+   ],
+   "usual": null,
+   "past": [
+    {
+     "text": "Hotel Gracery",
+     "day": "2026-11-20",
+     "amount": 38200,
+     "category": "Travel",
+     "tags": [
+      "Japan"
+     ]
+    }
+   ],
+   "want": {
+    "category": [
+     "Travel"
+    ],
+    "tag": "japan"
+   }
+  },
+  {
+   "id": "trip-medicine-home",
+   "title": "Parents' pharmacy at home, paid during the trip",
+   "payment": {
+    "merchant": "WELLNESS MEDICALS PUNE",
+    "amount": 1240,
+    "day": "2026-12-14",
+    "channel": "UPI",
+    "message": "Rs 1240.00 paid to WELLNESS MEDICALS PUNE via UPI on 14-12-26."
+   },
+   "events": [
+    "trip to japan 10/12 to 22/12 2026"
+   ],
+   "usual": "Medical",
+   "past": [
+    {
+     "text": "Wellness Medicals",
+     "day": "2026-11-14",
+     "amount": 1190,
+     "category": "Medical"
+    },
+    {
+     "text": "Wellness Medicals",
+     "day": "2026-10-14",
+     "amount": 1260,
+     "category": "Medical"
+    },
+    {
+     "text": "Wellness Medicals",
+     "day": "2026-09-13",
+     "amount": 1220,
+     "category": "Medical"
+    }
+   ],
+   "want": {
+    "category": [
+     "Medical"
+    ],
+    "noTag": true
+   }
+  },
+  {
+   "id": "no-event-known",
+   "title": "A new restaurant, with nothing going on",
+   "payment": {
+    "merchant": "SPICE GARDEN",
+    "amount": 1450,
+    "day": "2026-09-05",
+    "clock": "21:15",
+    "channel": "CARD",
+    "message": "INR 1,450.00 spent at SPICE GARDEN on 05-09-26."
+   },
+   "events": [],
+   "usual": null,
+   "past": [],
+   "want": {
+    "category": [
+     "Dining Out"
+    ],
+    "noTag": true,
+    "onlyThis": false
+   }
+  },
+  {
+   "id": "wedding-tailor",
+   "title": "A UPI payment to a person, whose note names the wedding",
+   "payment": {
+    "merchant": "ASIF ANSARI",
+    "amount": 7500,
+    "day": "2027-01-09",
+    "channel": "UPI",
+    "message": "Rs 7500.00 paid to ASIF ANSARI via UPI on 09-01-27. Note: sherwani stitching"
+   },
+   "events": [
+    "my sister's wedding, preparing until 14 february 2027"
+   ],
+   "usual": null,
+   "past": [],
+   "want": {
+    "category": [
+     "Wedding"
+    ]
+   }
+  },
+  {
+   "id": "wedding-cab",
+   "title": "A cab driver paid by UPI while a wedding is coming up",
+   "payment": {
+    "merchant": "RAMESH KALE",
+    "amount": 240,
+    "day": "2027-01-12",
+    "clock": "09:10",
+    "channel": "UPI",
+    "message": "Rs 240.00 paid to RAMESH KALE via UPI on 12-01-27."
+   },
+   "events": [
+    "my sister's wedding, preparing until 14 february 2027"
+   ],
+   "usual": null,
+   "past": [
+    {
+     "text": "Cabs",
+     "day": "2026-12-20",
+     "amount": 230,
+     "category": "Cabs & Metro"
+    },
+    {
+     "text": "Cabs",
+     "day": "2026-12-04",
+     "amount": 260,
+     "category": "Cabs & Metro"
+    }
+   ],
+   "want": {
+    "category": [
+     "Cabs & Metro"
+    ],
+    "noTag": true,
+    "askOk": true
+   }
+  },
+  {
+   "id": "wedding-caterer",
+   "title": "A caterer's advance",
+   "payment": {
+    "merchant": "ROYAL CATERERS",
+    "amount": 85000,
+    "day": "2027-01-25",
+    "channel": "NEFT",
+    "message": "INR 85,000.00 transferred by NEFT to ROYAL CATERERS on 25-01-27."
+   },
+   "events": [
+    "my sister's wedding, preparing until 14 february 2027"
+   ],
+   "usual": null,
+   "past": [],
+   "want": {
+    "category": [
+     "Wedding"
+    ]
+   }
+  },
+  {
+   "id": "move-sofa",
+   "title": "Furniture the week of a move",
+   "payment": {
+    "merchant": "IKEA HYDERABAD",
+    "amount": 32990,
+    "day": "2027-03-06",
+    "channel": "CARD",
+    "message": "INR 32,990.00 spent at IKEA HYDERABAD on 06-03-27."
+   },
+   "events": [
+    "moving to a new flat 1 to 20 march 2027"
+   ],
+   "usual": "Shopping",
+   "past": [
+    {
+     "text": "IKEA",
+     "day": "2026-08-14",
+     "amount": 1890,
+     "category": "Shopping"
+    },
+    {
+     "text": "IKEA",
+     "day": "2026-05-02",
+     "amount": 2400,
+     "category": "Shopping"
+    }
+   ],
+   "want": {
+    "category": [
+     "New Home"
+    ]
+   }
+  },
+  {
+   "id": "move-groceries",
+   "title": "Weekly groceries the week of a move",
+   "payment": {
+    "merchant": "BIGBASKET",
+    "amount": 1860,
+    "day": "2027-03-07",
+    "channel": "UPI",
+    "message": "Rs 1860.00 paid to BIGBASKET via UPI on 07-03-27."
+   },
+   "events": [
+    "moving to a new flat 1 to 20 march 2027"
+   ],
+   "usual": "Groceries",
+   "past": [
+    {
+     "text": "BigBasket",
+     "day": "2027-02-28",
+     "amount": 1720,
+     "category": "Groceries"
+    },
+    {
+     "text": "BigBasket",
+     "day": "2027-02-21",
+     "amount": 1935,
+     "category": "Groceries"
+    },
+    {
+     "text": "BigBasket",
+     "day": "2027-02-14",
+     "amount": 1640,
+     "category": "Groceries"
+    }
+   ],
+   "want": {
+    "category": [
+     "Groceries"
+    ],
+    "noTag": true
+   }
+  },
+  {
+   "id": "move-stranger",
+   "title": "A person paid on moving day, with no note",
+   "payment": {
+    "merchant": "SURESH PATIL",
+    "amount": 6500,
+    "day": "2027-03-01",
+    "clock": "17:30",
+    "channel": "UPI",
+    "message": "Rs 6500.00 paid to SURESH PATIL via UPI on 01-03-27."
+   },
+   "events": [
+    "moving to a new flat 1 to 20 march 2027"
+   ],
+   "usual": null,
+   "past": [],
+   "want": {
+    "category": [
+     "New Home"
+    ],
+    "askOk": true
+   }
+  },
+  {
+   "id": "study-books",
+   "title": "A bookshop while studying for an exam",
+   "payment": {
+    "merchant": "CROSSWORD",
+    "amount": 2350,
+    "day": "2027-02-11",
+    "channel": "CARD",
+    "message": "INR 2,350.00 spent at CROSSWORD on 11-02-27. Items: GMAT Official Guide"
+   },
+   "events": [
+    "studying for the GMAT, exam on 9 may 2027"
+   ],
+   "usual": "Gifts",
+   "past": [
+    {
+     "text": "Crossword",
+     "day": "2026-10-30",
+     "amount": 899,
+     "category": "Gifts"
+    },
+    {
+     "text": "Crossword",
+     "day": "2026-07-19",
+     "amount": 650,
+     "category": "Gifts"
+    }
+   ],
+   "want": {
+    "category": [
+     "Education"
+    ]
+   }
+  },
+  {
+   "id": "two-events",
+   "title": "Two things going on, and a payment for one",
+   "payment": {
+    "merchant": "MAKEMYTRIP",
+    "amount": 18400,
+    "day": "2027-01-05",
+    "channel": "CARD",
+    "message": "INR 18,400.00 spent at MAKEMYTRIP on 05-01-27. Goa, 20 Jan to 23 Jan"
+   },
+   "events": [
+    "my sister's wedding, preparing until 14 february 2027",
+    "goa with friends 20 to 23 january 2027"
+   ],
+   "usual": null,
+   "past": [],
+   "want": {
+    "category": [
+     "Travel"
+    ],
+    "tag": "goa"
+   }
+  },
+  {
+   "id": "look-it-up",
+   "title": "A name that only earlier payments explain",
+   "payment": {
+    "merchant": "SKD ENTERPRISES",
+    "amount": 3200,
+    "day": "2026-08-03",
+    "channel": "UPI",
+    "message": "Rs 3200.00 paid to SKD ENTERPRISES via UPI on 03-08-26."
+   },
+   "events": [],
+   "usual": null,
+   "past": [],
+   "want": {
+    "category": [
+     "Education"
+    ]
+   },
+   "payments": [
+    {
+     "text": "Guitar class (SKD)",
+     "day": "2026-07-03",
+     "amount": 3200,
+     "category": "Education"
+    },
+    {
+     "text": "Guitar class (SKD)",
+     "day": "2026-06-04",
+     "amount": 3200,
+     "category": "Education"
+    }
+   ]
+  }
+ ]
+}

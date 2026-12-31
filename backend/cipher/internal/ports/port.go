@@ -4,6 +4,7 @@ package ports
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
@@ -253,4 +254,16 @@ type FileVerdict struct {
 // or a JPEG or PNG of it when it has none.
 type FileIdentifier interface {
 	IdentifyFile(ctx context.Context, text string, page []byte) (FileVerdict, error)
+}
+
+// Decider is a model that weighs facts and answers in schema's shape. Whoever
+// asks writes the prompt, and passes every word that came from the user or a
+// bank through Hide, all at once, and category names through CategoryText.
+type Decider interface {
+	AskJSON(ctx context.Context, system, user string, schema json.RawMessage) (string, error)
+	// Hide gives texts as the model may see them, and what puts the real words
+	// back into its answer.
+	Hide(texts []string) (shown []string, restore func(string) string)
+	// CategoryText is a category's name or description as the model may see it.
+	CategoryText(text string) string
 }

@@ -10,7 +10,7 @@ export interface Pick {
 
 export interface TryRequest {
   /** `receipt` is a typed one. */
-  kind: 'message' | 'file' | 'receipt' | 'words';
+  kind: 'message' | 'file' | 'receipt' | 'words' | 'cases';
   /** By step. A step left out uses what the budget is set up with. */
   models: Record<string, Pick>;
   source?: 'sms' | 'email';
@@ -22,6 +22,12 @@ export interface TryRequest {
   files?: string[];
   as?: FileKind;
   password?: string;
+  /** A model weighs `events` and `place`, instead of choosing the way it is done today. */
+  agent?: boolean;
+  events?: string[];
+  place?: string;
+  /** The made-up cases go to a cloud model without blanks. */
+  full?: boolean;
 }
 
 export interface TryRun {

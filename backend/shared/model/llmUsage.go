@@ -28,6 +28,7 @@ const (
 	LLMPurposePipelineExtract   LLMUsagePurpose = "pipeline_extract"
 	LLMPurposePipelineVerify    LLMUsagePurpose = "pipeline_verify"
 	LLMPurposePipelinePredict   LLMUsagePurpose = "pipeline_predict"
+	LLMPurposePipelineDecide    LLMUsagePurpose = "pipeline_decide"
 	LLMPurposeStatementExtract  LLMUsagePurpose = "statement_extract"
 	LLMPurposeStatementFallback LLMUsagePurpose = "statement_fallback"
 	LLMPurposeStatementIdentify LLMUsagePurpose = "statement_identify"

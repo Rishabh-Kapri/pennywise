@@ -295,3 +295,36 @@
 .page .run > .actions {
   padding-top: 0.75rem;
 }
+
+.check {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+}
+
+.check > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.caseGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.caseGroup h4 {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.page .caseGroup li {
+  display: block;
+}
+
+.page .caseGroup + .caseGroup {
+  padding-top: 1rem;
+}
