@@ -1,20 +1,25 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   CaretRight,
+  ChatCenteredText,
   CheckCircle,
   CircleNotch,
+  Code,
   EnvelopeSimple,
   FileText,
+  ListChecks,
   Prohibit,
+  Receipt,
   Tray,
   Warning,
+  type Icon,
 } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { ShowFilter } from '../activityFilters';
-import { emailGroup, rowJobs, type EmailGroup, type JobRow } from '../jobTree';
+import { emailGroup, isParked, rowJobs, rowState, type EmailGroup, type JobRow } from '../jobTree';
 import { rowTitle } from '../rowText';
 import type { ListedRun } from '../runGroups';
-import { runMeta, runTitle } from '../runText';
+import { runMeta, runTime, runTitle } from '../runText';
 import { FOLD } from './motion';
 import { RowActions } from './RowActions';
 import { RowDetails } from './RowDetails';
@@ -35,6 +40,26 @@ const SECTIONS: { group: EmailGroup; title: string; icon: ReactNode; openByDefau
   { group: 'skipped', title: 'No new transaction', icon: <Tray size={16} />, openByDefault: false },
   { group: 'cancelled', title: 'Cancelled', icon: <Prohibit size={16} />, openByDefault: false },
 ];
+
+const SOURCE_ICONS: Record<string, Icon> = { sms: ChatCenteredText, api: Code };
+
+function runIcon(run: ListedRun): Icon {
+  if (run.kind === 'statement') return FileText;
+  if (run.kind === 'receipt') return Receipt;
+  if (run.kind === 'other') return ListChecks;
+  return (run.kind === 'message' && SOURCE_ICONS[run.root.source ?? '']) || EnvelopeSimple;
+}
+
+/** How a run of several went, in pictures and counts. */
+function Tally({ groups }: { groups: Record<EmailGroup, JobRow[]> }) {
+  return SECTIONS.filter(({ group }) => groups[group].length > 0).map(({ group, title, icon }) => (
+    <span key={group} className={styles.count} data-group={group} title={title}>
+      {icon}
+      {groups[group].length}
+      <span className={styles.srOnly}> {title.toLowerCase()}</span>
+    </span>
+  ));
+}
 
 /** One sync, import, statement or batch of messages, with everything it handled. */
 export function RunView({
@@ -113,41 +138,46 @@ export function RunView({
     />
   );
 
+  const attention = groups.attention.length > 0;
+  const failed = groups.attention.some((row) => rowState(row) === 'failed');
+  // One message, statement or bill opens right on its details.
+  const only = run.kind !== 'mailbox' && !run.startedAt && run.rows.length === 1 ? run.rows[0] : null;
+  const RunIcon = runIcon(run);
+  const meta = runMeta(run);
+
   return (
-    <section className={run.active ? styles.runActive : undefined}>
+    <section className={styles.run} data-asks={attention || undefined}>
       <button type="button" className={styles.runHeader} aria-expanded={open} onClick={() => setUserOpen(!open)}>
-        <span className={styles.runIcon}>
-          {run.active ? (
-            <CircleNotch size={20} className={parts.spin} />
-          ) : groups.attention.length > 0 ? (
-            <Warning size={20} className={parts.warn} />
-          ) : run.kind === 'statement' || run.kind === 'receipt' ? (
-            <FileText size={20} className={parts.muted} />
-          ) : run.kind === 'other' ? (
-            <CheckCircle size={20} className={parts.muted} />
-          ) : (
-            <EnvelopeSimple size={20} className={parts.muted} />
-          )}
+        <span className={styles.runIcon} data-tone={failed ? 'failed' : attention ? 'attention' : undefined}>
+          {run.active ? <CircleNotch size={20} className={parts.spin} /> : <RunIcon size={20} />}
         </span>
         <span className={styles.runText}>
-          <span className={styles.runTitle}>{runTitle(run, groups.attention.length, groups.created.length)}</span>
-          <span className={styles.runMeta}>{runMeta(run)}</span>
+          <span className={styles.runTitle}>{runTitle(run, groups.attention.length, groups.created.length)}</span>{' '}
+          {meta && <span className={styles.runMeta}>{meta}</span>}
+        </span>
+        <span className={styles.runAside}>
+          {/* Receipts that were all read have said so in the title. */}
+          {!only && !run.active && !(batch && !attention) && <Tally groups={groups} />}
+          <span className={styles.runTime}>{runTime(run)}</span>
         </span>
         <CaretRight size={16} className={`${parts.caret} ${open ? parts.caretOpen : ''}`} />
       </button>
 
       <AnimatePresence initial={false}>
-        {run.active && run.kind === 'mailbox' && <RunProgress key="progress" run={run} current={current} />}
+        {run.active && run.kind === 'mailbox' && (
+          <div key="progress" className={styles.runInset}>
+            <RunProgress run={run} current={current} />
+          </div>
+        )}
       </AnimatePresence>
 
       <AnimatePresence initial={false}>
         {open && (
           <motion.div className={styles.runBodyWrap} {...FOLD}>
-            {(run.kind === 'statement' || run.kind === 'receipt') && run.rows.length === 1 ? (
-              // One statement or bill, so its details sit right under the header.
-              <div className={styles.runBody}>
-                {groups.attention.length > 0 && <RowActions row={run.rows[0]} />}
-                <RowDetails row={run.rows[0]} />
+            {only ? (
+              <div className={styles.runOnly}>
+                {attention && !isParked(only) && <RowActions row={only} />}
+                <RowDetails row={only} />
               </div>
             ) : (
               <div className={styles.runBody}>{shownSections.map(renderSection)}</div>

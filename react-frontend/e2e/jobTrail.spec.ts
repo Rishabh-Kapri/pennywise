@@ -44,7 +44,6 @@ test('an email shows what each step read from it', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/settings?section=jobs');
   await page.getByRole('button', { name: /Transaction created Message/ }).first().click();
-  await page.getByRole('button', { name: /^Payment alert/ }).click();
 
   const fact = (label: string) => page.locator('dl > div', { has: page.getByText(label, { exact: true }) }).locator('dd');
   await expect(page.getByText('Added to your budget')).toBeVisible();
@@ -143,4 +142,45 @@ test('an opened email gets the full width, whatever it came to', async ({ page }
   const width = async (name: RegExp) => (await page.getByRole('button', { name }).boundingBox())!.width;
   expect(await width(/^\[asha\/kitchen-app\]/)).toBe(await width(/^You have done a UPI txn/));
   await shot(page, 'job-wide');
+});
+
+test('a day of jobs reads as one list', async ({ page }) => {
+  const clock = (hour: number, minute = 0) => new Date(2026, 11, 23, hour, minute).toISOString();
+  const text = (id: string, source: string, outcome: string, createdAt: string) => ({
+    rootId: id,
+    jobs: [
+      job(id, 'message.received', { label: `Alert ${id}`, source, payload: message, createdAt }),
+      job(`${id}r`, 'pipeline.report', { parentId: id, label: outcome, payload: { message }, createdAt }),
+    ],
+  });
+  const bill = (id: string, receipt: object, createdAt: string) => ({
+    rootId: id,
+    jobs: [job(id, 'receipt.read', { receipt, createdAt }), job(`${id}s`, 'receipt.save', { parentId: id, receipt, createdAt })],
+  });
+  const attached = (id: string, createdAt: string) => ({
+    rootId: id,
+    jobs: [job(id, 'receipt.read', { createdAt, receipt: { status: 'attached', items: 4, transactionId: 't2', payment: { payee: 'Metro Mart', amount: 255 } } })],
+  });
+  await showJobs(page, [
+    text('a', 'sms', 'transaction_created', clock(13, 28)),
+    text('b', 'sms', 'not_transaction', clock(8, 3)),
+    text('m', 'email', 'transaction_created', clock(13, 9)),
+    text('n', 'email', 'not_transaction', clock(0, 25)),
+    attached('r1', clock(12, 18)),
+    attached('r2', clock(8, 26)),
+    bill('gone', { status: 'removed' }, clock(10, 9)),
+    bill('bill', { status: 'matched', items: 3, transactionId: 't1', payment: { payee: 'Platinum Store', amount: 1249 } }, clock(10, 6)),
+    text('p', 'api', 'needs_review', clock(9, 0)),
+  ]);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/settings?section=jobs');
+  await expect(page.getByRole('button', { name: /1 transaction from 2 messages SMS.*1 transactions created.*1 no new transaction.*8:03.*1:28/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Bill attached to a payment Platinum Store · ₹1,249/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Bill removed Discarded, or its file was deleted/ })).toBeVisible();
+  await shot(page, 'job-list');
+  await page.getByRole('button', { name: /1 transaction from 2 messages SMS/ }).click();
+  await expect(page.getByRole('button', { name: /^Alert a/ })).toBeVisible();
+  await shot(page, 'job-list-open');
+  await page.setViewportSize({ width: 390, height: 1300 });
+  await shot(page, 'job-list-phone');
 });
