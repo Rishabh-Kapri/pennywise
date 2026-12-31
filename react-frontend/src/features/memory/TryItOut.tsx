@@ -3,7 +3,7 @@ import { Button, Input, InputField, Segmented, Select, Textarea } from '@/compon
 import { fetchAIModels, fetchAIProviders } from '@/features/onboarding/api';
 import { usableModels, type AIModel } from '@/features/onboarding/types';
 import { ModelPicks } from './ModelPicks';
-import { KIND_NOTES, KINDS, parseItems, PICKS, type FileKind, type PickDef, type TryKind } from './tryOut';
+import { KIND_NOTES, KINDS, parseItems, PICKS, scoreText, type FileKind, type PickDef, type TryKind } from './tryOut';
 import { TrySteps } from './TrySteps';
 import { useTry, type Pick, type TryRequest, type TryRun } from './useTry';
 import styles from './TryItOut.module.css';
@@ -24,6 +24,8 @@ const tooLarge = (files: File[]) => files.reduce((sum, file) => sum + file.size,
 
 const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
 
+const isCsv = (file: File) => file.type === 'text/csv' || /\.csv$/i.test(file.name);
+
 /** What a finished run of a file can be read as instead. */
 function otherKinds({ request, steps, running }: TryRun): FileKind[] {
   if (running || !request.files?.length) return [];
@@ -32,8 +34,9 @@ function otherKinds({ request, steps, running }: TryRun): FileKind[] {
   return (['statement', 'receipt'] as const).filter((kind) => kind !== said);
 }
 
-/** The score of a run of the made-up cases, to compare models by. */
-function caseNote({ request, steps }: TryRun): string {
+/** How well a run did where the right answer is known, to compare models by. */
+function scoreNote({ request, steps }: TryRun): string {
+  if (request.bankCsv) return steps.flatMap((step) => (step.step === 'end' && step.output && 'compared' in step.output && step.output.compared ? [scoreText(step.output.compared)] : []))[0] ?? '';
   if (request.kind !== 'cases') return '';
   const end = steps.flatMap((step) => (step.step === 'end' && step.output && 'cases' in step.output ? [step.output] : []))[0];
   return [end && `${end.right} of ${end.cases} right`, request.full ? '' : 'blanks on for cloud models'].filter(Boolean).join(' · ');
@@ -50,7 +53,8 @@ export function TryItOut() {
   const [words, setWords] = useState('');
   const [shop, setShop] = useState('');
   const [lines, setLines] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
+  const [chosenFiles, setChosenFiles] = useState<File[]>([]);
+  const [bankCsv, setBankCsv] = useState<File>();
   const [as, setAs] = useState<FileKind | ''>('');
   const [password, setPassword] = useState('');
   const [problem, setProblem] = useState('');
@@ -71,6 +75,12 @@ export function TryItOut() {
       current = false;
     };
   }, []);
+
+  // A CSV chosen together with the PDF is there to compare with.
+  const beside = chosenFiles.some(isPdf) ? chosenFiles.find(isCsv) : undefined;
+  const files = chosenFiles.filter((file) => file !== beside);
+  const comparable = kind === 'file' && as !== 'receipt' && files.length === 1 && isPdf(files[0]);
+  const csv = comparable ? (beside ?? bankCsv) : undefined;
 
   const emailed = kind === 'message' && source === 'email' ? attached : undefined;
   const picks: PickDef[] =
@@ -108,8 +118,9 @@ export function TryItOut() {
       return [{ ...base, kind, text: words }, short(words.trim())];
     }
     if (files.length > 0) {
-      if (tooLarge(files)) return `Those files are over ${MAX_FILES_MB} MB together.`;
-      return [{ ...base, kind, files: await Promise.all(files.map(base64)), ...(as ? { as } : {}) }, files.map((file) => file.name).join(', ')];
+      if (tooLarge(csv ? [...files, csv] : files)) return `Those files are over ${MAX_FILES_MB} MB together.`;
+      const extra = { ...(as ? { as } : {}), ...(csv ? { bankCsv: await base64(csv) } : {}) };
+      return [{ ...base, kind, files: await Promise.all(files.map(base64)), ...extra }, files.map((file) => file.name).join(', ')];
     }
     const { items, problem: wrong } = parseItems(lines);
     if (wrong) return wrong;
@@ -129,8 +140,8 @@ export function TryItOut() {
 
   // The person knows better than the model: the same file, read as what they say.
   const readAs = (run: TryRun, right: FileKind) => {
-    const { files: same, models: used, password: typed } = run.request;
-    void start({ kind: 'file', files: same, models: used, as: right, ...(typed ? { password: typed } : {}) }, run.title, run.models);
+    const { files: same, models: used, password: typed, bankCsv: sameCsv } = run.request;
+    void start({ kind: 'file', files: same, models: used, as: right, ...(typed ? { password: typed } : {}), ...(sameCsv && right === 'statement' ? { bankCsv: sameCsv } : {}) }, run.title, run.models);
   };
 
   return (
@@ -199,7 +210,7 @@ export function TryItOut() {
           <>
             <label className={styles.file}>
               <span>PDF, photo or a bank's CSV</span>
-              <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf,text/csv,.csv" multiple onChange={(e) => setFiles([...(e.target.files ?? [])].slice(0, 4))} />
+              <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf,text/csv,.csv" multiple onChange={(e) => setChosenFiles([...(e.target.files ?? [])].slice(0, 4))} />
             </label>
             {files.length > 0 && (
               <label className={styles.file}>
@@ -211,6 +222,13 @@ export function TryItOut() {
                 </Select>
               </label>
             )}
+            {comparable && !beside && (
+              <label className={styles.file}>
+                <span>The same statement as the bank's CSV, to compare with (optional)</span>
+                <input type="file" accept="text/csv,.csv" onChange={(e) => setBankCsv(e.target.files?.[0])} />
+              </label>
+            )}
+            {csv && <p className={styles.muted}>What is read from {files[0].name} will be compared with {csv.name}, row by row.</p>}
             {files.length === 0 && (
               <>
                 <InputField label="Shop (optional)" value={shop} maxLength={100} onChange={(e) => setShop(e.target.value)} />
@@ -270,7 +288,7 @@ export function TryItOut() {
         <details key={run.id} className={styles.run} open={index === 0 || undefined}>
           <summary>
             <span className={styles.runTitle}>{run.title}</span>
-            <span className={styles.muted}>{[run.models.join(', ') || 'Your usual models', caseNote(run)].filter(Boolean).join(' · ')}</span>
+            <span className={styles.muted}>{[run.models.join(', ') || 'Your usual models', scoreNote(run)].filter(Boolean).join(' · ')}</span>
           </summary>
           <TrySteps steps={run.steps} running={run.running} />
           {run.error && <p role="alert">{run.error}</p>}

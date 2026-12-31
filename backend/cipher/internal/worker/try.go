@@ -76,6 +76,9 @@ type TryFile struct {
 	Data     []byte
 	As       ports.FileKind
 	Password string
+	// BankCSV is the bank's own export of the same statement, to check the
+	// reading against. Nil when there is none.
+	BankCSV []byte
 }
 
 type TryState string
@@ -97,6 +100,7 @@ const (
 	tryStepIdentify  = "identify" // what kind of file it is
 	tryStepStatement = "statement.extract"
 	tryStepReread    = "statement.fallback"
+	tryStepCompare   = "compare" // with the bank's own CSV
 )
 
 // TryStep is told twice: when the step starts, and when it is over.

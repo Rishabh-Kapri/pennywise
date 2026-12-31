@@ -22,6 +22,8 @@ export interface TryRequest {
   files?: string[];
   as?: FileKind;
   password?: string;
+  /** Base64 of the bank's own CSV of the statement, to compare with. */
+  bankCsv?: string;
   /** A model weighs `events` and `place`, instead of choosing the way it is done today. */
   agent?: boolean;
   events?: string[];

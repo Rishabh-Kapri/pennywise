@@ -29,6 +29,10 @@
   width: 100%;
 }
 
+.form > [role='radiogroup'] {
+  flex-wrap: wrap;
+}
+
 .muted {
   max-width: 68ch;
   color: var(--color-text-secondary);
@@ -254,8 +258,9 @@
   overflow-wrap: anywhere;
 }
 
-/* What the privacy filter put in place of a real value. */
-.page .text mark {
+/* What the privacy filter put in place of a real value, or a value read wrong. */
+.page .text mark,
+.page .wrong {
   padding: 0 0.3em;
   border-radius: 0.3rem;
   background: color-mix(in srgb, var(--color-warning) 22%, transparent);

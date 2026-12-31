@@ -52,6 +52,8 @@ type tryRequest struct {
 	Files    [][]byte       `json:"files"`
 	As       ports.FileKind `json:"as"` // blank: let a model say
 	Password string         `json:"password"`
+	// BankCSV is the bank's own export of the statement, to check the reading.
+	BankCSV []byte `json:"bankCsv"`
 
 	// Agent has a model weigh Events and Place, instead of choosing the
 	// category the way it is done today.
@@ -82,6 +84,9 @@ func (r *tryRequest) problem() string {
 		}
 		if len(r.Files) > tryMaxFiles {
 			return "That is too much for one receipt."
+		}
+		if len(r.BankCSV) > 0 && len(r.Files) > 1 {
+			return "Compare one statement at a time."
 		}
 		switch r.As {
 		case ports.FileStatement:
@@ -119,7 +124,7 @@ func (r *tryRequest) problem() string {
 func (r *tryRequest) files() []worker.TryFile {
 	out := make([]worker.TryFile, len(r.Files))
 	for i, data := range r.Files {
-		out[i] = worker.TryFile{Data: data, As: r.As, Password: r.Password}
+		out[i] = worker.TryFile{Data: data, As: r.As, Password: r.Password, BankCSV: r.BankCSV}
 	}
 	return out
 }

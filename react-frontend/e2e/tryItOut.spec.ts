@@ -132,7 +132,7 @@ test('words show how close they are to what is remembered, and a failure is said
 const statement = (addsUp: boolean, reasons?: string[]) => ({
   addsUp, reasons,
   sections: [{ accountLabel: 'Everyday Bank', accountNumber: 'XX4523', kind: 'bank', periodStart: '2026-12-01', periodEnd: '2026-12-31', openingBalance: 1000, closingBalance: 1300,
-    rows: [{ date: '2026-12-03', description: 'RENT', payee: 'Rent', amount: 200, direction: 'debit', balance: 800 }, { date: '2026-12-09', description: 'SALARY', payee: 'Employer', amount: 500, direction: 'credit', balance: 1300 }] }],
+    rows: [{ date: '2026-12-03', description: 'RENT', payee: 'Rent', amount: 200, direction: 'debit', balance: 800, rewardPoints: 24 }, { date: '2026-12-09', description: 'SALARY', payee: 'Employer', amount: 500, direction: 'credit', balance: 1300 }] }],
 });
 
 test('a model says what a file is, and the person can correct it', async ({ page }) => {
@@ -165,6 +165,7 @@ test('a model says what a file is, and the person can correct it', async ({ page
   await expect(first).toContainText('reads only a bank’s CSV, so a model read this PDF instead');
   await page.getByRole('listitem', { name: 'Read it again' }).getByRole('button', { name: '2 rows' }).click();
   await expect(page.getByRole('cell', { name: 'SALARY' })).toBeVisible();
+  await expect(page.getByRole('row', { name: /RENT/ }).getByRole('cell').last()).toHaveText('24');
   await page.screenshot({ path: 'test-results/try-statement.png', fullPage: true });
   const file = Buffer.from('%PDF-1.4 made up').toString('base64');
   const models = { 'statement.extract': { model: 'm-chat', adapter: 'llm' } };
@@ -173,6 +174,63 @@ test('a model says what a file is, and the person can correct it', async ({ page
     { kind: 'file', models, files: [file], password: 'hunter2', as: 'statement' },
   ]);
   await expect(page.locator('details').first().getByRole('button', { name: 'Read it as a receipt' })).toBeVisible();
+});
+
+test('a reading is compared with the bank\'s own CSV, row by row', async ({ page }) => {
+  const row = (date: string, description: string, amount: number, direction = 'debit') => ({ date, description, amount, direction });
+  const rent = row('2026-12-03', 'UPI-RAMESH PATIL-RENT DECEMBER', 20000);
+  const salary = row('2026-12-05', 'NEFT CR-ACME LTD-SALARY', 90000, 'credit');
+  const compared = {
+    rows: 118, right: 114,
+    wrong: [{ bank: rent, read: { ...rent, amount: 2000 }, wrong: ['amount'] }, { bank: salary, read: { ...salary, date: '2026-12-06', direction: 'debit' }, wrong: ['date', 'direction'] },
+      { bank: { ...row('2026-12-09', 'BOOK SHOP', 1200), rewardPoints: 24 }, read: { ...row('2026-12-09', 'BOOK SHOP', 1200), rewardPoints: 12 }, wrong: ['points'] }],
+    missing: [row('2026-12-31', 'UPI-TEA STALL-tea@ybl', 20)], extra: [row('2026-12-04', 'CLOSING BALANCE', 555)],
+    bankFrom: '2026-12-01', bankTo: '2026-12-31', readFrom: '2026-12-01', readTo: '2026-12-30',
+  };
+  const { asked } = await open(page, () => [
+    { step: 'statement.extract', state: 'done', ms: 41000, output: statement(false) },
+    { step: 'compare', state: 'done', ms: 3, output: { first: compared } },
+    { step: 'end', state: 'done', output: { statement: statement(false), kept: 'statement.extract', compared } },
+  ]);
+  await page.getByRole('radio', { name: 'Statement or receipt' }).click();
+  const form = page.getByRole('form', { name: 'Try it out' });
+  const pdf = { name: 'december.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 made up') };
+  const csv = { name: 'december.csv', mimeType: 'text/csv', buffer: Buffer.from('Date,Narration') };
+  const main = form.getByLabel("PDF, photo or a bank's CSV");
+  const other = form.getByLabel(/The same statement as the bank's CSV/);
+  await expect(other).toHaveCount(0);
+  await main.setInputFiles(pdf);
+  await form.getByRole('combobox', { name: /^What it is/ }).selectOption('receipt');
+  await expect(other).toHaveCount(0);
+  await form.getByRole('combobox', { name: /^What it is/ }).selectOption('statement');
+  await other.setInputFiles(csv);
+  await expect(form.getByText('What is read from december.pdf will be compared with december.csv, row by row.')).toBeVisible();
+  await form.getByRole('button', { name: 'Try it' }).click();
+  await expect(page.getByText("Against the bank's CSV: 114 of 118 rows right, 3 wrong, 1 missing, 1 not in the CSV.")).toBeVisible();
+  await expect(page.locator('summary')).toContainText('114 of 118 rows right');
+  const step = page.getByRole('listitem', { name: "Compare with the bank's CSV" });
+  const wrong = step.getByRole('region', { name: 'Read wrong' });
+  await expect(wrong).toContainText('Amount: ₹20,000, read as ₹2,000');
+  await expect(wrong).toContainText('Date: 5 Dec 2026, read as 6 Dec 2026');
+  await expect(wrong).toContainText('Money: in, read as out');
+  await expect(wrong).toContainText('Reward points: 24, read as 12');
+  await expect(step.getByRole('region', { name: 'Missing' })).toContainText('UPI-TEA STALL-tea@ybl');
+  await expect(step.getByRole('region', { name: 'Not in the CSV' })).toContainText('CLOSING BALANCE');
+  await expect(step).toContainText('If the two files cover different days');
+  await step.screenshot({ path: 'test-results/try-compare.png' });
+
+  // Both chosen at once come to the same.
+  await main.setInputFiles([csv, pdf]);
+  await expect(other).toHaveCount(0);
+  await form.getByRole('button', { name: 'Try it' }).click();
+  await expect(page.locator('details')).toHaveCount(2);
+  const sent = { kind: 'file', models: {}, files: [pdf.buffer.toString('base64')], as: 'statement', bankCsv: csv.buffer.toString('base64') };
+  expect(asked).toEqual([sent, sent]);
+  await page.setViewportSize({ width: 390, height: 1400 });
+  const phoneStep = page.locator('details').first().getByRole('listitem', { name: "Compare with the bank's CSV" });
+  expect((await form.boundingBox())!.width, 'the form fits a phone').toBeLessThan(390);
+  await page.screenshot({ path: 'test-results/try-phone.png' });
+  await phoneStep.screenshot({ path: 'test-results/try-compare-phone.png' });
 });
 
 const japan = { text: 'trip to japan 10/12 to 22/12 2026', start: '2026-12-10T00:00:00Z', end: '2026-12-22T00:00:00Z' };
