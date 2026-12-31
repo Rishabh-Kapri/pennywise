@@ -151,6 +151,8 @@ export function agentAction(message: WebSocketMessage) {
         }
       });
     }
+    case 'note':
+      return text ? appendAgentMessagePart({ ...target, part: { type: 'NOTE', content: text } }) : null;
     case 'title_update':
       return text ? updateAgentConversationTitle({ conversationId, title: text }) : null;
     case 'run_completed':

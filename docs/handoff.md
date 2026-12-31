@@ -50,6 +50,10 @@ A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 ## Log
 
+### 31 December 2026
+
+- **Penny's amounts are checked in code** (`internal/agent/figures`). A rupee amount in an answer that came from neither the tools nor the chat, and isn't a simple sum, difference or monthly share of amounts that did, gets a note under the answer on web and Android. The answer isn't changed and no model is asked. On 171 past answers with amounts, 39 would have had a note (79 of 1,291 amounts). That was measured by counting only; which of them were wrong isn't known. The Android note hasn't been seen on a device.
+
 ### 30 December 2026
 
 - **A chat answer that never ended can't happen the same way again.** `gemma4:26b-a4b-it-qat` repeated one line of its thinking for seven minutes, and Android had no Stop button.

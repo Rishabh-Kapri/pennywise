@@ -65,6 +65,15 @@
 
 .reasoningPart summary { cursor: pointer; }
 
+.note {
+  margin: 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--color-border-muted);
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
 .reasoningPart > div { margin-top: 0.5rem; }
 
 .toolPartPending {

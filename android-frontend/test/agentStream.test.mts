@@ -81,6 +81,13 @@ await test('Stop ends the answer once, whichever says so first', async () => {
   assert.deepEqual(texts(reducer(writing, stopped('COMPLETED'))), ['Hi', 'You spent'], 'it had just finished');
 });
 
+await test('a note goes under the answer and is not part of its text', async () => {
+  const state = chatAfter(event('text_delta', 'You have ₹5,200 left.'), event('note', "₹5,200 isn't a figure Penny looked up."));
+  assert.equal(state.messages.length, 2);
+  assert.equal(state.messages[1].text, 'You have ₹5,200 left.');
+  assert.deepEqual(state.messages[1].parts?.map((part) => part.type), ['TEXT', 'NOTE']);
+});
+
 await test('a tool with nothing to add still finishes', async () => {
   const start = event('tool_call_start', { id: 't1', displayName: 'Checking' });
   assert.equal(chatAfter(start).messages[1].parts?.[0].isPending, true);
