@@ -37,8 +37,8 @@ type JobReceipt struct {
 	// Problem is why it waits, in words for the user.
 	Problem       string     `json:"problem,omitempty"`
 	TransactionID *uuid.UUID `json:"transactionId,omitempty"`
-	// Payment is the one an attached receipt is on, to tell several apart. Nil
-	// once it is deleted.
+	// Payment is the one the receipt is on, to tell several apart. Nil once it
+	// is deleted.
 	Payment *JobPayment `json:"payment,omitempty"`
 }
 
@@ -52,7 +52,7 @@ type jobReceipts struct {
 	user    uuid.UUID
 	uploads map[uuid.UUID]model.ReceiptUploadOutcome
 	askedBy map[uuid.UUID]uuid.UUID // by job
-	// payments are those that attached receipts are on.
+	// payments are those that receipts are on.
 	payments map[uuid.UUID]JobPayment
 }
 
@@ -96,15 +96,18 @@ func (s *JobQueries) receipts(ctx context.Context, jobs []*job.Job) (*jobReceipt
 		}
 		for _, o := range outcomes {
 			found.uploads[o.ID] = o
+			if o.UploadedBy == found.user && o.TransactionID != nil && !o.Deleted {
+				payments = append(payments, *o.TransactionID)
+			}
 		}
 	}
 	if len(reads) > 0 {
 		if found.askedBy, err = s.reads.AskedBy(ctx, budgetID, reads); err != nil {
 			return nil, err
 		}
-		if found.payments, err = s.receiptPayments(ctx, budgetID, payments); err != nil {
-			return nil, err
-		}
+	}
+	if found.payments, err = s.receiptPayments(ctx, budgetID, payments); err != nil {
+		return nil, err
 	}
 	return found, nil
 }
@@ -142,9 +145,7 @@ func (r *jobReceipts) describe(j *job.Job, summary *JobSummary) bool {
 	if p.UploadID == nil {
 		// The payment is the budget's, so anyone may open it.
 		summary.Receipt = &JobReceipt{Status: JobReceiptAttached, TransactionID: &p.TransactionID}
-		if payment, ok := r.payments[p.TransactionID]; ok {
-			summary.Receipt.Payment = &payment
-		}
+		summary.Receipt.Payment = r.payment(p.TransactionID)
 		if asker, ok := r.askedBy[j.ID]; !ok || asker != r.user {
 			return false
 		}
@@ -171,8 +172,18 @@ func (r *jobReceipts) describe(j *job.Job, summary *JobSummary) bool {
 	case u.Problem != "":
 		view.Status, view.Problem = JobReceiptWaiting, u.Problem
 	}
+	if view.TransactionID != nil {
+		view.Payment = r.payment(*view.TransactionID)
+	}
 	summary.Receipt = view
 	return true
+}
+
+func (r *jobReceipts) payment(id uuid.UUID) *JobPayment {
+	if payment, ok := r.payments[id]; ok {
+		return &payment
+	}
+	return nil
 }
 
 // receiptItems reads how many items a finished receipt.read found.

@@ -1,5 +1,6 @@
 import {
   focusJob,
+  isMessageRow,
   isReceiptRow,
   isStatementRow,
   jobLabel,
@@ -38,8 +39,9 @@ export function rowTitle(row: JobRow): string {
   if (first.type === 'mailbox.backfill') return 'Reading the chosen emails';
   if (first.type === 'mailbox.changed') return 'Reading the mailbox';
   if (isStatementRow(row)) return first.label || `Statement from ${formatTime(first.createdAt)}`;
-  if (isReceiptRow(row)) return receiptPayment(row) ?? receiptTitle(row);
-  return first.label || jobLabel(first.type);
+  const at = `at ${formatHourMinute(first.createdAt)}`;
+  if (isReceiptRow(row)) return receiptPayment(row) ?? `${receiptTitle(row)} ${at}`;
+  return first.label || (isMessageRow(row) ? jobLabel(first.type) : `${jobLabel(first.type)} ${at}`);
 }
 
 export function rowStatus(row: JobRow): string {
@@ -81,6 +83,10 @@ export function outcomeNote(outcome: string | null): string {
 export function progressText(progress?: JobProgress): string | null {
   if (!progress?.message) return null;
   return progress.total ? `${progress.message} · ${progress.current ?? 0} of ${progress.total}` : progress.message;
+}
+
+export function formatHourMinute(date: string): string {
+  return new Date(date).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
 export function formatTime(date: string): string {

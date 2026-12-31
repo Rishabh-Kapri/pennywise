@@ -1,6 +1,7 @@
 import type { JobProgress } from './types/job.types';
 import {
   focusJob,
+  isMessageRow,
   isParked,
   isStatementRow,
   isReceiptRow,
@@ -41,8 +42,9 @@ export function rowTitle(row: JobRow): string {
   if (first.type === 'mailbox.backfill') return 'Reading the chosen emails';
   if (first.type === 'mailbox.changed') return 'Reading the mailbox';
   if (isStatementRow(row)) return first.label || `Statement from ${formatHourMinute(first.createdAt)}`;
-  if (isReceiptRow(row)) return receiptPayment(row) ?? receiptTitle(row);
-  return first.label || jobLabel(first.type);
+  const at = `at ${formatHourMinute(first.createdAt)}`;
+  if (isReceiptRow(row)) return receiptPayment(row) ?? `${receiptTitle(row)} ${at}`;
+  return first.label || (isMessageRow(row) ? jobLabel(first.type) : `${jobLabel(first.type)} ${at}`);
 }
 
 /** The short status on the right of a row. */

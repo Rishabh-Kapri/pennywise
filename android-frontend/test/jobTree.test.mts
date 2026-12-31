@@ -1,7 +1,8 @@
 import assert from 'node:assert';
 import { finish, test } from './harness.mts';
-import { buildRows, buildRun, canRunAgain, emailGroup, messageSteps, receiptPayment, receiptReason, receiptsTitle, receiptTitle, shortSteps, type JobRow, type JobRun } from '../src/features/jobs/jobTree.ts';
+import { billsTitle, buildRows, buildRun, canRunAgain, emailGroup, messageSteps, receiptPayment, receiptReason, receiptsTitle, receiptTitle, shortSteps, type JobRow, type JobRun } from '../src/features/jobs/jobTree.ts';
 import { mergeBySource, splitByDay } from '../src/features/jobs/runGroups.ts';
+import { runTitle } from '../src/features/jobs/runText.ts';
 import type { JobSummary, JobTree } from '../src/features/jobs/types.ts';
 
 function job(id: string, type: string, parentId?: string, extra: Partial<JobSummary> = {}): JobSummary {
@@ -119,11 +120,33 @@ await test('a day of receipts folds into one row, and each says which payment it
   const bill = run('bill', 5, { receipt: { status: 'added' } });
   const fold = (...runs: JobRun[]) => mergeBySource(runs);
   const merged = fold(run('c', 9), bill, run('b', 4), run('a', 1));
-  assert.deepEqual(merged.map((r) => r.rows.length), [3, 1], 'a bill keeps its own row');
+  assert.deepEqual(merged.map((r) => r.rows.length), [3, 1], 'a bill is not a receipt');
   assert.equal(receiptsTitle(merged[0].rows), '3 receipts read');
   assert.equal(receiptPayment(merged[0].rows[0]), 'Shop c · ₹255');
   assert.equal(receiptsTitle(fold(run('b', 2, { status: 'queued', attempt: 0 }), run('a', 1))[0].rows), 'Reading 2 receipts, 1 done');
   assert.equal(receiptsTitle(fold(run('b', 2, { status: 'dead' }), run('a', 1))[0].rows), '1 of 2 receipts needs attention');
+});
+
+await test('a day of finished bills folds into one row; one that needs you or is being read stays out', () => {
+  const at = (n: number) => new Date(2026, 11, 31, 10, n).toISOString();
+  const run = (id: string, n: number, status: NonNullable<JobSummary['receipt']>['status'], over: Partial<JobSummary> = {}) =>
+    buildRun({ rootId: id, jobs: [{ ...job(id, 'receipt.read', undefined, { receipt: { status }, ...over }), createdAt: at(n) }] })!;
+  const four = [run('d', 9, 'removed'), run('c', 7, 'matched'), run('b', 6, 'matched'), run('a', 5, 'removed')];
+  const merged = mergeBySource(four);
+  assert.deepEqual(merged.map((r) => r.rows.length), [4]);
+  assert.equal(billsTitle(merged[0].rows), '4 bills: 2 removed, 2 attached to payments');
+  assert.equal(runTitle(merged[0], 0, 2), '4 bills: 2 removed, 2 attached to payments');
+  assert.equal(billsTitle(four.slice(1, 3).flatMap((r) => r.rows)), '2 bills attached to payments');
+
+  const own = [run('g', 12, 'waiting'), run('f', 11, 'reading', { status: 'running' }), run('e', 10, 'reading', { status: 'dead' })];
+  assert.deepEqual(mergeBySource([...own, ...four]).map((r) => r.rows.length), [1, 1, 1, 4]);
+});
+
+await test('a kind of job nobody has named folds too, until one breaks', () => {
+  const run = (id: string, type: string, over: Partial<JobSummary> = {}) => buildRun({ rootId: id, jobs: [job(id, type, undefined, over)] })!;
+  const merged = mergeBySource([run('d', 'something.new'), run('c', 'something.new', { status: 'dead' }), run('b', 'something.else'), run('a', 'something.new')]);
+  assert.deepEqual(merged.map((r) => r.rows.length), [2, 1, 1]);
+  assert.equal(runTitle(merged[0], 0, 0), 'something.new, 2 times');
 });
 
 finish();

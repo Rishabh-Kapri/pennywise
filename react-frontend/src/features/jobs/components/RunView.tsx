@@ -11,7 +11,7 @@ import {
 } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { ShowFilter } from '../activityFilters';
-import { emailGroup, rowJobs, type EmailGroup, type JobRow } from '../jobTree';
+import { emailGroup, rowJobs, sectionTitle, type EmailGroup, type JobRow } from '../jobTree';
 import { rowTitle } from '../rowText';
 import type { ListedRun } from '../runGroups';
 import { runMeta, runTitle } from '../runText';
@@ -79,6 +79,7 @@ export function RunView({
   const flagged = groups.attention.length > 0 && !run.startedAt;
   // Receipts are read one at a time in the background, so a batch stays folded.
   const batch = run.kind === 'receipt' && run.rows.length > 1;
+  const folded = batch || run.kind === 'other';
   const open = userOpen ?? ((run.active && !batch) || flagged || forceOpen || filtering || hasOpenRow);
   // Several rows run at once, and each reports on its own. Stay on one row
   // until it finishes, or the steps on show would jump between them.
@@ -95,20 +96,10 @@ export function RunView({
     <Section
       key={group}
       group={group}
-      title={
-        batch && group === 'skipped'
-          ? 'Receipts read'
-          : run.kind !== 'statement'
-          ? title
-          : group === 'created'
-            ? 'Statements read'
-            : group === 'skipped'
-              ? 'No transactions found'
-              : title
-      }
+      title={sectionTitle(run, group) ?? title}
       icon={icon}
       rows={visible(group)}
-      defaultOpen={openByDefault || filtering || (batch && shownSections.length === 1)}
+      defaultOpen={openByDefault || filtering || (folded && shownSections.length === 1)}
       {...props}
     />
   );

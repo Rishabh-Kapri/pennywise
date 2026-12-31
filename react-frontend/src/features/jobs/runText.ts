@@ -1,4 +1,4 @@
-import { receiptPayment, receiptsTitle, receiptTitle, jobLabel, rowJobs, rowState, statementRowCount } from './jobTree';
+import { billsTitle, isAttachedReceipt, receiptPayment, receiptsTitle, receiptTitle, jobLabel, rowJobs, rowState, statementRowCount } from './jobTree';
 import { formatHourMinute } from './jobTime';
 import { plural, progressText, rowStatus, STATE_LABELS } from './rowText';
 import type { ListedRun } from './runGroups';
@@ -36,8 +36,11 @@ function statementTitle(run: ListedRun, attention: number): string {
 
 export function runTitle(run: ListedRun, attention: number, created: number): string {
   if (run.kind === 'statement') return statementTitle(run, attention);
-  if (run.kind === 'receipt') return run.rows.length > 1 ? receiptsTitle(run.rows) : receiptTitle(run.rows[0]);
-  if (run.kind === 'other') return jobLabel(run.root.type);
+  if (run.kind === 'receipt') {
+    if (run.rows.length === 1) return receiptTitle(run.rows[0]);
+    return isAttachedReceipt(run.rows[0]) ? receiptsTitle(run.rows) : billsTitle(run.rows);
+  }
+  if (run.kind === 'other') return jobLabel(run.root.type) + (run.rows.length > 1 ? `, ${run.rows.length} times` : '');
   if (run.kind === 'message') {
     if (!run.startedAt) return run.doing ?? rowStatus(run.rows[0]);
     const messages = plural(run.emailCount, 'message', 'messages');

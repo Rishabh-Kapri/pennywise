@@ -44,11 +44,11 @@ func TestReceiptJobs(t *testing.T) {
 	}{
 		"added": {
 			&model.ReceiptUploadOutcome{UploadedBy: me, TransactionID: &txn, Items: &items},
-			JobReceipt{Status: JobReceiptAdded, TransactionID: &txn, Items: &items}, true,
+			JobReceipt{Status: JobReceiptAdded, TransactionID: &txn, Items: &items, Payment: &JobPayment{"Mart", 255}}, true,
 		},
 		"matched": {
 			&model.ReceiptUploadOutcome{UploadedBy: me, TransactionID: &txn, Matched: true},
-			JobReceipt{Status: JobReceiptMatched, TransactionID: &txn}, true,
+			JobReceipt{Status: JobReceiptMatched, TransactionID: &txn, Payment: &JobPayment{"Mart", 255}}, true,
 		},
 		"waiting": {
 			&model.ReceiptUploadOutcome{UploadedBy: me, Problem: "The date couldn't be read."},
@@ -74,7 +74,8 @@ func TestReceiptJobs(t *testing.T) {
 				found = append(found, *tt.outcome)
 			}
 			svc := NewJobs(JobDeps{Store: &fakeJobStore{jobs: map[uuid.UUID]*job.Job{j.ID: j}}, Connections: fakeConnections{},
-				Uploads: fakeOutcomes{found: found}, Reads: fakeAskers{}}).Queries
+				Uploads: fakeOutcomes{found: found}, Reads: fakeAskers{},
+				Transactions: fakePayments{txn: model.Transaction{ID: txn, PayeeName: new("Mart"), Amount: -255}}}).Queries
 
 			list, err := svc.List(ctx, JobListInput{})
 			require.NoError(t, err)
