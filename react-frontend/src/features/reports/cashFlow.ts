@@ -90,6 +90,12 @@ export function sumMonthly(monthly: Monthly): number {
   return Object.values(monthly).reduce((sum, value) => sum + value, 0);
 }
 
+// A payment and a later refund can cancel over the range. Keep both months
+// in the chart and in the group treatment even when the total is zero.
+function hasMovement(line: LineSummary): boolean {
+  return Object.values(line.monthly).some((amount) => amount !== 0);
+}
+
 function addInto(target: Monthly, source: Monthly) {
   for (const [month, value] of Object.entries(source)) {
     target[month] = (target[month] ?? 0) + value;
@@ -136,7 +142,7 @@ export function summarizeCashFlow(report: CashFlowReport, overrides: Record<stri
       monthly: payee.amounts,
       activeMonths: months.filter((month) => (payee.amounts[month] ?? 0) > 0).length,
     }))
-    .filter((source) => Math.round(source.total) !== 0)
+    .filter(hasMovement)
     .sort((a, b) => b.total - a.total);
 
   const spendingMonthly = zeroMonthly(months);
@@ -160,11 +166,11 @@ export function summarizeCashFlow(report: CashFlowReport, overrides: Record<stri
             total: sumMonthly(category.amounts),
             monthly: category.amounts,
           }))
-          .filter((category) => Math.round(category.total) !== 0)
+          .filter(hasMovement)
           .sort((a, b) => b.total - a.total),
       };
     })
-    .filter((group) => Math.round(group.total) !== 0)
+    .filter((group) => hasMovement(group) || group.categories.length > 0)
     .sort((a, b) => b.total - a.total);
 
   for (const group of groups) {

@@ -18,7 +18,7 @@ import { RuleEditor } from '../components/RuleEditor';
 
 /** Settings → Recurring: scheduled transactions the API creates when they come due. */
 export function RecurringScreen() {
-  const { rules, sorted, dueCount, today, loading, error, lastRun, filter, setFilter, running, runDue, refreshing, refresh } =
+  const { rules, hasSubscriptions, sorted, dueCount, today, loading, error, lastRun, filter, setFilter, running, runDue, refreshing, refresh } =
     useRecurringRules();
   const [editor, setEditor] = useState<{ form: RuleForm; id: string | null } | null>(null);
 
@@ -54,7 +54,7 @@ export function RecurringScreen() {
       ))}
       {error ? <ErrorNote>{error}</ErrorNote> : null}
 
-      {rules.some((rule) => rule.subscription) ? (
+      {hasSubscriptions ? (
         <ChoiceChips
           options={[
             { value: 'all', label: 'All' },

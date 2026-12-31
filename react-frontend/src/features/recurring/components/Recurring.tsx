@@ -42,6 +42,10 @@ export default function Recurring() {
     }
   }, [dispatch, loading]);
 
+  // The filter chips go with the last subscription, so go back to All with them.
+  const subscriptionCount = rules.filter((rule) => rule.subscription).length;
+  if (onlySubscriptions && subscriptionCount === 0) setOnlySubscriptions(false);
+
   const today = getTodaysDate();
   const dueCount = rules.filter((rule) => isDue(rule, today)).length;
 
@@ -135,12 +139,12 @@ export default function Recurring() {
         </div>
       ) : (
         <>
-        {rules.some((rule) => rule.subscription) && (
+        {subscriptionCount > 0 && (
           <ChipGroup aria-label="Filter">
             <Chip active={!onlySubscriptions} onClick={() => setOnlySubscriptions(false)}>All</Chip>
             <Chip
               active={onlySubscriptions}
-              count={rules.filter((rule) => rule.subscription).length}
+              count={subscriptionCount}
               onClick={() => setOnlySubscriptions(true)}>
               Subscriptions
             </Chip>

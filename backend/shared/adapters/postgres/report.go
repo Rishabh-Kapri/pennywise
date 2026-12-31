@@ -38,9 +38,10 @@ const (
 	onBudgetAccounts = `
 		JOIN budgets b ON b.id = t.budget_id
 		JOIN accounts a ON a.id = t.account_id AND a.budget_id = t.budget_id AND NOT a.deleted AND a.type IN ` + budgetAccountTypes
-	inReport = `
+	inReport = inPeriod + inAccounts
+	inPeriod = `
 		WHERE t.budget_id = @budget AND t.deleted = FALSE AND t.status <> 'REJECTED' AND t.date >= @start AND t.date < @end
-			AND (COALESCE(cardinality(@tags::uuid[]), 0) = 0 OR t.tag_ids && @tags)` + inAccounts
+			AND (COALESCE(cardinality(@tags::uuid[]), 0) = 0 OR t.tag_ids && @tags)`
 	inAccounts = `
 			AND (COALESCE(cardinality(@accounts::uuid[]), 0) = 0 OR t.account_id = ANY(@accounts))`
 	inCategories = `
@@ -160,7 +161,8 @@ func (r *reportRepo) GetNetWorthByMonth(ctx context.Context, q model.ReportParam
 // moved between it and on-budget accounts, read from the on-budget leg. The
 // leg's category is ignored for In/Out; inflows that carry a regular
 // category (not Ready to Assign) are counted separately so the report can
-// say how many were filed that way.
+// say how many were filed that way. The account filter matches either side, so
+// an off-budget account shows its own flows; each leg is still read once.
 func (r *reportRepo) GetTransferFlowRows(ctx context.Context, q model.ReportParams) ([]model.TransferFlowRow, error) {
 	const recategorized = `FILTER (WHERE t.amount > 0 AND t.category_id IS NOT NULL AND (` + isInflow + `) IS NOT TRUE)`
 	return reportRows[model.TransferFlowRow](ctx, r, q, `
@@ -174,7 +176,8 @@ func (r *reportRepo) GetTransferFlowRows(ctx context.Context, q model.ReportPara
 		LEFT JOIN linked_loan_payments lp ON lp.budget_id=t.budget_id AND lp.id=t.transfer_transaction_id
 			AND t.amount<0 AND NOT lp.needs_review
 		JOIN accounts ta ON ta.id = coalesce(lp.account_id,t.transfer_account_id) AND ta.budget_id = t.budget_id AND ta.deleted = FALSE
-		`+inReport+ownedBy("ta.id")+`
+		`+inPeriod+ownedBy("ta.id")+`
+			AND (COALESCE(cardinality(@accounts::uuid[]), 0) = 0 OR t.account_id = ANY(@accounts) OR ta.id = ANY(@accounts))
 			AND ta.type NOT IN `+budgetAccountTypes+`
 		GROUP BY 1, ta.id, ta.name, ta.type, ta.closed
 		ORDER BY month`)

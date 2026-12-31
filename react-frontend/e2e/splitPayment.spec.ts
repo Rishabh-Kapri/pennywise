@@ -12,6 +12,12 @@ test('a payment is split over categories, counted by part and joined again', asy
   const id = saved.id ?? saved[0].id;
   const parts = async () => (await api.get(`transactions/normalized?id=${id}`)).data[0].categoryParts;
   const save = page.getByRole('button', { name: 'Save', exact: true });
+  // The row updates optimistically. Read the stored parts only after the PATCH.
+  const saveAndWait = async () => {
+    const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(`/api/transactions/${id}`));
+    await save.click();
+    expect((await saved).ok()).toBeTruthy();
+  };
   const split = page.getByRole('group', { name: 'Split over categories' });
   const row = page.getByTestId(`transaction-${id}`);
   const pick = async (index: number, category: string) => {
@@ -29,7 +35,7 @@ test('a payment is split over categories, counted by part and joined again', asy
   await expect(split.getByLabel('Amount for part 2')).toHaveValue('1,800');
   await pick(1, second.name);
   await page.screenshot({ path: 'test-results/split-editor.png' });
-  await save.click();
+  await saveAndWait();
   await expect(row).toContainText(new RegExp(`${first.name}\\s\\+ 1 more`));
   expect(await parts()).toEqual([
     { categoryId: first.id, amount: -4200 },
@@ -56,14 +62,14 @@ test('a payment is split over categories, counted by part and joined again', asy
   await pick(2, third.name);
   await split.getByLabel(`Amount for ${third.name}`).fill('500');
   await expect(split.getByLabel(`Amount for ${second.name}`)).toHaveValue('1,500');
-  await save.click();
+  await saveAndWait();
   await expect(row).toContainText(new RegExp(`${first.name}\\s\\+ 2 more`));
   expect((await parts()).map((p: { amount: number }) => p.amount)).toEqual([-4200, -1500, -500]);
 
   // The category cell opens the panel, where the split comes off again.
   await row.getByText('+ 2 more').click();
   await split.getByRole('button', { name: 'Remove split' }).click();
-  await save.click();
+  await saveAndWait();
   await expect(row.getByText(first.name, { exact: true })).toBeVisible();
   expect(await parts()).toBeUndefined();
 });
