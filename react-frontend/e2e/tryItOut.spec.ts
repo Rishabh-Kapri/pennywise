@@ -140,7 +140,7 @@ test('a model says what a file is, and the person can correct it', async ({ page
     body.as === 'statement'
       ? [
           { step: 'statement.extract', state: 'running', doing: 'reading pages with gemma-home, 1 of 2 done' },
-          { step: 'statement.extract', state: 'done', ms: 41000, output: statement(false, ["section 1: rows don't add up to the opening and closing balance"]) },
+          { step: 'statement.extract', state: 'done', ms: 41000, output: { ...statement(false, ["section 1: rows don't add up to the opening and closing balance"]), instead: true } },
           { step: 'statement.fallback', state: 'done', ms: 38000, output: statement(true) },
           { step: 'end', state: 'done', output: { statement: statement(true), kept: 'statement.fallback' } },
         ]
@@ -162,6 +162,7 @@ test('a model says what a file is, and the person can correct it', async ({ page
   await expect(page.getByText(/The second reading was better, so it would wait for you in Reconcile/)).toBeVisible();
   const first = page.locator('details').first().getByRole('listitem', { name: 'Read the statement' });
   await expect(first).toContainText("2 rows, but they couldn't be confirmed.");
+  await expect(first).toContainText('reads only a bank’s CSV, so a model read this PDF instead');
   await page.getByRole('listitem', { name: 'Read it again' }).getByRole('button', { name: '2 rows' }).click();
   await expect(page.getByRole('cell', { name: 'SALARY' })).toBeVisible();
   await page.screenshot({ path: 'test-results/try-statement.png', fullPage: true });

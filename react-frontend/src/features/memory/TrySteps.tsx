@@ -143,6 +143,7 @@ function StatementRead({ statement }: { statement: Statement }) {
   return (
     <>
       <p>{checkText(statement)}</p>
+      {statement.instead && <p className={styles.muted}>Your Pipelines setting for statements reads only a bank’s CSV, so a model read this PDF instead.</p>}
       {statement.reasons?.map((reason) => <p key={reason} className={styles.muted}>{reason[0].toUpperCase() + reason.slice(1)}.</p>)}
       {statement.sections.map((section, index) => (
         <div key={index} className={styles.stepBody}>

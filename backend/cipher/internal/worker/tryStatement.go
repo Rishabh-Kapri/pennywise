@@ -23,6 +23,9 @@ import (
 // maxFirstPage is more than telling a statement from a receipt needs.
 const maxFirstPage = 6000
 
+// csvReader is the adapter that reads a bank's CSV, and nothing else.
+const csvReader = "export"
+
 // TryFileEnd ends a file that is neither a statement nor a receipt.
 type TryFileEnd struct {
 	File ports.FileKind `json:"file"`
@@ -34,6 +37,8 @@ type TryStatement struct {
 	Sections []model.StatementSection `json:"sections"`
 	AddsUp   bool                     `json:"addsUp"`
 	Reasons  []string                 `json:"reasons,omitempty"`
+	// Instead: the budget's own reader can't read PDFs, so a model did.
+	Instead bool `json:"instead,omitempty"`
 }
 
 // TryStatementEnd is the reading that would be kept.
@@ -211,10 +216,20 @@ func (r shownReader) ExtractStatement(ctx context.Context, pdf []byte, passwords
 		var err error
 		if pick, ok := t.Models[r.name]; r.steps.csv {
 			// The only reader for one, whatever the budget reads its PDFs with.
-			ctx = pipeline.WithChoice(ctx, &model.MessageStepChoice{Step: string(r.step), Adapter: "export"})
+			ctx = pipeline.WithChoice(ctx, &model.MessageStepChoice{Step: string(r.step), Adapter: csvReader})
 		} else if ok {
 			if ctx, err = d.Statements.Import.WithModel(ctx, t.BudgetID, r.step, pick); err != nil {
 				return nil, err
+			}
+		}
+		instead := false
+		if _, picked := t.Models[r.name]; !picked && !r.steps.csv {
+			usual, err := d.Statements.Import.Reader(ctx, t.BudgetID, r.step)
+			if err != nil {
+				return nil, err
+			}
+			if instead = usual == csvReader; instead {
+				ctx = pipeline.WithChoice(ctx, &model.MessageStepChoice{Step: string(r.step), Adapter: "llm"})
 			}
 		}
 		reader, err := r.build(ctx, t.BudgetID)
@@ -225,7 +240,9 @@ func (r shownReader) ExtractStatement(ctx context.Context, pdf []byte, passwords
 			return nil, err
 		}
 		*r.kept = &res
-		return shownStatement(res), nil
+		shown := shownStatement(res)
+		shown.Instead = instead
+		return shown, nil
 	})
 	return res, err
 }

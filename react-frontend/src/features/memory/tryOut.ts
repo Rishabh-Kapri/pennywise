@@ -172,6 +172,8 @@ export interface Statement {
   }[];
   addsUp: boolean;
   reasons?: string[];
+  /** The budget's own reader can't read PDFs, so a model did. */
+  instead?: boolean;
 }
 export interface StatementEnd {
   statement: Statement;

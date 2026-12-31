@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"os/exec"
 	"testing"
 
 	"github.com/google/uuid"
@@ -43,6 +44,11 @@ type tryStatements struct {
 	sawPage      *bool
 	picked       map[pipeline.StepID]factory.Pick
 	adapters     *[]string // what the readers were built with
+	usual        string    // the budget's reader
+}
+
+func (s tryStatements) Reader(context.Context, uuid.UUID, pipeline.StepID) (string, error) {
+	return s.usual, nil
 }
 
 func (s tryStatements) Extract(ctx context.Context, _ uuid.UUID) (ports.StatementImport, error) {
@@ -198,4 +204,32 @@ type offSwitch struct{}
 
 func (offSwitch) Enabled(context.Context, uuid.UUID, pipeline.StepID) (bool, error) {
 	return false, nil
+}
+
+func TestAPDFIsReadThoughTheBudgetReadsCSVs(t *testing.T) {
+	for _, usual := range []string{"export", "llm"} {
+		deps, fake := fileDeps("", tryReader{right: true}, nil)
+		fake.usual = usual
+		deps.Statements.Import = fake
+		var steps []TryStep
+		require.NoError(t, deps.File(context.Background(), Try{BudgetID: uuid.New(), Tell: told(&steps)}, []TryFile{{Data: []byte(tryPDF), As: ports.FileStatement}}))
+		require.Equal(t, usual == "export", steps[0].Output.(TryStatement).Instead)
+		require.Equal(t, map[string][]string{"export": {"llm"}, "llm": {""}}[usual], *fake.adapters)
+	}
+}
+
+func TestAFileThatCantBeOpenedSaysWhy(t *testing.T) {
+	if _, err := exec.LookPath("pdftotext"); err != nil {
+		t.Skip("poppler-utils isn't installed")
+	}
+	deps, _ := fileDeps(ports.FileStatement, tryReader{}, nil)
+	var steps []TryStep
+	require.Error(t, deps.File(context.Background(), Try{BudgetID: uuid.New(), Tell: told(&steps)}, []TryFile{{Data: []byte(tryPDF)}}))
+	require.Equal(t, []string{"identify failed"}, names(steps))
+	require.Regexp(t, "^Could not read this PDF: ", steps[0].Error)
+	require.Empty(t, steps[0].Calls)
+
+	// Nothing points at a model's answer when there is none.
+	require.Equal(t, "", tryProblem(errs.New(errs.CodeInternalError, "secret detail")))
+	require.Equal(t, "Could not read page 2.", tryProblem(errs.Wrap(errs.CodeStatementExtractFailed, "could not read page 2", errs.New(errs.CodeInternalError, "x"))))
 }
