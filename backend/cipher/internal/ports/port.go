@@ -194,6 +194,12 @@ type ReceiptReader interface {
 	ReadReceipt(ctx context.Context, pages [][]byte) (model.Receipt, error)
 }
 
+// EmailedReceiptReader also reads a receipt that came as an email's text.
+type EmailedReceiptReader interface {
+	ReceiptReader
+	ReadReceiptText(ctx context.Context, text string) (model.Receipt, error)
+}
+
 // ReceiptSorter gives a receipt's items their category, leaving out those none fits.
 type ReceiptSorter interface {
 	// It also names each in plain words, taking one of known when that is the

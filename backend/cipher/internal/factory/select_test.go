@@ -124,3 +124,26 @@ func TestAttemptsUseTheReceiptsModel(t *testing.T) {
 		t.Fatalf("used %+v", got)
 	}
 }
+
+// Order emails say where someone lives, so no setting sends one to the cloud.
+func TestEmailedReceiptsStayOnTheOwnServer(t *testing.T) {
+	allowed := sharedModel.LLMPrivacy{sharedModel.LLMPrivacyReceipts: {Mode: sharedModel.LLMPrivacyExact}}
+	cloud := sharedModel.UserLLMModel{ID: uuid.New(), Kind: sharedModel.LLMModelChat, Provider: sharedModel.LLMProviderOpenRouter, Slug: "haiku", IsDefault: true, Privacy: allowed}
+	home := sharedModel.UserLLMModel{ID: uuid.New(), Kind: sharedModel.LLMModelChat, Provider: sharedModel.LLMProviderOllama, Slug: "qwen"}
+	source := func(models ...sharedModel.UserLLMModel) stepSource {
+		src, err := loadPipeline(pipeline.ReceiptPipeline, Deps{PipelineSteps: stepOverrides{rows: []sharedModel.PipelineStepOverride{
+			{Pipeline: pipeline.ReceiptPipeline, Step: string(pipeline.StepReceiptRead), ModelID: &cloud.ID, Fallback: new(true)},
+		}}, LLMModels: usableModels{models: models}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return src
+	}
+	got, err := source(cloud, home).attempts(ownServerOnly(context.Background()), uuid.New(), pipeline.StepReceiptRead)
+	if err != nil || len(got) != 1 || got[0].Model.ID != home.ID {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if got, err := source(cloud).attempts(ownServerOnly(context.Background()), uuid.New(), pipeline.StepReceiptRead); err == nil {
+		t.Fatalf("read by %+v", got)
+	}
+}

@@ -49,7 +49,7 @@ func withEarlierChoice(jobs ChildJobs, h jobrunner.HandlerFunc) jobrunner.Handle
 				statement = true
 				continue
 			}
-			if c.Type == model.JobTypeBillSave || c.Type == model.JobTypeRefundSave {
+			if c.Type == model.JobTypeBillSave || c.Type == model.JobTypeRefundSave || c.Type == model.JobTypeReceiptMatch {
 				// It was read but its report wasn't queued yet.
 				continue
 			}

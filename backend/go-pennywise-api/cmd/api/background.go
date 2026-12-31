@@ -63,6 +63,9 @@ func (a *app) runRecurring(ctx context.Context) {
 	if err := a.bills.Refresh(ctx, nil); err != nil {
 		logger.Logger(ctx).Error("bills refresh failed", "error", err)
 	}
+	if err := a.emailedReceipts.MatchAll(ctx); err != nil {
+		logger.Logger(ctx).Error("matching emailed receipts failed", "error", err)
+	}
 	if err := a.alerts.RefreshAll(ctx); err != nil {
 		logger.Logger(ctx).Error("reminders refresh failed", "error", err)
 	}
@@ -89,6 +92,7 @@ func (a *app) startWorker(ctx context.Context) (failed <-chan error, done <-chan
 		Expected:            a.expected,
 		Bills:               a.bills,
 		Receipts:            a.receipts.Matching,
+		Emailed:             a.emailedReceipts,
 		Cleanup:             a.jobServices.Cleanup,
 	}
 	go func() {

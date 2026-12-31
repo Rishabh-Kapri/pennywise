@@ -135,6 +135,7 @@ type Repositories struct {
 	RecurringTransaction repository.RecurringTransactionRepository
 	ReceiptRead          repository.ReceiptReadRepository
 	ReceiptUpload        repository.ReceiptUploadRepository
+	EmailedReceipt       repository.EmailedReceiptRepository
 	Report               repository.ReportRepository
 	StatementImport      repository.StatementImportRepository
 	StatementPassword    repository.StatementPasswordRepository
@@ -206,6 +207,7 @@ func newPostgresRepositories(pool *pgxpool.Pool) *Repositories {
 		Transaction:          postgres.NewTransactionRepository(pool),
 		ReceiptRead:          postgres.NewReceiptReadRepository(pool),
 		ReceiptUpload:        postgres.NewReceiptUploadRepository(pool),
+		EmailedReceipt:       postgres.NewEmailedReceiptRepository(pool),
 		TransactionDocument:  postgres.NewTransactionDocumentRepository(pool),
 		Embedding:            postgres.NewEmbeddingRepository(pool),
 		TransactionEmbedding: postgres.NewTransactionEmbeddingRepository(pool),

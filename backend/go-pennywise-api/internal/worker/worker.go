@@ -35,7 +35,9 @@ type Deps struct {
 	Expected            service.ExpectedPayments
 	// Receipts settles bills added on their own, once cipher has read them.
 	Receipts service.ReceiptMatching
-	Cleanup  *service.JobCleanup
+	// Emailed puts the receipts cipher read from email on their payments.
+	Emailed service.EmailedReceipts
+	Cleanup *service.JobCleanup
 }
 
 // Setup builds the worker on the broker main already opened, registers its
@@ -64,6 +66,7 @@ func Setup(ctx context.Context, deps Deps) error {
 	w.RegisterJobHandler(model.JobTypeBillSave, billSave(deps))
 	w.RegisterJobHandler(model.JobTypeRefundSave, refundSave(deps))
 	w.RegisterJobHandler(model.JobTypeReceiptSave, receiptSave(deps))
+	w.RegisterJobHandler(model.JobTypeReceiptMatch, receiptMatch(deps))
 	w.RegisterJobHandler(model.JobTypeStatementImport, statementImport(deps))
 	w.RegisterJobHandler(model.JobTypeJobsPrune, jobsPrune(deps))
 

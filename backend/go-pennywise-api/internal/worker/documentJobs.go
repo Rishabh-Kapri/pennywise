@@ -96,6 +96,17 @@ func receiptSave(deps Deps) jobrunner.HandlerFunc {
 	})
 }
 
+// receiptMatch handles model.JobTypeReceiptMatch, queued by cipher for a receipt
+// it read from an email. The service makes repeating it safe.
+func receiptMatch(deps Deps) jobrunner.HandlerFunc {
+	return jobrunner.ForBudget(func(
+		ctx context.Context, _ *job.Job, _ uuid.UUID,
+		p model.ReceiptMatchPayload,
+	) (any, error) {
+		return nil, deps.Emailed.Save(ctx, p)
+	})
+}
+
 // jobsPrune handles model.JobTypeJobsPrune. Its result is how many jobs it cleared.
 func jobsPrune(deps Deps) jobrunner.HandlerFunc {
 	return jobrunner.ForBudget(func(

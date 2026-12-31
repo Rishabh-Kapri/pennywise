@@ -116,8 +116,19 @@ function MovableItem({ item, categoryId, onMove }: { item: ReceiptItem; category
   );
 }
 
-/** Reads the receipts attached to a payment and offers the split they suggest. Nothing is saved here. */
-export function ReceiptSplit({ txn, onChange }: { txn: Transaction; onChange: (changes: Partial<Transaction>) => void }) {
+/**
+ * Reads the receipts attached to a payment and offers the split they suggest.
+ * Nothing is saved here. One that came by email was read already (`canRead` off).
+ */
+export function ReceiptSplit({
+  txn,
+  canRead,
+  onChange,
+}: {
+  txn: Transaction;
+  canRead: boolean;
+  onChange: (changes: Partial<Transaction>) => void;
+}) {
   const { canSplit, total, change, nameOf } = useSplit(txn, onChange);
   const canEdit = useCanEdit();
   const { view, read, move, moveError } = useReceipt(txn.id ?? '');
@@ -125,7 +136,7 @@ export function ReceiptSplit({ txn, onChange }: { txn: Transaction; onChange: (c
 
   const suggestion = view.status === 'ready' ? view.suggestion : undefined;
   if (!suggestion) {
-    if (!canEdit) return null;
+    if (!canEdit || !canRead) return null;
     const reading = view.status === 'reading';
     return (
       <div className={styles.start}>
@@ -148,7 +159,7 @@ export function ReceiptSplit({ txn, onChange }: { txn: Transaction; onChange: (c
     <section className={styles.card} aria-label="Split from the receipt">
       <header className={styles.header}>
         <span className={styles.title}>{suggestion.shop || 'From the receipt'}</span>
-        {canEdit && (
+        {canEdit && canRead && (
           <Button variant="ghost" size="sm" onClick={() => void read()}>
             Read again
           </Button>

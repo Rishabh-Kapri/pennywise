@@ -8,6 +8,7 @@ package factory
 
 import (
 	"context"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -16,6 +17,14 @@ import (
 	sharedModel "github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/pipeline"
 )
+
+type ownServerKey struct{}
+
+// ownServerOnly leaves every cloud model out of the steps built under ctx,
+// whatever the owner allows it: for what says where someone lives.
+func ownServerOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, ownServerKey{}, true)
+}
 
 // stepSource picks what a budget runs for each step of one pipeline: the
 // file's default, the budget's override, and the owner's usable models.
@@ -93,6 +102,9 @@ func (s stepSource) attempts(
 	if err != nil {
 		log.Error("loading the owner's models failed", "error", err)
 		return nil, err
+	}
+	if only, _ := ctx.Value(ownServerKey{}).(bool); only {
+		models = slices.DeleteFunc(slices.Clone(models), func(m sharedModel.UserLLMModel) bool { return !m.Local() })
 	}
 	log.Debug("usable models", "count", len(models), "models", describeModels(models))
 

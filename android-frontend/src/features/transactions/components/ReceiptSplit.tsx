@@ -91,15 +91,25 @@ const Items = ({ items }: { items: ReceiptItem[] }) => (
   </>
 );
 
-/** Reads the receipts attached to a payment and offers the split they suggest. Nothing is saved here. */
-export function ReceiptSplit({ transactionId, current, nameOf, onUse, onPick }: ReceiptSplitProps & { transactionId: string }) {
+/**
+ * Reads the receipts attached to a payment and offers the split they suggest.
+ * Nothing is saved here. One that came by email was read already (`canRead` off).
+ */
+export function ReceiptSplit({
+  transactionId,
+  canRead,
+  current,
+  nameOf,
+  onUse,
+  onPick
+}: ReceiptSplitProps & { transactionId: string; canRead: boolean }) {
   const canEdit = useCanEdit();
   const { view, read, move, moveError } = useReceipt(transactionId);
   if (!view) return null;
 
   const suggestion = view.status === 'ready' ? view.suggestion : undefined;
   if (!suggestion) {
-    if (!canEdit) return null;
+    if (!canEdit || !canRead) return null;
     const reading = view.status === 'reading';
     return (
       <View style={layout.gapXs}>
@@ -119,7 +129,7 @@ export function ReceiptSplit({ transactionId, current, nameOf, onUse, onPick }: 
         <AppText weight="medium" numberOfLines={1} style={layout.grow}>
           {suggestion.shop || 'From the receipt'}
         </AppText>
-        {canEdit ? (
+        {canEdit && canRead ? (
           <Button variant="ghost" size="sm" onPress={() => void read()}>
             Read again
           </Button>

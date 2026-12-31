@@ -28,4 +28,10 @@ func (a *app) receiptRoutes(r routes) {
 	receiptGroup.POST("/:id/separate", r.write, uploadHandler.Separate)
 	receiptGroup.POST("/:id/read", r.write, uploadHandler.Again)
 	receiptGroup.DELETE("/:id", r.write, uploadHandler.Clear)
+
+	emailed := handler.EmailedReceiptHandler{Receipts: a.emailedReceipts}
+	emailedGroup := r.budget("/api/emailed-receipts", r.access.Load)
+	emailedGroup.GET("", r.read, emailed.List)
+	emailedGroup.POST("/:id/attach", r.write, emailed.Attach)
+	emailedGroup.DELETE("/:id", r.write, emailed.Dismiss)
 }

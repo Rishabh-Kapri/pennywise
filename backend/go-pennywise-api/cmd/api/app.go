@@ -58,8 +58,10 @@ type app struct {
 	receipts      service.ReceiptUploads
 	receiptMemory service.ReceiptMemory
 	receiptReader service.Receipts
-	expected      service.ExpectedPayments
-	jobServices   service.Jobs
+
+	emailedReceipts service.EmailedReceipts
+	expected        service.ExpectedPayments
+	jobServices     service.Jobs
 }
 
 func newApp(
@@ -104,6 +106,10 @@ func newApp(
 	a.files = service.NewDocumentService(db.TransactionDocument, db.Transaction, db.Payee, a.documents, a.receiptMemory)
 	a.access = service.NewDocumentAccessPolicy(db.DocumentSharing, db.MailConnection, db.AuditedTxn)
 	a.receipts = a.newReceiptUploads()
+	a.emailedReceipts = service.EmailedReceipts{
+		Repo: db.EmailedReceipt, Reads: db.ReceiptRead, Mailboxes: db.MailConnection,
+		Files: a.documents, Memory: a.receiptMemory, Tx: db.DBTxn,
+	}
 	a.receiptReader = service.Receipts{
 		Documents:    db.TransactionDocument,
 		Files:        a.files,

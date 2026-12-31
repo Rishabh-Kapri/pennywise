@@ -17,13 +17,15 @@ type ReceiptPipeline interface {
 	Sort(ctx context.Context, budgetID uuid.UUID) (ports.ReceiptSorter, error)
 	// Bill reads a bill's PDF with the read step's model.
 	Bill(ctx context.Context, budgetID uuid.UUID) (ports.BillReader, error)
+	// Email reads a receipt that came by email, on the owner's own server only.
+	Email(ctx context.Context, budgetID uuid.UUID) (ports.EmailedReceiptReader, error)
 }
 
 type receiptPipeline struct{ stepSource }
 
 type receiptModel interface {
 	ports.BillReader
-	ports.ReceiptReader
+	ports.EmailedReceiptReader
 	ports.ReceiptSorter
 }
 
@@ -40,6 +42,9 @@ var (
 			}
 			return d.receiptLLM(a)
 		},
+	}
+	emailedReceiptReaders = builders[ports.EmailedReceiptReader]{
+		"llm": func(d Deps, a pipeline.Attempt) (ports.EmailedReceiptReader, error) { return d.receiptLLM(a) },
 	}
 	receiptSorters = builders[ports.ReceiptSorter]{
 		"llm": func(d Deps, a pipeline.Attempt) (ports.ReceiptSorter, error) { return d.receiptLLM(a) },
@@ -84,6 +89,29 @@ func (p receiptPipeline) Sort(ctx context.Context, budgetID uuid.UUID) (ports.Re
 func (p receiptPipeline) Bill(ctx context.Context, budgetID uuid.UUID) (ports.BillReader, error) {
 	return buildStep(ctx, p.stepSource, budgetID, pipeline.StepReceiptRead, billReaders,
 		func(links []chainLink[ports.BillReader]) ports.BillReader { return billReadChain{links} })
+}
+
+func (p receiptPipeline) Email(ctx context.Context, budgetID uuid.UUID) (ports.EmailedReceiptReader, error) {
+	return buildStep(ownServerOnly(ctx), p.stepSource, budgetID, pipeline.StepReceiptRead, emailedReceiptReaders,
+		func(links []chainLink[ports.EmailedReceiptReader]) ports.EmailedReceiptReader {
+			return emailedReceiptChain{links}
+		})
+}
+
+type emailedReceiptChain struct {
+	links []chainLink[ports.EmailedReceiptReader]
+}
+
+func (c emailedReceiptChain) ReadReceipt(ctx context.Context, pages [][]byte) (sharedModel.Receipt, error) {
+	return firstSuccess(ctx, pipeline.StepReceiptRead, c.links, func(link ports.EmailedReceiptReader) (sharedModel.Receipt, error) {
+		return link.ReadReceipt(ctx, pages)
+	})
+}
+
+func (c emailedReceiptChain) ReadReceiptText(ctx context.Context, text string) (sharedModel.Receipt, error) {
+	return firstSuccess(ctx, pipeline.StepReceiptRead, c.links, func(link ports.EmailedReceiptReader) (sharedModel.Receipt, error) {
+		return link.ReadReceiptText(ctx, text)
+	})
 }
 
 type billReadChain struct {

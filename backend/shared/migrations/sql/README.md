@@ -94,6 +94,7 @@ top to bottom with no ALTER history to replay.
 | `00089_notify_queued_jobs` | Notify `jobs_queued` when a job is queued, which wakes idle workers |
 | `00090_expected_match_previous` | The category a credit had before a refund match moved it, so Undo can put it back |
 | `00091_budget_transaction_ids` | `budget_transactions.id`: the transaction behind each row that counts in the budget |
+| `00092_emailed_receipts` | Receipts that came by email, waiting for the payment they belong to |
 
 ## Commands (from `backend/go-pennywise-api`)
 

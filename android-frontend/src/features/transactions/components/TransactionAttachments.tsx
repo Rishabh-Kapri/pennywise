@@ -99,7 +99,8 @@ export function TransactionAttachments({
   const [viewing, setViewing] = useState<TransactionDocument | null>(null);
 
   const { documents, thumbs, isBusy, progress, error, uploadMany, scan, remove } = useTransactionDocuments(transactionId);
-  const receipts = documents.filter((doc) => !doc.fromBill);
+  const attached = documents.filter((doc) => !doc.fromBill);
+  const receipts = documents.filter((doc) => !doc.fromBill || doc.emailedReceipt);
   const pick = async (choose: () => Promise<PickedFile[]>) => uploadMany(await choose());
 
   return (
@@ -137,7 +138,7 @@ export function TransactionAttachments({
       {error && <AppText style={layout.textDanger}>{error}</AppText>}
       {split && receipts.length > 0 ? (
         // a new or deleted document changes what was read, so it starts over
-        <ReceiptSplit key={receipts.map((doc) => doc.id).join()} transactionId={transactionId} {...split} />
+        <ReceiptSplit key={receipts.map((doc) => doc.id).join()} transactionId={transactionId} canRead={attached.length > 0} {...split} />
       ) : null}
     </View>
   );

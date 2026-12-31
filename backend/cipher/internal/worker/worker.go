@@ -73,6 +73,7 @@ func Setup(ctx context.Context, deps WorkerDeps) error {
 	w.RegisterJobHandler(sharedModel.JobTypeMessagePredict, modelStep(messagePredict(deps.Messages)))
 	w.RegisterJobHandler(sharedModel.JobTypeStatementExtract, withAgentRun(deps.AgentRuns, withTrace(deps.Telemetry, statementExtract(deps.Statements))))
 	w.RegisterJobHandler(sharedModel.JobTypeBillRead, modelStep(billRead(deps.Messages, deps.Bills)))
+	w.RegisterJobHandler(sharedModel.JobTypeReceiptEmail, modelStep(receiptEmail(deps.Messages, deps.Receipts, deps.Bills)))
 	w.RegisterJobHandler(sharedModel.JobTypeReceiptRead, withAgentRun(deps.AgentRuns, withTrace(deps.Telemetry, receiptRead(deps.Receipts))))
 
 	w.RegisterJobHandler(sharedModel.JobTypeReceiptRemember, withTrace(deps.Telemetry, receiptRemember(deps.Receipts)))

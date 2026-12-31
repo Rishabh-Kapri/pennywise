@@ -33,6 +33,8 @@ const STEP_LABELS = new Map([
   ['bill.read', 'Read bill'],
   ['bill.save', 'Save bill'],
   ['refund.save', 'Save refund'],
+  ['receipt.email', 'Read receipt'],
+  ['receipt.match', 'Find its payment'],
   ['receipt.read', 'Read receipt'],
   ['receipt.save', 'Add bill'],
   ...MESSAGE_STEPS.map((step): [string, string] => [step.type, step.label]),
@@ -241,6 +243,10 @@ const OUTCOMES: Record<string, { label: string; reason: string; stopped?: boolea
     label: 'Refund on its way',
     reason: 'A shop says money is coming back. Say whether to expect it under Money owed to me.',
   },
+  receipt: {
+    label: 'Receipt read',
+    reason: 'What you bought goes on the payment it belongs to. Until that arrives it waits in Settings → Documents.',
+  },
   statement: { label: 'Statement', reason: 'A statement email: its PDF was sent to Reconcile to be read.' },
 };
 
@@ -268,7 +274,7 @@ export function isStatementJob(type: string | undefined): boolean {
 
 /** A job reading a receipt or an added bill moved on, so their screens should reload. */
 export function isReceiptJob(type: string | undefined): boolean {
-  return type === 'receipt.read' || type === 'receipt.save';
+  return ['receipt.read', 'receipt.save', 'receipt.match'].includes(type ?? '');
 }
 
 /** The pipeline ended this message on purpose, so there's no failed job to retry. */

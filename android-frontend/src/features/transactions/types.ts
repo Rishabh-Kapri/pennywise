@@ -132,6 +132,8 @@ export interface TransactionDocument {
   sizeBytes: number;
   /** The PDF of an emailed bill, which is never read as a receipt. */
   fromBill?: boolean;
+  /** The text of a shop's email. fromBill is set too. */
+  emailedReceipt?: boolean;
   createdAt: string;
 }
 

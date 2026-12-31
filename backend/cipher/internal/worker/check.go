@@ -77,6 +77,9 @@ func (m messageJob) check(ctx context.Context, msg model.ReceivedMessage) (json.
 		}
 		return m.next(ctx, model.JobTypeMessageExtract, extract, verdict)
 	}
+	if readsEmailedReceipt(msg, verdict) {
+		return m.next(ctx, model.JobTypeReceiptEmail, extract, verdict)
+	}
 	disagrees := m.disagrees(ctx, verdict)
 	if m.shouldPark(ctx, pipeline.StepCheck, verdict.Confidence) || disagrees {
 		// Continuing is the person saying that it is a transaction.
