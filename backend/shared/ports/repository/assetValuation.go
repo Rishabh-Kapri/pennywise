@@ -2,10 +2,13 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/google/uuid"
 )
+
+var ErrAssetClosed = errors.New("reopen this account before changing its values")
 
 type AssetValuationRepository interface {
 	// Valuations lists an asset's values, newest first.
