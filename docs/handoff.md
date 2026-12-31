@@ -52,6 +52,7 @@ A proposed order. **Ask the owner what to start with; don't begin on your own.**
 
 ### 31 December 2026
 
+- **Statements in Try it out:** upload a PDF or CSV, or attach a PDF to an email. A model says what the file is and can be corrected, and each statement step can use any of the owner's models, from the PDF's text or from pictures of its pages. Real uploads and emails work as before; statements from email are still off for the owner, who wants to try Gemma here first. Choosing a category also shows the payee history the model was given. Tried with small made-up PDFs and a stand-in for the models.
 - **Try it out**, in Settings → What Pennywise learned (web only): a made-up bank message, receipt or few words goes through the real steps with the models picked for it, and each step shows what it was sent, answered and remembered. Nothing is saved, learned or queued ([memory.md](memory.md)). Tried on the whole stack with a stand-in for the models; every table but the AI cost log stayed the same. Not tried with the owner's models, and Android doesn't have it.
 - **Home and Budget use the same figures as Reports, and count money carried over.**
   - The web Home page is redesigned: accounts, cash flow with a six-month trend, spending by group, the budget, recent transactions and the next 30 days. A category there opens its transactions for that month.

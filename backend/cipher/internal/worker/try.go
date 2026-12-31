@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -12,9 +13,11 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/factory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/llmusage"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/memory"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
+	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/progress"
 	errs "github.com/Rishabh-Kapri/pennywise/backend/shared/errors"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/jobrunner"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/logger"
@@ -43,7 +46,9 @@ const (
 type TryDeps struct {
 	Messages MessageDeps // its Broker isn't used
 	Receipts ReceiptDeps // only Pipeline, Pages and Categories are used
-	Memory   memory.Merchants
+	// Statements' Broker isn't used. Saved passwords are only read.
+	Statements StatementDeps
+	Memory     memory.Merchants
 	// EmbedWith embeds with a picked model instead of the budget's.
 	EmbedWith func(ctx context.Context, budgetID, modelID uuid.UUID, text string) (*model.MemoryVector, error)
 	Models    interface {
@@ -54,8 +59,16 @@ type TryDeps struct {
 // Try is one run: whose it is, the model picked for each step, and who is told.
 type Try struct {
 	BudgetID, UserID uuid.UUID
-	Models           map[pipeline.StepID]uuid.UUID
-	Tell             func(TryStep)
+	// Models are by the step's name here: statement steps are "statement.extract".
+	Models map[string]factory.Pick
+	Tell   func(TryStep)
+}
+
+// TryFile is a file to read. As says what it is; blank asks a model.
+type TryFile struct {
+	Data     []byte
+	As       ports.FileKind
+	Password string
 }
 
 type TryState string
@@ -73,14 +86,20 @@ const (
 	tryStepEmbed    = "embed"
 	tryStepAlike    = "alike"
 	tryStepEnd      = "end"
+
+	tryStepIdentify  = "identify" // what kind of file it is
+	tryStepStatement = "statement.extract"
+	tryStepReread    = "statement.fallback"
 )
 
 // TryStep is told twice: when the step starts, and when it is over.
 type TryStep struct {
-	Step   string   `json:"step"`
-	State  TryState `json:"state"`
-	Ms     int64    `json:"ms,omitempty"`
-	Output any      `json:"output,omitempty"`
+	Step  string   `json:"step"`
+	State TryState `json:"state"`
+	Ms    int64    `json:"ms,omitempty"`
+	// Doing is what a running step is at, like "reading pages 2 of 5".
+	Doing  string `json:"doing,omitempty"`
+	Output any    `json:"output,omitempty"`
 	// Error is what went wrong, in words for the user.
 	Error string    `json:"error,omitempty"`
 	Calls []TryCall `json:"calls,omitempty"`
@@ -95,6 +114,13 @@ type TryCall struct {
 // step runs do as one step and tells of it.
 func (d TryDeps) step(ctx context.Context, t Try, id string, do func(context.Context) (any, error)) error {
 	t.Tell(TryStep{Step: id, State: TryRunning})
+	ctx = progress.With(ctx, func(s progress.Step) {
+		doing := s.Name
+		if s.Total > 0 {
+			doing = fmt.Sprintf("%s, %d of %d done", s.Name, s.Current, s.Total)
+		}
+		t.Tell(TryStep{Step: id, State: TryRunning, Doing: doing})
+	})
 	var calls []TryCall
 	started := time.Now()
 	out, err := do(llmusage.WithWatch(ctx, func(w llmusage.Watched) { calls = append(calls, TryCall{Watched: w}) }))
@@ -127,6 +153,8 @@ func tryProblem(err error) string {
 		return "Your AI server isn't answering."
 	case errs.HasCode(err, errs.CodeAIProviderNotConfigured):
 		return "No AI model is set up for this step. Add one in Settings → AI."
+	case errs.HasCode(err, errs.CodeStatementPasswordRequired):
+		return "This PDF is locked. Type its password, or save it on the account."
 	case errs.HasCode(err, errs.CodeAIModelNotAllowed):
 		return "The model's privacy settings don't allow this step."
 	case errors.Is(err, context.DeadlineExceeded):
@@ -195,10 +223,13 @@ type TryPast struct {
 }
 
 // Message runs a bank message through the message pipeline, up to where it
-// would be saved.
-func (d TryDeps) Message(ctx context.Context, t Try, msg model.ReceivedMessage) error {
+// would be saved. file is the email's PDF, read when the check says that the
+// email is a statement.
+func (d TryDeps) Message(ctx context.Context, t Try, msg model.ReceivedMessage, file *TryFile) error {
 	queue := &memoryQueue{}
 	deps := d.Messages
+	// Someone who turned statement emails off may well be trying them here.
+	deps.StatementSteps = nil
 	deps.Broker = queue
 	steps := map[string]struct {
 		id  pipeline.StepID
@@ -218,11 +249,16 @@ func (d TryDeps) Message(ctx context.Context, t Try, msg model.ReceivedMessage) 
 	for {
 		s, ok := steps[j.Type]
 		if !ok {
+			if file != nil && reportsStatement(j) {
+				return d.statement(ctx, t, *file)
+			}
 			return tellEnd(t, j)
 		}
 		queue.next = nil
+		var shown ports.PastShown
 		err := d.step(ctx, t, string(s.id), func(ctx context.Context) (any, error) {
-			if picked, ok := t.Models[s.id]; ok {
+			ctx = ports.WithPastShown(ctx, func(p ports.PastShown) { shown = p })
+			if picked, ok := t.Models[string(s.id)]; ok {
 				var err error
 				if ctx, err = deps.Pipeline.WithModel(ctx, t.BudgetID, s.id, picked); err != nil {
 					return nil, err
@@ -241,8 +277,11 @@ func (d TryDeps) Message(ctx context.Context, t Try, msg model.ReceivedMessage) 
 			if err := json.Unmarshal(raw, &res); err != nil {
 				return nil, err
 			}
-			if s.id == pipeline.StepLookup {
+			switch s.id {
+			case pipeline.StepLookup:
 				return d.lookedUp(ctx, t.BudgetID, j, res.Output)
+			case pipeline.StepPredict:
+				return predicted(res.Output, shown)
 			}
 			return res.Output, nil
 		})
@@ -314,10 +353,43 @@ func (d TryDeps) lookedUp(ctx context.Context, budgetID uuid.UUID, j *job.Job, o
 		if err != nil {
 			return nil, err
 		}
-		for _, p := range past {
-			m.Past = append(m.Past, TryPast{p.PayeeName, p.CategoryName, p.Date.Format(time.DateOnly), math.Abs(p.Amount), p.Applies})
-		}
+		m.Past = append(m.Past, tryPasts(past)...)
 		out.Names = append(out.Names, m)
+	}
+	return out, nil
+}
+
+func tryPasts(past []model.MemoryPast) []TryPast {
+	out := make([]TryPast, len(past))
+	for i, p := range past {
+		out[i] = TryPast{p.PayeeName, p.CategoryName, p.Date.Format(time.DateOnly), math.Abs(p.Amount), p.Applies}
+	}
+	return out
+}
+
+// TryPredict is what predict answered, and the earlier payments it was shown.
+type TryPredict struct {
+	ports.PredictionResult
+	Choices []TryPast   `json:"choices,omitempty"`
+	People  *TryHistory `json:"people,omitempty"`
+}
+
+// TryHistory is where UPI payments to people of From to To rupees went.
+type TryHistory struct {
+	From   float64             `json:"from"`
+	To     float64             `json:"to"`
+	Months int                 `json:"months"`
+	Groups []ports.PeopleShown `json:"groups"`
+}
+
+func predicted(output json.RawMessage, shown ports.PastShown) (any, error) {
+	var out TryPredict
+	if err := json.Unmarshal(output, &out.PredictionResult); err != nil {
+		return nil, err
+	}
+	out.Choices = tryPasts(shown.Choices)
+	if len(shown.People) > 0 {
+		out.People = &TryHistory{From: shown.From, To: shown.To, Months: shown.Months, Groups: shown.People}
 	}
 	return out, nil
 }
@@ -343,7 +415,7 @@ func (d TryDeps) Words(ctx context.Context, t Try, text string) error {
 	other, picked := t.Models[tryStepEmbed]
 	embed := func(ctx context.Context, text string) (*model.MemoryVector, error) {
 		if picked {
-			return d.EmbedWith(ctx, t.BudgetID, other, text)
+			return d.EmbedWith(ctx, t.BudgetID, other.ModelID, text)
 		}
 		return d.Memory.Embedder.Embed(ctx, t.BudgetID, text)
 	}
@@ -426,7 +498,7 @@ type TryReceiptEnd struct {
 // the way an attached receipt's are.
 func (d TryDeps) Receipt(ctx context.Context, t Try, files [][]byte, typed model.Receipt) error {
 	with := func(ctx context.Context, step pipeline.StepID) (context.Context, error) {
-		if picked, ok := t.Models[step]; ok {
+		if picked, ok := t.Models[string(step)]; ok {
 			return d.Receipts.Pipeline.WithModel(ctx, t.BudgetID, step, picked)
 		}
 		return ctx, nil

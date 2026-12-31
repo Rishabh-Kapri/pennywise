@@ -7,14 +7,19 @@ import { formatConfidence, formatTokens, formatUsd } from '@/utils/format';
 import {
   alikeText,
   appliesText,
+  checkText,
   endText,
-  isReceiptEnd,
+  fileKindText,
   nameText,
+  olderText,
+  rowCount,
   seconds,
   sourceText,
   STEPS,
   type Alike,
+  type History,
   type Receipt,
+  type Statement,
   type TryCall,
   type TryStep,
   type TryVector,
@@ -152,6 +157,84 @@ function Items({ receipt, categoryName }: { receipt: Receipt; categoryName?: Cat
   );
 }
 
+/** The payee history a prediction was given, as its model read it: line 1 is the one it is told to follow. */
+function PeopleHistory({ history }: { history: History }) {
+  return (
+    <section className={styles.name} aria-label="Payee history">
+      <span>Payee history it was shown</span>
+      <span className={styles.muted}>
+        UPI payments to people of {rupees(Math.round(history.from))} to {rupees(Math.round(history.to))}, last {history.months} months. For a person,
+        when the message doesn't say what it was for, the model is told to use the category of line 1.
+      </span>
+      <ol className={styles.items}>
+        {history.groups.map((group, index) => (
+          <li key={index}>
+            <span className={styles.score}>{index + 1}.</span>
+            <span className={styles.alikeText}>
+              <span>{group.category}</span>
+              <span className={styles.muted}>{group.payee}</span>
+            </span>
+            <span className={styles.score}>
+              {group.payments} {group.payments === 1 ? 'payment' : 'payments'}
+              {group.sameTime ? `, ${group.sameTime} at about this time of day` : ''}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+const money = (amount?: number) => (amount === undefined ? '' : rupees(amount));
+
+function StatementRead({ statement }: { statement: Statement }) {
+  return (
+    <>
+      <p>{checkText(statement)}</p>
+      {statement.reasons?.map((reason) => <p key={reason} className={styles.muted}>{reason[0].toUpperCase() + reason.slice(1)}.</p>)}
+      {statement.sections.map((section, index) => (
+        <div key={index} className={styles.stepBody}>
+          <Facts
+            rows={[
+              ['Account', [section.accountLabel, section.accountNumber].filter(Boolean).join(' ')],
+              ['Kind', { bank: 'Bank account', card: 'Credit card' }[section.kind ?? '']],
+              ['Period', [section.periodStart, section.periodEnd].filter(Boolean).join(' to ')],
+              ['Opening balance', money(section.openingBalance)],
+              ['Closing balance', money(section.closingBalance ?? section.totalDue)],
+            ]}
+          />
+          <Fold label={`${section.rows?.length ?? 0} rows`}>
+            <div className={styles.table}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Description</th>
+                    <th>Out</th>
+                    <th>In</th>
+                    <th>Balance</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {section.rows?.map((row, at) => (
+                    <tr key={at}>
+                      <td>{row.date}</td>
+                      <td>{row.description || row.payee}</td>
+                      <td>{row.direction === 'debit' ? rupees(row.amount) : ''}</td>
+                      <td>{row.direction === 'credit' ? rupees(row.amount) : ''}</td>
+                      <td>{money(row.balance)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Fold>
+        </div>
+      ))}
+    </>
+  );
+}
+
 function Output({ step }: { step: TryStep }) {
   const categoryName = useCategoryName();
   if (!step.output) return null;
@@ -205,7 +288,7 @@ function Output({ step }: { step: TryStep }) {
                 : "How it was paid isn't known, so there is no name to look up."}
           </p>
           {found && !names.some((n) => n.settled) && (
-            <p className={styles.muted}>This comes from the older list of payees, kept from before memory existed.</p>
+            <p className={styles.muted}>{olderText(found)}</p>
           )}
           {names.map((n) => (
             <div key={n.name} className={styles.name}>
@@ -230,14 +313,27 @@ function Output({ step }: { step: TryStep }) {
       );
     }
     case 'predict': {
-      const { payeeName, categoryName: chosen, confidence, reasoning } = step.output;
+      const { payeeName, categoryName: chosen, confidence, reasoning, choices, people } = step.output;
       return (
         <>
           <Facts rows={[['Payee', payeeName], ['Category', chosen], ['How sure', formatConfidence(confidence)]]} />
           {reasoning && <p className={styles.muted}>{reasoning}</p>}
+          {people && <PeopleHistory history={people} />}
+          {choices && choices.length > 0 && <p className={styles.muted}>It was also shown your {choices.length} earlier choices for this payee, listed under Ask memory.</p>}
+          {!people && !choices?.length && <p className={styles.muted}>It was shown no earlier payments.</p>}
         </>
       );
     }
+    case 'identify':
+      return (
+        <>
+          <p>{fileKindText(step.output.kind)}.</p>
+          {step.output.why && <p className={styles.muted}>Because: {step.output.why}</p>}
+        </>
+      );
+    case 'statement.extract':
+    case 'statement.fallback':
+      return <StatementRead statement={step.output} />;
     case 'read':
       return (
         <>
@@ -283,7 +379,19 @@ function End({ step }: { step: Extract<TryStep, { step: 'end' }> }) {
   if (!end) return null;
   return (
     <section className={styles.end} aria-label="What would happen">
-      {isReceiptEnd(end) ? (
+      {'file' in end ? (
+        <p>It is neither a statement nor a receipt, so nothing more was read. If that's wrong, choose what it is below.</p>
+      ) : 'statement' in end ? (
+        <>
+          <p>{checkText(end.statement)}</p>
+          {rowCount(end.statement) > 0 && (
+            <p className={styles.muted}>
+              {end.kept === 'statement.fallback' ? 'The second reading was better, so it' : 'This reading'} would wait for you in Reconcile, matched against your
+              transactions.
+            </p>
+          )}
+        </>
+      ) : 'receipt' in end ? (
         <>
           <Items receipt={end.receipt} categoryName={categoryName} />
           <p>
@@ -326,6 +434,7 @@ export function TrySteps({ steps }: { steps: TryStep[] }) {
                 {step.ms !== undefined && <span className={styles.muted}>{seconds(step.ms)}</span>}
               </header>
               <p className={styles.muted}>{STEPS[step.step].about}</p>
+              {step.state === 'running' && step.doing && <p role="status">{step.doing[0].toUpperCase() + step.doing.slice(1)}</p>}
               {step.error && <p role="alert">{step.error}</p>}
               {step.state !== 'failed' && <Output step={step} />}
               {step.calls?.map((call, index) => <Call key={index} call={call} />)}

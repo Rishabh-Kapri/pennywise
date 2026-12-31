@@ -30,6 +30,7 @@ const (
 	LLMPurposePipelinePredict   LLMUsagePurpose = "pipeline_predict"
 	LLMPurposeStatementExtract  LLMUsagePurpose = "statement_extract"
 	LLMPurposeStatementFallback LLMUsagePurpose = "statement_fallback"
+	LLMPurposeStatementIdentify LLMUsagePurpose = "statement_identify"
 	LLMPurposeReceiptRead       LLMUsagePurpose = "receipt_read"
 	LLMPurposeReceiptCategorize LLMUsagePurpose = "receipt_categorize"
 	LLMPurposeEmbedding         LLMUsagePurpose = "embedding"

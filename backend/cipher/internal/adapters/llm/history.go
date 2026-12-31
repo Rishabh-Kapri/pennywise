@@ -191,3 +191,18 @@ func (h paymentHistory) apply(result ports.PredictionResult, businessType string
 	}
 	return result
 }
+
+// pastShown is what the prompt says of earlier payments.
+func pastShown(c merchantChoices, h paymentHistory, amount float64) ports.PastShown {
+	size := math.Abs(amount)
+	out := ports.PastShown{From: size * (1 - historyBand), To: size * (1 + historyBand), Months: historyMonths}
+	for _, p := range c {
+		if p.Applies != sharedModel.MemoryOnce {
+			out.Choices = append(out.Choices, p.MemoryPast)
+		}
+	}
+	for _, g := range h {
+		out.People = append(out.People, ports.PeopleShown{Payee: g.payee, Category: g.category, Payments: g.count, SameTime: g.sameTime})
+	}
+	return out
+}

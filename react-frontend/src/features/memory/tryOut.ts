@@ -3,34 +3,62 @@ import { outcomeLabel } from '@/features/jobs/jobTree';
 import type { AIModelKind } from '@/features/onboarding/types';
 import { rupees } from '@/features/transactions/split';
 
-export type TryKind = 'message' | 'receipt' | 'words';
+export type TryKind = 'message' | 'file' | 'words';
+
+/** What a file is. Left out, a model says. */
+export type FileKind = 'statement' | 'receipt';
 
 export const KINDS: { value: TryKind; label: string }[] = [
   { value: 'message', label: 'Bank message' },
-  { value: 'receipt', label: 'Receipt' },
+  { value: 'file', label: 'Statement or receipt' },
   { value: 'words', label: 'Words' },
 ];
 
 export const KIND_NOTES: Record<TryKind, string> = {
   message: 'Goes through the same steps as a real bank message, and stops where it would be saved.',
-  receipt: 'Sorts each item the way a receipt on a payment is sorted, using what people filed before.',
+  file: 'Reads a statement into rows and checks that they add up, or sorts the items of a receipt.',
   words: 'Turns the words into numbers and shows what it remembers with the closest meaning.',
 };
 
-/** The steps a model can be picked for, and the kinds of model that can run them. */
-export const PICKS: Record<TryKind, { step: string; label: string; kinds: AIModelKind[] }[]> = {
+/** What a step's models are, and the ways one can be used when there are several. */
+export interface PickDef {
+  step: string;
+  label: string;
+  kinds: AIModelKind[];
+  /** Its privacy settings must allow this. */
+  task?: 'statements' | 'receipts';
+  ways?: { adapter: string; label: string }[];
+}
+
+/** From the PDF's own text, or from pictures of its pages, for a scan. */
+const READERS = [
+  { adapter: 'llm', label: 'Text' },
+  { adapter: 'glm_ocr', label: 'Pictures' },
+];
+
+const STATEMENT_PICKS: PickDef[] = [
+  { step: 'statement.extract', label: 'Read the statement', kinds: ['chat'], task: 'statements', ways: READERS },
+  { step: 'statement.fallback', label: "Read it again if it doesn't add up", kinds: ['chat'], task: 'statements', ways: READERS },
+];
+const RECEIPT_PICKS: PickDef[] = [
+  { step: 'read', label: 'Read the picture', kinds: ['chat'], task: 'receipts' },
+  { step: 'categorize', label: 'Sort the items', kinds: ['chat'], task: 'receipts' },
+];
+
+/** The steps a model can be picked for. */
+export const PICKS = {
   message: [
     { step: 'check', label: 'Is it a payment?', kinds: ['decision', 'chat'] },
     { step: 'extract', label: 'Read the details', kinds: ['chat'] },
     { step: 'verify', label: 'Check the details', kinds: ['decision'] },
     { step: 'predict', label: 'Choose a category', kinds: ['chat'] },
   ],
-  receipt: [
-    { step: 'read', label: 'Read the picture', kinds: ['chat'] },
-    { step: 'categorize', label: 'Sort the items', kinds: ['chat'] },
-  ],
+  identify: [{ step: 'identify', label: 'Say what it is', kinds: ['chat'], task: 'statements' }],
+  statement: STATEMENT_PICKS,
+  receipt: RECEIPT_PICKS,
+  typed: [RECEIPT_PICKS[1]],
   words: [{ step: 'embed', label: 'Compare meanings', kinds: ['embedding'] }],
-};
+} satisfies Record<string, PickDef[]>;
 
 export interface TryCall {
   provider: string;
@@ -115,6 +143,39 @@ export interface Pick {
   like?: string;
   disputed?: boolean;
 }
+/** Where UPI payments to people of about this amount went. */
+export interface History {
+  from: number;
+  to: number;
+  months: number;
+  groups: { payee: string; category: string; payments: number; sameTime?: number }[];
+}
+interface Predicted extends Prediction {
+  choices?: { payee: string; category: string; date: string; amount?: number }[];
+  people?: History;
+}
+export interface Statement {
+  sections: {
+    accountLabel: string;
+    accountNumber: string;
+    kind?: string;
+    periodStart?: string;
+    periodEnd?: string;
+    openingBalance?: number;
+    closingBalance?: number;
+    totalDue?: number;
+    rows: { date: string; description: string; payee: string; amount: number; direction: string; balance?: number }[] | null;
+  }[];
+  addsUp: boolean;
+  reasons?: string[];
+}
+export interface StatementEnd {
+  statement: Statement;
+  kept: 'statement.extract' | 'statement.fallback';
+}
+export interface FileEnd {
+  file: 'other';
+}
 export interface MessageEnd {
   next: string;
   outcome?: string;
@@ -128,19 +189,24 @@ export interface ReceiptEnd {
   split: { parts: { categoryId?: string; amount: number }[] | null; problem?: string };
 }
 
+export type End = MessageEnd | ReceiptEnd | StatementEnd | FileEnd;
+
 interface Outputs {
   check: Verdict;
   extract: Entities & { timestamp?: string };
   verify: Verified;
   lookup: Lookup;
-  predict: Prediction;
+  predict: Predicted;
+  identify: { kind: FileKind | 'other'; why?: string };
+  'statement.extract': Statement;
+  'statement.fallback': Statement;
   read: Receipt;
   categorize: Receipt;
   remember: Remembered[];
   again: Pick[];
   embed: TryVector;
   alike: Alike[];
-  end: MessageEnd | ReceiptEnd;
+  end: End;
 }
 export type StepId = keyof Outputs;
 
@@ -149,13 +215,14 @@ export type TryStep = {
     step: S;
     state: 'running' | 'done' | 'failed';
     ms?: number;
+    /** What a running step is at. */
+    doing?: string;
     output?: Outputs[S];
     error?: string;
     calls?: TryCall[];
   };
 }[StepId];
 
-export const isReceiptEnd = (end: MessageEnd | ReceiptEnd): end is ReceiptEnd => 'receipt' in end;
 
 export const STEPS: Record<StepId, { title: string; about: string }> = {
   check: { title: 'Is it a payment?', about: 'Sign-in codes, offers and bills stop here.' },
@@ -163,6 +230,9 @@ export const STEPS: Record<StepId, { title: string; about: string }> = {
   verify: { title: 'Check the details', about: 'A second look at the same message. It also finds how it was paid, which memory needs.' },
   lookup: { title: 'Ask memory', about: "Looks up the bank's exact name for the payee. No model and no embedding is used." },
   predict: { title: 'Choose a category', about: "Only runs when memory has no settled answer. A model on your own server also sees your earlier choices for this payee." },
+  identify: { title: 'What is this file?', about: 'A model looks at the first page. If it is wrong, say so and read it again.' },
+  'statement.extract': { title: 'Read the statement', about: 'Page by page, into rows. Then the rows are added up and compared with the balances the statement prints.' },
+  'statement.fallback': { title: 'Read it again', about: "Runs when the rows didn't add up, or nothing was printed to check them against. The better reading is kept." },
   read: { title: 'Read the picture', about: 'A model copies the items and prices.' },
   categorize: { title: 'Name and sort each item', about: 'A model says what each item is in plain words, and picks a first category.' },
   remember: { title: 'Look for similar things', about: 'Each plain name becomes an embedding, to find what people filed before with a close meaning.' },
@@ -187,7 +257,27 @@ export function endText({ next, outcome, reason, entities, prediction, verdict }
     'statement.fetch': 'It is a statement, so its PDF would go to Reconcile.',
   };
   if (others[next]) return others[next];
+  if (outcome === 'statement') return 'It is a statement, so its PDF would be read next. Attach the PDF to try that too.';
   return [outcome === 'needs_review' ? 'It would wait for you in Review.' : `${outcomeLabel(outcome ?? '')}.`, sentence(reason)].filter(Boolean).join(' ');
+}
+
+/** Who made an old entry of the list from before memory. */
+export const olderText = ({ confidence }: Prediction) =>
+  `Memory has no answer for this name yet. This one comes from the list Pennywise kept before memory, ${
+    confidence >= 1 ? 'from a choice somebody made' : 'where it was added by itself after an earlier payment'
+  }. The next payment you approve or refile under this name teaches memory, which then answers instead.`;
+
+export const fileKindText = (kind: FileKind | 'other') =>
+  ({ statement: 'A bank or card statement', receipt: 'A receipt or bill', other: 'Neither a statement nor a receipt' })[kind];
+
+export const rowCount = ({ sections }: Statement) => sections.reduce((sum, section) => sum + (section.rows?.length ?? 0), 0);
+
+/** Whether the rows can be trusted. */
+export function checkText(statement: Statement): string {
+  const rows = rowCount(statement);
+  if (rows === 0) return 'No rows were found.';
+  const found = `${rows} ${rows === 1 ? 'row' : 'rows'}`;
+  return statement.addsUp ? `${found}, and they add up to the printed balances.` : `${found}, but they couldn't be confirmed.`;
 }
 
 /** Who chose the category. */

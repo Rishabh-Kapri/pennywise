@@ -7,6 +7,7 @@ import (
 
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/adapters/bankexport"
 	"github.com/Rishabh-Kapri/pennywise/backend/cipher/internal/ports"
+	"github.com/Rishabh-Kapri/pennywise/backend/shared/model"
 	"github.com/Rishabh-Kapri/pennywise/backend/shared/pipeline"
 )
 
@@ -22,6 +23,11 @@ type StatementImportPipeline interface {
 	// Enabled reports whether the budget runs stepID; only email and fallback
 	// can be off.
 	Enabled(ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID) (bool, error)
+	// WithModel picks the model of one step, for what is built under its ctx.
+	WithModel(ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID, pick Pick) (context.Context, error)
+	// Identify tells what a file is, with a model that may read statements. Its
+	// pick is fallback's.
+	Identify(ctx context.Context, budgetID uuid.UUID) (ports.FileIdentifier, error)
 }
 
 type statementImport struct{ stepSource }
@@ -50,6 +56,20 @@ func (s statementImport) Extract(ctx context.Context, budgetID uuid.UUID) (ports
 
 func (s statementImport) Fallback(ctx context.Context, budgetID uuid.UUID) (ports.StatementImport, error) {
 	return s.reader(ctx, budgetID, pipeline.StepStatementFallback)
+}
+
+var fileIdentifiers = builders[ports.FileIdentifier]{
+	"llm": func(d Deps, a pipeline.Attempt) (ports.FileIdentifier, error) { return d.llm(a) },
+}
+
+// Identify is no step of the pipeline file: only trying something out uses it.
+// It runs the model fallback reads text with, which may see statements.
+func (s statementImport) Identify(ctx context.Context, budgetID uuid.UUID) (ports.FileIdentifier, error) {
+	if _, picked := pipeline.ChoiceFor(ctx, pipeline.StepStatementFallback); !picked {
+		ctx = pipeline.WithChoice(ctx, &model.MessageStepChoice{Step: string(pipeline.StepStatementFallback), Adapter: "llm"})
+	}
+	return buildStep(ctx, s.stepSource, budgetID, pipeline.StepStatementFallback, fileIdentifiers,
+		func(links []chainLink[ports.FileIdentifier]) ports.FileIdentifier { return links[0].port })
 }
 
 func (s statementImport) reader(

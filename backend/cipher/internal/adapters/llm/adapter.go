@@ -51,6 +51,7 @@ type LLM interface {
 	ports.ExtractTxn
 	ports.PredictTxn
 	ports.StatementImport
+	ports.FileIdentifier
 }
 
 func NewLLMAdapter(cfg Config) LLM {
@@ -302,6 +303,7 @@ func (a *adapter) Predict(
 		history = a.loadHistory(ctx, budgetID, categories, entities)
 	}
 	user += choices.prompt() + history.prompt()
+	ports.ShowPast(ctx, pastShown(choices, history, entities.Amount))
 
 	var tune []func(*sharedModel.ChatRequest)
 	if a.cfg.Provider == string(sharedModel.LLMProviderOllama) {

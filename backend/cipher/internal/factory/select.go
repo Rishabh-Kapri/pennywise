@@ -71,10 +71,17 @@ func (s stepSource) Enabled(ctx context.Context, budgetID uuid.UUID, stepID pipe
 	return override == nil || pipeline.Enabled(step, override), nil
 }
 
+// Pick is one of the owner's models, and the adapter to use it with. A blank
+// Adapter is the step's first that takes such a model.
+type Pick struct {
+	ModelID uuid.UUID `json:"model"`
+	Adapter string    `json:"adapter,omitempty"`
+}
+
 // WithModel makes the steps built under the returned ctx run stepID with one of
 // the owner's models alone. The budget's settings stay as they are.
 func (s stepSource) WithModel(
-	ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID, modelID uuid.UUID,
+	ctx context.Context, budgetID uuid.UUID, stepID pipeline.StepID, pick Pick,
 ) (context.Context, error) {
 	step, err := s.step(stepID)
 	if err != nil {
@@ -84,7 +91,7 @@ func (s stepSource) WithModel(
 	if err != nil {
 		return nil, err
 	}
-	choice, err := pipeline.ChoiceOf(step, modelID, models)
+	choice, err := pipeline.ChoiceOf(step, pick.Adapter, pick.ModelID, models)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +120,7 @@ func (s stepSource) attempts(
 	}
 	// A person's pick for this run, made when sending a message through again or
 	// trying something out.
-	if choice, ok := pipeline.ChoiceFor(ctx, stepID); ok && s.pipeline.ID != pipeline.StatementPipeline {
+	if choice, ok := pipeline.ChoiceFor(ctx, stepID); ok {
 		override = pipeline.ApplyChoice(override, s.pipeline.ID, choice)
 		log.Info("using the step choice made for this run", "adapter", choice.Adapter, "modelId", choice.ModelID)
 	}

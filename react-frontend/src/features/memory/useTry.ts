@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient, errorMessage } from '@/utils';
-import type { TryKind, TryStep } from './tryOut';
+import type { FileKind, TryStep } from './tryOut';
+
+/** A model, and the way to use it when a step has several. */
+export interface Pick {
+  model: string;
+  adapter?: string;
+}
 
 export interface TryRequest {
-  kind: TryKind;
+  /** `receipt` is a typed one. */
+  kind: 'message' | 'file' | 'receipt' | 'words';
   /** By step. A step left out uses what the budget is set up with. */
-  models: Record<string, string>;
+  models: Record<string, Pick>;
   source?: 'sms' | 'email';
   subject?: string;
   text?: string;
@@ -13,11 +20,13 @@ export interface TryRequest {
   items?: { name: string; amount: number }[];
   /** Base64. */
   files?: string[];
+  as?: FileKind;
+  password?: string;
 }
 
 export interface TryRun {
   id: number;
-  kind: TryKind;
+  request: TryRequest;
   /** What was tried, and the models picked for it. */
   title: string;
   models: string[];
@@ -42,7 +51,7 @@ export function useTry() {
     stopper.current = control;
     const id = ++lastId.current;
     const change = (next: (run: TryRun) => TryRun) => setRuns((all) => all.map((run) => (run.id === id ? next(run) : run)));
-    setRuns((all) => [{ id, kind: request.kind, title, models, steps: [], running: true }, ...all].slice(0, KEPT));
+    setRuns((all) => [{ id, request, title, models, steps: [], running: true }, ...all].slice(0, KEPT));
     let error: string | undefined;
     try {
       await apiClient.postLines<TryStep>(

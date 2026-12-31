@@ -2,9 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Button, Input, InputField, Segmented, Select, Textarea } from '@/components/common';
 import { fetchAIModels, fetchAIProviders } from '@/features/onboarding/api';
 import { usableModels, type AIModel } from '@/features/onboarding/types';
-import { KIND_NOTES, KINDS, parseItems, PICKS, type TryKind } from './tryOut';
+import { ModelPicks } from './ModelPicks';
+import { KIND_NOTES, KINDS, parseItems, PICKS, type FileKind, type PickDef, type TryKind } from './tryOut';
 import { TrySteps } from './TrySteps';
-import { useTry, type TryRequest } from './useTry';
+import { useTry, type Pick, type TryRequest, type TryRun } from './useTry';
 import styles from './TryItOut.module.css';
 
 const MAX_FILES_MB = 10;
@@ -19,6 +20,18 @@ const base64 = (file: File) =>
 
 const short = (text: string) => (text.length > 60 ? `${text.slice(0, 60)}…` : text);
 
+const tooLarge = (files: File[]) => files.reduce((sum, file) => sum + file.size, 0) > MAX_FILES_MB * 1024 * 1024;
+
+const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+
+/** What a finished run of a file can be read as instead. */
+function otherKinds({ request, steps, running }: TryRun): FileKind[] {
+  if (running || !request.files?.length) return [];
+  const said = request.as ?? steps.flatMap((s) => (s.step === 'identify' && s.output ? [s.output.kind] : []))[0];
+  if (request.kind === 'message') return steps.some((s) => s.step === 'statement.extract') ? [] : ['statement'];
+  return (['statement', 'receipt'] as const).filter((kind) => kind !== said);
+}
+
 /** Runs something made up through the real steps and shows what each one did. Saves nothing. */
 export function TryItOut() {
   const { runs, start, stop, running } = useTry();
@@ -26,10 +39,13 @@ export function TryItOut() {
   const [source, setSource] = useState<'sms' | 'email'>('sms');
   const [subject, setSubject] = useState('');
   const [text, setText] = useState('');
+  const [attached, setAttached] = useState<File>();
   const [words, setWords] = useState('');
   const [shop, setShop] = useState('');
   const [lines, setLines] = useState('');
   const [files, setFiles] = useState<File[]>([]);
+  const [as, setAs] = useState<FileKind | ''>('');
+  const [password, setPassword] = useState('');
   const [problem, setProblem] = useState('');
   const [models, setModels] = useState<AIModel[]>([]);
   const [modelsFailed, setModelsFailed] = useState(false);
@@ -45,35 +61,61 @@ export function TryItOut() {
     };
   }, []);
 
-  const picks = PICKS[kind].filter(({ step }) => step !== 'read' || files.length > 0);
+  const emailed = kind === 'message' && source === 'email' ? attached : undefined;
+  const picks: PickDef[] =
+    kind === 'words'
+      ? PICKS.words
+      : kind === 'message'
+        ? [...PICKS.message, ...(emailed ? PICKS.statement : [])]
+        : files.length === 0
+          ? PICKS.typed
+          : [...(as ? [] : PICKS.identify), ...(as === 'receipt' ? [] : PICKS.statement), ...(as === 'statement' ? [] : PICKS.receipt)];
+  const locks = emailed || (kind === 'file' && as !== 'receipt' && files.some(isPdf));
+
+  const chosen = (): Record<string, Pick> =>
+    Object.fromEntries(
+      picks.flatMap(({ step }) => {
+        const [model, adapter] = (picked[step] ?? '').split('/');
+        return model ? [[step, { model, ...(adapter ? { adapter } : {}) }]] : [];
+      }),
+    );
 
   const request = async (): Promise<[TryRequest, string] | string> => {
-    const base = { kind, models: Object.fromEntries(picks.flatMap(({ step }) => (picked[step] ? [[step, picked[step]]] : []))) };
+    const base = { models: chosen(), ...(locks && password ? { password } : {}) };
     if (kind === 'message') {
       if (!text.trim()) return 'Paste a bank message first.';
-      return [{ ...base, source, text, ...(source === 'email' ? { subject } : {}) }, short(text.trim())];
+      if (emailed && tooLarge([emailed])) return `That file is over ${MAX_FILES_MB} MB.`;
+      const email = source === 'email' ? { subject, ...(emailed ? { files: [await base64(emailed)] } : {}) } : {};
+      return [{ ...base, kind, source, text, ...email }, short(text.trim())];
     }
     if (kind === 'words') {
       if (!words.trim()) return 'Type a few words first.';
-      return [{ ...base, text: words }, short(words.trim())];
+      return [{ ...base, kind, text: words }, short(words.trim())];
     }
     if (files.length > 0) {
-      if (files.reduce((sum, file) => sum + file.size, 0) > MAX_FILES_MB * 1024 * 1024) return `Those files are over ${MAX_FILES_MB} MB together.`;
-      return [{ ...base, files: await Promise.all(files.map(base64)) }, files.map((file) => file.name).join(', ')];
+      if (tooLarge(files)) return `Those files are over ${MAX_FILES_MB} MB together.`;
+      return [{ ...base, kind, files: await Promise.all(files.map(base64)), ...(as ? { as } : {}) }, files.map((file) => file.name).join(', ')];
     }
     const { items, problem: wrong } = parseItems(lines);
     if (wrong) return wrong;
-    if (items.length === 0) return 'Type an item and its price, or choose a picture.';
-    return [{ ...base, shop, items }, short(items.map((item) => item.name).join(', '))];
+    if (items.length === 0) return 'Choose a file, or type an item and its price.';
+    return [{ ...base, kind: 'receipt', shop, items }, short(items.map((item) => item.name).join(', '))];
   };
+
+  const slugs = (used: Record<string, Pick>) => [...new Set(Object.values(used).flatMap(({ model }) => models.find((m) => m.id === model)?.slug ?? []))];
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const next = await request().catch(() => "That file couldn't be read.");
     if (typeof next === 'string') return setProblem(next);
     setProblem('');
-    const names = picks.flatMap(({ step }) => models.find((m) => m.id === picked[step])?.slug ?? []);
-    void start(next[0], next[1], [...new Set(names)]);
+    void start(next[0], next[1], slugs(next[0].models));
+  };
+
+  // The person knows better than the model: the same file, read as what they say.
+  const readAs = (run: TryRun, right: FileKind) => {
+    const { files: same, models: used, password: typed } = run.request;
+    void start({ kind: 'file', files: same, models: used, as: right, ...(typed ? { password: typed } : {}) }, run.title, run.models);
   };
 
   return (
@@ -106,21 +148,37 @@ export function TryItOut() {
               value={text}
               onChange={(e) => setText(e.target.value)}
             />
+            {source === 'email' && (
+              <label className={styles.file}>
+                <span>Its PDF, read when the email is a statement (optional)</span>
+                <input type="file" accept="application/pdf" onChange={(e) => setAttached(e.target.files?.[0])} />
+              </label>
+            )}
           </>
         )}
-        {kind === 'receipt' && (
+        {kind === 'file' && (
           <>
             <label className={styles.file}>
-              <span>Photo or PDF</span>
-              <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple onChange={(e) => setFiles([...(e.target.files ?? [])].slice(0, 4))} />
+              <span>PDF, photo or a bank's CSV</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf,text/csv,.csv" multiple onChange={(e) => setFiles([...(e.target.files ?? [])].slice(0, 4))} />
             </label>
+            {files.length > 0 && (
+              <label className={styles.file}>
+                <span>What it is</span>
+                <Select value={as} onChange={(e) => setAs(e.target.value as FileKind | '')}>
+                  <option value="">Let a model say</option>
+                  <option value="statement">A bank or card statement</option>
+                  <option value="receipt">A receipt or bill</option>
+                </Select>
+              </label>
+            )}
             {files.length === 0 && (
               <>
                 <InputField label="Shop (optional)" value={shop} maxLength={100} onChange={(e) => setShop(e.target.value)} />
                 <Textarea
                   aria-label="Items"
                   rows={5}
-                  placeholder={'Or type the items, one on each line:\nTBL LAMP LED WARM 499\nyoga mat 850'}
+                  placeholder={'Or type a receipt’s items, one on each line:\nTBL LAMP LED WARM 499\nyoga mat 850'}
                   value={lines}
                   onChange={(e) => setLines(e.target.value)}
                 />
@@ -132,24 +190,20 @@ export function TryItOut() {
           <Input aria-label="Words" maxLength={200} placeholder="desk lamp" value={words} onChange={(e) => setWords(e.target.value)} />
         )}
 
-        <div className={styles.models}>
-          {picks.map(({ step, label, kinds }) => {
-            const fits = models.filter((m) => kinds.includes(m.kind));
-            return (
-              <label key={step}>
-                <span>{label}</span>
-                <Select value={picked[step] ?? ''} onChange={(e) => setPicked({ ...picked, [step]: e.target.value })}>
-                  <option value="">Your usual model</option>
-                  {fits.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.slug}
-                    </option>
-                  ))}
-                </Select>
-              </label>
-            );
-          })}
-        </div>
+        {locks && (
+          <InputField
+            label="PDF password (optional)"
+            type="password"
+            autoComplete="off"
+            value={password}
+            hint="The passwords saved on your accounts are tried too. This one isn't saved."
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        )}
+        <ModelPicks picks={picks} models={models} picked={picked} onPick={(step, value) => setPicked({ ...picked, [step]: value })} />
+        {picks.some((pick) => pick.ways) && (
+          <p className={styles.muted}>Text reads what is stored in the PDF. Pictures looks at the pages, which a scan needs.</p>
+        )}
         {modelsFailed && <p className={styles.muted}>Couldn't load your models, so only the usual ones can be used.</p>}
         {problem && <p role="alert">{problem}</p>}
         <div className={styles.actions}>
@@ -172,6 +226,15 @@ export function TryItOut() {
           </summary>
           <TrySteps steps={run.steps} />
           {run.error && <p role="alert">{run.error}</p>}
+          {otherKinds(run).length > 0 && (
+            <div className={styles.actions}>
+              {otherKinds(run).map((right) => (
+                <Button key={right} size="sm" disabled={running} onClick={() => readAs(run, right)}>
+                  {right === 'statement' ? 'Read it as a statement' : 'Read it as a receipt'}
+                </Button>
+              ))}
+            </div>
+          )}
         </details>
       ))}
     </div>
