@@ -1,6 +1,6 @@
 import { CheckCircle } from '@phosphor-icons/react';
 import { useAppSelector } from '@/app/hooks';
-import { Button } from '@/components/common';
+import { Button, Skeleton } from '@/components/common';
 import { LoadingState } from '@/utils';
 import type { JobActivityState } from '../hooks/useJobActivity';
 import { dayLabel } from '../jobTime';
@@ -42,19 +42,24 @@ export function JobActivity({ activity }: { activity: JobActivityState }) {
       )}
 
       {listLoading === LoadingState.ERROR && <div className={parts.empty}>{error}</div>}
-      {!list && listLoading === LoadingState.PENDING && <div className={parts.empty}>Loading jobs…</div>}
+      {!list && listLoading === LoadingState.PENDING && (
+        <div className={styles.runs} role="status" aria-label="Loading jobs">
+          {['38%', '30%', '44%', '34%'].map((width) => (
+            <div key={width} className={styles.bone}>
+              <Skeleton width={width} height={14} />
+              <Skeleton width="18%" height={11} />
+            </div>
+          ))}
+        </div>
+      )}
       {list && runs.length === 0 && listLoading !== LoadingState.ERROR && (
         <div className={parts.empty}>{filtering || source !== 'all' ? 'Nothing matches.' : 'No jobs yet.'}</div>
       )}
 
       <div className={styles.days}>
-        {days.map((day, index) => (
+        {days.map((day) => (
           <section key={day.key} className={styles.day} aria-label={dayLabel(day.date)}>
-            <h3 className={styles.dayHeading}>
-              {index > 0 && <span className={styles.dayRule} aria-hidden="true" />}
-              <span>{dayLabel(day.date)}</span>
-              {index > 0 && <span className={styles.dayRule} aria-hidden="true" />}
-            </h3>
+            <h3 className={styles.dayHeading}>{dayLabel(day.date)}</h3>
             <div className={styles.runs}>
               {day.runs.map((run) => (
                 <RunView

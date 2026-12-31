@@ -37,8 +37,8 @@ type JobReceipt struct {
 	// Problem is why it waits, in words for the user.
 	Problem       string     `json:"problem,omitempty"`
 	TransactionID *uuid.UUID `json:"transactionId,omitempty"`
-	// Payment is the one an attached receipt is on, to tell several apart. Nil
-	// once it is deleted.
+	// Payment is the one it is on, or became, to tell several apart. Nil once
+	// it is deleted.
 	Payment *JobPayment `json:"payment,omitempty"`
 }
 
@@ -52,7 +52,7 @@ type jobReceipts struct {
 	user    uuid.UUID
 	uploads map[uuid.UUID]model.ReceiptUploadOutcome
 	askedBy map[uuid.UUID]uuid.UUID // by job
-	// payments are those that attached receipts are on.
+	// payments are those the receipts are on, or became.
 	payments map[uuid.UUID]JobPayment
 }
 
@@ -96,12 +96,17 @@ func (s *JobQueries) receipts(ctx context.Context, jobs []*job.Job) (*jobReceipt
 		}
 		for _, o := range outcomes {
 			found.uploads[o.ID] = o
+			if o.UploadedBy == found.user && o.TransactionID != nil && !o.Deleted {
+				payments = append(payments, *o.TransactionID)
+			}
 		}
 	}
 	if len(reads) > 0 {
 		if found.askedBy, err = s.reads.AskedBy(ctx, budgetID, reads); err != nil {
 			return nil, err
 		}
+	}
+	if len(payments) > 0 {
 		if found.payments, err = s.receiptPayments(ctx, budgetID, payments); err != nil {
 			return nil, err
 		}
@@ -170,6 +175,11 @@ func (r *jobReceipts) describe(j *job.Job, summary *JobSummary) bool {
 		view.Status, view.TransactionID = JobReceiptAdded, u.TransactionID
 	case u.Problem != "":
 		view.Status, view.Problem = JobReceiptWaiting, u.Problem
+	}
+	if view.TransactionID != nil {
+		if payment, ok := r.payments[*view.TransactionID]; ok {
+			view.Payment = &payment
+		}
 	}
 	summary.Receipt = view
 	return true
