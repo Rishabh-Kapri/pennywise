@@ -2,13 +2,12 @@
 
 Use this guide to test a specific revision, reproduce a financial discrepancy, or choose the next untested workflow. Start with the [baseline](#run-the-baseline), then use the [financial scenarios](#reproduce-the-financial-scenarios) and [coverage matrix](#choose-the-next-workflow). Finish with the [evidence checklist](#record-and-hand-off-results).
 
-> **Check the revision first.** The results below come from a local fixes branch. The original `dev` baseline does not contain the extra test files, application fixes or expanded CI jobs. A passing baseline alone cannot verify the 29 reported issues.
+> **Check the revision first.** The 29 reported issues are fixed on `dev`, each with its own regression test, and the matrix names those tests. The [historical results](#historical-results) come from an earlier local fixes branch, so their counts don't describe `dev`.
 
 | Goal | Revision | How to proceed |
 |---|---|---|
 | Test current development | Current `dev` | Record the SHA, run the baseline and select gaps from the matrix. |
 | Reproduce the original failures | `0d1eb03f` | Use the scenarios below and the [original reports and evidence](https://github.com/Rishabh-Kapri/pennywise-issues/tree/main/coverage/84eaa55c) from the private tracker. The linked evidence was collected at `84eaa55c`, one receipt fix before this baseline. |
-| Verify the proposed fixes | `fix/financial-regressions` at `2b0c2f1a` | If this revision is available, run the same procedure in a separate clean checkout. The expanded suites are discovered there. Otherwise mark the missing checks **unavailable** and use the manual scenarios. |
 
 ## Run the baseline
 
@@ -100,8 +99,8 @@ For a focused rerun, replace the full `go test` command after `cd backend` in th
 go test -count=1 -v ./shared/adapters/postgres \
   -run '^Test(DatedAccountOpening|CardOpeningReducesReadyToAssignOnce|EMIPlans|ExpectedPayments|ForecastBase|CheckpointRechecksLedger)$'
 go test -count=1 -v ./cipher/internal/adapters/bankexport
-# Only where the concurrency regression exists
-go test -count=20 -v ./shared/adapters/postgres -run '^TestConcurrentRefundReservations$'
+# Repeats the simultaneous refund claims
+go test -count=20 -v ./shared/adapters/postgres -run '^TestRefundLimit$'
 ```
 
 ### 3. Check both clients and the full demo
@@ -179,7 +178,7 @@ The opening is ₹1,000 and the closing is ₹1,460. For the two-money-column va
 | F15 · #75 | Select two transactions. In another client edit one before confirming delete. Then try selecting both current legs of a transfer. | A stale batch returns HTTP 412 and removes neither row. Current paired legs delete once. The request takes `ids` and an ID-to-version map named `versions`. Older apps send only `ids`, which skips the check. |
 | F24, F27 · #76–77 | Start on the 15th, spend ₹800 on the 5th and ₹200 on the 16th. Link a transfer across different start dates. Separately credit ₹550 and spend ₹100. | Detail and totals agree on ₹200 and on the transfer's effective category. Show ₹450 net credit with the refund sign intact. |
 | F31 · #72–73 | Transfer ₹4,500 to an asset and filter Investing by that asset. Spend ₹2,500 in one month and refund it the next. | The asset deposit remains visible. Spending retains both months with opposite signs even though the total is zero. |
-| F20–F23 · #55, #62, #74, #78–79 | Compare category creation with a fresh read. Try merging Starting Balance. Delete a tag and undo a later note edit. Reuse a retired bank string, then edit a rule deleted by another client. | Category metadata agrees. The merge returns 409 without reclassifying income. Undo works. Reuse succeeds and a missing rule returns 404. |
+| F20–F23 · #55, #62, #74, #78–79 | Compare category creation with a fresh read. Try merging Starting Balance. Delete a tag and undo a later note edit. Reuse a retired bank string, then edit a rule deleted by another client. | Category metadata agrees. The merge returns 400 without reclassifying income. Undo works. Reuse succeeds and a missing rule returns 404. |
 | F32 · #63–65 | Switch a pending rule from automatic creation to tracking. Run through the final due date twice. Delete the last subscription with that filter active. | No stale posting. The final date runs once. Completed rules leave the due count and remaining rules become visible. |
 | F36 · #57 | Mark a loan prepayment and read the revised interest after the save response. Repeat under delay. | The calculation uses the saved prepayment. Separate a premature assertion from a persisted interest error. |
 | F54 · #52 | Spend ₹200 from carried money, leaving ₹800 available and no new assignment. Repeat with a negative balance. | The widget flags only the negative balance as over budget. |
@@ -208,7 +207,7 @@ On 30 December 2026 the local fixes run covered 57 workflows across 30 web and 3
 
 The browser run used current sources and rebuilt binaries mounted in the demo stack. The commands above use the repository's standard rebuild. Counts will change with the revision. A route hit records activity. Only assertions establish correctness.
 
-**Reading the tables.** Focused rows list the new regression checks. Baseline rows list a sample of existing checks. A † marks a workflow touched by a retested browser case. Go names are test names or search fragments. Web and Android names are file stems under `react-frontend/e2e` and `android-frontend/test`. The numbered round specs refer to the fixes branch. Issue numbers belong to [pennywise-issues](https://github.com/Rishabh-Kapri/pennywise-issues/issues).
+**Reading the tables.** Focused rows list the new regression checks. Baseline rows list a sample of existing checks. A † marks a workflow touched by a retested browser case. Go names are test names or search fragments. Web and Android names are file stems under `react-frontend/e2e` and `android-frontend/test`. Issue numbers belong to [pennywise-issues](https://github.com/Rishabh-Kapri/pennywise-issues/issues).
 
 ### Entry & identity
 
@@ -216,58 +215,58 @@ The browser run used current sources and rebuilt binaries mounted in the demo st
 |---|---|---|---|---|
 | F01 | Public site, feature pages and legal links | Focused | `publicPages` | Keyboard focus, menu history and screen readers |
 | F02 | Login, token refresh and logout | Baseline | Go · AuthService, AuthHandler / Android · apiRefresh | Google OAuth, logout-all and two signed-in users |
-| F03 | Wizard, skipped steps and completion | Focused | `roundFour` | First budget on a new device and email import resume |
+| F03 | Wizard, skipped steps and completion | Focused | `onboarding` | First budget on a new device and email import resume |
 | F04 | Budget creation and switching | Baseline | Go · BudgetService / Web · budgetSwitch | Offline switch, delete and leave across clients |
-| F05 | Members and invitations | Focused | `roundFour` | Invite acceptance, revocation and role changes with real clients |
-| F06 | Document visibility preferences | Focused | `roundFour` | Second member access following opt-out and mailbox overrides |
-| F07 | Household ownership, backfill and payer | Focused | `roundFour` | Link a pre-existing member and verify historical reports |
+| F05 | Members and invitations | Focused | `household` | Invite acceptance, revocation and role changes with real clients |
+| F06 | Document visibility preferences | Focused | `household` | Second member access following opt-out and mailbox overrides |
+| F07 | Household ownership, backfill and payer | Focused | `household` | Link a pre-existing member and verify historical reports |
 | F08 | API keys, user settings and devices | Baseline | Go · APIKey, RouteAuthMiddleware | Revoke active keys, unregister devices and delete a user |
 
 ### Ledger
 
 | ID | Workflow | Coverage | Test evidence | Next untested scenario |
 |---|---|---|---|---|
-| F09 | Account creation, dependencies and closure <br>[#68](https://github.com/Rishabh-Kapri/pennywise-issues/issues/68), [#69](https://github.com/Rishabh-Kapri/pennywise-issues/issues/69) | Focused | `roundThree` | Close the destination while another client submits a transfer |
-| F10 | Asset valuations and net worth <br>[#70](https://github.com/Rishabh-Kapri/pennywise-issues/issues/70), [#71](https://github.com/Rishabh-Kapri/pennywise-issues/issues/71) | Focused | `roundThree` | Midnight rollover on devices in different time zones |
-| F11 | Search accounts, payees, categories and tags | Focused | `roundFour` | Accents, whitespace, archived and duplicate names |
+| F09 | Account creation, dependencies and closure <br>[#68](https://github.com/Rishabh-Kapri/pennywise-issues/issues/68), [#69](https://github.com/Rishabh-Kapri/pennywise-issues/issues/69) | Focused | `closedAccount`, `TestUndoClosedAccount` | Close the destination while another client submits a transfer |
+| F10 | Asset valuations and net worth <br>[#70](https://github.com/Rishabh-Kapri/pennywise-issues/issues/70), [#71](https://github.com/Rishabh-Kapri/pennywise-issues/issues/71) | Focused | `assetValues`, `TestValuationDayIsNotAfterToday` | Midnight rollover on devices in different time zones |
+| F11 | Search accounts, payees, categories and tags | Focused | `nameSearch` | Accents, whitespace, archived and duplicate names |
 | F12 | Single transaction, balance and reload | Baseline | Go · TxnCreate, TxnUpdate_ / Web · budget | Pending edits, pagination and reconnect |
 | F13 | Location and map pins | Baseline | Go · TxnUpdateLocation | Live geocoding, permissions and selection while saving |
 | F14 | Split, rejoin and refund allocations | Baseline | Go · Split / Web · splitPayment / Android · split | Rounding across three categories and partial refunds |
-| F15 | Bulk delete and paired legs <br>[#75](https://github.com/Rishabh-Kapri/pennywise-issues/issues/75) | Focused | `roundFour`, `TestTxnBulkDelete_StaleSelectionRollsBackWholeBatch` / Web · bulkDelete | Two clients select overlapping transfer pairs in opposite order |
+| F15 | Bulk delete and paired legs <br>[#75](https://github.com/Rishabh-Kapri/pennywise-issues/issues/75) | Focused | `bulkDelete`, `TestTxnBulkDelete_StaleSelectionRollsBackWholeBatch` | Two clients select overlapping transfer pairs in opposite order |
 | F16 | Bulk review and approve | Baseline | Go · BulkApprove | Mixed pending and reviewed rows from two clients |
 | F17 | Category moves, cover and carry-over | Baseline † | Go · MonthlyBudget, SuggestCovers / Web · budget, plan | Paise at month rollover and delayed balance refresh |
-| F18 | Saved plan revisions and undo <br>[#69](https://github.com/Rishabh-Kapri/pennywise-issues/issues/69), [#74](https://github.com/Rishabh-Kapri/pennywise-issues/issues/74) | Focused | `roundFour`, `roundThree` | Undo after both a category move and a tag edit on separate devices |
-| F19 | Weekly and monthly category goals | Focused | `roundFour` | End-of-month and leap-year cadence changes |
+| F18 | Saved plan revisions and undo <br>[#69](https://github.com/Rishabh-Kapri/pennywise-issues/issues/69), [#74](https://github.com/Rishabh-Kapri/pennywise-issues/issues/74) | Focused | `planRevisions`, `TestUndoClosedAccount`, `TestUndoAfterTagDeletion` | Undo after both a category move and a tag edit on separate devices |
+| F19 | Weekly and monthly category goals | Focused | `categoryGoals` | End-of-month and leap-year cadence changes |
 | F20 | Category notes and group maintenance <br>[#55](https://github.com/Rishabh-Kapri/pennywise-issues/issues/55) | Focused | `TestCategoryCreateResponseMatchesSavedRow` | Conflicting edits and migration between category groups |
-| F21 | Tags and deleted references <br>[#74](https://github.com/Rishabh-Kapri/pennywise-issues/issues/74) | Focused | `roundThree` | Rename a tag during a bulk edit and refresh a second client |
-| F22 | Payee maintenance and merge <br>[#62](https://github.com/Rishabh-Kapri/pennywise-issues/issues/62) | Focused | `roundTwo` | Repeated non-system merges and duplicate groups |
-| F23 | Bank rule rename and stale save <br>[#78](https://github.com/Rishabh-Kapri/pennywise-issues/issues/78), [#79](https://github.com/Rishabh-Kapri/pennywise-issues/issues/79) | Focused | `roundFour` | Pattern precedence after moving a rule to another payee |
-| F24 | Transfer review across start dates <br>[#76](https://github.com/Rishabh-Kapri/pennywise-issues/issues/76) | Focused | `roundFour` | Split legs and undo after linking |
-| F25 | Transfer confirmation and replay | Focused | `roundFour` | Reconfirmation following an edit and statement reconciliation |
+| F21 | Tags and deleted references <br>[#74](https://github.com/Rishabh-Kapri/pennywise-issues/issues/74) | Focused | `TestUndoAfterTagDeletion` | Rename a tag during a bulk edit and refresh a second client |
+| F22 | Payee maintenance and merge <br>[#62](https://github.com/Rishabh-Kapri/pennywise-issues/issues/62) | Focused | `startingBalancePayee` | Repeated non-system merges and duplicate groups |
+| F23 | Bank rule rename and stale save <br>[#78](https://github.com/Rishabh-Kapri/pennywise-issues/issues/78), [#79](https://github.com/Rishabh-Kapri/pennywise-issues/issues/79) | Focused | `payeeRules`, `TestPayeeRuleRename` | Pattern precedence after moving a rule to another payee |
+| F24 | Transfer review across start dates <br>[#76](https://github.com/Rishabh-Kapri/pennywise-issues/issues/76) | Focused | `transferReview` | Split legs and undo after linking |
+| F25 | Transfer confirmation and replay | Focused | `transferReview` | Reconfirmation following an edit and statement reconciliation |
 
 ### Planning
 
 | ID | Workflow | Coverage | Test evidence | Next untested scenario |
 |---|---|---|---|---|
 | F26 | Dashboard, pace and pressure | Baseline | Android · pressure | Dashboard loading failures and budget changes |
-| F27 | Monthly review, effective spending and sign <br>[#76](https://github.com/Rishabh-Kapri/pennywise-issues/issues/76), [#77](https://github.com/Rishabh-Kapri/pennywise-issues/issues/77) | Focused | `roundFour` | Split credits and identical purchases across the cutoff |
-| F28 | Forecast, balances and minimums <br>[#66](https://github.com/Rishabh-Kapri/pennywise-issues/issues/66), [#67](https://github.com/Rishabh-Kapri/pennywise-issues/issues/67) | Focused † | `roundThree` | Future posted payments overlapping estimated bills and salary |
+| F27 | Monthly review, effective spending and sign <br>[#76](https://github.com/Rishabh-Kapri/pennywise-issues/issues/76), [#77](https://github.com/Rishabh-Kapri/pennywise-issues/issues/77) | Focused | `monthReview`, `planRevisions`, `TestMonthDetailAddsUpToSpent` | Split credits and identical purchases across the cutoff |
+| F28 | Forecast, balances and minimums <br>[#66](https://github.com/Rishabh-Kapri/pennywise-issues/issues/66), [#67](https://github.com/Rishabh-Kapri/pennywise-issues/issues/67) | Focused † | `plan`, `TestForecastEverydayRecurringSpending` | Future posted payments overlapping estimated bills and salary |
 | F29 | Goals, emergency fund and tracked assets | Baseline | Go · SpendGoal, CheckGoal / Web · plan | Goal changes after closing the funding account |
 | F30 | What-if projections and health indicators | Baseline | Go · Scenario / Web · plan | Reopen saved scenarios after dates expire |
-| F31 | Reports, spending, income and cash flow <br>[#72](https://github.com/Rishabh-Kapri/pennywise-issues/issues/72), [#73](https://github.com/Rishabh-Kapri/pennywise-issues/issues/73) | Focused | `roundThree`, `monthlyRefund` | Combined person and asset filters and exported monthly totals |
-| F32 | Recurring, subscriptions and catch-up <br>[#63](https://github.com/Rishabh-Kapri/pennywise-issues/issues/63), [#64](https://github.com/Rishabh-Kapri/pennywise-issues/issues/64), [#65](https://github.com/Rishabh-Kapri/pennywise-issues/issues/65) | Focused † | `TestRecurringEditInvalidatesPendingRun`, `roundTwo`, `endedRule` | Two workers materializing the same final occurrence |
+| F31 | Reports, spending, income and cash flow <br>[#72](https://github.com/Rishabh-Kapri/pennywise-issues/issues/72), [#73](https://github.com/Rishabh-Kapri/pennywise-issues/issues/73) | Focused | `reportAccountFilter`, `spendingRefund`, `monthlyRefund` | Combined person and asset filters and exported monthly totals |
+| F32 | Recurring, subscriptions and catch-up <br>[#63](https://github.com/Rishabh-Kapri/pennywise-issues/issues/63), [#64](https://github.com/Rishabh-Kapri/pennywise-issues/issues/64), [#65](https://github.com/Rishabh-Kapri/pennywise-issues/issues/65) | Focused † | `TestRecurringEditInvalidatesPendingRun`, `finishedRule`, `recurringFilter`, `recurringDue` | Two workers materializing the same final occurrence |
 | F33 | Bills, upload, matching and bank settlement | Baseline † | Go · Bill / Web · bills, billUpload, billJobs / Android · bill | Real PDF ingestion, exact paise and duplicate settlement |
 | F34 | Reminders and read state | Baseline | Go · Alerts, Reminder / Web · alerts | Read on a second device, delivery and time zone |
-| F35 | Card purchases, credits and EMI plans <br>[#51](https://github.com/Rishabh-Kapri/pennywise-issues/issues/51), [#54](https://github.com/Rishabh-Kapri/pennywise-issues/issues/54) | Focused | `TestEMIPlans`, `refundLimits`, `TestDeletedPurchaseCannotClaimInstalment` | Replacement plans after a previously matched instalment is reversed |
+| F35 | Card purchases, credits and EMI plans <br>[#51](https://github.com/Rishabh-Kapri/pennywise-issues/issues/51), [#54](https://github.com/Rishabh-Kapri/pennywise-issues/issues/54) | Focused | `TestEMIPlans`, `TestEMICreditSettlesNoRefund`, `TestDeletedPurchaseCannotClaimInstalment` | Replacement plans after a previously matched instalment is reversed |
 | F36 | Loan setup, rate changes and prepayments <br>[#57](https://github.com/Rishabh-Kapri/pennywise-issues/issues/57) | Focused | `loanPrepayments` | Final instalment rounding and overlapping rate changes |
 | F37 | Loan matching, settlement and reopening | Baseline † | Go · SettledLoan / Web · loanReview, loanSettlement | Reopen linked accounts after intervening edits |
-| F38 | Expected payments, owed money and refunds <br>[#53](https://github.com/Rishabh-Kapri/pennywise-issues/issues/53), [#56](https://github.com/Rishabh-Kapri/pennywise-issues/issues/56) | Focused | `TestSeparateOrderAfterAccept`, `TestExpectedPayments`, `TestConcurrentRefundReservations`, `refundLimits` | Reopen a closed claim after another refund has settled |
+| F38 | Expected payments, owed money and refunds <br>[#53](https://github.com/Rishabh-Kapri/pennywise-issues/issues/53), [#56](https://github.com/Rishabh-Kapri/pennywise-issues/issues/56) | Focused | `TestRefundNoticeOrders`, `TestExpectedPayments`, `TestRefundLimit`, `refundLimits` | Reopen a closed claim after another refund has settled |
 
 ### Imports
 
 | ID | Workflow | Coverage | Test evidence | Next untested scenario |
 |---|---|---|---|---|
-| F39 | Statement files, CSV and PDF parsing <br>[#58](https://github.com/Rishabh-Kapri/pennywise-issues/issues/58), [#59](https://github.com/Rishabh-Kapri/pennywise-issues/issues/59), [#60](https://github.com/Rishabh-Kapri/pennywise-issues/issues/60), [#61](https://github.com/Rishabh-Kapri/pennywise-issues/issues/61) | Focused | `TestExportDirection`, `TestExportUnknownDirection`, `TestExportConflictingAmounts`, `TestExportTrailingPayment`, `TestExportSingleDayOrder` | Mixed date formats and newest-first rows without times |
+| F39 | Statement files, CSV and PDF parsing <br>[#58](https://github.com/Rishabh-Kapri/pennywise-issues/issues/58), [#59](https://github.com/Rishabh-Kapri/pennywise-issues/issues/59), [#60](https://github.com/Rishabh-Kapri/pennywise-issues/issues/60), [#61](https://github.com/Rishabh-Kapri/pennywise-issues/issues/61) | Focused | @F39 | Mixed date formats and newest-first rows without times |
 | F40 | Reconciliation, checkpoints and matching | Focused | `TestCheckpointRechecksLedger` | Two live clients editing during statement verification |
 | F41 | Receipts, OCR, documents and storage | Baseline | Go · Receipt, Photo / Web · documents, receiptSplit / Android · receipt, reading | Real OCR, offline cache, failed downloads and access changes |
 | F42 | Mail connections, sync and backfill | Baseline | Go · Gmail, Backfill | Live OAuth renewal, mailbox push and interrupted catch-up |
@@ -291,8 +290,8 @@ The browser run used current sources and rebuilt binaries mounted in the demo st
 | ID | Workflow | Coverage | Test evidence | Next untested scenario |
 |---|---|---|---|---|
 | F52 | Live events and sessions | Baseline | Go · Websocket, JobUpdateForwarder | Two live devices, reconnect and event ordering |
-| F53 | Push notifications and deep links | Focused | `pushRoundFour` | Foreground, background and signed-out delivery on Android |
-| F54 | Watch and home widgets <br>[#52](https://github.com/Rishabh-Kapri/pennywise-issues/issues/52) | Focused | `pressureCarryover` | Device refresh after rollover, logout and stale cache |
+| F53 | Push notifications and deep links | Focused | `push` | Foreground, background and signed-out delivery on Android |
+| F54 | Watch and home widgets <br>[#52](https://github.com/Rishabh-Kapri/pennywise-issues/issues/52) | Focused | `pressure` | Device refresh after rollover, logout and stale cache |
 | F55 | Android distribution and update checks | Baseline | Android · latestApk, previewPlan | Install, migrate data and verify the APK on a device |
 | F56 | Shared text and currency input | Baseline | Android · emoji, expression | Locale input, screen reader output and keyboard navigation |
 | F57 | Database migrations, queue and service operations | Baseline | Go · Migration, JobBroker | Upgrade a populated database, rollback and restore |
