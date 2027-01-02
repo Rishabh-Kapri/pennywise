@@ -1,5 +1,8 @@
 import {
   focusJob,
+  cleanupReason,
+  cleanupTitle,
+  isCleanupRow,
   isMessageRow,
   isReceiptRow,
   isStatementRow,
@@ -40,6 +43,7 @@ export function rowTitle(row: JobRow): string {
   if (first.type === 'mailbox.changed') return 'Reading the mailbox';
   if (isStatementRow(row)) return first.label || `Statement from ${formatTime(first.createdAt)}`;
   const at = `at ${formatHourMinute(first.createdAt)}`;
+  if (isCleanupRow(row)) return `${cleanupTitle([row])} ${at}`;
   if (isReceiptRow(row)) return receiptPayment(row) ?? `${receiptTitle(row)} ${at}`;
   return first.label || (isMessageRow(row) ? jobLabel(first.type) : `${jobLabel(first.type)} ${at}`);
 }
@@ -61,6 +65,7 @@ export function rowReason(row: JobRow, reason?: string): string {
   if (state === 'failed') return `${step} failed after ${plural(job.attempt, 'attempt', 'attempts')}.`;
   if (state === 'retrying') return `${step} failed. Trying again, attempt ${job.attempt + 1} of ${job.maxAttempts}.`;
   if (isReceiptRow(row) && rowState(row) === 'done') return receiptReason(row);
+  if (isCleanupRow(row) && rowState(row) === 'done') return cleanupReason(row);
   if (isStatementRow(row) && rowState(row) === 'done') {
     const count = statementRowCount(row);
     if (count === 0) return 'The statement was read, but no transactions were found in it.';

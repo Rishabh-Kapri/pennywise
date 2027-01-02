@@ -219,6 +219,9 @@ func (a documentAccess) inspect(j *job.Job) bool {
 		return a.email("") && len(a.mailOwners) == 0
 	case model.JobTypeMailboxChanged, model.JobTypeMailboxBackfill, model.JobTypeMailboxStartWatch:
 		return a.email("") && len(a.mailOwners) == 0
+	case model.JobTypeJobsPrune:
+		// Only a number of days in and a count out.
+		return true
 	default:
 		return false
 	}

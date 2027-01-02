@@ -287,6 +287,25 @@ func TestJobDetail(t *testing.T) {
 	}
 }
 
+func TestJobCleanupIsNotPrivate(t *testing.T) {
+	budget := uuid.New()
+	j := &job.Job{
+		ID: uuid.New(), BudgetID: &budget, Type: model.JobTypeJobsPrune, Status: job.SucceededJobStatus,
+		Payload: []byte(`{"keepDays":30}`), Result: []byte(`{"cleared":0}`),
+	}
+	svc := newTestJobs(&fakeJobStore{jobs: map[uuid.UUID]*job.Job{j.ID: j}}, nil, fakeConnections{}, newFakeMessages())
+	member := context.WithValue(ownerAccessContext(budget), accessKey{}, documentAccess{user: uuid.New(), owner: uuid.New()})
+
+	for _, ctx := range []context.Context{ownerAccessContext(budget), member} {
+		detail, err := svc.Get(ctx, j.ID)
+		require.NoError(t, err)
+		require.False(t, detail.Private)
+		require.JSONEq(t, `{"keepDays":30}`, string(detail.Payload))
+		require.NotNil(t, detail.ClearedJobs)
+		require.Zero(t, *detail.ClearedJobs)
+	}
+}
+
 type sentStub []model.LLMSentRequest
 
 func (s sentStub) Requests(context.Context, uuid.UUID, uuid.UUID) ([]model.LLMSentRequest, error) {

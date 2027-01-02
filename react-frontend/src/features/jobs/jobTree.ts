@@ -37,6 +37,7 @@ const STEP_LABELS = new Map([
   ['receipt.match', 'Find its payment'],
   ['receipt.read', 'Read receipt'],
   ['receipt.save', 'Add bill'],
+  ['jobs.prune', 'Clear old jobs'],
   ...MESSAGE_STEPS.map((step): [string, string] => [step.type, step.label]),
   ...STATEMENT_STEPS.map((step): [string, string] => [step.type, step.label]),
 ]);
@@ -153,6 +154,36 @@ export function receiptReason(row: JobRow): string {
     default:
       return 'The bill was read.';
   }
+}
+
+/** The scheduled clearing of old finished jobs. */
+export function isCleanupRow(row: JobRow): boolean {
+  return row.jobs[0]?.type === 'jobs.prune';
+}
+
+/** How many jobs these cleanups cleared, or undefined when none of them say. */
+function clearedCount(rows: JobRow[]): number | undefined {
+  const counts = rows.flatMap((row) => row.jobs[0]?.clearedJobs ?? []);
+  return counts.length > 0 ? counts.reduce((sum, count) => sum + count, 0) : undefined;
+}
+
+/** A cleanup, or a day's cleanups, as one headline. */
+export function cleanupTitle(rows: JobRow[]): string {
+  const states = rows.map(rowState);
+  if (states.includes('failed')) return "Couldn't clear old jobs";
+  if (states.includes('retrying')) return 'Clearing old jobs, trying again';
+  if (states.some((state) => state === 'running' || state === 'queued')) return 'Clearing old jobs';
+  if (states.every((state) => state === 'cancelled')) return 'Clearing old jobs was cancelled';
+  const count = clearedCount(rows);
+  if (count === undefined) return 'Old jobs cleared';
+  return count === 0 ? 'No old jobs to clear' : `${count} old ${count === 1 ? 'job' : 'jobs'} cleared`;
+}
+
+/** What a finished cleanup did, in a sentence. */
+export function cleanupReason(row: JobRow): string {
+  return clearedCount([row]) === 0
+    ? 'No finished job was old enough to clear.'
+    : 'The copies of messages kept by old finished jobs were removed. Your transactions, bills, statements and receipts stay.';
 }
 
 /** How many rows a statement's read found, once it has finished. */

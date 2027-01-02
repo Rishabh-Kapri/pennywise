@@ -33,6 +33,9 @@ type JobSummary struct {
 	// StatementRows is how many rows a finished statement.extract read; 0
 	// means it found no transactions. Nil for other jobs.
 	StatementRows *int `json:"statementRows,omitempty"`
+	// ClearedJobs is how many old jobs a finished jobs.prune cleared. Nil for
+	// other jobs.
+	ClearedJobs *int `json:"clearedJobs,omitempty"`
 	// TransactionIDs are what a finished transaction.create made (or found
 	// already there), so the client can open them. Nil for other jobs.
 	TransactionIDs []uuid.UUID `json:"transactionIds,omitempty"`
@@ -147,6 +150,7 @@ func summarizeJob(j *job.Job) JobSummary {
 		Label:          jobLabel(j),
 		Source:         messageSource(j),
 		StatementRows:  statementRows(j),
+		ClearedJobs:    clearedJobs(j),
 		TransactionIDs: createdTransactions(j),
 		AgentRunID:     j.AgentRunID,
 		Usage:          j.Usage,
@@ -168,6 +172,16 @@ func statementRows(j *job.Job) *int {
 	return decoded[struct {
 		Rows *int `json:"rows"`
 	}](j.Result).Rows
+}
+
+// clearedJobs reads how many jobs a finished jobs.prune cleared, from its result.
+func clearedJobs(j *job.Job) *int {
+	if j.Type != model.JobTypeJobsPrune || j.Status != job.SucceededJobStatus {
+		return nil
+	}
+	return decoded[struct {
+		Cleared *int `json:"cleared"`
+	}](j.Result).Cleared
 }
 
 // createdTransactions reads the transactions a finished transaction.create

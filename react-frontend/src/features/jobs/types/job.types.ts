@@ -58,6 +58,8 @@ export interface JobSummary {
   source?: string;
   /** Rows a finished statement.extract read; 0 = no transactions found. */
   statementRows?: number;
+  /** How many old jobs a finished jobs.prune cleared. */
+  clearedJobs?: number;
   /** What a finished transaction.create made (or found already there). */
   transactionIds?: string[];
   /** What became of the bill or receipt a receipt.* job is about. */

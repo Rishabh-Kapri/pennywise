@@ -1,5 +1,5 @@
 import { STATE_LABELS, formatHourMinute, plural, statementTitle } from './jobText';
-import { billsTitle, isAttachedReceipt, jobLabel, receiptPayment, receiptsTitle, receiptTitle, rowState } from './jobTree';
+import { billsTitle, cleanupTitle, isCleanupRow, isAttachedReceipt, jobLabel, receiptPayment, receiptsTitle, receiptTitle, rowState } from './jobTree';
 import type { ListedRun } from './runGroups';
 
 export function dayLabel(date: string): string {
@@ -24,6 +24,7 @@ export function runTitle(run: ListedRun, attention: number, created: number): st
     if (run.rows.length === 1) return receiptTitle(run.rows[0]);
     return isAttachedReceipt(run.rows[0]) ? receiptsTitle(run.rows) : billsTitle(run.rows);
   }
+  if (isCleanupRow(run.rows[0])) return cleanupTitle(run.rows);
   if (run.kind === 'other') return jobLabel(run.root.type) + (run.rows.length > 1 ? `, ${run.rows.length} times` : '');
   if (run.kind === 'message') {
     if (!run.startedAt) return run.root.label || 'Message';

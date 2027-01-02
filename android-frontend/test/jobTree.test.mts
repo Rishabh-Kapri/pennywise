@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { finish, test } from './harness.mts';
-import { billsTitle, buildRows, buildRun, canRunAgain, emailGroup, messageSteps, receiptPayment, receiptReason, receiptsTitle, receiptTitle, shortSteps, type JobRow, type JobRun } from '../src/features/jobs/jobTree.ts';
+import { billsTitle, cleanupReason, cleanupTitle, buildRows, buildRun, canRunAgain, emailGroup, messageSteps, receiptPayment, receiptReason, receiptsTitle, receiptTitle, shortSteps, type JobRow, type JobRun } from '../src/features/jobs/jobTree.ts';
 import { mergeBySource, splitByDay } from '../src/features/jobs/runGroups.ts';
 import { runTitle } from '../src/features/jobs/runText.ts';
 import type { JobSummary, JobTree } from '../src/features/jobs/types.ts';
@@ -149,6 +149,23 @@ await test('a kind of job nobody has named folds too, until one breaks', () => {
   const merged = mergeBySource([run('d', 'something.new'), run('c', 'something.new', { status: 'dead' }), run('b', 'something.else'), run('a', 'something.new')]);
   assert.deepEqual(merged.map((r) => r.rows.length), [2, 1, 1]);
   assert.equal(runTitle(merged[0], 0, 0), 'something.new, 2 times');
+});
+
+await test('a cleanup says what it cleared, not its job type', () => {
+  const at = (id: string, hour: number, extra: Partial<JobSummary> = {}) =>
+    job(id, 'jobs.prune', undefined, { createdAt: new Date(2026, 10, 8, hour).toISOString(), ...extra });
+  const title = (...jobs: JobSummary[]) => {
+    const runs = mergeBySource(jobs.map((one) => buildRun({ rootId: one.id, jobs: [one] })).filter((run): run is JobRun => run !== null));
+    assert.equal(runs.length, 1);
+    return runTitle(runs[0], 0, 0);
+  };
+  assert.equal(title(at('a', 5, { clearedJobs: 0 })), 'No old jobs to clear');
+  assert.equal(title(at('a', 5, { clearedJobs: 1 })), '1 old job cleared');
+  assert.equal(title(at('b', 17, { clearedJobs: 3 }), at('a', 5, { clearedJobs: 4 })), '7 old jobs cleared');
+  assert.equal(title(at('a', 5)), 'Old jobs cleared');
+  assert.equal(title(at('a', 5, { status: 'running' })), 'Clearing old jobs');
+  assert.equal(cleanupTitle([row([at('a', 5, { status: 'dead' })])]), "Couldn't clear old jobs");
+  assert.equal(cleanupReason(row([at('a', 5, { clearedJobs: 0 })])), 'No finished job was old enough to clear.');
 });
 
 finish();
