@@ -143,7 +143,12 @@ test('a full refund in another month keeps both months in the spending breakdown
 test('Home supports keyboard drill-down and restores focus on return', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await demo(page);
+  const api = await demo(page);
+  // The demo budget has no groceries in the first days of a month.
+  const categoryId = (await api.get('categories')).find((c: { name: string }) => c.name === 'Groceries').id;
+  const payee = await api.post('payees', { name: `Grocer ${Date.now()}` });
+  await api.post('transactions', { accountId: api.checking.id, categoryId, payeeId: payee.id, date: day(0), amount: -100 });
+  await page.reload();
   const spending = page.getByRole('region', { name: 'Spending by group' });
   const food = spending.getByRole('button', { name: /Food/ });
   await food.press('Enter');
