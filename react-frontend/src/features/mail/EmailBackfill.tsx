@@ -1,7 +1,7 @@
 import { apiClient, errorMessage } from '@/utils';
 import { CircleNotch } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
-import { Button } from '@/components/common';
+import { Checkbox, Switch, Button } from '@/components/common';
 import styles from './EmailBackfill.module.css';
 
 /** How far back an import reaches. */
@@ -109,10 +109,7 @@ export function EmailBackfill({
               : 'Choose which emails to import.'}
           </small>
         </span>
-        <input
-          type="checkbox"
-          role="switch"
-          className={styles.switch}
+        <Switch
           checked={automatic}
           onChange={(event) => setAutomatic(event.target.checked)}
         />
@@ -133,8 +130,7 @@ export function EmailBackfill({
             {candidates.map((candidate) => (
               <li key={candidate.externalId}>
                 <label className={styles.email}>
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={picked.has(candidate.externalId)}
                     onChange={() => toggle(candidate.externalId)}
                   />

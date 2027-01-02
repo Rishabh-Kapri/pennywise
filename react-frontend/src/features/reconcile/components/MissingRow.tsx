@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { LinkSimple, NotePencil } from '@phosphor-icons/react';
-import { IconButton } from '@/components/common';
+import { Checkbox, IconButton } from '@/components/common';
 import { CategoryDropdown } from '@/features/category/components/CategoryDropdown';
 import { PayeeDropdown } from '@/features/payees/components/PayeeDropdown';
 import type { RowDraft } from '../hooks/useMissingRows';
@@ -61,8 +61,7 @@ export const MissingRow = memo(function MissingRow({
     <>
       <tr className={d.selected ? table.rowSelected : undefined}>
         <td className={table.checkCell}>
-          <input
-            type="checkbox"
+          <Checkbox
             aria-label={`Select ${row.description}`}
             checked={d.selected}
             onChange={(e) => onUpdate(row.id, { selected: e.target.checked })}

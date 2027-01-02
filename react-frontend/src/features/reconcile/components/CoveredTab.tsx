@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { LinkSimple } from '@phosphor-icons/react';
-import { Button, IconButton } from '@/components/common';
+import { Checkbox, Button, IconButton } from '@/components/common';
 import type { OpenRows } from '../hooks/useOpenRows';
 import { signedAmount, type StatementLedgerTxn, type StatementRow } from '../types/reconcile.types';
 import { LinkCandidates } from './LinkPanel';
@@ -70,8 +70,7 @@ export function CoveredTab({
                 <Fragment key={r.id}>
                   <tr className={isPicked ? table.rowSelected : undefined}>
                     <td className={table.checkCell}>
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         aria-label={`Select ${r.description}`}
                         checked={isPicked}
                         onChange={(e) => setPicked(e.target.checked ? [...picked, r.id] : picked.filter((x) => x !== r.id))}

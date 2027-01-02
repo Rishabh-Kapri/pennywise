@@ -1,9 +1,10 @@
+import { SettingsEmpty } from '@/features/settings/components/SettingsEmpty';
 import { EditOnly } from '@/features/sharing/EditOnly';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BankIcon as Landmark, PencilIcon, PlusIcon } from '@phosphor-icons/react';
 import { useAppDispatch } from '@/app/hooks';
-import { Button } from '@/components/common';
+import { Button, Segmented } from '@/components/common';
 import { fetchAllAccounts } from '@/features/accounts/store/accountSlice';
 import { useLoanActivity } from '../hooks/useLoanActivity';
 import { useSelectedLoan } from '../hooks/useSelectedLoan';
@@ -54,16 +55,16 @@ function LoanOverviewContent({ onAdd }: { onAdd: () => void }) {
   if (loanAccounts.length === 0) {
     return (
       <div className={styles.container}>
-        <div className={parts.emptyState}>
-          <Landmark size={48} />
-          <h2>No loans yet</h2>
-          <p>
-            Add a loan to see what is left, how each payment is split and when it ends.
-          </p>
-          <EditOnly><Button variant="primary" onClick={onAdd}>
-            <PlusIcon size={16} /> Add a loan
-          </Button></EditOnly>
-        </div>
+        <SettingsEmpty
+          icon={Landmark}
+          title="No loans yet"
+          action={
+            <EditOnly>
+              <Button variant="primary" onClick={onAdd}><PlusIcon size={16} /> Add a loan</Button>
+            </EditOnly>
+          }>
+          Add a loan to see what is left, how each payment is split and when it ends.
+        </SettingsEmpty>
       </div>
     );
   }
@@ -119,21 +120,17 @@ function LoanOverviewContent({ onAdd }: { onAdd: () => void }) {
         )}
       </div>
 
-      {/* Tabs */}
-      <div className={styles.tabs}>
-        <button
-          className={activeTab === 'overview' ? styles.tabActive : styles.tab}
-          onClick={() => setActiveTab('overview')}
-        >
-          Overview
-        </button>
-        <button
-          className={activeTab === 'activity' ? styles.tabActive : styles.tab}
-          onClick={() => setActiveTab('activity')}
-        >
-          Activity
-        </button>
-      </div>
+      <Segmented
+        label="Loan view"
+        className={styles.tabs}
+        size="md"
+        value={activeTab}
+        onChange={setActiveTab}
+        options={[
+          { value: 'overview', label: 'Overview' },
+          { value: 'activity', label: 'Activity' },
+        ]}
+      />
 
       {activeTab === 'overview' && (
         <>

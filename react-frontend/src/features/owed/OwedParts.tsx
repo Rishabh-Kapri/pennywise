@@ -1,3 +1,4 @@
+import { CaretDown, CaretUp, Plus } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/common';
 import type { ExpectedTransaction } from './useExpectedPayments';
@@ -71,7 +72,7 @@ export function PageHead({
       </div>
       {onAdd && (
         <Button size="sm" onClick={onAdd}>
-          {addLabel}
+          <Plus size={16} />{addLabel}
         </Button>
       )}
     </div>
@@ -110,6 +111,7 @@ export function PastList<T>({
     <>
       {items.length > 0 && (
         <Button size="sm" variant="ghost" aria-expanded={shown} onClick={() => setShown(!shown)}>
+          {shown ? <CaretUp size={16} /> : <CaretDown size={16} />}
           {shown ? hide : `Show ${items.length} ${word}`}
         </Button>
       )}

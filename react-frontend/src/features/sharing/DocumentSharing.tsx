@@ -1,3 +1,4 @@
+import { Switch } from '@/components/common';
 import { useEffect, useState } from 'react';
 import { apiClient } from '../../utils/api';
 import styles from './components/Sharing.module.css';
@@ -36,12 +37,17 @@ export function DocumentSharing({ connectionId }: { connectionId?: string }) {
   }
 
   return (
-    <span className={styles.group}>
-      <label>
-        <input type="checkbox" checked={!!shared} disabled={busy || shared === undefined}
-          onChange={(event) => void save(event.target.checked)} /> {title}
-      </label>
-      <span className={styles.muted} role="status">{error || (busy ? 'Saving…' : detail)}</span>
-    </span>
+    <label className={styles.preference}>
+      <span>
+        <strong>{title}</strong>
+        <span className={styles.muted} role="status">{error || (busy ? 'Saving…' : detail)}</span>
+      </span>
+      <Switch
+        aria-label={title}
+        checked={!!shared}
+        disabled={busy || shared === undefined}
+        onChange={(event) => void save(event.target.checked)}
+      />
+    </label>
   );
 }

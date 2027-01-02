@@ -1,3 +1,5 @@
+import { SettingsTitle } from '@/features/settings/components/SettingsTitle';
+import { FileMagnifyingGlass } from '@phosphor-icons/react';
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAppSelector } from '@/app/hooks';
@@ -89,7 +91,7 @@ export default function StatementReconcile({ accountId: cardId }: { accountId?: 
         <>
           {!cardId && (
             <header className={styles.header}>
-              <h2>Reconcile statements</h2>
+              <SettingsTitle icon={FileMagnifyingGlass}>Reconcile statements</SettingsTitle>
               <p>
                 Upload a bank or card statement. Pennywise reads it and shows which rows already match your transactions
                 and which are missing.

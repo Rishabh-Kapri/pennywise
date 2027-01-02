@@ -18,12 +18,9 @@ export function SettingsCard({
   return (
     <section className={`${card.card} ${styles.card}`}>
       <header className={styles.header}>
-        <span className={styles.icon}>{icon}</span>
-        <div className={styles.title}>
-          <h3>{title}</h3>
-          {description && <p>{description}</p>}
-        </div>
+        <h3><span className={styles.icon} aria-hidden="true">{icon}</span>{title}</h3>
         {aside && <div className={styles.aside}>{aside}</div>}
+        {description && <p>{description}</p>}
       </header>
       {children}
     </section>

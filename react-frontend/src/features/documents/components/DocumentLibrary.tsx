@@ -1,3 +1,6 @@
+import { SettingsEmpty } from '@/features/settings/components/SettingsEmpty';
+import { SettingsTitle } from '@/features/settings/components/SettingsTitle';
+import { Files } from '@phosphor-icons/react';
 import {
   ArrowSquareOutIcon,
   ArrowClockwiseIcon,
@@ -193,7 +196,7 @@ export default function DocumentLibrary() {
     <section className={styles.container}>
       <header className={styles.header}>
         <div>
-          <h2>Documents</h2>
+          <SettingsTitle icon={Files}>Documents</SettingsTitle>
           <p>
             {isLoading
               ? 'Loading receipts…'
@@ -273,19 +276,17 @@ export default function DocumentLibrary() {
           ))}
         </div>
       ) : documents.length === 0 ? (
-        <div className={styles.empty}>
-          <ImageIcon size={34} />
-          <p>
-            {hasActiveFilters
-              ? 'No documents match these filters.'
-              : 'No receipts yet. Attach one from a transaction, or scan a bill from the mobile app.'}
-          </p>
-          {hasActiveFilters && (
-            <Button variant="secondary" size="sm" onClick={clearFilters}>
-              Clear filters
-            </Button>
-          )}
-        </div>
+        !error && (hasActiveFilters ? (
+          <SettingsEmpty
+            icon={MagnifyingGlassIcon}
+            title="No documents match these filters."
+            action={<Button variant="secondary" size="sm" onClick={clearFilters}>Clear filters</Button>}
+          />
+        ) : (
+          <SettingsEmpty icon={ImageIcon} title="No receipts yet">
+            Attach one from a transaction, or scan a bill from the mobile app.
+          </SettingsEmpty>
+        ))
       ) : (
         <>
           <ul className={view === 'list' ? styles.list : styles.grid}>

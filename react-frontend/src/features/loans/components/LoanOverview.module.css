@@ -13,6 +13,7 @@
 }
 
 .header h2 {
+  overflow-wrap: anywhere;
   font-size: 1.35rem;
   font-weight: 650;
   color: var(--color-text);
@@ -25,44 +26,7 @@
   gap: 0.75rem;
 }
 
-.tabs {
-  display: flex;
-  gap: 0;
-  border-bottom: 2px solid var(--color-surface-secondary);
-  margin-bottom: 0.5rem;
-}
-
-.tab {
-  background: none;
-  border: none;
-  padding: 0.5rem 1.5rem;
-  font-size: 0.9rem;
-  font-weight: 500;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  position: relative;
-  transition: color 0.15s;
-}
-
-.tab:hover {
-  color: var(--color-text);
-}
-
-.tabActive {
-  composes: tab;
-  color: var(--color-primary);
-}
-
-.tabActive::after {
-  content: '';
-  position: absolute;
-  bottom: -2px;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--color-primary);
-  border-radius: 1px;
-}
+.tabs { align-self: flex-start; }
 
 @media (max-width: 768px) {
   .header { flex-direction: column; align-items: flex-start; gap: 0.75rem; }

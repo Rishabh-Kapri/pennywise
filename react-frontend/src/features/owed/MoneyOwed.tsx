@@ -1,3 +1,5 @@
+import { SettingsEmpty } from '@/features/settings/components/SettingsEmpty';
+import { CheckCircle } from '@phosphor-icons/react';
 import { useCanEdit } from '@/features/sharing/useCanEdit';
 import { useRef, useState } from 'react';
 import { useAppDispatch } from '@/app/hooks';
@@ -38,7 +40,9 @@ export default function MoneyOwed() {
         </section>
       )}
       <LoadError error={h.error} retry={h.retry} />
-      {h.list && open.length === 0 && h.notices.length === 0 && !adding && <p className={styles.muted}>Nobody owes you anything right now.</p>}
+      {!h.error && h.list && open.length === 0 && h.notices.length === 0 && !adding && (
+        <SettingsEmpty icon={CheckCircle} success title="Nobody owes you anything right now." />
+      )}
       {(h.notices.length > 0 || open.length > 0) && (
         <WatchList>
           {h.notices.map((n) => (

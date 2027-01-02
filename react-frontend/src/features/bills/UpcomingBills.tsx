@@ -1,6 +1,8 @@
+import { SettingsEmpty } from '@/features/settings/components/SettingsEmpty';
+import { CheckCircle, WarningCircle, Repeat } from '@phosphor-icons/react';
 import { useCanEdit } from '@/features/sharing/useCanEdit';
 import { useState } from 'react';
-import { Button, InputField } from '@/components/common';
+import { Checkbox, Button, InputField } from '@/components/common';
 import { getTodaysDate, shortDay } from '@/utils/date.utils';
 import { formatCurrency } from '@/utils/format';
 import { BillSource } from './BillSource';
@@ -253,10 +255,10 @@ function RepeatingCard({ r, h }: { r: Repeating; h: Bills }) {
       {canEdit && (
         <>
           <label className={styles.check}>
-            <input type="checkbox" checked={autopay} onChange={(e) => setAutopay(e.target.checked)} /> Taken automatically
+            <Checkbox checked={autopay} onChange={(e) => setAutopay(e.target.checked)} /> Taken automatically
           </label>
           <label className={styles.check}>
-            <input type="checkbox" checked={subscription} onChange={(e) => setSubscription(e.target.checked)} /> Subscription
+            <Checkbox checked={subscription} onChange={(e) => setSubscription(e.target.checked)} /> Subscription
           </label>
           <div className={styles.actions}>
             <Button size="sm" variant="secondary" disabled={h.busy} onClick={() => void h.track(r, autopay, subscription)}>
@@ -295,10 +297,12 @@ export default function UpcomingBills() {
         </section>
       )}
       <LoadError error={h.error} retry={h.retry} />
-      {h.bills && open.length + unclear.length === 0 && h.cards.length === 0 && !adding && (
-        <p className={styles.muted}>Nothing due. Bills from your email and payments you track show up here.</p>
+      {!h.error && h.bills && open.length + unclear.length === 0 && h.cards.length === 0 && !adding && (
+        <SettingsEmpty icon={CheckCircle} success title="Nothing due">
+          Bills from your email and payments you track show up here.
+        </SettingsEmpty>
       )}
-      {unclear.length > 0 && <p>{unclear.length === 1 ? 'One bill needs you' : `${unclear.length} bills need you`}</p>}
+      {unclear.length > 0 && <h3 className={styles.heading}><WarningCircle size={20} />{unclear.length === 1 ? 'One bill needs you' : `${unclear.length} bills need you`}</h3>}
       {unclear.map((b) => (
         <UnclearCard key={`${b.id}:${b.amount}:${b.dueDate}`} bill={b} h={h} />
       ))}
@@ -309,7 +313,7 @@ export default function UpcomingBills() {
         <BillCard key={b.id} bill={b} h={h} />
       ))}
       <CardEMIList />
-      {h.repeating.length > 0 && <p>These look like they repeat.{canEdit && " Track them?"}</p>}
+      {h.repeating.length > 0 && <h3 className={styles.heading}><Repeat size={20} />These look like they repeat.{canEdit && " Track them?"}</h3>}
       {h.repeating.map((r) => (
         <RepeatingCard key={r.payeeId} r={r} h={h} />
       ))}

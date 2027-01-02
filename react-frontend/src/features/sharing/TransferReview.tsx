@@ -1,4 +1,5 @@
-import { Button, Input } from '@/components/common';
+import { ArrowsLeftRight } from '@phosphor-icons/react';
+import { Checkbox, Button, Input } from '@/components/common';
 import { Modal } from '@/components/common/Modal/Modal';
 import styles from './components/Sharing.module.css';
 import s from './TransferReview.module.css';
@@ -8,7 +9,7 @@ export function TransferReview() {
   const r = useTransferReview();
   return (
     <section className={styles.group}>
-      <h3>Historical transfers</h3>
+      <h3><ArrowsLeftRight size={20} aria-hidden="true" />Historical transfers</h3>
       <p className={styles.muted}>Compare opposite amounts in different accounts up to three days apart.</p>
       <div className={styles.form}>
         <Button size="sm" variant="secondary" onClick={() => void r.review()}>
@@ -43,8 +44,7 @@ export function TransferReview() {
           <div className={s.list}>
             {r.visible.map((p) => (
               <label key={pairKey(p)} className={s.pair} aria-disabled={r.conflicts(p)}>
-                <input
-                  type="checkbox"
+                <Checkbox
                   disabled={r.busy || r.conflicts(p)}
                   checked={r.checked(p)}
                   onChange={() => r.toggle(p)}

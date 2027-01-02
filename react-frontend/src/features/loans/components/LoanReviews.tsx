@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, InputField } from '@/components/common';
+import { Checkbox, Button, InputField } from '@/components/common';
 import { Card } from '@/components/common/Card/Card';
 import { getLocaleDate, shortDay } from '@/utils/date.utils';
 import { formatBudgetAmount } from '@/utils/format';
@@ -98,8 +98,7 @@ export function LoanReviews({ links: l }: { links: LoanLinks }) {
               {!decisions[i] && <p className={parts.bad}>The shares must add up to {formatBudgetAmount(r.total)}.</p>}
               {r.canContinue && (
                 <label className={styles.check}>
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={continues(r)}
                     onChange={(e) => setKept({ ...kept, [key]: e.target.checked })}
                   />

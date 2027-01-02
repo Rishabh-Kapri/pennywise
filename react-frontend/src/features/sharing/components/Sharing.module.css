@@ -1,5 +1,3 @@
-/* index.css resets margin and padding at one class's specificity and loads
-   later, so any rule that sets either needs the `.page` prefix */
 .page {
   display: flex;
   flex-direction: column;
@@ -15,8 +13,11 @@
 }
 
 .group h3 {
-  font-size: 1rem;
-  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.975rem;
+  font-weight: 600;
 }
 
 .muted {
@@ -25,15 +26,16 @@
 }
 
 .page .notice {
-  padding: 0.75rem 1rem;
+  padding: 0.875rem 1rem;
   border-radius: 0.5rem;
   background: var(--color-surface-secondary);
 }
 
 .list {
   overflow: hidden;
-  border-radius: 0.75rem;
-  background: rgb(255 255 255 / 0.035);
+  border: 1px solid var(--color-border-muted);
+  border-radius: 1rem;
+  background: var(--color-surface);
   list-style: none;
 }
 
@@ -42,11 +44,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 0.75rem;
-  padding: 0.75rem 1rem;
+  padding: 0.875rem 1rem;
 }
 
 .row + .row {
-  border-top: 1px solid rgb(255 255 255 / 0.06);
+  border-top: 1px solid var(--color-border-muted);
 }
 
 .avatar {
@@ -57,7 +59,7 @@
   overflow: hidden;
   place-items: center;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.08);
+  background: var(--color-surface-secondary);
   color: var(--color-text-secondary);
   font-size: 0.875rem;
   font-weight: 500;
@@ -70,6 +72,7 @@
 }
 
 .rowText {
+  overflow-wrap: anywhere;
   display: flex;
   flex: 1 1 12rem;
   flex-direction: column;
@@ -91,15 +94,11 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: 0.25rem;
   margin-left: auto;
-}
-
-.roleLabel {
-  padding: 0 0.75rem;
-  color: var(--color-text-secondary);
-  font-size: 0.875rem;
 }
 
 .form {
@@ -111,4 +110,59 @@
 
 .form input {
   flex: 1 1 16rem;
+}
+
+.preference {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.preference > span {
+  display: grid;
+  gap: 0.2rem;
+  max-width: 70ch;
+}
+
+.preference strong {
+  font-weight: 600;
+}
+
+.row label {
+  min-height: 2.25rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 500;
+}
+
+.page > .preference {
+  max-width: none;
+  padding: 1rem;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 1rem;
+  background: var(--color-surface);
+}
+
+.owners,
+.addPerson {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.addPerson {
+  gap: 0.5rem;
+}
+
+.addPerson > :first-child {
+  flex: 1 1 12rem;
+  min-width: 0;
 }

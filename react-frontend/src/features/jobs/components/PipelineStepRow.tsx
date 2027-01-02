@@ -1,6 +1,6 @@
 import { Lock, PencilSimple, Warning } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Button, Pill } from '@/components/common';
+import { Switch, Button, Pill } from '@/components/common';
 import type { AIModel } from '@/features/onboarding/types';
 import { useAttempt } from '@/hooks/useAttempt';
 import { toast } from '@/utils';
@@ -83,17 +83,12 @@ export function PipelineStepRow({ index, step, pipelineId, defaults, models, edi
         </div>
         {step.optional && (
           <label className={styles.toggle} title={on ? `Turn ${step.label} off` : `Turn ${step.label} on`}>
-            <input
-              type="checkbox"
-              role="switch"
+            <Switch
               checked={on}
               disabled={saving}
               aria-label={`Run ${step.label}`}
               onChange={(event) => void setEnabled(event.target.checked)}
             />
-            <span className={styles.toggleTrack} aria-hidden="true">
-              <span className={styles.toggleThumb} />
-            </span>
             <span className={styles.toggleText}>{on ? 'On' : 'Off'}</span>
           </label>
         )}

@@ -1,3 +1,4 @@
+import { SettingsEmpty } from '@/features/settings/components/SettingsEmpty';
 import { DocumentSharing } from '../../sharing/DocumentSharing';
 import { useAppSelector } from '@/app/hooks';
 import { selectIsDemoUser } from '@/features/auth/store/authSlice';
@@ -5,28 +6,21 @@ import { EmailBackfill } from '@/features/mail/EmailBackfill';
 import { GoogleSignIn } from '@/features/auth/components/GoogleSignIn';
 import { useMailConnections, type MailConnection } from '@/features/mail/useMailConnections';
 import { useSyncStatus } from '@/features/mail/useSyncStatus';
-import { CheckCircle, CircleNotch, EnvelopeSimple, PauseCircle, Warning } from '@phosphor-icons/react';
+import { ArrowClockwise, ClockCounterClockwise, LinkBreak, Pause, Play, CheckCircle, CircleNotch, EnvelopeSimple, PauseCircle, Warning } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { Button } from '@/components/common';
+import { Button, Pill } from '@/components/common';
 import styles from './MailSettings.module.css';
 
 const when = (at: string) =>
   new Date(at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-/** The last check and the last import are different: a quiet mailbox is still fine. */
-function statusText(connection: MailConnection, lastImportAt?: string | null): string {
-  const imported = lastImportAt ? ` · last import ${when(lastImportAt)}` : '';
-  const checked = connection.lastSyncAt ? `Last checked ${when(connection.lastSyncAt)}` : 'Not checked yet';
-  if (connection.status === 'needs_reconnect') return `Access ended. Reconnect to resume. ${checked}${imported}`;
-  if (connection.pausedAt) return `Paused. Mail that arrives now won't be imported. ${checked}${imported}`;
-  if (connection.status === 'error') return `The last check didn't work. ${checked}${imported}`;
-  return checked + imported;
-}
-
-function StatusIcon({ connection }: { connection: MailConnection }) {
-  if (connection.status !== 'active') return <Warning size={20} weight="fill" className={styles.warn} />;
-  if (connection.pausedAt) return <PauseCircle size={20} weight="fill" className={styles.paused} />;
-  return <CheckCircle size={20} weight="fill" className={styles.ok} />;
+function MailStatus({ connection }: { connection: MailConnection }) {
+  if (connection.status === 'needs_reconnect') {
+    return <Pill tone="warning"><Warning size={15} weight="fill" />Access ended</Pill>;
+  }
+  if (connection.pausedAt) return <Pill><PauseCircle size={15} weight="fill" />Paused</Pill>;
+  if (connection.status === 'error') return <Pill tone="warning"><Warning size={15} weight="fill" />Check failed</Pill>;
+  return <Pill tone="success"><CheckCircle size={15} weight="fill" />Active</Pill>;
 }
 
 interface MailRowProps {
@@ -62,14 +56,20 @@ function MailRow({ connection, lastImportAt, connecting, readOnly, onReconnect, 
   return (
     <>
       <li className={styles.row}>
-        <StatusIcon connection={connection} />
-        <span className={styles.rowText}>
-          <span className={styles.account}>{connection.account}</span>
-          <span className={styles.muted}>
-            {confirming ? 'Disconnect from this budget? Imported transactions stay.' : statusText(connection, lastImportAt)}
-          </span>
-          {!readOnly && <DocumentSharing connectionId={connection.id} />}
-        </span>
+        <div className={styles.identity}>
+          <EnvelopeSimple size={21} weight="duotone" aria-hidden="true" />
+          <strong className={styles.account}>{connection.account}</strong>
+          <MailStatus connection={connection} />
+        </div>
+        <div className={styles.times}>
+          <span>{connection.lastSyncAt ? `Last checked ${when(connection.lastSyncAt)}` : 'Not checked yet'}</span>
+          {lastImportAt && <span>Last import {when(lastImportAt)}</span>}
+        </div>
+        {connection.status === 'needs_reconnect' ? (
+          <p>Reconnect to resume.</p>
+        ) : paused && <p>Mail that arrives now won't be imported.</p>}
+        {!readOnly && <DocumentSharing connectionId={connection.id} />}
+        {confirming && <p role="status">Disconnect from this budget? Imported transactions stay.</p>}
         {!readOnly && (
           <div className={styles.actions}>
             {confirming ? (
@@ -78,7 +78,7 @@ function MailRow({ connection, lastImportAt, connecting, readOnly, onReconnect, 
                   Keep
                 </Button>
                 <Button variant="dangerGhost" size="sm" disabled={busy} onClick={() => void run(onDisconnect)}>
-                  Disconnect
+                  <LinkBreak size={16} />Disconnect
                 </Button>
               </>
             ) : (
@@ -89,12 +89,14 @@ function MailRow({ connection, lastImportAt, connecting, readOnly, onReconnect, 
                   </Button>
                 )}
                 {canSync && (
-                  <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(onSyncNow)}>
+                  <Button variant="soft" size="sm" disabled={busy} onClick={() => void run(onSyncNow)}>
+                    <ArrowClockwise size={16} />
                     {connection.status === 'error' ? 'Try again' : 'Sync now'}
                   </Button>
                 )}
                 {canPause && (
-                  <Button variant="ghost" size="sm" onClick={() => setImporting(!importing)}>
+                  <Button variant="ghost" size="sm" aria-expanded={importing} onClick={() => setImporting(!importing)}>
+                    <ClockCounterClockwise size={16} />
                     {importing ? 'Close import' : 'Import past emails'}
                   </Button>
                 )}
@@ -105,11 +107,12 @@ function MailRow({ connection, lastImportAt, connecting, readOnly, onReconnect, 
                     disabled={busy}
                     onClick={() => void run(() => onSetPaused(!paused))}
                   >
+                    {paused ? <Play size={16} /> : <Pause size={16} />}
                     {paused ? 'Resume' : 'Pause'}
                   </Button>
                 )}
                 <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
-                  Disconnect
+                  <LinkBreak size={16} />Disconnect
                 </Button>
               </>
             )}
@@ -137,6 +140,12 @@ function MailSettingsContent() {
   const isDemoUser = useAppSelector(selectIsDemoUser);
   const { connections, loadError, connecting, connect, setPaused, syncNow, disconnect } = useMailConnections();
   const sync = useSyncStatus();
+  const connectButton = !isDemoUser && (
+    <Button variant="primary" disabled={connecting} onClick={() => connect()}>
+      {connecting ? <CircleNotch size={18} className={styles.spin} /> : <EnvelopeSimple size={18} />}
+      {connections?.length ? 'Connect another Gmail' : 'Connect Gmail'}
+    </Button>
+  );
 
   return (
     <div className={styles.page}>
@@ -144,11 +153,10 @@ function MailSettingsContent() {
       {!connections && !loadError && <p className={styles.muted}>Loading…</p>}
 
       {connections?.length === 0 && (
-        <div className={styles.empty}>
-          <EnvelopeSimple size={28} />
-          <h3>Turn bank emails into transactions</h3>
-          <p>Only your Gmail connections appear here. Connect your own inbox to import bank alerts into this budget. Members can see imported transactions. Original emails and statements stay private unless you share them.</p>
-        </div>
+        <SettingsEmpty icon={EnvelopeSimple} title="Turn bank emails into transactions" action={connectButton}>
+          Only your Gmail connections appear here. Connect your own inbox to import bank alerts into this budget.
+          Members can see imported transactions. Original emails and statements stay private unless you share them.
+        </SettingsEmpty>
       )}
 
       {connections && connections.length > 0 && (
@@ -169,14 +177,7 @@ function MailSettingsContent() {
         </ul>
       )}
 
-      {connections && !isDemoUser && (
-        <div>
-          <Button variant="primary" disabled={connecting} onClick={() => connect()}>
-            {connecting ? <CircleNotch size={18} className={styles.spin} /> : <EnvelopeSimple size={18} />}
-            {connections.length > 0 ? 'Connect another Gmail' : 'Connect Gmail'}
-          </Button>
-        </div>
-      )}
+      {connections && connections.length > 0 && <div>{connectButton}</div>}
       {isDemoUser && <p className={styles.muted}>Email sync isn't available in the demo.</p>}
     </div>
   );

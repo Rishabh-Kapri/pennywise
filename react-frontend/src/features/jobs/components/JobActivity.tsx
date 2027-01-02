@@ -1,4 +1,5 @@
-import { CheckCircle } from '@phosphor-icons/react';
+import { SettingsEmpty } from '@/features/settings/components/SettingsEmpty';
+import { CheckCircle, MagnifyingGlass, TreeStructure } from '@phosphor-icons/react';
 import { useAppSelector } from '@/app/hooks';
 import { Button, Skeleton } from '@/components/common';
 import { LoadingState } from '@/utils';
@@ -53,7 +54,11 @@ export function JobActivity({ activity }: { activity: JobActivityState }) {
         </div>
       )}
       {list && runs.length === 0 && listLoading !== LoadingState.ERROR && (
-        <div className={parts.empty}>{filtering || source !== 'all' ? 'Nothing matches.' : 'No jobs yet.'}</div>
+        filtering || source !== 'all' ? (
+          <SettingsEmpty icon={MagnifyingGlass} title="Nothing matches." />
+        ) : (
+          <SettingsEmpty icon={TreeStructure} title="No jobs yet." />
+        )
       )}
 
       <div className={styles.days}>

@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/common';
 import { useState } from 'react';
 import { errorMessage, toast } from '@/utils';
 import { PRIVACY_INTRO, privacyModeLabel, privacyModes, privacyRule, privacyTasks, type ModelPrivacy, type PrivacyMode } from '../modelPrivacy';
@@ -69,8 +70,7 @@ export function ModelPrivacyForm({ model, name, note, save, onSaved, onClose }: 
       </div>
       {model.kind === 'chat' && assistant.mode === 'exact' && (
         <label className={styles.check}>
-          <input
-            type="checkbox"
+          <Checkbox
             checked={!!assistant.notes}
             onChange={(event) => setPrivacy({ ...privacy, assistant: { ...assistant, notes: event.target.checked } })}
           />

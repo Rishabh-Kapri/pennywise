@@ -1,7 +1,10 @@
+import { formatCount } from '@/utils/format';
+import { SettingsEmpty } from '@/features/settings/components/SettingsEmpty';
+import { Brain, MagnifyingGlass } from '@phosphor-icons/react';
 import { useCallback, useEffect, useState } from 'react';
 import { useAppSelector } from '@/app/hooks';
 import { useSearchParams } from 'react-router-dom';
-import { Button, Input, Segmented } from '@/components/common';
+import { Button, Input, Pill, Segmented } from '@/components/common';
 import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
 import { CategoryDropdown } from '@/features/category/components/CategoryDropdown';
 import { apiClient, errorMessage, toast } from '@/utils';
@@ -135,16 +138,18 @@ function BudgetMemory({ canEdit }: { canEdit: boolean }) {
           onChange={(event) => setSearch(event.target.value)}
         />
       )}
-      {learned && sections.length === 0 && (
-        <p className={styles.muted}>
-          {learned.length === 0
-            ? 'Nothing yet. Approve or correct a few payments and what they teach shows up here.'
-            : `Nothing matches “${search.trim()}”.`}
-        </p>
+      {!failed && learned && sections.length === 0 && (
+        learned.length === 0 ? (
+          <SettingsEmpty icon={Brain} title="Nothing yet">
+            Approve or correct a few payments and what they teach shows up here.
+          </SettingsEmpty>
+        ) : (
+          <SettingsEmpty icon={MagnifyingGlass} title={`Nothing matches “${search.trim()}”.`} />
+        )
       )}
       {sections.map(({ title, items }) => (
         <section key={title} className={styles.section} aria-label={title}>
-          <h3>{title}</h3>
+          <h3>{title} <Pill>{formatCount(items.length)}</Pill></h3>
           <ul className={styles.list}>
             {items.map((item) => (
               <LearnedRow key={`${item.kind} ${item.merchant ?? ''} ${item.name}`} item={item} canEdit={canEdit} onChanged={load} />

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Options, Select } from '@/components/common';
+import { Button, Options, Pill, Select } from '@/components/common';
 import { INVITABLE_ROLES, ROLE_LABELS, type BudgetMember, type InvitableRole } from '../types';
 import type { Person, useHousehold } from '../useHousehold';
 import { Avatar } from './Avatar';
@@ -55,7 +55,7 @@ export function MemberRow({
         {profile && <span className={styles.muted}>Household person · {profile.name}</span>}
       </span>
       <span className={styles.actions}>
-        {!editable && <span className={styles.roleLabel}>{ROLE_LABELS[member.role]}</span>}
+        {!editable && <Pill tone={member.role === 'owner' ? 'accent' : 'neutral'}>{ROLE_LABELS[member.role]}</Pill>}
         {editable && confirming && (
           <>
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(false)}>

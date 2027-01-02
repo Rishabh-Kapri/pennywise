@@ -1,4 +1,5 @@
 // The app's UI kit: import primitives from '@/components/common', never restyle
+export { Checkbox, Switch } from './Field/Checkbox';
 // a button, pill or input in a feature's CSS module.
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './Button/Button';
 export { IconButton } from './Button/IconButton';

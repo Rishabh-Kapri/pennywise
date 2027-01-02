@@ -1,7 +1,7 @@
 import { useCanEdit } from '@/features/sharing/useCanEdit';
 import { useState } from 'react';
 import { useAppDispatch } from '@/app/hooks';
-import { Button, Field, Input } from '@/components/common';
+import { Checkbox, Button, Field, Input } from '@/components/common';
 import { refreshTransactionList } from '@/features/transactions/store/transactionSlice';
 import { formatCurrency } from '@/utils/format';
 import { shortDay } from '@/utils/date.utils';
@@ -57,7 +57,7 @@ function EMICard({ plan, h }: { plan: EMIPlan; h: EMIPlans }) {
         <>
           <span className={styles.muted}>Is this the bank’s EMI credit? It could also be a refund.</span>
           <label className={styles.check}>
-            <input type="checkbox" checked={useCategory} onChange={(e) => setUseCategory(e.target.checked)} />
+            <Checkbox checked={useCategory} onChange={(e) => setUseCategory(e.target.checked)} />
             {plan.purchase.categoryParts
               ? 'Split it like the purchase, so the two cancel out'
               : 'Use the purchase’s category, so the two cancel out'}

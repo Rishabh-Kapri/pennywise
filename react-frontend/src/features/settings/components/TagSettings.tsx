@@ -1,7 +1,8 @@
+import { SettingsEmpty } from '@/features/settings/components/SettingsEmpty';
 import { useMemo, useState } from 'react';
 import { MagnifyingGlassIcon, PlusIcon, TagIcon, XIcon } from '@phosphor-icons/react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import { Button } from '@/components/common';
+import { Button, Pill } from '@/components/common';
 import { createTag, selectAllTags } from '@/features/tags/store/tagSlice';
 import { getAutoColor, parseDatedTag, tagMatches } from '@/features/tags/utils';
 import { useAttempt } from '@/hooks/useAttempt';
@@ -9,7 +10,7 @@ import { TagColorPicker } from './tags/TagColorPicker';
 import { TagFormatInfo } from './tags/TagFormatInfo';
 import { groupTags, normalizeTagName } from './tags/tagGroups';
 import { TagRow } from './tags/TagRow';
-import card from './Card.module.css';
+import { SettingsTitle } from './SettingsTitle';
 import styles from './TagSettings.module.css';
 
 export function TagSettings() {
@@ -45,19 +46,19 @@ export function TagSettings() {
   };
 
   return (
-    <div className={card.card}>
+    <div>
       <div className={styles.header}>
         <div>
           <div className={styles.titleRow}>
-            <h2 className={styles.title}>Tags</h2>
+            <SettingsTitle icon={TagIcon}>Tags</SettingsTitle>
             <TagFormatInfo />
           </div>
           <p className={styles.subtitle}>Label transactions across categories. Click a name to rename it.</p>
         </div>
         {allTags.length > 0 && (
-          <span className={styles.count}>
+          <Pill>
             {allTags.length} {allTags.length === 1 ? 'tag' : 'tags'}
-          </span>
+          </Pill>
         )}
       </div>
 
@@ -85,24 +86,20 @@ export function TagSettings() {
             </button>
           )}
         </div>
-        <Button variant="primary" size="lg" className={styles.addBtn} onClick={handleCreate} disabled={!canCreate}>
+        <Button variant="primary" size="lg" onClick={handleCreate} disabled={!canCreate}>
           <PlusIcon size={17} weight="bold" />
           <span>Add</span>
         </Button>
       </div>
 
       {allTags.length === 0 ? (
-        <div className={styles.empty}>
-          <TagIcon size={36} className={styles.emptyIcon} />
-          <p className={styles.emptyTitle}>No tags yet</p>
-          <p className={styles.emptyText}>Add one above, or type a new tag straight onto a transaction.</p>
-        </div>
+        <SettingsEmpty icon={TagIcon} title="No tags yet">
+          Add one above, or type a new tag straight onto a transaction.
+        </SettingsEmpty>
       ) : groups.length === 0 ? (
-        <div className={styles.empty}>
-          <p className={styles.emptyText}>
-            No tag matches “{trimmed}”. Press <kbd className={styles.kbd}>Enter</kbd> to add it.
-          </p>
-        </div>
+        <SettingsEmpty icon={MagnifyingGlassIcon} title={`No tag matches “${trimmed}”.`}>
+          Press <kbd className={styles.kbd}>Enter</kbd> to add it.
+        </SettingsEmpty>
       ) : (
         <div className={styles.list}>
           {groups.map((group) => (

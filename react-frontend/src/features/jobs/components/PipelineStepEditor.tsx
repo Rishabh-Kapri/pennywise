@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowCounterClockwise } from '@phosphor-icons/react';
 import { Link } from 'react-router-dom';
-import { Button } from '@/components/common';
+import { Checkbox, Button } from '@/components/common';
 import { SearchSelect } from '@/components/common/pickers/SearchSelect';
 import type { AIModel } from '@/features/onboarding/types';
 import { KIND_NOUN, adapterOf, providerLabel } from '../pipelineText';
@@ -114,8 +114,7 @@ export function PipelineStepEditor({ step, defaults, models, saving, onSave, onC
               </span>
             </div>
             <label className={styles.check}>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={form.fallback}
                 onChange={(event) => setForm({ ...form, fallback: event.target.checked })}
               />

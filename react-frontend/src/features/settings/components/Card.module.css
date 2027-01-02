@@ -4,12 +4,11 @@
   border: 1px solid var(--color-border-muted);
   border-radius: 14px;
   background: var(--color-surface);
-  box-shadow: var(--shadow-sm, none);
 }
 
 @media (max-width: 768px) {
   .card {
     padding: 0.85rem;
-    border-radius: 0.7rem;
+    border-radius: 0.875rem;
   }
 }

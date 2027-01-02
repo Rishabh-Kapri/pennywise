@@ -78,11 +78,3 @@
     display: none;
   }
 }
-
-.check {
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-  accent-color: var(--color-primary);
-  cursor: pointer;
-}

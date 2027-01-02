@@ -19,9 +19,9 @@ export interface AccountProfile {
   providers: ConnectedProvider[];
 }
 
-/** Loads the signed-in account's profile; null until it arrives or if it fails. */
-export function useAccountProfile(): AccountProfile | null {
-  const [profile, setProfile] = useState<AccountProfile | null>(null);
+/** Loads the signed-in account's profile; undefined while loading, null on failure. */
+export function useAccountProfile(): AccountProfile | null | undefined {
+  const [profile, setProfile] = useState<AccountProfile | null>();
   useEffect(() => {
     let live = true;
     apiClient

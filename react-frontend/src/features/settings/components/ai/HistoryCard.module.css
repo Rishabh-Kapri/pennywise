@@ -46,47 +46,6 @@
   user-select: none;
 }
 
-.toggle input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.toggleTrack {
-  position: relative;
-  width: 30px;
-  height: 18px;
-  border-radius: 999px;
-  background: var(--color-surface-tertiary);
-  transition: background-color 0.15s ease;
-}
-
-.toggleTrack::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  transition: transform 0.15s ease;
-}
-
-.toggle input:checked + .toggleTrack {
-  background: var(--color-primary);
-}
-
-.toggle input:checked + .toggleTrack::after {
-  transform: translateX(12px);
-}
-
-.toggle input:focus-visible + .toggleTrack {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-
 .tableFooter {
   display: flex;
   align-items: center;
@@ -104,12 +63,5 @@
   .tableFooter {
     flex-direction: column;
     align-items: flex-start;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .toggleTrack,
-.toggleTrack::after {
-    transition: none;
   }
 }

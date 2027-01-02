@@ -1,3 +1,4 @@
+import { UserPlus } from '@phosphor-icons/react';
 import { useState, type FormEvent } from 'react';
 import { Button, Input, Options, Select } from '@/components/common';
 import { toast } from '@/utils';
@@ -36,7 +37,7 @@ export function InviteForm({
 
   return (
     <div className={styles.group}>
-      <h3>Invite someone</h3>
+      <h3><UserPlus size={20} weight="duotone" aria-hidden="true" />Invite someone</h3>
       <form className={styles.form} onSubmit={submit}>
         {(available.length > 0 || personId) && (
           <label className={styles.group}>

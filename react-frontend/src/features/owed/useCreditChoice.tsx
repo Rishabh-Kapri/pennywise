@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useAppSelector } from '@/app/hooks';
-import { Field, Select } from '@/components/common';
+import { Checkbox, Field, Select } from '@/components/common';
 import { describeParts } from '../transactions/split';
 import { offersCategory, type ExpectedPayment, type ExpectedPayments, type ExpectedTransaction } from './useExpectedPayments';
 import styles from './Owed.module.css';
@@ -41,7 +41,7 @@ export function useCreditChoice(e: ExpectedPayment, credit: ExpectedTransaction 
   } else if (offer) {
     question = (
       <label className={styles.check}>
-        <input type="checkbox" checked={useCategory} onChange={(x) => setChosen({ credit: credit?.id, useCategory: x.target.checked })} />
+        <Checkbox checked={useCategory} onChange={(x) => setChosen({ credit: credit?.id, useCategory: x.target.checked })} />
         {offer === 'split' ? `Split it like the purchase: ${describeParts(parts, nameOf)}` : `Put it back in ${into}`}
       </label>
     );

@@ -1,3 +1,5 @@
+import { SettingsEmpty } from '@/features/settings/components/SettingsEmpty';
+import { SettingsTitle } from '@/features/settings/components/SettingsTitle';
 import { EditOnly } from '@/features/sharing/EditOnly';
 import { useEffect, useState } from 'react';
 import { ArrowsClockwiseIcon, PlusIcon } from '@phosphor-icons/react';
@@ -84,7 +86,7 @@ export default function Recurring() {
     <div className={styles.container}>
       <div className={styles.header}>
         <div>
-          <h2>Recurring transactions</h2>
+          <SettingsTitle icon={ArrowsClockwiseIcon}>Recurring transactions</SettingsTitle>
           <p className={styles.subtitle}>
             Payments that repeat. Pennywise adds the transaction when it's due, or waits for the bank's.
           </p>
@@ -132,11 +134,13 @@ export default function Recurring() {
       )}
 
       {loading === LoadingState.PENDING && rules.length === 0 ? (
-        <div className={styles.emptyState}>Loading…</div>
+        <div role="status" className={styles.emptyState}>Loading…</div>
       ) : rules.length === 0 ? (
-        <div className={styles.emptyState}>
-          No recurring transactions yet. Create one for rent, salary, or a subscription.
-        </div>
+        !error && !form && (
+          <SettingsEmpty icon={ArrowsClockwiseIcon} title="No recurring transactions yet">
+            <EditOnly>Create one for rent, salary, or a subscription.</EditOnly>
+          </SettingsEmpty>
+        )
       ) : (
         <>
         {subscriptionCount > 0 && (

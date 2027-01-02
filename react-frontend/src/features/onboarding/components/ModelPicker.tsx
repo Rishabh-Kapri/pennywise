@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CircleNotch, MagnifyingGlass, WarningCircle } from '@phosphor-icons/react';
-import { Chip } from '@/components/common';
+import { Checkbox, Chip } from '@/components/common';
 import { errorMessage, toast } from '@/utils';
 import { AI_PROVIDERS } from '../aiProviders';
 import { addListedModels, fetchListedModels } from '../api';
@@ -119,8 +119,7 @@ export function ModelPicker({ providers, provider: first, saved, onTypeName, onS
               return (
                 <li key={model.slug}>
                   <label className={isAdded ? styles.added : ''}>
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={isAdded || isPicked}
                       disabled={isAdded || (!isPicked && picked.length >= MAX_PICKED)}
                       onChange={() =>

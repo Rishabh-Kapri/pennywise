@@ -1,11 +1,10 @@
 import { CaretDown, CheckCircle, PencilSimpleLine } from '@phosphor-icons/react';
-import { IconButton } from '@/components/common';
+import { IconButton, Pill } from '@/components/common';
 import type { CipherPrediction } from '@/features/transactions/types/transaction.types';
 import { formatDay } from './formatDay';
 import { HistoryDetails } from './HistoryDetails';
 import { formatPercent, type PredictionSource } from './predictions';
 import { SourceTag } from './SourceTag';
-import { StatusPill } from './StatusPill';
 import styles from './HistoryTable.module.css';
 
 export type HistoryRow = CipherPrediction & {
@@ -30,15 +29,15 @@ function Row({ row, expanded, onToggle }: { row: HistoryRow; expanded: boolean; 
         <td className={styles.numeric}>{formatPercent(row.payeeConfidence)}</td>
         <td>
           {row.changed ? (
-            <StatusPill tone="warning">
+            <Pill tone="warning">
               <PencilSimpleLine size={12} weight="bold" aria-hidden="true" />
               Corrected
-            </StatusPill>
+            </Pill>
           ) : (
-            <StatusPill tone="good">
+            <Pill tone="success">
               <CheckCircle size={12} weight="fill" aria-hidden="true" />
               Kept
-            </StatusPill>
+            </Pill>
           )}
         </td>
         <td className={styles.expandCell}>

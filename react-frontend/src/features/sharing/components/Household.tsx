@@ -1,4 +1,5 @@
-import { Button, Input, Options, Select } from '@/components/common';
+import { Wallet } from '@phosphor-icons/react';
+import { Checkbox, Button, Input, Options, Select } from '@/components/common';
 import { useHousehold } from '../useHousehold';
 import styles from './Sharing.module.css';
 
@@ -12,9 +13,9 @@ export function AccountOwnership({ h }: { h: ReturnType<typeof useHousehold> }) 
   const { people, accounts, canManage } = h.data;
   return (
     <section className={styles.group}>
-      <h3>Account ownership</h3>
+      <h3><Wallet size={20} weight="duotone" aria-hidden="true" />Account ownership</h3>
       <p className={styles.muted}>Choose one or more owners. Leave all unchecked for unknown ownership. These choices never grant access.</p>
-      {canManage && <div className={styles.actions}>
+      {canManage && <div className={styles.addPerson}>
         <Input aria-label="Person’s name" placeholder="Person’s name" maxLength={100} value={h.name} onChange={(e) => h.setName(e.target.value)} />
         <Button size="sm" disabled={h.busy || !h.name.trim()} onClick={() => void h.add()}>Add without login</Button>
       </div>}
@@ -25,13 +26,15 @@ export function AccountOwnership({ h }: { h: ReturnType<typeof useHousehold> }) 
               <strong>{a.name}</strong>
               {a.version === 0 && <span className={styles.muted}>{canManage ? a.eligible + ' past entries · pending setup' : 'Pending setup'}</span>}
             </span>
-            {people.map((p) => (
-              <label key={p.id}>
-                <input type="checkbox" aria-label={a.name + ' · ' + p.name}
-                  checked={(canManage ? h.selected(a) : a.owners).includes(p.id)}
-                  disabled={!canManage || h.busy} onChange={() => h.toggle(a, p.id)} /> {p.name}
-              </label>
-            ))}
+            <div className={styles.owners}>
+              {people.map((p) => (
+                <label key={p.id}>
+                  <Checkbox aria-label={a.name + ' · ' + p.name}
+                    checked={(canManage ? h.selected(a) : a.owners).includes(p.id)}
+                    disabled={!canManage || h.busy} onChange={() => h.toggle(a, p.id)} /> {p.name}
+                </label>
+              ))}
+            </div>
           </li>
         ))}
       </ul>

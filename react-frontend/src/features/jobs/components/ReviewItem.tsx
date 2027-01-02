@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, ArrowsClockwise, CaretDown, CaretRight, ChatCenteredText, Code, EnvelopeSimple } from '@phosphor-icons/react';
 import { Link } from 'react-router-dom';
 import { useAppSelector } from '@/app/hooks';
-import { Button, buttonClassName } from '@/components/common';
+import { Checkbox, Button, buttonClassName } from '@/components/common';
 import { selectIsDemoUser } from '@/features/auth/store/authSlice';
 import { toast } from '@/utils';
 import { useRerun, type RerunOptions } from '../hooks/useRerun';
@@ -105,9 +105,7 @@ export function ReviewItem({ message, open, onToggle, selected, onSelect, action
     <li className={styles.item}>
       <div className={styles.itemRow}>
         {canEdit && (
-          <input
-            type="checkbox"
-            className={styles.check}
+          <Checkbox
             aria-label={`Select ${reviewTitle(message)}`}
             checked={selected}
             onChange={(event) => onSelect(event.target.checked)}

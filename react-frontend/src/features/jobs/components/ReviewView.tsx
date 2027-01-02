@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/common';
 import { useCanEdit } from '@/features/sharing/useCanEdit';
 import { useEffect, useMemo, useState } from 'react';
 import { useAppSelector } from '@/app/hooks';
@@ -90,9 +91,7 @@ export function ReviewView() {
           <section key={reason} className={view.group}>
             <header className={view.groupHeader}>
               {canEdit && (
-                <input
-                  type="checkbox"
-                  className={view.check}
+                <Checkbox
                   aria-label={`Select every message under ${REASON_LABELS[reason]}`}
                   checked={all}
                   onChange={(event) => select(messages.map((m) => m.id), event.target.checked)}

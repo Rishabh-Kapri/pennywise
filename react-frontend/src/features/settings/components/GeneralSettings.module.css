@@ -1,120 +1,79 @@
-.providerImage {
-  border-radius: 50%;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-
-.cardHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
-
-.cardHeader h2 {
-  margin: 0;
-  color: var(--color-text);
-  font-size: 1.05rem;
-}
-
-.cardHeader span {
-  color: var(--color-text-secondary);
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-
-.providerList {
+.group {
   display: grid;
-  gap: 0.75rem;
-}
-
-.providerCard {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  padding: 0.85rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.75rem;
-  background: var(--color-background);
-}
-
-.providerImage,
-.providerFallback {
-  width: 2.5rem;
-  height: 2.5rem;
-}
-
-.providerFallback {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: var(--color-surface-secondary);
-  color: var(--color-primary-light);
-}
-
-.providerInfo {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-
-.providerInfo strong {
+  gap: 0.625rem;
   color: var(--color-text);
-  font-size: 0.98rem;
-  text-transform: capitalize;
 }
 
-.providerInfo span,
-.providerInfo small,
-.empty {
+.group h3 {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.group h3 svg,
+.group p,
+.info span {
   color: var(--color-text-secondary);
-  font-size: 0.9rem;
 }
 
-.providerInfo span,
-.providerInfo small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.empty {
-  margin: 0;
-}
-
-/* ── Danger Zone ─────────────────────────────────────────────── */
-
-/* Doubled to beat the card's own colours. */
-.dangerZone.dangerZone {
-  border-color: rgba(239, 68, 68, 0.25);
-  background: rgba(239, 68, 68, 0.02);
-}
-
+.row,
 .dangerContent {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1.5rem;
+  gap: 1rem;
 }
 
-.dangerInfo {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+.row + .row {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border-muted);
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--color-surface-secondary);
+  color: var(--color-primary-light);
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.info {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: grid;
 }
 
-.dangerInfo strong {
-  color: var(--color-error);
-  font-size: 0.98rem;
+.info strong {
+  font-size: 0.975rem;
+  font-weight: 600;
 }
 
-.dangerInfo span {
-  color: var(--color-text-secondary);
-  font-size: 0.9rem;
+.provider {
+  text-transform: capitalize;
+}
+
+.dangerContent {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.dangerContent p {
+  flex: 1 1 26rem;
+  max-width: 68ch;
+}
+
+.group p,
+.info span {
+  font-size: 0.875rem;
 }
 
 /* ── Delete Modal ────────────────────────────────────────────── */
@@ -166,26 +125,6 @@
   color: var(--color-text-secondary);
 }
 
-.confirmInput {
-  width: 100%;
-  padding: 0.75rem;
-  border-radius: 0.5rem;
-  border: 1px solid var(--color-border);
-  background-color: var(--color-background);
-  color: var(--color-text);
-  font-family: inherit;
-  font-size: 0.95rem;
-}
-
-.confirmInput:focus {
-  outline: none;
-  border-color: var(--color-primary);
-}
-
-.confirmInput:disabled {
-  opacity: 0.6;
-}
-
 .errorMessage {
   padding: 0.75rem;
   border-radius: 0.5rem;
@@ -204,45 +143,8 @@
 }
 
 @media (max-width: 768px) {
-  .cardHeader {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.35rem;
-  }
-
-  .cardHeader h2 {
-    font-size: 0.95rem;
-  }
-
-  .cardHeader span {
-    font-size: 0.8rem;
-  }
-
-  .providerCard {
-    padding: 0.75rem;
-    border-radius: 0.65rem;
-    gap: 0.65rem;
-  }
-
-  .providerImage,
-.providerFallback {
-    width: 2.25rem;
-    height: 2.25rem;
-  }
-
-  .providerInfo strong {
-    font-size: 0.9rem;
-  }
-
-  .providerInfo span,
-.providerInfo small {
-    font-size: 0.8rem;
-  }
-
-  .dangerContent {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1rem;
+  .row {
+    gap: 0.625rem;
   }
 
   .modalActions {
@@ -250,8 +152,7 @@
     gap: 0.5rem;
   }
 
-  .modalActions > *,
-.deleteButton {
+  .modalActions > * {
     width: 100%;
   }
 }

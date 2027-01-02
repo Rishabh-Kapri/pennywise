@@ -28,11 +28,3 @@
   gap: 0.375rem;
   list-style: none;
 }
-
-.check {
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-  accent-color: var(--color-primary);
-  cursor: pointer;
-}

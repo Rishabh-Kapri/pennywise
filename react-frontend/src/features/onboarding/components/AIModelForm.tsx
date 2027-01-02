@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/common';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { CircleNotch, Warning, WarningCircle } from '@phosphor-icons/react';
 import { SearchSelect } from '@/components/common/pickers/SearchSelect';
@@ -235,7 +236,7 @@ export function AIModelForm({ info, providers, editing, provider: first, hasDefa
 
       {!editing && hasDefault && (
         <label className={styles.check}>
-          <input type="checkbox" checked={makeDefault} onChange={(event) => setMakeDefault(event.target.checked)} />
+          <Checkbox checked={makeDefault} onChange={(event) => setMakeDefault(event.target.checked)} />
           Make this the default {noun}
         </label>
       )}

@@ -1,3 +1,4 @@
+import { Pill } from '@/components/common';
 import { useCallback, useState } from 'react';
 import { CheckCircle, Sparkle, WarningCircle } from '@phosphor-icons/react';
 import { useAppSelector } from '@/app/hooks';
@@ -6,7 +7,6 @@ import { AIProvidersPanel } from '@/features/onboarding/components/AIProvidersPa
 import type { AISetup } from '@/features/onboarding/hooks/useAISetup';
 import { usableModels } from '@/features/onboarding/types';
 import { SettingsCard } from './SettingsCard';
-import { StatusPill } from './StatusPill';
 import card from './SettingsCard.module.css';
 import styles from './ProvidersCard.module.css';
 
@@ -19,15 +19,15 @@ export function ProvidersCard() {
 
   const status =
     setup === null ? null : hasChat ? (
-      <StatusPill tone="good">
+      <Pill tone="success">
         <CheckCircle size={14} weight="fill" aria-hidden="true" />
         {usable} {usable === 1 ? 'model' : 'models'}
-      </StatusPill>
+      </Pill>
     ) : (
-      <StatusPill tone="warning">
+      <Pill tone="warning">
         <WarningCircle size={14} weight="fill" aria-hidden="true" />
         Not set up
-      </StatusPill>
+      </Pill>
     );
 
   return (

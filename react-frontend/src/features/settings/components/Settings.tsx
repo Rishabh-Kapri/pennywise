@@ -20,12 +20,15 @@ import {
 import {
   lazy,
   Suspense,
+  useEffect,
   useRef,
   useState,
   type ComponentType,
   type KeyboardEvent,
 } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useIsMobile } from '@/hooks/useIsMobile';
+import { SettingsTitle } from './SettingsTitle';
 import { GeneralSettings } from './GeneralSettings';
 import { AISettings } from './AISettings';
 import { TagSettings } from './TagSettings';
@@ -235,6 +238,18 @@ function SidebarNav({
   const visible = SECTIONS.filter((section) => matches(section, query));
   const tabRefs = useRef<Partial<Record<SectionId, HTMLButtonElement | null>>>({});
 
+  const mobile = useIsMobile();
+  const selected = visible.some((item) => item.id === active) ? active : visible[0]?.id;
+
+  useEffect(() => {
+    if (mobile) tabRefs.current[active]?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }, [active, mobile, query]);
+
+  function choose(id: SectionId) {
+    onChange(id);
+    if (mobile) setQuery('');
+  }
+
   // Arrow keys move between tabs (and select them), as a vertical tablist should.
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, id: SectionId) => {
     const keys = ['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Home', 'End'];
@@ -264,13 +279,16 @@ function SidebarNav({
           aria-label="Find a setting"
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && visible[0]) onChange(visible[0].id);
+            if (event.key === 'Enter' && visible[0]) {
+              choose(visible[0].id);
+              tabRefs.current[visible[0].id]?.focus();
+            }
             if (event.key === 'Escape') setQuery('');
           }}
         />
       </label>
 
-      <nav className={styles.nav} role="tablist" aria-orientation="vertical" aria-label="Settings sections">
+      <nav className={styles.nav} role="tablist" aria-orientation={mobile ? 'horizontal' : 'vertical'} aria-label="Settings sections">
         {GROUPS.map((group) => {
           const sections = visible.filter((section) => section.group === group.id);
           if (sections.length === 0) return null;
@@ -291,10 +309,10 @@ function SidebarNav({
                     id={`settings-tab-${section.id}`}
                     aria-selected={isActive}
                     aria-controls="settings-panel"
-                    tabIndex={isActive ? 0 : -1}
+                    tabIndex={section.id === selected ? 0 : -1}
                     title={section.description}
                     className={`${styles.navItem} ${isActive ? styles.navItemActive : ''}`}
-                    onClick={() => onChange(section.id)}
+                    onClick={() => choose(section.id)}
                     onKeyDown={(event) => handleKeyDown(event, section.id)}>
                     <Icon size={18} weight={isActive ? 'fill' : 'regular'} className={styles.navIcon} />
                     <span className={styles.navLabel}>{section.label}</span>
@@ -304,7 +322,7 @@ function SidebarNav({
             </div>
           );
         })}
-        {visible.length === 0 && <p className={styles.navEmpty}>No settings match "{query}".</p>}
+        {visible.length === 0 && <p role="status" className={styles.navEmpty}>No settings match "{query}".</p>}
       </nav>
     </aside>
   );
@@ -338,12 +356,13 @@ export default function Settings() {
 
       <div
         className={styles.sectionContent}
+        key={activeSection}
         id="settings-panel"
         role="tabpanel"
-        aria-labelledby={`settings-tab-${activeSection}`}>
+        aria-label={section.label}>
         {!section.ownHeader && (
           <header className={styles.sectionHeader}>
-            <h2>{section.label}</h2>
+            <SettingsTitle icon={section.icon}>{section.label}</SettingsTitle>
             <p>{section.description}</p>
           </header>
         )}

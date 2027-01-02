@@ -8,22 +8,18 @@
 /* ── Header ───────────────────────────────────────────────────── */
 
 .header {
+  flex-wrap: wrap;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
 }
 
-.header h2 {
-  margin: 0;
-  color: var(--color-text);
-  font-size: 1.05rem;
-}
-
 .header p {
-  margin: 0.2rem 0 0;
+  margin: 0.25rem 0 0;
+  max-width: 70ch;
   color: var(--color-text-secondary);
-  font-size: 0.85rem;
+  font-size: 0.925rem;
 }
 
 .headerActions {
@@ -347,22 +343,6 @@
   .skeleton {
     animation: none;
   }
-}
-
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 2.5rem 1rem;
-  color: var(--color-text-secondary);
-  text-align: center;
-}
-
-.empty p {
-  margin: 0;
-  font-size: 0.875rem;
-  max-width: 26rem;
 }
 
 .error {

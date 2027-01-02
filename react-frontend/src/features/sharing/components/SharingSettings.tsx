@@ -1,3 +1,4 @@
+import { UsersThree, Clock } from '@phosphor-icons/react';
 import { useAppSelector } from '@/app/hooks';
 import { selectIsDemoUser, selectUser } from '@/features/auth/store/authSlice';
 import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
@@ -46,7 +47,7 @@ function SharingContent() {
       {budget?.id && <AccountOwnership h={household} />}
 
       <div className={styles.group}>
-        <h3>People in {budget?.name ?? 'this budget'}</h3>
+        <h3><UsersThree size={20} weight="duotone" aria-hidden="true" />People in {budget?.name ?? 'this budget'}</h3>
         {loadError && <p className={styles.notice}>{loadError}</p>}
         {!members && !loadError && <p className={styles.muted}>Loading…</p>}
         {members && (
@@ -75,7 +76,7 @@ function SharingContent() {
 
       {owner && invites.length > 0 && (
         <div className={styles.group}>
-          <h3>Waiting to join</h3>
+          <h3><Clock size={20} weight="duotone" aria-hidden="true" />Waiting to join</h3>
           <ul className={styles.list}>
             {invites.map((item) => (
               <InviteRow

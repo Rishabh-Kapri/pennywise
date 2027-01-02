@@ -1,5 +1,7 @@
+import { SettingsEmpty } from '@/features/settings/components/SettingsEmpty';
+import { SettingsTitle } from '@/features/settings/components/SettingsTitle';
 import { useEffect, useState } from 'react';
-import { CheckIcon, PencilSimpleIcon, RobotIcon, XIcon } from '@phosphor-icons/react';
+import { CheckCircle, Receipt, CheckIcon, ListChecks, PencilSimpleIcon, RobotIcon, XIcon } from '@phosphor-icons/react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { LoadingState } from '@/utils';
 import { getLocaleDate } from '@/utils/date.utils';
@@ -18,17 +20,14 @@ import {
 import { askAboutPayment } from '@/features/memory/paymentQuestion';
 import type { PredictionReviewItem } from '../types/predictionReview.types';
 import { confidenceLevel, formatConfidence } from '@/utils/format';
-import { Button, IconButton, Pill } from '@/components/common';
+import { Switch, Button, IconButton, Pill } from '@/components/common';
 import styles from './PredictionReview.module.css';
 import { formatAmount } from '@/utils/format';
 
 function ConfidenceChip({ label, value }: { label: string; value?: number | null }) {
   const level = confidenceLevel(value);
-  return (
-    <span className={`${styles.chip} ${styles[`chip_${level}`]}`}>
-      {label} {formatConfidence(value)}
-    </span>
-  );
+  const tone = { high: 'success', medium: 'warning', low: 'danger', unknown: 'neutral' } as const;
+  return <Pill tone={tone[level]}>{label} {formatConfidence(value)}</Pill>;
 }
 
 function ValueLine({ label, value }: { label: string; value?: string | null }) {
@@ -72,7 +71,7 @@ function ReviewCard({ item }: { item: PredictionReviewItem }) {
   };
 
   return (
-    <li className={item.reviewedAt ? styles.cardReviewed : styles.card}>
+    <li className={styles.card}>
       <div className={styles.cardHeader}>
         <div className={styles.txnSummary}>
           <span className={styles.txnDate}>
@@ -84,7 +83,7 @@ function ReviewCard({ item }: { item: PredictionReviewItem }) {
           </span>
           {item.accountName && <span className={styles.txnAccount}>{item.accountName}</span>}
           {item.reviewedAt && (
-            <Pill size="sm" caps>
+            <Pill tone="success"><CheckCircle weight="fill" size={14} />
               Reviewed
             </Pill>
           )}
@@ -92,7 +91,7 @@ function ReviewCard({ item }: { item: PredictionReviewItem }) {
         <div className={styles.chips}>
           <ConfidenceChip label="payee" value={item.payeeConfidence} />
           <ConfidenceChip label="category" value={item.categoryConfidence} />
-          <span className={styles.sourceChip}>{item.source}</span>
+          <Pill>{item.source}</Pill>
         </div>
       </div>
 
@@ -105,7 +104,7 @@ function ReviewCard({ item }: { item: PredictionReviewItem }) {
           <ValueLine label="Category" value={item.predictedCategoryName} />
         </div>
         <div className={styles.column}>
-          <span className={styles.columnTitle}>On transaction</span>
+          <span className={styles.columnTitle}><Receipt size={14} /> On transaction</span>
           <ValueLine label="Payee" value={item.currentPayeeName} />
           <ValueLine label="Category" value={item.currentCategoryName} />
         </div>
@@ -146,14 +145,12 @@ function ReviewCard({ item }: { item: PredictionReviewItem }) {
         </div>
       ) : (
         <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.acceptBtn}
+          <Button variant="primary" size="sm"
             onClick={() => dispatch(reviewPrediction({ id: item.id, request: { action: 'accept' } }))}
             disabled={isSubmitting}>
             <CheckIcon size={15} />
             Looks right
-          </button>
+          </Button>
           <Button variant="secondary" size="sm" onClick={startCorrecting} disabled={isSubmitting}>
             <PencilSimpleIcon size={15} />
             Correct
@@ -183,15 +180,14 @@ export default function PredictionReview() {
     <div className={styles.container}>
       <div className={styles.header}>
         <div>
-          <h2>Prediction review</h2>
+          <SettingsTitle icon={ListChecks}>Prediction review</SettingsTitle>
           <p className={styles.subtitle}>
             Confirm or correct how transactions from email were classified. Pennywise learns from
             what you correct.
           </p>
         </div>
         <label className={styles.toggle}>
-          <input
-            type="checkbox"
+          <Switch
             checked={includeReviewed}
             onChange={(e) => dispatch(setIncludeReviewed(e.target.checked))}
           />
@@ -202,11 +198,11 @@ export default function PredictionReview() {
       {error && <div className={styles.error}>{error}</div>}
 
       {loading === LoadingState.PENDING && items.length === 0 ? (
-        <div className={styles.emptyState}>Loading…</div>
+        <div role="status" className={styles.emptyState}>Loading…</div>
       ) : items.length === 0 ? (
-        <div className={styles.emptyState}>
-          Nothing to review — every prediction has been triaged.
-        </div>
+        !error && <SettingsEmpty icon={CheckCircle} success title="Nothing to review">
+          Every prediction has been triaged.
+        </SettingsEmpty>
       ) : (
         <>
           <div className={styles.queueMeta}>

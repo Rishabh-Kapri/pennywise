@@ -1,5 +1,5 @@
 import { XIcon } from '@phosphor-icons/react';
-import { Button, IconButton, Input, Options, Segmented, Select } from '@/components/common';
+import { Checkbox, Button, IconButton, Input, Options, Segmented, Select } from '@/components/common';
 import { AccountDropdown } from '@/features/accounts/components/AccountDropdown';
 import { CategoryDropdown } from '@/features/category/components/CategoryDropdown';
 import { PayeeDropdown } from '@/features/payees/components/PayeeDropdown';
@@ -162,13 +162,12 @@ export function RecurringForm({
             </span>
             {form.mode === 'track' && (
               <label className={styles.checkRow}>
-                <input type="checkbox" checked={form.autopay} onChange={(e) => update({ autopay: e.target.checked })} />
+                <Checkbox checked={form.autopay} onChange={(e) => update({ autopay: e.target.checked })} />
                 Taken automatically
               </label>
             )}
             <label className={styles.checkRow}>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={form.subscription}
                 onChange={(e) => update({ subscription: e.target.checked })}
               />

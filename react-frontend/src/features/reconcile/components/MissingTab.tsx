@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/common';
 import { useMemo } from 'react';
 import { useAppSelector } from '@/app/hooks';
 import { useStable } from '@/hooks/useStable';
@@ -75,8 +76,7 @@ export function MissingTab({
           <thead>
             <tr>
               <th className={table.checkCell}>
-                <input
-                  type="checkbox"
+                <Checkbox
                   aria-label="Select all missing rows"
                   checked={missing.allSelected}
                   onChange={missing.toggleAll}

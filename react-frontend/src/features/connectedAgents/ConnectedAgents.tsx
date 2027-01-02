@@ -1,3 +1,4 @@
+import { Plugs, TerminalWindow, LinkBreak, ShieldCheck } from '@phosphor-icons/react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAppSelector } from '@/app/hooks';
 import { selectSelectedBudget } from '@/features/budget/store/budgetSlice';
@@ -25,7 +26,7 @@ function NewKey({ secret, onDone }: { secret: string; onDone: () => void }) {
   return (
     <section className={styles.panel} aria-label="Finish connecting">
       <div>
-        <h3>Now run one of these in a terminal</h3>
+        <h3><TerminalWindow size={20} weight="duotone" aria-hidden="true" />Now run one of these in a terminal</h3>
         <p className={styles.muted}>They hold the agent's key. It won't be shown again, so copy it before you leave.</p>
       </div>
       {connectCommands(mcpUrl, secret).map(({ agent, command, note }) => (
@@ -77,7 +78,7 @@ function ConnectForm({ onCreated }: { onCreated: (key: string) => void }) {
 
   return (
     <form className={styles.panel} onSubmit={submit} aria-label="Connect an agent">
-      <h3>Connect an agent</h3>
+      <h3><Plugs size={20} weight="duotone" aria-hidden="true" />Connect an agent</h3>
       <Field label="Name">
         {(id) => (
           <Input
@@ -123,7 +124,7 @@ function AgentRow({ agent, canEdit, onChanged }: { agent: AgentConnection; canEd
       <span className={styles.rowText}>
         <span className={styles.name}>{agent.name}</span>
         <span className={styles.muted}>
-          Read only · key ends in {agent.keyHint} ·{' '}
+          <ShieldCheck size={16} aria-hidden="true" /> Read only · key ends in {agent.keyHint} ·{' '}
           {agent.lastUsedAt ? `last used ${formatDate(agent.lastUsedAt)}` : 'not used yet'}
         </span>
       </span>
@@ -162,7 +163,7 @@ function AgentRow({ agent, canEdit, onChanged }: { agent: AgentConnection; canEd
               ))}
             </Select>
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
-              Disconnect
+              <LinkBreak size={16} /> Disconnect
             </Button>
           </>
         )}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MagnifyingGlass } from '@phosphor-icons/react';
 import { useAppSelector } from '@/app/hooks';
-import { Button, Chip, ChipGroup, Pill } from '@/components/common';
+import { Switch, Button, Chip, ChipGroup, Pill } from '@/components/common';
 import type { CipherPrediction } from '@/features/transactions/types/transaction.types';
 import { formatCount } from '@/utils/format';
 import { HistoryTable, type HistoryRow } from './HistoryTable';
@@ -101,8 +101,7 @@ export function HistoryCard({ predictions }: { predictions: CipherPrediction[] }
               ))}
             </ChipGroup>
             <label className={styles.toggle}>
-              <input type="checkbox" checked={correctedOnly} onChange={(e) => setCorrectedOnly(e.target.checked)} />
-              <span className={styles.toggleTrack} aria-hidden="true" />
+              <Switch checked={correctedOnly} onChange={(e) => setCorrectedOnly(e.target.checked)} />
               Corrected only
             </label>
           </div>

@@ -1,0 +1,39 @@
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: clamp(1.75rem, 4vw, 3rem) 1rem;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 1rem;
+  background: var(--color-surface);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.icon {
+  color: var(--color-primary-light);
+}
+
+.success {
+  color: var(--color-success);
+}
+
+.empty h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-text);
+  text-wrap: balance;
+}
+
+.empty p {
+  max-width: 52ch;
+  font-size: 0.9rem;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.empty > [data-variant] {
+  margin-top: 0.5rem;
+}

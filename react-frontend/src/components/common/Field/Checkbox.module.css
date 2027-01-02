@@ -1,0 +1,105 @@
+.control {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--color-text-secondary) 80%, transparent);
+  background: var(--color-surface);
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.control:enabled:hover {
+  border-color: var(--color-primary-light);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+
+.control:focus-visible {
+  outline: 2px solid var(--color-primary-light);
+  outline-offset: 3px;
+}
+
+.control:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.control:checked,
+.box:indeterminate {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.box {
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 0.32rem;
+}
+
+.box::before {
+  content: '';
+  width: 0.875rem;
+  height: 0.875rem;
+  background: white;
+  clip-path: polygon(4% 48%, 16% 36%, 39% 58%, 84% 12%, 96% 25%, 39% 83%);
+  transform: scale(0);
+  transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.box:checked::before,
+.box:indeterminate::before {
+  transform: scale(1);
+}
+
+.box:indeterminate::before {
+  clip-path: inset(41% 10% round 2px);
+}
+
+.track {
+  width: 2.625rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text-secondary) 36%, var(--color-surface));
+  justify-items: start;
+  padding-inline: calc(0.1875rem - 1px);
+}
+
+.track::before {
+  content: '';
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.28);
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.track:checked::before {
+  transform: translateX(1.125rem);
+  background: white center / 75% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 8 3.2 3.2L13 4.5' fill='none' stroke='%2325699d' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.track:dir(rtl):checked::before {
+  transform: translateX(-1.125rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .control,
+  .control::before {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .control {
+    appearance: auto;
+    padding: 0;
+  }
+
+  .control::before {
+    content: none;
+  }
+}
